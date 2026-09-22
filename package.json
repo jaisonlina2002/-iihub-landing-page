@@ -1,0 +1,9 @@
+{
+  "name": "iihub-aems",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=20.0.0 <21.0.0",
+    "npm": ">=10.0.0"
+  }
+}
