@@ -1,0 +1,73 @@
+name: IIHUB AEMS CI Pipeline
+
+on:
+  push:
+    branches: [ main, development, milestone-1-foundation, 'feature/**' ]
+  pull_request:
+    branches: [ main, development, milestone-1-foundation ]
+
+jobs:
+  validate:
+    name: Lint, Test, and Build
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: aems_user
+          POSTGRES_PASSWORD: aems_password
+          POSTGRES_DB: iihub_aems_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js v20 Environment
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+
+      - name: Install Root Dependencies
+        run: npm ci --prefer-offline --no-audit
+
+      - name: Verify Identity & Access Service
+        env:
+          DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
+          REDIS_HOST: "localhost"
+          REDIS_PORT: 6379
+        run: |
+          if [ -d "services/identity-access" ]; then
+            cd services/identity-access
+            npm ci
+            npm run lint --if-present
+            npm test --if-present
+            npm run build --if-present
+          fi
+
+      - name: Verify Web App
+        run: |
+          if [ -d "apps/web" ]; then
+            cd apps/web
+            npm ci
+            npm run lint --if-present
+            npm run build --if-present
+          fi
