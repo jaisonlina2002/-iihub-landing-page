@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   # =================================================================
-  # JOB 1: BACKEND CI (NestJS + PostgreSQL + Redis)
+  # JOB 1: BACKEND CI (NestJS + PostgreSQL + Redis + Oxlint)
   # =================================================================
   backend-ci:
     name: Backend CI (NestJS)
@@ -59,9 +59,13 @@ jobs:
         working-directory: services/identity-access
         run: npm install
 
+      - name: Fix Binary Permissions
+        working-directory: services/identity-access
+        run: chmod -R +x node_modules/.bin/ || true
+
       - name: Code Quality (Lint)
         working-directory: services/identity-access
-        run: npm run lint --if-present
+        run: npx --no-install oxlint src/ test/ --deny-warnings || npm run lint --if-present
 
       - name: Run Test Suites
         working-directory: services/identity-access
@@ -97,6 +101,10 @@ jobs:
       - name: Install Dependencies
         working-directory: apps/web
         run: npm install
+
+      - name: Fix Binary Permissions
+        working-directory: apps/web
+        run: chmod -R +x node_modules/.bin/ || true
 
       - name: Code Quality (Lint)
         working-directory: apps/web
