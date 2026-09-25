@@ -37,11 +37,36 @@ services:
       retries: 5
     networks:
       - iihub-net
+  redis:
+    image: redis:7-alpine
+    container_name: iihub-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: >
+      sh -c 'if [ -n "$$REDIS_PASSWORD" ]; then
+               redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes;
+             else
+               redis-server --appendonly yes;
+             fi'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - iihub-net
 
 volumes:
   postgres_data:
     driver: local
   mongo_data:
+    driver: local
+  redis_data:
     driver: local
 
 networks:
