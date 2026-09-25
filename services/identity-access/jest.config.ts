@@ -14,8 +14,14 @@ const config: Config = {
   moduleFileExtensions: ['js', 'json', 'ts'],
   rootDir: '.',
   testRegex: '.*\\.spec\\.ts$',
+  // NestJS 12 ships ESM-only packages ("type": "module") that use
+  // import.meta - they cannot be compiled to CommonJS. Run the suite as
+  // native ESM instead: Jest loads them through vm.SourceTextModule, which
+  // works on Node 20 when --experimental-vm-modules is set (the test
+  // scripts in package.json pass that flag).
+  extensionsToTreatAsEsm: ['.ts'],
   transform: {
-    '^.+\\.(t|j)s$': 'ts-jest',
+    '^.+\\.(t|j)s$': ['ts-jest', { useESM: true, tsconfig: { module: 'esnext' } }],
   },
   moduleNameMapper: pathsToModuleNameMapper(paths, { prefix: '<rootDir>/' }),
   collectCoverageFrom: [

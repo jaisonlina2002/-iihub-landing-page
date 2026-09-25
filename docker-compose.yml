@@ -1,0 +1,28 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: iihub-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-iihub}
+      POSTGRES_USER: ${POSTGRES_USER:-iihub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-iihub} -d $${POSTGRES_DB:-iihub}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - iihub-net
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  iihub-net:
+    driver: bridge
