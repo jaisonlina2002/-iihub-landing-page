@@ -1,0 +1,17 @@
+node_modules/
+.next/
+dist/
+coverage/
+*.log
+
+# Environment (never commit secrets)
+.env
+.env.local
+.env.*.local
+
+# Docker volumes / local data
+*_data/
+
+# OS
+.DS_Store
+Thumbs.db
