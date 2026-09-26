@@ -101,7 +101,8 @@ services:
       - iihub-net
 
   web:
-    image: node:20-alpine
+    build:
+      context: ./apps/web
     container_name: iihub-web
     restart: unless-stopped
     working_dir: /app
