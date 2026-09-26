@@ -1,10 +1,10 @@
-FROM node:20-alpine
+FROM node:20-alpine AS dev
 
 WORKDIR /app
 
 # Dependencies install seiyavum
 COPY package*.json ./
-RUN npm install
+RUN npm ci --no-audit --no-fund
 
 # Application code copy seiyavum
 COPY . .
