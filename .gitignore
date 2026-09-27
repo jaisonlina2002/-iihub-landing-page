@@ -12,6 +12,9 @@ coverage/
 # Docker volumes / local data
 *_data/
 
+# Prisma generated client
+services/identity-access/src/generated/
+
 # OS
 .DS_Store
 Thumbs.db

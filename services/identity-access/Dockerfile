@@ -2,7 +2,8 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-COPY package*.json ./
+COPY package*.json prisma.config.ts ./
+COPY prisma ./prisma
 
 RUN npm ci
 
@@ -20,7 +21,7 @@ ENV PORT=3000
 
 COPY package*.json ./
 
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev --ignore-scripts
 
 COPY --from=builder /app/dist ./dist
 

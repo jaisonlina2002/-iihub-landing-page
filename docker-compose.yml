@@ -89,6 +89,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-iihub}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-iihub}?schema=public
     depends_on:
       postgres:
         condition: service_healthy
