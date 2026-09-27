@@ -82,6 +82,7 @@ services:
   identity-access:
     build:
       context: ./services/identity-access
+    image: iihub-identity-access:latest
     container_name: iihub-identity-access
     restart: unless-stopped
     ports:
@@ -104,6 +105,7 @@ services:
   web:
     build:
       context: ./apps/web
+    image: iihub-web:latest
     container_name: iihub-web
     restart: unless-stopped
     working_dir: /app
