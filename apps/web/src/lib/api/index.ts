@@ -11,7 +11,9 @@ export {
 
 export {
   checkHealth,
+  summariseChecks,
   type CheckHealthOptions,
+  type HealthCheckDetail,
   type HealthCheckResult,
   type HealthPayload,
 } from './health';
