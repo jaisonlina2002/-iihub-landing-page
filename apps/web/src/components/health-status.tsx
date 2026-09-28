@@ -1,7 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { API_BASE_URL, checkHealth } from '@/lib/api';
+import {
+  API_BASE_URL,
+  checkHealth,
+  summariseChecks,
+  type HealthPayload,
+} from '@/lib/api';
 
 type CheckPhase = 'idle' | 'checking' | 'ok' | 'error';
 
@@ -18,7 +23,7 @@ interface ProxyHealthBody {
   ok?: boolean;
   error?: string;
   target?: string;
-  payload?: unknown;
+  payload?: HealthPayload;
 }
 
 /** Direct probe: Axios → `NEXT_PUBLIC_API_URL/health`. */
@@ -34,10 +39,14 @@ async function probeDirect(): Promise<CheckState> {
   }
 
   const service = result.payload?.service ?? 'unknown service';
+  const checks = summariseChecks(result.payload);
+
   return {
     phase: 'ok',
     latencyMs: result.latencyMs,
-    detail: `${service} · ${result.payload?.status}`,
+    detail: checks
+      ? `${service} · ${checks}`
+      : `${service} · ${result.payload?.status}`,
   };
 }
 
@@ -71,10 +80,14 @@ async function probeViaProxy(): Promise<CheckState> {
       };
     }
 
+    const checks = summariseChecks(body.payload);
+
     return {
       phase: 'ok',
       latencyMs: latency(),
-      detail: `target ${body.target}`,
+      detail: checks
+        ? `${checks} · target ${body.target}`
+        : `target ${body.target}`,
     };
   } catch (error) {
     return {
