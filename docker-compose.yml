@@ -114,6 +114,9 @@ services:
       - "3001:3000"
     environment:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3000}
+      # Server-only base URL for route handlers (/api/health). From inside the
+      # web container the backend is reachable by its Compose service name.
+      API_URL: ${API_URL:-http://identity-access:3000}
       WATCHPACK_POLLING: "true"
     volumes:
       - ./apps/web:/app
