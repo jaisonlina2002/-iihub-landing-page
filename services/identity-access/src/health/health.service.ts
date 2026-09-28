@@ -18,7 +18,11 @@ export class HealthService {
       await this.prisma.$queryRawUnsafe('SELECT 1');
       return { status: 'up', latencyMs: Date.now() - start };
     } catch (e) {
-      return { status: 'down', latencyMs: Date.now() - start, error: (e as Error).message };
+      return {
+        status: 'down',
+        latencyMs: Date.now() - start,
+        error: (e as Error).message,
+      };
     }
   }
 
@@ -49,7 +53,11 @@ export class HealthService {
     };
   }
 
-  private tcpProbe(host: string, port: number, send?: string): Promise<HealthCheckResult> {
+  private tcpProbe(
+    host: string,
+    port: number,
+    send?: string,
+  ): Promise<HealthCheckResult> {
     return new Promise((resolve) => {
       const start = Date.now();
       const socket = new net.Socket();
@@ -69,10 +77,18 @@ export class HealthService {
         done({ status: 'up', latencyMs: Date.now() - start });
       });
       socket.once('timeout', () =>
-        done({ status: 'down', latencyMs: Date.now() - start, error: 'timeout after 2000ms' }),
+        done({
+          status: 'down',
+          latencyMs: Date.now() - start,
+          error: 'timeout after 2000ms',
+        }),
       );
       socket.once('error', (err) =>
-        done({ status: 'down', latencyMs: Date.now() - start, error: (err as Error).message }),
+        done({
+          status: 'down',
+          latencyMs: Date.now() - start,
+          error: (err as Error).message,
+        }),
       );
       socket.connect(port, host);
     });
