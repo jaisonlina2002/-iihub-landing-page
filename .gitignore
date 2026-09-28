@@ -3,6 +3,11 @@ node_modules/
 dist/
 coverage/
 *.log
+*.tsbuildinfo
+
+# Playwright output
+test-results/
+playwright-report/
 
 # Environment (never commit secrets)
 .env
