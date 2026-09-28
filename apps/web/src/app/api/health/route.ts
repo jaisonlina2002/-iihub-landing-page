@@ -10,14 +10,14 @@ export const dynamic = 'force-dynamic';
 
 /**
  * Server-only base URL. `API_URL` lets a container reach the backend by its
- * Compose service name (`http://identity-access:3000`), while the public
- * `NEXT_PUBLIC_API_URL` (`http://localhost:3000`) remains the browser-facing
- * value. Falls back to `http://localhost:3000` when neither is set.
+ * Compose service name (`http://identity-access:4000`), while the public
+ * `NEXT_PUBLIC_API_URL` (`http://localhost:4000`) remains the browser-facing
+ * value. Falls back to `http://localhost:4000` when neither is set.
  */
 const SERVER_API_URL = (
   process.env.API_URL ??
   process.env.NEXT_PUBLIC_API_URL ??
-  'http://localhost:3000'
+  'http://localhost:4000'
 ).replace(/\/+$/, '');
 
 /**

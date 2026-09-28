@@ -26,5 +26,10 @@
       "@config/*": ["src/config/*"]
     }
   },
-  "include": ["src/**/*", "test/**/*"]
+  "include": ["src/**/*", "test/**/*"],
+  "watchOptions": {
+    "watchFile": "fixedpollinginterval",
+    "watchDirectory": "fixedpollinginterval",
+    "fallbackPolling": "fixedinterval"
+  }
 }
