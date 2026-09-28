@@ -82,6 +82,7 @@ services:
   identity-access:
     build:
       context: ./services/identity-access
+    image: iihub-identity-access:latest
     container_name: iihub-identity-access
     restart: unless-stopped
     ports:
@@ -89,6 +90,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-iihub}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-iihub}?schema=public
     depends_on:
       postgres:
         condition: service_healthy
@@ -103,6 +105,7 @@ services:
   web:
     build:
       context: ./apps/web
+    image: iihub-web:latest
     container_name: iihub-web
     restart: unless-stopped
     working_dir: /app
