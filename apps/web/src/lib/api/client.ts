@@ -12,7 +12,7 @@ import axios, { type AxiosInstance } from 'axios';
  * (Docker Compose / CI).
  */
 export const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000'
+  process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
 ).replace(/\/+$/, '');
 
 /** Fallback per-request timeout, in milliseconds. */

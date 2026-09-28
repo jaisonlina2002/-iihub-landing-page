@@ -4,7 +4,7 @@
  *
  * Usage:
  *   npm run check:health
- *   npm run check:health -- --url http://localhost:3000
+ *   npm run check:health -- --url http://localhost:4000
  *   npm run check:health -- --timeout 3000
  *   npm run check:health -- --proxy                # Next.js /api/health route
  *   npm run check:health -- --proxy http://localhost:3001/api/health
@@ -68,7 +68,7 @@ const target = useProxy
       flagValue('--url') ??
       process.env.API_URL ??
       process.env.NEXT_PUBLIC_API_URL ??
-      'http://localhost:3000'
+      'http://localhost:4000'
     ).replace(/\/+$/, '')}/health`;
 
 const startedAt = Date.now();
