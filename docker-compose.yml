@@ -115,7 +115,7 @@ services:
   web:
     build:
       context: ./apps/web
-    image: iihub-web:latest
+    image: iihub-web:dev
     container_name: iihub-web
     restart: unless-stopped
     working_dir: /app
