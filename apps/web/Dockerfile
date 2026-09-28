@@ -2,15 +2,15 @@ FROM node:20-alpine AS dev
 
 WORKDIR /app
 
-# Dependencies install seiyavum
+# Install dependencies
 COPY package*.json ./
 RUN npm ci --no-audit --no-fund
 
-# Application code copy seiyavum
+# Copy application code
 COPY . .
 
 # Next.js default port
 EXPOSE 3000
 
-# Next.js dev server run seiyavum
+# Run the Next.js dev server
 CMD ["npm", "run", "dev"]
