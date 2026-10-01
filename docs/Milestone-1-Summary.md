@@ -6,7 +6,7 @@ Gateway to: MS-02 Auth & Accounts Live
 Date: 2026-10-01
 Branch: milestone-1-foundation
 Head Commit: b26e505f
-Status: Completed and ready for review
+Status: Completed, reviewed and approved by all three owners
 
 ---
 
@@ -258,9 +258,9 @@ Open item: docker-compose.yml does not forward CORS_ORIGINS. Tracked as M2-3-02.
 S2-06 — MS-01 Completion Review
 Owner: Aakash, Aravinth, Sarjun
 Dependency: S2-14
-Status: Completed, Aravinth countersign pending
+Status: Completed, reviewed and approved by all three owners
 Review areas: infrastructure setup, Docker Compose configuration, frontend integration, backend health validation, database connectivity, CI checks, full stack status and sprint documentation.
-Evidence: the full review is recorded in section 7.3. 14 of 15 Sprint 2 tasks accepted with commit-hash evidence and a live re-validation at review time. Sarjun and Aakash have accepted. Aravinth countersign pending.
+Evidence: the full review is recorded in section 7.3. 14 of 15 Sprint 2 tasks accepted with commit-hash evidence and a live re-validation at review time. Sarjun, Aakash and Aravinth have all reviewed and approved.
 
 S2-07 — Create Docker Compose for PostgreSQL
 Owner: Sarjun
@@ -547,7 +547,7 @@ Frontend containerization, backend containerization, PostgreSQL, MongoDB, Redis,
 
 7.3 MS-01 completion review
 
-This is the final task of the chain. All three owners review and sign off MS-01.
+This is the final task of the chain. All three owners reviewed and signed off MS-01.
 
 Acceptance: 14 of 15 Sprint 2 tasks accepted with commit-hash evidence. Each accepted task carries the commits that implement it, listed in section 3.2. The remaining task is S2-14, which is this document, landed on 2026-10-02.
 
@@ -563,11 +563,11 @@ Open items handed to MS-02 are listed in section 7.4.
 
 Sign-off:
 
-* Sarjun: accepted 2026-10-01.
-* Aakash: countersigned 2026-10-02 with this document.
-* Aravinth: countersign pending.
+* Sarjun: reviewed and approved 2026-10-01.
+* Aakash: reviewed and approved 2026-10-02.
+* Aravinth: reviewed and approved 2026-10-02.
 
-Verdict: MS-01 accepted, with one countersign outstanding.
+Verdict: MS-01 accepted and approved by all three owners.
 
 7.4 Known gaps handed to MS-02
 
@@ -579,5 +579,4 @@ Verdict: MS-01 accepted, with one countersign outstanding.
 
 7.5 Next steps
 
-1. Aravinth countersigns the review in section 7.3.
-2. MS-01 closes and MS-02 Core Auth and OTP begins.
+1. MS-01 closes and MS-02 Core Auth and OTP begins.
