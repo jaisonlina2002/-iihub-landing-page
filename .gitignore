@@ -11,6 +11,7 @@ playwright-report/
 
 # Environment (never commit secrets)
 .env
+.env.development
 .env.local
 .env.*.local
 
