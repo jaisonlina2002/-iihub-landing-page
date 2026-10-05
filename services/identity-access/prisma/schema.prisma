@@ -16,15 +16,15 @@ model User {
   authProvider      String   @default("email") @map("auth_provider") @db.VarChar(20)
   passwordHash      String?  @map("password_hash") @db.VarChar(255)   // null for OAuth-only
   institutionId     String?  @map("institution_id") @db.Uuid
-  role              String   @db.VarChar(20)                          // persona
+  accountRole       String   @map("account_role") @db.VarChar(20)       // persona
   verificationBadge Boolean  @default(false) @map("verification_badge")
   accountState      String   @default("pending_verification") @map("account_state") @db.VarChar(20)
-  phone             String?  @db.VarChar(15)
-  emailVerified     Boolean  @default(false) @map("email_verified")
-  authRole          String   @default("individual") @map("auth_role") @db.VarChar(20)
-  oauthSub          String?  @map("oauth_sub") @db.VarChar(191)
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
+  phone             String?  @db.VarChar(15)
+  emailVerified     Boolean  @default(false) @map("email_verified")
+  accountType       String   @default("individual") @map("account_type") @db.VarChar(20)  // permission tier
+  oauthSub          String?  @map("oauth_sub") @db.VarChar(191)
   sessions Session[]
   institution Institution? @relation(fields: [institutionId], references: [institutionId])
   @@map("users")
