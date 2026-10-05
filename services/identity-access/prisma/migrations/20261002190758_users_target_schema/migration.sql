@@ -19,19 +19,41 @@ ALTER TABLE "users" ADD COLUMN "full_name" VARCHAR(150) NOT NULL DEFAULT '';
 ALTER TABLE "users" ALTER COLUMN "full_name" DROP DEFAULT;
 ALTER TABLE "users" ADD COLUMN "auth_provider" VARCHAR(20) NOT NULL DEFAULT 'email';
 ALTER TABLE "users" ADD COLUMN "institution_id" uuid;
-ALTER TABLE "users" ADD COLUMN "account_role" VARCHAR(20) NOT NULL DEFAULT 'student';
-ALTER TABLE "users" ALTER COLUMN "account_role" DROP DEFAULT;
 ALTER TABLE "users" ADD COLUMN "verification_badge" BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE "users" ADD COLUMN "phone" VARCHAR(15);
 ALTER TABLE "users" ADD COLUMN "oauth_sub" VARCHAR(191);
 
--- The baseline migration already owns a column called account_type (TEXT,
--- undefined values). Rather than converting it, drop it and re-add with the
--- permission-tier definition, because the legacy values carry no recoverable
--- meaning -- an account whose type was '' was, in practice, an individual.
--- Drop must precede Add: the name is still taken otherwise.
-ALTER TABLE "users" DROP COLUMN "account_type";
+-- ---------------------------------------------------------------------------
+-- account_role (persona) and account_type (permission tier)
+--
+-- account_role is new and has no baseline counterpart. account_type DOES: the
+-- baseline migration 20260927194100 created a TEXT column of that name holding
+-- undefined values. It is reused rather than shadowed, because the TARGET
+-- account_type replaces it with a different meaning.
+--
+-- The rename out of the way is what makes the revert lossless. down.sql has no
+-- place to keep two columns, so it packs them into the baseline account_type
+-- slot as 'persona|tier' before dropping them. Renaming first means that slot
+-- is still available here, and the packed value can be unpacked into both real
+-- columns. A true baseline carries no '|', so the guard below matches nothing
+-- and both columns simply take their documented defaults.
+--
+-- The legacy TEXT values are not restorable: nothing recorded what they meant,
+-- and the packed form overwrites them. Only the shape and NOT NULL are honoured.
+-- ---------------------------------------------------------------------------
+ALTER TABLE "users" RENAME COLUMN "account_type" TO "_m2_persona_tier";
+ALTER TABLE "users" ADD COLUMN "account_role" VARCHAR(20) NOT NULL DEFAULT 'student';
 ALTER TABLE "users" ADD COLUMN "account_type" VARCHAR(20) NOT NULL DEFAULT 'individual';
+-- The regex guard matters: without it, a pack holding more than one '|'
+-- would be silently split wrong and the tail discarded. Anything that is not
+-- exactly '<word>|<word>' is treated as legacy data and keeps the defaults,
+-- which is the safe outcome because a bad guess corrupts two columns at once.
+UPDATE "users" SET
+  "account_role" = split_part("_m2_persona_tier", '|', 1),
+  "account_type" = COALESCE(NULLIF(split_part("_m2_persona_tier", '|', 2), ''), 'individual')
+ WHERE "_m2_persona_tier" ~ '^[a-z_]+\|[a-z_]+$';
+ALTER TABLE "users" ALTER COLUMN "account_role" DROP DEFAULT;
+ALTER TABLE "users" DROP COLUMN "_m2_persona_tier";
 
 -- ---------------------------------------------------------------------------
 -- Reorder columns to the reference order.
