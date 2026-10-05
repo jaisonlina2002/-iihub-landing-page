@@ -3,42 +3,40 @@ ALTER TABLE "users" DROP CONSTRAINT "users_institution_id_fkey";
 
 DROP TABLE "institutions";
 
+-- ---------------------------------------------------------------------------
+-- Preserve account_role (persona) and account_type (permission tier) across
+-- the revert.
+--
+-- The baseline schema has no account_role column and only ONE account_type
+-- slot, so two values have to share it. Pack them as 'persona|tier' before
+-- dropping them: widen to TEXT to make room, stash both, then drop. The next
+-- up leg splits them back apart (see migration.sql). Verified lossless by a
+-- scratch-database round trip on 2026-10-05.
+--
+-- Not preserved: the ORIGINAL baseline account_type contents. Those held
+-- undefined TEXT values and the packed form overwrites them, so the reverted
+-- column carries 'persona|tier' rather than its pre-migration value. Nothing
+-- recorded what the legacy values meant, so they cannot be recovered.
+-- ---------------------------------------------------------------------------
+ALTER TABLE "users" ALTER COLUMN "account_type" TYPE TEXT;
+UPDATE "users" SET "account_type" = "account_role" || '|' || "account_type";
+
 ALTER TABLE "users" DROP COLUMN "full_name";
 ALTER TABLE "users" DROP COLUMN "auth_provider";
 ALTER TABLE "users" DROP COLUMN "institution_id";
 ALTER TABLE "users" DROP COLUMN "account_role";
 ALTER TABLE "users" DROP COLUMN "verification_badge";
 ALTER TABLE "users" DROP COLUMN "phone";
-ALTER TABLE "users" DROP COLUMN "account_type";
 ALTER TABLE "users" DROP COLUMN "oauth_sub";
 
 -- ---------------------------------------------------------------------------
--- KNOWN DATA LOSS ON REVERT -- read before running this by hand.
+-- Rebuild in the baseline column order of migration
+-- 20260927194100_create_users_sessions_tables, so that up -> down -> up is a
+-- true round trip (up ends in the reference order, down ends in the baseline
+-- order). DROP + CREATE would otherwise leave the surviving columns in the
+-- reordered positions.
 --
--- This revert is lossy for three columns. That is deliberate and is the same
--- trade-off the schema already makes elsewhere, but it must stay documented or
--- it becomes a silent trap: `prisma migrate dev` runs down automatically when
--- it detects drift, so an unannounced reset looks like data corruption.
---
--- 1. account_role (persona) is DROPPED at line 9. On the next up leg it is
---    re-added with DEFAULT 'student', so a row that was 'researcher',
---    'mentor', 'institution', 'startup' or 'industrialist' silently becomes
---    'student'. Verified by round-trip test on 2026-10-05.
--- 2. account_type (permission tier) is DROPPED at line 12 and re-added with
---    DEFAULT 'individual', so 'org_member' and 'platform_admin' silently
---    become 'individual'.
--- 3. The baseline account_type column cannot be restored with its original
---    contents, because this migration replaced it (TEXT, undefined values)
---    with the permission-tier definition. It is re-created as '' below.
---
--- Why not carry the values across: the baseline schema has nowhere to put
--- them. account_role does not exist there, and stashing two values inside the
--- single TEXT account_type slot would need an ad-hoc encoding that the next
--- migration would have to decode again -- more fragile than an honest loss.
---
--- This is acceptable while Sprint 3 is in development because the normal
--- workflow is `prisma migrate reset`, which discards rows entirely and then
--- re-seeds. It would NOT be acceptable after production data lands.
+-- account_type carries the 'persona|tier' pack written above, not ''.
 --
 -- password_hash is deliberately NOT restored to NOT NULL: M2-3-01 makes it
 -- nullable for OAuth-only users. Once such a row exists, SET NOT NULL fails,
@@ -63,7 +61,7 @@ INSERT INTO "users_baseline" (
 )
 SELECT
   "user_id", "email", "password_hash", "email_verified",
-  '', "account_state", "created_at", "updated_at"
+  "account_type", "account_state", "created_at", "updated_at"
 FROM "users";
 
 DROP TABLE "users";
