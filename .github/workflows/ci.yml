@@ -2,7 +2,7 @@ name: IIHub AEMS CI Pipeline
 
 on:
   push:
-    branches: [ main, development, milestone-1-foundation, milestone-2 ]
+    branches: [ main, development, milestone-1-foundation, milestone-2, Feature/S3-frontend ]
   pull_request:
     branches: [ main, development, milestone-1-foundation, milestone-2 ]
 
@@ -67,13 +67,69 @@ jobs:
         working-directory: services/identity-access
         run: npx --no-install oxlint src/ test/ --deny-warnings || npm run lint --if-present
 
+      - name: Type Check (tsc)
+        working-directory: services/identity-access
+        run: npx --no-install tsc --noEmit -p tsconfig.json
+
       - name: Run Test Suites
         working-directory: services/identity-access
         env:
+          OTP_PROVIDER: "local"
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
           REDIS_HOST: "localhost"
           REDIS_PORT: 6379
-        run: npm test --if-present
+        run: npm run test:cov --if-present -- --coverageReporters=text --coverageReporters=json-summary
+
+      - name: Report Auth Module Coverage
+        working-directory: services/identity-access
+        run: |
+          node -e '
+          const fs = require("fs");
+          const GATE = 90; // Master Doc 12.4.4 - at least 90% on auth and OTP code
+          const p = "coverage/coverage-summary.json";
+          if (!fs.existsSync(p)) { console.log("No coverage summary produced."); process.exit(1); }
+          const all = JSON.parse(fs.readFileSync(p, "utf8"));
+          const auth = Object.keys(all).filter((f) => /src[\\/](auth|otp)[\\/]/.test(f));
+          const pct = (k) => (all.total[k] ? all.total[k].pct : 0);
+          console.log("Auth/Otp files found: " + (auth.length || "none"));
+          if (!auth.length) {
+            console.log("src/auth does not exist yet - gate not applied. It starts failing builds the moment auth code lands.");
+            console.log("Overall statements=" + pct("statements") + "% lines=" + pct("lines") + "%");
+            process.exit(0);
+          }
+          // Gate on the auth module as a whole, not file by file: the task says
+          // "auth coverage is >= 90%". Per-file numbers still print below so a
+          // weak file is visible even when the module total passes.
+          const metrics = ["statements", "branches", "functions", "lines"];
+          const perFile = {};
+          const agg = {};
+          for (const k of metrics) agg[k] = { covered: 0, total: 0 };
+          for (const f of auth) {
+            perFile[f] = metrics.map((k) => k + "=" + all[f][k].pct + "%").join(" ");
+            for (const k of metrics) {
+              agg[k].covered += all[f][k].covered || 0;
+              agg[k].total += all[f][k].total || 0;
+            }
+          }
+          const authPct = (k) => (agg[k].total ? Math.round((agg[k].covered / agg[k].total) * 10000) / 100 : 0);
+          let worst = { pct: 100, file: "", metric: "" };
+          for (const f of auth) {
+            for (const k of metrics) {
+              if (all[f][k].pct < worst.pct) worst = { pct: all[f][k].pct, file: f, metric: k };
+            }
+          }
+          console.log("Auth/Otp MODULE " + metrics.map((k) => k + "=" + authPct(k) + "%").join(" "));
+          for (const f of auth) console.log("  " + f + "  " + perFile[f]);
+          console.log("Auth/Otp LOWEST " + worst.pct + "% (" + worst.metric + ") at " + worst.file);
+          console.log("Overall statements=" + pct("statements") + "% lines=" + pct("lines") + "%");
+          const failing = metrics.filter((k) => authPct(k) < GATE);
+          if (failing.length) {
+            console.error("COVERAGE GATE FAILED: auth module below " + GATE + "% on " + failing.join(", "));
+            failing.forEach((k) => console.error("  " + k + "=" + authPct(k) + "%"));
+            process.exit(1);
+          }
+          console.log("COVERAGE GATE PASSED: auth module >= " + GATE + "% on all metrics");
+          '
 
       - name: Build Service
         working-directory: services/identity-access
