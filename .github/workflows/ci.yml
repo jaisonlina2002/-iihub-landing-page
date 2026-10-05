@@ -2,9 +2,9 @@ name: IIHub AEMS CI Pipeline
 
 on:
   push:
-    branches: [ main, development, milestone-1-foundation, milestone-2 ]
+    branches: [ main, development, milestone-1-foundation, milestone-2, 'feature/**' ]
   pull_request:
-    branches: [ main, development, milestone-1-foundation, milestone-2 ]
+    branches: [ main, development, milestone-1-foundation, milestone-2, 'feature/**' ]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -73,6 +73,17 @@ jobs:
       - name: Code Quality (Lint)
         working-directory: services/identity-access
         run: npx --no-install oxlint src/ test/ --deny-warnings || npm run lint --if-present
+
+      - name: Apply Migrations (migrate:deploy)
+        working-directory: services/identity-access
+        env:
+          DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
+        # Applies pending migrations to the throwaway service database. This is
+        # the only place the migration SQL is actually executed in CI, so it is
+        # what catches a broken migration before it reaches a developer's DB.
+        # migrate:deploy never prompts and never drops data - it fails loudly
+        # instead, which is why this does not need --force.
+        run: npm run migrate:deploy
 
       - name: Run Test Suites
         working-directory: services/identity-access
