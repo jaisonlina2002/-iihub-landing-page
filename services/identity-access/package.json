@@ -7,7 +7,9 @@
   "license": "UNLICENSED",
   "scripts": {
     "postinstall": "prisma generate",
-    "migrate:deploy": "prisma migrate deploy", 
+    "migrate:deploy": "prisma migrate deploy",
+    "start:migrated": "npm run migrate:deploy && npm run start:dev",
+    "start:prod:migrated": "npm run migrate:deploy && npm run start:prod", 
     "seed": "prisma db execute --file ./prisma/seed.sql",
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",

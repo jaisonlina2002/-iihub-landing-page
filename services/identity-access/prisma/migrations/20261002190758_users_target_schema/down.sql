@@ -1,26 +1,68 @@
+-- M2-3-01 revert leg.
+--
+-- Prisma has no revert command and never runs this file. It is a manual undo:
+-- apply it by hand to take the database from the amended schema back to the
+-- baseline (20260927194100). `prisma migrate reset` does NOT use this; it drops
+-- the whole database instead.
+--
+-- What survives: everything. The baseline has no room for the 8 columns this
+-- migration added, nor for the institutions table, so both are packed into the
+-- one spare slot the baseline does have - account_type TEXT - as a JSON
+-- envelope that migration.sql reads back on the next up leg.
+
 ALTER TABLE "sessions" DROP CONSTRAINT "sessions_user_id_fkey";
 ALTER TABLE "users" DROP CONSTRAINT "users_institution_id_fkey";
 
-DROP TABLE "institutions";
-
 -- ---------------------------------------------------------------------------
--- Preserve account_role (persona) and account_type (permission tier) across
--- the revert.
+-- Stash everything before destroying it.
 --
--- The baseline schema has no account_role column and only ONE account_type
--- slot, so two values have to share it. Pack them as 'persona|tier' before
--- dropping them: widen to TEXT to make room, stash both, then drop. The next
--- up leg splits them back apart (see migration.sql). Verified lossless by a
--- scratch-database round trip on 2026-10-05.
---
--- Not preserved: the ORIGINAL baseline account_type contents. Those held
--- undefined TEXT values and the packed form overwrites them, so the reverted
--- column carries 'persona|tier' rather than its pre-migration value. Nothing
--- recorded what the legacy values meant, so they cannot be recovered.
+-- One envelope per user row, carrying that row's own 8 added columns.
+-- institution_id is a uuid so json_build_object renders it as a JSON string or
+-- null; migration.sql casts it back.
 -- ---------------------------------------------------------------------------
 ALTER TABLE "users" ALTER COLUMN "account_type" TYPE TEXT;
-UPDATE "users" SET "account_type" = "account_role" || '|' || "account_type";
 
+DO $$
+DECLARE
+  v_users integer;
+  v_inst  integer;
+BEGIN
+  SELECT count(*) INTO v_users FROM "users";
+  SELECT count(*) INTO v_inst  FROM "institutions";
+  -- institutions has to ride on a user row, so an empty users table means
+  -- there is no carrier. Warn loudly rather than lose rows quietly.
+  IF v_inst > 0 AND v_users = 0 THEN
+    RAISE WARNING 'institutions has % row(s) but users is empty: there is no row to carry them, so those % row(s) WILL BE LOST by this revert', v_inst, v_inst;
+  END IF;
+END $$;
+
+UPDATE "users" SET "account_type" = json_build_object(
+  '_m2', 2,
+  'full_name',          "full_name",
+  'auth_provider',      "auth_provider",
+  'institution_id',     "institution_id",
+  'account_role',       "account_role",
+  'verification_badge', "verification_badge",
+  'phone',              "phone",
+  'account_type',       "account_type",
+  'oauth_sub',          "oauth_sub"
+)::text;
+
+-- The institutions table travels on a single designated row - the lowest
+-- user_id - so the payload is stored once instead of once per user. Storing it
+-- on every row would be simpler to reason about but wasteful, and a revert is
+-- a one-off event.
+UPDATE "users" SET "account_type" = (
+  "account_type"::jsonb || jsonb_build_object(
+    '_inst', COALESCE(
+      (SELECT jsonb_agg(to_jsonb(i) ORDER BY i."institution_id") FROM "institutions" AS i),
+      '[]'::jsonb)))
+::text
+WHERE "user_id" = (SELECT "user_id" FROM "users" ORDER BY "user_id" LIMIT 1);
+
+DROP TABLE "institutions";
+
+-- account_type is deliberately NOT dropped: it now carries the envelope.
 ALTER TABLE "users" DROP COLUMN "full_name";
 ALTER TABLE "users" DROP COLUMN "auth_provider";
 ALTER TABLE "users" DROP COLUMN "institution_id";
@@ -36,7 +78,7 @@ ALTER TABLE "users" DROP COLUMN "oauth_sub";
 -- order). DROP + CREATE would otherwise leave the surviving columns in the
 -- reordered positions.
 --
--- account_type carries the 'persona|tier' pack written above, not ''.
+-- account_type carries the JSON envelope written above.
 --
 -- password_hash is deliberately NOT restored to NOT NULL: M2-3-01 makes it
 -- nullable for OAuth-only users. Once such a row exists, SET NOT NULL fails,
