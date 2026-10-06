@@ -27,7 +27,7 @@ model User {
   oauthSub          String?  @map("oauth_sub") @db.VarChar(191)
   sessions Session[]
   institution Institution? @relation(fields: [institutionId], references: [institutionId])
-  adminActions AdminAction[]
+  auditLogs AuditLog[]
   @@map("users")
 }
 
@@ -54,23 +54,30 @@ model Session {
   @@map("sessions")
 }
 
-// Append-only audit trail. There is deliberately no `updatedAt` - a row is
-// written once and never mutated again; a DB trigger (see the migration)
-// raises on UPDATE/DELETE so the invariant holds even if Prisma's generated
-// update/delete methods are ever called.
-model AdminAction {
-  id          String   @id @default(uuid())
-  actorUserId String   @map("actor_user_id") @db.Uuid
-  action      String   @db.VarChar(20)    // approve | reject | suspend | role_change | provider_config
-  targetType  String   @map("target_type") @db.VarChar(30)
-  targetId    String   @map("target_id") @db.Uuid
-  oldValue    Json?    @map("old_value")
-  newValue    Json?    @map("new_value")
-  ip          String?  @db.VarChar(45)     // 45 = longest IPv6 literal
-  createdAt   DateTime @default(now()) @map("created_at")
+// Append-only audit trail.
+// Reference document: IIHub_Database_Schema.xlsx -> PostgreSQL -> 7.3.16.8.
+// Column names, types and nullability mirror that spec exactly - do not add,
+// rename or drop columns without changing the reference document first.
+// There is deliberately no `updatedAt`: a row is written once and never
+// mutated again; a DB trigger (see the migration) raises on UPDATE/DELETE so
+// the invariant holds even if Prisma's generated update/delete methods are
+// ever called.
+model AuditLog {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventId    String   @default(uuid()) @map("event_id") @db.Uuid
+  timestamp  DateTime @default(now())
+  actorId    String?  @map("actor_id") @db.Uuid
+  actorType  String   @map("actor_type") @db.VarChar(20)   // user | admin | system
+  action     String   @db.VarChar(100)
+  entityType String?  @map("entity_type") @db.VarChar(50)
+  entityId   String?  @map("entity_id") @db.Uuid
+  oldValue   Json?    @map("old_value")
+  newValue   Json?    @map("new_value")
+  ipAddress  String?  @map("ip_address") @db.VarChar(45)   // 45 = longest IPv6 literal
+  userAgent  String?  @map("user_agent") @db.Text
 
-  actor User @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  actor User? @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
-  @@index([targetId, createdAt])
-  @@map("admin_actions")
+  @@index([entityId, timestamp])
+  @@map("audit_log")
 }
