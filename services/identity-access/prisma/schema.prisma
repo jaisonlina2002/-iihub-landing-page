@@ -27,6 +27,7 @@ model User {
   oauthSub          String?  @map("oauth_sub") @db.VarChar(191)
   sessions Session[]
   institution Institution? @relation(fields: [institutionId], references: [institutionId])
+  adminActions AdminAction[]
   @@map("users")
 }
 
@@ -51,4 +52,25 @@ model Session {
 
   @@index([userId])
   @@map("sessions")
+}
+
+// Append-only audit trail. There is deliberately no `updatedAt` - a row is
+// written once and never mutated again; a DB trigger (see the migration)
+// raises on UPDATE/DELETE so the invariant holds even if Prisma's generated
+// update/delete methods are ever called.
+model AdminAction {
+  id          String   @id @default(uuid())
+  actorUserId String   @map("actor_user_id") @db.Uuid
+  action      String   @db.VarChar(20)    // approve | reject | suspend | role_change | provider_config
+  targetType  String   @map("target_type") @db.VarChar(30)
+  targetId    String   @map("target_id") @db.Uuid
+  oldValue    Json?    @map("old_value")
+  newValue    Json?    @map("new_value")
+  ip          String?  @db.VarChar(45)     // 45 = longest IPv6 literal
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  actor User @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([targetId, createdAt])
+  @@map("admin_actions")
 }
