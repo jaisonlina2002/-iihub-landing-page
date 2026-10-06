@@ -23,7 +23,7 @@ const isCi =
 // "tests pass" checkbox without proving anything, so CI must never skip.
 if (!databaseUrl && isCi) {
   throw new Error(
-    'admin_actions tests require DATABASE_URL. These tests prove the ' +
+    'audit_log tests require DATABASE_URL. These tests prove the ' +
       'append-only invariant; skipping them in CI would falsely mark ' +
       'M2-3-03 as finished.',
   );
@@ -43,7 +43,7 @@ describe('AuditService', () => {
   let service: AuditService;
   let prisma: PrismaService;
   let actorId: string;
-  const targetId = randomUUID();
+  const entityId = randomUUID();
 
   beforeAll(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -65,9 +65,9 @@ describe('AuditService', () => {
 
   afterAll(async () => {
     if (!databaseUrl) return;
-    // Order matters: the append-only trigger blocks DELETE on admin_actions,
+    // Order matters: the append-only trigger blocks DELETE on audit_log,
     // and the actor FK is RESTRICT, so the audit rows must go first.
-    await prisma.$executeRawUnsafe('TRUNCATE TABLE "admin_actions"');
+    await prisma.$executeRawUnsafe('TRUNCATE TABLE "audit_log"');
     await prisma.user.delete({ where: { id: actorId } }).catch(() => undefined);
     await prisma.$disconnect();
   }, 60000);
@@ -90,38 +90,38 @@ describe('AuditService', () => {
   describeDb('database: append-only', () => {
     it('records approve, reject and role_change as 3 rows', async () => {
       await service.logAction({
-        actorUserId: actorId,
+        actorId: actorId,
         action: 'approve',
-        targetType: 'institution',
-        targetId,
+        entityType: 'institution',
+        entityId,
         newValue: { verificationStatus: 'verified' },
-        ip: '127.0.0.1',
+        ipAddress: '127.0.0.1',
       });
       await service.logAction({
-        actorUserId: actorId,
+        actorId: actorId,
         action: 'reject',
-        targetType: 'institution',
-        targetId,
+        entityType: 'institution',
+        entityId,
         oldValue: { verificationStatus: 'pending' },
         newValue: { verificationStatus: 'rejected' },
       });
       await service.logAction({
-        actorUserId: actorId,
+        actorId: actorId,
         action: 'role_change',
-        targetType: 'user',
-        targetId,
+        entityType: 'user',
+        entityId,
         oldValue: { accountRole: 'student' },
         newValue: { accountRole: 'mentor' },
       });
 
-      const total = await prisma.adminAction.count({
-        where: { actorUserId: actorId },
+      const total = await prisma.auditLog.count({
+        where: { actorId: actorId },
       });
       expect(total).toBe(3);
 
-      const rows = await prisma.adminAction.findMany({
-        where: { actorUserId: actorId },
-        orderBy: { createdAt: 'asc' },
+      const rows = await prisma.auditLog.findMany({
+        where: { actorId: actorId },
+        orderBy: { timestamp: 'asc' },
       });
       expect(rows.map((r) => r.action)).toEqual([
         'approve',
@@ -132,53 +132,53 @@ describe('AuditService', () => {
       // jsonb columns survive the round trip.
       expect(rows[1]!.oldValue).toEqual({ verificationStatus: 'pending' });
       expect(rows[1]!.newValue).toEqual({ verificationStatus: 'rejected' });
-      expect(rows[0]!.ip).toBe('127.0.0.1');
-      expect(rows[0]!.createdAt).toBeInstanceOf(Date);
+      expect(rows[0]!.ipAddress).toBe('127.0.0.1');
+      expect(rows[0]!.timestamp).toBeInstanceOf(Date);
     });
 
     it('reads back by target', async () => {
-      const byTarget = await service.listByTarget('institution', targetId);
+      const byTarget = await service.listByTarget('institution', entityId);
       expect(byTarget.map((r) => r.action)).toEqual(['approve', 'reject']);
 
-      const byActorTarget = await service.listByTarget('user', targetId);
+      const byActorTarget = await service.listByTarget('user', entityId);
       expect(byActorTarget.map((r) => r.action)).toEqual(['role_change']);
     });
 
     it('rejects UPDATE', async () => {
-      const [row] = await service.listByTarget('institution', targetId);
+      const [row] = await service.listByTarget('institution', entityId);
       expect(row).toBeDefined();
 
       await expect(
-        prisma.adminAction.updateMany({
+        prisma.auditLog.updateMany({
           where: { id: row!.id },
           data: { action: 'suspend' },
         }),
       ).rejects.toThrow(/append-only/i);
 
       // The rejected write left nothing behind.
-      const after = await service.listByTarget('institution', targetId);
+      const after = await service.listByTarget('institution', entityId);
       expect(after[0]!.action).toBe('approve');
     });
 
     it('rejects DELETE', async () => {
-      const [row] = await service.listByTarget('institution', targetId);
+      const [row] = await service.listByTarget('institution', entityId);
       expect(row).toBeDefined();
 
       await expect(
-        prisma.adminAction.deleteMany({ where: { id: row!.id } }),
+        prisma.auditLog.deleteMany({ where: { id: row!.id } }),
       ).rejects.toThrow(/append-only/i);
 
-      const still = await service.listByTarget('institution', targetId);
+      const still = await service.listByTarget('institution', entityId);
       expect(still).toHaveLength(2);
     });
 
     it('still rejects a raw SQL DELETE', async () => {
       await expect(
-        prisma.$executeRaw`DELETE FROM "admin_actions" WHERE "actor_user_id" = ${actorId}`,
+        prisma.$executeRaw`DELETE FROM "audit_log" WHERE "actor_id" = ${actorId}`,
       ).rejects.toThrow(/append-only/i);
 
-      const total = await prisma.adminAction.count({
-        where: { actorUserId: actorId },
+      const total = await prisma.auditLog.count({
+        where: { actorId: actorId },
       });
       expect(total).toBe(3);
     });
@@ -192,21 +192,21 @@ describe('AuditService', () => {
     // Actor ID, IP Address, Action, and Before/After payloads."
     it('captures timestamp, Actor ID, IP Address, Action and Before/After payloads', async () => {
       await service.logAction({
-        actorUserId: actorId,
+        actorId: actorId,
         action: 'role_change',
-        targetType: 'user',
-        targetId: target,
+        entityType: 'user',
+        entityId: target,
         oldValue: { accountRole: 'student', accountState: 'pending_verification' },
         newValue: { accountRole: 'mentor', accountState: 'active' },
-        ip,
+        ipAddress: ip,
       });
 
       const [entry] = await service.listByTarget('user', target);
 
       expect(entry).toBeDefined();
-      expect(entry!.createdAt).toBeInstanceOf(Date); // timestamp
-      expect(entry!.actorUserId).toBe(actorId); // Actor ID
-      expect(entry!.ip).toBe(ip); // IP Address
+      expect(entry!.timestamp).toBeInstanceOf(Date); // timestamp
+      expect(entry!.actorId).toBe(actorId); // Actor ID
+      expect(entry!.ipAddress).toBe(ip); // IP Address
       expect(entry!.action).toBe('role_change'); // Action
       expect(entry!.oldValue).toEqual({
         accountRole: 'student',
@@ -224,13 +224,13 @@ describe('AuditService', () => {
       expect(entry).toBeDefined();
 
       await expect(
-        prisma.adminAction.updateMany({
+        prisma.auditLog.updateMany({
           where: { id: entry!.id },
           data: { action: 'approve' },
         }),
       ).rejects.toThrow(/append-only/i);
       await expect(
-        prisma.adminAction.deleteMany({ where: { id: entry!.id } }),
+        prisma.auditLog.deleteMany({ where: { id: entry!.id } }),
       ).rejects.toThrow(/append-only/i);
 
       const after = await service.listByTarget('user', target);
@@ -240,13 +240,13 @@ describe('AuditService', () => {
 
     // Test Steps 2: "Search logs by User ID, IP Address, and Action Type"
     it('searches by User ID', async () => {
-      const hits = await service.search({ actorUserId: actorId });
+      const hits = await service.search({ actorId: actorId });
       expect(hits.length).toBeGreaterThan(0);
-      expect(hits.every((h) => h.actorUserId === actorId)).toBe(true);
+      expect(hits.every((h) => h.actorId === actorId)).toBe(true);
     });
 
     it('searches by IP Address', async () => {
-      const hits = await service.search({ ip });
+      const hits = await service.search({ ipAddress: ip });
       expect(hits.map((h) => h.action)).toEqual(['role_change']);
     });
 
@@ -261,11 +261,11 @@ describe('AuditService', () => {
     });
 
     it('searches by target', async () => {
-      const hits = await service.search({ targetType: 'user', targetId: target });
+      const hits = await service.search({ entityType: 'user', entityId: target });
       expect(hits).toHaveLength(1);
       expect(hits[0]!.action).toBe('role_change');
 
-      await expect(service.search({ targetType: 'user', targetId: randomUUID() })).resolves.toEqual([]);
+      await expect(service.search({ entityType: 'user', entityId: randomUUID() })).resolves.toEqual([]);
     });
 
     // Test Data: "Date Range: Last 7 days"
@@ -298,13 +298,13 @@ describe('AuditService', () => {
 
       for (const a of actions) {
         await service.logAction({
-          actorUserId: actorId,
+          actorId: actorId,
           action: a.action,
-          targetType: 'user',
-          targetId: target,
+          entityType: 'user',
+          entityId: target,
           oldValue: a.oldValue,
           newValue: a.newValue,
-          ip: '198.51.100.7',
+          ipAddress: '198.51.100.7',
         });
       }
 
@@ -326,8 +326,8 @@ describe('AuditService', () => {
   });
 });
 
-describe('no API mutates admin_actions', () => {
-  const mutating = /\badminAction\s*\.\s*(update|updateMany|delete|deleteMany|upsert)\s*\(/;
+describe('no API mutates audit_log', () => {
+  const mutating = /\bauditLog\s*\.\s*(update|updateMany|delete|deleteMany|upsert)\s*\(/;
 
   function collectTsFiles(dir: string, out: string[] = []): string[] {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {

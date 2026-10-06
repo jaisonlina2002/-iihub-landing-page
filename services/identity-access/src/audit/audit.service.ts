@@ -1,13 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import { AdminAction, Prisma } from '../generated/prisma/client';
+import { AuditLog, Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 /**
- * Legal values for admin_actions.action.
+ * Legal values for audit_log.action - the decisions an admin can take.
  *
- * The column is VARCHAR(20) rather than a Postgres enum to stay consistent
- * with the rest of the schema (account_state, account_role, ...). The type
- * still gives compile-time safety, so a typo cannot be written at runtime.
+ * The column is VARCHAR(100) to match the reference document
+ * (IIHub_Database_Schema.xlsx 7.3.16.8). It is a plain string rather than a
+ * Postgres enum to stay consistent with the rest of the schema
+ * (account_state, account_role, ...). The union type below still gives
+ * compile-time safety, so a typo cannot be written at runtime.
  */
 export const ADMIN_ACTIONS = [
   'approve',
@@ -19,33 +21,42 @@ export const ADMIN_ACTIONS = [
 
 export type AdminActionKind = (typeof ADMIN_ACTIONS)[number];
 
+/** Legal values for audit_log.actor_type - a CHECK constraint in the DB. */
+export const ACTOR_TYPES = ['user', 'admin', 'system'] as const;
+
+export type ActorType = (typeof ACTOR_TYPES)[number];
+
 export interface LogActionInput {
-  actorUserId: string;
+  actorId: string;
+  /** Defaults to 'admin' - this service exists for admin decisions. */
+  actorType?: ActorType;
   action: AdminActionKind;
-  targetType: string;
-  targetId: string;
+  entityType: string;
+  entityId: string;
   oldValue?: unknown;
   newValue?: unknown;
-  ip?: string;
+  ipAddress?: string;
+  userAgent?: string;
 }
 
 export interface AuditSearch {
-  actorUserId?: string;
-  ip?: string;
+  actorId?: string;
+  ipAddress?: string;
   action?: string;
-  targetType?: string;
-  targetId?: string;
+  entityType?: string;
+  entityId?: string;
   from?: Date;
   to?: Date;
 }
 
 /**
- * Write path for the append-only admin_actions audit trail.
+ * Write path for the append-only audit_log trail
+ * (IIHub_Database_Schema.xlsx 7.3.16.8).
  *
- * Deliberately exposes no update() or delete(): admin_actions is written once
- * and never mutated. A BEFORE UPDATE OR DELETE trigger in the migration
- * enforces the same rule at the database, so the guarantee holds even for
- * callers that bypass this service.
+ * Deliberately exposes no update() or delete(): audit_log is written once and
+ * never mutated. A BEFORE UPDATE OR DELETE trigger in the migration enforces
+ * the same rule at the database, so the guarantee holds even for callers that
+ * bypass this service.
  */
 @Injectable()
 export class AuditService {
@@ -59,26 +70,28 @@ export class AuditService {
    * Silently swallowing it would let actions happen without a trace.
    */
   async logAction(input: LogActionInput): Promise<void> {
-    await this.prisma.adminAction.create({
+    await this.prisma.auditLog.create({
       data: {
-        actorUserId: input.actorUserId,
+        actorId: input.actorId,
+        actorType: input.actorType ?? 'admin',
         action: input.action,
-        targetType: input.targetType,
-        targetId: input.targetId,
+        entityType: input.entityType,
+        entityId: input.entityId,
         oldValue: input.oldValue as Prisma.InputJsonValue | undefined,
         newValue: input.newValue as Prisma.InputJsonValue | undefined,
-        ip: input.ip,
+        ipAddress: input.ipAddress,
+        userAgent: input.userAgent,
       },
     });
   }
 
   async listByTarget(
-    targetType: string,
-    targetId: string,
-  ): Promise<AdminAction[]> {
-    return this.prisma.adminAction.findMany({
-      where: { targetType, targetId },
-      orderBy: { createdAt: 'asc' },
+    entityType: string,
+    entityId: string,
+  ): Promise<AuditLog[]> {
+    return this.prisma.auditLog.findMany({
+      where: { entityType, entityId },
+      orderBy: { timestamp: 'asc' },
     });
   }
 
@@ -90,23 +103,23 @@ export class AuditService {
    * written is a legitimate query and should return an empty list, not fail to
    * compile.
    */
-  async search(query: AuditSearch, limit = 100): Promise<AdminAction[]> {
-    const where: Prisma.AdminActionWhereInput = {};
-    if (query.actorUserId) where.actorUserId = query.actorUserId;
-    if (query.ip) where.ip = query.ip;
+  async search(query: AuditSearch, limit = 100): Promise<AuditLog[]> {
+    const where: Prisma.AuditLogWhereInput = {};
+    if (query.actorId) where.actorId = query.actorId;
+    if (query.ipAddress) where.ipAddress = query.ipAddress;
     if (query.action) where.action = query.action;
-    if (query.targetType) where.targetType = query.targetType;
-    if (query.targetId) where.targetId = query.targetId;
+    if (query.entityType) where.entityType = query.entityType;
+    if (query.entityId) where.entityId = query.entityId;
     if (query.from || query.to) {
-      where.createdAt = {
+      where.timestamp = {
         ...(query.from ? { gte: query.from } : {}),
         ...(query.to ? { lte: query.to } : {}),
       };
     }
 
-    return this.prisma.adminAction.findMany({
+    return this.prisma.auditLog.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
+      orderBy: { timestamp: 'desc' },
       take: limit,
     });
   }
