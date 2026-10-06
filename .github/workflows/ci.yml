@@ -151,6 +151,18 @@ jobs:
           console.log("COVERAGE GATE PASSED: auth module >= " + GATE + "% on all metrics");
           '
 
+      # test:e2e existed but nothing invoked it, so the HTTP contract
+      # (GET / -> 200) was never checked. Runs after migrate:deploy so the
+      # database the app boots against already has its schema.
+      - name: Run E2E Suite
+        working-directory: services/identity-access
+        env:
+          OTP_PROVIDER: "local"
+          DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
+          REDIS_HOST: "localhost"
+          REDIS_PORT: 6379
+        run: npm run test:e2e
+
       - name: Build Service
         working-directory: services/identity-access
         run: npm run build --if-present
