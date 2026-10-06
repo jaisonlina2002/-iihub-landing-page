@@ -2,7 +2,7 @@ name: IIHub AEMS CI Pipeline
 
 on:
   push:
-# Both casings are listed on purpose: GitHub branch filters are case
+    # Both casings are listed on purpose: GitHub branch filters are case
     # sensitive, so 'feature/**' alone would not match Feature/S3-frontend.
     branches: [ main, development, milestone-1-foundation, milestone-2, 'feature/**', 'Feature/**' ]
   pull_request:
