@@ -1,7 +1,7 @@
 ## Prerequisites — Node.js Version Convention
 
 - **Node.js v20 LTS** required: `>=20.0.0 <21.0.0`, npm `>=10.0.0`
-- Pinned in `.nvmrc` (**20.18.0**)
+- Pinned in `.nvmrc` (**20**)
 - With [nvm](https://github.com/nvm-sh/nvm): run `nvm use` in the repo root
 - Verify: `node -v` should print `v20.x`
 
