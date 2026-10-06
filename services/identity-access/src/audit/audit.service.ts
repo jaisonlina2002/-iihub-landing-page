@@ -29,6 +29,16 @@ export interface LogActionInput {
   ip?: string;
 }
 
+export interface AuditSearch {
+  actorUserId?: string;
+  ip?: string;
+  action?: string;
+  targetType?: string;
+  targetId?: string;
+  from?: Date;
+  to?: Date;
+}
+
 /**
  * Write path for the append-only admin_actions audit trail.
  *
@@ -69,6 +79,35 @@ export class AuditService {
     return this.prisma.adminAction.findMany({
       where: { targetType, targetId },
       orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  /**
+   * TC_ADM_004 step 2: "Search logs by User ID, IP Address, and Action Type".
+   *
+   * Filters are optional and ANDed together. `action` is deliberately a plain
+   * string rather than AdminActionKind - searching for a value that was never
+   * written is a legitimate query and should return an empty list, not fail to
+   * compile.
+   */
+  async search(query: AuditSearch, limit = 100): Promise<AdminAction[]> {
+    const where: Prisma.AdminActionWhereInput = {};
+    if (query.actorUserId) where.actorUserId = query.actorUserId;
+    if (query.ip) where.ip = query.ip;
+    if (query.action) where.action = query.action;
+    if (query.targetType) where.targetType = query.targetType;
+    if (query.targetId) where.targetId = query.targetId;
+    if (query.from || query.to) {
+      where.createdAt = {
+        ...(query.from ? { gte: query.from } : {}),
+        ...(query.to ? { lte: query.to } : {}),
+      };
+    }
+
+    return this.prisma.adminAction.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: limit,
     });
   }
 }

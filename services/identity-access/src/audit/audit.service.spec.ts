@@ -183,6 +183,147 @@ describe('AuditService', () => {
       expect(total).toBe(3);
     });
   });
+
+  describeDb('TC_ADM_004 - Compliance & Audit Logs', () => {
+    const target = randomUUID();
+    const ip = '203.0.113.42';
+
+    // Expected Result: "Complete immutable audit log entries with timestamp,
+    // Actor ID, IP Address, Action, and Before/After payloads."
+    it('captures timestamp, Actor ID, IP Address, Action and Before/After payloads', async () => {
+      await service.logAction({
+        actorUserId: actorId,
+        action: 'role_change',
+        targetType: 'user',
+        targetId: target,
+        oldValue: { accountRole: 'student', accountState: 'pending_verification' },
+        newValue: { accountRole: 'mentor', accountState: 'active' },
+        ip,
+      });
+
+      const [entry] = await service.listByTarget('user', target);
+
+      expect(entry).toBeDefined();
+      expect(entry!.createdAt).toBeInstanceOf(Date); // timestamp
+      expect(entry!.actorUserId).toBe(actorId); // Actor ID
+      expect(entry!.ip).toBe(ip); // IP Address
+      expect(entry!.action).toBe('role_change'); // Action
+      expect(entry!.oldValue).toEqual({
+        accountRole: 'student',
+        accountState: 'pending_verification',
+      }); // Before payload
+      expect(entry!.newValue).toEqual({
+        accountRole: 'mentor',
+        accountState: 'active',
+      }); // After payload
+    });
+
+    // Expected Result: "Complete IMMUTABLE audit log entries"
+    it('does not allow an existing entry to be altered or removed', async () => {
+      const [entry] = await service.listByTarget('user', target);
+      expect(entry).toBeDefined();
+
+      await expect(
+        prisma.adminAction.updateMany({
+          where: { id: entry!.id },
+          data: { action: 'approve' },
+        }),
+      ).rejects.toThrow(/append-only/i);
+      await expect(
+        prisma.adminAction.deleteMany({ where: { id: entry!.id } }),
+      ).rejects.toThrow(/append-only/i);
+
+      const after = await service.listByTarget('user', target);
+      expect(after).toHaveLength(1);
+      expect(after[0]!.action).toBe('role_change');
+    });
+
+    // Test Steps 2: "Search logs by User ID, IP Address, and Action Type"
+    it('searches by User ID', async () => {
+      const hits = await service.search({ actorUserId: actorId });
+      expect(hits.length).toBeGreaterThan(0);
+      expect(hits.every((h) => h.actorUserId === actorId)).toBe(true);
+    });
+
+    it('searches by IP Address', async () => {
+      const hits = await service.search({ ip });
+      expect(hits.map((h) => h.action)).toEqual(['role_change']);
+    });
+
+    it('searches by Action Type', async () => {
+      const hits = await service.search({ action: 'role_change' });
+      expect(hits.length).toBeGreaterThan(0);
+      expect(hits.every((h) => h.action === 'role_change')).toBe(true);
+    });
+
+    it('returns an empty list for an action value that was never written', async () => {
+      await expect(service.search({ action: 'ROLE_UPDATE' })).resolves.toEqual([]);
+    });
+
+    it('searches by target', async () => {
+      const hits = await service.search({ targetType: 'user', targetId: target });
+      expect(hits).toHaveLength(1);
+      expect(hits[0]!.action).toBe('role_change');
+
+      await expect(service.search({ targetType: 'user', targetId: randomUUID() })).resolves.toEqual([]);
+    });
+
+    // Test Data: "Date Range: Last 7 days"
+    it('searches within a date range', async () => {
+      const recent = await service.search({
+        from: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
+        to: new Date(Date.now() + 60 * 1000),
+      });
+      expect(recent.length).toBeGreaterThan(0);
+
+      const future = await service.search({ from: new Date(Date.now() + 60 * 60 * 1000) });
+      expect(future).toEqual([]);
+
+      const upToOnly = await service.search({ to: new Date(Date.now() + 60 * 1000) });
+      expect(upToOnly.length).toBeGreaterThan(0);
+    });
+  });
+
+  describeDb('TC_ADM_002 - User Management actions', () => {
+    // Objective: "Verify Admin can approve, reject, suspend, or change roles
+    // of user accounts."
+    it('records all four admin actions with their before/after payloads', async () => {
+      const target = randomUUID();
+      const actions = [
+        { action: 'approve' as const, oldValue: { accountState: 'pending_verification' }, newValue: { accountState: 'active' } },
+        { action: 'reject' as const, oldValue: { accountState: 'pending_verification' }, newValue: { accountState: 'rejected' } },
+        { action: 'suspend' as const, oldValue: { accountState: 'active' }, newValue: { accountState: 'suspended' } },
+        { action: 'role_change' as const, oldValue: { accountRole: 'student' }, newValue: { accountRole: 'mentor' } },
+      ];
+
+      for (const a of actions) {
+        await service.logAction({
+          actorUserId: actorId,
+          action: a.action,
+          targetType: 'user',
+          targetId: target,
+          oldValue: a.oldValue,
+          newValue: a.newValue,
+          ip: '198.51.100.7',
+        });
+      }
+
+      const rows = await service.listByTarget('user', target);
+      expect(rows.map((r) => r.action)).toEqual([
+        'approve',
+        'reject',
+        'suspend',
+        'role_change',
+      ]);
+      expect(rows[2]!.newValue).toEqual({ accountState: 'suspended' });
+      expect(rows[3]!.newValue).toEqual({ accountRole: 'mentor' });
+    });
+
+    // The rest of TC_ADM_002 - "User status changes to 'Active'; approval
+    // email sent. Suspended user immediately blocked from logging in." - needs
+    // the admin endpoints (M2-3-04) and mail (M2-3-05), which do not exist yet.
+    // See the report for what is blocked and on which task.
+  });
 });
 
 describe('no API mutates admin_actions', () => {
