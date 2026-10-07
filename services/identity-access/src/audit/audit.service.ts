@@ -1,0 +1,126 @@
+import { Injectable } from '@nestjs/common';
+import { AuditLog, Prisma } from '../generated/prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+
+/**
+ * Legal values for audit_log.action - the decisions an admin can take.
+ *
+ * The column is VARCHAR(100) to match the reference document
+ * (IIHub_Database_Schema.xlsx 7.3.16.8). It is a plain string rather than a
+ * Postgres enum to stay consistent with the rest of the schema
+ * (account_state, account_role, ...). The union type below still gives
+ * compile-time safety, so a typo cannot be written at runtime.
+ */
+export const ADMIN_ACTIONS = [
+  'approve',
+  'reject',
+  'suspend',
+  'role_change',
+  'provider_config',
+] as const;
+
+export type AdminActionKind = (typeof ADMIN_ACTIONS)[number];
+
+/** Legal values for audit_log.actor_type - a CHECK constraint in the DB. */
+export const ACTOR_TYPES = ['user', 'admin', 'system'] as const;
+
+export type ActorType = (typeof ACTOR_TYPES)[number];
+
+export interface LogActionInput {
+  actorId: string;
+  /** Defaults to 'admin' - this service exists for admin decisions. */
+  actorType?: ActorType;
+  action: AdminActionKind;
+  entityType: string;
+  entityId: string;
+  oldValue?: unknown;
+  newValue?: unknown;
+  ipAddress?: string;
+  userAgent?: string;
+}
+
+export interface AuditSearch {
+  actorId?: string;
+  ipAddress?: string;
+  action?: string;
+  entityType?: string;
+  entityId?: string;
+  from?: Date;
+  to?: Date;
+}
+
+/**
+ * Write path for the append-only audit_log trail
+ * (IIHub_Database_Schema.xlsx 7.3.16.8).
+ *
+ * Deliberately exposes no update() or delete(): audit_log is written once and
+ * never mutated. A BEFORE UPDATE OR DELETE trigger in the migration enforces
+ * the same rule at the database, so the guarantee holds even for callers that
+ * bypass this service.
+ */
+@Injectable()
+export class AuditService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * The single call every mutating endpoint makes.
+   *
+   * There is no try/catch here on purpose: if the audit row cannot be written
+   * the exception propagates and the caller's action is treated as failed.
+   * Silently swallowing it would let actions happen without a trace.
+   */
+  async logAction(input: LogActionInput): Promise<void> {
+    await this.prisma.auditLog.create({
+      data: {
+        actorId: input.actorId,
+        actorType: input.actorType ?? 'admin',
+        action: input.action,
+        entityType: input.entityType,
+        entityId: input.entityId,
+        oldValue: input.oldValue as Prisma.InputJsonValue | undefined,
+        newValue: input.newValue as Prisma.InputJsonValue | undefined,
+        ipAddress: input.ipAddress,
+        userAgent: input.userAgent,
+      },
+    });
+  }
+
+  async listByTarget(
+    entityType: string,
+    entityId: string,
+  ): Promise<AuditLog[]> {
+    return this.prisma.auditLog.findMany({
+      where: { entityType, entityId },
+      orderBy: { timestamp: 'asc' },
+    });
+  }
+
+  /**
+   * TC_ADM_004 step 2: "Search logs by User ID, IP Address, and Action Type".
+   *
+   * Filters are optional and ANDed together. `action` is deliberately a plain
+   * string rather than AdminActionKind - searching for a value that was never
+   * written is a legitimate query and should return an empty list, not fail to
+   * compile.
+   */
+  async search(query: AuditSearch, limit = 100): Promise<AuditLog[]> {
+    const where: Prisma.AuditLogWhereInput = {};
+    if (query.actorId) where.actorId = query.actorId;
+    if (query.ipAddress) where.ipAddress = query.ipAddress;
+    if (query.action) where.action = query.action;
+    if (query.entityType) where.entityType = query.entityType;
+    if (query.entityId) where.entityId = query.entityId;
+    if (query.from || query.to) {
+      where.timestamp = {
+        ...(query.from ? { gte: query.from } : {}),
+        ...(query.to ? { lte: query.to } : {}),
+      };
+    }
+
+    return this.prisma.auditLog.findMany({
+      where,
+      orderBy: { timestamp: 'desc' },
+      take: limit,
+    });
+  }
+}
