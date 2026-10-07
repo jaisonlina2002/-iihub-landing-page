@@ -1,10 +1,4 @@
-import {
-  registerUser,
-  loginUser,
-  verifyOtp,
-  resendOtp,
-  AuthApiError,
-} from './auth';
+import { registerUser, loginUser, verifyOtp } from './auth';
 
 describe('Auth API Client Verification', () => {
   beforeEach(() => {
@@ -47,6 +41,8 @@ describe('Auth API Client Verification', () => {
 
     await expect(
       verifyOtp({ identifier: 'test@example.com', otp: '123456' })
-    ).rejects.toThrow('We could not reach the server. Check your connection and try again.');
+    ).rejects.toThrow(
+      'We could not reach the server. Check your connection and try again.'
+    );
   });
 });
