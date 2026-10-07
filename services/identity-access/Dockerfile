@@ -31,7 +31,9 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=4000
 
-COPY package*.json ./
+COPY package*.json prisma.config.ts ./
+
+COPY prisma ./prisma
 
 RUN npm ci --omit=dev --ignore-scripts
 
@@ -39,4 +41,4 @@ COPY --from=builder /app/dist ./dist
 
 EXPOSE 4000
 
-CMD ["node", "dist/main"]
+CMD ["npm", "run", "start:prod:migrated"]
