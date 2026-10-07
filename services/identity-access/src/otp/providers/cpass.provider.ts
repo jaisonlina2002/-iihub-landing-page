@@ -64,6 +64,9 @@ export class CpassOtpProvider implements OtpProvider {
       this.logger.error(`CPaaS email send failed: ${response.status} ${body}`);
       throw new Error('Otp delivery failed');
     }
+
+    const accepted = await response.text();
+    this.logger.log(`CPaaS email accepted (${response.status}) to ${to}: ${accepted.slice(0, 200)}`);
   }
 
   async sendSms(to: string, code: string): Promise<void> {

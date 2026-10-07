@@ -81,16 +81,6 @@ services:
       retries: 5
     networks:
       - iihub-net
-  mailhog:
-    image: mailhog/mailhog:v1.0.1
-    container_name: iihub-mailhog
-    restart: unless-stopped
-    ports:
-      - "1025:1025"
-      - "8025:8025"
-    networks:
-      - iihub-net
-
   identity-access:
     build:
       context: ./services/identity-access
@@ -118,15 +108,8 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD}
       MONGO_HOST: mongo
       MONGO_PORT: 27017
-      # OTP_PROVIDER=local keeps development and tests off real inboxes and
-      # phones. Inside this container MailHog is reachable by service name,
-      # which is why these are literal rather than read from .env.
-      OTP_PROVIDER: ${OTP_PROVIDER:-local}
-      MAILHOG_SMTP_HOST: mailhog
-      MAILHOG_SMTP_PORT: 1025
-      MAILHOG_API_URL: http://mailhog:8025
-      # Zoho CPaaS credentials (M2-3-05). Values come from the gitignored .env;
-      # names live here so OTP_PROVIDER=cpass works inside the container too.
+      # Zoho CPaaS OTP delivery (M2-3-05). Values come from the gitignored
+      # .env; names live here so the container gets them too.
       CPASS_API_URL: ${CPASS_API_URL:-}
       CPASS_CLIENT_ID: ${CPASS_CLIENT_ID:-}
       CPASS_CLIENT_SECRET: ${CPASS_CLIENT_SECRET:-}
@@ -135,8 +118,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      mailhog:
-        condition: service_started
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:4000/health"]
       interval: 10s

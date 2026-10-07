@@ -94,7 +94,6 @@ jobs:
       - name: Run Test Suites
         working-directory: services/identity-access
         env:
-          OTP_PROVIDER: "local"
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
           REDIS_HOST: "localhost"
           REDIS_PORT: 6379
@@ -157,7 +156,6 @@ jobs:
       - name: Run E2E Suite
         working-directory: services/identity-access
         env:
-          OTP_PROVIDER: "local"
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
           REDIS_HOST: "localhost"
           REDIS_PORT: 6379

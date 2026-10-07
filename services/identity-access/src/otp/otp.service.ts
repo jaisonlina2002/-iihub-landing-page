@@ -73,10 +73,8 @@ export class OtpService {
       await this.provider.sendSms(options.mobile, code);
     }
 
-    // local provider prints the code; never log the code for cpass
-    if (this.provider.name === 'local') {
-      this.logger.log(`Email OTP issued via local provider to ${identifier}`);
-    }
+    // never log the code itself - only that it went out
+    this.logger.log(`Email OTP issued to ${identifier}`);
   }
 
   async verify(identifier: string, code: string): Promise<OtpVerifyResult> {
