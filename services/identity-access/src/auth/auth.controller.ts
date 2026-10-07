@@ -35,7 +35,7 @@ export class AuthController {
   @Post('register')
   async register(@Body() registerDto: RegisterDto) {
     // User-row provisioning lands in M2-3-09; issuing the OTP here lets the
-    // M2-3-05 DONE WHEN (signup shows the code in MailHog) be proven now.
+    // M2-3-05 DONE WHEN (signup issues an OTP through CPaaS) be proven now.
     await this.otpService.issue(registerDto.email);
 
     return {
