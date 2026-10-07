@@ -12,6 +12,7 @@ import {
 
 import { Response } from 'express';
 
+import { OtpService } from '../otp/otp.service';
 import { RateLimitGuard } from '../rate-limit/rate-limit.guard';
 
 import { AuthService } from './auth.service';
@@ -25,13 +26,20 @@ import { VerifyOtpDto } from './dto/verify-otp.dto';
 
 @Controller('api/auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly otpService: OtpService,
+  ) {}
 
   @UseGuards(RateLimitGuard)
   @Post('register')
-  register(@Body() _registerDto: RegisterDto) {
+  async register(@Body() registerDto: RegisterDto) {
+    // User-row provisioning lands in M2-3-09; issuing the OTP here lets the
+    // M2-3-05 DONE WHEN (signup shows the code in MailHog) be proven now.
+    await this.otpService.issue(registerDto.email);
+
     return {
-      message: 'Register endpoint stub',
+      message: 'Verification code sent',
     };
   }
 
@@ -72,17 +80,57 @@ async login(
 
   @UseGuards(RateLimitGuard)
   @Post('otp/verify')
-  verifyOtp(@Body() _verifyOtpDto: VerifyOtpDto) {
+  async verifyOtp(@Body() verifyOtpDto: VerifyOtpDto) {
+    const result = await this.otpService.verify(
+      verifyOtpDto.identifier,
+      verifyOtpDto.otp,
+    );
+
+    if (result.status !== 'verified') {
+      this.otpService.verifyHttpResult(result);
+    }
+
     return {
-      message: 'OTP verification endpoint stub',
+      message: 'Verification code verified',
     };
   }
 
   @UseGuards(RateLimitGuard)
   @Post('otp/resend')
-  resendOtp(@Body() _resendOtpDto: ResendOtpDto) {
+  async resendOtp(
+    @Body() resendOtpDto: ResendOtpDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const locked = await this.otpService.isLocked(resendOtpDto.identifier);
+
+    if (locked) {
+      response.header('Retry-After', locked.retryAfter.toString());
+      throw new HttpException(
+        {
+          statusCode: 429,
+          message: 'Too many incorrect attempts',
+          retryAfter: locked.retryAfter,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    try {
+      await this.otpService.assertResendCooldown(resendOtpDto.identifier);
+    } catch (error) {
+      if (error instanceof HttpException) {
+        const body = error.getResponse() as { retryAfter?: number };
+        if (body?.retryAfter) {
+          response.header('Retry-After', body.retryAfter.toString());
+        }
+      }
+      throw error;
+    }
+
+    await this.otpService.issue(resendOtpDto.identifier);
+
     return {
-      message: 'OTP resend endpoint stub',
+      message: 'Verification code sent',
     };
   }
 

@@ -125,6 +125,13 @@ services:
       MAILHOG_SMTP_HOST: mailhog
       MAILHOG_SMTP_PORT: 1025
       MAILHOG_API_URL: http://mailhog:8025
+      # Zoho CPaaS credentials (M2-3-05). Values come from the gitignored .env;
+      # names live here so OTP_PROVIDER=cpass works inside the container too.
+      CPASS_API_URL: ${CPASS_API_URL:-}
+      CPASS_CLIENT_ID: ${CPASS_CLIENT_ID:-}
+      CPASS_CLIENT_SECRET: ${CPASS_CLIENT_SECRET:-}
+      CPASS_FROM_ADDRESS: ${CPASS_FROM_ADDRESS:-}
+      CPASS_SMS_ENABLED: ${CPASS_SMS_ENABLED:-false}
     depends_on:
       postgres:
         condition: service_healthy
