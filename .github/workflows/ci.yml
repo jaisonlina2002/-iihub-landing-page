@@ -98,6 +98,9 @@ jobs:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
           REDIS_HOST: "localhost"
           REDIS_PORT: 6379
+          # Throwaway value for the CI run only - never reuse it anywhere else.
+          JWT_SECRET: "ci-only-jwt-secret-not-used-in-any-real-environment"
+          JWT_EXPIRES_IN: "30m"
         run: npm run test:cov --if-present -- --coverageReporters=text --coverageReporters=json-summary
 
       - name: Report Auth Module Coverage
@@ -161,6 +164,9 @@ jobs:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
           REDIS_HOST: "localhost"
           REDIS_PORT: 6379
+          # Throwaway value for the CI run only - never reuse it anywhere else.
+          JWT_SECRET: "ci-only-jwt-secret-not-used-in-any-real-environment"
+          JWT_EXPIRES_IN: "30m"
         run: npm run test:e2e
 
       - name: Build Service
