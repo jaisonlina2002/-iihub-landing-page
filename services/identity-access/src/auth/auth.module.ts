@@ -1,13 +1,31 @@
 import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { JwtModule } from '@nestjs/jwt';
 
 import { RateLimitModule } from '../rate-limit/rate-limit.module';
 
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { jwtOptionsFromConfig } from './session/jwt.config';
+import { SessionGuard } from './session/session.guard';
+import { SessionService } from './session/session.service';
 
 @Module({
-  imports: [RateLimitModule],
+  imports: [
+    RateLimitModule,
+    JwtModule.registerAsync({
+      inject: [ConfigService],
+      useFactory: jwtOptionsFromConfig,
+    }),
+  ],
   controllers: [AuthController],
-  providers: [AuthService],
+  providers: [
+    AuthService,
+    SessionService,
+    // Global: every route in the app needs a live session unless @Public().
+    { provide: APP_GUARD, useClass: SessionGuard },
+  ],
+  exports: [SessionService],
 })
 export class AuthModule {}
