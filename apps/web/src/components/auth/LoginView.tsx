@@ -1,0 +1,277 @@
+'use client';
+
+import Link from 'next/link';
+import { useState, type FormEvent } from 'react';
+import AuthCard from './AuthCard';
+import {
+  hasErrors,
+  sanitizeErrorMessage,
+  validateLogin,
+} from '@/lib/validation/auth';
+
+export interface LoginValues {
+  email: string;
+  password: string;
+  rememberMe: boolean;
+}
+
+export interface LoginViewProps {
+  /**
+   * Called with the raw form values once they pass client validation.
+   * Wire it to `AuthApi.login`. The button shows its loading state while the
+   * returned promise is pending, and a banner shows `sanitizeErrorMessage`
+   * if it rejects.
+   */
+  onSubmit?: (values: LoginValues) => void | Promise<void>;
+  /** Where `Forgot Password?` goes. */
+  forgotPasswordHref?: string;
+  /** Where `Create an account` goes. */
+  signupHref?: string;
+  /** Renders the `Session Expired` banner above the form. */
+  sessionExpired?: boolean;
+}
+
+const SUBTITLE =
+  'Access your verified project repository, token ledger, and Circle connections.';
+
+export default function LoginView({
+  onSubmit,
+  forgotPasswordHref = '/forgot-password',
+  signupHref = '/signup',
+  sessionExpired = false,
+}: LoginViewProps) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
+  const [touched, setTouched] = useState({ email: false, password: false });
+  const [showErrors, setShowErrors] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const validation = validateLogin({ email, password });
+  const canSubmit = !hasErrors(validation) && !submitting;
+
+  /**
+   * The submit button stays disabled while the form is invalid, so errors can
+   * never surface from a failed submit. They appear per field instead — once
+   * that field has been blurred, or after any failed submit attempt.
+   */
+  function fieldError(field: 'email' | 'password'): string | undefined {
+    if (showErrors || touched[field]) return validation[field];
+    return undefined;
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError(null);
+
+    const result = validateLogin({ email, password });
+    if (hasErrors(result)) {
+      setTouched({ email: true, password: true });
+      setShowErrors(true);
+      return;
+    }
+    setShowErrors(false);
+
+    if (!onSubmit) return;
+
+    setSubmitting(true);
+    try {
+      await onSubmit({ email, password, rememberMe });
+    } catch (error) {
+      setFormError(sanitizeErrorMessage(error));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <AuthCard
+      title="Sign In to IIHub"
+      subtitle={SUBTITLE}
+      alert={sessionExpired ? <SessionExpiredBanner /> : null}
+      footerPrompt="New to IIHub?"
+      footerLinkLabel="Create an account"
+      footerLinkHref={signupHref}
+    >
+      <form
+        noValidate
+        aria-busy={submitting}
+        className="space-y-4"
+        onSubmit={handleSubmit}
+      >
+        <div className="space-y-2.5">
+          <Field
+            id="login-email"
+            label="Email Address"
+            type="email"
+            autoComplete="email"
+            placeholder="you@institute.ac.in"
+            value={email}
+            error={fieldError('email')}
+            onChange={setEmail}
+            onBlur={() => setTouched((prev) => ({ ...prev, email: true }))}
+          />
+          <Field
+            id="login-password"
+            label="Password"
+            type="password"
+            autoComplete="current-password"
+            placeholder="Enter your password"
+            value={password}
+            error={fieldError('password')}
+            onChange={setPassword}
+            onBlur={() => setTouched((prev) => ({ ...prev, password: true }))}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <label
+            htmlFor="login-remember"
+            className="flex cursor-pointer items-center gap-2 text-[11px] font-bold text-slate-600"
+          >
+            <input
+              id="login-remember"
+              name="remember"
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(event) => setRememberMe(event.target.checked)}
+              className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            Remember Me
+          </label>
+          <Link
+            href={forgotPasswordHref}
+            className="text-[11px] font-bold text-indigo-600 hover:underline"
+          >
+            Forgot Password?
+          </Link>
+        </div>
+
+        {formError ? (
+          <p
+            role="alert"
+            className="rounded-xl border border-rose-700 bg-rose-600 px-3 py-2.5 text-xs font-bold text-white shadow-md"
+          >
+            {formError}
+          </p>
+        ) : null}
+
+        <button
+          type="submit"
+          disabled={!canSubmit}
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-2.5 text-xs font-bold text-white shadow transition-all hover:bg-indigo-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-indigo-400 disabled:shadow-none"
+        >
+          {submitting ? (
+            <>
+              <svg
+                aria-hidden="true"
+                className="h-3.5 w-3.5 animate-spin"
+                viewBox="0 0 24 24"
+                fill="none"
+              >
+                <circle
+                  className="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  strokeWidth="4"
+                />
+                <path
+                  className="opacity-75"
+                  d="M4 12a8 8 0 0 1 8-8V4a8 8 0 0 0-8 8z"
+                  fill="currentColor"
+                />
+              </svg>
+              Signing in...
+            </>
+          ) : (
+            'Sign In'
+          )}
+        </button>
+      </form>
+    </AuthCard>
+  );
+}
+
+interface FieldProps {
+  id: string;
+  label: string;
+  type: string;
+  value: string;
+  placeholder: string;
+  autoComplete: string;
+  error?: string;
+  onChange: (value: string) => void;
+  onBlur?: () => void;
+}
+
+function Field({
+  id,
+  label,
+  type,
+  value,
+  placeholder,
+  autoComplete,
+  error,
+  onChange,
+  onBlur,
+}: FieldProps) {
+  return (
+    <div className="space-y-1">
+      <label
+        htmlFor={id}
+        className="text-[10px] font-bold uppercase text-slate-500"
+      >
+        {label}
+      </label>
+      <input
+        id={id}
+        name={id}
+        type={type}
+        value={value}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
+        className={[
+          'w-full rounded-lg border bg-white p-2.5 text-xs text-slate-900',
+          'placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500',
+          error ? 'border-rose-500' : 'border-slate-200',
+        ].join(' ')}
+      />
+      {error ? (
+        <p id={`${id}-error`} className="text-[10px] font-bold text-rose-600">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Matches the prototype's `showNotification(text, 'warning')` toast. */
+function SessionExpiredBanner() {
+  return (
+    <p
+      role="alert"
+      className="flex items-start gap-2 rounded-xl border border-amber-700 bg-amber-600 px-3 py-2.5 text-xs font-bold text-white shadow-md"
+    >
+      <svg
+        aria-hidden="true"
+        className="mt-px h-3.5 w-3.5 shrink-0"
+        viewBox="0 0 20 20"
+        fill="currentColor"
+      >
+        <path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 5zm0 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"
+        />
+      </svg>
+      <span>Session Expired - Please Login Again</span>
+    </p>
+  );
+}
