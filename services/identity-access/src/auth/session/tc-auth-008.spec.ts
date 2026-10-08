@@ -1,6 +1,7 @@
 // Loaded first so REDIS_HOST from a local .env is visible to the gate below.
 import 'dotenv/config';
 
+import { jest } from '@jest/globals';
 import { randomUUID } from 'node:crypto';
 
 import { INestApplication, ValidationPipe } from '@nestjs/common';
@@ -10,10 +11,12 @@ import Redis from 'ioredis';
 import request from 'supertest';
 import { App } from 'supertest/types';
 
-import {
-  describeWithRedis,
+import { AuditModule } from '../../audit/audit.module';
+import { AuditService } from '../../audit/audit.service';
+import { describeWithRedis,
   useTestClock,
 } from '../../../test/support/session-test-support';
+import { PrismaModule } from '../../prisma/prisma.module';
 import { REDIS_CLIENT } from '../../redis/redis.constants';
 import { RedisModule } from '../../redis/redis.module';
 import { AuthModule } from '../auth.module';
@@ -63,9 +66,19 @@ describeRedis('TC_AUTH_008 - Session expires after 30 minutes idle', () => {
       imports: [
         ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
         RedisModule,
+        // AuthService now reads the users table and AuthController writes the
+        // audit trail, so the global Prisma/Audit modules must be in this graph.
+        PrismaModule,
+        AuditModule,
         AuthModule,
       ],
-    }).compile();
+    })
+      // Sessions here belong to random UUIDs that are not rows in users, so a
+      // real audit write would violate audit_log_actor_id_fkey. Audit calls
+      // are asserted in auth.controller.spec.ts and tc-auth-006.spec.ts.
+      .overrideProvider(AuditService)
+      .useValue({ logAction: jest.fn(async () => undefined) })
+      .compile();
 
     app = moduleRef.createNestApplication();
     // Same pipe as main.ts so DTO behaviour matches production.

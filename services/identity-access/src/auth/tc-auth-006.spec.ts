@@ -1,0 +1,249 @@
+// Loaded first so REDIS_HOST and DATABASE_URL from a local .env are visible.
+import 'dotenv/config';
+
+import { jest } from '@jest/globals';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
+import * as bcrypt from 'bcryptjs';
+import Redis from 'ioredis';
+import request from 'supertest';
+import { App } from 'supertest/types';
+
+import { describeWithRedis } from '../../test/support/session-test-support';
+import { AuditService } from '../audit/audit.service';
+import { AuditModule } from '../audit/audit.module';
+import { PrismaModule } from '../prisma/prisma.module';
+import { PrismaService } from '../prisma/prisma.service';
+import { REDIS_CLIENT } from '../redis/redis.constants';
+import { RedisModule } from '../redis/redis.module';
+import { AuthModule } from './auth.module';
+import { sessionKey } from './session/session.constants';
+
+const describeRedis = describeWithRedis();
+
+// The beforeAll builds a Nest app, opens Prisma and writes three fixture
+// users - under a full parallel run that can pass 5s on a busy machine.
+jest.setTimeout(30_000);
+
+const PASSWORD = 'Password@123';
+const ACTIVE_EMAIL = 'tc-auth-006@iihub.test';
+const PENDING_EMAIL = 'tc-auth-006-pending@iihub.test';
+const LOCK_EMAIL = 'tc-auth-006-lock@iihub.test';
+
+/** The exact body every failed login must return - never says which half. */
+const GENERIC_401 = { statusCode: 401, message: 'Invalid email or password' };
+const LOCK_429 = { statusCode: 429, message: 'Too many failed login attempts' };
+
+/**
+ * TC_AUTH_006 (IIHUB_Test_Cases_v4.xlsx, Login & Auth): "Verify successful
+ * login with valid credentials (Email & Password)" plus the failure modes the
+ * row implies: wrong password, unknown email, account not active yet, and the
+ * TC_SEC_002 lockout. Drives the real HTTP stack (RateLimitGuard, controller,
+ * SessionGuard) so the status and body asserted are what a client sees.
+ *
+ * AuditService is replaced with a no-op: the audit_log table is append-only,
+ * so every run would leave permanent rows in the dev database. The login and
+ * logout audit calls themselves are asserted in auth.controller.spec.ts.
+ */
+describeRedis('TC_AUTH_006 - Login with email and password', () => {
+  let app: INestApplication<App>;
+  let redis: Redis;
+  let prisma: PrismaService;
+
+  const login = (body: Record<string, unknown>) =>
+    request(app.getHttpServer()).post('/api/auth/login').send(body);
+
+  const me = (accessToken: string) =>
+    request(app.getHttpServer())
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${accessToken}`);
+
+  const clearRateKeys = async () => {
+    const keys = [
+      ...(await redis.keys('rate:login:*')),
+      ...(await redis.keys('rate:failed-login:*')),
+    ];
+    if (keys.length) await redis.del(...keys);
+  };
+
+  beforeAll(async () => {
+    process.env.JWT_SECRET ||= 'tc-auth-006-secret';
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+        RedisModule,
+        PrismaModule,
+        AuditModule,
+        AuthModule,
+      ],
+    })
+      .overrideProvider(AuditService)
+      .useValue({ logAction: jest.fn(async () => undefined) })
+      .compile();
+
+    app = moduleRef.createNestApplication();
+    // Same pipe as main.ts so DTO behaviour matches production.
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+    await app.init();
+
+    redis = app.get(REDIS_CLIENT);
+    prisma = app.get(PrismaService);
+
+    // The CI database is migrated but never seeded, so the fixtures are
+    // created here. upsert keeps re-runs in the dev database idempotent.
+    const hash = bcrypt.hashSync(PASSWORD, 10);
+    await prisma.user.upsert({
+      where: { email: ACTIVE_EMAIL },
+      update: { passwordHash: hash, accountState: 'active', emailVerified: true },
+      create: {
+        fullName: 'TC Auth 006',
+        email: ACTIVE_EMAIL,
+        passwordHash: hash,
+        accountRole: 'student',
+        accountState: 'active',
+        emailVerified: true,
+      },
+    });
+    await prisma.user.upsert({
+      where: { email: PENDING_EMAIL },
+      update: { passwordHash: hash, accountState: 'pending_verification' },
+      create: {
+        fullName: 'TC Auth 006 Pending',
+        email: PENDING_EMAIL,
+        passwordHash: hash,
+        accountRole: 'student',
+        accountState: 'pending_verification',
+      },
+    });
+    await prisma.user.upsert({
+      where: { email: LOCK_EMAIL },
+      update: { passwordHash: hash, accountState: 'active' },
+      create: {
+        fullName: 'TC Auth 006 Lock',
+        email: LOCK_EMAIL,
+        passwordHash: hash,
+        accountRole: 'student',
+        accountState: 'active',
+      },
+    });
+  });
+
+  beforeEach(async () => {
+    // The login rate limit is keyed by IP (5/min) - without this the later
+    // tests would trip the guard instead of reaching the code under test.
+    await clearRateKeys();
+  });
+
+  afterAll(async () => {
+    await clearRateKeys();
+    await prisma.user.deleteMany({
+      where: { email: { in: [ACTIVE_EMAIL, PENDING_EMAIL, LOCK_EMAIL] } },
+    });
+    await redis.quit();
+    await app.close();
+  });
+
+  it('valid credentials return tokens and the session works (Expected: successful login)', async () => {
+    const res = await login({ email: ACTIVE_EMAIL, password: PASSWORD }).expect(
+      200,
+    );
+
+    expect(res.body).toEqual({
+      accessToken: expect.any(String),
+      refreshToken: expect.any(String),
+      tokenType: 'Bearer',
+      expiresIn: 1800,
+      user: { email: ACTIVE_EMAIL, accountRole: 'student' },
+    });
+
+    // The token is a real session: /me resolves it, logout kills it.
+    const meRes = await me(res.body.accessToken).expect(200);
+    expect(meRes.body).toEqual({
+      userId: expect.any(String),
+      sessionId: expect.any(String),
+    });
+
+    await request(app.getHttpServer())
+      .post('/api/auth/logout')
+      .set('Authorization', `Bearer ${res.body.accessToken}`)
+      .expect(200, { message: 'Logged out' });
+
+    await me(res.body.accessToken).expect(401, {
+      message: 'Session Expired - Please Login Again',
+    });
+    expect(
+      await redis.exists(sessionKey(meRes.body.userId as string)),
+    ).toBe(0);
+  });
+
+  it('wrong password -> the one generic 401', async () => {
+    const res = await login({
+      email: ACTIVE_EMAIL,
+      password: 'WrongPassword#1',
+    }).expect(401);
+
+    expect(res.body).toEqual(GENERIC_401);
+  });
+
+  it('unknown email -> a byte-identical 401 (no user enumeration)', async () => {
+    const unknown = await login({
+      email: 'nobody@iihub.test',
+      password: PASSWORD,
+    }).expect(401);
+    const wrong = await login({
+      email: ACTIVE_EMAIL,
+      password: 'WrongPassword#1',
+    }).expect(401);
+
+    expect(unknown.body).toEqual(GENERIC_401);
+    expect(unknown.body).toEqual(wrong.body);
+  });
+
+  it('an account that is not active yet cannot log in (TC_AUTH_004)', async () => {
+    const res = await login({
+      email: PENDING_EMAIL,
+      password: PASSWORD,
+    }).expect(401);
+
+    expect(res.body).toEqual(GENERIC_401);
+  });
+
+  it('locks with Retry-After after 5 wrong passwords (TC_SEC_002)', async () => {
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      await login({ email: LOCK_EMAIL, password: `wrong-${attempt}` }).expect(
+        401,
+        GENERIC_401,
+      );
+    }
+
+    const fifth = await login({
+      email: LOCK_EMAIL,
+      password: 'wrong-5',
+    }).expect(429);
+    expect(fifth.body).toEqual({ ...LOCK_429, retryAfter: expect.any(Number) });
+    expect(fifth.headers['retry-after']).toBeDefined();
+
+    // The IP limit is cleared so the next call reaches the pre-check lock.
+    await redis.keys('rate:login:*').then((keys) =>
+      keys.length ? redis.del(...keys) : undefined,
+    );
+
+    const sixth = await login({ email: LOCK_EMAIL, password: 'still-wrong' });
+    expect(sixth.status).toBe(429);
+    expect(sixth.body).toEqual({ ...LOCK_429, retryAfter: expect.any(Number) });
+    expect(sixth.headers['retry-after']).toBeDefined();
+  });
+
+  it('validates the login body', async () => {
+    await login({}).expect(400);
+    await login({ email: 'not-an-email', password: 12345678 }).expect(400);
+  });
+});

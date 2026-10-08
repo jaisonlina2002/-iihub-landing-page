@@ -1,8 +1,13 @@
 import { jest } from '@jest/globals';
+import * as bcrypt from 'bcryptjs';
 import { Test, TestingModule } from '@nestjs/testing';
 
+import { PrismaService } from '../prisma/prisma.service';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import { AuthService } from './auth.service';
+
+const PASSWORD = 'Password@1!';
+const PASSWORD_HASH = bcrypt.hashSync(PASSWORD, 10);
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -12,6 +17,15 @@ describe('AuthService', () => {
     expire: jest.fn<() => Promise<number>>(),
     ttl: jest.fn<() => Promise<number>>(),
     get: jest.fn<() => Promise<string | null>>(),
+    del: jest.fn<() => Promise<number>>(),
+  };
+
+  const mockPrisma = {
+    user: {
+      findUnique: jest.fn<
+        (args: { where: { email: string } }) => Promise<unknown>
+      >(),
+    },
   };
 
   beforeEach(async () => {
@@ -23,6 +37,10 @@ describe('AuthService', () => {
         {
           provide: REDIS_CLIENT,
           useValue: mockRedis,
+        },
+        {
+          provide: PrismaService,
+          useValue: mockPrisma,
         },
       ],
     }).compile();
@@ -89,6 +107,79 @@ describe('AuthService', () => {
         locked: true,
         retryAfter: 300,
       });
+    });
+  });
+
+  describe('validateCredentials', () => {
+    const activeUser = {
+      id: 'u-1',
+      email: 'user@iihub.test',
+      accountRole: 'student',
+      accountState: 'active',
+      passwordHash: PASSWORD_HASH,
+    };
+
+    it('returns the user for the right password (TC_AUTH_006)', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue(activeUser);
+
+      await expect(
+        service.validateCredentials('user@iihub.test', PASSWORD),
+      ).resolves.toEqual({
+        userId: 'u-1',
+        email: 'user@iihub.test',
+        accountRole: 'student',
+      });
+      expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
+        where: { email: 'user@iihub.test' },
+      });
+    });
+
+    it('returns null for a wrong password', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue(activeUser);
+
+      await expect(
+        service.validateCredentials('user@iihub.test', 'nope'),
+      ).resolves.toBeNull();
+    });
+
+    it('returns null for an unknown email (same result as a wrong password)', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.validateCredentials('ghost@iihub.test', PASSWORD),
+      ).resolves.toBeNull();
+    });
+
+    it('returns null for an OAuth-only account with no password hash', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({
+        ...activeUser,
+        passwordHash: null,
+      });
+
+      await expect(
+        service.validateCredentials('user@iihub.test', PASSWORD),
+      ).resolves.toBeNull();
+    });
+
+    it('returns null while the account is not active yet (TC_AUTH_004)', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({
+        ...activeUser,
+        accountState: 'pending_approval',
+      });
+
+      await expect(
+        service.validateCredentials('user@iihub.test', PASSWORD),
+      ).resolves.toBeNull();
+    });
+  });
+
+  describe('clearFailedLogin', () => {
+    it('deletes the failure window for the identifier', async () => {
+      mockRedis.del.mockResolvedValue(1);
+
+      await service.clearFailedLogin('a@b.c');
+
+      expect(mockRedis.del).toHaveBeenCalledWith('rate:failed-login:a@b.c');
     });
   });
 });
