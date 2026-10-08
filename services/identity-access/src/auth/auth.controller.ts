@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   HttpException,
   HttpStatus,
   Post,
@@ -18,19 +19,23 @@ import { RateLimitGuard } from '../rate-limit/rate-limit.guard';
 import { AuthService } from './auth.service';
 import { CallbackDto } from './dto/callback.dto';
 import { LoginDto } from './dto/login.dto';
-import { LogoutDto } from './dto/logout.dto';
-import { MeDto } from './dto/me.dto';
+import { RefreshDto } from './dto/refresh.dto';
 import { RegisterDto } from './dto/register.dto';
 import { ResendOtpDto } from './dto/resend-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
+import { CurrentSession, Public } from './session/session.decorators';
+import { SessionService } from './session/session.service';
+import type { SessionPrincipal } from './session/session.types';
 
 @Controller('api/auth')
 export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly otpService: OtpService,
+    private readonly sessionService: SessionService,
   ) {}
 
+  @Public()
   @UseGuards(RateLimitGuard)
   @Post('register')
   async register(@Body() registerDto: RegisterDto) {
@@ -43,6 +48,7 @@ export class AuthController {
     };
   }
 
+  @Public()
   @UseGuards(RateLimitGuard)
 @Post('login')
 async login(
@@ -71,13 +77,29 @@ async login(
   };
 }
 
+  /**
+   * Exchanges a refresh token for a new access + refresh pair. Public because
+   * the access token is usually expired by the time this is called; the
+   * refresh token is the credential.
+   */
+  @Public()
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  refresh(@Body() refreshDto: RefreshDto) {
+    return this.sessionService.refresh(refreshDto.refreshToken);
+  }
+
+  /** Revokes the caller's session and, with it, its refresh token. */
   @Post('logout')
-  logout(@Body() _logoutDto: LogoutDto) {
+  @HttpCode(HttpStatus.OK)
+  async logout(@CurrentSession() session: SessionPrincipal) {
+    await this.sessionService.revoke(session.userId, session.sessionId);
     return {
-      message: 'Logout endpoint stub',
+      message: 'Logged out',
     };
   }
 
+  @Public()
   @UseGuards(RateLimitGuard)
   @Post('otp/verify')
   async verifyOtp(@Body() verifyOtpDto: VerifyOtpDto) {
@@ -95,6 +117,7 @@ async login(
     };
   }
 
+  @Public()
   @UseGuards(RateLimitGuard)
   @Post('otp/resend')
   async resendOtp(
@@ -135,12 +158,11 @@ async login(
   }
 
   @Get('me')
-  me(@Query() _meDto: MeDto) {
-    return {
-      message: 'Current user endpoint stub',
-    };
+  me(@CurrentSession() session: SessionPrincipal) {
+    return session;
   }
 
+  @Public()
   @Get('callback')
   callback(@Query() _callbackDto: CallbackDto) {
     return {
