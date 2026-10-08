@@ -92,7 +92,9 @@ services:
     # it a fresh `docker compose up` boots against an empty database and every
     # query fails with "relation does not exist". && is deliberate: if the
     # migration fails the container must NOT go on to serve traffic.
-    command: npm run start:migrated
+    # sync-deps first: node_modules is a named volume that never picks up
+    # newly added packages on its own (see scripts/sync-deps.mjs).
+    command: sh -c "node scripts/sync-deps.mjs && npm run start:migrated"
     volumes:
       - ./services/identity-access:/app
       - api_node_modules:/app/node_modules
@@ -115,6 +117,10 @@ services:
       CPASS_CLIENT_SECRET: ${CPASS_CLIENT_SECRET:-}
       CPASS_FROM_ADDRESS: ${CPASS_FROM_ADDRESS:-}
       CPASS_SMS_ENABLED: ${CPASS_SMS_ENABLED:-false}
+      # Access tokens are signed here. No default for the secret on purpose:
+      # each environment must supply its own.
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-30m}
     depends_on:
       postgres:
         condition: service_healthy
