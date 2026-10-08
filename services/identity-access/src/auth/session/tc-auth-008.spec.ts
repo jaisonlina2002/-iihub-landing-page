@@ -17,6 +17,7 @@ import {
 import { REDIS_CLIENT } from '../../redis/redis.constants';
 import { RedisModule } from '../../redis/redis.module';
 import { AuthModule } from '../auth.module';
+import { RegistrationService } from '../registration/registration.service';
 import { SESSION_EXPIRED_MESSAGE, sessionKey } from './session.constants';
 import { SessionService } from './session.service';
 
@@ -65,7 +66,12 @@ describeRedis('TC_AUTH_008 - Session expires after 30 minutes idle', () => {
         RedisModule,
         AuthModule,
       ],
-    }).compile();
+    })
+      // Sign-up needs Postgres; the session gate does not. Stubbing it keeps
+      // this suite Redis-only.
+      .overrideProvider(RegistrationService)
+      .useValue({})
+      .compile();
 
     app = moduleRef.createNestApplication();
     // Same pipe as main.ts so DTO behaviour matches production.

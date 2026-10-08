@@ -21,6 +21,21 @@ export const ADMIN_ACTIONS = [
 
 export type AdminActionKind = (typeof ADMIN_ACTIONS)[number];
 
+/** Actions a user takes on their own account (actor_type 'user'). */
+export const USER_ACTIONS = ['register'] as const;
+
+export type UserActionKind = (typeof USER_ACTIONS)[number];
+
+export type AuditActionKind = AdminActionKind | UserActionKind;
+
+/**
+ * Anything with the auditLog delegate: the PrismaService itself, or the `tx`
+ * client inside prisma.$transaction(). Passing `tx` makes the audit row part
+ * of the caller's transaction, so the action and its trace commit or roll
+ * back together.
+ */
+export type AuditWriter = Pick<Prisma.TransactionClient, 'auditLog'>;
+
 /** Legal values for audit_log.actor_type - a CHECK constraint in the DB. */
 export const ACTOR_TYPES = ['user', 'admin', 'system'] as const;
 
@@ -30,7 +45,7 @@ export interface LogActionInput {
   actorId: string;
   /** Defaults to 'admin' - this service exists for admin decisions. */
   actorType?: ActorType;
-  action: AdminActionKind;
+  action: AuditActionKind;
   entityType: string;
   entityId: string;
   oldValue?: unknown;
@@ -68,9 +83,15 @@ export class AuditService {
    * There is no try/catch here on purpose: if the audit row cannot be written
    * the exception propagates and the caller's action is treated as failed.
    * Silently swallowing it would let actions happen without a trace.
+   *
+   * Pass the `tx` client of an open transaction as `db` to make the audit
+   * row atomic with the action it records.
    */
-  async logAction(input: LogActionInput): Promise<void> {
-    await this.prisma.auditLog.create({
+  async logAction(
+    input: LogActionInput,
+    db: AuditWriter = this.prisma,
+  ): Promise<void> {
+    await db.auditLog.create({
       data: {
         actorId: input.actorId,
         actorType: input.actorType ?? 'admin',

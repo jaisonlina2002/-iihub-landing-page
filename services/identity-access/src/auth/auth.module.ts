@@ -8,6 +8,7 @@ import { RateLimitModule } from '../rate-limit/rate-limit.module';
 
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { RegistrationService } from './registration/registration.service';
 import { jwtOptionsFromConfig } from './session/jwt.config';
 import { SessionGuard } from './session/session.guard';
 import { SessionService } from './session/session.service';
@@ -24,6 +25,7 @@ import { SessionService } from './session/session.service';
   controllers: [AuthController],
   providers: [
     AuthService,
+    RegistrationService,
     SessionService,
     // Global: every route in the app needs a live session unless @Public().
     { provide: APP_GUARD, useClass: SessionGuard },
