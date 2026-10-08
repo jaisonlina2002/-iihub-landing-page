@@ -1,12 +1,15 @@
 name: IIHub AEMS CI Pipeline
 
+# CI POLICY (2026-10-08): runs ONLY for main, development and milestone/*
+# branches - feature/* pushes get no CI (saves Actions minutes). To verify a
+# feature branch, open a PR into a milestone branch: the pull_request trigger
+# below runs the full pipeline once. Both casings are listed on purpose:
+# GitHub branch filters are case sensitive.
 on:
   push:
-    # Both casings are listed on purpose: GitHub branch filters are case
-    # sensitive, so 'feature/**' alone would not match Feature/S3-frontend.
-    branches: [ main, development, milestone-1-foundation, milestone-2, 'feature/**', 'Feature/**' ]
+    branches: [ main, development, 'milestone-*', 'Milestone-*' ]
   pull_request:
-    branches: [ main, development, milestone-1-foundation, milestone-2, 'feature/**' ]
+    branches: [ main, development, 'milestone-*', 'Milestone-*' ]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
