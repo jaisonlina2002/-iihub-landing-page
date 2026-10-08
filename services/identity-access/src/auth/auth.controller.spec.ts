@@ -4,7 +4,9 @@ import { Test, TestingModule } from '@nestjs/testing';
 import type { Response } from 'express';
 
 import { REDIS_CLIENT } from '../redis/redis.constants';
+import { AuditService } from '../audit/audit.service';
 import { OtpService } from '../otp/otp.service';
+import { PrismaService } from '../prisma/prisma.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
@@ -17,7 +19,18 @@ describe('AuthController', () => {
   const mockSessions = {
     refresh: jest.fn<SessionService['refresh']>(),
     revoke: jest.fn<SessionService['revoke']>(),
+    createSession: jest.fn<SessionService['createSession']>(),
   };
+
+  const mockAudit = {
+    logAction: jest.fn<AuditService['logAction']>(async () => undefined),
+  };
+
+  const mockRequest = () =>
+    ({
+      ip: '203.0.113.7',
+      headers: { 'user-agent': 'jest' },
+    }) as never;
 
   const mockResponse = () => {
     const header = jest.fn();
@@ -48,6 +61,7 @@ describe('AuthController', () => {
       expire: jest.fn(),
       ttl: jest.fn(),
       get: jest.fn(),
+      del: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -57,6 +71,10 @@ describe('AuthController', () => {
         {
           provide: REDIS_CLIENT,
           useValue: mockRedis,
+        },
+        {
+          provide: PrismaService,
+          useValue: { user: { findUnique: jest.fn() } },
         },
         {
           provide: RateLimitService,
@@ -73,6 +91,10 @@ describe('AuthController', () => {
         {
           provide: SessionService,
           useValue: mockSessions,
+        },
+        {
+          provide: AuditService,
+          useValue: mockAudit,
         },
       ],
     }).compile();
@@ -186,7 +208,7 @@ describe('AuthController', () => {
       const record = jest.spyOn(authService, 'recordFailedLogin');
       const { header, response } = mockResponse();
 
-      const attempt = controller.login(dto, response);
+      const attempt = controller.login(dto, response, mockRequest());
 
       await expect(attempt).rejects.toBeInstanceOf(HttpException);
       await attempt.catch((error: HttpException) => {
@@ -201,18 +223,111 @@ describe('AuthController', () => {
       expect(record).not.toHaveBeenCalled();
     });
 
-    it('records the attempt when not locked', async () => {
+    it('rejects bad credentials with the one generic 401 and counts the failure', async () => {
       jest
         .spyOn(authService, 'isLoginLocked')
         .mockResolvedValue({ locked: false, retryAfter: 0 });
+      jest
+        .spyOn(authService, 'validateCredentials')
+        .mockResolvedValue(null);
       const record = jest
         .spyOn(authService, 'recordFailedLogin')
         .mockResolvedValue({ locked: false, count: 1, retryAfter: 900 });
+      const clear = jest.spyOn(authService, 'clearFailedLogin');
 
-      await expect(controller.login(dto, mockResponse().response)).resolves.toEqual({
-        message: 'Login endpoint stub',
+      const attempt = controller.login(dto, mockResponse().response, mockRequest());
+
+      await expect(attempt).rejects.toBeInstanceOf(HttpException);
+      await attempt.catch((error: HttpException) => {
+        expect(error.getStatus()).toBe(401);
+        expect(error.getResponse()).toEqual({
+          statusCode: 401,
+          message: 'Invalid email or password',
+        });
       });
       expect(record).toHaveBeenCalledWith(dto.email);
+      expect(clear).not.toHaveBeenCalled();
+      expect(mockSessions.createSession).not.toHaveBeenCalled();
+      expect(mockAudit.logAction).not.toHaveBeenCalled();
+    });
+
+    it('returns 429 on the attempt that hits the failure limit', async () => {
+      jest
+        .spyOn(authService, 'isLoginLocked')
+        .mockResolvedValue({ locked: false, retryAfter: 0 });
+      jest
+        .spyOn(authService, 'validateCredentials')
+        .mockResolvedValue(null);
+      jest
+        .spyOn(authService, 'recordFailedLogin')
+        .mockResolvedValue({ locked: true, count: 5, retryAfter: 842 });
+      const { header, response } = mockResponse();
+
+      const attempt = controller.login(dto, response, mockRequest());
+
+      await expect(attempt).rejects.toBeInstanceOf(HttpException);
+      await attempt.catch((error: HttpException) => {
+        expect(error.getStatus()).toBe(429);
+        expect(error.getResponse()).toEqual({
+          statusCode: 429,
+          message: 'Too many failed login attempts',
+          retryAfter: 842,
+        });
+      });
+      expect(header).toHaveBeenCalledWith('Retry-After', '842');
+    });
+
+    it('returns tokens + user, resets the counter and audits on success (TC_AUTH_006)', async () => {
+      const tokens = {
+        accessToken: 'a',
+        refreshToken: 'r',
+        tokenType: 'Bearer' as const,
+        expiresIn: 1800,
+        sessionId: 's-1',
+        evictedSessionIds: [],
+      };
+      jest
+        .spyOn(authService, 'isLoginLocked')
+        .mockResolvedValue({ locked: false, retryAfter: 0 });
+      jest
+        .spyOn(authService, 'validateCredentials')
+        .mockResolvedValue({
+          userId: 'u-1',
+          email: 'user@iihub.test',
+          accountRole: 'student',
+        });
+      const clear = jest
+        .spyOn(authService, 'clearFailedLogin')
+        .mockResolvedValue(undefined);
+      const record = jest.spyOn(authService, 'recordFailedLogin');
+      mockSessions.createSession.mockResolvedValue(tokens);
+      mockAudit.logAction.mockResolvedValue(undefined);
+
+      const result = await controller.login(
+        dto,
+        mockResponse().response,
+        mockRequest(),
+      );
+
+      expect(result).toEqual({
+        accessToken: 'a',
+        refreshToken: 'r',
+        tokenType: 'Bearer',
+        expiresIn: 1800,
+        user: { email: 'user@iihub.test', accountRole: 'student' },
+      });
+      expect(clear).toHaveBeenCalledWith(dto.email);
+      expect(record).not.toHaveBeenCalled();
+      expect(mockSessions.createSession).toHaveBeenCalledWith('u-1');
+      expect(mockAudit.logAction).toHaveBeenCalledWith({
+        actorId: 'u-1',
+        actorType: 'user',
+        action: 'login',
+        entityType: 'user',
+        entityId: 'u-1',
+        ipAddress: '203.0.113.7',
+        userAgent: 'jest',
+      });
     });
   });
 
@@ -232,13 +347,27 @@ describe('AuthController', () => {
       expect(mockSessions.refresh).toHaveBeenCalledWith('old');
     });
 
-    it('logout revokes the caller’s own session', async () => {
+    it('logout revokes the caller’s own session and audits it', async () => {
       mockSessions.revoke.mockResolvedValue(undefined);
+      mockAudit.logAction.mockResolvedValue(undefined);
 
-      await expect(controller.logout(session)).resolves.toEqual({
+      await expect(
+        controller.logout(session, mockRequest()),
+      ).resolves.toEqual({
         message: 'Logged out',
       });
       expect(mockSessions.revoke).toHaveBeenCalledWith('u-1', 's-1');
+      expect(mockAudit.logAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorId: 'u-1',
+          actorType: 'user',
+          action: 'logout',
+          entityType: 'user',
+          entityId: 'u-1',
+          ipAddress: '203.0.113.7',
+          userAgent: 'jest',
+        }),
+      );
     });
 
     it('me returns the authenticated session', () => {

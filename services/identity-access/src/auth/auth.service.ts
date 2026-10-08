@@ -1,15 +1,70 @@
 import { Inject, Injectable } from '@nestjs/common';
+import * as bcrypt from 'bcryptjs';
 import Redis from 'ioredis';
 
+import { PrismaService } from '../prisma/prisma.service';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import { RATE_LIMITS } from '../rate-limit/rate-limit.constants';
+
+/**
+ * Compared against when the email is unknown so a missing account and a wrong
+ * password take the same time - the response latency must not reveal which
+ * emails exist. Any fixed valid bcrypt hash works; this one is for the literal
+ * password "unused-password-for-timing" and is not a secret.
+ */
+const DUMMY_HASH =
+  '$2b$10$G92u6SyUl3GLcsrGDG5We.g3zWbinQ5uR90aPe.sXWQH1aNhjgFB2';
+
+/** The subset of the user row the login flow needs after verification. */
+export interface VerifiedCredentials {
+  userId: string;
+  email: string;
+  accountRole: string;
+}
 
 @Injectable()
 export class AuthService {
   constructor(
     @Inject(REDIS_CLIENT)
     private readonly redis: Redis,
+    private readonly prisma: PrismaService,
   ) {}
+
+  /**
+   * TC_AUTH_006: email + password -> the user, or null.
+   *
+   * Every failure mode returns the same null - unknown email, wrong password,
+   * OAuth-only account (no password hash) and account not active yet - so the
+   * controller can send one generic 401 and never hints which half was wrong.
+   */
+  async validateCredentials(
+    identifier: string,
+    password: string,
+  ): Promise<VerifiedCredentials | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { email: identifier },
+    });
+
+    const matches = await bcrypt.compare(
+      password,
+      user?.passwordHash ?? DUMMY_HASH,
+    );
+
+    if (!matches || !user?.passwordHash) return null;
+    // TC_AUTH_004: a College/Corporate admin cannot get in before approval.
+    if (user.accountState !== 'active') return null;
+
+    return {
+      userId: user.id,
+      email: user.email,
+      accountRole: user.accountRole,
+    };
+  }
+
+  /** A successful login wipes the failure window so the next typo starts fresh. */
+  async clearFailedLogin(identifier: string) {
+    await this.redis.del(`rate:failed-login:${identifier}`);
+  }
 
   async recordFailedLogin(identifier: string) {
     const key = `rate:failed-login:${identifier}`;

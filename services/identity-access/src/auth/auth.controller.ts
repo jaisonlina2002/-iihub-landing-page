@@ -7,12 +7,14 @@ import {
   HttpStatus,
   Post,
   Query,
+  Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
 
-import { Response } from 'express';
+import { Request, Response } from 'express';
 
+import { AuditService } from '../audit/audit.service';
 import { OtpService } from '../otp/otp.service';
 import { RateLimitGuard } from '../rate-limit/rate-limit.guard';
 
@@ -27,12 +29,19 @@ import { CurrentSession, Public } from './session/session.decorators';
 import { SessionService } from './session/session.service';
 import type { SessionPrincipal } from './session/session.types';
 
+/** TC_AUTH_006: identical body for every failed login - never says which half. */
+const GENERIC_LOGIN_ERROR = {
+  statusCode: 401,
+  message: 'Invalid email or password',
+};
+
 @Controller('api/auth')
 export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly otpService: OtpService,
     private readonly sessionService: SessionService,
+    private readonly audit: AuditService,
   ) {}
 
   @Public()
@@ -50,32 +59,79 @@ export class AuthController {
 
   @Public()
   @UseGuards(RateLimitGuard)
-@Post('login')
-async login(
-  @Body() loginDto: LoginDto,
-  @Res({ passthrough: true }) response: Response,
-) {
-  const lockStatus = await this.authService.isLoginLocked(loginDto.email);
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  async login(
+    @Body() loginDto: LoginDto,
+    @Res({ passthrough: true }) response: Response,
+    @Req() request: Request,
+  ) {
+    const lockStatus = await this.authService.isLoginLocked(loginDto.email);
 
-  if (lockStatus.locked) {
-    response.header('Retry-After', lockStatus.retryAfter.toString());
+    if (lockStatus.locked) {
+      response.header('Retry-After', lockStatus.retryAfter.toString());
 
-    throw new HttpException(
-      {
-        statusCode: 429,
-        message: 'Too many failed login attempts',
-        retryAfter: lockStatus.retryAfter,
-      },
-      HttpStatus.TOO_MANY_REQUESTS,
+      throw new HttpException(
+        {
+          statusCode: 429,
+          message: 'Too many failed login attempts',
+          retryAfter: lockStatus.retryAfter,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    const user = await this.authService.validateCredentials(
+      loginDto.email,
+      loginDto.password,
     );
+
+    if (!user) {
+      const attempt = await this.authService.recordFailedLogin(loginDto.email);
+
+      if (attempt.locked) {
+        response.header('Retry-After', attempt.retryAfter.toString());
+
+        throw new HttpException(
+          {
+            statusCode: 429,
+            message: 'Too many failed login attempts',
+            retryAfter: attempt.retryAfter,
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+
+      throw new HttpException(GENERIC_LOGIN_ERROR, HttpStatus.UNAUTHORIZED);
+    }
+
+    await this.authService.clearFailedLogin(loginDto.email);
+
+    const tokens = await this.sessionService.createSession(user.userId);
+
+    await this.audit.logAction({
+      actorId: user.userId,
+      actorType: 'user',
+      action: 'login',
+      entityType: 'user',
+      entityId: user.userId,
+      ipAddress: request.ip,
+      userAgent: request.headers['user-agent'],
+    });
+
+    // Explicit fields: sessionId/evictedSessionIds are server-side session
+    // bookkeeping, not part of the public login contract.
+    return {
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      tokenType: tokens.tokenType,
+      expiresIn: tokens.expiresIn,
+      user: {
+        email: user.email,
+        accountRole: user.accountRole,
+      },
+    };
   }
-
-  await this.authService.recordFailedLogin(loginDto.email);
-
-  return {
-    message: 'Login endpoint stub',
-  };
-}
 
   /**
    * Exchanges a refresh token for a new access + refresh pair. Public because
@@ -92,8 +148,22 @@ async login(
   /** Revokes the caller's session and, with it, its refresh token. */
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  async logout(@CurrentSession() session: SessionPrincipal) {
+  async logout(
+    @CurrentSession() session: SessionPrincipal,
+    @Req() request: Request,
+  ) {
     await this.sessionService.revoke(session.userId, session.sessionId);
+
+    await this.audit.logAction({
+      actorId: session.userId,
+      actorType: 'user',
+      action: 'logout',
+      entityType: 'user',
+      entityId: session.userId,
+      ipAddress: request.ip,
+      userAgent: request.headers['user-agent'],
+    });
+
     return {
       message: 'Logged out',
     };

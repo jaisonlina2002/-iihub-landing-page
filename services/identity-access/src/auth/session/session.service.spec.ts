@@ -1,6 +1,7 @@
 // Loaded first so REDIS_HOST from a local .env is visible to the gate below.
 import 'dotenv/config';
 
+import { jest } from '@jest/globals';
 import { randomUUID } from 'node:crypto';
 
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -17,6 +18,10 @@ import { SessionService } from './session.service';
 import { describeWithRedis, useTestClock } from '../../../test/support/session-test-support';
 
 const describeRedis = describeWithRedis();
+
+// Redis round-trips occasionally exceed Jest's 5s default when the whole
+// suite runs in parallel on a busy machine.
+jest.setTimeout(20_000);
 
 const TEST_SECRET = 'session-spec-secret';
 

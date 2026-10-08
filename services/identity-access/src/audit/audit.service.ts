@@ -21,6 +21,18 @@ export const ADMIN_ACTIONS = [
 
 export type AdminActionKind = (typeof ADMIN_ACTIONS)[number];
 
+/**
+ * Legal values for audit_log.action written by the auth flow (M2-3-11):
+ * successful sign-ins and sign-outs. Failed attempts are not audited - there
+ * is no valid actor_id for the foreign key, and Redis already counts them.
+ */
+export const AUTH_ACTIONS = ['login', 'logout'] as const;
+
+export type AuthActionKind = (typeof AUTH_ACTIONS)[number];
+
+/** Every legal audit_log.action value: admin decisions plus auth events. */
+export type AuditActionKind = AdminActionKind | AuthActionKind;
+
 /** Legal values for audit_log.actor_type - a CHECK constraint in the DB. */
 export const ACTOR_TYPES = ['user', 'admin', 'system'] as const;
 
@@ -30,7 +42,7 @@ export interface LogActionInput {
   actorId: string;
   /** Defaults to 'admin' - this service exists for admin decisions. */
   actorType?: ActorType;
-  action: AdminActionKind;
+  action: AuditActionKind;
   entityType: string;
   entityId: string;
   oldValue?: unknown;
