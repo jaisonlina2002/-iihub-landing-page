@@ -7,11 +7,12 @@ import {
   HttpStatus,
   Post,
   Query,
+  Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
 
-import { Response } from 'express';
+import { Request, Response } from 'express';
 
 import { OtpService } from '../otp/otp.service';
 import { RateLimitGuard } from '../rate-limit/rate-limit.guard';
@@ -23,6 +24,7 @@ import { RefreshDto } from './dto/refresh.dto';
 import { RegisterDto } from './dto/register.dto';
 import { ResendOtpDto } from './dto/resend-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
+import { RegistrationService } from './registration/registration.service';
 import { CurrentSession, Public } from './session/session.decorators';
 import { SessionService } from './session/session.service';
 import type { SessionPrincipal } from './session/session.types';
@@ -32,20 +34,27 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly otpService: OtpService,
+    private readonly registrationService: RegistrationService,
     private readonly sessionService: SessionService,
   ) {}
 
   @Public()
   @UseGuards(RateLimitGuard)
   @Post('register')
-  async register(@Body() registerDto: RegisterDto) {
-    // User-row provisioning lands in M2-3-09; issuing the OTP here lets the
-    // M2-3-05 DONE WHEN (signup issues an OTP through CPaaS) be proven now.
-    await this.otpService.issue(registerDto.email);
+  async register(@Body() registerDto: RegisterDto, @Req() request: Request) {
+    // Creates the users row, then sends the code to email + mobile (CPaaS).
+    const result = await this.registrationService.register(registerDto, {
+      ipAddress: request.ip,
+      userAgent: request.headers['user-agent'],
+    });
 
-    return {
-      message: 'Verification code sent',
-    };
+    return result.verification === 'sent'
+      ? { message: 'Verification code sent', verification: 'sent' }
+      : {
+          message:
+            'Account created, but the verification code could not be sent. Please use Resend.',
+          verification: 'failed',
+        };
   }
 
   @Public()
@@ -99,8 +108,11 @@ async login(
     };
   }
 
+  // No RateLimitGuard here on purpose: its OTP bucket (3/min, meant for
+  // *requesting* codes - TC_SEC_002) would answer the 4th wrong code with a
+  // generic 429, so the "attempts remaining" 401s and the 5-wrong lockout
+  // could never be reached. OtpService's lockout is the brute-force guard.
   @Public()
-  @UseGuards(RateLimitGuard)
   @Post('otp/verify')
   async verifyOtp(@Body() verifyOtpDto: VerifyOtpDto) {
     const result = await this.otpService.verify(
@@ -112,8 +124,13 @@ async login(
       this.otpService.verifyHttpResult(result);
     }
 
+    const account = await this.registrationService.completeEmailVerification(
+      verifyOtpDto.identifier,
+    );
+
     return {
       message: 'Verification code verified',
+      ...(account ? { accountState: account.accountState } : {}),
     };
   }
 

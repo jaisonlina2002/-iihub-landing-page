@@ -1,0 +1,301 @@
+// Loaded first so a local DATABASE_URL / REDIS_HOST is visible to the gate.
+import 'dotenv/config';
+
+import { randomUUID } from 'node:crypto';
+
+import { jest } from '@jest/globals';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
+import Redis from 'ioredis';
+import request from 'supertest';
+import { App } from 'supertest/types';
+
+import { describeWithDatabaseAndRedis } from '../../../test/support/integration-gates';
+import { AuditModule } from '../../audit/audit.module';
+import { OTP_POLICY, OTP_PROVIDER, OTP_REDIS_PREFIX } from '../../otp/otp.constants';
+import type { OtpProvider } from '../../otp/otp-provider.interface';
+import { PrismaModule } from '../../prisma/prisma.module';
+import { PrismaService } from '../../prisma/prisma.service';
+import { REDIS_CLIENT } from '../../redis/redis.constants';
+import { RedisModule } from '../../redis/redis.module';
+import { AuthModule } from '../auth.module';
+import { REGISTRATION_MESSAGES } from './registration.constants';
+
+const describeStack = describeWithDatabaseAndRedis('Sign-up provisioning');
+
+/**
+ * Sign-up end to end over HTTP: real controller, guards, ValidationPipe,
+ * OtpService, Redis and Postgres. Only the CPaaS provider is replaced, so
+ * no real email or SMS is sent and the test can read the code.
+ */
+describeStack('Sign-up provisioning (HTTP)', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaService;
+  let redis: Redis;
+
+  const outbox: { channel: 'email' | 'sms'; to: string; code: string }[] = [];
+  const cpaas: OtpProvider = {
+    name: 'fake-cpaas',
+    sendEmail: jest.fn(async (to: string, code: string) => {
+      outbox.push({ channel: 'email', to, code });
+    }),
+    sendSms: jest.fn(async (to: string, code: string) => {
+      outbox.push({ channel: 'sms', to, code });
+    }),
+  };
+  const codeSentTo = (to: string) =>
+    [...outbox].reverse().find((m) => m.to === to)?.code;
+
+  const newEmail = () => `signup-${randomUUID()}@iihub.test`;
+
+  // TC_AUTH_001 test data.
+  const signUp = (overrides: Record<string, unknown> = {}) =>
+    request(app.getHttpServer())
+      .post('/api/auth/register')
+      .send({
+        fullName: 'Aakash S',
+        email: newEmail(),
+        mobile: '9876543210',
+        password: 'Password@123',
+        accountRole: 'student',
+        acceptTerms: true,
+        ...overrides,
+      });
+
+  const verify = (identifier: string, otp: string) =>
+    request(app.getHttpServer())
+      .post('/api/auth/otp/verify')
+      .send({ identifier, otp });
+
+  const userByEmail = (email: string) =>
+    prisma.user.findUnique({ where: { email } });
+
+  /** Any 6-digit code that is not the real one. */
+  const wrongCodeFor = (email: string) =>
+    codeSentTo(email) === '000000' ? '111111' : '000000';
+
+  beforeAll(async () => {
+    process.env.JWT_SECRET ||= 'sign-up-spec-secret';
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+        PrismaModule,
+        AuditModule,
+        RedisModule,
+        AuthModule,
+      ],
+    })
+      .overrideProvider(OTP_PROVIDER)
+      .useValue(cpaas)
+      .compile();
+
+    app = moduleRef.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
+    );
+    await app.init();
+
+    prisma = app.get(PrismaService);
+    redis = app.get(REDIS_CLIENT);
+  }, 60000);
+
+  beforeEach(async () => {
+    // Every request here comes from 127.0.0.1, so reset the 5/hour
+    // registration bucket; the rate-limit test below fills it on purpose.
+    const keys = await redis.keys('rate:registration:*');
+    if (keys.length) await redis.del(...keys);
+  });
+
+  afterAll(async () => {
+    await redis.quit();
+    await app.close();
+  });
+
+  describe('POST /api/auth/register', () => {
+    it('TC_AUTH_001: creates exactly one row and sends the code to email and mobile', async () => {
+      const email = newEmail();
+
+      await signUp({ email }).expect(201, {
+        message: 'Verification code sent',
+        verification: 'sent',
+      });
+
+      expect(await prisma.user.count({ where: { email } })).toBe(1);
+      await expect(userByEmail(email)).resolves.toMatchObject({
+        accountState: 'pending_verification',
+        emailVerified: false,
+        phone: '+919876543210',
+      });
+      const emailCode = codeSentTo(email);
+      expect(emailCode).toMatch(/^\d{6}$/);
+      expect(cpaas.sendSms).toHaveBeenCalledWith('+919876543210', emailCode);
+    });
+
+    it('re-registering the same email -> 409, never a second row', async () => {
+      const email = newEmail();
+      await signUp({ email }).expect(201);
+
+      const res = await signUp({ email: email.toUpperCase(), fullName: 'Someone Else' }).expect(409);
+
+      expect(res.body).toMatchObject({
+        statusCode: 409,
+        message: REGISTRATION_MESSAGES.DUPLICATE_EMAIL,
+      });
+      expect(await prisma.user.count({ where: { email } })).toBe(1);
+    });
+
+    it('TC_AUTH_002: unchecked T&C is rejected and creates nothing', async () => {
+      const email = newEmail();
+
+      const res = await signUp({ email, acceptTerms: false }).expect(400);
+
+      expect(res.body.message).toEqual([REGISTRATION_MESSAGES.TERMS]);
+      expect(await userByEmail(email)).toBeNull();
+    });
+
+    it.each(['98765', '987654321099', '98765ABCD0'])(
+      'TC_AUTH_003: mobile %s is rejected and creates nothing',
+      async (mobile) => {
+        const email = newEmail();
+
+        const res = await signUp({ email, mobile }).expect(400);
+
+        expect(res.body.message).toEqual([REGISTRATION_MESSAGES.MOBILE]);
+        expect(await userByEmail(email)).toBeNull();
+      },
+    );
+
+    // Six bcrypt hashes at cost 12 (~0.5 s each) - more than Jest's 5 s default.
+    it('allows 5 registrations per IP per hour, then 429', async () => {
+      for (let i = 0; i < 5; i++) await signUp().expect(201);
+
+      const blocked = await signUp().expect(429);
+
+      expect(blocked.headers['retry-after']).toBeDefined();
+    }, 30000);
+
+    it('still creates the account when CPaaS fails, and says so', async () => {
+      const email = newEmail();
+      jest.mocked(cpaas.sendEmail).mockRejectedValueOnce(new Error('Otp delivery failed'));
+
+      const res = await signUp({ email }).expect(201);
+
+      expect(res.body.verification).toBe('failed');
+      expect(await prisma.user.count({ where: { email } })).toBe(1);
+    });
+  });
+
+  // POST /otp/verify answers 201 (Nest's POST default) - the existing
+  // contract from M2-3-05, left unchanged here.
+  describe('POST /api/auth/otp/verify', () => {
+    it('TC_AUTH_005: a correct code sets email_verified and advances a student to active', async () => {
+      const email = newEmail();
+      await signUp({ email }).expect(201);
+
+      await verify(email, codeSentTo(email)!).expect(201, {
+        message: 'Verification code verified',
+        accountState: 'active',
+      });
+
+      await expect(userByEmail(email)).resolves.toMatchObject({
+        emailVerified: true,
+        accountState: 'active',
+      });
+    });
+
+    it.each(['college_admin', 'corporate_admin'])(
+      'TC_AUTH_004: a correct code moves a %s to pending_approval',
+      async (accountRole) => {
+        const email = newEmail();
+        await signUp({ email, accountRole }).expect(201);
+
+        await verify(email, codeSentTo(email)!).expect(201, {
+          message: 'Verification code verified',
+          accountState: 'pending_approval',
+        });
+
+        await expect(userByEmail(email)).resolves.toMatchObject({
+          emailVerified: true,
+          accountState: 'pending_approval',
+        });
+      },
+    );
+
+    it('accepts the email in any case', async () => {
+      const email = newEmail();
+      await signUp({ email }).expect(201);
+
+      await verify(email.toUpperCase(), codeSentTo(email)!).expect(201);
+    });
+
+    it('a wrong code -> 401 with attempts remaining, account unchanged', async () => {
+      const email = newEmail();
+      await signUp({ email }).expect(201);
+
+      await verify(email, wrongCodeFor(email)).expect(401, {
+        statusCode: 401,
+        message: 'Invalid verification code',
+        attemptsRemaining: OTP_POLICY.MAX_WRONG_ATTEMPTS - 1,
+      });
+
+      await expect(userByEmail(email)).resolves.toMatchObject({
+        emailVerified: false,
+        accountState: 'pending_verification',
+      });
+    });
+
+    it('an expired code -> 410', async () => {
+      const email = newEmail();
+      await signUp({ email }).expect(201);
+      const code = codeSentTo(email)!;
+
+      // Let Redis expire the code for real instead of waiting 10 minutes.
+      await redis.pexpire(`${OTP_REDIS_PREFIX.CODE}${email}`, 1);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      await verify(email, code).expect(410, {
+        statusCode: 410,
+        message: 'Verification code expired',
+      });
+    });
+
+    it('5 wrong attempts -> lockout; even the right code is then refused', async () => {
+      const email = newEmail();
+      await signUp({ email }).expect(201);
+      const wrong = wrongCodeFor(email);
+
+      // Attempts 1-4 report what is left - none is cut off by a rate limit.
+      for (let left = 4; left >= 1; left--) {
+        await verify(email, wrong).expect(401).expect((res) => {
+          expect(res.body.attemptsRemaining).toBe(left);
+        });
+      }
+
+      const fifth = await verify(email, wrong).expect(429);
+      expect(fifth.body).toMatchObject({ message: 'Too many incorrect attempts' });
+
+      await verify(email, codeSentTo(email)!).expect(429);
+      await expect(userByEmail(email)).resolves.toMatchObject({
+        emailVerified: false,
+        accountState: 'pending_verification',
+      });
+    });
+  });
+
+  it('resend is blocked for 60 s after the code was sent', async () => {
+    const email = newEmail();
+    await signUp({ email }).expect(201);
+
+    const res = await request(app.getHttpServer())
+      .post('/api/auth/otp/resend')
+      .send({ identifier: email })
+      .expect(429);
+
+    expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+    expect(Number(res.headers['retry-after'])).toBeLessThanOrEqual(
+      OTP_POLICY.RESEND_COOLDOWN_SECONDS,
+    );
+  });
+});
