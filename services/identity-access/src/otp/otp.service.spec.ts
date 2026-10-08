@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import { HttpException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 
 import { REDIS_CLIENT } from '../redis/redis.constants';
@@ -182,6 +183,79 @@ describe('OtpService', () => {
       await expect(
         service.assertResendCooldown('user@example.com'),
       ).resolves.toBeUndefined();
+    });
+  });
+
+  describe('coverage gaps: verifyHttpResult + locked re-entry', () => {
+    const attempt = (fn: () => unknown): HttpException | null => {
+      try {
+        fn();
+        return null;
+      } catch (e) {
+        return e as HttpException;
+      }
+    };
+
+    it('TC_SEC_002: verify returns locked without checking code when lockout active', async () => {
+      // lock exists, NO code stored → must return 'locked', not 'expired'
+      store.set(
+        'otp:attempts:user@example.com',
+        String(OTP_POLICY.MAX_WRONG_ATTEMPTS),
+      );
+
+      const result = await service.verify('user@example.com', '123456');
+
+      expect(result.status).toBe('locked');
+      if (result.status === 'locked') {
+        expect(result.retryAfter).toBeGreaterThan(0);
+      }
+    });
+
+    it('TC_AUTH_005: wrong code maps to 401 with attemptsRemaining', () => {
+      const err = attempt(() =>
+        service.verifyHttpResult({ status: 'wrong', attemptsRemaining: 4 }),
+      );
+
+      expect(err).not.toBeNull();
+      expect(err!.getStatus()).toBe(401);
+      expect(err!.getResponse()).toMatchObject({
+        statusCode: 401,
+        attemptsRemaining: 4,
+        message: 'Invalid verification code',
+      });
+    });
+
+    it('TC_AUTH_005: expired code maps to 410 Gone', () => {
+      const err = attempt(() =>
+        service.verifyHttpResult({ status: 'expired' }),
+      );
+
+      expect(err).not.toBeNull();
+      expect(err!.getStatus()).toBe(410);
+      expect(err!.getResponse()).toMatchObject({
+        statusCode: 410,
+        message: 'Verification code expired',
+      });
+    });
+
+    it('TC_SEC_002: locked maps to 429 with retryAfter', () => {
+      const err = attempt(() =>
+        service.verifyHttpResult({ status: 'locked', retryAfter: 60 }),
+      );
+
+      expect(err).not.toBeNull();
+      expect(err!.getStatus()).toBe(429);
+      expect(err!.getResponse()).toMatchObject({
+        statusCode: 429,
+        retryAfter: 60,
+        message: 'Too many incorrect attempts',
+      });
+    });
+
+    it('TC_AUTH_005: verified is a no-op (no exception thrown)', () => {
+      expect(() =>
+        service.verifyHttpResult({ status: 'verified' }),
+      ).not.toThrow();
     });
   });
 });
