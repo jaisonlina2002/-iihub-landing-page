@@ -9,6 +9,7 @@ import { OtpService } from '../otp/otp.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { RegistrationService } from './registration/registration.service';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
 import { SessionService } from './session/session.service';
 
@@ -53,8 +54,15 @@ describe('AuthController', () => {
     verifyHttpResult: jest.fn((): void => undefined),
   };
 
+  const mockRegistration = {
+    register: jest.fn<RegistrationService['register']>(),
+    completeEmailVerification: jest.fn<RegistrationService['completeEmailVerification']>(),
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockRegistration.register.mockResolvedValue({ userId: 'u-1', verification: 'sent' });
+    mockRegistration.completeEmailVerification.mockResolvedValue({ accountState: 'active' });
 
     const mockRedis = {
       incr: jest.fn(),
@@ -96,6 +104,10 @@ describe('AuthController', () => {
           provide: AuditService,
           useValue: mockAudit,
         },
+        {
+          provide: RegistrationService,
+          useValue: mockRegistration,
+        },
       ],
     }).compile();
 
@@ -107,18 +119,48 @@ describe('AuthController', () => {
     expect(controller).toBeDefined();
   });
 
-  it('register issues an OTP to the given email', async () => {
-    const result = await controller.register({
+  describe('register', () => {
+    const dto = {
       fullName: 'Test User',
       email: 'user@example.com',
+      mobile: '9876543210',
       password: 'Password1!',
-    } as never);
+      accountRole: 'student',
+      acceptTerms: true,
+    } as never;
+    const request = {
+      ip: '203.0.113.7',
+      headers: { 'user-agent': 'jest' },
+    } as never;
 
-    expect(mockOtpService.issue).toHaveBeenCalledWith('user@example.com');
-    expect(result).toEqual({ message: 'Verification code sent' });
+    it('provisions the account with the caller’s IP and user agent', async () => {
+      const result = await controller.register(dto, request);
+
+      expect(mockRegistration.register).toHaveBeenCalledWith(dto, {
+        ipAddress: '203.0.113.7',
+        userAgent: 'jest',
+      });
+      expect(result).toEqual({
+        message: 'Verification code sent',
+        verification: 'sent',
+      });
+    });
+
+    it('still succeeds when the code could not be sent, and says so', async () => {
+      mockRegistration.register.mockResolvedValueOnce({
+        userId: 'u-1',
+        verification: 'failed',
+      });
+
+      await expect(controller.register(dto, request)).resolves.toEqual({
+        message:
+          'Account created, but the verification code could not be sent. Please use Resend.',
+        verification: 'failed',
+      });
+    });
   });
 
-  it('otp/verify succeeds when OtpService verifies the code', async () => {
+  it('otp/verify succeeds and reports the advanced account state', async () => {
     const result = await controller.verifyOtp({
       identifier: 'user@example.com',
       otp: '123456',
@@ -128,7 +170,21 @@ describe('AuthController', () => {
       'user@example.com',
       '123456',
     );
-    expect(result).toEqual({ message: 'Verification code verified' });
+    expect(mockRegistration.completeEmailVerification).toHaveBeenCalledWith(
+      'user@example.com',
+    );
+    expect(result).toEqual({
+      message: 'Verification code verified',
+      accountState: 'active',
+    });
+  });
+
+  it('otp/verify for an email with no account still confirms the code', async () => {
+    mockRegistration.completeEmailVerification.mockResolvedValueOnce(null);
+
+    await expect(
+      controller.verifyOtp({ identifier: 'nobody@example.com', otp: '123456' }),
+    ).resolves.toEqual({ message: 'Verification code verified' });
   });
 
   it('otp/verify surfaces HTTP errors from verifyHttpResult', async () => {
@@ -146,6 +202,7 @@ describe('AuthController', () => {
     await expect(
       controller.verifyOtp({ identifier: 'user@example.com', otp: '999999' }),
     ).rejects.toMatchObject({ status: 401 });
+    expect(mockRegistration.completeEmailVerification).not.toHaveBeenCalled();
   });
 
   it('otp/resend re-issues when cooldown has passed', async () => {

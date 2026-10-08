@@ -22,16 +22,24 @@ export const ADMIN_ACTIONS = [
 export type AdminActionKind = (typeof ADMIN_ACTIONS)[number];
 
 /**
- * Legal values for audit_log.action written by the auth flow (M2-3-11):
- * successful sign-ins and sign-outs. Failed attempts are not audited - there
- * is no valid actor_id for the foreign key, and Redis already counts them.
+ * Actions a user takes on their own account (actor_type 'user'):
+ * registration (M2-3-09), successful sign-in/sign-out (M2-3-11).
+ * Failed login attempts are not audited - there is no valid actor_id for
+ * the foreign key, and Redis already counts them.
  */
-export const AUTH_ACTIONS = ['login', 'logout'] as const;
+export const USER_ACTIONS = ['register', 'login', 'logout'] as const;
 
-export type AuthActionKind = (typeof AUTH_ACTIONS)[number];
+export type UserActionKind = (typeof USER_ACTIONS)[number];
 
-/** Every legal audit_log.action value: admin decisions plus auth events. */
-export type AuditActionKind = AdminActionKind | AuthActionKind;
+export type AuditActionKind = AdminActionKind | UserActionKind;
+
+/**
+ * Anything with the auditLog delegate: the PrismaService itself, or the `tx`
+ * client inside prisma.$transaction(). Passing `tx` makes the audit row part
+ * of the caller's transaction, so the action and its trace commit or roll
+ * back together.
+ */
+export type AuditWriter = Pick<Prisma.TransactionClient, 'auditLog'>;
 
 /** Legal values for audit_log.actor_type - a CHECK constraint in the DB. */
 export const ACTOR_TYPES = ['user', 'admin', 'system'] as const;
@@ -80,9 +88,15 @@ export class AuditService {
    * There is no try/catch here on purpose: if the audit row cannot be written
    * the exception propagates and the caller's action is treated as failed.
    * Silently swallowing it would let actions happen without a trace.
+   *
+   * Pass the `tx` client of an open transaction as `db` to make the audit
+   * row atomic with the action it records.
    */
-  async logAction(input: LogActionInput): Promise<void> {
-    await this.prisma.auditLog.create({
+  async logAction(
+    input: LogActionInput,
+    db: AuditWriter = this.prisma,
+  ): Promise<void> {
+    await db.auditLog.create({
       data: {
         actorId: input.actorId,
         actorType: input.actorType ?? 'admin',

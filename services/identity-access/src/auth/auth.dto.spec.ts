@@ -75,7 +75,10 @@ describe('Auth DTO validation', () => {
         {
           fullName: 'Test User',
           email: 'user@example.com',
-          password: 'password123',
+          mobile: '9876543210',
+          password: 'Password@123',
+          accountRole: 'student',
+          acceptTerms: true,
           unknownField: 'blocked',
         },
         metadata(RegisterDto),
