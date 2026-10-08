@@ -76,11 +76,7 @@ const CODE_FLAGS: Record<string, OtpFailureFlag> = {
  * two fallbacks so an unmapped failure still lands somewhere sensible.
  */
 export type OtpFailureFlag =
-  | 'wrong-otp'
-  | 'expired-otp'
-  | 'account-locked'
-  | 'network-error'
-  | 'unknown';
+  'wrong-otp' | 'expired-otp' | 'account-locked' | 'network-error' | 'unknown';
 
 /** Result of mapping an API failure onto something the screen can render. */
 export interface OtpFailureState {
