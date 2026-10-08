@@ -11,11 +11,15 @@ describe('OTP Controller Logic Verification', () => {
   test('mapOtpFailure correctly maps status codes', () => {
     expect(mapOtpFailure({ status: 401 }).flag).toBe('wrong-otp');
     expect(mapOtpFailure({ status: 410 }).flag).toBe('expired-otp');
-    expect(mapOtpFailure({ status: 429, retryAfterSeconds: 45 }).message).toContain('00:45');
+    expect(
+      mapOtpFailure({ status: 429, retryAfterSeconds: 45 }).message
+    ).toContain('00:45');
   });
 
   test('mapOtpFailure handles explicit backend codes', () => {
-    expect(mapOtpFailure({ code: 'ACCOUNT_LOCKED' }).flag).toBe('account-locked');
+    expect(mapOtpFailure({ code: 'ACCOUNT_LOCKED' }).flag).toBe(
+      'account-locked'
+    );
     expect(mapOtpFailure({ code: 'OTP_INVALID' }).flag).toBe('wrong-otp');
   });
 });

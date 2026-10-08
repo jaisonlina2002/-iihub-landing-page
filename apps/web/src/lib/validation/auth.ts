@@ -15,12 +15,7 @@
 
 /** Every field the auth forms can contain. */
 export type AuthField =
-  | 'email'
-  | 'password'
-  | 'fullName'
-  | 'mobile'
-  | 'otp'
-  | 'terms';
+  'email' | 'password' | 'fullName' | 'mobile' | 'otp' | 'terms';
 
 /** Errors keyed by field. An empty object (`{}`) means "valid". */
 export type AuthErrors = Partial<Record<AuthField, string>>;
