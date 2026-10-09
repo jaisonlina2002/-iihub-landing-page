@@ -16,11 +16,24 @@ import { sanitizeErrorMessage } from '../validation/auth';
 
 import { API_BASE_URL } from './client';
 
+/** Roles the backend `RegisterDto` accepts for `accountRole`. */
+export type AccountRole =
+  | 'student'
+  | 'researcher'
+  | 'employee'
+  | 'mentor'
+  | 'freelancer'
+  | 'college_admin'
+  | 'corporate_admin';
+
 /** Fields `POST /api/auth/register` accepts today. */
 export interface RegisterPayload {
   fullName: string;
   email: string;
+  mobile: string;
   password: string;
+  accountRole: AccountRole;
+  acceptTerms: boolean;
 }
 
 /** Fields `POST /api/auth/login` accepts today. */

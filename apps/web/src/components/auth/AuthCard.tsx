@@ -58,28 +58,30 @@ export default function AuthCard({
   const centred = align === 'center';
 
   return (
-    <main className="flex min-h-screen w-full items-center justify-center bg-slate-50 px-4 py-10 sm:px-6">
+    <main className="flex min-h-screen w-full items-center justify-center bg-slate-50 px-4 py-8 sm:px-6 sm:py-12">
       <section
-        className={`w-full ${WIDTH_CLASSES[width]} space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl`}
+        className={`w-full ${WIDTH_CLASSES[width]} space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_0_rgba(15,23,42,0.04),0_16px_40px_-16px_rgba(15,23,42,0.18)] sm:p-7`}
       >
-        <div className={centred ? 'space-y-3 text-center' : 'space-y-4'}>
+        <div className={centred ? 'space-y-2.5 text-center' : 'space-y-3'}>
           <header
             className={
               centred
-                ? 'flex flex-col items-center gap-2'
-                : 'flex items-center gap-2'
+                ? 'flex flex-col items-center gap-2.5'
+                : 'flex items-center gap-2.5'
             }
           >
-            <span className="flex items-center justify-center rounded-lg bg-slate-900 p-1.5 text-xs font-black">
+            <span className="flex items-center justify-center rounded-lg bg-slate-900 p-2 text-sm font-black">
               <span className="text-[#FF9933]">I</span>
               <span className="text-white">I</span>
               <span className="text-[#128807]">H</span>
             </span>
-            <h1 className="text-sm font-extrabold text-slate-900">{title}</h1>
+            <h1 className="font-heading text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
+              {title}
+            </h1>
           </header>
 
           {subtitle ? (
-            <p className="text-xs leading-relaxed text-slate-500">{subtitle}</p>
+            <p className="text-sm leading-relaxed text-slate-500">{subtitle}</p>
           ) : null}
         </div>
 
@@ -88,11 +90,11 @@ export default function AuthCard({
         {children}
 
         {footerLinkLabel ? (
-          <p className="text-center text-[10px] text-slate-500">
+          <p className="text-center text-xs text-slate-500">
             {footerPrompt ? <span>{footerPrompt} </span> : null}
             <Link
               href={footerLinkHref ?? '#'}
-              className="font-bold text-indigo-600 hover:underline"
+              className="font-semibold text-indigo-600 hover:text-indigo-700 hover:underline"
             >
               {footerLinkLabel}
             </Link>

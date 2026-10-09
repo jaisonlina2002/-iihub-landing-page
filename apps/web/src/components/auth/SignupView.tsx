@@ -127,7 +127,7 @@ export default function SignupView({
       <form
         noValidate
         aria-busy={submitting}
-        className="space-y-4"
+        className="space-y-5"
         onSubmit={handleSubmit}
       >
         <Field
@@ -175,7 +175,7 @@ export default function SignupView({
           onBlur={() => touch('mobile')}
         />
 
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <Field
             id="signup-password"
             label="Password"
@@ -217,16 +217,16 @@ export default function SignupView({
         {formError ? (
           <p
             role="alert"
-            className="rounded-xl border border-rose-700 bg-rose-600 px-3 py-2.5 text-xs font-bold text-white shadow-md"
+            className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700"
           >
             {formError}
           </p>
         ) : null}
 
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <label
             htmlFor="signup-terms"
-            className="flex cursor-pointer items-start gap-2 text-[11px] text-slate-600"
+            className="flex cursor-pointer items-start gap-2 text-sm text-slate-600"
           >
             <input
               id="signup-terms"
@@ -241,13 +241,13 @@ export default function SignupView({
               }
               onChange={(event) => set('terms', event.target.checked)}
               onBlur={() => touch('terms')}
-              className="mt-0.5 h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              className="mt-0.5 h-4 w-4 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 focus:ring-offset-1"
             />
             <span>
               I agree to the{' '}
               <Link
                 href={termsHref}
-                className="font-bold text-indigo-600 hover:underline"
+                className="font-semibold text-indigo-600 hover:text-indigo-700 hover:underline"
               >
                 Terms &amp; Conditions
               </Link>
@@ -257,7 +257,7 @@ export default function SignupView({
           {fieldError('terms') ? (
             <p
               id="signup-terms-error"
-              className="text-[10px] font-bold text-rose-600"
+              className="text-xs font-medium text-rose-600"
             >
               {fieldError('terms')}
             </p>
@@ -267,7 +267,7 @@ export default function SignupView({
         <button
           type="submit"
           disabled={!canSubmit}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white shadow transition-all hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-slate-400 disabled:shadow-none"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-indigo-500/30 transition-all hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-indigo-400 disabled:shadow-none"
         >
           {submitting ? (
             <>
@@ -324,10 +324,10 @@ function Field({
   const inputType = reveal ? (reveal.shown ? 'text' : 'password') : type;
 
   return (
-    <div className="space-y-1">
+    <div className="space-y-1.5">
       <label
         htmlFor={id}
-        className="text-[10px] font-bold uppercase text-slate-500"
+        className="text-xs font-semibold uppercase tracking-wide text-slate-500"
       >
         {label}
       </label>
@@ -349,10 +349,13 @@ function Field({
           onChange={(event) => onChange(event.target.value)}
           onBlur={onBlur}
           className={[
-            'w-full rounded-lg border bg-white p-2.5 text-xs text-slate-900',
-            'placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500',
+            'w-full rounded-xl border bg-white px-3.5 py-2.5 text-base text-slate-900 sm:text-sm',
+            'transition-colors placeholder:text-slate-400',
+            'focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10',
             reveal ? 'pr-14' : '',
-            error ? 'border-rose-500' : 'border-slate-200',
+            error
+              ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/10'
+              : 'border-slate-300 hover:border-slate-400',
           ]
             .filter(Boolean)
             .join(' ')}
@@ -364,7 +367,7 @@ function Field({
             onClick={reveal.onToggle}
             aria-pressed={reveal.shown}
             aria-label={`${reveal.shown ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded text-[10px] font-bold text-slate-500 hover:text-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="absolute right-3 top-1/2 -translate-y-1/2 rounded text-xs font-semibold text-slate-500 transition-colors hover:text-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           >
             {reveal.shown ? 'Hide' : 'Show'}
           </button>
@@ -372,11 +375,11 @@ function Field({
       </div>
 
       {error ? (
-        <p id={errorId} className="text-[10px] font-bold text-rose-600">
+        <p id={errorId} className="text-xs font-medium text-rose-600">
           {error}
         </p>
       ) : helper ? (
-        <p id={helperId} className="text-[10px] leading-relaxed text-slate-400">
+        <p id={helperId} className="text-xs leading-relaxed text-slate-500">
           {helper}
         </p>
       ) : null}
@@ -429,11 +432,11 @@ function StrengthMeter({ password }: { password: string }) {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <p className={`text-[10px] font-bold ${LABEL_TONES[level]}`}>
+        <p className={`text-xs font-medium ${LABEL_TONES[level]}`}>
           Password strength: {label}
         </p>
 
-        <ul className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] font-bold">
+        <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs font-medium">
           {rules.map((rule) => (
             <li
               key={rule.key}
