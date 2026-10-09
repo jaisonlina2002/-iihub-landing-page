@@ -64,6 +64,38 @@ describe('CpassOtpProvider', () => {
     expect(body.htmlbody).toContain('10 minutes');
   });
 
+  it('TC_AUTH_005: template key routes to /v1.1/email/template with merge vars', async () => {
+    await makeProvider({
+      CPASS_EMAIL_TEMPLATE_KEY: '2518b.abc.k1.some-uuid.1a120677564',
+    }).sendEmail('user@example.com', '654321');
+
+    const { url, body } = firstCall();
+    expect(url).toBe('https://cpaas.zoho.in/v1.1/email/template');
+    expect(body.template_key).toBe('2518b.abc.k1.some-uuid.1a120677564');
+    expect(body.from.address).toBe('verify@i2hub.in');
+    expect(body.to[0].email_address.address).toBe('user@example.com');
+    expect(body.merge_info.code).toBe('654321');
+    expect(body.merge_info.expiry_minutes).toBe('10');
+    // Subject/body live in the CPaaS template - not sent inline.
+    expect(body.subject).toBeUndefined();
+    expect(body.htmlbody).toBeUndefined();
+  });
+
+  it('TC_AUTH_005: non-OK template response throws Otp delivery failed', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      text: async () => 'invalid template_key',
+    });
+
+    await expect(
+      makeProvider({ CPASS_EMAIL_TEMPLATE_KEY: 'bad.key' }).sendEmail(
+        'a@b.c',
+        '111111',
+      ),
+    ).rejects.toThrow('Otp delivery failed');
+  });
+
   it('TC_AUTH_005: bare host gets https:// prefix', async () => {
     await makeProvider({ CPASS_API_URL: 'cpaas.zoho.in' }).sendEmail(
       'a@b.c',
