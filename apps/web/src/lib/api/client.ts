@@ -125,6 +125,10 @@ export function createApiClient(
   const client = axios.create({
     baseURL,
     timeout: options.timeoutMs ?? resolveTimeoutMs(),
+    // Session lives in httpOnly cookies set by the backend - the browser
+    // attaches them only when the request opts into credentials, and the
+    // API answers with Access-Control-Allow-Credentials: true (CORS).
+    withCredentials: true,
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',

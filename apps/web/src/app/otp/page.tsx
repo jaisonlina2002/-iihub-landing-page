@@ -30,8 +30,8 @@ function OtpScreen() {
     try {
       await verifyOtp({ identifier, otp: code });
 
-      // Task rule: new users finish their profile; everyone else goes home.
-      router.push(isNewUser ? '/profile-setup' : '/');
+      // Task rule: verified accounts sign in (banner); no /profile-setup.
+      router.push(isNewUser ? '/login?verified=1' : '/');
     } catch (error) {
       // Maps the failure onto wrong / expired / locked and shows the banner.
       otp.handleVerifyError(error);

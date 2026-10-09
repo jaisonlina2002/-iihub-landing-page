@@ -29,6 +29,8 @@ export interface LoginViewProps {
   signupHref?: string;
   /** Renders the `Session Expired` banner above the form. */
   sessionExpired?: boolean;
+  /** Renders the `Account verified` success banner above the form. */
+  verified?: boolean;
 }
 
 const SUBTITLE =
@@ -39,6 +41,7 @@ export default function LoginView({
   forgotPasswordHref = '/forgot-password',
   signupHref = '/signup',
   sessionExpired = false,
+  verified = false,
 }: LoginViewProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -89,7 +92,13 @@ export default function LoginView({
     <AuthCard
       title="Sign In to IIHub"
       subtitle={SUBTITLE}
-      alert={sessionExpired ? <SessionExpiredBanner /> : null}
+      alert={
+        sessionExpired ? (
+          <SessionExpiredBanner />
+        ) : verified ? (
+          <VerifiedBanner />
+        ) : null
+      }
       footerPrompt="New to IIHub?"
       footerLinkLabel="Create an account"
       footerLinkHref={signupHref}
@@ -275,6 +284,30 @@ function SessionExpiredBanner() {
         />
       </svg>
       <span>Session Expired - Please Login Again</span>
+    </p>
+  );
+}
+
+/** Success banner after OTP verification: the account can now sign in. */
+function VerifiedBanner() {
+  return (
+    <p
+      role="status"
+      className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-800"
+    >
+      <svg
+        aria-hidden="true"
+        className="mt-px h-4 w-4 shrink-0"
+        viewBox="0 0 20 20"
+        fill="currentColor"
+      >
+        <path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm3.78-9.72a.75.75 0 0 0-1.06-1.06L9 10.94 7.28 9.22a.75.75 0 0 0-1.06 1.06l2.25 2.25a.75.75 0 0 0 1.06 0l4.25-4.25z"
+        />
+      </svg>
+      <span>Account verified - please sign in to continue.</span>
     </p>
   );
 }
