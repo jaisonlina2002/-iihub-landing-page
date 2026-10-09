@@ -1,12 +1,15 @@
 name: IIHub AEMS CI Pipeline
 
+# CI POLICY (2026-10-08): runs ONLY for main, development and milestone/*
+# branches - feature/* pushes get no CI (saves Actions minutes). To verify a
+# feature branch, open a PR into a milestone branch: the pull_request trigger
+# below runs the full pipeline once. Both casings are listed on purpose:
+# GitHub branch filters are case sensitive.
 on:
   push:
-    # Both casings are listed on purpose: GitHub branch filters are case
-    # sensitive, so 'feature/**' alone would not match Feature/S3-frontend.
-    branches: [ main, development, milestone-1-foundation, milestone-2, 'feature/**', 'Feature/**' ]
+    branches: [ main, development, 'milestone-*', 'Milestone-*' ]
   pull_request:
-    branches: [ main, development, milestone-1-foundation, milestone-2, 'feature/**' ]
+    branches: [ main, development, 'milestone-*', 'Milestone-*' ]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -53,7 +56,7 @@ jobs:
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: 'npm'
           cache-dependency-path: services/identity-access/package.json
 
@@ -94,10 +97,12 @@ jobs:
       - name: Run Test Suites
         working-directory: services/identity-access
         env:
-          OTP_PROVIDER: "local"
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
           REDIS_HOST: "localhost"
           REDIS_PORT: 6379
+          # Throwaway value for the CI run only - never reuse it anywhere else.
+          JWT_SECRET: "ci-only-jwt-secret-not-used-in-any-real-environment"
+          JWT_EXPIRES_IN: "30m"
         run: npm run test:cov --if-present -- --coverageReporters=text --coverageReporters=json-summary
 
       - name: Report Auth Module Coverage
@@ -157,10 +162,12 @@ jobs:
       - name: Run E2E Suite
         working-directory: services/identity-access
         env:
-          OTP_PROVIDER: "local"
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
           REDIS_HOST: "localhost"
           REDIS_PORT: 6379
+          # Throwaway value for the CI run only - never reuse it anywhere else.
+          JWT_SECRET: "ci-only-jwt-secret-not-used-in-any-real-environment"
+          JWT_EXPIRES_IN: "30m"
         run: npm run test:e2e
 
       - name: Build Service
@@ -182,7 +189,7 @@ jobs:
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: 'npm'
           cache-dependency-path: apps/web/package.json
 
