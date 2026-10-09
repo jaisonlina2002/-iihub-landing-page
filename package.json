@@ -11,6 +11,10 @@
     "reset": "docker compose down",
     "rebuild": "docker compose up -d --build"
   },
+  "engines": {
+    "node": ">=24 <25",
+    "npm": ">=10"
+  },
   "devDependencies": {
     "concurrently": "^9.1.2"
   }

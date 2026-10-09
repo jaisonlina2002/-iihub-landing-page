@@ -1,4 +1,4 @@
-name: iihub
+﻿name: iihub
 
 services:
   postgres:
@@ -103,7 +103,7 @@ services:
     environment:
       NODE_ENV: development
       PORT: 4000
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:3100}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:3001,http://localhost:3100,http://127.0.0.1:3000,http://127.0.0.1:3001}
       DATABASE_URL: ${DATABASE_URL}
       REDIS_HOST: redis
       REDIS_PORT: 6379
