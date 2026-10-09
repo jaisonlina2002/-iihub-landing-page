@@ -231,10 +231,19 @@ describeRedis('TC_AUTH_008 - Session expires after 30 minutes idle', () => {
       .expect(200);
   });
 
-  it('validates the refresh body', async () => {
+  it('refresh with neither body nor cookie is the generic 401', async () => {
+    // The empty body means "use the httpOnly refresh cookie" (browser flow);
+    // with no cookie either there is no credential - same generic 401.
     await request(app.getHttpServer())
       .post('/api/auth/refresh')
       .send({})
+      .expect(401, EXPIRED_BODY);
+  });
+
+  it('still validates a malformed refresh body', async () => {
+    await request(app.getHttpServer())
+      .post('/api/auth/refresh')
+      .send({ refreshToken: 123 })
       .expect(400);
   });
 });

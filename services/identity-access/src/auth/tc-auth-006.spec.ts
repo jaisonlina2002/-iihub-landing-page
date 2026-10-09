@@ -192,6 +192,48 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
     ).toBe(0);
   });
 
+  it('browser flow: login sets httpOnly cookies; /me and logout accept them without a header', async () => {
+    const res = await login({ email: ACTIVE_EMAIL, password: PASSWORD }).expect(
+      200,
+    );
+
+    const setCookies = res.headers['set-cookie'] as unknown as string[];
+    expect(setCookies).toBeDefined();
+    const access = setCookies.find((c) => c.startsWith('iihub_at='));
+    const refresh = setCookies.find((c) => c.startsWith('iihub_rt='));
+    expect(access).toContain('HttpOnly');
+    expect(refresh).toContain('HttpOnly');
+    expect(refresh).toContain('Path=/api/auth');
+    expect(access).not.toContain('Secure'); // dev is plain http (Safari)
+
+    const cookiePairs = [access!.split(';')[0], refresh!.split(';')[0]];
+
+    // /me resolves with ONLY the cookie - no Authorization header at all.
+    const meRes = await request(app.getHttpServer())
+      .get('/api/auth/me')
+      .set('Cookie', cookiePairs)
+      .expect(200);
+    expect(meRes.body).toMatchObject({
+      email: ACTIVE_EMAIL,
+      accountRole: 'student',
+    });
+
+    // Logout via cookie answers 200 and expires both cookies (Max-Age=0).
+    const out = await request(app.getHttpServer())
+      .post('/api/auth/logout')
+      .set('Cookie', [cookiePairs[0]])
+      .expect(200, { message: 'Logged out' });
+    const cleared = out.headers['set-cookie'] as unknown as string[];
+    expect(cleared.some((c) => c.startsWith('iihub_at=;'))).toBe(true);
+    expect(cleared.some((c) => c.startsWith('iihub_rt=;'))).toBe(true);
+
+    // The revoked session no longer authenticates from the old cookie value.
+    await request(app.getHttpServer())
+      .get('/api/auth/me')
+      .set('Cookie', [cookiePairs[0]])
+      .expect(401, { message: 'Session Expired - Please Login Again' });
+  });
+
   it('wrong password -> the one generic 401', async () => {
     const res = await login({
       email: ACTIVE_EMAIL,
