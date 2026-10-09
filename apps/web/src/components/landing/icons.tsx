@@ -11,6 +11,18 @@ const PATHS = {
       <path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" />
     </>
   ),
+  userPlus: (
+    <>
+      <circle cx="10" cy="8" r="4" />
+      <path d="M2 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 4.5 2M19 14v6M16 17h6" />
+    </>
+  ),
+  login: (
+    <>
+      <path d="M15 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3" />
+      <path d="M10 17l5-5-5-5M15 12H3" />
+    </>
+  ),
   building: (
     <>
       <rect x="4" y="3" width="16" height="18" rx="1" />
