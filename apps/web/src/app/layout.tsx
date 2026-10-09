@@ -1,16 +1,31 @@
 import type { Metadata } from 'next';
-import localFont from 'next/font/local';
+import { Inter, Outfit } from 'next/font/google';
 import './globals.css';
 
-const geistSans = localFont({
-  src: './fonts/GeistVF.woff',
-  variable: '--font-geist-sans',
-  weight: '100 900',
+/**
+ * UI typeface - everything except the auth screen headings: inputs, buttons,
+ * labels, descriptions and links.
+ *
+ * Exposed as `--font-inter`, which `globals.css` puts on the `body` and
+ * Tailwind's `font-sans` resolves to. Both fonts are downloaded and
+ * self-hosted by Next at build time and served from `/_next/static/media`,
+ * so nothing is requested from Google at runtime.
+ */
+const inter = Inter({
+  subsets: ['latin'],
+  variable: '--font-inter',
+  display: 'swap',
 });
-const geistMono = localFont({
-  src: './fonts/GeistMonoVF.woff',
-  variable: '--font-geist-mono',
-  weight: '100 900',
+
+/**
+ * Display typeface - used ONLY on the auth screen headings via the
+ * `.font-heading` utility in globals.css. Its modern, geometric, rounded
+ * letterforms separate the headings from the UI text underneath them.
+ */
+const outfit = Outfit({
+  subsets: ['latin'],
+  variable: '--font-outfit',
+  display: 'swap',
 });
 
 export const metadata: Metadata = {
@@ -25,9 +40,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
+      <body className={`${inter.variable} ${outfit.variable} antialiased`}>
         {children}
       </body>
     </html>
