@@ -26,7 +26,16 @@ import { RegisterDto } from './dto/register.dto';
 import { ResendOtpDto } from './dto/resend-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { RegistrationService } from './registration/registration.service';
+import {
+  ACCESS_TOKEN_COOKIE,
+  REFRESH_TOKEN_COOKIE,
+  clearCookie,
+  parseCookies,
+  serializeCookie,
+} from './session/cookie.util';
 import { CurrentSession, Public } from './session/session.decorators';
+import { SESSION_ABSOLUTE_LIFETIME_SECONDS } from './session/session.constants';
+import { SessionExpiredException } from './session/session-expired.exception';
 import { SessionService } from './session/session.service';
 import type { SessionPrincipal } from './session/session.types';
 
@@ -127,6 +136,23 @@ export class AuthController {
       userAgent: request.headers['user-agent'],
     });
 
+    // Browser flow: mirror the tokens into httpOnly cookies so the next
+    // page load is already authenticated. The JSON body stays identical,
+    // so Bearer clients (Postman, tests) are unaffected.
+    response.append(
+      'Set-Cookie',
+      serializeCookie(ACCESS_TOKEN_COOKIE, tokens.accessToken, {
+        maxAgeSeconds: tokens.expiresIn,
+      }),
+    );
+    response.append(
+      'Set-Cookie',
+      serializeCookie(REFRESH_TOKEN_COOKIE, tokens.refreshToken, {
+        maxAgeSeconds: SESSION_ABSOLUTE_LIFETIME_SECONDS,
+        path: '/api/auth',
+      }),
+    );
+
     // Explicit fields: sessionId/evictedSessionIds are server-side session
     // bookkeeping, not part of the public login contract.
     return {
@@ -144,13 +170,38 @@ export class AuthController {
   /**
    * Exchanges a refresh token for a new access + refresh pair. Public because
    * the access token is usually expired by the time this is called; the
-   * refresh token is the credential.
+   * refresh token is the credential. Accepts it from the JSON body (Bearer
+   * clients) or the httpOnly refresh cookie (browser flow).
    */
   @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
-  refresh(@Body() refreshDto: RefreshDto) {
-    return this.sessionService.refresh(refreshDto.refreshToken);
+  async refresh(
+    @Body() refreshDto: RefreshDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const fromCookie = parseCookies(request.headers.cookie)[REFRESH_TOKEN_COOKIE];
+    const refreshToken = refreshDto.refreshToken || fromCookie;
+    if (!refreshToken) throw new SessionExpiredException();
+
+    const tokens = await this.sessionService.refresh(refreshToken);
+
+    response.append(
+      'Set-Cookie',
+      serializeCookie(ACCESS_TOKEN_COOKIE, tokens.accessToken, {
+        maxAgeSeconds: tokens.expiresIn,
+      }),
+    );
+    response.append(
+      'Set-Cookie',
+      serializeCookie(REFRESH_TOKEN_COOKIE, tokens.refreshToken, {
+        maxAgeSeconds: SESSION_ABSOLUTE_LIFETIME_SECONDS,
+        path: '/api/auth',
+      }),
+    );
+
+    return tokens;
   }
 
   /** Revokes the caller's session and, with it, its refresh token. */
@@ -159,8 +210,15 @@ export class AuthController {
   async logout(
     @CurrentSession() session: SessionPrincipal,
     @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
   ) {
     await this.sessionService.revoke(session.userId, session.sessionId);
+
+    response.append('Set-Cookie', clearCookie(ACCESS_TOKEN_COOKIE));
+    response.append(
+      'Set-Cookie',
+      clearCookie(REFRESH_TOKEN_COOKIE, '/api/auth'),
+    );
 
     await this.audit.logAction({
       actorId: session.userId,

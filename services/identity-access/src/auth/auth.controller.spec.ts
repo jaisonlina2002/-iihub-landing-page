@@ -27,15 +27,23 @@ describe('AuthController', () => {
     logAction: jest.fn<AuditService['logAction']>(async () => undefined),
   };
 
-  const mockRequest = () =>
+  const mockRequest = (cookie?: string) =>
     ({
       ip: '203.0.113.7',
-      headers: { 'user-agent': 'jest' },
+      headers: {
+        'user-agent': 'jest',
+        ...(cookie ? { cookie } : {}),
+      },
     }) as never;
 
   const mockResponse = () => {
     const header = jest.fn();
-    return { header, response: { header } as unknown as Response };
+    const append = jest.fn();
+    return {
+      header,
+      append,
+      response: { header, append } as unknown as Response,
+    };
   };
 
   const mockOtpService = {
@@ -360,11 +368,8 @@ describe('AuthController', () => {
       mockSessions.createSession.mockResolvedValue(tokens);
       mockAudit.logAction.mockResolvedValue(undefined);
 
-      const result = await controller.login(
-        dto,
-        mockResponse().response,
-        mockRequest(),
-      );
+      const { append, response } = mockResponse();
+      const result = await controller.login(dto, response, mockRequest());
 
       expect(result).toEqual({
         accessToken: 'a',
@@ -373,6 +378,10 @@ describe('AuthController', () => {
         expiresIn: 1800,
         user: { email: 'user@iihub.test', accountRole: 'student' },
       });
+      const cookies = append.mock.calls.map((call) => String(call[1]));
+      expect(cookies.some((c) => c.startsWith('iihub_at=a;'))).toBe(true);
+      expect(cookies.some((c) => c.startsWith('iihub_rt=r;'))).toBe(true);
+      expect(cookies.every((c) => c.includes('HttpOnly'))).toBe(true);
       expect(clear).toHaveBeenCalledWith(dto.email);
       expect(record).not.toHaveBeenCalled();
       expect(mockSessions.createSession).toHaveBeenCalledWith('u-1');
@@ -400,20 +409,57 @@ describe('AuthController', () => {
       };
       mockSessions.refresh.mockResolvedValue(tokens);
 
-      await expect(controller.refresh({ refreshToken: 'old' })).resolves.toBe(tokens);
+      await expect(
+        controller.refresh(
+          { refreshToken: 'old' },
+          mockRequest(),
+          mockResponse().response,
+        ),
+      ).resolves.toBe(tokens);
       expect(mockSessions.refresh).toHaveBeenCalledWith('old');
     });
 
-    it('logout revokes the caller’s own session and audits it', async () => {
+    it('refresh falls back to the httpOnly cookie when no body is sent', async () => {
+      const tokens = {
+        accessToken: 'a',
+        refreshToken: 'r',
+        tokenType: 'Bearer' as const,
+        expiresIn: 1800,
+      };
+      mockSessions.refresh.mockResolvedValue(tokens);
+
+      await expect(
+        controller.refresh(
+          {},
+          mockRequest('iihub_rt=from-cookie'),
+          mockResponse().response,
+        ),
+      ).resolves.toBe(tokens);
+      expect(mockSessions.refresh).toHaveBeenCalledWith('from-cookie');
+    });
+
+    it('refresh with neither body nor cookie is the generic 401', async () => {
+      await expect(
+        controller.refresh({}, mockRequest(), mockResponse().response),
+      ).rejects.toMatchObject({
+        response: { message: 'Session Expired - Please Login Again' },
+      });
+    });
+
+    it('logout revokes the caller’s own session, audits it and clears cookies', async () => {
       mockSessions.revoke.mockResolvedValue(undefined);
       mockAudit.logAction.mockResolvedValue(undefined);
 
+      const { append, response } = mockResponse();
       await expect(
-        controller.logout(session, mockRequest()),
+        controller.logout(session, mockRequest(), response),
       ).resolves.toEqual({
         message: 'Logged out',
       });
       expect(mockSessions.revoke).toHaveBeenCalledWith('u-1', 's-1');
+      const cleared = append.mock.calls.map((call) => String(call[1]));
+      expect(cleared.some((c) => c.startsWith('iihub_at='))).toBe(true);
+      expect(cleared.some((c) => c.startsWith('iihub_rt='))).toBe(true);
       expect(mockAudit.logAction).toHaveBeenCalledWith(
         expect.objectContaining({
           actorId: 'u-1',
