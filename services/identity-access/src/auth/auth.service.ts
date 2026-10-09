@@ -61,6 +61,27 @@ export class AuthService {
     };
   }
 
+  /**
+   * GET /me profile. Explicit select: passwordHash, oauthSub and institution
+   * internals must never leave the server - only public account fields.
+   */
+  async findUserProfile(userId: string) {
+    return this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        accountRole: true,
+        accountState: true,
+        emailVerified: true,
+        accountType: true,
+        createdAt: true,
+      },
+    });
+  }
+
   /** A successful login wipes the failure window so the next typo starts fresh. */
   async clearFailedLogin(identifier: string) {
     await this.redis.del(`rate:failed-login:${identifier}`);
