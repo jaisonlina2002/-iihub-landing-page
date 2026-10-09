@@ -1,17 +1,16 @@
 'use client';
 
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import OtpView from '@/components/auth/OtpView';
 import { useOtpTimer } from '@/hooks/useOtpTimer';
 import { resendOtp, verifyOtp } from '@/lib/api/auth';
+import { goToPrototypeDashboard } from '@/lib/post-auth';
 
 function OtpScreen() {
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   const identifier = searchParams.get('identifier') ?? '';
-  const isNewUser = searchParams.get('newUser') === '1';
 
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
@@ -30,8 +29,9 @@ function OtpScreen() {
     try {
       await verifyOtp({ identifier, otp: code });
 
-      // Task rule: verified accounts sign in (banner); no /profile-setup.
-      router.push(isNewUser ? '/login?verified=1' : '/');
+      // Requirement 4: OTP verification after registration lands on the
+      // prototype dashboard - the same destination as a successful login.
+      goToPrototypeDashboard();
     } catch (error) {
       // Maps the failure onto wrong / expired / locked and shows the banner.
       otp.handleVerifyError(error);
