@@ -1,34 +1,19 @@
 'use client';
 
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
-import LoginView, { type LoginValues } from '@/components/auth/LoginView';
-import { loginUser } from '@/lib/api/auth';
+import LoginForm from '@/components/auth/LoginForm';
 
-function LoginForm() {
-  const router = useRouter();
+function LoginScreen() {
   const searchParams = useSearchParams();
 
   // Task rule: /login?error=session_expired shows the alert banner.
   const sessionExpired = searchParams.get('error') === 'session_expired';
-  // Post-OTP verification lands here with a success banner (no /profile-setup).
+  // Kept for hand-off links; the OTP screen now routes to /dashboard.
   const verified = searchParams.get('verified') === '1';
 
-  async function handleSubmit(values: LoginValues) {
-    // LoginView already validated the email + password shape.
-    await loginUser({
-      email: values.email,
-      password: values.password,
-    });
-
-    // Tokens were set as httpOnly cookies by the API - nothing to persist
-    // in JS; the browser attaches them to every subsequent API call.
-    router.push('/');
-  }
-
   return (
-    <LoginView
-      onSubmit={handleSubmit}
+    <LoginForm
       sessionExpired={sessionExpired}
       verified={verified}
       signupHref="/signup"
@@ -40,7 +25,7 @@ function LoginForm() {
 export default function LoginPage() {
   return (
     <Suspense fallback={null}>
-      <LoginForm />
+      <LoginScreen />
     </Suspense>
   );
 }

@@ -1,0 +1,206 @@
+import { passwordStrength } from '@/lib/validation/signup';
+
+/**
+ * Field primitives shared by the individual and organization sign-up forms.
+ *
+ * They are lifted verbatim out of the Task 3 sign-up screen so both tracks
+ * render the exact same input, label, error and password-strength treatment -
+ * one visual language, one source of truth.
+ */
+
+export interface FieldProps {
+  id: string;
+  label: string;
+  type: string;
+  value: string;
+  placeholder: string;
+  autoComplete: string;
+  error?: string;
+  helper?: string;
+  required?: boolean;
+  inputMode?: 'text' | 'numeric' | 'decimal' | 'email' | 'tel';
+  maxLength?: number;
+  /** Adds the Show / Hide affordance — password fields only. */
+  reveal?: { shown: boolean; onToggle: () => void };
+  onChange: (value: string) => void;
+  onBlur?: () => void;
+}
+
+export function Field({
+  id,
+  label,
+  type,
+  value,
+  placeholder,
+  autoComplete,
+  error,
+  helper,
+  required,
+  inputMode,
+  maxLength,
+  reveal,
+  onChange,
+  onBlur,
+}: FieldProps) {
+  const errorId = `${id}-error`;
+  const helperId = `${id}-helper`;
+  const describedBy = error ? errorId : helper ? helperId : undefined;
+
+  const inputType = reveal ? (reveal.shown ? 'text' : 'password') : type;
+
+  return (
+    <div className="space-y-1.5">
+      <label
+        htmlFor={id}
+        className="text-xs font-semibold uppercase tracking-wide text-slate-500"
+      >
+        {label}
+      </label>
+
+      <div className="relative">
+        <input
+          id={id}
+          name={id}
+          type={inputType}
+          value={value}
+          placeholder={placeholder}
+          autoComplete={autoComplete}
+          required={required}
+          aria-required={required ? true : undefined}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
+          inputMode={inputMode}
+          maxLength={maxLength}
+          onChange={(event) => onChange(event.target.value)}
+          onBlur={onBlur}
+          className={[
+            'w-full rounded-xl border bg-white px-3.5 py-2.5 text-base text-slate-900 sm:text-sm',
+            'transition-colors placeholder:text-slate-400',
+            'focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10',
+            reveal ? 'pr-14' : '',
+            error
+              ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/10'
+              : 'border-slate-300 hover:border-slate-400',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        />
+
+        {reveal ? (
+          <button
+            type="button"
+            onClick={reveal.onToggle}
+            aria-pressed={reveal.shown}
+            aria-label={`${reveal.shown ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
+            className="absolute right-3 top-1/2 -translate-y-1/2 rounded text-xs font-semibold text-slate-500 transition-colors hover:text-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            {reveal.shown ? 'Hide' : 'Show'}
+          </button>
+        ) : null}
+      </div>
+
+      {error ? (
+        <p id={errorId} className="text-xs font-medium text-rose-600">
+          {error}
+        </p>
+      ) : helper ? (
+        <p id={helperId} className="text-xs leading-relaxed text-slate-500">
+          {helper}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Live feedback for AC-01.1's "strong password" rule. It is decorative: the
+ * requirements are announced through the field's `aria-describedby` helper
+ * and its error message, so this is hidden from assistive technology.
+ */
+export function StrengthMeter({ password }: { password: string }) {
+  const { checks, score, level, label } = passwordStrength(password);
+
+  const METER_TONES = [
+    'bg-rose-500',
+    'bg-rose-500',
+    'bg-amber-500',
+    'bg-indigo-600',
+    'bg-emerald-500',
+  ];
+  const LABEL_TONES = [
+    'text-rose-600',
+    'text-rose-600',
+    'text-amber-600',
+    'text-indigo-600',
+    'text-emerald-600',
+  ];
+
+  const rules = [
+    { key: 'length', label: '8+ characters', ok: checks.length },
+    { key: 'lower', label: 'a-z', ok: checks.lower },
+    { key: 'upper', label: 'A-Z', ok: checks.upper },
+    { key: 'digit', label: '0-9', ok: checks.digit },
+    { key: 'special', label: '!@#', ok: checks.special },
+  ];
+
+  return (
+    <div className="space-y-1.5 pt-1" aria-hidden="true">
+      <div className="flex gap-1">
+        {rules.map((rule, index) => (
+          <span
+            key={rule.key}
+            className={`h-1 flex-1 rounded-full transition-colors ${
+              index < score ? METER_TONES[level] : 'bg-slate-200'
+            }`}
+          />
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <p className={`text-xs font-medium ${LABEL_TONES[level]}`}>
+          Password strength: {label}
+        </p>
+
+        <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs font-medium">
+          {rules.map((rule) => (
+            <li
+              key={rule.key}
+              className={`flex items-center gap-1 ${
+                rule.ok ? 'text-emerald-600' : 'text-slate-400'
+              }`}
+            >
+              <span>{rule.ok ? '✓' : '○'}</span>
+              {rule.label}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+/** Matches the spinner the sign-in screen shows while submitting. */
+export function Spinner() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="h-3.5 w-3.5 animate-spin"
+      viewBox="0 0 24 24"
+      fill="none"
+    >
+      <circle
+        className="opacity-25"
+        cx="12"
+        cy="12"
+        r="10"
+        stroke="currentColor"
+        strokeWidth="4"
+      />
+      <path
+        className="opacity-75"
+        d="M4 12a8 8 0 0 1 8-8V4a8 8 0 0 0-8 8z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
