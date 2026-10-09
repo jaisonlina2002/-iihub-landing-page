@@ -14,7 +14,10 @@ describe('Auth API Client Verification', () => {
     const res = await registerUser({
       fullName: 'Aakash',
       email: 'aakash@example.com',
+      mobile: '9876543210',
       password: 'Password123!',
+      accountRole: 'student',
+      acceptTerms: true,
     });
 
     expect(res.message).toBe('User registered');

@@ -97,10 +97,10 @@ export default function LoginView({
       <form
         noValidate
         aria-busy={submitting}
-        className="space-y-4"
+        className="space-y-5"
         onSubmit={handleSubmit}
       >
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           <Field
             id="login-email"
             label="Email Address"
@@ -128,7 +128,7 @@ export default function LoginView({
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <label
             htmlFor="login-remember"
-            className="flex cursor-pointer items-center gap-2 text-[11px] font-bold text-slate-600"
+            className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-600"
           >
             <input
               id="login-remember"
@@ -136,13 +136,13 @@ export default function LoginView({
               type="checkbox"
               checked={rememberMe}
               onChange={(event) => setRememberMe(event.target.checked)}
-              className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              className="h-4 w-4 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 focus:ring-offset-1"
             />
             Remember Me
           </label>
           <Link
             href={forgotPasswordHref}
-            className="text-[11px] font-bold text-indigo-600 hover:underline"
+            className="text-sm font-medium text-indigo-600 hover:text-indigo-700 hover:underline"
           >
             Forgot Password?
           </Link>
@@ -151,7 +151,7 @@ export default function LoginView({
         {formError ? (
           <p
             role="alert"
-            className="rounded-xl border border-rose-700 bg-rose-600 px-3 py-2.5 text-xs font-bold text-white shadow-md"
+            className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700"
           >
             {formError}
           </p>
@@ -160,7 +160,7 @@ export default function LoginView({
         <button
           type="submit"
           disabled={!canSubmit}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-2.5 text-xs font-bold text-white shadow transition-all hover:bg-indigo-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-indigo-400 disabled:shadow-none"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-indigo-500/30 transition-all hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-indigo-400 disabled:shadow-none"
         >
           {submitting ? (
             <>
@@ -219,10 +219,10 @@ function Field({
   onBlur,
 }: FieldProps) {
   return (
-    <div className="space-y-1">
+    <div className="space-y-1.5">
       <label
         htmlFor={id}
-        className="text-[10px] font-bold uppercase text-slate-500"
+        className="text-xs font-semibold uppercase tracking-wide text-slate-500"
       >
         {label}
       </label>
@@ -238,13 +238,16 @@ function Field({
         onChange={(event) => onChange(event.target.value)}
         onBlur={onBlur}
         className={[
-          'w-full rounded-lg border bg-white p-2.5 text-xs text-slate-900',
-          'placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500',
-          error ? 'border-rose-500' : 'border-slate-200',
+          'w-full rounded-xl border bg-white px-3.5 py-2.5 text-base text-slate-900 sm:text-sm',
+          'transition-colors placeholder:text-slate-400',
+          'focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10',
+          error
+            ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/10'
+            : 'border-slate-300 hover:border-slate-400',
         ].join(' ')}
       />
       {error ? (
-        <p id={`${id}-error`} className="text-[10px] font-bold text-rose-600">
+        <p id={`${id}-error`} className="text-xs font-medium text-rose-600">
           {error}
         </p>
       ) : null}
@@ -257,11 +260,11 @@ function SessionExpiredBanner() {
   return (
     <p
       role="alert"
-      className="flex items-start gap-2 rounded-xl border border-amber-700 bg-amber-600 px-3 py-2.5 text-xs font-bold text-white shadow-md"
+      className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm font-medium text-amber-800"
     >
       <svg
         aria-hidden="true"
-        className="mt-px h-3.5 w-3.5 shrink-0"
+        className="mt-px h-4 w-4 shrink-0"
         viewBox="0 0 20 20"
         fill="currentColor"
       >
