@@ -37,3 +37,80 @@ Type(Scope): Description
 - CI checks must pass
 - Squash merge for features
 - Merge commit for hotfixes
+
+## Coding Standards — Strict Security & Optimization
+
+Binding for **all** code in this repo — human or AI contributor, effective 2026-10-09. No exceptions without an explicit, documented trade-off in the PR description.
+
+### Security (non-negotiable)
+
+1. **No secrets in code, config, or docs.** Secrets live only in gitignored `.env*`
+   files; `.env.example` holds empty placeholders. Never paste a real value into
+   source, tests, logs, commits, or chat. `git grep` before every commit.
+2. **Validate everything at the boundary.** Every endpoint body/query/header goes
+   through a class-validator DTO (NestJS) or schema validation. Whitelist, don't
+   blacklist. Reject unknown properties.
+3. **Deny by default.** Routes are `@Public()` only when intentionally open;
+   every other route sits behind auth + rate-limit guards. RBAC checks are
+   server-side on every privileged route — never trust the client.
+4. **Generic auth errors.** Login/OTP failures return identical messages for
+   unknown user vs wrong credential (no user enumeration). Never leak stack
+   traces or SQL to clients; log details server-side only.
+5. **Parameterized queries only** (Prisma/ODM APIs). No string-built SQL, no
+   `eval`, no `child_process` with user input, no dynamic `require` of
+   user-controlled paths.
+6. **CORS is an explicit allow-list** — origins enumerated in env, never `*`,
+   never credentials with wildcard.
+7. **Secrets rotation + least privilege.** DB/app creds are per-environment;
+   prod secrets never reused in dev. Container data ports bind `127.0.0.1`.
+8. **Dependency hygiene.** `npm audit` before every milestone merge: 0 criticals
+   in production dependency paths. No new dependency without checking bundle
+   cost, maintenance status, and license. `--force`/major bumps require a
+   dedicated change + full test run.
+9. **Audit trail.** Privileged mutations (auth, roles, approvals) write to the
+   append-only audit log — new state-changing endpoints must too.
+10. **Tokens:** short-lived access (30m) + rotating refresh (7d), Bearer header
+    transport, constant-time comparison for codes, lockout after N failed
+    attempts with `Retry-After`.
+
+### Optimization (non-negotiable)
+
+1. **Select only what you use.** Prisma `select`/`include` of needed fields —
+   never `findMany()` with full rows on hot paths. Pagination on every list
+   endpoint (cap + cursor/offset).
+2. **No N+1.** Query patterns looped per item get batched (`findMany` with
+   `where: { id: { in } }`) or `include`.
+3. **Hot reads go through Redis** with explicit TTLs; invalidation on write.
+   No synchronous fs or blocking network calls inside request handlers.
+4. **Index what you filter/sort on.** New columns used in `where`/`orderBy`
+   ship with an index in the same migration.
+5. **Fail fast, timeout everything.** External calls (CPaaS, OAuth, payment)
+   have timeouts + bounded retries; circuit-break on repeated failure.
+6. **Frontend:** server components by default, `'use client'` at leaf level,
+   route-level `loading`/`error`, images through `next/image`, no giant
+   client bundles, no fetch in render loops.
+7. **Zero dead code.** No commented-out blocks, no unused imports/vars/exports
+   (oxlint enforces), no speculative abstractions. Delete, don't comment.
+8. **Idempotent, small commits.** Formatting via project config only — no
+   drive-by reformatting of untouched lines.
+
+### Gates before any commit (all must pass)
+
+```
+npx tsc --noEmit            # 0 errors   (services/identity-access)
+npx oxlint                  # 0 warnings (services/identity-access)
+npm run test                # 100% pass  (REDIS_HOST=localhost + REDIS_PASSWORD set)
+npm audit --audit-level=high  # no new highs vs. documented residuals
+```
+
+CI policy: pipeline runs on `main` / `development` / `milestone*` only — a green
+local run is required before pushing to a milestone branch.
+
+### Documented accepted risks (update this list when resolved)
+
+- `deepmerge-ts` / `mysql2` (transitive via prisma 7.x chain; mysql2 unused —
+  Postgres only) — resolved by a planned Prisma major upgrade, post-Sprint-4.
+- `braces` / `glob` (transitive via tailwind 3.x + eslint-config-next dev tooling)
+  — resolved by Tailwind 4 / eslint-config-next 16 upgrade, post-demo.
+- `next` 16.2.x advisory fixed in 16.4.0 — upgrade scheduled post-demo with a
+  full regression run.
