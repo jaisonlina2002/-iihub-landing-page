@@ -11,6 +11,15 @@ const config: Config = {
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",
+        // IIHUB brand colours, taken from the logo.
+        brand: {
+          navy: "#14367e",
+          ink: "#102a63",
+          orange: "#ff7a1a",
+          rust: "#b9500a", // orange dark enough for small text on white (4.5:1)
+          green: "#1e6b3a",
+          mist: "#f4f6fb",
+        },
       },
       // Inter is the UI typeface; Outfit stays reserved for headings
       // through the `.font-heading` utility in globals.css.
