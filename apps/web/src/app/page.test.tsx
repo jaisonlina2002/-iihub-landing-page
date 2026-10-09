@@ -2,30 +2,31 @@ import { render, screen } from '@testing-library/react';
 
 import Home from './page';
 
-// The health panel starts network probes as soon as it mounts. Component tests
-// must not call the real backend, so the panel is replaced with a stub here.
-jest.mock('@/components/health-status', () => ({
-  __esModule: true,
-  default: function MockHealthStatus() {
-    return <div data-testid="health-status" />;
-  },
-}));
-
-describe('Home page', () => {
-  it('shows the IIHUB AEMS heading', () => {
+describe('Home (landing) page', () => {
+  it('shows a single top-level heading', () => {
     render(<Home />);
 
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'IIHUB AEMS' })
-    ).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
   });
 
-  it('confirms the frontend initialized and renders the health panel', () => {
+  it('links to sign-up and log-in', () => {
     render(<Home />);
 
-    expect(
-      screen.getByText('Frontend initialized successfully.')
-    ).toBeInTheDocument();
-    expect(screen.getByTestId('health-status')).toBeInTheDocument();
+    const signup = screen.getAllByRole('link', {
+      name: /create your account/i,
+    });
+    const login = screen.getAllByRole('link', { name: /^log in$/i });
+
+    expect(signup.every((a) => a.getAttribute('href') === '/signup')).toBe(
+      true
+    );
+    expect(login.every((a) => a.getAttribute('href') === '/login')).toBe(true);
+  });
+
+  it('lists all 15 post types', () => {
+    render(<Home />);
+
+    const section = document.getElementById('posts') as HTMLElement;
+    expect(section.querySelectorAll('li')).toHaveLength(15);
   });
 });
