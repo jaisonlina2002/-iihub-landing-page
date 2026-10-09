@@ -1,3 +1,5 @@
+﻿name: iihub
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -79,16 +81,6 @@ services:
       retries: 5
     networks:
       - iihub-net
-  mailhog:
-    image: mailhog/mailhog:v1.0.1
-    container_name: iihub-mailhog
-    restart: unless-stopped
-    ports:
-      - "1025:1025"
-      - "8025:8025"
-    networks:
-      - iihub-net
-
   identity-access:
     build:
       context: ./services/identity-access
@@ -100,32 +92,38 @@ services:
     # it a fresh `docker compose up` boots against an empty database and every
     # query fails with "relation does not exist". && is deliberate: if the
     # migration fails the container must NOT go on to serve traffic.
-    command: npm run start:migrated
+    # sync-deps first: node_modules is a named volume that never picks up
+    # newly added packages on its own (see scripts/sync-deps.mjs).
+    command: sh -c "node scripts/sync-deps.mjs && npm run start:migrated"
     volumes:
       - ./services/identity-access:/app
       - api_node_modules:/app/node_modules
     ports:
-      - "4000:4000"
+      - "4100:4000"
     environment:
       NODE_ENV: development
       PORT: 4000
-      DATABASE_URL: postgresql://${POSTGRES_USER:-iihub}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-iihub}?schema=public
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:3001,http://localhost:3100,http://127.0.0.1:3000,http://127.0.0.1:3001}
+      DATABASE_URL: ${DATABASE_URL}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
       MONGO_HOST: mongo
       MONGO_PORT: 27017
-      # OTP_PROVIDER=local keeps development and tests off real inboxes and
-      # phones. Inside this container MailHog is reachable by service name,
-      # which is why these are literal rather than read from .env.
-      OTP_PROVIDER: ${OTP_PROVIDER:-local}
-      MAILHOG_SMTP_HOST: mailhog
-      MAILHOG_SMTP_PORT: 1025
-      MAILHOG_API_URL: http://mailhog:8025
+      # Zoho CPaaS OTP delivery (M2-3-05). Values come from the gitignored
+      # .env; names live here so the container gets them too.
+      CPASS_API_URL: ${CPASS_API_URL:-}
+      CPASS_CLIENT_ID: ${CPASS_CLIENT_ID:-}
+      CPASS_CLIENT_SECRET: ${CPASS_CLIENT_SECRET:-}
+      CPASS_FROM_ADDRESS: ${CPASS_FROM_ADDRESS:-}
+      CPASS_SMS_ENABLED: ${CPASS_SMS_ENABLED:-false}
+      # Access tokens are signed here. No default for the secret on purpose:
+      # each environment must supply its own.
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-30m}
     depends_on:
       postgres:
         condition: service_healthy
-      mailhog:
-        condition: service_started
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:4000/health"]
       interval: 10s
@@ -144,9 +142,12 @@ services:
     working_dir: /app
     command: sh -c "[ -d node_modules/next ] || npm ci --no-audit --no-fund; npm run dev"
     ports:
-      - "3001:3000"
+      - "3100:3000"
     environment:
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+      # Browser-facing API URL for the Docker web at :3100. Host mode
+      # (npm run dev) keeps NEXT_PUBLIC_API_URL=http://localhost:4000 so the
+      # two stacks never collide: web :3000/:3100, api :4000/:4100.
+      NEXT_PUBLIC_API_URL: http://localhost:4100
       # Server-only base URL for route handlers (/api/health). From inside the
       # web container the backend is reachable by its Compose service name.
       API_URL: ${API_URL:-http://identity-access:4000}
