@@ -1,0 +1,258 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpException,
+  HttpStatus,
+  Post,
+  Query,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+
+import { Request, Response } from 'express';
+
+import { AuditService } from '../audit/audit.service';
+import { OtpService } from '../otp/otp.service';
+import { RateLimitGuard } from '../rate-limit/rate-limit.guard';
+
+import { AuthService } from './auth.service';
+import { CallbackDto } from './dto/callback.dto';
+import { LoginDto } from './dto/login.dto';
+import { RefreshDto } from './dto/refresh.dto';
+import { RegisterDto } from './dto/register.dto';
+import { ResendOtpDto } from './dto/resend-otp.dto';
+import { VerifyOtpDto } from './dto/verify-otp.dto';
+import { RegistrationService } from './registration/registration.service';
+import { CurrentSession, Public } from './session/session.decorators';
+import { SessionService } from './session/session.service';
+import type { SessionPrincipal } from './session/session.types';
+
+/** TC_AUTH_006: identical body for every failed login - never says which half. */
+const GENERIC_LOGIN_ERROR = {
+  statusCode: 401,
+  message: 'Invalid email or password',
+};
+
+@Controller('api/auth')
+export class AuthController {
+  constructor(
+    private readonly authService: AuthService,
+    private readonly otpService: OtpService,
+    private readonly registrationService: RegistrationService,
+    private readonly sessionService: SessionService,
+    private readonly audit: AuditService,
+  ) {}
+
+  @Public()
+  @UseGuards(RateLimitGuard)
+  @Post('register')
+  async register(@Body() registerDto: RegisterDto, @Req() request: Request) {
+    // Creates the users row, then sends the code to email + mobile (CPaaS).
+    const result = await this.registrationService.register(registerDto, {
+      ipAddress: request.ip,
+      userAgent: request.headers['user-agent'],
+    });
+
+    return result.verification === 'sent'
+      ? { message: 'Verification code sent', verification: 'sent' }
+      : {
+          message:
+            'Account created, but the verification code could not be sent. Please use Resend.',
+          verification: 'failed',
+        };
+  }
+
+  @Public()
+  @UseGuards(RateLimitGuard)
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  async login(
+    @Body() loginDto: LoginDto,
+    @Res({ passthrough: true }) response: Response,
+    @Req() request: Request,
+  ) {
+    const lockStatus = await this.authService.isLoginLocked(loginDto.email);
+
+    if (lockStatus.locked) {
+      response.header('Retry-After', lockStatus.retryAfter.toString());
+
+      throw new HttpException(
+        {
+          statusCode: 429,
+          message: 'Too many failed login attempts',
+          retryAfter: lockStatus.retryAfter,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    const user = await this.authService.validateCredentials(
+      loginDto.email,
+      loginDto.password,
+    );
+
+    if (!user) {
+      const attempt = await this.authService.recordFailedLogin(loginDto.email);
+
+      if (attempt.locked) {
+        response.header('Retry-After', attempt.retryAfter.toString());
+
+        throw new HttpException(
+          {
+            statusCode: 429,
+            message: 'Too many failed login attempts',
+            retryAfter: attempt.retryAfter,
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+
+      throw new HttpException(GENERIC_LOGIN_ERROR, HttpStatus.UNAUTHORIZED);
+    }
+
+    await this.authService.clearFailedLogin(loginDto.email);
+
+    const tokens = await this.sessionService.createSession(user.userId);
+
+    await this.audit.logAction({
+      actorId: user.userId,
+      actorType: 'user',
+      action: 'login',
+      entityType: 'user',
+      entityId: user.userId,
+      ipAddress: request.ip,
+      userAgent: request.headers['user-agent'],
+    });
+
+    // Explicit fields: sessionId/evictedSessionIds are server-side session
+    // bookkeeping, not part of the public login contract.
+    return {
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      tokenType: tokens.tokenType,
+      expiresIn: tokens.expiresIn,
+      user: {
+        email: user.email,
+        accountRole: user.accountRole,
+      },
+    };
+  }
+
+  /**
+   * Exchanges a refresh token for a new access + refresh pair. Public because
+   * the access token is usually expired by the time this is called; the
+   * refresh token is the credential.
+   */
+  @Public()
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  refresh(@Body() refreshDto: RefreshDto) {
+    return this.sessionService.refresh(refreshDto.refreshToken);
+  }
+
+  /** Revokes the caller's session and, with it, its refresh token. */
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  async logout(
+    @CurrentSession() session: SessionPrincipal,
+    @Req() request: Request,
+  ) {
+    await this.sessionService.revoke(session.userId, session.sessionId);
+
+    await this.audit.logAction({
+      actorId: session.userId,
+      actorType: 'user',
+      action: 'logout',
+      entityType: 'user',
+      entityId: session.userId,
+      ipAddress: request.ip,
+      userAgent: request.headers['user-agent'],
+    });
+
+    return {
+      message: 'Logged out',
+    };
+  }
+
+  // No RateLimitGuard here on purpose: its OTP bucket (3/min, meant for
+  // *requesting* codes - TC_SEC_002) would answer the 4th wrong code with a
+  // generic 429, so the "attempts remaining" 401s and the 5-wrong lockout
+  // could never be reached. OtpService's lockout is the brute-force guard.
+  @Public()
+  @Post('otp/verify')
+  async verifyOtp(@Body() verifyOtpDto: VerifyOtpDto) {
+    const result = await this.otpService.verify(
+      verifyOtpDto.identifier,
+      verifyOtpDto.otp,
+    );
+
+    if (result.status !== 'verified') {
+      this.otpService.verifyHttpResult(result);
+    }
+
+    const account = await this.registrationService.completeEmailVerification(
+      verifyOtpDto.identifier,
+    );
+
+    return {
+      message: 'Verification code verified',
+      ...(account ? { accountState: account.accountState } : {}),
+    };
+  }
+
+  @Public()
+  @UseGuards(RateLimitGuard)
+  @Post('otp/resend')
+  async resendOtp(
+    @Body() resendOtpDto: ResendOtpDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const locked = await this.otpService.isLocked(resendOtpDto.identifier);
+
+    if (locked) {
+      response.header('Retry-After', locked.retryAfter.toString());
+      throw new HttpException(
+        {
+          statusCode: 429,
+          message: 'Too many incorrect attempts',
+          retryAfter: locked.retryAfter,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    try {
+      await this.otpService.assertResendCooldown(resendOtpDto.identifier);
+    } catch (error) {
+      if (error instanceof HttpException) {
+        const body = error.getResponse() as { retryAfter?: number };
+        if (body?.retryAfter) {
+          response.header('Retry-After', body.retryAfter.toString());
+        }
+      }
+      throw error;
+    }
+
+    await this.otpService.issue(resendOtpDto.identifier);
+
+    return {
+      message: 'Verification code sent',
+    };
+  }
+
+  @Get('me')
+  me(@CurrentSession() session: SessionPrincipal) {
+    return session;
+  }
+
+  @Public()
+  @Get('callback')
+  callback(@Query() _callbackDto: CallbackDto) {
+    return {
+      message: 'OAuth callback endpoint stub',
+    };
+  }
+}

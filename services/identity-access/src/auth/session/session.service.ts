@@ -1,0 +1,199 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+
+import { Inject, Injectable } from '@nestjs/common';
+import { JwtService, TokenExpiredError } from '@nestjs/jwt';
+import Redis from 'ioredis';
+
+import { REDIS_CLIENT } from '../../redis/redis.constants';
+import {
+  MAX_SESSIONS_PER_USER,
+  SESSION_ABSOLUTE_LIFETIME_SECONDS,
+  SESSION_IDLE_TIMEOUT_SECONDS,
+  sessionKey,
+} from './session.constants';
+import { SessionExpiredException } from './session-expired.exception';
+import {
+  CREATE_SESSION_SCRIPT,
+  REAP_SESSION_SCRIPT,
+  ROTATE_REFRESH_SCRIPT,
+  TOUCH_SESSION_SCRIPT,
+} from './session.scripts';
+import type {
+  AccessTokenPayload,
+  CreatedSession,
+  IssuedTokens,
+  SessionPrincipal,
+  SessionRecord,
+} from './session.types';
+
+const IDLE_TIMEOUT_MS = SESSION_IDLE_TIMEOUT_SECONDS * 1000;
+
+// <userId>.<sessionId>.<secret>: both ids are UUIDs, the secret is 32 random
+// bytes in base64url. The ids are not secret - they are in the JWT as well.
+const REFRESH_TOKEN_PATTERN =
+  /^([0-9a-f-]{36})\.([0-9a-f-]{36})\.([A-Za-z0-9_-]{43})$/i;
+
+const sha256 = (value: string): string =>
+  createHash('sha256').update(value).digest('hex');
+
+/**
+ * Server-side sessions backing our own short-lived JWTs.
+ *
+ * The JWT alone is not enough to authenticate: every request must also find
+ * its session alive in Redis. That is what lets idle timeout, eviction and
+ * logout take effect immediately instead of when the token happens to expire.
+ */
+@Injectable()
+export class SessionService {
+  constructor(
+    @Inject(REDIS_CLIENT)
+    private readonly redis: Redis,
+    private readonly jwt: JwtService,
+  ) {}
+
+  /** Call after credentials are verified. A 4th session evicts the oldest. */
+  async createSession(userId: string): Promise<CreatedSession> {
+    const sessionId = randomUUID();
+    const refreshSecret = randomBytes(32).toString('base64url');
+    const now = Date.now();
+    const record: SessionRecord = {
+      refreshHash: sha256(refreshSecret),
+      createdAt: now,
+      lastSeenAt: now,
+      expiresAt: now + SESSION_ABSOLUTE_LIFETIME_SECONDS * 1000,
+    };
+
+    const evictedSessionIds = (await this.redis.eval(
+      CREATE_SESSION_SCRIPT,
+      1,
+      sessionKey(userId),
+      now,
+      IDLE_TIMEOUT_MS,
+      MAX_SESSIONS_PER_USER,
+      sessionId,
+      JSON.stringify(record),
+      SESSION_ABSOLUTE_LIFETIME_SECONDS,
+    )) as string[];
+
+    return {
+      ...(await this.issueTokens(userId, sessionId, refreshSecret)),
+      sessionId,
+      evictedSessionIds,
+    };
+  }
+
+  /** Verifies the JWT, then requires a live session and slides its idle window. */
+  async authenticate(accessToken: string): Promise<SessionPrincipal> {
+    let payload: AccessTokenPayload;
+    try {
+      payload = await this.jwt.verifyAsync<AccessTokenPayload>(accessToken);
+    } catch (error) {
+      if (error instanceof TokenExpiredError) {
+        await this.revokeIfDead(accessToken);
+      }
+      throw new SessionExpiredException();
+    }
+    if (typeof payload.sub !== 'string' || typeof payload.sid !== 'string') {
+      throw new SessionExpiredException();
+    }
+
+    const alive = await this.redis.eval(
+      TOUCH_SESSION_SCRIPT,
+      1,
+      sessionKey(payload.sub),
+      Date.now(),
+      IDLE_TIMEOUT_MS,
+      payload.sid,
+    );
+    if (alive !== 1) throw new SessionExpiredException();
+
+    return { userId: payload.sub, sessionId: payload.sid };
+  }
+
+  /**
+   * Single-use: the presented refresh token is replaced by a new one. Using
+   * an old one again revokes the whole session.
+   */
+  async refresh(refreshToken: string): Promise<IssuedTokens> {
+    const match = REFRESH_TOKEN_PATTERN.exec(refreshToken);
+    if (!match) throw new SessionExpiredException();
+    const [, userId, sessionId, presentedSecret] = match;
+
+    const nextSecret = randomBytes(32).toString('base64url');
+    const result = await this.redis.eval(
+      ROTATE_REFRESH_SCRIPT,
+      1,
+      sessionKey(userId),
+      Date.now(),
+      IDLE_TIMEOUT_MS,
+      sessionId,
+      sha256(presentedSecret),
+      sha256(nextSecret),
+    );
+    if (result !== 1) throw new SessionExpiredException();
+
+    return this.issueTokens(userId, sessionId, nextSecret);
+  }
+
+  /**
+   * Logout. The refresh token lives inside the session record, so deleting
+   * the record revokes both at once.
+   */
+  async revoke(userId: string, sessionId: string): Promise<void> {
+    await this.redis.hdel(sessionKey(userId), sessionId);
+  }
+
+  /** Session ids currently stored for a user, oldest first. */
+  async listSessionIds(userId: string): Promise<string[]> {
+    const fields = await this.redis.hgetall(sessionKey(userId));
+    return Object.entries(fields)
+      .map(([id, raw]) => ({ id, record: JSON.parse(raw) as SessionRecord }))
+      .sort((a, b) => a.record.createdAt - b.record.createdAt)
+      .map(({ id }) => id);
+  }
+
+  /**
+   * TC_AUTH_008 "token revoked": after 31 min idle the access token has also
+   * expired, so it is rejected before the session is looked at. Without this
+   * the dead session would linger in Redis until something else touched it.
+   *
+   * Only called for TokenExpiredError, which jsonwebtoken raises after the
+   * algorithm and signature checks have passed - so decoding is safe here and
+   * a forged token can never delete anyone's session. A session that is still
+   * alive is left alone - the client just needs to refresh.
+   */
+  private async revokeIfDead(expiredToken: string): Promise<void> {
+    const payload = this.jwt.decode<Partial<AccessTokenPayload>>(expiredToken);
+    if (typeof payload.sub !== 'string' || typeof payload.sid !== 'string') {
+      return;
+    }
+
+    await this.redis.eval(
+      REAP_SESSION_SCRIPT,
+      1,
+      sessionKey(payload.sub),
+      Date.now(),
+      IDLE_TIMEOUT_MS,
+      payload.sid,
+    );
+  }
+
+  private async issueTokens(
+    userId: string,
+    sessionId: string,
+    refreshSecret: string,
+  ): Promise<IssuedTokens> {
+    const payload: AccessTokenPayload = { sub: userId, sid: sessionId };
+    const accessToken = await this.jwt.signAsync(payload);
+    const { iat, exp } = this.jwt.decode<{ iat: number; exp: number }>(
+      accessToken,
+    );
+
+    return {
+      accessToken,
+      refreshToken: `${userId}.${sessionId}.${refreshSecret}`,
+      tokenType: 'Bearer',
+      expiresIn: exp - iat,
+    };
+  }
+}

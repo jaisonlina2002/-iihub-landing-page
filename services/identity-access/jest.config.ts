@@ -26,11 +26,22 @@ const config: Config = {
   moduleNameMapper: pathsToModuleNameMapper(paths, { prefix: '<rootDir>/' }),
   collectCoverageFrom: [
     'src/**/*.(t|j)s',
+    // Generated Prisma client - not our code, and it swamps the report.
+    '!src/generated/**',
     'libs/**/*.(t|j)s',
     'apps/**/*.(t|j)s',
   ],
   coverageDirectory: './coverage',
   testEnvironment: 'node',
+  // Integration suites all share one Postgres/Redis. Jest defaults to
+  // cores-1 workers, which on a many-core dev machine saturates the DB
+  // connections and trips the 5s timeout (CI's 2-core runner uses 1 worker,
+  // so it never saw this). Four workers keep the suites honest without
+  // starving the database.
+  maxWorkers: 4,
+  // DB-backed tests exceed 5s under load; keep room for parallel contention
+  // while still failing fast on a genuine hang.
+  testTimeout: 15_000,
 };
 
 export default config;

@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { ValidationPipe } from '@nestjs/common';
 import { AppModule, ObserveInstrument } from './app.module';
 
 async function bootstrap() {
@@ -6,9 +7,18 @@ async function bootstrap() {
     instrument: ObserveInstrument,
   });
 
-  // The Next.js app runs on a different origin (http://localhost:3001), so the
-  // browser needs explicit permission to call this API directly. Requests
-  // routed through the /api/health proxy are same-origin and unaffected.
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    }),
+  );
+
+  // The Next.js app runs on different origins (host http://localhost:3000,
+  // docker http://localhost:3100), so the browser needs explicit permission to
+  // call this API directly. Requests routed through the /api/health proxy are
+  // same-origin and unaffected.
   // Set CORS_ORIGINS to a comma separated list to restrict allowed origins.
   const configuredOrigins = process.env.CORS_ORIGINS?.split(',')
     .map((origin) => origin.trim())

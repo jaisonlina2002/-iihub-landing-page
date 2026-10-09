@@ -10,22 +10,41 @@ datasource db {
 }
 
 model User {
-  id            String   @id @default(uuid())
-  email         String   @unique
-  passwordHash  String   @map("password_hash")
-  emailVerified Boolean  @default(false) @map("email_verified")
-  accountType   String   @map("account_type")
-  status        String
-  createdAt     DateTime @default(now()) @map("created_at")
-  updatedAt     DateTime @updatedAt @map("updated_at")
-  sessions      Session[]
-
+  id                String   @id @default(uuid()) @map("user_id") @db.Uuid
+  fullName          String   @map("full_name") @db.VarChar(150)
+  email             String   @unique @db.VarChar(150)
+  authProvider      String   @default("email") @map("auth_provider") @db.VarChar(20)
+  passwordHash      String?  @map("password_hash") @db.VarChar(255)   // null for OAuth-only
+  institutionId     String?  @map("institution_id") @db.Uuid
+  accountRole       String   @map("account_role") @db.VarChar(20)       // persona
+  verificationBadge Boolean  @default(false) @map("verification_badge")
+  accountState      String   @default("pending_verification") @map("account_state") @db.VarChar(20)
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  phone             String?  @db.VarChar(15)
+  emailVerified     Boolean  @default(false) @map("email_verified")
+  accountType       String   @default("individual") @map("account_type") @db.VarChar(20)  // permission tier
+  oauthSub          String?  @map("oauth_sub") @db.VarChar(191)
+  sessions Session[]
+  institution Institution? @relation(fields: [institutionId], references: [institutionId])
+  auditLogs AuditLog[]
   @@map("users")
+}
+
+model Institution {
+  institutionId       String   @id @default(uuid()) @map("institution_id") @db.Uuid
+  name                String   @db.VarChar(200)
+  type                String   @db.VarChar(30)
+  verificationStatus  String   @default("pending") @map("verification_status") @db.VarChar(20)
+  city                String?  @db.VarChar(100)
+  createdAt           DateTime @default(now()) @map("created_at")
+  users User[]
+  @@map("institutions")
 }
 
 model Session {
   id        String   @id @default(uuid())
-  userId    String   @map("user_id")
+  userId    String   @map("user_id") @db.Uuid
   token     String   @unique
   expiresAt DateTime @map("expires_at")
   createdAt DateTime @default(now()) @map("created_at")
@@ -33,4 +52,32 @@ model Session {
 
   @@index([userId])
   @@map("sessions")
+}
+
+// Append-only audit trail.
+// Reference document: IIHub_Database_Schema.xlsx -> PostgreSQL -> 7.3.16.8.
+// Column names, types and nullability mirror that spec exactly - do not add,
+// rename or drop columns without changing the reference document first.
+// There is deliberately no `updatedAt`: a row is written once and never
+// mutated again; a DB trigger (see the migration) raises on UPDATE/DELETE so
+// the invariant holds even if Prisma's generated update/delete methods are
+// ever called.
+model AuditLog {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventId    String   @default(uuid()) @map("event_id") @db.Uuid
+  timestamp  DateTime @default(now())
+  actorId    String?  @map("actor_id") @db.Uuid
+  actorType  String   @map("actor_type") @db.VarChar(20)   // user | admin | system
+  action     String   @db.VarChar(100)
+  entityType String?  @map("entity_type") @db.VarChar(50)
+  entityId   String?  @map("entity_id") @db.Uuid
+  oldValue   Json?    @map("old_value")
+  newValue   Json?    @map("new_value")
+  ipAddress  String?  @map("ip_address") @db.VarChar(45)   // 45 = longest IPv6 literal
+  userAgent  String?  @map("user_agent") @db.Text
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([entityId, timestamp])
+  @@map("audit_log")
 }

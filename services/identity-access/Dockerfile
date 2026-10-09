@@ -1,4 +1,4 @@
-FROM node:20-alpine AS base
+FROM node:24-alpine AS base
 
 WORKDIR /app
 
@@ -24,14 +24,16 @@ COPY . .
 RUN npm run build
 
 
-FROM node:20-alpine AS production
+FROM node:24-alpine AS production
 
 WORKDIR /app
 
 ENV NODE_ENV=production
 ENV PORT=4000
 
-COPY package*.json ./
+COPY package*.json prisma.config.ts ./
+
+COPY prisma ./prisma
 
 RUN npm ci --omit=dev --ignore-scripts
 
@@ -39,4 +41,4 @@ COPY --from=builder /app/dist ./dist
 
 EXPOSE 4000
 
-CMD ["node", "dist/main"]
+CMD ["npm", "run", "start:prod:migrated"]
