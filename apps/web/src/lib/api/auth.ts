@@ -145,6 +145,9 @@ async function postJson(
         Accept: 'application/json',
         'Content-Type': 'application/json',
       },
+      // Session is an httpOnly cookie - without credentials the browser
+      // would drop the Set-Cookie on login (cross-origin :3000 -> :4000).
+      credentials: 'include',
       body: JSON.stringify(payload),
     });
   } catch {
@@ -166,12 +169,11 @@ async function postJson(
 }
 
 /**
- * Creates an account — `POST /api/auth/register`.
+ * Creates an account — `POST /api/auth/register` (AC-01.1).
  *
- * The backend DTO currently takes `fullName`, `email` and `password`
- * only, so those three are sent. Mobile and the T&C tick are validated by
- * `validateSignup()` and can join this payload once the backend DTO grows
- * the fields (AC-01.1).
+ * Sends all six `RegisterDto` fields: `fullName`, `email`, `mobile`,
+ * `password`, `accountRole`, `acceptTerms` - the same shape
+ * `validateSignup()` enforces client-side before this is called.
  */
 export async function registerUser(
   payload: RegisterPayload

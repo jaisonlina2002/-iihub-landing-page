@@ -11,6 +11,8 @@ function LoginForm() {
 
   // Task rule: /login?error=session_expired shows the alert banner.
   const sessionExpired = searchParams.get('error') === 'session_expired';
+  // Post-OTP verification lands here with a success banner (no /profile-setup).
+  const verified = searchParams.get('verified') === '1';
 
   async function handleSubmit(values: LoginValues) {
     // LoginView already validated the email + password shape.
@@ -19,8 +21,8 @@ function LoginForm() {
       password: values.password,
     });
 
-    // TODO: persist accessToken / refreshToken once a storage or cookie
-    // strategy is agreed. Until then we simply land on the home page.
+    // Tokens were set as httpOnly cookies by the API - nothing to persist
+    // in JS; the browser attaches them to every subsequent API call.
     router.push('/');
   }
 
@@ -28,6 +30,7 @@ function LoginForm() {
     <LoginView
       onSubmit={handleSubmit}
       sessionExpired={sessionExpired}
+      verified={verified}
       signupHref="/signup"
       forgotPasswordHref="/forgot-password"
     />

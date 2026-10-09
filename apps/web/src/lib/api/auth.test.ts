@@ -23,7 +23,8 @@ describe('Auth API Client Verification', () => {
     expect(res.message).toBe('User registered');
     expect(global.fetch).toHaveBeenCalledWith(
       expect.stringContaining('/api/auth/register'),
-      expect.objectContaining({ method: 'POST' })
+      // credentials:include - the session lives in httpOnly cookies
+      expect.objectContaining({ method: 'POST', credentials: 'include' })
     );
   });
 
