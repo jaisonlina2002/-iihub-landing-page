@@ -427,8 +427,43 @@ describe('AuthController', () => {
       );
     });
 
-    it('me returns the authenticated session', () => {
-      expect(controller.me(session)).toBe(session);
+    it('me returns the session with the account profile', async () => {
+      const profile = {
+        id: 'u-1',
+        fullName: 'Test User',
+        email: 'me@iihub.test',
+        phone: null,
+        accountRole: 'student',
+        accountState: 'active',
+        emailVerified: true,
+        accountType: 'individual',
+        createdAt: new Date('2026-10-01T00:00:00.000Z'),
+      };
+      jest
+        .spyOn(authService, 'findUserProfile')
+        .mockResolvedValue(profile as never);
+
+      await expect(controller.me(session)).resolves.toEqual({
+        userId: 'u-1',
+        sessionId: 's-1',
+        fullName: profile.fullName,
+        email: profile.email,
+        phone: profile.phone,
+        accountRole: profile.accountRole,
+        accountState: profile.accountState,
+        emailVerified: profile.emailVerified,
+        accountType: profile.accountType,
+        createdAt: profile.createdAt,
+      });
+    });
+
+    it('me falls back to the bare principal when no account row exists', async () => {
+      jest.spyOn(authService, 'findUserProfile').mockResolvedValue(null);
+
+      await expect(controller.me(session)).resolves.toEqual({
+        userId: 'u-1',
+        sessionId: 's-1',
+      });
     });
   });
 

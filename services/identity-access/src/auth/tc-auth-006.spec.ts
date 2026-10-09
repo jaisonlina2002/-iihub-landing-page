@@ -164,11 +164,19 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       user: { email: ACTIVE_EMAIL, accountRole: 'student' },
     });
 
-    // The token is a real session: /me resolves it, logout kills it.
+    // The token is a real session: /me resolves it with the account profile.
     const meRes = await me(res.body.accessToken).expect(200);
     expect(meRes.body).toEqual({
       userId: expect.any(String),
       sessionId: expect.any(String),
+      fullName: 'TC Auth 006',
+      email: ACTIVE_EMAIL,
+      phone: null,
+      accountRole: 'student',
+      accountState: 'active',
+      emailVerified: true,
+      accountType: 'individual',
+      createdAt: expect.any(String),
     });
 
     await request(app.getHttpServer())

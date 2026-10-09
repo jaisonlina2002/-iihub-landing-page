@@ -243,9 +243,29 @@ export class AuthController {
     };
   }
 
+  /** Public account profile for the signed-in user (never password internals). */
   @Get('me')
-  me(@CurrentSession() session: SessionPrincipal) {
-    return session;
+  async me(@CurrentSession() session: SessionPrincipal) {
+    const profile = await this.authService.findUserProfile(session.userId);
+
+    // No row (account removed, or a session outliving its user): the session
+    // itself is still valid, so answer with the bare principal as before.
+    if (!profile) {
+      return { userId: session.userId, sessionId: session.sessionId };
+    }
+
+    return {
+      userId: session.userId,
+      sessionId: session.sessionId,
+      fullName: profile.fullName,
+      email: profile.email,
+      phone: profile.phone,
+      accountRole: profile.accountRole,
+      accountState: profile.accountState,
+      emailVerified: profile.emailVerified,
+      accountType: profile.accountType,
+      createdAt: profile.createdAt,
+    };
   }
 
   @Public()
