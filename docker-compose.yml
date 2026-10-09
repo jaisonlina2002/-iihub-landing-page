@@ -1,4 +1,4 @@
-﻿name: iihub
+name: iihub_project
 
 services:
   postgres:
