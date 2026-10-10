@@ -180,6 +180,25 @@ lines (enforced in CI and by the local gate script).
   it only inside `iihub_test`; cleanup of polluted dev databases = TRUNCATE
   audit rows for `*@iihub.test` actors, then delete those users.
 
+## 9a. Which database holds what (as built, 2026-10-11)
+
+Master doc §7.2 assigns each kind of data to a store. This is how Sprint 3
+actually uses them:
+
+| Store | Holds today | Matches Master doc? | Notes |
+|---|---|---|---|
+| **PostgreSQL** | `users`, `institutions`, `audit_log` | Yes | The audit trail is here by decision (Master doc §7.3.16.8), not in MongoDB as the reference schema workbook shows. The unused `sessions` table was dropped. |
+| **Redis** | Sessions (`session:{userId}` hash, 30 min idle / 7 d / 3 sessions), OTP codes, attempts and cooldowns (`otp:*`), rate-limit counters (`rate:*`) | Yes, with different TTLs | Master doc §7.2.4 shows session 24 h and OTP 5 m; the sprint spec (30 m / 7 d, OTP 10 m) is what is built. |
+| **MongoDB** | Nothing. The container runs and `/health` pings it over a TCP socket; the service has no MongoDB driver and writes no documents. | Not used yet | Reserved for system logs (90-day TTL), messages and post analytics (Phase 2 — messaging, MS-12). |
+
+Two follow-ups, both small:
+
+- **System logs** (Master doc §7.2.3) currently go to the Nest console logger,
+  not to MongoDB.
+- **`/health` treats MongoDB as required** (`allUp` includes it), so the API
+  would report unhealthy if only MongoDB were down even though nothing uses it.
+  Decide whether to make that check informational until MongoDB has a real user.
+
 ## 10. Open items / decisions
 
 - **Username/handle field**: not in the schema (login is email-only). Raise
