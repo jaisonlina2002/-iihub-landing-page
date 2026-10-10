@@ -328,7 +328,64 @@ describe('AuthController', () => {
       expect(record).toHaveBeenCalledWith(dto.email);
       expect(clear).not.toHaveBeenCalled();
       expect(mockSessions.createSession).not.toHaveBeenCalled();
-      expect(mockAudit.logAction).not.toHaveBeenCalled();
+      // The rejected attempt is audited as a failure (unknown email -> no actor).
+      expect(mockAudit.logAction).toHaveBeenCalledTimes(1);
+      expect(mockAudit.logAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'login_failed',
+          result: 'failure',
+          actorType: 'user',
+          actorId: undefined,
+        }),
+      );
+    });
+
+    it('attributes a failed sign-in to the account when the email exists', async () => {
+      jest
+        .spyOn(authService, 'isLoginLocked')
+        .mockResolvedValue({ locked: false, retryAfter: 0 });
+      jest.spyOn(authService, 'validateCredentials').mockResolvedValue(null);
+      jest
+        .spyOn(authService, 'recordFailedLogin')
+        .mockResolvedValue({ locked: false, count: 1, retryAfter: 900 });
+      jest
+        .spyOn(authService, 'findUserIdByEmail')
+        .mockResolvedValue('user-id-1');
+
+      await controller
+        .login(dto, mockResponse().response, mockRequest())
+        .catch(() => undefined);
+
+      expect(mockAudit.logAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'login_failed',
+          result: 'failure',
+          actorId: 'user-id-1',
+          entityId: 'user-id-1',
+        }),
+      );
+    });
+
+    it('still answers the generic 401 when the failure audit cannot be written', async () => {
+      jest
+        .spyOn(authService, 'isLoginLocked')
+        .mockResolvedValue({ locked: false, retryAfter: 0 });
+      jest.spyOn(authService, 'validateCredentials').mockResolvedValue(null);
+      jest
+        .spyOn(authService, 'recordFailedLogin')
+        .mockResolvedValue({ locked: false, count: 1, retryAfter: 900 });
+      mockAudit.logAction.mockRejectedValueOnce(new Error('db down'));
+
+      const attempt = controller.login(
+        dto,
+        mockResponse().response,
+        mockRequest(),
+      );
+
+      await expect(attempt).rejects.toBeInstanceOf(HttpException);
+      await attempt.catch((error: HttpException) => {
+        expect(error.getStatus()).toBe(401);
+      });
     });
 
     it('returns 429 on the attempt that hits the failure limit', async () => {

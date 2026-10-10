@@ -68,6 +68,8 @@ export class RegistrationService {
             accountRole: dto.accountRole,
             accountState: ACCOUNT_STATES.PENDING_VERIFICATION,
             phone,
+            // acceptTerms is validated true by RegisterDto, so reaching here means consent.
+            consentAt: new Date(),
           },
           select: { id: true },
         });
@@ -83,6 +85,7 @@ export class RegistrationService {
               email: dto.email,
               accountRole: dto.accountRole,
               accountState: ACCOUNT_STATES.PENDING_VERIFICATION,
+              termsAccepted: true,
             },
             ipAddress: context.ipAddress,
             userAgent: context.userAgent,

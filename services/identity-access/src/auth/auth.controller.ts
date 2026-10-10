@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpException,
   HttpStatus,
+  Logger,
   Post,
   Query,
   Req,
@@ -47,6 +48,8 @@ const GENERIC_LOGIN_ERROR = {
 
 @Controller('api/auth')
 export class AuthController {
+  private readonly logger = new Logger(AuthController.name);
+
   constructor(
     private readonly authService: AuthService,
     private readonly otpService: OtpService,
@@ -104,6 +107,8 @@ export class AuthController {
     );
 
     if (!user) {
+      await this.auditFailedLogin(loginDto.email, request);
+
       const attempt = await this.authService.recordFailedLogin(loginDto.email);
 
       if (attempt.locked) {
@@ -165,6 +170,33 @@ export class AuthController {
         accountRole: user.accountRole,
       },
     };
+  }
+
+  /**
+   * Best-effort audit row for a rejected sign-in. A failure to write it must
+   * never change the answer to the client (still the one generic 401), so the
+   * error is logged and swallowed - unlike success paths, where a missing audit
+   * row fails the action.
+   */
+  private async auditFailedLogin(email: string, request: Request) {
+    try {
+      const actorId = await this.authService.findUserIdByEmail(email);
+
+      await this.audit.logAction({
+        actorId: actorId ?? undefined,
+        actorType: 'user',
+        action: 'login_failed',
+        entityType: 'user',
+        entityId: actorId ?? undefined,
+        result: 'failure',
+        ipAddress: request.ip,
+        userAgent: request.headers['user-agent'],
+      });
+    } catch (error) {
+      this.logger.error(
+        `Could not audit failed login: ${(error as Error).message}`,
+      );
+    }
   }
 
   /**

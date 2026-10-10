@@ -92,6 +92,19 @@ export class AuthService {
     return user?.firstName ?? null;
   }
 
+  /**
+   * Account id for a login email, or null. Used only to attribute a *failed*
+   * sign-in in the audit trail; callers must not reveal the result to clients.
+   */
+  async findUserIdByEmail(email: string): Promise<string | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      select: { id: true },
+    });
+
+    return user?.id ?? null;
+  }
+
   /** A successful login wipes the failure window so the next typo starts fresh. */
   async clearFailedLogin(identifier: string) {
     await this.redis.del(`rate:failed-login:${identifier}`);

@@ -27,6 +27,8 @@ model User {
   emailVerified     Boolean  @default(false) @map("email_verified")
   accountType       String   @default("individual") @map("account_type") @db.VarChar(20)  // permission tier
   oauthSub          String?  @map("oauth_sub") @db.VarChar(191)
+  // When the user accepted the Terms & Conditions (DPDP consent, TC_AUTH_001).
+  consentAt         DateTime? @map("consent_at") @db.Timestamptz
   institution Institution? @relation(fields: [institutionId], references: [institutionId])
   auditLogs AuditLog[]
   @@map("users")
@@ -64,6 +66,8 @@ model AuditLog {
   newValue   Json?    @map("new_value")
   ipAddress  String?  @map("ip_address") @db.VarChar(45)   // 45 = longest IPv6 literal
   userAgent  String?  @map("user_agent") @db.Text
+  // success | failure (Master doc 9.4.1 "Result"); CHECK in the migration.
+  result     String   @default("success") @db.VarChar(10)
 
   actor User? @relation(fields: [actorId], references: [id], onDelete: Restrict)
 

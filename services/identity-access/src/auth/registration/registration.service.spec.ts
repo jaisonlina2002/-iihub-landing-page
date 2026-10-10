@@ -95,6 +95,9 @@ describeDb('RegistrationService (Postgres)', () => {
         accountType: 'individual',
         phone: `+91${input.mobile}`,
       });
+      // T&C consent is stored (TC_AUTH_001 / DPDP): set at creation, never in the future.
+      expect(user.consentAt).toBeInstanceOf(Date);
+      expect(Math.abs(Date.now() - user.consentAt!.getTime())).toBeLessThan(60_000);
       expect(user.passwordHash).toMatch(/^\$2[aby]\$12\$/);
       expect(user.passwordHash).not.toContain(input.password);
       await expect(compare(input.password, user.passwordHash!)).resolves.toBe(true);
@@ -121,7 +124,9 @@ describeDb('RegistrationService (Postgres)', () => {
           email: input.email,
           accountRole: 'student',
           accountState: 'pending_verification',
+          termsAccepted: true,
         },
+        result: 'success',
       });
     });
 

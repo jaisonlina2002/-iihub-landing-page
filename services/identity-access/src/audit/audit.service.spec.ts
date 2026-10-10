@@ -90,6 +90,33 @@ describe('AuditService', () => {
   });
 
   describeDb('database: append-only', () => {
+    it('stores the outcome: success by default, failure when given, nothing else', async () => {
+      const ref = randomUUID();
+      await service.logAction({ actorType: 'system', action: 'login', entityType: 'user', entityId: ref });
+      await service.logAction({
+        action: 'login_failed',
+        actorType: 'user',
+        entityType: 'user',
+        result: 'failure',
+      });
+
+      const [ok] = await service.listByTarget('user', ref);
+      expect(ok.result).toBe('success');
+
+      // A failed sign-in for an unknown email has no actor and no entity.
+      const failed = await prisma.auditLog.findFirstOrThrow({
+        where: { action: 'login_failed', actorId: null },
+      });
+      expect(failed).toMatchObject({ result: 'failure', actorId: null, entityId: null });
+
+      // The CHECK rejects any other value, even from raw SQL.
+      await expect(
+        prisma.$executeRawUnsafe(
+          `INSERT INTO "audit_log" ("event_id", "actor_type", "action", "result") VALUES (gen_random_uuid(), 'system', 'x', 'maybe')`,
+        ),
+      ).rejects.toThrow();
+    });
+
     it('records approve, reject and role_change as 3 rows', async () => {
       await service.logAction({
         actorId: actorId,

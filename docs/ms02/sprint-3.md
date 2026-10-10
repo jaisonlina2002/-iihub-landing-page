@@ -68,6 +68,13 @@ missing, forged, expired, idle, evicted or logged-out token.
   **first name only** ("Hi Aakash,"), neutral "Hi there," for unknown emails.
 - `phone`: 10-digit Indian mobile `^[6-9]\d{9}$` (digits only, no country
   code), UNIQUE — one account per mobile.
+- `consent_at` (timestamptz, added 2026-10-11): when the user accepted the
+  Terms & Conditions. Set at registration (the T&C box must be ticked to get
+  that far); existing rows were backfilled with `created_at`. Nullable on
+  purpose until the OAuth sign-up path defines its own consent step (Sprint 4).
+- Login is case-insensitive on the email: `LoginDto` lower-cases and trims it
+  like every other email field (fixed 2026-10-11 — before, `Asha@Gmail.com`
+  could not log in to the stored `asha@gmail.com`).
 
 ## 4. OTP settings
 
@@ -166,6 +173,9 @@ lines (enforced in CI and by the local gate script).
   - `20261010170000_widen_sprint4_enum_checks` — widens the CHECKs for
     Sprint 4: `account_type` + `org_member`, `auth_provider` + `github`,
     `account_state` + `rejected`.
+  - `20261011120000_add_consent_and_audit_result` — `users.consent_at`
+    (backfilled) and `audit_log.result` (`success | failure`, CHECK, default
+    `success`).
 - **Tests never touch the dev database.** `test/support/test-db-env.ts`
   (jest `setupFiles`, unit + e2e) redirects `DATABASE_URL` to `iihub_test`
   locally; `TEST_DATABASE_URL` overrides; CI keeps the workflow's throwaway
@@ -214,15 +224,20 @@ Two follow-ups, both small:
   sprint sheets historically listed `institution / startup / industrialist`
   — the code/DB set above is canonical; Master doc (r12/r14/r15/r16) and both
   sprint sheets synced 2026-10-10; Sprint 3 changes are recorded in the
-  workbook's "Changes - S3" sheet (column count amended 15 → 17).
+  workbook's "Changes - S3" sheet (column count amended 15 → 17, then 18 with `consent_at` on 2026-10-11).
 
-## 11. Known gaps (logged at the M2-3-12 gate, 2026-10-10)
+## 11. Known gaps (logged at the M2-3-12 gate, 2026-10-10; updated 2026-10-11)
 
-| # | Gap | Reference | Owner |
-| --- | --- | --- | --- |
-| 1 | No CSRF token protection for state-changing requests authenticated by cookie (`iihub_at`) | AC-07.5 | Aravinth G |
-| 2 | T&C consent is validated at signup but never stored on the user row (no consent timestamp/version) | TC_AUTH_001 | Aravinth G |
-| 3 | Failed logins are not audited — `logAction` only fires on register and logout | TC_AUTH_006 | Mohamed Sarjun |
-| 4 | `audit_log` has no "Result" (success/failure) column | Master doc §9.4.1 | Mohamed Sarjun |
-| 5 | No mobile hamburger menu — landing uses a sticky header + scrollable chip nav at <768 px | TC_SEC_004 | Aakash |
-| 6 | Post-OTP redirect goes to `/login?verified=1` (+ pending-approval notice); spec AC-01.2 still describes profile-setup/home | AC-01.2 | Aakash + PM (reconcile the AC) |
+| # | Gap | Reference | Owner | Status |
+| --- | --- | --- | --- | --- |
+| 1 | No CSRF token protection for state-changing requests authenticated by cookie (`iihub_at`) | AC-07.5 | Aravinth G | Open - planned Sprint 4 |
+| 2 | T&C consent is validated at signup but never stored on the user row | TC_AUTH_001 | Aravinth G | **Fixed 2026-10-11** - `users.consent_at` |
+| 3 | Failed logins are not audited | TC_AUTH_006 | Mohamed Sarjun | **Fixed 2026-10-11** - `login_failed` audit row (best effort; the client still gets the one generic 401) |
+| 4 | `audit_log` has no "Result" (success/failure) column | Master doc §9.4.1 | Mohamed Sarjun | **Fixed 2026-10-11** - `audit_log.result` |
+| 5 | No mobile hamburger menu - landing uses a sticky header + scrollable chip nav at <768 px | TC_SEC_004 | Aakash | Open - planned Sprint 4 |
+| 6 | Post-OTP redirect goes to `/login?verified=1` (+ pending-approval notice); spec AC-01.2 still describes profile-setup/home | AC-01.2 | Aakash + PM (reconcile the AC) | Open - decision |
+| 7 | Login did not lower-case the email, so mixed-case input failed against the stored lower-case address | TC_AUTH_006 | - | **Fixed 2026-10-11** |
+
+Moved to Sprint 4 (see the Sprint 4 sheet): default `account_role` and consent
+for OAuth sign-ups, one-vs-many linked providers, the recognition-dataset
+table, audit search indexes, and CHECKs on `institutions`.

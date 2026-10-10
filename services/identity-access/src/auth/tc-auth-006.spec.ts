@@ -240,6 +240,15 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       .expect(401, { message: 'Session Expired - Please Login Again' });
   });
 
+  it('the email is case-insensitive: Mixed-Case address logs in (stored lower-case)', async () => {
+    const res = await login({
+      email: ACTIVE_EMAIL.toUpperCase(),
+      password: PASSWORD,
+    }).expect(200);
+
+    expect(res.body.user.email).toBe(ACTIVE_EMAIL);
+  });
+
   it('wrong password -> the one generic 401', async () => {
     const res = await login({
       email: ACTIVE_EMAIL,
