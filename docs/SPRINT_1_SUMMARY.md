@@ -1,7 +1,7 @@
 > **SUPERSEDED (2026-10-09)** — historical Sprint 1 record, kept for the
 > audit trail. Some references inside (e.g. `docs/DEVELOPMENT_SETUP.md`) no
-> longer exist; current guidance lives in the root README and in
-> `docs/ms02/sprint-3.md`.
+> longer exist; current guidance lives in the root README, and Sprint 2 / 3
+> are in `docs/SPRINT_2_SUMMARY.md` and `docs/SPRINT_3_SUMMARY.md`.
 
 IIHUB AEMS — Sprint 1: Foundation & Baseline Summary
 
