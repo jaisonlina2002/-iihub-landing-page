@@ -36,7 +36,7 @@ register ──► users row (pending_verification) ──► OTP email (CPaaS)
 | ------ | ---------------- | ------------------------------------------- | ---------------- | -------------- |
 | POST   | `/register`      | `fullName, email, mobile(10d), password, accountRole, acceptTerms` | 201 `{message, verification: 'sent'\|'failed'}` | 400 validation, 409 duplicate email, 429 rate limit |
 | POST   | `/otp/verify`    | `identifier, otp`                           | 201 `{message, accountState}` | 401 invalid code (+`attemptsRemaining`), 410 expired, 429 lockout |
-| POST   | `/otp/resend`    | `identifier`                                | 200 `{message}`   | 429 cooldown/lockout with `Retry-After` |
+| POST   | `/otp/resend`    | `identifier`                                | 201 `{message}`   | 429 cooldown/lockout with `Retry-After` |
 | POST   | `/login`         | `email, password`                           | 200 `{accessToken, refreshToken, tokenType, expiresIn, user}` + `Set-Cookie` | 401 generic, 429 failed-attempt lock |
 | POST   | `/refresh`       | `refreshToken?` (Bearer clients)            | 200 new pair + rotated cookies | 401 when neither body nor cookie carries a valid refresh token |
 | POST   | `/logout`        | –                                           | 200 `{message: 'Logged out'}` + cleared cookies | 401 |
@@ -51,19 +51,23 @@ missing, forged, expired, idle, evicted or logged-out token.
 
 - `account_state` (CHECK enforced): `pending_verification` → `active` or
   `pending_approval` on successful email verification; `suspended` /
-  `deactivated` reserved for admin actions; login allowed only for `active`.
+  `deactivated` reserved for admin actions; `rejected` available for the
+  approval flow (added 2026-10-10); login allowed only for `active`.
 - `account_role` (CHECK enforced, = `ACCOUNT_ROLES` in
   `registration.constants.ts`): `student, researcher, employee, mentor,
   freelancer, college_admin, corporate_admin`. The two `*_admin` roles go to
   `pending_approval` (TC_AUTH_004).
-- `auth_provider` (CHECK): `email | google` (Google OAuth is a stub).
-- `account_type` (CHECK): `individual` today, `platform_admin` reserved as the
-  admin permission tier — confirm with the team before granting it.
+- `auth_provider` (CHECK): `email | google | github` (`github` added for
+  Sprint 4 OAuth; Google/GitHub flows are stubs).
+- `account_type` (CHECK): `individual | org_member | platform_admin`
+  (`org_member` + `platform_admin` reserved for the approval flow and the
+  admin permission tier — grant flow lands in Sprint 4).
 - Names: sign-up collects one **Full name**. The row stores `full_name`
   (as typed) plus `first_name` (NOT NULL) / `last_name` split on the first
   space (migration `20261009120000`, backfilled). The OTP email greets with
   **first name only** ("Hi Aakash,"), neutral "Hi there," for unknown emails.
-- `phone`: E.164 `+91XXXXXXXXXX`, UNIQUE — one account per mobile.
+- `phone`: 10-digit Indian mobile `^[6-9]\d{9}$` (digits only, no country
+  code), UNIQUE — one account per mobile.
 
 ## 4. OTP settings
 
@@ -75,10 +79,10 @@ missing, forged, expired, idle, evicted or logged-out token.
 | Wrong attempts | 5 → lockout | `OTP_POLICY.MAX_WRONG_ATTEMPTS` |
 | Redis keys | `otp:code:`, `otp:attempts:`, `otp:cooldown:` | `OTP_REDIS_PREFIX` |
 
-- **Email**: always on, CPaaS (Zoho) — `POST {CPASS_API_URL}/v1.1/emails`.
-  With `CPASS_EMAIL_TEMPLATE_KEY` set, template merge variables are
-  `code`, `expiry_minutes`, `first_name`; without it an inline HTML body is
-  sent. The HTML template source is
+- **Email**: always on, CPaaS (Zoho) — `POST {CPASS_API_URL}/v1.1/email/template`
+  when `CPASS_EMAIL_TEMPLATE_KEY` is set, else `POST {CPASS_API_URL}/v1.1/email`
+  with an inline HTML body. Template mode sends merge variables
+  `code`, `expiry_minutes`, `first_name`. The HTML template source is
   `services/identity-access/src/otp/templates/otp-email.html` — keep it in
   sync with whatever is pasted into the CPaaS console template.
 - **SMS**: only when `CPASS_SMS_ENABLED=true` — currently blocked on M2-3-13
@@ -159,6 +163,9 @@ lines (enforced in CI and by the local gate script).
     dead `sessions` table (sessions live in Redis).
     Run the test-data cleanup first if migrating a database that still has
     duplicate fixture phones.
+  - `20261010170000_widen_sprint4_enum_checks` — widens the CHECKs for
+    Sprint 4: `account_type` + `org_member`, `auth_provider` + `github`,
+    `account_state` + `rejected`.
 - **Tests never touch the dev database.** `test/support/test-db-env.ts`
   (jest `setupFiles`, unit + e2e) redirects `DATABASE_URL` to `iihub_test`
   locally; `TEST_DATABASE_URL` overrides; CI keeps the workflow's throwaway
@@ -177,8 +184,9 @@ lines (enforced in CI and by the local gate script).
 
 - **Username/handle field**: not in the schema (login is email-only). Raise
   with the team whether Sprint 4 adds one.
-- **`account_type` CHECK** allows `platform_admin` as a reserved tier —
-  confirm naming with the team before any grant flow.
+- **`account_type` CHECK** — widened 2026-10-10 to
+  `individual | org_member | platform_admin` (migration
+  `20261010170000`); the grant flow itself is a Sprint 4 task.
 - **SMS OTP**: blocked on M2-3-13; email is the only delivery channel.
 - **CPaaS console**: paste `otp-email.html` into the template tied to
   `CPASS_EMAIL_TEMPLATE_KEY` whenever the greeting/copy changes; required
@@ -186,4 +194,16 @@ lines (enforced in CI and by the local gate script).
 - **Role enum drift**: the Master doc (`IIHub_Database_Schema.xlsx`) and the
   sprint sheets historically listed `institution / startup / industrialist`
   — the code/DB set above is canonical; Master doc (r12/r14/r15/r16) and both
-  sprint sheets synced 2026-10-10.
+  sprint sheets synced 2026-10-10; Sprint 3 changes are recorded in the
+  workbook's "Changes - S3" sheet (column count amended 15 → 17).
+
+## 11. Known gaps (logged at the M2-3-12 gate, 2026-10-10)
+
+| # | Gap | Reference | Owner |
+| --- | --- | --- | --- |
+| 1 | No CSRF token protection for state-changing requests authenticated by cookie (`iihub_at`) | AC-07.5 | Aravinth G |
+| 2 | T&C consent is validated at signup but never stored on the user row (no consent timestamp/version) | TC_AUTH_001 | Aravinth G |
+| 3 | Failed logins are not audited — `logAction` only fires on register and logout | TC_AUTH_006 | Mohamed Sarjun |
+| 4 | `audit_log` has no "Result" (success/failure) column | Master doc §9.4.1 | Mohamed Sarjun |
+| 5 | No mobile hamburger menu — landing uses a sticky header + scrollable chip nav at <768 px | TC_SEC_004 | Aakash |
+| 6 | Post-OTP redirect goes to `/login?verified=1` (+ pending-approval notice); spec AC-01.2 still describes profile-setup/home | AC-01.2 | Aakash + PM (reconcile the AC) |

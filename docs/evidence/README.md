@@ -1,5 +1,15 @@
 # Evidence
 
+## m2-3-12 - gate walk + sign-off (2026-10-10)
+
+- Sign-off note: `docs/ms02/m2-3-12-gate-signoff.md`.
+- `m2-3-12/gate-walk-20261010.json` - live backend walk, 14/14 (health,
+  register -> OTP -> verify, wrong OTP 401 + attemptsRemaining, login cookies,
+  /me + refresh with cookie only, logout clears, revoked cookie 401, 409
+  duplicate, pending_approval login refused).
+- Real CPaaS email with the `first_name` merge var: 201 EM_104 to
+  keralajewellersadmin@gmail.com (see sign-off note section 6).
+
 ## m2-3-07 - CI red proof (2026-10-10)
 
 Proves the GitHub Actions pipeline turns red on a failing test.
