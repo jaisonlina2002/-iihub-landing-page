@@ -3,9 +3,10 @@
 **Walked:** 2026-10-10 by Mohamed Sarjun
 **Scope:** acceptance-criteria walk for Sprint 3 (core auth + OTP), plus a
 doc-vs-code re-check of `docs/ms02/sprint-3.md`.
-**Verdict:** **PASS with logged gaps** — Sprint 4 can start. Six known gaps
-are logged below with owners; none blocks the Sprint 3 acceptance criteria
-except the external SMS approval (M2-3-08/13).
+**Verdict:** **PASS — gate closed 2026-10-11.** Three of the six gaps logged
+on 2026-10-10 are fixed (section 10); the other three are scheduled in
+Sprint 4 with an owner and a date. The only item outside the code is the SMS
+channel (M2-3-08), which stays Deferred until TRAI DLT registration.
 
 ## 1. Automated gates (run at walk time, commit `b1f0ddf8`)
 
@@ -102,9 +103,44 @@ the delivered email.
 | Role | Name | Date | Signature |
 | --- | --- | --- | --- |
 | Walked by | Mohamed Sarjun | 2026-10-10 | signed (this note) |
+| Gate closed by | Mohamed Sarjun | 2026-10-11 | signed (section 10) |
 | Frontend | Aakash |  |  |
 | Backend | Aravinth G |  |  |
 | PM |  |  |  |
 
 Changes delivered through **PR #8** (`feature/S3-frontend` → `milestone-2`,
 one approval required per the master document).
+
+## 10. Gate closure — 2026-10-11
+
+**Re-verified after the follow-up fixes** (commit `e63b0157`, on `milestone-2`):
+`tsc` and `oxlint` clean; backend **248/248** (17 suites); auth+otp coverage
+99.48 % statements / 97.50 % branches / 100 % functions / 100 % lines (gate 90 %);
+web 41/41; dev database untouched (4 users, 0 audit rows). Migration
+`20261011120000_add_consent_and_audit_result` verified down → up on `iihub_test`.
+
+| Gap (section 7) | Outcome |
+| --- | --- |
+| 2 T&C consent not stored | **Fixed** — `users.consent_at` (users = 18 columns) |
+| 3 Failed logins not audited | **Fixed** — `login_failed` audit row, `result = failure` |
+| 4 `audit_log` has no Result | **Fixed** — `audit_log.result` (`success` / `failure`, CHECK) |
+| New: login email was case-sensitive | **Fixed** — `LoginDto` lower-cases and trims the email |
+| 1 No CSRF token | Open — **M2-4-11**, Aravinth G, 2026-10-14 → 2026-10-15 |
+| 5 No mobile hamburger menu | Open — **M2-4-12**, Aakash, 2026-10-13 → 2026-10-14 |
+| 6 Post-OTP redirect vs AC-01.2 | Open — **M2-4-12**, Aakash + PM, 2026-10-13 → 2026-10-14 |
+
+**Other items**
+
+- **M2-3-13** (PM: CPaaS sender approval + production keys) reported **done** by
+  Mohamed Sarjun on 2026-10-11. The SMS channel itself (**M2-3-08**) stays
+  **Deferred**: its sender and template cannot be registered until TRAI DLT
+  registration is complete.
+- Also moved to Sprint 4 (proposed, M2-4-08 to M2-4-10): OAuth sign-up rules
+  (default role, consent, provider linking), the recognition-dataset table, and
+  audit search indexes + `institutions` CHECKs.
+
+**Blockers:** none open for Sprint 3. Every remaining item above has an owner
+and a target date.
+
+**Countersigns** — recorded as pending, not assumed: Aakash, Aravinth G and the
+PM have not signed the table in section 9 yet.
