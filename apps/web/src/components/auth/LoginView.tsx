@@ -31,6 +31,11 @@ export interface LoginViewProps {
   sessionExpired?: boolean;
   /** Renders the `Account verified` success banner above the form. */
   verified?: boolean;
+  /**
+   * Renders the `pending approval` notice: the OTP screen sends *_admin
+   * accounts here because the backend blocks login until an admin approves.
+   */
+  pendingApproval?: boolean;
 }
 
 const SUBTITLE =
@@ -42,6 +47,7 @@ export default function LoginView({
   signupHref = '/signup',
   sessionExpired = false,
   verified = false,
+  pendingApproval = false,
 }: LoginViewProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -95,6 +101,8 @@ export default function LoginView({
       alert={
         sessionExpired ? (
           <SessionExpiredBanner />
+        ) : pendingApproval ? (
+          <PendingApprovalBanner />
         ) : verified ? (
           <VerifiedBanner />
         ) : null
@@ -288,9 +296,35 @@ function SessionExpiredBanner() {
   );
 }
 
-/** Success banner after OTP verification: the account can now sign in. */
-function VerifiedBanner() {
+/** Shown after OTP verification for *_admin accounts awaiting approval. */
+function PendingApprovalBanner() {
   return (
+    <p
+      role="status"
+      className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm font-medium text-amber-800"
+    >
+      <svg
+        aria-hidden="true"
+        className="mt-px h-4 w-4 shrink-0"
+        viewBox="0 0 20 20"
+        fill="currentColor"
+      >
+        <path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm.75-11.25a.75.75 0 0 0-1.5 0v.506A3.001 3.001 0 0 0 7.5 13h.75a.75.75 0 0 0 0-1.5H8.5A1.5 1.5 0 0 1 10 10V6.75a.75.75 0 0 0 .75-.75z"
+        />
+      </svg>
+      <span>
+        Your email is verified and your account is waiting for approval by an
+        administrator. You can sign in as soon as it is approved.
+      </span>
+    </p>
+  );
+}
+
+/** Success banner after OTP verification: the account can now sign in. */
+function VerifiedBanner() {  return (
     <p
       role="status"
       className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-800"

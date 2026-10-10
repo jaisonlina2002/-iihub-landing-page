@@ -226,6 +226,21 @@ describe('AuthController', () => {
     expect(result).toEqual({ message: 'Verification code sent' });
   });
 
+  it('otp/resend greets the user by first name when the account exists', async () => {
+    jest
+      .spyOn(authService, 'findFirstNameByEmail')
+      .mockResolvedValueOnce('Asha');
+
+    await controller.resendOtp(
+      { identifier: 'user@example.com' },
+      { header: jest.fn() } as never,
+    );
+
+    expect(mockOtpService.issue).toHaveBeenCalledWith('user@example.com', {
+      name: 'Asha',
+    });
+  });
+
   it('otp/resend returns 429 with Retry-After when locked', async () => {
     mockOtpService.isLocked.mockResolvedValueOnce({ retryAfter: 45 });
 

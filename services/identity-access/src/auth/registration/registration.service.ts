@@ -11,6 +11,7 @@ import {
   BCRYPT_COST,
   INDIA_COUNTRY_CODE,
   REGISTRATION_MESSAGES,
+  splitFullName,
   stateAfterEmailVerified,
 } from './registration.constants';
 
@@ -50,6 +51,7 @@ export class RegistrationService {
   ): Promise<RegistrationResult> {
     const passwordHash = await hash(dto.password, BCRYPT_COST);
     const phone = `${INDIA_COUNTRY_CODE}${dto.mobile}`;
+    const { firstName, lastName } = splitFullName(dto.fullName);
 
     let userId: string;
     try {
@@ -58,6 +60,8 @@ export class RegistrationService {
         const user = await tx.user.create({
           data: {
             fullName: dto.fullName,
+            firstName,
+            lastName,
             email: dto.email,
             authProvider: 'email',
             passwordHash,
@@ -99,7 +103,12 @@ export class RegistrationService {
 
     return {
       userId,
-      verification: await this.sendVerificationCode(userId, dto.email, phone),
+      verification: await this.sendVerificationCode(
+        userId,
+        dto.email,
+        phone,
+        firstName,
+      ),
     };
   }
 
@@ -138,9 +147,10 @@ export class RegistrationService {
     userId: string,
     email: string,
     phone: string,
+    greetingName: string,
   ): Promise<RegistrationResult['verification']> {
     try {
-      await this.otp.issue(email, { mobile: phone });
+      await this.otp.issue(email, { mobile: phone, name: greetingName });
       return 'sent';
     } catch (error) {
       this.logger.error(

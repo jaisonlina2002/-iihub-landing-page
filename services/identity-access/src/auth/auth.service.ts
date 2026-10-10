@@ -82,6 +82,16 @@ export class AuthService {
     });
   }
 
+  /** First name for the OTP email greeting. Null when no account uses this email. */
+  async findFirstNameByEmail(email: string): Promise<string | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      select: { firstName: true },
+    });
+
+    return user?.firstName ?? null;
+  }
+
   /** A successful login wipes the failure window so the next typo starts fresh. */
   async clearFailedLogin(identifier: string) {
     await this.redis.del(`rate:failed-login:${identifier}`);

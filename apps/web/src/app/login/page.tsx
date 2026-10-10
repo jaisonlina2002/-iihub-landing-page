@@ -9,13 +9,17 @@ function LoginScreen() {
 
   // Task rule: /login?error=session_expired shows the alert banner.
   const sessionExpired = searchParams.get('error') === 'session_expired';
-  // Kept for hand-off links; the OTP screen now routes to /dashboard.
+  // /login?verified=1 - set by the OTP screen after a successful verify.
   const verified = searchParams.get('verified') === '1';
+  // /login?pending_approval=1 - *_admin accounts that must wait for an
+  // administrator before they can sign in.
+  const pendingApproval = searchParams.get('pending_approval') === '1';
 
   return (
     <LoginForm
       sessionExpired={sessionExpired}
       verified={verified}
+      pendingApproval={pendingApproval}
       signupHref="/signup"
       forgotPasswordHref="/forgot-password"
     />

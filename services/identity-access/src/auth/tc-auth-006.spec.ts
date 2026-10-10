@@ -105,6 +105,8 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       update: { passwordHash: hash, accountState: 'active', emailVerified: true },
       create: {
         fullName: 'TC Auth 006',
+        firstName: 'TC',
+        lastName: 'Auth 006',
         email: ACTIVE_EMAIL,
         passwordHash: hash,
         accountRole: 'student',
@@ -117,6 +119,8 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       update: { passwordHash: hash, accountState: 'pending_verification' },
       create: {
         fullName: 'TC Auth 006 Pending',
+        firstName: 'TC',
+        lastName: 'Auth 006 Pending',
         email: PENDING_EMAIL,
         passwordHash: hash,
         accountRole: 'student',
@@ -128,6 +132,8 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       update: { passwordHash: hash, accountState: 'active' },
       create: {
         fullName: 'TC Auth 006 Lock',
+        firstName: 'TC',
+        lastName: 'Auth 006 Lock',
         email: LOCK_EMAIL,
         passwordHash: hash,
         accountRole: 'student',

@@ -1,13 +1,13 @@
 'use client';
 
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import OtpView from '@/components/auth/OtpView';
 import { useOtpTimer } from '@/hooks/useOtpTimer';
 import { resendOtp, verifyOtp } from '@/lib/api/auth';
-import { goToPrototypeDashboard } from '@/lib/post-auth';
 
 function OtpScreen() {
+  const router = useRouter();
   const searchParams = useSearchParams();
 
   const identifier = searchParams.get('identifier') ?? '';
@@ -27,11 +27,20 @@ function OtpScreen() {
 
     setVerifying(true);
     try {
-      await verifyOtp({ identifier, otp: code });
+      const result = await verifyOtp({ identifier, otp: code });
 
-      // Requirement 4: OTP verification after registration lands on the
-      // prototype dashboard - the same destination as a successful login.
-      goToPrototypeDashboard();
+      // Verified: active accounts get the "account verified" notice on
+      // /login; *_admin accounts land in pending_approval, cannot sign in
+      // yet (backend blocks every non-active state), so they get a
+      // "waiting for approval" notice instead.
+      const accountState =
+        typeof result.accountState === 'string' ? result.accountState : '';
+
+      router.push(
+        accountState === 'pending_approval'
+          ? '/login?pending_approval=1'
+          : '/login?verified=1'
+      );
     } catch (error) {
       // Maps the failure onto wrong / expired / locked and shows the banner.
       otp.handleVerifyError(error);

@@ -294,7 +294,14 @@ export class AuthController {
       throw error;
     }
 
-    await this.otpService.issue(resendOtpDto.identifier);
+    // Greets the user by first name; an unknown email gets the neutral greeting
+    // and the same response, so Resend never reveals which emails exist.
+    const name = await this.authService.findFirstNameByEmail(
+      resendOtpDto.identifier,
+    );
+    await (name
+      ? this.otpService.issue(resendOtpDto.identifier, { name })
+      : this.otpService.issue(resendOtpDto.identifier));
 
     return {
       message: 'Verification code sent',

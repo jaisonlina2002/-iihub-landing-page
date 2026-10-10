@@ -9,6 +9,8 @@ export interface LoginFormProps {
   sessionExpired?: boolean;
   /** Renders the `Account verified` success banner above the form. */
   verified?: boolean;
+  /** Renders the `pending approval` notice above the form (OTP screen sets it). */
+  pendingApproval?: boolean;
   /** Where `Forgot Password?` goes. */
   forgotPasswordHref?: string;
   /** Where `Create an account` goes. */
@@ -29,6 +31,7 @@ export interface LoginFormProps {
 export default function LoginForm({
   sessionExpired = false,
   verified = false,
+  pendingApproval = false,
   forgotPasswordHref,
   signupHref,
 }: LoginFormProps) {
@@ -52,6 +55,7 @@ export default function LoginForm({
       onSubmit={handleSubmit}
       sessionExpired={sessionExpired}
       verified={verified}
+      pendingApproval={pendingApproval}
       signupHref={signupHref}
       forgotPasswordHref={forgotPasswordHref}
     />
