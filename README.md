@@ -117,5 +117,6 @@ local run is required before pushing to a milestone branch.
 
 ### Documentation
 
-- `docs/SPRINT_1_SUMMARY.md` — historical Sprint 1 record (superseded; kept
-  for audit trail).
+- [Milestone 1 summary](docs/Milestone-1-Summary.md) — Sprint 1 + Sprint 2 foundation.
+- [Sprint 1](docs/SPRINT_1_SUMMARY.md) (historical, superseded), [Sprint 2](docs/SPRINT_2_SUMMARY.md)
+  and [Sprint 3](docs/SPRINT_3_SUMMARY.md) — core auth, OTP, sessions, audit trail.
