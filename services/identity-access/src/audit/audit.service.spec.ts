@@ -56,6 +56,8 @@ describe('AuditService', () => {
     const actor = await prisma.user.create({
       data: {
         fullName: 'Audit Fixture',
+        firstName: 'Audit',
+        lastName: 'Fixture',
         email: `audit-${randomUUID()}@iihub.test`,
         accountRole: 'student',
       },

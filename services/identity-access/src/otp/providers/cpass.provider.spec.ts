@@ -81,6 +81,28 @@ describe('CpassOtpProvider', () => {
     expect(body.htmlbody).toBeUndefined();
   });
 
+  it('sends user_name as a template merge variable', async () => {
+    await makeProvider({
+      CPASS_EMAIL_TEMPLATE_KEY: 'tmpl.key',
+    }).sendEmail('user@example.com', '654321', '  Asha Rao ');
+
+    expect(firstCall().body.merge_info.user_name).toBe('Asha Rao');
+  });
+
+  it('falls back to a neutral greeting when no name is known', async () => {
+    await makeProvider({
+      CPASS_EMAIL_TEMPLATE_KEY: 'tmpl.key',
+    }).sendEmail('user@example.com', '654321');
+
+    expect(firstCall().body.merge_info.user_name).toBe('there');
+  });
+
+  it('escapes the name in the inline (no template) body', async () => {
+    await makeProvider().sendEmail('user@example.com', '123456', 'A&B');
+
+    expect(firstCall().body.htmlbody).toContain('Hi A&amp;B,');
+  });
+
   it('TC_AUTH_005: non-OK template response throws Otp delivery failed', async () => {
     fetchMock.mockResolvedValueOnce({
       ok: false,

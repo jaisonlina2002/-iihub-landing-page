@@ -49,7 +49,7 @@ export class OtpService {
 
   async issue(
     identifier: string,
-    options: { mobile?: string } = {},
+    options: { mobile?: string; name?: string } = {},
   ): Promise<void> {
     const code = this.generateCode();
 
@@ -67,7 +67,11 @@ export class OtpService {
       OTP_POLICY.RESEND_COOLDOWN_SECONDS,
     );
 
-    await this.provider.sendEmail(identifier, code);
+    if (options.name) {
+      await this.provider.sendEmail(identifier, code, options.name);
+    } else {
+      await this.provider.sendEmail(identifier, code);
+    }
 
     if (options.mobile) {
       await this.provider.sendSms(options.mobile, code);
