@@ -81,12 +81,12 @@ describe('CpassOtpProvider', () => {
     expect(body.htmlbody).toBeUndefined();
   });
 
-  it('sends user_name as a template merge variable', async () => {
+  it('sends first_name as a template merge variable (first name only)', async () => {
     await makeProvider({
       CPASS_EMAIL_TEMPLATE_KEY: 'tmpl.key',
-    }).sendEmail('user@example.com', '654321', '  Asha Rao ');
+    }).sendEmail('user@example.com', '654321', '  Asha ');
 
-    expect(firstCall().body.merge_info.user_name).toBe('Asha Rao');
+    expect(firstCall().body.merge_info.first_name).toBe('Asha');
   });
 
   it('falls back to a neutral greeting when no name is known', async () => {
@@ -94,7 +94,7 @@ describe('CpassOtpProvider', () => {
       CPASS_EMAIL_TEMPLATE_KEY: 'tmpl.key',
     }).sendEmail('user@example.com', '654321');
 
-    expect(firstCall().body.merge_info.user_name).toBe('there');
+    expect(firstCall().body.merge_info.first_name).toBe('there');
   });
 
   it('escapes the name in the inline (no template) body', async () => {

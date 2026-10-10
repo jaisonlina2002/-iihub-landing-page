@@ -48,7 +48,7 @@ export class CpassOtpProvider implements OtpProvider {
   }
 
   async sendEmail(to: string, code: string, name?: string): Promise<void> {
-    // The template reads {{user_name}}; never send it empty or the greeting
+    // The template reads {{first_name}}; never send it empty or the greeting
     // would render as "Hi ,". Also strip anything that is not a plain name.
     const userName = name?.replace(/[<>]/g, '').trim() || 'there';
     const templateKey = this.configService.get<string>(
@@ -72,7 +72,7 @@ export class CpassOtpProvider implements OtpProvider {
           to: recipients,
           merge_info: {
             code,
-            user_name: userName,
+            first_name: userName,
             expiry_minutes: `${Math.round(OTP_POLICY.EXPIRY_SECONDS / 60)}`,
           },
         }

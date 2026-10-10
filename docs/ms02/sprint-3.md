@@ -77,7 +77,7 @@ missing, forged, expired, idle, evicted or logged-out token.
 
 - **Email**: always on, CPaaS (Zoho) — `POST {CPASS_API_URL}/v1.1/emails`.
   With `CPASS_EMAIL_TEMPLATE_KEY` set, template merge variables are
-  `code`, `expiry_minutes`, `user_name`; without it an inline HTML body is
+  `code`, `expiry_minutes`, `first_name`; without it an inline HTML body is
   sent. The HTML template source is
   `services/identity-access/src/otp/templates/otp-email.html` — keep it in
   sync with whatever is pasted into the CPaaS console template.
@@ -182,7 +182,7 @@ lines (enforced in CI and by the local gate script).
 - **SMS OTP**: blocked on M2-3-13; email is the only delivery channel.
 - **CPaaS console**: paste `otp-email.html` into the template tied to
   `CPASS_EMAIL_TEMPLATE_KEY` whenever the greeting/copy changes; required
-  merge variables are `code`, `expiry_minutes`, `user_name`.
+  merge variables are `code`, `expiry_minutes`, `first_name`.
 - **Role enum drift**: the Master doc (`IIHub_Database_Schema.xlsx`) and the
   sprint sheets historically listed `institution / startup / industrialist`
   — the code/DB set above is canonical; Master doc (r12/r14/r15/r16) and both
