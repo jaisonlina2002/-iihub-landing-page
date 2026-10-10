@@ -117,8 +117,5 @@ local run is required before pushing to a milestone branch.
 
 ### Documentation
 
-- [Sprint 3 — Core Auth & OTP reference](docs/ms02/sprint-3.md) — auth flow,
-  endpoints, OTP settings, environment variables, run steps, session rules
-  (M2-3-04).
 - `docs/SPRINT_1_SUMMARY.md` — historical Sprint 1 record (superseded; kept
   for audit trail).
