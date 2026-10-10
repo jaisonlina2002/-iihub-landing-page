@@ -185,4 +185,5 @@ lines (enforced in CI and by the local gate script).
   merge variables are `code`, `expiry_minutes`, `user_name`.
 - **Role enum drift**: the Master doc (`IIHub_Database_Schema.xlsx`) and the
   sprint sheets historically listed `institution / startup / industrialist`
-  — the code/DB set above is canonical; docs updated 2026-10-09.
+  — the code/DB set above is canonical; Master doc (r12/r14/r15/r16) and both
+  sprint sheets synced 2026-10-10.
