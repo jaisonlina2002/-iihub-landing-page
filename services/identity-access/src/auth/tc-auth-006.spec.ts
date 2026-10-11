@@ -110,6 +110,7 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
         email: ACTIVE_EMAIL,
         passwordHash: hash,
         accountRole: 'student',
+        consentAt: new Date(),
         accountState: 'active',
         emailVerified: true,
       },
@@ -124,6 +125,7 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
         email: PENDING_EMAIL,
         passwordHash: hash,
         accountRole: 'student',
+        consentAt: new Date(),
         accountState: 'pending_verification',
       },
     });
@@ -137,6 +139,7 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
         email: LOCK_EMAIL,
         passwordHash: hash,
         accountRole: 'student',
+        consentAt: new Date(),
         accountState: 'active',
       },
     });

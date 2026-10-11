@@ -64,6 +64,8 @@ export interface LogActionInput {
   entityId?: string;
   /** Defaults to 'success'. */
   result?: AuditResult;
+  /** Stable id of the login session behind this action; omit for system actions and failed logins. */
+  sessionId?: string;
   oldValue?: unknown;
   newValue?: unknown;
   ipAddress?: string;
@@ -119,6 +121,7 @@ export class AuditService {
         ipAddress: input.ipAddress,
         userAgent: input.userAgent,
         result: input.result ?? 'success',
+        sessionId: input.sessionId,
       },
     });
   }

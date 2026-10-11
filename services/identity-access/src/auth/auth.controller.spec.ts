@@ -463,6 +463,7 @@ describe('AuthController', () => {
         action: 'login',
         entityType: 'user',
         entityId: 'u-1',
+        sessionId: 's-1',
         ipAddress: '203.0.113.7',
         userAgent: 'jest',
       });
@@ -539,6 +540,7 @@ describe('AuthController', () => {
           action: 'logout',
           entityType: 'user',
           entityId: 'u-1',
+          sessionId: 's-1',
           ipAddress: '203.0.113.7',
           userAgent: 'jest',
         }),

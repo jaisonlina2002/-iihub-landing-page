@@ -30,8 +30,8 @@ export const ACCOUNT_STATES = {
 export type AccountState = (typeof ACCOUNT_STATES)[keyof typeof ACCOUNT_STATES];
 
 /** Where an account goes once its email code is verified. */
-export function stateAfterEmailVerified(accountRole: string): AccountState {
-  return APPROVAL_REQUIRED_ROLES.has(accountRole)
+export function stateAfterEmailVerified(accountRole: string | null): AccountState {
+  return accountRole !== null && APPROVAL_REQUIRED_ROLES.has(accountRole)
     ? ACCOUNT_STATES.PENDING_APPROVAL
     : ACCOUNT_STATES.ACTIVE;
 }

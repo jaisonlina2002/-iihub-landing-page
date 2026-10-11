@@ -137,6 +137,7 @@ export class AuthController {
       action: 'login',
       entityType: 'user',
       entityId: user.userId,
+      sessionId: tokens.sessionId,
       ipAddress: request.ip,
       userAgent: request.headers['user-agent'],
     });
@@ -258,6 +259,7 @@ export class AuthController {
       action: 'logout',
       entityType: 'user',
       entityId: session.userId,
+      sessionId: session.sessionId,
       ipAddress: request.ip,
       userAgent: request.headers['user-agent'],
     });
