@@ -169,10 +169,13 @@ describe('AuthController', () => {
   });
 
   it('otp/verify succeeds and reports the advanced account state', async () => {
-    const result = await controller.verifyOtp({
-      identifier: 'user@example.com',
-      otp: '123456',
-    });
+    const result = await controller.verifyOtp(
+      {
+        identifier: 'user@example.com',
+        otp: '123456',
+      },
+      mockRequest(),
+    );
 
     expect(mockOtpService.verify).toHaveBeenCalledWith(
       'user@example.com',
@@ -191,7 +194,10 @@ describe('AuthController', () => {
     mockRegistration.completeEmailVerification.mockResolvedValueOnce(null);
 
     await expect(
-      controller.verifyOtp({ identifier: 'nobody@example.com', otp: '123456' }),
+      controller.verifyOtp(
+        { identifier: 'nobody@example.com', otp: '123456' },
+        mockRequest(),
+      ),
     ).resolves.toEqual({ message: 'Verification code verified' });
   });
 
@@ -208,7 +214,10 @@ describe('AuthController', () => {
     });
 
     await expect(
-      controller.verifyOtp({ identifier: 'user@example.com', otp: '999999' }),
+      controller.verifyOtp(
+        { identifier: 'user@example.com', otp: '999999' },
+        mockRequest(),
+      ),
     ).rejects.toMatchObject({ status: 401 });
     expect(mockRegistration.completeEmailVerification).not.toHaveBeenCalled();
   });
@@ -216,6 +225,7 @@ describe('AuthController', () => {
   it('otp/resend re-issues when cooldown has passed', async () => {
     const result = await controller.resendOtp(
       { identifier: 'user@example.com' },
+      mockRequest(),
       { header: jest.fn() } as never,
     );
 
@@ -233,6 +243,7 @@ describe('AuthController', () => {
 
     await controller.resendOtp(
       { identifier: 'user@example.com' },
+      mockRequest(),
       { header: jest.fn() } as never,
     );
 
@@ -249,6 +260,7 @@ describe('AuthController', () => {
     await expect(
       controller.resendOtp(
         { identifier: 'user@example.com' },
+        mockRequest(),
         { header } as never,
       ),
     ).rejects.toMatchObject({ status: 429 });
@@ -270,6 +282,7 @@ describe('AuthController', () => {
     await expect(
       controller.resendOtp(
         { identifier: 'user@example.com' },
+        mockRequest(),
         { header } as never,
       ),
     ).rejects.toMatchObject({ status: 429 });
@@ -473,14 +486,21 @@ describe('AuthController', () => {
   describe('session endpoints', () => {
     const session = { userId: 'u-1', sessionId: 's-1' };
 
+    /** What the client may see: the session ids stay on the server. */
+    const PUBLIC_TOKENS = {
+      accessToken: 'a',
+      refreshToken: 'r',
+      tokenType: 'Bearer',
+      expiresIn: 1800,
+    };
+
     it('refresh delegates to SessionService', async () => {
-      const tokens = {
-        accessToken: 'a',
-        refreshToken: 'r',
+      mockSessions.refresh.mockResolvedValue({
+        userId: 'u-1',
+        sessionId: 's-1',
+        ...PUBLIC_TOKENS,
         tokenType: 'Bearer' as const,
-        expiresIn: 1800,
-      };
-      mockSessions.refresh.mockResolvedValue(tokens);
+      });
 
       await expect(
         controller.refresh(
@@ -488,18 +508,18 @@ describe('AuthController', () => {
           mockRequest(),
           mockResponse().response,
         ),
-      ).resolves.toBe(tokens);
+        // The ids are used for the audit row and must not reach the client.
+      ).resolves.toEqual(PUBLIC_TOKENS);
       expect(mockSessions.refresh).toHaveBeenCalledWith('old');
     });
 
     it('refresh falls back to the httpOnly cookie when no body is sent', async () => {
-      const tokens = {
-        accessToken: 'a',
-        refreshToken: 'r',
+      mockSessions.refresh.mockResolvedValue({
+        userId: 'u-1',
+        sessionId: 's-1',
+        ...PUBLIC_TOKENS,
         tokenType: 'Bearer' as const,
-        expiresIn: 1800,
-      };
-      mockSessions.refresh.mockResolvedValue(tokens);
+      });
 
       await expect(
         controller.refresh(
@@ -507,7 +527,7 @@ describe('AuthController', () => {
           mockRequest('iihub_rt=from-cookie'),
           mockResponse().response,
         ),
-      ).resolves.toBe(tokens);
+      ).resolves.toEqual(PUBLIC_TOKENS);
       expect(mockSessions.refresh).toHaveBeenCalledWith('from-cookie');
     });
 
@@ -592,6 +612,99 @@ describe('AuthController', () => {
       ['callback', () => controller.callback({ code: 'c', state: 's' }), 'OAuth callback endpoint stub'],
     ])('%s', (_name, call, message) => {
       expect(call()).toEqual({ message });
+    });
+  });
+
+  // Sprint 3 verification (blocker B1): Master doc 9.4 asks for every
+  // authentication event, so refresh / otp/verify / otp/resend must leave a
+  // row just like register, login and logout already did.
+  describe('audit rows for every authentication event', () => {
+    const issued = {
+      userId: 'u-1',
+      sessionId: 's-1',
+      accessToken: 'a',
+      refreshToken: 'r',
+      tokenType: 'Bearer' as const,
+      expiresIn: 1800,
+    };
+
+    it('refresh writes a row naming the session it rotated', async () => {
+      mockSessions.refresh.mockResolvedValue(issued);
+
+      await controller.refresh(
+        { refreshToken: 'old' },
+        mockRequest(),
+        mockResponse().response,
+      );
+
+      expect(mockAudit.logAction).toHaveBeenCalledWith({
+        actorId: 'u-1',
+        actorType: 'user',
+        action: 'refresh',
+        entityType: 'user',
+        entityId: 'u-1',
+        sessionId: 's-1',
+        ipAddress: '203.0.113.7',
+        userAgent: 'jest',
+      });
+    });
+
+    it('otp/verify writes a row naming the account', async () => {
+      jest.spyOn(authService, 'findUserIdByEmail').mockResolvedValueOnce('u-1');
+
+      await controller.verifyOtp(
+        { identifier: 'user@example.com', otp: '123456' },
+        mockRequest(),
+      );
+
+      expect(mockAudit.logAction).toHaveBeenCalledWith({
+        actorId: 'u-1',
+        actorType: 'user',
+        action: 'otp_verify',
+        entityType: 'user',
+        ipAddress: '203.0.113.7',
+        userAgent: 'jest',
+      });
+    });
+
+    it('otp/verify leaves the actor empty when no account exists', async () => {
+      mockRegistration.completeEmailVerification.mockResolvedValueOnce(null);
+      jest
+        .spyOn(authService, 'findUserIdByEmail')
+        .mockResolvedValueOnce(null);
+
+      await controller.verifyOtp(
+        { identifier: 'nobody@example.com', otp: '123456' },
+        mockRequest(),
+      );
+
+      expect(mockAudit.logAction).toHaveBeenCalledWith({
+        actorType: 'user',
+        action: 'otp_verify',
+        entityType: 'user',
+        ipAddress: '203.0.113.7',
+        userAgent: 'jest',
+      });
+    });
+
+    it('otp/resend writes a row and never looks the account up', async () => {
+      const lookup = jest.spyOn(authService, 'findUserIdByEmail');
+
+      await controller.resendOtp(
+        { identifier: 'user@example.com' },
+        mockRequest(),
+        { header: jest.fn() } as never,
+      );
+
+      expect(mockAudit.logAction).toHaveBeenCalledWith({
+        actorType: 'user',
+        action: 'otp_resend',
+        entityType: 'user',
+        ipAddress: '203.0.113.7',
+        userAgent: 'jest',
+      });
+      // Resend must answer identically whether or not the account exists.
+      expect(lookup).not.toHaveBeenCalled();
     });
   });
 });

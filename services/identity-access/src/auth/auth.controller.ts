@@ -218,7 +218,10 @@ export class AuthController {
     const refreshToken = refreshDto.refreshToken || fromCookie;
     if (!refreshToken) throw new SessionExpiredException();
 
-    const tokens = await this.sessionService.refresh(refreshToken);
+    // The ids are for the audit row only - they are not part of the response.
+    const { userId, sessionId, ...tokens } = await this.sessionService.refresh(
+      refreshToken,
+    );
 
     response.append(
       'Set-Cookie',
@@ -233,6 +236,19 @@ export class AuthController {
         path: '/api/auth',
       }),
     );
+
+    // Refreshing rotates a credential, so it is an authentication event
+    // under Master doc 9.4 and gets its own audit row.
+    await this.audit.logAction({
+      actorId: userId,
+      actorType: 'user',
+      action: 'refresh',
+      entityType: 'user',
+      entityId: userId,
+      sessionId,
+      ipAddress: request.ip,
+      userAgent: request.headers['user-agent'],
+    });
 
     return tokens;
   }
@@ -275,7 +291,10 @@ export class AuthController {
   // could never be reached. OtpService's lockout is the brute-force guard.
   @Public()
   @Post('otp/verify')
-  async verifyOtp(@Body() verifyOtpDto: VerifyOtpDto) {
+  async verifyOtp(
+    @Body() verifyOtpDto: VerifyOtpDto,
+    @Req() request: Request,
+  ) {
     const result = await this.otpService.verify(
       verifyOtpDto.identifier,
       verifyOtpDto.otp,
@@ -289,6 +308,19 @@ export class AuthController {
       verifyOtpDto.identifier,
     );
 
+    // The code is correct here, so the account can safely be named. A missing
+    // actor means no account uses this identifier.
+    await this.audit.logAction({
+      actorId:
+        (await this.authService.findUserIdByEmail(verifyOtpDto.identifier)) ??
+        undefined,
+      actorType: 'user',
+      action: 'otp_verify',
+      entityType: 'user',
+      ipAddress: request.ip,
+      userAgent: request.headers['user-agent'],
+    });
+
     return {
       message: 'Verification code verified',
       ...(account ? { accountState: account.accountState } : {}),
@@ -300,6 +332,7 @@ export class AuthController {
   @Post('otp/resend')
   async resendOtp(
     @Body() resendOtpDto: ResendOtpDto,
+    @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
     const locked = await this.otpService.isLocked(resendOtpDto.identifier);
@@ -336,6 +369,17 @@ export class AuthController {
     await (name
       ? this.otpService.issue(resendOtpDto.identifier, { name })
       : this.otpService.issue(resendOtpDto.identifier));
+
+    // No actorId on purpose: resolving one here would need a lookup by
+    // identifier, and Resend must answer identically whether or not the
+    // account exists. The row records that a code was re-sent.
+    await this.audit.logAction({
+      actorType: 'user',
+      action: 'otp_resend',
+      entityType: 'user',
+      ipAddress: request.ip,
+      userAgent: request.headers['user-agent'],
+    });
 
     return {
       message: 'Verification code sent',

@@ -23,3 +23,11 @@ if (process.env.TEST_DATABASE_URL) {
     process.env.DATABASE_URL = url.toString();
   }
 }
+
+// Jest runs suites in parallel and each worker boots its own Nest app, hence
+// its own Prisma pool. At the production default of 10, four workers could ask
+// Postgres (max_connections = 100) for more connections than it has and fail
+// with 500s - which is what made TC_AUTH_001 intermittently red. Tests do very
+// little work per query, so a small pool costs nothing. ??= keeps an explicit
+// DB_POOL_SIZE authoritative.
+process.env.DB_POOL_SIZE ??= '3';

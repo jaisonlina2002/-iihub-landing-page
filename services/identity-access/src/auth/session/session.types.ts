@@ -34,6 +34,14 @@ export interface CreatedSession extends IssuedTokens {
   evictedSessionIds: string[];
 }
 
+/**
+ * What refresh hands back: the new tokens plus the session they belong to, so
+ * the caller can audit the rotation (Master doc 9.4 authentication events).
+ * The controller strips these two before responding - they are not part of
+ * the public API response.
+ */
+export interface RefreshedTokens extends IssuedTokens, SessionPrincipal {}
+
 export interface AuthenticatedRequest extends Request {
   auth: SessionPrincipal;
 }

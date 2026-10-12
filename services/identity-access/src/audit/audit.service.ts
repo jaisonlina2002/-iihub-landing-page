@@ -23,15 +23,23 @@ export type AdminActionKind = (typeof ADMIN_ACTIONS)[number];
 
 /**
  * Actions a user takes on their own account (actor_type 'user'):
- * registration (M2-3-09), successful sign-in/sign-out (M2-3-11).
+ * registration (M2-3-09), successful sign-in/sign-out (M2-3-11), and the rest
+ * of the authentication events Master doc 9.4 asks for - otp_verify,
+ * otp_resend and refresh (Sprint 3 verification, blocker B1).
  * Failed sign-ins are audited as 'login_failed' with result 'failure'; the
  * actor is the account when the email exists and NULL when it does not.
+ * otp_verify / otp_resend / refresh keep that same rule: actor is the account
+ * when it can be resolved and NULL when it cannot, so verifying a code for an
+ * unknown identifier never reveals that the account does not exist.
  */
 export const USER_ACTIONS = [
   'register',
   'login',
   'login_failed',
   'logout',
+  'otp_verify',
+  'otp_resend',
+  'refresh',
 ] as const;
 
 export type UserActionKind = (typeof USER_ACTIONS)[number];
