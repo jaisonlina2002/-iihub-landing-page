@@ -55,7 +55,7 @@ const ORGANIZATION_NAME_MAX_LENGTH = 150;
  * format: 4-40 characters, letters or digits, optionally separated by
  * `-` or `/`.
  */
-const REGISTRATION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-/{]{3,39}$/;
+const REGISTRATION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9\-/]{3,39}$/;
 
 export function validateOrganizationName(value: string): string | undefined {
   const name = value.trim();
