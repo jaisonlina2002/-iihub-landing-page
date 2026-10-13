@@ -53,12 +53,12 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: 'npm'
-          cache-dependency-path: services/identity-access/package.json
+          cache-dependency-path: services/identity-access/package-lock.json
 
       # M2-3-01 step 9: the container runs `npm run start:dev`, which only works
       # if `prestart:dev` regenerates the Prisma client first. Assert it stays.
@@ -186,12 +186,12 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: 'npm'
-          cache-dependency-path: apps/web/package.json
+          cache-dependency-path: apps/web/package-lock.json
 
       - name: Install Dependencies
         working-directory: apps/web

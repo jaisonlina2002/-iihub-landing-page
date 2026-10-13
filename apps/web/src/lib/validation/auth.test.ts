@@ -3,6 +3,9 @@ import {
   validatePassword,
   validateMobile,
   validateSignup,
+  validateOtp,
+  validateOtpEntry,
+  hasErrors,
   sanitizeErrorMessage,
 } from './auth';
 
@@ -69,5 +72,44 @@ describe('Auth Validation & Sanitizer Verification', () => {
     expect(sanitizeErrorMessage(new Error('Internal DB Crash'))).toBe(
       'Something went wrong. Please try again.'
     );
+  });
+});
+describe('OTP validation (AC-01.2)', () => {
+  test('requires a value', () => {
+    expect(validateOtp('')).toBe('Enter the OTP we sent you.');
+    expect(validateOtp('   ')).toBe('Enter the OTP we sent you.');
+  });
+
+  test('rejects anything that is not digits', () => {
+    expect(validateOtp('abcdef')).toBe('An OTP contains digits only.');
+    expect(validateOtp('12345a')).toBe('An OTP contains digits only.');
+    expect(validateOtp('12 3456')).toBe('An OTP contains digits only.');
+    expect(validateOtp('1234-56')).toBe('An OTP contains digits only.');
+  });
+
+  test('requires exactly six digits', () => {
+    expect(validateOtp('12345')).toBe('The OTP is 6 digits long.');
+    expect(validateOtp('1234567')).toBe('The OTP is 6 digits long.');
+  });
+
+  test('accepts a six-digit code and trims padding', () => {
+    expect(validateOtp('123456')).toBeUndefined();
+    expect(validateOtp('  123456  ')).toBeUndefined();
+    expect(validateOtp('000000')).toBeUndefined();
+  });
+
+  test('validateOtpEntry reports errors under the otp key', () => {
+    expect(validateOtpEntry({ otp: '123' })).toEqual({
+      otp: 'The OTP is 6 digits long.',
+    });
+    expect(validateOtpEntry({ otp: '' })).toEqual({
+      otp: 'Enter the OTP we sent you.',
+    });
+  });
+
+  test('validateOtpEntry returns no errors for a valid code', () => {
+    const result = validateOtpEntry({ otp: '654321' });
+    expect(result).toEqual({});
+    expect(hasErrors(result)).toBe(false);
   });
 });
