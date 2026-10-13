@@ -1,16 +1,66 @@
+# syntax=docker/dockerfile:1
+
+# ---- dev --------------------------------------------------------------
+# Local `docker compose up`. Bind-mounts source and runs `npm run dev`.
 FROM node:24-alpine AS dev
 
 WORKDIR /app
 
-# Install dependencies
 COPY package*.json ./
 RUN npm ci --no-audit --no-fund
 
-# Copy application code
 COPY . .
 
-# Next.js default port
 EXPOSE 3000
 
-# Run the Next.js dev server
 CMD ["npm", "run", "dev"]
+
+
+# ---- builder ----------------------------------------------------------
+# Compiles the Next.js app. Standalone output keeps the runtime image small.
+FROM node:24-alpine AS builder
+
+WORKDIR /app
+
+# NEXT_PUBLIC_* values are inlined into the client bundle AT BUILD TIME.
+# Passing them as build args means no secret is baked into the image and the
+# staging URL reaches the browser correctly.
+ARG NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+ENV NEXT_TELEMETRY_DISABLED=1
+
+COPY package*.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY . .
+
+RUN npm run build
+
+
+# ---- production -------------------------------------------------------
+# Only .next/standalone + public/ + .next/static. Runs as an unprivileged user.
+FROM node:24-alpine AS production
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=3000
+ENV HOSTNAME=0.0.0.0
+
+# next.config.mjs sets `output: 'standalone'`, so server.js is self-contained
+# except for the two directories copied below.
+COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=builder --chown=node:node /app/.next/static ./.next/static
+COPY --from=builder --chown=node:node /app/public ./public
+
+# Alpine's node image ships a `node` user (uid 1000). Never run as root.
+USER node
+
+EXPOSE 3000
+
+# Health endpoint used by compose and by deploy.yml's post-deploy check.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:3000/ || exit 1
+
+CMD ["node", "server.js"]
