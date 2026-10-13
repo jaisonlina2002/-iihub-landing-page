@@ -11,7 +11,7 @@ const LottiePlayer = dynamic(() => import('./LottiePlayer'), {
 });
 
 type Props = {
-  animation: 'profile' | 'email' | 'security';
+  animation: 'profile' | 'email' | 'security' | 'organization';
 };
 
 export default function AuthAnimation({ animation }: Props) {
