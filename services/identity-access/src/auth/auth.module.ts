@@ -12,6 +12,9 @@ import { RegistrationService } from './registration/registration.service';
 import { jwtOptionsFromConfig } from './session/jwt.config';
 import { SessionGuard } from './session/session.guard';
 import { SessionService } from './session/session.service';
+import { PlatformAdminAuthService } from './rbac/platform-admin-auth.service';
+import { RbacGuard } from './rbac/rbac.guard';
+import { RbacService } from './rbac/rbac.service';
 
 @Module({
   imports: [
@@ -29,6 +32,11 @@ import { SessionService } from './session/session.service';
     SessionService,
     // Global: every route in the app needs a live session unless @Public().
     { provide: APP_GUARD, useClass: SessionGuard },
+    // Global, runs second: account_type / membership checks for routes with
+    // RBAC metadata, platform-admin audience for @PlatformAdmin() (M2-4-02).
+    RbacService,
+    PlatformAdminAuthService,
+    { provide: APP_GUARD, useClass: RbacGuard },
   ],
   exports: [SessionService],
 })

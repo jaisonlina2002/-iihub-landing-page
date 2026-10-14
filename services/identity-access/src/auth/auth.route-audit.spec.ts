@@ -1,0 +1,172 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { describe, expect, it } from '@jest/globals';
+import { RequestMethod } from '@nestjs/common';
+import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
+
+import { AppController } from '../app.controller';
+import { HealthController } from '../health/health.controller';
+import { AuthController } from './auth.controller';
+import {
+  INSTITUTION_ADMIN_KEY,
+  ORG_ADMIN_KEY,
+  PLATFORM_ADMIN_KEY,
+  REQUIRE_ACCOUNT_TYPES_KEY,
+} from './rbac/rbac.decorators';
+import { IS_PUBLIC_KEY } from './session/session.decorators';
+
+const SRC_DIR = path.resolve(process.cwd(), 'src');
+
+interface RouteInfo {
+  method: string;
+  path: string;
+  protection: string;
+  isPublic: boolean;
+}
+
+/** Handler first, class second - the same precedence Reflector uses. */
+function meta<T>(key: string, handler: Function, klass: Function): T | undefined {
+  const onHandler = Reflect.getMetadata(key, handler) as T | undefined;
+  if (onHandler !== undefined) return onHandler;
+  return Reflect.getMetadata(key, klass) as T | undefined;
+}
+
+function classify(
+  handler: Function,
+  klass: Function,
+): Pick<RouteInfo, 'protection' | 'isPublic'> {
+  const isPublic = meta<boolean>(IS_PUBLIC_KEY, handler, klass) ?? false;
+  if (meta<boolean>(PLATFORM_ADMIN_KEY, handler, klass)) {
+    return { protection: 'platform-admin', isPublic };
+  }
+  if (meta<boolean>(INSTITUTION_ADMIN_KEY, handler, klass)) {
+    return { protection: 'institution-admin', isPublic };
+  }
+  if (meta<boolean>(ORG_ADMIN_KEY, handler, klass)) {
+    return { protection: 'org-admin', isPublic };
+  }
+  const types =
+    meta<string[]>(REQUIRE_ACCOUNT_TYPES_KEY, handler, klass) ?? [];
+  if (types.length > 0) {
+    return {
+      protection: `account-types:${[...types].sort().join('+')}`,
+      isPublic,
+    };
+  }
+  return { protection: isPublic ? 'public' : 'session', isPublic };
+}
+
+function routesOf(controller: Function, prefix: string): RouteInfo[] {
+  const routes: RouteInfo[] = [];
+  const proto = controller.prototype as Record<string, unknown>;
+  for (const name of Object.getOwnPropertyNames(proto)) {
+    if (name === 'constructor') continue;
+    const handler = proto[name];
+    if (typeof handler !== 'function') continue;
+    const methodPath = Reflect.getMetadata(PATH_METADATA, handler) as
+      | string
+      | undefined;
+    const verbIndex = Reflect.getMetadata(METHOD_METADATA, handler) as
+      | number
+      | undefined;
+    if (methodPath === undefined || verbIndex === undefined) continue;
+    const verb = RequestMethod[verbIndex] as string;
+    const full =
+      `/${[prefix, String(methodPath)].filter(Boolean).join('/')}`.replace(
+        /\/+/g,
+        '/',
+      );
+    routes.push({
+      method: verb,
+      path: full,
+      ...classify(handler, controller),
+    });
+  }
+  return routes;
+}
+
+function listControllerFiles(dir: string): string[] {
+  const names = fs.readdirSync(dir, { recursive: true }) as string[];
+  return names
+    .filter((entry) => entry.endsWith('.controller.ts'))
+    .map((entry) => path.basename(entry))
+    .sort();
+}
+
+const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
+  { file: 'app.controller.ts', controller: AppController },
+  { file: 'health.controller.ts', controller: HealthController },
+  { file: 'auth.controller.ts', controller: AuthController },
+];
+
+/**
+ * M2-4-02, DO.5 - the route inventory. Every route must appear here with an
+ * explicit protection mode, so a controller added (or a route reclassified)
+ * without deciding how it is protected fails this test and thus CI.
+ */
+const EXPECTED_ROUTES: Record<string, string> = {
+  'GET /': 'public',
+  'GET /health': 'public',
+  'GET /api/auth/callback': 'public',
+  'GET /api/auth/me': 'session',
+  'POST /api/auth/login': 'public',
+  'POST /api/auth/logout': 'session',
+  'POST /api/auth/otp/resend': 'public',
+  'POST /api/auth/otp/verify': 'public',
+  'POST /api/auth/refresh': 'public',
+  'POST /api/auth/register': 'public',
+};
+
+const allRoutes = (): RouteInfo[] =>
+  AUDITED_CONTROLLERS.flatMap((entry) => {
+    const prefix =
+      (Reflect.getMetadata(PATH_METADATA, entry.controller) as string) ?? '';
+    return routesOf(entry.controller, prefix);
+  });
+
+const inventoryOf = (): Record<string, string> => {
+  const inventory: Record<string, string> = {};
+  for (const route of allRoutes()) {
+    inventory[`${route.method} ${route.path}`] = route.protection;
+  }
+  return inventory;
+};
+
+describe('Route inventory (M2-4-02 permission audit)', () => {
+  it('audits every *.controller.ts file under src/', () => {
+    expect(listControllerFiles(SRC_DIR)).toEqual(
+      AUDITED_CONTROLLERS.map((entry) => entry.file).sort(),
+    );
+  });
+
+  it('lists every route with an explicit protection mode', () => {
+    expect(inventoryOf()).toEqual(EXPECTED_ROUTES);
+  });
+
+  it('every session route is covered by the global SessionGuard', () => {
+    const sessionRoutes = allRoutes().filter(
+      (route) => route.protection === 'session',
+    );
+    expect(sessionRoutes.length).toBeGreaterThan(0);
+    for (const route of sessionRoutes) {
+      expect(route.isPublic).toBe(false);
+    }
+  });
+
+  it('no route is unclassified: protection is one of the known modes', () => {
+    const known = new Set([
+      'public',
+      'session',
+      'platform-admin',
+      'org-admin',
+      'institution-admin',
+    ]);
+    for (const route of allRoutes()) {
+      expect(
+        known.has(route.protection) ||
+          route.protection.startsWith('account-types:'),
+      ).toBe(true);
+    }
+  });
+});
