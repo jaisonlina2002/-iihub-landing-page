@@ -431,7 +431,7 @@ describe('AuthController', () => {
         .mockResolvedValue({
           userId: 'u-1',
           email: 'user@iihub.test',
-          accountRole: 'student',
+          accountRole: ['student'],
         });
       const clear = jest
         .spyOn(authService, 'clearFailedLogin')
@@ -448,7 +448,7 @@ describe('AuthController', () => {
         refreshToken: 'r',
         tokenType: 'Bearer',
         expiresIn: 1800,
-        user: { email: 'user@iihub.test', accountRole: 'student' },
+        user: { email: 'user@iihub.test', accountRole: ['student'] },
       });
       const cookies = append.mock.calls.map((call) => String(call[1]));
       expect(cookies.some((c) => c.startsWith('iihub_at=a;'))).toBe(true);

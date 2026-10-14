@@ -19,7 +19,7 @@ const DUMMY_HASH =
 export interface VerifiedCredentials {
   userId: string;
   email: string;
-  accountRole: string | null;
+  accountRole: string[];
 }
 
 @Injectable()

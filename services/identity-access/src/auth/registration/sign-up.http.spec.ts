@@ -216,20 +216,14 @@ describeStack('Sign-up provisioning (HTTP)', () => {
     });
 
     it.each(['college_admin', 'corporate_admin'])(
-      'TC_AUTH_004: a correct code moves a %s to pending_approval',
+      'the retired admin persona %s is rejected at sign-up (M2-4-01)',
       async (accountRole) => {
         const email = newEmail();
-        await signUp({ email, accountRole }).expect(201);
 
-        await verify(email, codeSentTo(email)!).expect(201, {
-          message: 'Verification code verified',
-          accountState: 'pending_approval',
-        });
+        await signUp({ email, accountRole }).expect(400);
 
-        await expect(userByEmail(email)).resolves.toMatchObject({
-          emailVerified: true,
-          accountState: 'pending_approval',
-        });
+        // Nothing was written: the DTO rejects before the service runs.
+        await expect(userByEmail(email)).resolves.toBeNull();
       },
     );
 

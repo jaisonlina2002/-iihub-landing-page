@@ -107,9 +107,10 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
         fullName: 'TC Auth 006',
         firstName: 'TC',
         lastName: 'Auth 006',
+        username: 'tc.auth006',
         email: ACTIVE_EMAIL,
         passwordHash: hash,
-        accountRole: 'student',
+        accountRole: ['student'],
         consentAt: new Date(),
         accountState: 'active',
         emailVerified: true,
@@ -122,9 +123,10 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
         fullName: 'TC Auth 006 Pending',
         firstName: 'TC',
         lastName: 'Auth 006 Pending',
+        username: 'tc.auth006pending',
         email: PENDING_EMAIL,
         passwordHash: hash,
-        accountRole: 'student',
+        accountRole: ['student'],
         consentAt: new Date(),
         accountState: 'pending_verification',
       },
@@ -136,9 +138,10 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
         fullName: 'TC Auth 006 Lock',
         firstName: 'TC',
         lastName: 'Auth 006 Lock',
+        username: 'tc.auth006lock',
         email: LOCK_EMAIL,
         passwordHash: hash,
-        accountRole: 'student',
+        accountRole: ['student'],
         consentAt: new Date(),
         accountState: 'active',
       },
@@ -170,7 +173,7 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       refreshToken: expect.any(String),
       tokenType: 'Bearer',
       expiresIn: 1800,
-      user: { email: ACTIVE_EMAIL, accountRole: 'student' },
+      user: { email: ACTIVE_EMAIL, accountRole: ['student'] },
     });
 
     // The token is a real session: /me resolves it with the account profile.
@@ -181,7 +184,7 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       fullName: 'TC Auth 006',
       email: ACTIVE_EMAIL,
       phone: null,
-      accountRole: 'student',
+      accountRole: ['student'],
       accountState: 'active',
       emailVerified: true,
       accountType: 'individual',
@@ -224,7 +227,7 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       .expect(200);
     expect(meRes.body).toMatchObject({
       email: ACTIVE_EMAIL,
-      accountRole: 'student',
+      accountRole: ['student'],
     });
 
     // Logout via cookie answers 200 and expires both cookies (Max-Age=0).

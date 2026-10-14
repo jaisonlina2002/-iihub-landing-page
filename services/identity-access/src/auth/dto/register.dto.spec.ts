@@ -117,14 +117,24 @@ describe('RegisterDto', () => {
   });
 
   describe('accountRole', () => {
-    it.each(['student', 'researcher', 'employee', 'mentor', 'freelancer', 'college_admin', 'corporate_admin'])(
+    it.each(['student', 'researcher', 'employee', 'mentor', 'freelancer'])(
       'accepts %s',
       async (accountRole) => {
         await expect(validate({ ...valid, accountRole })).resolves.toBeDefined();
       },
     );
 
-    it.each(['admin', 'super_admin', '', undefined])('rejects %p', async (accountRole) => {
+    // The retired admin personas sign up through their own flows now
+    // (M2-5-02 / M2-5-03) and the account_role CHECK only allows the five
+    // individual personas (M2-4-01).
+    it.each([
+      'admin',
+      'super_admin',
+      'college_admin',
+      'corporate_admin',
+      '',
+      undefined,
+    ])('rejects %p', async (accountRole) => {
       expect(await messagesFor({ ...valid, accountRole })).toEqual([
         REGISTRATION_MESSAGES.ROLE,
       ]);

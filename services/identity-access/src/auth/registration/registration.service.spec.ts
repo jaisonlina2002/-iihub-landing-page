@@ -89,7 +89,7 @@ describeDb('RegistrationService (Postgres)', () => {
         lastName: 'S',
         email: input.email,
         authProvider: 'email',
-        accountRole: 'student',
+        accountRole: ['student'],
         accountState: 'pending_verification',
         emailVerified: false,
         accountType: 'individual',
@@ -122,7 +122,7 @@ describeDb('RegistrationService (Postgres)', () => {
         userAgent: 'jest',
         newValue: {
           email: input.email,
-          accountRole: 'student',
+          accountRole: ['student'],
           accountState: 'pending_verification',
           termsAccepted: true,
         },
@@ -217,17 +217,15 @@ describeDb('RegistrationService (Postgres)', () => {
       ).resolves.toMatchObject({ emailVerified: true, accountState: 'active' });
     });
 
-    it.each(['college_admin', 'corporate_admin'] as const)(
-      '%s -> pending_approval (login is blocked until an admin approves)',
+    it.each(['college_admin', 'corporate_admin'])(
+      'retired admin persona %s never reaches the DB - account_role CHECK (M2-4-01)',
       async (accountRole) => {
-        const { email, userId } = await registered(accountRole);
+        const input = dto({ accountRole } as Partial<RegisterDto>);
 
-        await expect(registration.completeEmailVerification(email)).resolves.toEqual({
-          accountState: 'pending_approval',
-        });
-        await expect(
-          prisma.user.findUniqueOrThrow({ where: { id: userId } }),
-        ).resolves.toMatchObject({ emailVerified: true, accountState: 'pending_approval' });
+        // The service itself does not validate the role, so this proves the
+        // database is the backstop: the five-persona CHECK rejects the row.
+        await expect(registration.register(input)).rejects.toThrow();
+        expect(await rowsFor(input.email)).toBe(0);
       },
     );
 
@@ -242,16 +240,16 @@ describeDb('RegistrationService (Postgres)', () => {
     );
 
     it('verifying again changes nothing', async () => {
-      const { email, userId } = await registered('college_admin');
+      const { email, userId } = await registered('student');
       await registration.completeEmailVerification(email);
       const before = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
 
       await expect(registration.completeEmailVerification(email)).resolves.toEqual({
-        accountState: 'pending_approval',
+        accountState: 'active',
       });
       await expect(
         prisma.user.findUniqueOrThrow({ where: { id: userId } }),
-      ).resolves.toMatchObject({ accountState: 'pending_approval', updatedAt: before.updatedAt });
+      ).resolves.toMatchObject({ accountState: 'active', updatedAt: before.updatedAt });
     });
 
     it('returns null when no account uses the email', async () => {

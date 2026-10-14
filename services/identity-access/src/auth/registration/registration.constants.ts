@@ -1,7 +1,9 @@
 /**
- * account_role values a user can sign up with. The first five are the
- * individual personas (Master doc 6.2); the two admin roles are the
- * institutional sign-ups that need Super Admin approval (TC_AUTH_004).
+ * account_role values a user can sign up with (Master doc 6.2) - the five
+ * individual personas. The old college_admin / corporate_admin sign-ups are
+ * retired with the final schema (M2-4-01): organisations and institutions
+ * have their own sign-up (M2-5-02 / M2-5-03), and account_role never
+ * decides permissions (M2-4-02). The DB CHECK lists the same five values.
  */
 export const ACCOUNT_ROLES = [
   'student',
@@ -9,13 +11,13 @@ export const ACCOUNT_ROLES = [
   'employee',
   'mentor',
   'freelancer',
-  'college_admin',
-  'corporate_admin',
 ] as const;
 
 export type AccountRole = (typeof ACCOUNT_ROLES)[number];
 
-const APPROVAL_REQUIRED_ROLES: ReadonlySet<string> = new Set<AccountRole>([
+// Retired admin personas: unreachable through the DTO, kept until M2-4-03
+// removes accountRole from registration entirely.
+const APPROVAL_REQUIRED_ROLES: ReadonlySet<string> = new Set<string>([
   'college_admin',
   'corporate_admin',
 ]);

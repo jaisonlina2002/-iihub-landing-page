@@ -31,6 +31,36 @@ const isUniqueViolation = (error: unknown): boolean =>
   error.code === 'P2002';
 
 /**
+ * Builds the account handle from the sign-up name. One helper, called from
+ * register() inside the transaction with a "candidate already taken" check;
+ * M2-4-03 owns everything else about sign-up and will refine it.
+ *
+ * The rule mirrors the backfill in migration 20261013174536
+ * (sprint4_foundation_schema) byte for byte: first.last, lower-case, keep
+ * only a-z 0-9 . _, prefix "u" when it would not start with a letter, pad
+ * with "0" to at least 3 characters, cut to 30, then append 2, 3, ... while
+ * the candidate is taken. The DB CHECK is ^[a-z][a-z0-9._]{2,29}$.
+ */
+export async function generateUsername(
+  fullName: string,
+  isTaken: (candidate: string) => Promise<boolean>,
+): Promise<string> {
+  const { firstName, lastName } = splitFullName(fullName);
+  let base = `${firstName}${lastName ? `.${lastName}` : ''}`
+    .toLowerCase()
+    .replace(/[^a-z0-9._]/g, '');
+  if (!/^[a-z]/.test(base)) base = `u${base}`;
+  while (base.length < 3) base += '0';
+  base = base.slice(0, 30);
+
+  let candidate = base;
+  for (let suffix = 2; await isTaken(candidate); suffix += 1) {
+    candidate = `${base.slice(0, 30 - String(suffix).length)}${suffix}`;
+  }
+  return candidate;
+}
+
+/**
  * Creates the users row on sign-up and advances it once the email is
  * verified. CPaaS only delivers and checks the code; this row is what
  * everything downstream reads.
@@ -57,15 +87,31 @@ export class RegistrationService {
     try {
       // One transaction: a users row never exists without its audit event.
       userId = await this.prisma.$transaction(async (tx) => {
+        // users.username is NOT NULL and unique (M2-4-01), so the handle is
+        // generated against the same transaction that inserts the row.
+        const username = await generateUsername(
+          dto.fullName,
+          async (candidate) =>
+            Boolean(
+              await tx.user.findFirst({
+                where: { username: candidate },
+                select: { id: true },
+              }),
+            ),
+        );
+
         const user = await tx.user.create({
           data: {
             fullName: dto.fullName,
             firstName,
             lastName,
+            username,
             email: dto.email,
             authProvider: 'email',
             passwordHash,
-            accountRole: dto.accountRole,
+            // The DB column is text[] of the five personas (M2-4-01);
+            // registration still submits exactly one persona.
+            accountRole: [dto.accountRole],
             accountState: ACCOUNT_STATES.PENDING_VERIFICATION,
             phone,
             // acceptTerms is validated true by RegisterDto, so reaching here means consent.
@@ -83,7 +129,7 @@ export class RegistrationService {
             entityId: user.id,
             newValue: {
               email: dto.email,
-              accountRole: dto.accountRole,
+              accountRole: [dto.accountRole],
               accountState: ACCOUNT_STATES.PENDING_VERIFICATION,
               termsAccepted: true,
             },
@@ -131,7 +177,7 @@ export class RegistrationService {
       return { accountState: user.accountState };
     }
 
-    const accountState = stateAfterEmailVerified(user.accountRole);
+    const accountState = stateAfterEmailVerified(user.accountRole[0] ?? null);
     // Matching on the current state makes a concurrent second verify a no-op
     // instead of a second transition.
     await this.prisma.user.updateMany({
