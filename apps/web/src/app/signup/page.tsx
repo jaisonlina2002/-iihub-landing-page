@@ -3,31 +3,42 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AuthCard from '@/components/auth/AuthCard';
-import AuthAnimation from '@/components/auth/AuthAnimation';
-import AuthTabs, { type AuthTabId } from '@/components/auth/AuthTabs';
+import AuthVisual from '@/components/auth/AuthVisual';
 import IndividualSignupForm from '@/components/auth/IndividualSignupForm';
-import OrganizationSignupForm, {
-  type OrgSignupValues,
-} from '@/components/auth/OrganizationSignupForm';
-import { registerUser, type AccountRole, type RegisterPayload } from '@/lib/api/auth';
+import { registerUser } from '@/lib/api/auth';
 import type { SignupValues } from '@/lib/validation/signup';
 
 /**
- * Role sent for organization sign-ups.
+ * Individual registration only.
  *
- * The backend has no `organization` account role yet, and
- * RegisterDto rejects anything outside ACCOUNT_ROLES.
+ * The organisation and institution tracks have their own routes now, so
+ * the tabs and the organisation-type selector that used to live here are
+ * gone - keeping them would reintroduce the two account types this task
+ * asked to separate.
  *
- * TODO(org): move to college_admin / corporate_admin once the
- * Super Admin approval task ships.
+ * Built against the agreed M2-4-03 contract (shapes fixed Oct 12): the
+ * payload below is what the real endpoint expects when it is wired on
+ * Oct 16.
  */
-const ORGANIZATION_SIGNUP_ROLE: AccountRole = 'employee';
-
 const INDIVIDUAL_SUBTITLE =
   'Join the verified innovation network and start showcasing your projects.';
 
-type AnimationName = 'profile' | 'email' | 'security' | 'organization';
-const STEP_ANIMATIONS: AnimationName[] = ['profile', 'email', 'security'];
+type AnimationName = 'profile' | 'email' | 'security';
+
+/**
+ * Animation per step of the individual form (steps 0-3, see
+ * `IndividualSignupForm`).
+ *
+ * Only three Lottie files ship, so one has to repeat. The mapping is chosen
+ * so the animation changes on EVERY step transition, and the two steps that
+ * share one are both "how we contact you":
+ *
+ *   0 Email      -> email     (contact)
+ *   1 Name       -> profile   (identity)
+ *   2 Mobile     -> email     (contact again, but two steps later)
+ *   3 Password   -> security  (safety)
+ */
+const STEP_ANIMATIONS: AnimationName[] = ['email', 'profile', 'email', 'security'];
 
 /** Carries the email forward so /otp knows which code to verify. */
 function otpHref(identifier: string, verification: unknown): string {
@@ -40,8 +51,7 @@ function otpHref(identifier: string, verification: unknown): string {
 
 export default function SignupPage() {
   const router = useRouter();
-  const [tab, setTab] = useState<AuthTabId>('individual');
-  const [individualStep, setIndividualStep] = useState(0);
+  const [step, setStep] = useState(0);
 
   async function handleIndividualSubmit(values: SignupValues) {
     const response = await registerUser({
@@ -56,54 +66,25 @@ export default function SignupPage() {
     router.push(otpHref(values.email, response.verification));
   }
 
-  async function handleOrganizationSubmit(values: OrgSignupValues) {
-    const payload: RegisterPayload = {
-      fullName: values.adminContact,
-      email: values.domainEmail,
-      mobile: values.mobile,
-      password: values.password,
-      accountRole: ORGANIZATION_SIGNUP_ROLE,
-      acceptTerms: values.terms,
-    };
-
-    const response = await registerUser(payload);
-
-    router.push(otpHref(values.domainEmail, response.verification));
-  }
-
-  const animation: AnimationName =
-    tab === 'organization'
-      ? 'organization'
-      : STEP_ANIMATIONS[individualStep] ?? 'profile';
+  const animation = STEP_ANIMATIONS[step] ?? 'profile';
 
   return (
     <AuthCard
       title="Create your IIHub Account"
-      subtitle={tab === 'individual' ? INDIVIDUAL_SUBTITLE : undefined}
+      subtitle={INDIVIDUAL_SUBTITLE}
       align="center"
       width="md"
       footerPrompt="Already have an account?"
       footerLinkLabel="Sign in instead"
       footerLinkHref="/login"
+      visual={<AuthVisual animation={animation} />}
+      visualTitle="Your work, verified"
+      visualSubtitle="Publish projects, earn tokens and join innovation Circles."
     >
-      <AuthAnimation animation={animation} />
-
-      <AuthTabs active={tab} onChange={setTab} />
-
-      <div
-        role="tabpanel"
-        id={`signup-panel-${tab}`}
-        aria-labelledby={`signup-tab-${tab}`}
-      >
-        {tab === 'individual' ? (
-          <IndividualSignupForm
-            onSubmit={handleIndividualSubmit}
-            onStepChange={setIndividualStep}
-          />
-        ) : (
-          <OrganizationSignupForm onSubmit={handleOrganizationSubmit} />
-        )}
-      </div>
+      <IndividualSignupForm
+        onSubmit={handleIndividualSubmit}
+        onStepChange={setStep}
+      />
     </AuthCard>
   );
 }

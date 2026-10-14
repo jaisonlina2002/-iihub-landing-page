@@ -41,8 +41,14 @@ export interface OtpViewProps {
   loading?: boolean;
   /** Blocks submit, e.g. while the account is locked. */
   disabled?: boolean;
-  /** Banner text, rendered with `role="alert"`. */
+    /** Banner text, rendered with `role="alert"`. */
   error?: string | null;
+  /**
+   * Attempts still available. Rendered only when supplied, because the
+   * M2-4-03 contract does not return it yet - the backend has to start
+   * sending `attemptsRemaining` before this can show a real number.
+   */
+  attemptsLeft?: number;
 }
 
 export default function OtpView({
@@ -61,6 +67,7 @@ export default function OtpView({
   loading = false,
   disabled = false,
   error,
+  attemptsLeft,
 }: OtpViewProps) {
   const [internalDigits, setInternalDigits] = useState<string[]>(() =>
     Array.from({ length: 6 }, () => '')
@@ -123,9 +130,29 @@ export default function OtpView({
           ))}
         </div>
 
+                {/* Code validity + attempts. Shown above resend so the user reads
+            the constraint before they try again. */}
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-center text-xs text-slate-600">
+          <p>
+            This code is valid for{' '}
+            <span className="font-semibold text-slate-800">10 minutes</span>.
+          </p>
+
+          {attemptsLeft !== undefined && (
+            <p className="mt-1" role="status">
+              <span className="font-semibold text-slate-800">
+                {attemptsLeft}
+              </span>{' '}
+              {attemptsLeft === 1 ? 'attempt' : 'attempts'} left
+            </p>
+          )}
+        </div>
+
         {/* Resend OTP */}
         <div className="text-center text-sm text-slate-500">
-          <p>Resend in {resendIn}</p>
+          <p>
+            Resend in <span className="font-mono">{resendIn}</span>
+          </p>
 
           <button
             type="button"

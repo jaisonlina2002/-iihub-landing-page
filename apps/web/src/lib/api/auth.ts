@@ -12,7 +12,7 @@
  * without leaking stack traces, hostnames or framework internals.
  */
 
-import { sanitizeErrorMessage } from '../validation/auth';
+import { NETWORK_ERROR_MESSAGE, sanitizeErrorMessage } from '../validation/auth';
 
 import { API_BASE_URL } from './client';
 
@@ -52,6 +52,36 @@ export interface ResendOtpPayload {
   identifier: string;
 }
 
+/**
+ * `POST /api/auth/forgot-password` (M2-4-09).
+ *
+ * The server MUST answer identically for a known and an unknown
+ * identifier, so the UI can never distinguish the two.
+ */
+export interface ForgotPasswordPayload {
+  identifier: string;
+}
+
+/** `POST /api/auth/reset-password` (M2-4-09). */
+export interface ResetPasswordPayload {
+  identifier: string;
+  otp: string;
+  password: string;
+}
+
+/**
+ * `POST /api/auth/google/confirm` (M2-4-09 / M2-4-07).
+ *
+ * Name and email are NOT sent: they were established by Google and the
+ * server already holds them for the pending OAuth session. Only what the
+ * user added on this screen goes across - the optional Indian mobile
+ * number and the consent tick.
+ */
+export interface ConfirmGooglePayload {
+  mobile?: string;
+  acceptTerms: boolean;
+}
+
 /** The body every auth endpoint answers with today. */
 export interface AuthResponse {
   message: string;
@@ -78,16 +108,16 @@ export class AuthApiError extends Error {
   }
 }
 
-/** Shown when the request never reached our backend. */
-const NETWORK_ERROR_MESSAGE =
-  'We could not reach the server. Check your connection and try again.';
-
 /** The only paths this module is allowed to call. */
 const AUTH_ROUTES = {
   register: '/api/auth/register',
   login: '/api/auth/login',
   verifyOtp: '/api/auth/otp/verify',
   resendOtp: '/api/auth/otp/resend',
+  // M2-4-09 - see docs/backend-changes.md for the server-side contract.
+  forgotPassword: '/api/auth/forgot-password',
+  resetPassword: '/api/auth/reset-password',
+  googleConfirm: '/api/auth/google/confirm',
 } as const;
 
 type AuthRoute = keyof typeof AUTH_ROUTES;
@@ -198,4 +228,41 @@ export async function resendOtp(
   payload: ResendOtpPayload
 ): Promise<AuthResponse> {
   return postJson('resendOtp', payload);
+}
+
+/**
+ * Starts password recovery — `POST /api/auth/forgot-password`.
+ *
+ * Callers must show `RECOVERY_CONFIRMATION_MESSAGE` for BOTH success and
+ * failure. The status is carried on the error for flow logic only and must
+ * never be rendered.
+ */
+export async function forgotPassword(
+  payload: ForgotPasswordPayload
+): Promise<AuthResponse> {
+  return postJson('forgotPassword', payload);
+}
+
+/**
+ * Completes password recovery — `POST /api/auth/reset-password`.
+ *
+ * Distinct from `verifyOtp`: this consumes the recovery code and sets the
+ * new password in one transaction, so a code cannot be spent twice.
+ */
+export async function resetPassword(
+  payload: ResetPasswordPayload
+): Promise<AuthResponse> {
+  return postJson('resetPassword', payload);
+}
+
+/**
+ * Finishes a first-time Google sign-in — `POST /api/auth/google/confirm`.
+ *
+ * Requires the pending OAuth session cookie the Google callback set. Sends
+ * only what the user added on the confirm-details screen.
+ */
+export async function confirmGoogleAccount(
+  payload: ConfirmGooglePayload
+): Promise<AuthResponse> {
+  return postJson('googleConfirm', payload);
 }

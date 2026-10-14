@@ -1,11 +1,10 @@
 'use client';
 
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import OtpView from '@/components/auth/OtpView';
 import { useOtpTimer } from '@/hooks/useOtpTimer';
 import { resendOtp, verifyOtp } from '@/lib/api/auth';
-import { goToPrototypeDashboard } from '@/lib/post-auth';
 
 function OtpScreen() {
   const searchParams = useSearchParams();
@@ -18,6 +17,7 @@ function OtpScreen() {
 
   // Declared before the handlers below so they can close over it.
   const otp = useOtpTimer();
+  const router = useRouter();
 
   async function submitCode(code: string) {
     if (!identifier) {
@@ -29,9 +29,11 @@ function OtpScreen() {
     try {
       await verifyOtp({ identifier, otp: code });
 
-      // Requirement 4: OTP verification after registration lands on the
-      // prototype dashboard - the same destination as a successful login.
-      goToPrototypeDashboard();
+      // The person is now signed in. They land on the onboarding decision
+      // card, which is where they choose between building a profile now or
+      // heading straight to the prototype home page.
+      router.push('/welcome');
+
     } catch (error) {
       // Maps the failure onto wrong / expired / locked and shows the banner.
       otp.handleVerifyError(error);

@@ -1,0 +1,130 @@
+# Staging / production Compose. Separate from docker-compose.yml on purpose:
+# that file bind-mounts source and runs `npm run dev`, which is correct for
+# local work and wrong for a deployed box. This file runs built images only.
+#
+# Image tags are injected by deploy.yml as WEB_IMAGE / API_IMAGE, each pinned
+# to a commit SHA so a deploy is always traceable and always reversible.
+name: iihub-staging
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: iihub-staging-postgres
+    restart: unless-stopped
+    # Bound to 127.0.0.1: the database must never be reachable from the
+    # internet. Only the API on this same box talks to it.
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-iihub}
+      POSTGRES_USER: ${POSTGRES_USER:-iihub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-iihub} -d $${POSTGRES_DB:-iihub}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - iihub-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: iihub-staging-redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    command: >
+      sh -c 'if [ -n "$$REDIS_PASSWORD" ]; then
+               redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes;
+             else
+               redis-server --appendonly yes;
+             fi'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "if [ -n \"$$REDIS_PASSWORD\" ]; then REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping; else redis-cli ping; fi | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - iihub-net
+
+  identity-access:
+    # Built by deploy.yml and pushed to GHCR tagged with the commit SHA.
+    image: ${API_IMAGE:?Set API_IMAGE to the GHCR image built by deploy.yml}
+    container_name: iihub-staging-identity-access
+    restart: unless-stopped
+    # start:prod:migrated runs pending Prisma migrations and then starts the
+    # API. `&&` is deliberate: if a migration fails the container must NOT go
+    # on to serve traffic against a half-migrated schema.
+    ports:
+      - "127.0.0.1:4100:4000"
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS to the staging web origin}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      CPASS_API_URL: ${CPASS_API_URL:-}
+      CPASS_CLIENT_ID: ${CPASS_CLIENT_ID:-}
+      CPASS_CLIENT_SECRET: ${CPASS_CLIENT_SECRET:-}
+      CPASS_FROM_ADDRESS: ${CPASS_FROM_ADDRESS:-}
+      CPASS_EMAIL_TEMPLATE_KEY: ${CPASS_EMAIL_TEMPLATE_KEY:-}
+      CPASS_SMS_ENABLED: ${CPASS_SMS_ENABLED:-false}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-30m}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:4000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      # Migrations can take a while on a cold start.
+      start_period: 90s
+    networks:
+      - iihub-net
+
+  web:
+    image: ${WEB_IMAGE:?Set WEB_IMAGE to the GHCR image built by deploy.yml}
+    container_name: iihub-staging-web
+    restart: unless-stopped
+    ports:
+      - "80:3000"
+    environment:
+      # Inlined into the client bundle at BUILD time by the Dockerfile, so it
+      # is not read at runtime here. Kept for documentation and for any
+      # server-side rendering that reads process.env directly.
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?Set NEXT_PUBLIC_API_URL}
+      API_URL: http://identity-access:4000
+      NODE_ENV: production
+    depends_on:
+      identity-access:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - iihub-net
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  iihub-net:
+    driver: bridge

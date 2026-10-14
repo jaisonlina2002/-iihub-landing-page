@@ -8,9 +8,24 @@ function LoginScreen() {
   const searchParams = useSearchParams();
 
   // Task rule: /login?error=session_expired shows the alert banner.
-  const sessionExpired = searchParams.get('error') === 'session_expired';
-  // Kept for hand-off links; the OTP screen now routes to /dashboard.
+  const error = searchParams.get('error');
+  const sessionExpired = error === 'session_expired';
+
+  // M2-4-09: an aborted Google round-trip returns here with a flag, so the
+  // cancel path is explained rather than silent.
+  const googleNotice =
+    error === 'google_cancelled'
+      ? ('cancelled' as const)
+      : error === 'google_failed'
+        ? ('failed' as const)
+        : null;
+
+  // Kept for hand-off links; the OTP screen now routes to /welcome.
   const verified = searchParams.get('verified') === '1';
+
+  // M2-4-09: send the user back to the page they were heading for. Validated
+  // by `resolvePostAuthPath` before it is ever navigated to.
+  const callbackUrl = searchParams.get('callbackUrl');
 
   return (
     <LoginForm
@@ -18,6 +33,8 @@ function LoginScreen() {
       verified={verified}
       signupHref="/signup"
       forgotPasswordHref="/forgot-password"
+      callbackUrl={callbackUrl}
+      googleNotice={googleNotice}
     />
   );
 }

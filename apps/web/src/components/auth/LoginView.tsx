@@ -3,14 +3,22 @@
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import AuthCard from './AuthCard';
+import AuthVisual from './AuthVisual';
+import GoogleSignupButton from './GoogleSignupButton';
+import { Field } from './AuthField';
 import {
   hasErrors,
-  sanitizeErrorMessage,
+  sanitizeLoginError,
   validateLogin,
 } from '@/lib/validation/auth';
 
 export interface LoginValues {
-  email: string;
+  /**
+   * Whatever was typed into the single "Email or Username" box. The API
+   * still names its field `email`, so `LoginForm` is the place that maps it
+   * across — see the note there.
+   */
+  identifier: string;
   password: string;
   rememberMe: boolean;
 }
@@ -31,10 +39,20 @@ export interface LoginViewProps {
   sessionExpired?: boolean;
   /** Renders the `Account verified` success banner above the form. */
   verified?: boolean;
+  /**
+   * Set when the user arrives from an aborted Google round-trip. Renders an
+   * inline banner explaining that nothing was signed in, so the cancel path
+   * never lands on a silent screen.
+   */
+  googleNotice?: 'cancelled' | 'failed' | null;
 }
 
 const SUBTITLE =
   'Access your verified project repository, token ledger, and Circle connections.';
+
+const VISUAL_TITLE = 'Welcome back';
+const VISUAL_SUBTITLE =
+  'Sign in to pick up your projects, tokens and Circle connections exactly where you left them.';
 
 export default function LoginView({
   onSubmit,
@@ -42,16 +60,20 @@ export default function LoginView({
   signupHref = '/signup',
   sessionExpired = false,
   verified = false,
+  googleNotice = null,
 }: LoginViewProps) {
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
-  const [touched, setTouched] = useState({ email: false, password: false });
+  const [touched, setTouched] = useState({
+    identifier: false,
+    password: false,
+  });
   const [showErrors, setShowErrors] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const validation = validateLogin({ email, password });
+  const validation = validateLogin({ identifier, password });
   const canSubmit = !hasErrors(validation) && !submitting;
 
   /**
@@ -59,7 +81,7 @@ export default function LoginView({
    * never surface from a failed submit. They appear per field instead — once
    * that field has been blurred, or after any failed submit attempt.
    */
-  function fieldError(field: 'email' | 'password'): string | undefined {
+  function fieldError(field: 'identifier' | 'password'): string | undefined {
     if (showErrors || touched[field]) return validation[field];
     return undefined;
   }
@@ -68,9 +90,9 @@ export default function LoginView({
     event.preventDefault();
     setFormError(null);
 
-    const result = validateLogin({ email, password });
+    const result = validateLogin({ identifier, password });
     if (hasErrors(result)) {
-      setTouched({ email: true, password: true });
+      setTouched({ identifier: true, password: true });
       setShowErrors(true);
       return;
     }
@@ -80,9 +102,9 @@ export default function LoginView({
 
     setSubmitting(true);
     try {
-      await onSubmit({ email, password, rememberMe });
+      await onSubmit({ identifier, password, rememberMe });
     } catch (error) {
-      setFormError(sanitizeErrorMessage(error));
+      setFormError(sanitizeLoginError(error));
     } finally {
       setSubmitting(false);
     }
@@ -93,7 +115,9 @@ export default function LoginView({
       title="Sign In to IIHub"
       subtitle={SUBTITLE}
       alert={
-        sessionExpired ? (
+        googleNotice ? (
+          <GoogleNoticeBanner kind={googleNotice} />
+        ) : sessionExpired ? (
           <SessionExpiredBanner />
         ) : verified ? (
           <VerifiedBanner />
@@ -102,6 +126,9 @@ export default function LoginView({
       footerPrompt="New to IIHub?"
       footerLinkLabel="Create an account"
       footerLinkHref={signupHref}
+      visual={<AuthVisual animation="security" />}
+      visualTitle={VISUAL_TITLE}
+      visualSubtitle={VISUAL_SUBTITLE}
     >
       <form
         noValidate
@@ -111,15 +138,21 @@ export default function LoginView({
       >
         <div className="space-y-3">
           <Field
-            id="login-email"
-            label="Email Address"
-            type="email"
-            autoComplete="email"
-            placeholder="you@institute.ac.in"
-            value={email}
-            error={fieldError('email')}
-            onChange={setEmail}
-            onBlur={() => setTouched((prev) => ({ ...prev, email: true }))}
+            id="login-identifier"
+            label="Email or Username"
+            type="text"
+            autoComplete="username"
+            placeholder="you@institute.ac.in or your username"
+            value={identifier}
+            error={fieldError('identifier')}
+            required
+            onChange={(value) => {
+              setIdentifier(value);
+              setFormError(null);
+            }}
+            onBlur={() =>
+              setTouched((prev) => ({ ...prev, identifier: true }))
+            }
           />
           <Field
             id="login-password"
@@ -129,7 +162,11 @@ export default function LoginView({
             placeholder="Enter your password"
             value={password}
             error={fieldError('password')}
-            onChange={setPassword}
+            required
+            onChange={(value) => {
+              setPassword(value);
+              setFormError(null);
+            }}
             onBlur={() => setTouched((prev) => ({ ...prev, password: true }))}
           />
         </div>
@@ -199,68 +236,23 @@ export default function LoginView({
             'Sign In'
           )}
         </button>
+
+        {/* Divider + Google. Below the primary action so the email/username
+            path stays the default, and the social path is still one click
+            away. */}
+        <div className="space-y-4">
+          <div className="flex items-center gap-3" aria-hidden="true">
+            <span className="h-px flex-1 bg-slate-200" />
+            <span className="text-xs font-medium uppercase tracking-wide text-slate-400">
+              or
+            </span>
+            <span className="h-px flex-1 bg-slate-200" />
+          </div>
+
+          <GoogleSignupButton />
+        </div>
       </form>
     </AuthCard>
-  );
-}
-
-interface FieldProps {
-  id: string;
-  label: string;
-  type: string;
-  value: string;
-  placeholder: string;
-  autoComplete: string;
-  error?: string;
-  onChange: (value: string) => void;
-  onBlur?: () => void;
-}
-
-function Field({
-  id,
-  label,
-  type,
-  value,
-  placeholder,
-  autoComplete,
-  error,
-  onChange,
-  onBlur,
-}: FieldProps) {
-  return (
-    <div className="space-y-1.5">
-      <label
-        htmlFor={id}
-        className="text-xs font-semibold uppercase tracking-wide text-slate-500"
-      >
-        {label}
-      </label>
-      <input
-        id={id}
-        name={id}
-        type={type}
-        value={value}
-        placeholder={placeholder}
-        autoComplete={autoComplete}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
-        onChange={(event) => onChange(event.target.value)}
-        onBlur={onBlur}
-        className={[
-          'w-full rounded-xl border bg-white px-3.5 py-2.5 text-base text-slate-900 sm:text-sm',
-          'transition-colors placeholder:text-slate-400',
-          'focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10',
-          error
-            ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/10'
-            : 'border-slate-300 hover:border-slate-400',
-        ].join(' ')}
-      />
-      {error ? (
-        <p id={`${id}-error`} className="text-xs font-medium text-rose-600">
-          {error}
-        </p>
-      ) : null}
-    </div>
   );
 }
 
@@ -308,6 +300,41 @@ function VerifiedBanner() {
         />
       </svg>
       <span>Account verified - please sign in to continue.</span>
+    </p>
+  );
+}
+
+/**
+ * Shown when the Google round-trip was cancelled or failed.
+ *
+ * `role="status"` rather than `alert` — the flow ended where the user put
+ * it, so there is nothing to interrupt them about. The wording is
+ * deliberately explicit that no account was created and nothing was signed
+ * in, because a silent return to a login form reads like a glitch.
+ */
+function GoogleNoticeBanner({ kind }: { kind: 'cancelled' | 'failed' }) {
+  return (
+    <p
+      role="status"
+      className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm font-medium text-amber-800"
+    >
+      <svg
+        aria-hidden="true"
+        className="mt-px h-4 w-4 shrink-0"
+        viewBox="0 0 20 20"
+        fill="currentColor"
+      >
+        <path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 5zm0 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"
+        />
+      </svg>
+      <span>
+        {kind === 'cancelled'
+          ? 'Google sign-in was cancelled. Nothing was signed in and no account was created.'
+          : 'We could not complete Google sign-in. Nothing was signed in - please try again.'}
+      </span>
     </p>
   );
 }
