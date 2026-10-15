@@ -8,20 +8,33 @@ function LoginScreen() {
   const searchParams = useSearchParams();
 
   // Task rule: /login?error=session_expired shows the alert banner.
-  const sessionExpired = searchParams.get('error') === 'session_expired';
-  // /login?verified=1 - set by the OTP screen after a successful verify.
+  const error = searchParams.get('error');
+  const sessionExpired = error === 'session_expired';
+
+  // M2-4-09: an aborted Google round-trip returns here with a flag, so the
+  // cancel path is explained rather than silent.
+  const googleNotice =
+    error === 'google_cancelled'
+      ? ('cancelled' as const)
+      : error === 'google_failed'
+        ? ('failed' as const)
+        : null;
+
+  // Kept for hand-off links; the OTP screen now routes to /welcome.
   const verified = searchParams.get('verified') === '1';
-  // /login?pending_approval=1 - *_admin accounts that must wait for an
-  // administrator before they can sign in.
-  const pendingApproval = searchParams.get('pending_approval') === '1';
+
+  // M2-4-09: send the user back to the page they were heading for. Validated
+  // by `resolvePostAuthPath` before it is ever navigated to.
+  const callbackUrl = searchParams.get('callbackUrl');
 
   return (
     <LoginForm
       sessionExpired={sessionExpired}
       verified={verified}
-      pendingApproval={pendingApproval}
       signupHref="/signup"
       forgotPasswordHref="/forgot-password"
+      callbackUrl={callbackUrl}
+      googleNotice={googleNotice}
     />
   );
 }

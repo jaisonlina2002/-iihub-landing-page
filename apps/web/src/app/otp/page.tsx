@@ -7,7 +7,6 @@ import { useOtpTimer } from '@/hooks/useOtpTimer';
 import { resendOtp, verifyOtp } from '@/lib/api/auth';
 
 function OtpScreen() {
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   const identifier = searchParams.get('identifier') ?? '';
@@ -18,6 +17,7 @@ function OtpScreen() {
 
   // Declared before the handlers below so they can close over it.
   const otp = useOtpTimer();
+  const router = useRouter();
 
   async function submitCode(code: string) {
     if (!identifier) {
@@ -27,20 +27,13 @@ function OtpScreen() {
 
     setVerifying(true);
     try {
-      const result = await verifyOtp({ identifier, otp: code });
+      await verifyOtp({ identifier, otp: code });
 
-      // Verified: active accounts get the "account verified" notice on
-      // /login; *_admin accounts land in pending_approval, cannot sign in
-      // yet (backend blocks every non-active state), so they get a
-      // "waiting for approval" notice instead.
-      const accountState =
-        typeof result.accountState === 'string' ? result.accountState : '';
+      // The person is now signed in. They land on the onboarding decision
+      // card, which is where they choose between building a profile now or
+      // heading straight to the prototype home page.
+      router.push('/welcome');
 
-      router.push(
-        accountState === 'pending_approval'
-          ? '/login?pending_approval=1'
-          : '/login?verified=1'
-      );
     } catch (error) {
       // Maps the failure onto wrong / expired / locked and shows the banner.
       otp.handleVerifyError(error);

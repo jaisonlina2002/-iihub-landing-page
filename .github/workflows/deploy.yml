@@ -1,0 +1,256 @@
+name: Deploy to Staging
+
+# CI POLICY: this workflow NEVER runs on its own - workflow_dispatch only.
+# The staging credentials (STAGING_SSH_HOST, STAGING_SSH_USER, STAGING_SSH_KEY)
+# are still with the Infra team, so there is nothing to deploy against yet.
+# Shipping the file now means the day the secrets land, the pipeline is already
+# reviewed and someone only has to press "Run workflow".
+#
+# Flow:
+#   1. preflight - aborts early if the confirmation phrase is wrong or any
+#                  required secret is missing. Cheap, so a bad run costs ~10s.
+#   2. build     - builds the API and web images and pushes both to GHCR,
+#                  tagged with the commit SHA.
+#   3. deploy    - SSH into the box, pull, run Prisma migrations as a one-off,
+#                  compose up -d, then poll both health endpoints.
+#
+# Migrations run explicitly rather than relying on the container's own
+# start:prod:migrated. A failure inside a restarting container is easy to miss;
+# a failure in this step turns the whole run red where you can see it.
+#
+# Rollback procedure: docs/deployment-rollback.md
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "deploy" to confirm. Anything else aborts.'
+        required: true
+        default: ''
+
+# One deploy at a time. cancel-in-progress stays false on purpose: killing a
+# deploy halfway leaves the box running a mix of old and new images.
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  # =================================================================
+  # JOB 1: PREFLIGHT - refuse to start rather than fail halfway
+  # =================================================================
+  preflight:
+    name: Preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      image_prefix: ${{ steps.meta.outputs.image_prefix }}
+      short_sha: ${{ steps.meta.outputs.short_sha }}
+    steps:
+      - name: Check the confirmation phrase
+        run: |
+          if [ "${{ github.event.inputs.confirm }}" != "deploy" ]; then
+            echo "::error::Confirmation was '${{ github.event.inputs.confirm }}'. Type deploy exactly."
+            exit 1
+          fi
+
+      - name: Check required secrets
+        env:
+          SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+          SSH_USER: ${{ secrets.STAGING_SSH_USER }}
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          missing=0
+          for name in SSH_HOST SSH_USER SSH_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret STAGING_SSH_${name#SSH_} is not set. Ask the Infra team."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Add the secrets under Settings -> Secrets and variables -> Actions, then re-run."
+            exit 1
+          fi
+          echo "All staging secrets present."
+
+      - name: Normalise the image name
+        id: meta
+        run: |
+          # GHCR rejects uppercase repository names. This repo is mixed case
+          # (IIHub_Project), so it must be folded down or every push 403s.
+          prefix="${REGISTRY}/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
+          echo "image_prefix=$prefix" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+          echo "Images will be tagged: $prefix/identity-access:${GITHUB_SHA::12}"
+
+  # =================================================================
+  # JOB 2: BUILD - both images, tagged with the commit SHA
+  # =================================================================
+  build:
+    name: Build and push images
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          # GITHUB_TOKEN already scopes to this repo's packages - no PAT needed.
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push the API image
+        working-directory: services/identity-access
+        env:
+          IMAGE: ${{ needs.preflight.outputs.image_prefix }}/identity-access:${{ needs.preflight.outputs.short_sha }}
+        run: |
+          docker build --target production -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "Pushed $IMAGE"
+
+      - name: Build and push the web image
+        working-directory: apps/web
+        env:
+          IMAGE: ${{ needs.preflight.outputs.image_prefix }}/web:${{ needs.preflight.outputs.short_sha }}
+          # Next inlines NEXT_PUBLIC_* into the client bundle at BUILD time, so
+          # this has to be a build arg - setting it on the running container
+          # does nothing.
+          API_URL: ${{ vars.STAGING_API_URL }}
+        run: |
+          if [ -z "$API_URL" ]; then
+            echo "::warning::Actions variable STAGING_API_URL is unset. The client bundle will carry an empty API URL."
+          fi
+          docker build --target production --build-arg NEXT_PUBLIC_API_URL="$API_URL" -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "Pushed $IMAGE"
+
+  # =================================================================
+  # JOB 3: DEPLOY - pull, migrate, up, health check
+  # =================================================================
+  deploy:
+    name: Deploy to staging
+    needs: [preflight, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Bound to a GitHub Environment so the box is protected by whatever
+    # approval rules Infra configures there.
+    environment: staging
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+          SSH_USER: ${{ secrets.STAGING_SSH_USER }}
+          SSH_PORT: ${{ secrets.STAGING_SSH_PORT }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+
+          # Port 22 unless Infra says otherwise.
+          PORT="${SSH_PORT:-22}"
+
+          # accept-new trusts the key on FIRST use only and refuses a changed
+          # one afterwards. Pinning the real fingerprint here is better and
+          # should replace this once Infra supplies it - see the rollback doc.
+          {
+            echo "Host staging"
+            echo "  HostName $SSH_HOST"
+            echo "  User $SSH_USER"
+            echo "  Port $PORT"
+            echo "  IdentityFile ~/.ssh/id_deploy"
+            echo "  StrictHostKeyChecking accept-new"
+            echo "  BatchMode yes"
+            echo "  ConnectTimeout 15"
+          } > ~/.ssh/config
+          chmod 600 ~/.ssh/config
+
+      - name: Verify SSH reachability
+        run: |
+          ssh staging 'echo "Connected to $(hostname) as $(whoami)"; docker compose version'
+
+      - name: Pull images, migrate, and restart
+        env:
+          API_IMAGE: ${{ needs.preflight.outputs.image_prefix }}/identity-access:${{ needs.preflight.outputs.short_sha }}
+          WEB_IMAGE: ${{ needs.preflight.outputs.image_prefix }}/web:${{ needs.preflight.outputs.short_sha }}
+        run: |
+          # Quoted heredoc: the script text is NOT expanded locally, so the
+          # image tags travel literally. They are injected as remote command
+          # prefix variables instead.
+          ssh staging "API_IMAGE='$API_IMAGE' WEB_IMAGE='$WEB_IMAGE' bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd ~/iihub-aems
+
+          echo "--- pulling images ---"
+          docker compose -f docker-compose.staging.yml pull
+
+          echo "--- running migrations ---"
+          # One-off container, so a migration failure stops the deploy here
+          # instead of hiding inside a restart loop.
+          docker compose -f docker-compose.staging.yml run --rm \
+            identity-access npx prisma migrate deploy
+
+          echo "--- starting the stack ---"
+          docker compose -f docker-compose.staging.yml up -d --remove-orphans
+
+          echo "--- current images ---"
+          docker compose -f docker-compose.staging.yml images
+          REMOTE
+
+      - name: Wait for the health endpoints
+        env:
+          API_IMAGE: ${{ needs.preflight.outputs.image_prefix }}/identity-access:${{ needs.preflight.outputs.short_sha }}
+          WEB_IMAGE: ${{ needs.preflight.outputs.image_prefix }}/web:${{ needs.preflight.outputs.short_sha }}
+        run: |
+          ssh staging "API_IMAGE='$API_IMAGE' WEB_IMAGE='$WEB_IMAGE' bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd ~/iihub-aems
+
+          echo "Waiting for the API /health endpoint ..."
+          for i in $(seq 1 30); do
+            if docker compose -f docker-compose.staging.yml exec -T identity-access \
+                 wget -q -O /dev/null http://localhost:4000/health; then
+              echo "API healthy after $i attempt(s)."
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "API never became healthy. Last logs:"
+              docker compose -f docker-compose.staging.yml logs --tail=50 identity-access
+              exit 1
+            fi
+            sleep 10
+          done
+
+          echo "Waiting for the web ..."
+          for i in $(seq 1 30); do
+            if docker compose -f docker-compose.staging.yml exec -T web \
+                 wget -q -O /dev/null http://127.0.0.1:3000/; then
+              echo "Web healthy after $i attempt(s)."
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "Web never became healthy. Last logs:"
+              docker compose -f docker-compose.staging.yml logs --tail=50 web
+              exit 1
+            fi
+            sleep 10
+          done
+
+          echo "Deployed: $WEB_IMAGE"
+          REMOTE

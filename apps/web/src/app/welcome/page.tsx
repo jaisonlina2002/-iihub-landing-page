@@ -1,0 +1,91 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import AuthCard from '@/components/auth/AuthCard';
+import { goToPrototypeDashboard } from '@/lib/post-auth';
+
+/**
+ * Pre-profile onboarding card (Step 3 of the flow).
+ *
+ * Shown once, immediately after OTP verification and before
+ * /profile-setup. It exists because a half-built profile is invisible to
+ * everyone else on the platform, and the user should hear that from us
+ * rather than discover it later.
+ *
+ * "Maybe Later" is not a failure path - it is a legitimate choice, so it
+ * goes straight to the prototype home page with no nagging.
+ */
+export default function WelcomePage() {
+  const router = useRouter();
+  const [leaving, setLeaving] = useState(false);
+
+  function createProfile() {
+    router.push('/profile-setup');
+  }
+
+  function maybeLater() {
+    setLeaving(true);
+    goToPrototypeDashboard();
+  }
+
+  return (
+    <AuthCard
+      title="One last step"
+      subtitle="Your account is created and you're signed in."
+      align="center"
+      width="md"
+    >
+      <div className="space-y-5">
+        {/* Why complete the profile - the whole reason this card exists. */}
+        <div className="rounded-2xl border border-indigo-100 bg-indigo-50 p-4">
+          <p className="text-sm leading-relaxed text-slate-700">
+            Profiles that are{' '}
+            <span className="font-semibold text-indigo-700">
+              100% complete
+            </span>{' '}
+            are fully visible and discoverable to everyone else across the
+            platform. An incomplete profile will not appear in search,
+            directories or collaboration requests.
+          </p>
+        </div>
+
+        <p className="text-sm text-slate-600">
+          It takes about 3 minutes. You can always finish it later from
+          your account settings.
+        </p>
+
+        {/* Action 1 - primary CTA */}
+        <button
+          type="button"
+          onClick={createProfile}
+          disabled={leaving}
+          className="flex w-full items-center justify-center rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          Create Profile
+        </button>
+
+        {/* Action 2 - secondary, no nagging */}
+        <button
+          type="button"
+          onClick={maybeLater}
+          disabled={leaving}
+          className="flex w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition-all hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {leaving ? 'Taking you home…' : 'Maybe Later'}
+        </button>
+
+        <p className="text-center text-xs text-slate-500">
+          Signed in as you.{' '}
+          <Link
+            href="/login"
+            className="font-medium text-indigo-600 hover:underline"
+          >
+            Not you?
+          </Link>
+        </p>
+      </div>
+    </AuthCard>
+  );
+}

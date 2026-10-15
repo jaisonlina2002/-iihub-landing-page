@@ -81,6 +81,31 @@ export function validateFullName(fullName: string): string | undefined {
   return undefined;
 }
 
+/**
+ * Validates ONE half of the name on the Personal Information step.
+ *
+ * `validateFullName` only ever produced a single message for the joined
+ * string, so when first and last sat in separate boxes one of them could be
+ * wrong without saying which. This returns a message tagged with the box it
+ * belongs to, so each field can show its own error.
+ *
+ * The rules are the same ones `validateFullName` applies to the joined
+ * value — a letter, no digits, at least two characters.
+ */
+export function validateNamePart(
+  value: string,
+  label: 'First name' | 'Last name'
+): string | undefined {
+  const trimmed = value.trim();
+
+  if (!trimmed) return `${label} is required.`;
+  if (trimmed.length < 2) return `${label} looks too short.`;
+  if (!hasLetter(trimmed)) return `${label} must contain at least one letter.`;
+  if (/\d/.test(trimmed)) return `${label} cannot contain numbers.`;
+
+  return undefined;
+}
+
 export function validateEmail(email: string): string | undefined {
   const value = email.trim();
 

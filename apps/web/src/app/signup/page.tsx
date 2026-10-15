@@ -3,45 +3,47 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AuthCard from '@/components/auth/AuthCard';
-import AuthTabs, { type AuthTabId } from '@/components/auth/AuthTabs';
+import AuthVisual from '@/components/auth/AuthVisual';
 import IndividualSignupForm from '@/components/auth/IndividualSignupForm';
-import OrganizationSignupForm, {
-  type OrgSignupValues,
-} from '@/components/auth/OrganizationSignupForm';
-import { registerUser, type AccountRole, type RegisterPayload } from '@/lib/api/auth';
+import { registerUser } from '@/lib/api/auth';
 import type { SignupValues } from '@/lib/validation/signup';
 
 /**
- * Role sent for organization sign-ups.
+ * Individual registration only.
  *
- * The backend has no `organization` account role yet, and
- * `RegisterDto` rejects anything outside `ACCOUNT_ROLES`.
+ * The organisation and institution tracks have their own routes now, so
+ * the tabs and the organisation-type selector that used to live here are
+ * gone - keeping them would reintroduce the two account types this task
+ * asked to separate.
  *
- * `employee` is used as the placeholder because it is one of the roles that
- * `stateAfterEmailVerified()` moves straight to `active` - so an organization
- * admin can complete registration, verify the OTP and sign in.
- *
- * `college_admin` and `corporate_admin` are the semantically correct choices
- * for Institution and Company/Startup, but both land in `pending_approval`,
- * and `auth.service.ts` refuses to log in any account that is not `active`
- * (TC_AUTH_004). There is no Super Admin approval screen yet, so switching to
- * them today would make organization accounts unable to sign in at all.
- *
- * TODO(org): move to `college_admin` / `corporate_admin` once the Super Admin
- * approval task ships.
+ * Built against the agreed M2-4-03 contract (shapes fixed Oct 12): the
+ * payload below is what the real endpoint expects when it is wired on
+ * Oct 16.
  */
-const ORGANIZATION_SIGNUP_ROLE: AccountRole = 'employee';
-
 const INDIVIDUAL_SUBTITLE =
   'Join the verified innovation network and start showcasing your projects.';
 
-/** Carries the email forward so `/otp` knows which code to verify. */
+type AnimationName = 'profile' | 'email' | 'security';
+
+/**
+ * Animation per step of the individual form (steps 0-3, see
+ * `IndividualSignupForm`).
+ *
+ * Only three Lottie files ship, so one has to repeat. The mapping is chosen
+ * so the animation changes on EVERY step transition, and the two steps that
+ * share one are both "how we contact you":
+ *
+ *   0 Email      -> email     (contact)
+ *   1 Name       -> profile   (identity)
+ *   2 Mobile     -> email     (contact again, but two steps later)
+ *   3 Password   -> security  (safety)
+ */
+const STEP_ANIMATIONS: AnimationName[] = ['email', 'profile', 'email', 'security'];
+
+/** Carries the email forward so /otp knows which code to verify. */
 function otpHref(identifier: string, verification: unknown): string {
   const params = new URLSearchParams({ identifier, newUser: '1' });
 
-  // Even when `verification` is 'failed' we still navigate: the OTP screen
-  // has the Resend button, which is what the backend message tells the
-  // user to use.
   if (verification === 'failed') params.set('resend', '1');
 
   return `/otp?${params.toString()}`;
@@ -49,72 +51,40 @@ function otpHref(identifier: string, verification: unknown): string {
 
 export default function SignupPage() {
   const router = useRouter();
-  const [tab, setTab] = useState<AuthTabId>('individual');
+  const [step, setStep] = useState(0);
 
   async function handleIndividualSubmit(values: SignupValues) {
-    // validation/signup.ts already ran inside IndividualSignupForm.
-    // `RegisterDto` requires all six of these - a shorter payload is 400.
     const response = await registerUser({
       fullName: values.fullName,
       email: values.email,
       mobile: values.mobile,
       password: values.password,
-      // No role picker on the individual track, so every self-serve
-      // account starts as a student. `@IsIn(ACCOUNT_ROLES)` rejects a
-      // missing value.
       accountRole: 'student',
-      // The DTO demands the literal boolean `true` ("true"/1/undefined fail).
       acceptTerms: values.terms,
     });
 
     router.push(otpHref(values.email, response.verification));
   }
 
-  async function handleOrganizationSubmit(values: OrgSignupValues) {
-    const payload: RegisterPayload = {
-      // The admin contact is the natural `fullName` - the DTO forbids
-      // digits, which a registration certificate number would contain.
-      fullName: values.adminContact,
-      email: values.domainEmail,
-      mobile: values.mobile,
-      password: values.password,
-      accountRole: ORGANIZATION_SIGNUP_ROLE,
-      acceptTerms: values.terms,
-    };
-
-    // NOTE: organizationName, registrationId and organizationType are
-    // deliberately NOT sent. `main.ts` runs ValidationPipe with
-    // `whitelist: true, forbidNonWhitelisted: true`, so any extra key is a
-    // 400 rather than a silent drop. Persisting them needs an `organizations`
-    // table and an endpoint - a backend task (Master Doc 7.3.2).
-    const response = await registerUser(payload);
-
-    router.push(otpHref(values.domainEmail, response.verification));
-  }
+  const animation = STEP_ANIMATIONS[step] ?? 'profile';
 
   return (
     <AuthCard
       title="Create your IIHub Account"
-      subtitle={tab === 'individual' ? INDIVIDUAL_SUBTITLE : undefined}
+      subtitle={INDIVIDUAL_SUBTITLE}
       align="center"
       width="md"
       footerPrompt="Already have an account?"
       footerLinkLabel="Sign in instead"
       footerLinkHref="/login"
+      visual={<AuthVisual animation={animation} />}
+      visualTitle="Your work, verified"
+      visualSubtitle="Publish projects, earn tokens and join innovation Circles."
     >
-      <AuthTabs active={tab} onChange={setTab} />
-
-      <div
-        role="tabpanel"
-        id={`signup-panel-${tab}`}
-        aria-labelledby={`signup-tab-${tab}`}
-      >
-        {tab === 'individual' ? (
-          <IndividualSignupForm onSubmit={handleIndividualSubmit} />
-        ) : (
-          <OrganizationSignupForm onSubmit={handleOrganizationSubmit} />
-        )}
-      </div>
+      <IndividualSignupForm
+        onSubmit={handleIndividualSubmit}
+        onStepChange={setStep}
+      />
     </AuthCard>
   );
 }
