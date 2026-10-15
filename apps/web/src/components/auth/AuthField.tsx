@@ -20,6 +20,12 @@ export interface FieldProps {
   required?: boolean;
   inputMode?: 'text' | 'numeric' | 'decimal' | 'email' | 'tel';
   maxLength?: number;
+  /**
+   * Static text shown INSIDE the control, before the value — used for the
+   * `+91` country code on the mobile fields. It is decoration only: the
+   * value never contains it, so `validateMobile` still sees ten digits.
+   */
+  prefix?: string;
   /** Adds the Show / Hide affordance — password fields only. */
   reveal?: { shown: boolean; onToggle: () => void };
   onChange: (value: string) => void;
@@ -38,6 +44,7 @@ export function Field({
   required,
   inputMode,
   maxLength,
+  prefix,
   reveal,
   onChange,
   onBlur,
@@ -58,6 +65,15 @@ export function Field({
       </label>
 
       <div className="relative">
+        {prefix ? (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-500"
+          >
+            {prefix}
+          </span>
+        ) : null}
+
         <input
           id={id}
           name={id}
@@ -77,6 +93,7 @@ export function Field({
             'w-full rounded-xl border bg-white px-3.5 py-2.5 text-base text-slate-900 sm:text-sm',
             'transition-colors placeholder:text-slate-400',
             'focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10',
+            prefix ? 'pl-12' : '',
             reveal ? 'pr-14' : '',
             error
               ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/10'
@@ -92,11 +109,127 @@ export function Field({
             onClick={reveal.onToggle}
             aria-pressed={reveal.shown}
             aria-label={`${reveal.shown ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded text-xs font-semibold text-slate-500 transition-colors hover:text-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="absolute right-2 top-1/2 flex min-h-6 min-w-6 -translate-y-1/2 items-center justify-center rounded p-1 text-xs font-semibold text-slate-500 transition-colors hover:text-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           >
             {reveal.shown ? 'Hide' : 'Show'}
           </button>
         ) : null}
+      </div>
+
+      {error ? (
+        <p id={errorId} className="text-xs font-medium text-rose-600">
+          {error}
+        </p>
+      ) : helper ? (
+        <p id={helperId} className="text-xs leading-relaxed text-slate-500">
+          {helper}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The same label / control / error treatment as `Field`, for a dropdown.
+ *
+ * Lifted here rather than re-styled in the organisation form so the
+ * `<select>` cannot drift from the `<input>`s around it - one visual
+ * language across both sign-up tracks.
+ *
+ * `placeholder` is rendered as a disabled first option, which is how the
+ * untouched initial state is expressed: an empty `<select>` would otherwise
+ * post `''` and look like a valid choice of "none".
+ */
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+
+export interface SelectFieldProps {
+  id: string;
+  label: string;
+  value: string;
+  options: readonly SelectOption[];
+  /** The disabled first option, e.g. `Choose one`. */
+  placeholder: string;
+  error?: string;
+  helper?: string;
+  required?: boolean;
+  onChange: (value: string) => void;
+  onBlur?: () => void;
+}
+
+export function SelectField({
+  id,
+  label,
+  value,
+  options,
+  placeholder,
+  error,
+  helper,
+  required,
+  onChange,
+  onBlur,
+}: SelectFieldProps) {
+  const errorId = `${id}-error`;
+  const helperId = `${id}-helper`;
+  const describedBy = error ? errorId : helper ? helperId : undefined;
+
+  return (
+    <div className="space-y-1.5">
+      <label
+        htmlFor={id}
+        className="text-xs font-semibold uppercase tracking-wide text-slate-500"
+      >
+        {label}
+      </label>
+
+      <div className="relative">
+        <select
+          id={id}
+          name={id}
+          value={value}
+          required={required}
+          aria-required={required ? true : undefined}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
+          onChange={(event) => onChange(event.target.value)}
+          onBlur={onBlur}
+          className={[
+            'w-full appearance-none rounded-xl border bg-white px-3.5 py-2.5 text-base text-slate-900 sm:text-sm',
+            'transition-colors',
+            'focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10',
+            error
+              ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/10'
+              : 'border-slate-300 hover:border-slate-400',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        >
+          <option value="" disabled>
+            {placeholder}
+          </option>
+
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+
+        {/* Chevron, so the control reads as a menu rather than a text box. */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 20 20"
+          fill="currentColor"
+          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+        >
+          <path
+            fillRule="evenodd"
+            d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.06l3.71-3.83a.75.75 0 1 1 1.08 1.04l-4.25 4.39a.75.75 0 0 1-1.08 0L5.21 8.27a.75.75 0 0 1 .02-1.06Z"
+            clipRule="evenodd"
+          />
+        </svg>
       </div>
 
       {error ? (
@@ -166,7 +299,7 @@ export function StrengthMeter({ password }: { password: string }) {
             <li
               key={rule.key}
               className={`flex items-center gap-1 ${
-                rule.ok ? 'text-emerald-600' : 'text-slate-400'
+                rule.ok ? 'text-emerald-600' : 'text-slate-500'
               }`}
             >
               <span>{rule.ok ? '✓' : '○'}</span>

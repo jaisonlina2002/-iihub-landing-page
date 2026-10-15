@@ -160,6 +160,120 @@ further round-trip.
 
 ---
 
+## 6. M2-4-12 — organisation track — ❌ blocked on backend
+
+The organisation screens (`/org/signup`, `/org/login`, `/org/landing`) are
+implemented and pass validation, rendering and tests, but call three routes
+that do not exist yet. Each returns **404** today, which the forms survive —
+they show a sanitised message rather than crashing — so the screens can be
+reviewed now and will start working the moment these land.
+
+All three live under `/api/auth/org/*` so they never collide with the
+individual track, which is individual-only since M2-4-03.
+
+### 6a. `POST /api/auth/org/register`
+
+Called by `registerOrganisation()` in `src/lib/api/org.ts`.
+
+```jsonc
+// request
+{
+  "organisationName":  "Acme Innovations Pvt Ltd",
+  "organisationType":  "startup",   // see §6d
+  "contactPersonName": "Priya Nair",
+  "designation":       "Head of Research",
+  "email":             "priya@acmeinnovations.in",
+  "mobile":            "9876543210",
+  "website":           "https://acmeinnovations.in",  // absolute, or omitted
+  "password":          "…",
+  "acceptTerms":       true
+}
+```
+
+| Status | Meaning | What the UI shows |
+|---|---|---|
+| `201` | Created. Body should carry `verification: 'sent' \| 'failed'`, same as the member register | Routes to `/org/landing?verified=1&name=…` |
+| `409` | **Domain already registered** | `DUPLICATE_DOMAIN_MESSAGE` |
+| `400` / `422` | Validation failure | "Please check the details you entered." |
+| `429` | Throttled | Too-many-attempts wording |
+| `500` | Anything else | Generic message |
+
+**Two rules the backend must own, not the frontend:**
+
+1. **Free-mail domain block.** The client refuses `gmail.com`, `yahoo.com`,
+   `outlook.com` and ~29 others (`FREE_MAIL_DOMAINS` in
+   `src/lib/validation/org.ts`) with an inline error, but that is a courtesy.
+   The server must re-check, or a curl request walks straight past it.
+2. **Domain uniqueness.** `409` must be returned when the email's domain is
+   already on another organisation. The message is deliberately silent about
+   *which* organisation holds it — the requester has not proved they control
+   the domain yet.
+
+### 6b. `POST /api/auth/org/login`
+
+Called by `loginOrganisation()`.
+
+```jsonc
+// request — `email` carries an address OR a username
+{ "email": "priya@acmeinnovations.in", "password": "…" }
+```
+
+| Status | Meaning | What the UI shows |
+|---|---|---|
+| `200` | Session minted | Routes to `/org/landing` |
+| **`403`** | **Wrong portal — the credential belongs to an individual member account** | `WRONG_PORTAL_MESSAGE` + a "Go to member sign in" link to `/login` |
+| `423` / `429` | Locked out | Account-locked wording |
+| `401` and everything else | Credential failure | One identical sentence (anti-enumeration) |
+
+**The `403` is the important one.** It is a fork in the flow, not an error:
+an individual who types their password on the organisation portal must be
+sent to `/login`, not told their password is wrong. Only the backend can make
+that call — the browser cannot tell from an address. This is the single
+contract the wrong-portal guard depends on.
+
+### 6c. `GET /api/auth/org/domain-status?domain=`
+
+Called by `getOrgDomainStatus()`. Optional.
+
+```jsonc
+// 200
+{ "registered": true }
+```
+
+For a friendly early warning while the person types. **Advisory only** — the
+forms never refuse on it, because a probe can be stale or unreachable. Only
+the `409` from §6a may actually refuse a registration.
+
+### 6d. `organisationType` values
+
+The dropdown submits one of eight strings; the labels are display-only:
+
+| Value | Label |
+|---|---|
+| `startup` | Startup |
+| `sme` | Small or medium business |
+| `enterprise` | Large enterprise |
+| `college` | College or university |
+| `research_institute` | Research institute |
+| `government` | Government or public sector |
+| `ngo` | NGO or non-profit |
+| `other` | Other |
+
+If the approval flow wants a different taxonomy, change
+`ORGANISATION_TYPES` in `src/lib/validation/org.ts` — it is the single source
+for the dropdown, the payload type and the tests.
+
+### 6e. What already works without a backend
+
+- `/org/signup` renders, validates all ten fields, and shows the free-mail
+  error **while typing** (`priya@gmail.com` is refused the moment the
+  domain is complete, before the other eight fields are filled).
+- `/org/login` renders, and the wrong-portal branch is unit-tested against a
+  synthetic `403`, so the guidance appears the moment the endpoint exists.
+- `/org/landing` renders the "Domain verified" label with no backend at all.
+
+---
+
 ## Known local-only issue (not blocking)
 
 The Compose `identity-access` service passes `DATABASE_URL` through from the
