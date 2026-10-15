@@ -367,7 +367,14 @@ export default function ProfileSetupPage() {
             Profile setup · Step {step} of 3
           </p>
 
-          <div className="mt-4 flex gap-2" aria-label="Setup progress">
+          <div
+            className="mt-4 flex gap-2"
+            role="progressbar"
+            aria-label="Setup progress"
+            aria-valuenow={step}
+            aria-valuemin={1}
+            aria-valuemax={3}
+          >
             {[1, 2, 3].map((number) => (
               <div
                 key={number}
