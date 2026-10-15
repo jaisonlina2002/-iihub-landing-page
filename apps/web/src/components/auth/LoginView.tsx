@@ -40,6 +40,15 @@ export interface LoginViewProps {
   /** Renders the `Account verified` success banner above the form. */
   verified?: boolean;
   /**
+   * Renders the `pending approval` notice.
+   *
+   * The OTP screen sends `*_admin` accounts here, because the backend blocks
+   * sign-in for every non-active account state — so instead of landing on
+   * `/welcome` they are told plainly that an administrator has to approve
+   * them first.
+   */
+  pendingApproval?: boolean;
+  /**
    * Set when the user arrives from an aborted Google round-trip. Renders an
    * inline banner explaining that nothing was signed in, so the cancel path
    * never lands on a silent screen.
@@ -60,6 +69,7 @@ export default function LoginView({
   signupHref = '/signup',
   sessionExpired = false,
   verified = false,
+  pendingApproval = false,
   googleNotice = null,
 }: LoginViewProps) {
   const [identifier, setIdentifier] = useState('');
@@ -119,6 +129,8 @@ export default function LoginView({
           <GoogleNoticeBanner kind={googleNotice} />
         ) : sessionExpired ? (
           <SessionExpiredBanner />
+        ) : pendingApproval ? (
+          <PendingApprovalBanner />
         ) : verified ? (
           <VerifiedBanner />
         ) : null
@@ -276,6 +288,42 @@ function SessionExpiredBanner() {
         />
       </svg>
       <span>Session Expired - Please Login Again</span>
+    </p>
+  );
+}
+
+/**
+ * Shown after OTP verification for an account the backend refuses to sign in
+ * yet — `*_admin` accounts, whose `account_state` is `pending_approval`.
+ *
+ * `role="status"` rather than `alert`: it reports a steady state, not
+ * something that went wrong, and it is shown on arrival rather than in
+ * reaction to the user's action. The amber (not emerald) treatment is
+ * deliberate — the email check passed, but sign-in is still blocked, and a
+ * green tick here would promise something the next submit will not deliver.
+ */
+function PendingApprovalBanner() {
+  return (
+    <p
+      role="status"
+      className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm font-medium text-amber-800"
+    >
+      <svg
+        aria-hidden="true"
+        className="mt-px h-4 w-4 shrink-0"
+        viewBox="0 0 20 20"
+        fill="currentColor"
+      >
+        <path
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm.75-11.25a.75.75 0 0 0-1.5 0v.506A3.001 3.001 0 0 0 7.5 13h.75a.75.75 0 0 0 0-1.5H8.5A1.5 1.5 0 0 1 10 10V6.75a.75.75 0 0 0 .75-.75z"
+        />
+      </svg>
+      <span>
+        Your email is verified and your account is waiting for approval by an
+        administrator. You can sign in as soon as it is approved.
+      </span>
     </p>
   );
 }

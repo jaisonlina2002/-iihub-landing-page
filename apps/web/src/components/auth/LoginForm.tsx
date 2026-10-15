@@ -10,6 +10,12 @@ export interface LoginFormProps {
   sessionExpired?: boolean;
   /** Renders the `Account verified` success banner above the form. */
   verified?: boolean;
+  /**
+   * Renders the `pending approval` notice. The OTP screen sets it by
+   * redirecting `*_admin` accounts to `/login?pending_approval=1`, because
+   * the backend will not let them sign in until an administrator approves.
+   */
+  pendingApproval?: boolean;
   /** Where `Forgot Password?` goes. */
   forgotPasswordHref?: string;
   /** Where `Create an account` goes. */
@@ -41,6 +47,7 @@ export interface LoginFormProps {
 export default function LoginForm({
   sessionExpired = false,
   verified = false,
+  pendingApproval = false,
   forgotPasswordHref,
   signupHref,
   callbackUrl = null,
@@ -75,6 +82,7 @@ export default function LoginForm({
       onSubmit={handleSubmit}
       sessionExpired={sessionExpired}
       verified={verified}
+      pendingApproval={pendingApproval}
       signupHref={signupHref}
       forgotPasswordHref={forgotPasswordHref}
       googleNotice={googleNotice}

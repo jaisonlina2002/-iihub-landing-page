@@ -23,6 +23,12 @@ function LoginScreen() {
   // Kept for hand-off links; the OTP screen now routes to /welcome.
   const verified = searchParams.get('verified') === '1';
 
+  // /login?pending_approval=1 - set by the OTP screen for *_admin accounts.
+  // The backend blocks every non-active account state, so these users are
+  // told plainly that an administrator has to approve them before sign-in
+  // works, instead of watching a rejected submit.
+  const pendingApproval = searchParams.get('pending_approval') === '1';
+
   // M2-4-09: send the user back to the page they were heading for. Validated
   // by `resolvePostAuthPath` before it is ever navigated to.
   const callbackUrl = searchParams.get('callbackUrl');
@@ -31,6 +37,7 @@ function LoginScreen() {
     <LoginForm
       sessionExpired={sessionExpired}
       verified={verified}
+      pendingApproval={pendingApproval}
       signupHref="/signup"
       forgotPasswordHref="/forgot-password"
       callbackUrl={callbackUrl}
