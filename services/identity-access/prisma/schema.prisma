@@ -45,8 +45,8 @@ model User {
   interests         String[]
   portfolioUrl      String?  @map("portfolio_url") @db.Text
   socialLinks       Json?    @map("social_links")                    // { linkedin, ... } https URLs only (enforced in the app) - Step 3 of profile setup
-  languages         Json     @default(dbgenerated("'[]'::jsonb"))     // [{"language","level"}] up to 15 - shape validated in the app
-  certifications    Json     @default(dbgenerated("'[]'::jsonb"))     // [{"name","issuer","year","credential_url"}] - validated in the app
+  languages         Json     @default("[]")     // [{"language","level"}] up to 15 - shape validated in the app
+  certifications    Json     @default("[]")     // [{"name","issuer","year","credential_url"}] - validated in the app
   visibility        String   @default("public") @db.VarChar(15)      // public | college_only | restricted (CHECK in the migration)
   phoneVerified     Boolean  @default(false) @map("phone_verified")
   termsVersion      String?  @map("terms_version") @db.VarChar(20)   // which T&C text was accepted at sign-up

@@ -250,6 +250,26 @@ ALTER TABLE "organizations" ADD CONSTRAINT "organizations_org_type_check"
 -- ---------------------------------------------------------------------------
 ALTER TABLE "org_members" ADD COLUMN "designation" varchar(100);
 
+-- Legacy rows (owner / member / viewer, several active people per organisation)
+-- must be converted BEFORE the admin-only CHECK and the one-active-admin index
+-- can be created. Per organisation the best-ranked active person (owner, then
+-- admin, then member, then viewer; earliest joined first) stays the one active
+-- admin; every other active person is marked removed; then every row becomes
+-- role admin so the CHECK holds. A database without such rows is unaffected.
+WITH ranked AS (
+  SELECT "id",
+         row_number() OVER (
+           PARTITION BY "org_id"
+           ORDER BY CASE "role" WHEN 'owner' THEN 0 WHEN 'admin' THEN 1
+                                WHEN 'member' THEN 2 ELSE 3 END,
+                    "joined_at", "id") AS rn
+  FROM "org_members"
+  WHERE "status" = 'active'
+)
+UPDATE "org_members" m SET "status" = 'removed'
+FROM ranked r WHERE m."id" = r."id" AND r.rn > 1;
+UPDATE "org_members" SET "role" = 'admin' WHERE "role" <> 'admin';
+
 ALTER TABLE "org_members" DROP CONSTRAINT "org_members_role_check";
 ALTER TABLE "org_members" ADD CONSTRAINT "org_members_role_check"
   CHECK ("role" = 'admin');
@@ -278,6 +298,21 @@ ALTER TABLE "institutions" ADD CONSTRAINT "institutions_type_check"
 --     designation. Same rule and index shape as org_members.
 -- ---------------------------------------------------------------------------
 ALTER TABLE "institution_members" ADD COLUMN "designation" varchar(100);
+
+-- Same legacy conversion as org_members above.
+WITH ranked AS (
+  SELECT "id",
+         row_number() OVER (
+           PARTITION BY "institution_id"
+           ORDER BY CASE "role" WHEN 'owner' THEN 0 WHEN 'admin' THEN 1
+                                WHEN 'member' THEN 2 ELSE 3 END,
+                    "joined_at", "id") AS rn
+  FROM "institution_members"
+  WHERE "status" = 'active'
+)
+UPDATE "institution_members" m SET "status" = 'removed'
+FROM ranked r WHERE m."id" = r."id" AND r.rn > 1;
+UPDATE "institution_members" SET "role" = 'admin' WHERE "role" <> 'admin';
 
 ALTER TABLE "institution_members" DROP CONSTRAINT "institution_members_role_check";
 ALTER TABLE "institution_members" ADD CONSTRAINT "institution_members_role_check"
@@ -313,6 +348,19 @@ CREATE INDEX "institution_departments_institution_id_idx"
 --     the other table before insert (M2-5-02 / M2-4-06) - that is the
 --     "service check" half of the rule.
 -- ---------------------------------------------------------------------------
+-- Legacy rows: when several live institutions share a domain, the oldest keeps
+-- it and the others lose the domain (set to NULL) so the unique index can be
+-- built; the platform admin re-assigns domains through the admin page.
+WITH dup AS (
+  SELECT "institution_id",
+         row_number() OVER (PARTITION BY lower("domain")
+                            ORDER BY "created_at", "institution_id") AS rn
+  FROM "institutions"
+  WHERE "deleted_at" IS NULL AND "domain" IS NOT NULL
+)
+UPDATE "institutions" i SET "domain" = NULL
+FROM dup d WHERE i."institution_id" = d."institution_id" AND d.rn > 1;
+
 DROP INDEX "institutions_domain_idx";
 CREATE UNIQUE INDEX "institutions_domain_key"
   ON "institutions"(lower("domain"))

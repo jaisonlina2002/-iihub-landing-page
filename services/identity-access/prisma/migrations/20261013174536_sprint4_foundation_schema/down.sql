@@ -28,6 +28,8 @@ ALTER TABLE "org_members" ADD CONSTRAINT "org_members_role_check"
 ALTER TABLE "org_members" DROP COLUMN "designation";
 
 -- 7) organizations: org_type back to the original four values; drop columns.
+--    Incubators become 'other' (the original list has no incubator value).
+UPDATE "organizations" SET "org_type" = 'other' WHERE "org_type" = 'incubator';
 ALTER TABLE "organizations" DROP CONSTRAINT "organizations_org_type_check";
 ALTER TABLE "organizations" ADD CONSTRAINT "organizations_org_type_check"
   CHECK (org_type IN ('company', 'startup', 'ngo', 'other'));
