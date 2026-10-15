@@ -5,6 +5,7 @@
   "testRegex": ".e2e-spec.ts$",
   "forceExit": true,
   "extensionsToTreatAsEsm": [".ts"],
+  "setupFiles": ["<rootDir>/support/test-db-env.ts"],
   "transform": {
     "^.+\\.(t|j)s$": ["ts-jest", { "useESM": true, "tsconfig": { "module": "esnext" } }]
   }

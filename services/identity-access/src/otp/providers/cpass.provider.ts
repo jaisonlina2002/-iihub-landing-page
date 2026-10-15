@@ -15,6 +15,9 @@ import { OTP_POLICY } from '../otp.constants';
  * SMS: POST {CPASS_API_URL}/v1.1/sms - enabled only when CPASS_SMS_ENABLED=true
  *   (sender/template approval tracked in M2-3-08 / M2-3-13).
  */
+const escapeHtml = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 @Injectable()
 export class CpassOtpProvider implements OtpProvider {
   readonly name = 'cpass';
@@ -44,7 +47,10 @@ export class CpassOtpProvider implements OtpProvider {
     );
   }
 
-  async sendEmail(to: string, code: string): Promise<void> {
+  async sendEmail(to: string, code: string, name?: string): Promise<void> {
+    // The template reads {{first_name}}; never send it empty or the greeting
+    // would render as "Hi ,". Also strip anything that is not a plain name.
+    const userName = name?.replace(/[<>]/g, '').trim() || 'there';
     const templateKey = this.configService.get<string>(
       'CPASS_EMAIL_TEMPLATE_KEY',
     );
@@ -66,6 +72,7 @@ export class CpassOtpProvider implements OtpProvider {
           to: recipients,
           merge_info: {
             code,
+            first_name: userName,
             expiry_minutes: `${Math.round(OTP_POLICY.EXPIRY_SECONDS / 60)}`,
           },
         }
@@ -73,7 +80,7 @@ export class CpassOtpProvider implements OtpProvider {
           from,
           to: recipients,
           subject: `Your IIHUB verification code is ${code}`,
-          htmlbody: `<p>Your verification code is <b>${code}</b></p><p>It expires in <b>10 minutes</b>.</p>`,
+          htmlbody: `<p>Hi ${escapeHtml(userName)},</p><p>Your verification code is <b>${code}</b></p><p>It expires in <b>10 minutes</b>.</p>`,
         };
 
     const response = await fetch(url, {

@@ -1,0 +1,21 @@
+M2-3-05 real CPaaS (Zoho) email OTP - send evidence (2026-10-10)
+
+Register call:  POST http://localhost:4000/api/auth/register  ->  HTTP 201
+Body:           {"message":"Verification code sent","verification":"sent"}
+
+Provider:       src/otp/providers/cpass.provider.ts (CpassOtpProvider, always on)
+Endpoint:       POST https://cpaas.zoho.in/v1.1/email/template
+Template key:   CPASS_EMAIL_TEMPLATE_KEY=<redacted> (set in .env)
+From:           no-reply@i2hub.in (CPASS_FROM_ADDRESS)
+Merge vars:     code, first_name, expiry_minutes (see sendEmail payload)
+
+CPaaS response logged by the API:
+  CPaaS email accepted (201) to <test inbox>:
+  {"data":[{"code":"EM_104","additional_info":[],"message":"Email request received"}],"message":"OK",
+   "request_id":"<redacted>"}
+
+Same 201/EM_104 observed for all E2E registrations the same day
+(request ids ...b0fff090, ...b34525a0, ...e39e9e70, ...e52b8000).
+
+Open item: human check of the delivered inbox (spam folder included) -
+API acceptance is confirmed; delivery to the inbox needs a person to look.

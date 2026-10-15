@@ -32,6 +32,15 @@ describe('Auth DTO validation', () => {
     expect(result).toBeInstanceOf(LoginDto);
   });
 
+  it('lower-cases and trims the login email so it matches the stored address', async () => {
+    const result = (await pipe.transform(
+      { email: '  Asha@Gmail.COM ', password: 'password123' },
+      metadata(LoginDto),
+    )) as LoginDto;
+
+    expect(result.email).toBe('asha@gmail.com');
+  });
+
   it('should reject unknown fields in login DTO', async () => {
     await expect(
       pipe.transform(

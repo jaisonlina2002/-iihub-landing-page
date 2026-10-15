@@ -114,3 +114,9 @@ local run is required before pushing to a milestone branch.
   — resolved by Tailwind 4 / eslint-config-next 16 upgrade, post-demo.
 - `next` 16.2.x advisory fixed in 16.4.0 — upgrade scheduled post-demo with a
   full regression run.
+
+### Documentation
+
+- [Milestone 1 summary](docs/Milestone-1-Summary.md) — Sprint 1 + Sprint 2 foundation.
+- [Sprint 1](docs/SPRINT_1_SUMMARY.md) (historical, superseded), [Sprint 2](docs/SPRINT_2_SUMMARY.md)
+  and [Sprint 3](docs/SPRINT_3_SUMMARY.md) — core auth, OTP, sessions, audit trail.

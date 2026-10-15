@@ -22,7 +22,7 @@ const APPROVAL_REQUIRED_ROLES: ReadonlySet<string> = new Set<AccountRole>([
 
 export const ACCOUNT_STATES = {
   PENDING_VERIFICATION: 'pending_verification',
-  /** Email verified; may log in but stays restricted until an admin approves. */
+  /** Email verified; login is blocked until an admin approves (TC_AUTH_004). */
   PENDING_APPROVAL: 'pending_approval',
   ACTIVE: 'active',
 } as const;
@@ -30,10 +30,29 @@ export const ACCOUNT_STATES = {
 export type AccountState = (typeof ACCOUNT_STATES)[keyof typeof ACCOUNT_STATES];
 
 /** Where an account goes once its email code is verified. */
-export function stateAfterEmailVerified(accountRole: string): AccountState {
-  return APPROVAL_REQUIRED_ROLES.has(accountRole)
+export function stateAfterEmailVerified(accountRole: string | null): AccountState {
+  return accountRole !== null && APPROVAL_REQUIRED_ROLES.has(accountRole)
     ? ACCOUNT_STATES.PENDING_APPROVAL
     : ACCOUNT_STATES.ACTIVE;
+}
+
+/**
+ * Sign-up collects one "Full name" field. The users row stores it three ways:
+ * full_name as typed (profile display), plus first_name / last_name split on
+ * the first space. Only first_name feeds the OTP email greeting, so a user
+ * named "Aakash S" is greeted with "Hi Aakash," not "Hi Aakash S,".
+ */
+export function splitFullName(fullName: string): {
+  firstName: string;
+  lastName: string | null;
+} {
+  const normalized = fullName.trim().replace(/\s+/g, ' ');
+  const space = normalized.indexOf(' ');
+  if (space === -1) return { firstName: normalized, lastName: null };
+  return {
+    firstName: normalized.slice(0, space),
+    lastName: normalized.slice(space + 1),
+  };
 }
 
 /**

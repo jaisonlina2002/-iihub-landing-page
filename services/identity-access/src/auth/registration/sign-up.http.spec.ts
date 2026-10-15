@@ -49,6 +49,13 @@ describeStack('Sign-up provisioning (HTTP)', () => {
 
   const newEmail = () => `signup-${randomUUID()}@iihub.test`;
 
+  // UNIQUE(users.phone): every row needs its own number. Random beats a
+  // counter because spec files run in parallel workers.
+  const newMobile = () =>
+    `9${Math.floor(Math.random() * 1e9)
+      .toString()
+      .padStart(9, '0')}`;
+
   // TC_AUTH_001 test data.
   const signUp = (overrides: Record<string, unknown> = {}) =>
     request(app.getHttpServer())
@@ -56,7 +63,7 @@ describeStack('Sign-up provisioning (HTTP)', () => {
       .send({
         fullName: 'Aakash S',
         email: newEmail(),
-        mobile: '9876543210',
+        mobile: newMobile(),
         password: 'Password@123',
         accountRole: 'student',
         acceptTerms: true,
@@ -116,8 +123,9 @@ describeStack('Sign-up provisioning (HTTP)', () => {
   describe('POST /api/auth/register', () => {
     it('TC_AUTH_001: creates exactly one row and sends the code to email and mobile', async () => {
       const email = newEmail();
+      const mobile = newMobile();
 
-      await signUp({ email }).expect(201, {
+      await signUp({ email, mobile }).expect(201, {
         message: 'Verification code sent',
         verification: 'sent',
       });
@@ -126,11 +134,13 @@ describeStack('Sign-up provisioning (HTTP)', () => {
       await expect(userByEmail(email)).resolves.toMatchObject({
         accountState: 'pending_verification',
         emailVerified: false,
-        phone: '+919876543210',
+        firstName: 'Aakash',
+        lastName: 'S',
+        phone: `+91${mobile}`,
       });
       const emailCode = codeSentTo(email);
       expect(emailCode).toMatch(/^\d{6}$/);
-      expect(cpaas.sendSms).toHaveBeenCalledWith('+919876543210', emailCode);
+      expect(cpaas.sendSms).toHaveBeenCalledWith(`+91${mobile}`, emailCode);
     });
 
     it('re-registering the same email -> 409, never a second row', async () => {

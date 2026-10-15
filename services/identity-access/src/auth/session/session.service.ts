@@ -22,6 +22,7 @@ import type {
   AccessTokenPayload,
   CreatedSession,
   IssuedTokens,
+  RefreshedTokens,
   SessionPrincipal,
   SessionRecord,
 } from './session.types';
@@ -112,9 +113,11 @@ export class SessionService {
 
   /**
    * Single-use: the presented refresh token is replaced by a new one. Using
-   * an old one again revokes the whole session.
+   * an old one again revokes the whole session. Returns the session ids too
+   * so the caller can audit the rotation; the controller strips them from the
+   * HTTP response.
    */
-  async refresh(refreshToken: string): Promise<IssuedTokens> {
+  async refresh(refreshToken: string): Promise<RefreshedTokens> {
     const match = REFRESH_TOKEN_PATTERN.exec(refreshToken);
     if (!match) throw new SessionExpiredException();
     const [, userId, sessionId, presentedSecret] = match;
@@ -132,7 +135,11 @@ export class SessionService {
     );
     if (result !== 1) throw new SessionExpiredException();
 
-    return this.issueTokens(userId, sessionId, nextSecret);
+    return {
+      userId,
+      sessionId,
+      ...(await this.issueTokens(userId, sessionId, nextSecret)),
+    };
   }
 
   /**

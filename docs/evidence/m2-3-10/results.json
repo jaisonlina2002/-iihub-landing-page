@@ -1,0 +1,80 @@
+{
+  "when": "2026-10-10T07:55:04.561Z",
+  "results": [
+    {
+      "name": "landing 375px screenshot",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "landing 768px screenshot",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "landing 1920px screenshot",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "verified banner on /login?verified=1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "pending-approval notice on /login?pending_approval=1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "signup navigates to /otp",
+      "ok": true,
+      "detail": "http://localhost:3000/otp?identifier=e2e-ind-1791618888739%40iihub.test&newUser=1"
+    },
+    {
+      "name": "OTP code present in Redis",
+      "ok": true,
+      "detail": "code=286864"
+    },
+    {
+      "name": "individual verify redirects to /login?verified=1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "login redirects to prototype dashboard",
+      "ok": true,
+      "detail": "https://indianinnovatorshub.in/"
+    },
+    {
+      "name": "iihub_at cookie set HttpOnly",
+      "ok": true,
+      "detail": "sameSite=Lax"
+    },
+    {
+      "name": "iihub_rt cookie set HttpOnly",
+      "ok": true,
+      "detail": "path=/api/auth"
+    },
+    {
+      "name": "API register college_admin -> 201",
+      "ok": true,
+      "detail": "{\"message\":\"Verification code sent\",\"verification\":\"sent\"}"
+    },
+    {
+      "name": "admin OTP in Redis",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "admin verify redirects to /login?pending_approval=1",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "pending_approval login refused (stays on /login with error)",
+      "ok": true,
+      "detail": "still on /login"
+    }
+  ]
+}

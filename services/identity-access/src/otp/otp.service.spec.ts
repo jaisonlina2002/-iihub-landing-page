@@ -91,6 +91,16 @@ describe('OtpService', () => {
       );
     });
 
+    it('passes the user name to the email provider when given', async () => {
+      await service.issue('user@example.com', { name: 'Asha Rao' });
+
+      expect(mockProvider.sendEmail).toHaveBeenCalledWith(
+        'user@example.com',
+        expect.stringMatching(/^\d{6}$/),
+        'Asha Rao',
+      );
+    });
+
     it('starts the 60-s resend cooldown on issue', async () => {
       await service.issue('user@example.com');
 

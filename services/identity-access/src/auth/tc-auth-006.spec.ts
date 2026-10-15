@@ -105,9 +105,12 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       update: { passwordHash: hash, accountState: 'active', emailVerified: true },
       create: {
         fullName: 'TC Auth 006',
+        firstName: 'TC',
+        lastName: 'Auth 006',
         email: ACTIVE_EMAIL,
         passwordHash: hash,
         accountRole: 'student',
+        consentAt: new Date(),
         accountState: 'active',
         emailVerified: true,
       },
@@ -117,9 +120,12 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       update: { passwordHash: hash, accountState: 'pending_verification' },
       create: {
         fullName: 'TC Auth 006 Pending',
+        firstName: 'TC',
+        lastName: 'Auth 006 Pending',
         email: PENDING_EMAIL,
         passwordHash: hash,
         accountRole: 'student',
+        consentAt: new Date(),
         accountState: 'pending_verification',
       },
     });
@@ -128,9 +134,12 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       update: { passwordHash: hash, accountState: 'active' },
       create: {
         fullName: 'TC Auth 006 Lock',
+        firstName: 'TC',
+        lastName: 'Auth 006 Lock',
         email: LOCK_EMAIL,
         passwordHash: hash,
         accountRole: 'student',
+        consentAt: new Date(),
         accountState: 'active',
       },
     });
@@ -232,6 +241,15 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       .get('/api/auth/me')
       .set('Cookie', [cookiePairs[0]])
       .expect(401, { message: 'Session Expired - Please Login Again' });
+  });
+
+  it('the email is case-insensitive: Mixed-Case address logs in (stored lower-case)', async () => {
+    const res = await login({
+      email: ACTIVE_EMAIL.toUpperCase(),
+      password: PASSWORD,
+    }).expect(200);
+
+    expect(res.body.user.email).toBe(ACTIVE_EMAIL);
   });
 
   it('wrong password -> the one generic 401', async () => {

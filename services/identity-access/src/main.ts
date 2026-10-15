@@ -1,11 +1,13 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
-import { AppModule, ObserveInstrument } from './app.module';
+import { AppModule, ObserveInstrument, observeEnabled } from './app.module';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
-    instrument: ObserveInstrument,
-  });
+  const app = await NestFactory.create(
+    AppModule,
+    // Same gate as ObserveModule in app.module.ts: no keys, no agent.
+    observeEnabled ? { instrument: ObserveInstrument } : {},
+  );
 
   app.useGlobalPipes(
     new ValidationPipe({

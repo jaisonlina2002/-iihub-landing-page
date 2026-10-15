@@ -30,10 +30,18 @@ describeDb('RegistrationService (Postgres)', () => {
     issue: jest.fn<OtpService['issue']>(),
   };
 
+  // Phone must be unique per row (UNIQUE(users.phone)), and suites run in
+  // parallel, so a random 10-digit number starting with 9: unique across
+  // files and re-runs without a shared counter.
+  const newMobile = () =>
+    `9${Math.floor(Math.random() * 1e9)
+      .toString()
+      .padStart(9, '0')}`;
+
   const dto = (overrides: Partial<RegisterDto> = {}): RegisterDto => ({
     fullName: 'Aakash S',
     email: `reg-${randomUUID()}@iihub.test`,
-    mobile: '9876543210',
+    mobile: newMobile(),
     password: 'Password@123',
     accountRole: 'student',
     acceptTerms: true,
@@ -77,14 +85,19 @@ describeDb('RegistrationService (Postgres)', () => {
       const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
       expect(user).toMatchObject({
         fullName: 'Aakash S',
+        firstName: 'Aakash',
+        lastName: 'S',
         email: input.email,
         authProvider: 'email',
         accountRole: 'student',
         accountState: 'pending_verification',
         emailVerified: false,
         accountType: 'individual',
-        phone: '+919876543210',
+        phone: `+91${input.mobile}`,
       });
+      // T&C consent is stored (TC_AUTH_001 / DPDP): set at creation, never in the future.
+      expect(user.consentAt).toBeInstanceOf(Date);
+      expect(Math.abs(Date.now() - user.consentAt!.getTime())).toBeLessThan(60_000);
       expect(user.passwordHash).toMatch(/^\$2[aby]\$12\$/);
       expect(user.passwordHash).not.toContain(input.password);
       await expect(compare(input.password, user.passwordHash!)).resolves.toBe(true);
@@ -111,7 +124,9 @@ describeDb('RegistrationService (Postgres)', () => {
           email: input.email,
           accountRole: 'student',
           accountState: 'pending_verification',
+          termsAccepted: true,
         },
+        result: 'success',
       });
     });
 
@@ -120,7 +135,10 @@ describeDb('RegistrationService (Postgres)', () => {
       await registration.register(input);
 
       expect(otp.issue).toHaveBeenCalledTimes(1);
-      expect(otp.issue).toHaveBeenCalledWith(input.email, { mobile: '+919876543210' });
+      expect(otp.issue).toHaveBeenCalledWith(input.email, {
+        mobile: `+91${input.mobile}`,
+        name: 'Aakash',
+      });
     });
 
     it('the same email twice -> 409, never a second row', async () => {
@@ -200,7 +218,7 @@ describeDb('RegistrationService (Postgres)', () => {
     });
 
     it.each(['college_admin', 'corporate_admin'] as const)(
-      '%s -> pending_approval (can log in, restricted until approved)',
+      '%s -> pending_approval (login is blocked until an admin approves)',
       async (accountRole) => {
         const { email, userId } = await registered(accountRole);
 
