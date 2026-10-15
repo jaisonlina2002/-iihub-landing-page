@@ -1,7 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  usernameRegex,
+  isValidUrl,
+  getVisibleBlocks,
+} from "../../lib/validation/profileSetup";
+import { saveProfileStep, checkUsername } from "../../lib/api/profileSetup";
 
 const personas = [
   "Student",
@@ -36,9 +42,7 @@ const visibilityOptions = [
   },
 ];
 
-// Username rule: 3-30 characters, starts with a letter,
-// only a-z, 0-9, dot and underscore (all lower case).
-const usernameRegex = /^[a-z][a-z0-9._]{2,29}$/;
+type UsernameStatus = "idle" | "checking" | "available" | "taken";
 
 const baseInput =
   "w-full rounded-lg border bg-white px-4 py-3 text-sm text-gray-900 outline-none transition placeholder:text-gray-500 focus:ring-2";
@@ -62,15 +66,6 @@ function FieldError({ message }: { message?: string }) {
   );
 }
 
-function isValidUrl(value: string) {
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
 export default function ProfileSetupPage() {
   const router = useRouter();
 
@@ -80,9 +75,14 @@ export default function ProfileSetupPage() {
 
   // Step 1
   const [username, setUsername] = useState("");
+  const [usernameStatus, setUsernameStatus] =
+    useState<UsernameStatus>("idle");
   const [location, setLocation] = useState("");
   const [about, setAbout] = useState("");
   const [selectedPersonas, setSelectedPersonas] = useState<string[]>([]);
+
+  // TODO: fill this from the Google sign-in response when available.
+  const googlePhotoUrl: string | null = null;
 
   // Step 2 - education
   const [institution, setInstitution] = useState("");
@@ -114,10 +114,9 @@ export default function ProfileSetupPage() {
   const hasMentor = selectedPersonas.includes("Mentor");
   const hasFreelancer = selectedPersonas.includes("Freelancer");
 
-  // Which blocks to show in step 2 (from the document)
-  const showEducation = hasStudent || hasResearcher;
-  const showExperience =
-    hasResearcher || hasEmployee || hasMentor || hasFreelancer;
+  // Which blocks to show in step 2 (rules live in lib/validation/profileSetup)
+  const { education: showEducation, experience: showExperience } =
+    getVisibleBlocks(selectedPersonas);
 
   // No persona selected: step 2 is skipped
   const hasBackgroundStep = showEducation || showExperience;
@@ -126,7 +125,7 @@ export default function ProfileSetupPage() {
     ? "Current role"
     : hasFreelancer
       ? "What you do"
-      : "Experience";
+      : "Work experience";
 
   // Education wording depends on the persona
   const educationText = hasStudent
@@ -183,6 +182,37 @@ export default function ProfileSetupPage() {
 
   const wordCount =
     about.trim() === "" ? 0 : about.trim().split(/\s+/).length;
+
+  const initials = (username.trim() || "U").slice(0, 2).toUpperCase();
+
+  // Live username availability check (waits 500ms after typing stops)
+  useEffect(() => {
+    const value = username.trim();
+
+    if (!value || !usernameRegex.test(value)) {
+      setUsernameStatus("idle");
+      return;
+    }
+
+    let cancelled = false;
+    setUsernameStatus("checking");
+
+    const timer = setTimeout(async () => {
+      try {
+        const result = await checkUsername(value);
+        if (!cancelled) {
+          setUsernameStatus(result.available ? "available" : "taken");
+        }
+      } catch {
+        if (!cancelled) setUsernameStatus("idle");
+      }
+    }, 500);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [username]);
 
   function clearError(key: string) {
     setErrors((current) => {
@@ -254,6 +284,8 @@ export default function ProfileSetupPage() {
     if (value !== "" && !usernameRegex.test(value)) {
       newErrors.username =
         "Use 3–30 characters, start with a letter, and use only a-z, 0-9, dot or underscore.";
+    } else if (value !== "" && usernameStatus === "taken") {
+      newErrors.username = "This username is already taken.";
     }
 
     setErrors(newErrors);
@@ -303,11 +335,55 @@ export default function ProfileSetupPage() {
     return Object.keys(newErrors).length === 0;
   }
 
-  // Each step is saved when the person moves on.
-  // TODO: call your backend API here when it is ready.
-  // TODO: add the live username check ("Available" / "Taken") here too.
+  // Builds the payload for one step. Hidden blocks (deselected personas)
+  // keep their data in state but are NOT sent.
+  function buildPayload(currentStep: number) {
+    if (currentStep === 1) {
+      return {
+        username: username.trim() || undefined,
+        location: location.trim() || undefined,
+        about: about.trim() || undefined,
+        personas: selectedPersonas,
+      };
+    }
+
+    if (currentStep === 2) {
+      return {
+        education: showEducation
+          ? {
+              institution: institution.trim() || undefined,
+              level: level || undefined,
+              degree: degree.trim() || undefined,
+              startYear: educationStart ? Number(educationStart) : undefined,
+              endYear: educationEnd ? Number(educationEnd) : undefined,
+              grade: grade.trim() || undefined,
+            }
+          : undefined,
+        experience: showExperience
+          ? {
+              organisation: organisation.trim() || undefined,
+              jobTitle: jobTitle.trim() || undefined,
+              startYear: experienceStart ? Number(experienceStart) : undefined,
+              endYear: experienceEnd.trim() || undefined,
+            }
+          : undefined,
+      };
+    }
+
+    return {
+      skills,
+      languages: languages.filter((language) => language.name.trim() !== ""),
+      linkedin: linkedin.trim() || undefined,
+      portfolio: portfolio.trim() || undefined,
+      visibility,
+    };
+  }
+
+  // Each step is saved when the person moves on (Next / Skip / Finish).
+  // The real API call is wired in lib/api/profileSetup.ts (mock for now).
   async function saveStep(currentStep: number) {
-    console.log("Save step", currentStep);
+    const payload = buildPayload(currentStep);
+    await saveProfileStep(currentStep as 1 | 2 | 3, payload);
   }
 
   async function goNext() {
@@ -338,8 +414,12 @@ export default function ProfileSetupPage() {
     setStep((current) => Math.max(1, current - 1));
   }
 
-  function skipSetup() {
-    router.push("/");
+  // Skip: save the current step first, then go to /home.
+  async function skipSetup() {
+    setSaving(true);
+    await saveStep(step);
+    setSaving(false);
+    router.push("/home");
   }
 
   async function finishSetup() {
@@ -348,7 +428,7 @@ export default function ProfileSetupPage() {
     setSaving(true);
     await saveStep(3);
     setSaving(false);
-    router.push("/");
+    router.push("/home");
   }
 
   const stepTitles = ["About you", "Background", "Show your work"];
@@ -399,6 +479,24 @@ export default function ProfileSetupPage() {
         {/* STEP 1 */}
         {step === 1 && (
           <div className="space-y-6">
+            {/* Avatar: Google photo or initials (no upload yet) */}
+            <div
+              role="img"
+              aria-label="Profile picture"
+              className="mx-auto flex h-20 w-20 items-center justify-center overflow-hidden rounded-full bg-blue-100 text-2xl font-bold text-blue-700"
+            >
+              {googlePhotoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={googlePhotoUrl}
+                  alt="Your Google profile picture"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                initials
+              )}
+            </div>
+
             <div>
               <label htmlFor="username" className={labelClass}>
                 Username
@@ -414,14 +512,29 @@ export default function ProfileSetupPage() {
                 autoComplete="off"
                 placeholder="Choose a unique username"
                 aria-invalid={!!errors.username}
+                aria-describedby="username-help"
                 className={inputClass(errors.username)}
               />
+
+              <p aria-live="polite" className="mt-1 text-xs">
+                {usernameStatus === "checking" && (
+                  <span className="text-gray-500">Checking availability…</span>
+                )}
+                {usernameStatus === "available" && (
+                  <span className="text-green-600">✓ Username is available</span>
+                )}
+                {usernameStatus === "taken" && (
+                  <span className="text-red-600">✗ Username is already taken</span>
+                )}
+              </p>
+
               {errors.username ? (
                 <FieldError message={errors.username} />
               ) : (
-                <p className="mt-1 text-xs text-gray-500">
+                <p id="username-help" className="mt-1 text-xs text-gray-500">
                   3–30 characters. Start with a letter. Use only a-z, 0-9, dot
-                  (.) and underscore (_).
+                  (.) and underscore (_). You can change your username only
+                  once every 30 days.
                 </p>
               )}
             </div>
@@ -812,7 +925,7 @@ export default function ProfileSetupPage() {
                 ))}
               </div>
               <p className="mt-2 text-xs text-gray-500">
-                Add up to 15 languages.
+                Add up to 15 languages ({languages.length}/15).
               </p>
             </section>
 
@@ -839,7 +952,7 @@ export default function ProfileSetupPage() {
 
               <div>
                 <label htmlFor="portfolio" className={labelClass}>
-                  GitHub / Portfolio{" "}
+                  Portfolio website{" "}
                   <span className="font-normal text-gray-500">(optional)</span>
                 </label>
                 <input
@@ -850,7 +963,7 @@ export default function ProfileSetupPage() {
                     setPortfolio(e.target.value);
                     clearError("portfolio");
                   }}
-                  placeholder="https://github.com/your-username"
+                  placeholder="https://your-portfolio.com"
                   aria-invalid={!!errors.portfolio}
                   className={inputClass(errors.portfolio)}
                 />
