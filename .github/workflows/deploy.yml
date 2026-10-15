@@ -160,8 +160,28 @@ jobs:
         run: |
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          echo "$SSH_KEY" > ~/.ssh/id_deploy
+
+          # A key pasted from a Windows editor carries CR before every LF, and
+          # sshd rejects it with the same "Permission denied (publickey)" a
+          # genuinely unauthorised key gets - so strip CR, or the two failures
+          # are indistinguishable in the log.
+          #
+          # printf '%s\n' (NOT '%s'): $(…) already ate the key's final newline,
+          # and OpenSSH refuses a private key that lacks one - "error in
+          # libcrypto" - so it has to be put back explicitly.
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
+
+          # Fail HERE, with a reason, instead of two steps later behind a bare
+          # 255. Catches the paste accidents: the .pub half in the secret, a
+          # truncated key, or one that is passphrase-protected (which cannot be
+          # used unattended). A redirect creates the target even when the
+          # command fails, so the check is on the OUTPUT being non-empty.
+          ssh-keygen -y -f ~/.ssh/id_deploy > ~/.ssh/id_deploy.pub 2>/dev/null
+          if [ ! -s ~/.ssh/id_deploy.pub ]; then
+            echo "::error::STAGING_SSH_KEY is not usable as an unattended deploy key. Re-paste the PRIVATE half (.pem / id_ed25519), not the .pub file, and make sure it has no passphrase."
+            exit 1
+          fi
 
           # Port 22 unless Infra says otherwise.
           PORT="${SSH_PORT:-22}"
@@ -175,6 +195,10 @@ jobs:
             echo "  User $SSH_USER"
             echo "  Port $PORT"
             echo "  IdentityFile ~/.ssh/id_deploy"
+            # Offer ONLY this identity. Without it ssh also tries the agent and
+            # any ~/.ssh defaults, so a rejection no longer says which key the
+            # server refused.
+            echo "  IdentitiesOnly yes"
             echo "  StrictHostKeyChecking accept-new"
             echo "  BatchMode yes"
             echo "  ConnectTimeout 15"
@@ -182,8 +206,30 @@ jobs:
           chmod 600 ~/.ssh/config
 
       - name: Verify SSH reachability
+        env:
+          SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+          SSH_USER: ${{ secrets.STAGING_SSH_USER }}
         run: |
-          ssh staging 'echo "Connected to $(hostname) as $(whoami)"; docker compose version'
+          if ssh staging 'echo "Connected to $(hostname) as $(whoami)"; docker compose version'; then
+            exit 0
+          fi
+
+          # A bare 255 says only that publickey failed - not whether the runner
+          # offered a key the box has actually been given. Print the half that
+          # has to be on the box, so the fix is one paste.
+          echo ""
+          echo "::error::SSH auth failed. Add this public key to /home/${SSH_USER}/.ssh/authorized_keys on ${SSH_HOST}, then re-run."
+          echo ""
+          echo "================= PUBLIC KEY ================="
+          cat ~/.ssh/id_deploy.pub
+          echo "=============================================="
+          echo "fingerprint: $(ssh-keygen -lf ~/.ssh/id_deploy.pub)"
+          echo ""
+          echo "Run on the box as ${SSH_USER}:"
+          echo "  mkdir -p ~/.ssh && chmod 700 ~/.ssh"
+          echo "  touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+          echo "  echo '<public key above>' >> ~/.ssh/authorized_keys"
+          exit 1
 
       - name: Pull images, migrate, and restart
         env:
