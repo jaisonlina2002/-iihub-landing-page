@@ -27,6 +27,7 @@ import { RegisterDto } from './dto/register.dto';
 import { ResendOtpDto } from './dto/resend-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { RegistrationService } from './registration/registration.service';
+import { ACCOUNT_STATES } from './registration/registration.constants';
 import {
   ACCESS_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
@@ -273,9 +274,17 @@ export class AuthController {
   // *requesting* codes - TC_SEC_002) would answer the 4th wrong code with a
   // generic 429, so the "attempts remaining" 401s and the 5-wrong lockout
   // could never be reached. OtpService's lockout is the brute-force guard.
+  //
+  // Public on purpose: the person is not signed in yet - this endpoint IS the
+  // sign-in (M2-4-03: a correct code activates the account and creates the
+  // session in one step).
   @Public()
   @Post('otp/verify')
-  async verifyOtp(@Body() verifyOtpDto: VerifyOtpDto) {
+  async verifyOtp(
+    @Body() verifyOtpDto: VerifyOtpDto,
+    @Res({ passthrough: true }) response: Response,
+    @Req() request: Request,
+  ) {
     const result = await this.otpService.verify(
       verifyOtpDto.identifier,
       verifyOtpDto.otp,
@@ -289,9 +298,53 @@ export class AuthController {
       verifyOtpDto.identifier,
     );
 
+    // No account, or a state that is not signed in yet (an organisation
+    // account stays pending_approval until M2-4-06): just confirm the code,
+    // exactly as before.
+    if (!account || account.accountState !== ACCOUNT_STATES.ACTIVE) {
+      return {
+        message: 'Verification code verified',
+        ...(account ? { accountState: account.accountState } : {}),
+      };
+    }
+
+    const tokens = await this.sessionService.createSession(account.id);
+
+    await this.audit.logAction({
+      actorId: account.id,
+      actorType: 'user',
+      action: 'login',
+      entityType: 'user',
+      entityId: account.id,
+      sessionId: tokens.sessionId,
+      ipAddress: request.ip,
+      userAgent: request.headers['user-agent'],
+    });
+
+    // Same cookie pair as login, so the browser is authenticated immediately;
+    // the JSON body keeps the same explicit fields for Bearer clients.
+    response.append(
+      'Set-Cookie',
+      serializeCookie(ACCESS_TOKEN_COOKIE, tokens.accessToken, {
+        maxAgeSeconds: tokens.expiresIn,
+      }),
+    );
+    response.append(
+      'Set-Cookie',
+      serializeCookie(REFRESH_TOKEN_COOKIE, tokens.refreshToken, {
+        maxAgeSeconds: SESSION_ABSOLUTE_LIFETIME_SECONDS,
+        path: '/api/auth',
+      }),
+    );
+
     return {
       message: 'Verification code verified',
-      ...(account ? { accountState: account.accountState } : {}),
+      accountState: account.accountState,
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      tokenType: tokens.tokenType,
+      expiresIn: tokens.expiresIn,
+      user: { email: account.email, accountRole: account.accountRole },
     };
   }
 

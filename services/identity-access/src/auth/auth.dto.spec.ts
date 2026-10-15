@@ -82,11 +82,11 @@ describe('Auth DTO validation', () => {
     await expect(
       pipe.transform(
         {
-          fullName: 'Test User',
+          firstName: 'Test',
+          lastName: 'User',
           email: 'user@example.com',
           mobile: '9876543210',
           password: 'Password@123',
-          accountRole: 'student',
           acceptTerms: true,
           unknownField: 'blocked',
         },

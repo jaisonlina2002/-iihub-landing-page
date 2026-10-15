@@ -11,8 +11,8 @@ import {
   BCRYPT_COST,
   INDIA_COUNTRY_CODE,
   REGISTRATION_MESSAGES,
-  splitFullName,
-  stateAfterEmailVerified,
+  composeFullName,
+  TERMS_VERSION,
 } from './registration.constants';
 
 export interface RequestContext {
@@ -26,9 +26,13 @@ export interface RegistrationResult {
   verification: 'sent' | 'failed';
 }
 
-const isUniqueViolation = (error: unknown): boolean =>
+const isUniqueViolation = (error: unknown, field: 'email' | 'phone'): boolean =>
   error instanceof Prisma.PrismaClientKnownRequestError &&
-  error.code === 'P2002';
+  error.code === 'P2002' &&
+  // Classic engine: meta.target = ['email']; the pg driver adapter
+  // (@prisma/adapter-pg) instead nests the constraint name in
+  // meta.driverAdapterError.constraint.index = 'users_email_key'.
+  JSON.stringify(error.meta ?? {}).includes(field);
 
 /**
  * Builds the account handle from the sign-up name. One helper, called from
@@ -42,10 +46,10 @@ const isUniqueViolation = (error: unknown): boolean =>
  * the candidate is taken. The DB CHECK is ^[a-z][a-z0-9._]{2,29}$.
  */
 export async function generateUsername(
-  fullName: string,
+  firstName: string,
+  lastName: string | null | undefined,
   isTaken: (candidate: string) => Promise<boolean>,
 ): Promise<string> {
-  const { firstName, lastName } = splitFullName(fullName);
   let base = `${firstName}${lastName ? `.${lastName}` : ''}`
     .toLowerCase()
     .replace(/[^a-z0-9._]/g, '');
@@ -81,7 +85,7 @@ export class RegistrationService {
   ): Promise<RegistrationResult> {
     const passwordHash = await hash(dto.password, BCRYPT_COST);
     const phone = `${INDIA_COUNTRY_CODE}${dto.mobile}`;
-    const { firstName, lastName } = splitFullName(dto.fullName);
+    const fullName = composeFullName(dto.firstName, dto.lastName);
 
     let userId: string;
     try {
@@ -90,7 +94,8 @@ export class RegistrationService {
         // users.username is NOT NULL and unique (M2-4-01), so the handle is
         // generated against the same transaction that inserts the row.
         const username = await generateUsername(
-          dto.fullName,
+          dto.firstName,
+          dto.lastName ?? null,
           async (candidate) =>
             Boolean(
               await tx.user.findFirst({
@@ -102,20 +107,22 @@ export class RegistrationService {
 
         const user = await tx.user.create({
           data: {
-            fullName: dto.fullName,
-            firstName,
-            lastName,
+            fullName,
+            firstName: dto.firstName,
+            lastName: dto.lastName ?? null,
             username,
             email: dto.email,
             authProvider: 'email',
             passwordHash,
-            // The DB column is text[] of the five personas (M2-4-01);
-            // registration still submits exactly one persona.
-            accountRole: [dto.accountRole],
+            // Personas are chosen later in profile setup (M2-4-05); sign-up
+            // accepts no accountRole at all (M2-4-03).
+            accountRole: [],
+            accountType: 'individual',
             accountState: ACCOUNT_STATES.PENDING_VERIFICATION,
             phone,
             // acceptTerms is validated true by RegisterDto, so reaching here means consent.
             consentAt: new Date(),
+            termsVersion: TERMS_VERSION,
           },
           select: { id: true },
         });
@@ -129,9 +136,9 @@ export class RegistrationService {
             entityId: user.id,
             newValue: {
               email: dto.email,
-              accountRole: [dto.accountRole],
               accountState: ACCOUNT_STATES.PENDING_VERIFICATION,
               termsAccepted: true,
+              termsVersion: TERMS_VERSION,
             },
             ipAddress: context.ipAddress,
             userAgent: context.userAgent,
@@ -142,9 +149,13 @@ export class RegistrationService {
         return user.id;
       });
     } catch (error) {
-      // The unique index on users.email is the guard, so two simultaneous
-      // sign-ups with one address still produce exactly one row.
-      if (isUniqueViolation(error)) {
+      // users.email and users.phone are both unique, so each pair gets its
+      // own conflict message - and two simultaneous sign-ups with one address
+      // still produce exactly one row.
+      if (isUniqueViolation(error, 'phone')) {
+        throw new ConflictException(REGISTRATION_MESSAGES.DUPLICATE_MOBILE);
+      }
+      if (isUniqueViolation(error, 'email')) {
         throw new ConflictException(REGISTRATION_MESSAGES.DUPLICATE_EMAIL);
       }
       throw error;
@@ -156,36 +167,40 @@ export class RegistrationService {
         userId,
         dto.email,
         phone,
-        firstName,
+        dto.firstName,
       ),
     };
   }
 
   /**
-   * Call after OtpService has verified the code. Returns the account's state,
-   * or null when no account uses this email.
+   * Call after OtpService has verified the code. Individuals are the only
+   * sign-up path (M2-4-03), so a pending account always becomes active; the
+   * returned id/email/accountRole let the controller create the session in the
+   * same step. Returns null when no account uses this email.
    */
   async completeEmailVerification(
     email: string,
-  ): Promise<{ accountState: string } | null> {
+  ): Promise<
+    { id: string; email: string; accountRole: string[]; accountState: string } | null
+  > {
     const user = await this.prisma.user.findUnique({
       where: { email },
-      select: { id: true, accountRole: true, accountState: true },
+      select: { id: true, email: true, accountRole: true, accountState: true },
     });
     if (!user) return null;
     if (user.accountState !== ACCOUNT_STATES.PENDING_VERIFICATION) {
-      return { accountState: user.accountState };
+      return user;
     }
 
-    const accountState = stateAfterEmailVerified(user.accountRole[0] ?? null);
     // Matching on the current state makes a concurrent second verify a no-op
-    // instead of a second transition.
+    // instead of a second transition. An organisation account that is already
+    // pending_approval (M2-4-06) returns above with its state unchanged.
     await this.prisma.user.updateMany({
       where: { id: user.id, accountState: ACCOUNT_STATES.PENDING_VERIFICATION },
-      data: { emailVerified: true, accountState },
+      data: { emailVerified: true, accountState: ACCOUNT_STATES.ACTIVE },
     });
 
-    return { accountState };
+    return { ...user, accountState: ACCOUNT_STATES.ACTIVE };
   }
 
   /**

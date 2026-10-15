@@ -70,7 +70,20 @@ describe('AuthController', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     mockRegistration.register.mockResolvedValue({ userId: 'u-1', verification: 'sent' });
-    mockRegistration.completeEmailVerification.mockResolvedValue({ accountState: 'active' });
+    mockRegistration.completeEmailVerification.mockResolvedValue({
+      id: 'u-1',
+      email: 'user@example.com',
+      accountRole: [],
+      accountState: 'active',
+    });
+    mockSessions.createSession.mockResolvedValue({
+      accessToken: 'a',
+      refreshToken: 'r',
+      tokenType: 'Bearer' as const,
+      expiresIn: 1800,
+      sessionId: 's-1',
+      evictedSessionIds: [],
+    });
 
     const mockRedis = {
       incr: jest.fn(),
@@ -129,11 +142,11 @@ describe('AuthController', () => {
 
   describe('register', () => {
     const dto = {
-      fullName: 'Test User',
+      firstName: 'Test',
+      lastName: 'User',
       email: 'user@example.com',
       mobile: '9876543210',
       password: 'Password1!',
-      accountRole: 'student',
       acceptTerms: true,
     } as never;
     const request = {
@@ -168,11 +181,13 @@ describe('AuthController', () => {
     });
   });
 
-  it('otp/verify succeeds and reports the advanced account state', async () => {
-    const result = await controller.verifyOtp({
-      identifier: 'user@example.com',
-      otp: '123456',
-    });
+  it('otp/verify succeeds, creates the session and signs the person in (M2-4-03)', async () => {
+    const { append, response } = mockResponse();
+    const result = await controller.verifyOtp(
+      { identifier: 'user@example.com', otp: '123456' },
+      response,
+      mockRequest(),
+    );
 
     expect(mockOtpService.verify).toHaveBeenCalledWith(
       'user@example.com',
@@ -181,18 +196,64 @@ describe('AuthController', () => {
     expect(mockRegistration.completeEmailVerification).toHaveBeenCalledWith(
       'user@example.com',
     );
-    expect(result).toEqual({
+    expect(mockSessions.createSession).toHaveBeenCalledWith('u-1');
+    expect(result).toMatchObject({
       message: 'Verification code verified',
       accountState: 'active',
+      accessToken: 'a',
+      refreshToken: 'r',
+      user: { email: 'user@example.com', accountRole: [] },
     });
+    const cookies = append.mock.calls.map((call) => String(call[1]));
+    expect(cookies.some((c) => c.startsWith('iihub_at=a;'))).toBe(true);
+    expect(cookies.some((c) => c.startsWith('iihub_rt=r;'))).toBe(true);
+    expect(mockAudit.logAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: 'u-1',
+        action: 'login',
+        sessionId: 's-1',
+        ipAddress: '203.0.113.7',
+        userAgent: 'jest',
+      }),
+    );
   });
 
-  it('otp/verify for an email with no account still confirms the code', async () => {
+  it('otp/verify for an email with no account still confirms the code, without a session', async () => {
     mockRegistration.completeEmailVerification.mockResolvedValueOnce(null);
 
+    const { append, response } = mockResponse();
     await expect(
-      controller.verifyOtp({ identifier: 'nobody@example.com', otp: '123456' }),
+      controller.verifyOtp(
+        { identifier: 'nobody@example.com', otp: '123456' },
+        response,
+        mockRequest(),
+      ),
     ).resolves.toEqual({ message: 'Verification code verified' });
+    expect(mockSessions.createSession).not.toHaveBeenCalled();
+    expect(append).not.toHaveBeenCalled();
+  });
+
+  it('otp/verify on a pending account confirms the code but does not sign in', async () => {
+    mockRegistration.completeEmailVerification.mockResolvedValueOnce({
+      id: 'u-2',
+      email: 'org@example.com',
+      accountRole: [],
+      accountState: 'pending_approval',
+    });
+
+    const { append, response } = mockResponse();
+    await expect(
+      controller.verifyOtp(
+        { identifier: 'org@example.com', otp: '123456' },
+        response,
+        mockRequest(),
+      ),
+    ).resolves.toEqual({
+      message: 'Verification code verified',
+      accountState: 'pending_approval',
+    });
+    expect(mockSessions.createSession).not.toHaveBeenCalled();
+    expect(append).not.toHaveBeenCalled();
   });
 
   it('otp/verify surfaces HTTP errors from verifyHttpResult', async () => {
@@ -208,7 +269,11 @@ describe('AuthController', () => {
     });
 
     await expect(
-      controller.verifyOtp({ identifier: 'user@example.com', otp: '999999' }),
+      controller.verifyOtp(
+        { identifier: 'user@example.com', otp: '999999' },
+        mockResponse().response,
+        mockRequest(),
+      ),
     ).rejects.toMatchObject({ status: 401 });
     expect(mockRegistration.completeEmailVerification).not.toHaveBeenCalled();
   });

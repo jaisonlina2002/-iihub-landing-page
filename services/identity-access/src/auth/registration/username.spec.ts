@@ -10,25 +10,25 @@ describe('generateUsername (M2-4-01 helper)', () => {
   const never = async (): Promise<boolean> => false;
 
   it('normal name -> first.last, lower-case', async () => {
-    await expect(generateUsername('Aakash S', never)).resolves.toBe('aakash.s');
-    await expect(generateUsername('Ada Lovelace', never)).resolves.toBe(
+    await expect(generateUsername('Aakash', 'S', never)).resolves.toBe('aakash.s');
+    await expect(generateUsername('Ada', 'Lovelace', never)).resolves.toBe(
       'ada.lovelace',
     );
   });
 
   it('symbols are stripped; a name that would not start with a letter gets the u prefix', async () => {
-    // "Oéscar Wilde": the accented character is dropped, the rest survives.
-    await expect(generateUsername('O\u00e9scar Wilde', never)).resolves.toBe(
+    // "Oscar Wilde": the accented character is dropped, the rest survives.
+    await expect(generateUsername('O\u00e9scar', 'Wilde', never)).resolves.toBe(
       'oscar.wilde',
     );
     // Digits only -> the handle must still start with a letter.
-    await expect(generateUsername('42', never)).resolves.toBe('u42');
+    await expect(generateUsername('42', null, never)).resolves.toBe('u42');
   });
 
   it('short name is padded to at least 3 characters', async () => {
-    await expect(generateUsername('Al', never)).resolves.toBe('al0');
-    await expect(generateUsername('X', never)).resolves.toBe('x00');
-    await expect(generateUsername('', never)).resolves.toBe('u00');
+    await expect(generateUsername('Al', null, never)).resolves.toBe('al0');
+    await expect(generateUsername('X', null, never)).resolves.toBe('x00');
+    await expect(generateUsername('', null, never)).resolves.toBe('u00');
   });
 
   it('appends 2, 3, ... while the candidate is taken', async () => {
@@ -36,10 +36,10 @@ describe('generateUsername (M2-4-01 helper)', () => {
     const isTaken = async (candidate: string): Promise<boolean> =>
       taken.has(candidate);
 
-    await expect(generateUsername('Ada Lovelace', isTaken)).resolves.toBe(
+    await expect(generateUsername('Ada', 'Lovelace', isTaken)).resolves.toBe(
       'ada.lovelace3',
     );
-    await expect(generateUsername('Ada Lovelace', never)).resolves.toBe(
+    await expect(generateUsername('Ada', 'Lovelace', never)).resolves.toBe(
       'ada.lovelace',
     );
   });

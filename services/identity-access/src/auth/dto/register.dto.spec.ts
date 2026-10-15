@@ -18,13 +18,13 @@ const body = (metatype: new () => unknown): ArgumentMetadata => ({
   data: '',
 });
 
-// TC_AUTH_001 test data.
+// TC_AUTH_001 test data (M2-4-03: name split, no accountRole).
 const valid = {
-  fullName: 'Aakash S',
+  firstName: 'Aakash',
+  lastName: 'S',
   email: 'aakash.test@example.com',
   mobile: '9876543210',
   password: 'Password@123',
-  accountRole: 'student',
   acceptTerms: true,
 };
 
@@ -45,8 +45,35 @@ const messagesFor = async (input: Record<string, unknown>): Promise<string[]> =>
 };
 
 describe('RegisterDto', () => {
-  it('TC_AUTH_001: accepts the valid student registration', async () => {
+  it('TC_AUTH_001: accepts the valid individual registration', async () => {
     await expect(validate(valid)).resolves.toMatchObject(valid);
+  });
+
+  it('a single-word name needs no last name', async () => {
+    await expect(
+      validate({ ...valid, firstName: 'Cher', lastName: undefined }),
+    ).resolves.toMatchObject({ firstName: 'Cher', lastName: undefined });
+    await expect(validate({ ...valid, lastName: '' })).resolves.toMatchObject({
+      lastName: undefined,
+    });
+  });
+
+  describe('accountRole is not part of the contract (M2-4-03)', () => {
+    // No role can be chosen at sign-up: organisations and institutions have
+    // their own flows, personas come later in profile setup, and unknown
+    // properties are refused by the global ValidationPipe.
+    it.each([
+      'student',
+      'researcher',
+      'college_admin',
+      'corporate_admin',
+      'admin',
+      'super_admin',
+    ])('rejects accountRole %p as an unknown property', async (accountRole) => {
+      expect(await messagesFor({ ...valid, accountRole })).toEqual([
+        'property accountRole should not exist',
+      ]);
+    });
   });
 
   describe('TC_AUTH_002: Terms & Conditions', () => {
@@ -116,43 +143,18 @@ describe('RegisterDto', () => {
     });
   });
 
-  describe('accountRole', () => {
-    it.each(['student', 'researcher', 'employee', 'mentor', 'freelancer'])(
-      'accepts %s',
-      async (accountRole) => {
-        await expect(validate({ ...valid, accountRole })).resolves.toBeDefined();
-      },
+  it('requires a first name and trims it', async () => {
+    expect(await messagesFor({ ...valid, firstName: '   ' })).toContain(
+      'firstName should not be empty',
     );
-
-    // The retired admin personas sign up through their own flows now
-    // (M2-5-02 / M2-5-03) and the account_role CHECK only allows the five
-    // individual personas (M2-4-01).
-    it.each([
-      'admin',
-      'super_admin',
-      'college_admin',
-      'corporate_admin',
-      '',
-      undefined,
-    ])('rejects %p', async (accountRole) => {
-      expect(await messagesFor({ ...valid, accountRole })).toEqual([
-        REGISTRATION_MESSAGES.ROLE,
-      ]);
-    });
-  });
-
-  it('requires a name and trims it', async () => {
-    expect(await messagesFor({ ...valid, fullName: '   ' })).toContain(
-      'fullName should not be empty',
-    );
-    await expect(validate({ ...valid, fullName: ' Aakash S ' })).resolves.toMatchObject({
-      fullName: 'Aakash S',
+    await expect(validate({ ...valid, firstName: ' Aakash ' })).resolves.toMatchObject({
+      firstName: 'Aakash',
     });
   });
 
   it('leaves non-string values for the validators to reject', async () => {
-    expect(await messagesFor({ ...valid, email: 42, fullName: 42 })).toEqual(
-      expect.arrayContaining([REGISTRATION_MESSAGES.EMAIL, 'fullName must be a string']),
+    expect(await messagesFor({ ...valid, email: 42, firstName: 42 })).toEqual(
+      expect.arrayContaining([REGISTRATION_MESSAGES.EMAIL, 'firstName must be a string']),
     );
   });
 });

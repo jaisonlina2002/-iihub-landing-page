@@ -2,32 +2,47 @@ import { Transform } from 'class-transformer';
 import {
   Equals,
   IsEmail,
-  IsIn,
   IsNotEmpty,
+  IsOptional,
   IsString,
   Matches,
   MaxLength,
 } from 'class-validator';
 
-import {
-  ACCOUNT_ROLES,
-  type AccountRole,
-  REGISTRATION_MESSAGES,
-} from '../registration/registration.constants';
+import { REGISTRATION_MESSAGES } from '../registration/registration.constants';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
+
+// An empty last name is the same as omitting it (single-word names).
+const trimToUndefined = ({ value }: { value: unknown }) => {
+  const trimmed = trim({ value });
+  return trimmed === '' ? undefined : trimmed;
+};
 
 /** Shared with the OTP DTOs so the same address always maps to the same key. */
 export const normaliseEmail = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
 
+/**
+ * Individual sign-up only (M2-4-03). There is no accountRole: the old admin
+ * sign-ups are retired (organisations and institutions have their own flows,
+ * M2-4-06 / M2-5-02) and personas are chosen later in profile setup
+ * (M2-4-05). Unknown properties are rejected by the global ValidationPipe.
+ */
 export class RegisterDto {
   @Transform(trim)
   @IsString()
   @IsNotEmpty()
-  @MaxLength(150)
-  fullName!: string;
+  @MaxLength(75)
+  firstName!: string;
+
+  // users.last_name is nullable - a single-word name is valid.
+  @Transform(trimToUndefined)
+  @IsOptional()
+  @IsString()
+  @MaxLength(75)
+  lastName?: string;
 
   // Lower-cased so Foo@x.com and foo@x.com cannot become two accounts - the
   // unique index on users.email is case-sensitive.
@@ -48,9 +63,6 @@ export class RegisterDto {
     message: REGISTRATION_MESSAGES.PASSWORD,
   })
   password!: string;
-
-  @IsIn(ACCOUNT_ROLES, { message: REGISTRATION_MESSAGES.ROLE })
-  accountRole!: AccountRole;
 
   // The T&C checkbox. Must be literally true - "true", 1 or a missing field
   // are all rejected.
