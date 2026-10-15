@@ -44,6 +44,15 @@ export const BCRYPT_COST = 12;
 export const INDIA_COUNTRY_CODE = '+91';
 
 /**
+ * 8-72 characters with upper, lower, digit and symbol. 72 is bcrypt's limit -
+ * anything longer would be silently truncated, so two different passwords
+ * could hash the same. Shared by sign-up (RegisterDto) and reset
+ * (ResetPasswordDto, M2-4-04).
+ */
+export const PASSWORD_PATTERN =
+  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d\s]).{8,72}$/;
+
+/**
  * Which T&C text the person accepted, stored on users.terms_version (TC_AUTH_001
  * / DPDP). Override with TERMS_VERSION when the wording changes.
  */

@@ -173,7 +173,11 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       refreshToken: expect.any(String),
       tokenType: 'Bearer',
       expiresIn: 1800,
-      user: { email: ACTIVE_EMAIL, accountRole: ['student'] },
+      user: {
+        email: ACTIVE_EMAIL,
+        username: 'tc.auth006',
+        accountRole: ['student'],
+      },
     });
 
     // The token is a real session: /me resolves it with the account profile.
@@ -255,6 +259,42 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
     expect(res.body.user.email).toBe(ACTIVE_EMAIL);
   });
 
+  it('signs in with the username as well as the email (TC_AUTH_006, M2-4-04)', async () => {
+    const res = await login({
+      identifier: 'tc.auth006',
+      password: PASSWORD,
+    }).expect(200);
+
+    expect(res.body.user).toEqual({
+      email: ACTIVE_EMAIL,
+      username: 'tc.auth006',
+      accountRole: ['student'],
+    });
+  });
+
+  it('an unknown username returns the same generic 401 (no enumeration)', async () => {
+    const unknown = await login({
+      identifier: 'nobody.here',
+      password: PASSWORD,
+    }).expect(401);
+    const wrong = await login({
+      email: ACTIVE_EMAIL,
+      password: 'WrongPassword#1',
+    }).expect(401);
+
+    expect(unknown.body).toEqual(GENERIC_401);
+    expect(unknown.body).toEqual(wrong.body);
+  });
+
+  it('a username with the wrong password returns the same generic 401', async () => {
+    const res = await login({
+      identifier: 'tc.auth006',
+      password: 'WrongPassword#1',
+    }).expect(401);
+
+    expect(res.body).toEqual(GENERIC_401);
+  });
+
   it('wrong password -> the one generic 401', async () => {
     const res = await login({
       email: ACTIVE_EMAIL,
@@ -288,13 +328,23 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
   });
 
   it('locks with Retry-After after 5 wrong passwords (TC_SEC_002)', async () => {
+    // Other suites log in from the same IP while this one runs; empty the
+    // shared IP bucket around each attempt so only the failed-login lock
+    // can answer here (the lockout counter itself is never touched).
+    const clearLoginBucket = async () => {
+      const keys = await redis.keys('rate:login:*');
+      if (keys.length) await redis.del(...keys);
+    };
+
     for (let attempt = 1; attempt <= 4; attempt++) {
+      await clearLoginBucket();
       await login({ email: LOCK_EMAIL, password: `wrong-${attempt}` }).expect(
         401,
         GENERIC_401,
       );
     }
 
+    await clearLoginBucket();
     const fifth = await login({
       email: LOCK_EMAIL,
       password: 'wrong-5',
@@ -303,9 +353,7 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
     expect(fifth.headers['retry-after']).toBeDefined();
 
     // The IP limit is cleared so the next call reaches the pre-check lock.
-    await redis.keys('rate:login:*').then((keys) =>
-      keys.length ? redis.del(...keys) : undefined,
-    );
+    await clearLoginBucket();
 
     const sixth = await login({ email: LOCK_EMAIL, password: 'still-wrong' });
     expect(sixth.status).toBe(429);

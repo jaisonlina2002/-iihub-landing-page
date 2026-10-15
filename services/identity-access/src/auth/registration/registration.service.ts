@@ -26,13 +26,22 @@ export interface RegistrationResult {
   verification: 'sent' | 'failed';
 }
 
-const isUniqueViolation = (error: unknown, field: 'email' | 'phone'): boolean =>
+const isUniqueViolation = (
+  error: unknown,
+  field: 'email' | 'phone' | 'username',
+): boolean =>
   error instanceof Prisma.PrismaClientKnownRequestError &&
   error.code === 'P2002' &&
   // Classic engine: meta.target = ['email']; the pg driver adapter
   // (@prisma/adapter-pg) instead nests the constraint name in
   // meta.driverAdapterError.constraint.index = 'users_email_key'.
   JSON.stringify(error.meta ?? {}).includes(field);
+
+/** Emails contain "@", usernames cannot (M2-4-04). */
+const identifierWhere = (identifier: string) =>
+  identifier.includes('@')
+    ? ({ email: identifier } as const)
+    : ({ username: identifier } as const);
 
 /**
  * Builds the account handle from the sign-up name. One helper, called from
@@ -88,9 +97,10 @@ export class RegistrationService {
     const fullName = composeFullName(dto.firstName, dto.lastName);
 
     let userId: string;
-    try {
-      // One transaction: a users row never exists without its audit event.
-      userId = await this.prisma.$transaction(async (tx) => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        // One transaction: a users row never exists without its audit event.
+        userId = await this.prisma.$transaction(async (tx) => {
         // users.username is NOT NULL and unique (M2-4-01), so the handle is
         // generated against the same transaction that inserts the row.
         const username = await generateUsername(
@@ -147,18 +157,28 @@ export class RegistrationService {
         );
 
         return user.id;
-      });
-    } catch (error) {
-      // users.email and users.phone are both unique, so each pair gets its
-      // own conflict message - and two simultaneous sign-ups with one address
-      // still produce exactly one row.
-      if (isUniqueViolation(error, 'phone')) {
-        throw new ConflictException(REGISTRATION_MESSAGES.DUPLICATE_MOBILE);
+        // Generous timeout: in CI the whole Jest suite shares one Postgres,
+        // and a contended interactive transaction must not fail the sign-up.
+      }, { timeout: 15_000 });
+        break;
+      } catch (error) {
+        // users.email and users.phone are both unique, so each pair gets its
+        // own conflict message - and two simultaneous sign-ups with one address
+        // still produce exactly one row.
+        if (isUniqueViolation(error, 'phone')) {
+          throw new ConflictException(REGISTRATION_MESSAGES.DUPLICATE_MOBILE);
+        }
+        if (isUniqueViolation(error, 'email')) {
+          throw new ConflictException(REGISTRATION_MESSAGES.DUPLICATE_EMAIL);
+        }
+        // Parallel sign-ups with the same name can pick the same handle
+        // inside concurrent transactions; the loser regenerates against the
+        // now-committed row and tries again.
+        if (isUniqueViolation(error, 'username') && attempt < 3) {
+          continue;
+        }
+        throw error;
       }
-      if (isUniqueViolation(error, 'email')) {
-        throw new ConflictException(REGISTRATION_MESSAGES.DUPLICATE_EMAIL);
-      }
-      throw error;
     }
 
     return {
@@ -201,6 +221,69 @@ export class RegistrationService {
     });
 
     return { ...user, accountState: ACCOUNT_STATES.ACTIVE };
+  }
+
+  /**
+   * M2-4-04: the account behind a forgot-password identifier (email or
+   * username), with only the fields the reset flow needs. Null when nothing
+   * uses it - the controller must answer identically either way.
+   */
+  async findAccountForReset(
+    identifier: string,
+  ): Promise<{ id: string; email: string; firstName: string } | null> {
+    const user = await this.prisma.user.findUnique({
+      where: identifierWhere(identifier),
+      select: { id: true, email: true, firstName: true },
+    });
+
+    return user;
+  }
+
+  /** The email a reset code is keyed by, or null for an unknown identifier. */
+  async emailForResetIdentifier(identifier: string): Promise<string | null> {
+    const user = await this.prisma.user.findUnique({
+      where: identifierWhere(identifier),
+      select: { email: true },
+    });
+
+    return user?.email ?? null;
+  }
+
+  /**
+   * M2-4-04 / TC_AUTH_016: the verified code's last step - new password hash,
+   * and the audit row in the same transaction. Ending the sessions is the
+   * controller's job (it owns SessionService).
+   */
+  async completePasswordReset(
+    email: string,
+    newPassword: string,
+    context: RequestContext = {},
+  ): Promise<{ id: string }> {
+    const passwordHash = await hash(newPassword, BCRYPT_COST);
+
+    return this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.update({
+        where: { email },
+        data: { passwordHash },
+        select: { id: true },
+      });
+
+      await this.audit.logAction(
+        {
+          actorId: user.id,
+          actorType: 'user',
+          action: 'password_reset',
+          entityType: 'user',
+          entityId: user.id,
+          newValue: { passwordChanged: true },
+          ipAddress: context.ipAddress,
+          userAgent: context.userAgent,
+        },
+        tx,
+      );
+
+      return user;
+    });
   }
 
   /**

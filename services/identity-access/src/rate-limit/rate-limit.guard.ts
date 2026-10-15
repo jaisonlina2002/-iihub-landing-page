@@ -16,9 +16,12 @@ export class RateLimitGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
+    // "forgot-password" sends an OTP to the email, so it shares the OTP
+    // bucket (3/min, TC_SEC_002 / TC_AUTH_016) instead of the registration one.
     const type = request.route?.path?.includes('login')
       ? 'login'
-      : request.route?.path?.includes('otp')
+      : request.route?.path?.includes('otp') ||
+          request.route?.path?.includes('forgot')
         ? 'otp'
         : 'registration';
 

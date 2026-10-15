@@ -7,6 +7,7 @@ import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 
 import { AppController } from '../app.controller';
 import { HealthController } from '../health/health.controller';
+import { ProfileController } from '../profile/profile.controller';
 import { AuthController } from './auth.controller';
 import {
   INSTITUTION_ADMIN_KEY,
@@ -98,6 +99,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'app.controller.ts', controller: AppController },
   { file: 'health.controller.ts', controller: HealthController },
   { file: 'auth.controller.ts', controller: AuthController },
+  { file: 'profile.controller.ts', controller: ProfileController },
 ];
 
 /**
@@ -110,12 +112,19 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /health': 'public',
   'GET /api/auth/callback': 'public',
   'GET /api/auth/me': 'session',
+  'GET /api/profile/setup': 'session',
+  'GET /api/profile/username-available': 'session',
+  'POST /api/auth/forgot-password': 'public',
   'POST /api/auth/login': 'public',
   'POST /api/auth/logout': 'session',
   'POST /api/auth/otp/resend': 'public',
   'POST /api/auth/otp/verify': 'public',
   'POST /api/auth/refresh': 'public',
   'POST /api/auth/register': 'public',
+  'POST /api/auth/reset-password': 'public',
+  'PUT /api/profile/setup/step-1': 'session',
+  'PUT /api/profile/setup/step-2': 'session',
+  'PUT /api/profile/setup/step-3': 'session',
 };
 
 const allRoutes = (): RouteInfo[] =>

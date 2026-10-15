@@ -23,7 +23,8 @@ export type AdminActionKind = (typeof ADMIN_ACTIONS)[number];
 
 /**
  * Actions a user takes on their own account (actor_type 'user'):
- * registration (M2-3-09), successful sign-in/sign-out (M2-3-11).
+ * registration (M2-3-09), successful sign-in/sign-out (M2-3-11) and the
+ * password reset (M2-4-04 / TC_AUTH_016).
  * Failed sign-ins are audited as 'login_failed' with result 'failure'; the
  * actor is the account when the email exists and NULL when it does not.
  */
@@ -32,6 +33,7 @@ export const USER_ACTIONS = [
   'login',
   'login_failed',
   'logout',
+  'password_reset',
 ] as const;
 
 export type UserActionKind = (typeof USER_ACTIONS)[number];

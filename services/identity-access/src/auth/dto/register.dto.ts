@@ -9,7 +9,7 @@ import {
   MaxLength,
 } from 'class-validator';
 
-import { REGISTRATION_MESSAGES } from '../registration/registration.constants';
+import { PASSWORD_PATTERN, REGISTRATION_MESSAGES } from '../registration/registration.constants';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -59,7 +59,7 @@ export class RegisterDto {
   // 72 is bcrypt's limit - anything longer would be silently truncated, so
   // two different passwords could hash the same.
   @IsString()
-  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d\s]).{8,72}$/, {
+  @Matches(PASSWORD_PATTERN, {
     message: REGISTRATION_MESSAGES.PASSWORD,
   })
   password!: string;

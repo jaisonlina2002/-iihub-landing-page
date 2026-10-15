@@ -143,6 +143,15 @@ export class SessionService {
     await this.redis.hdel(sessionKey(userId), sessionId);
   }
 
+  /**
+   * Ends EVERY session for the user (M2-4-04 / TC_AUTH_016: a successful
+   * password reset signs every device out). Deleting the whole hash kills the
+   * access tokens too - SessionGuard requires a live record on every request.
+   */
+  async revokeAll(userId: string): Promise<void> {
+    await this.redis.del(sessionKey(userId));
+  }
+
   /** Session ids currently stored for a user, oldest first. */
   async listSessionIds(userId: string): Promise<string[]> {
     const fields = await this.redis.hgetall(sessionKey(userId));

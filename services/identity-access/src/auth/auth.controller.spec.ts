@@ -9,6 +9,7 @@ import { OtpService } from '../otp/otp.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { LoginDto } from './dto/login.dto';
 import { RegistrationService } from './registration/registration.service';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
 import { SessionService } from './session/session.service';
@@ -344,7 +345,12 @@ describe('AuthController', () => {
   });
 
   describe('login', () => {
-    const dto = { email: 'user@iihub.test', password: 'secret' };
+    // A real DTO instance so the loginIdentifier getter works the same as
+    // after ValidationPipe.transform (M2-4-04).
+    const dto = Object.assign(new LoginDto(), {
+      identifier: 'user@iihub.test',
+      password: 'secret',
+    });
 
     it('returns 429 with Retry-After while the email is locked', async () => {
       jest
@@ -390,7 +396,7 @@ describe('AuthController', () => {
           message: 'Invalid email or password',
         });
       });
-      expect(record).toHaveBeenCalledWith(dto.email);
+      expect(record).toHaveBeenCalledWith(dto.identifier);
       expect(clear).not.toHaveBeenCalled();
       expect(mockSessions.createSession).not.toHaveBeenCalled();
       // The rejected attempt is audited as a failure (unknown email -> no actor).
@@ -414,7 +420,7 @@ describe('AuthController', () => {
         .spyOn(authService, 'recordFailedLogin')
         .mockResolvedValue({ locked: false, count: 1, retryAfter: 900 });
       jest
-        .spyOn(authService, 'findUserIdByEmail')
+        .spyOn(authService, 'findUserIdByIdentifier')
         .mockResolvedValue('user-id-1');
 
       await controller
@@ -496,6 +502,7 @@ describe('AuthController', () => {
         .mockResolvedValue({
           userId: 'u-1',
           email: 'user@iihub.test',
+          username: 'user',
           accountRole: ['student'],
         });
       const clear = jest
@@ -513,13 +520,17 @@ describe('AuthController', () => {
         refreshToken: 'r',
         tokenType: 'Bearer',
         expiresIn: 1800,
-        user: { email: 'user@iihub.test', accountRole: ['student'] },
+        user: {
+          email: 'user@iihub.test',
+          username: 'user',
+          accountRole: ['student'],
+        },
       });
       const cookies = append.mock.calls.map((call) => String(call[1]));
       expect(cookies.some((c) => c.startsWith('iihub_at=a;'))).toBe(true);
       expect(cookies.some((c) => c.startsWith('iihub_rt=r;'))).toBe(true);
       expect(cookies.every((c) => c.includes('HttpOnly'))).toBe(true);
-      expect(clear).toHaveBeenCalledWith(dto.email);
+      expect(clear).toHaveBeenCalledWith(dto.identifier);
       expect(record).not.toHaveBeenCalled();
       expect(mockSessions.createSession).toHaveBeenCalledWith('u-1');
       expect(mockAudit.logAction).toHaveBeenCalledWith({

@@ -19,8 +19,15 @@ const DUMMY_HASH =
 export interface VerifiedCredentials {
   userId: string;
   email: string;
+  username: string;
   accountRole: string[];
 }
+
+/** Emails contain "@", usernames cannot (M2-4-04) - one field, two shapes. */
+const identifierWhere = (identifier: string) =>
+  identifier.includes('@')
+    ? ({ email: identifier } as const)
+    : ({ username: identifier } as const);
 
 @Injectable()
 export class AuthService {
@@ -31,18 +38,19 @@ export class AuthService {
   ) {}
 
   /**
-   * TC_AUTH_006: email + password -> the user, or null.
+   * TC_AUTH_006: email-or-username + password -> the user, or null.
    *
-   * Every failure mode returns the same null - unknown email, wrong password,
-   * OAuth-only account (no password hash) and account not active yet - so the
-   * controller can send one generic 401 and never hints which half was wrong.
+   * Every failure mode returns the same null - unknown identifier, wrong
+   * password, OAuth-only account (no password hash) and account not active
+   * yet - so the controller can send one generic 401 and never hints which
+   * half was wrong.
    */
   async validateCredentials(
     identifier: string,
     password: string,
   ): Promise<VerifiedCredentials | null> {
     const user = await this.prisma.user.findUnique({
-      where: { email: identifier },
+      where: identifierWhere(identifier),
     });
 
     const matches = await bcrypt.compare(
@@ -57,6 +65,7 @@ export class AuthService {
     return {
       userId: user.id,
       email: user.email,
+      username: user.username,
       accountRole: user.accountRole,
     };
   }
@@ -93,12 +102,13 @@ export class AuthService {
   }
 
   /**
-   * Account id for a login email, or null. Used only to attribute a *failed*
-   * sign-in in the audit trail; callers must not reveal the result to clients.
+   * Account id for a login identifier (email or username), or null. Used only
+   * to attribute a *failed* sign-in in the audit trail; callers must not
+   * reveal the result to clients.
    */
-  async findUserIdByEmail(email: string): Promise<string | null> {
+  async findUserIdByIdentifier(identifier: string): Promise<string | null> {
     const user = await this.prisma.user.findUnique({
-      where: { email },
+      where: identifierWhere(identifier),
       select: { id: true },
     });
 
