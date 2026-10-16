@@ -301,9 +301,10 @@ export class AuthController {
       verifyOtpDto.identifier,
     );
 
-    // No account, or a state that is not signed in yet (an organisation
-    // account stays pending_approval until M2-4-06): just confirm the code,
-    // exactly as before.
+    // No account, or an account that is not active (already past this step,
+    // or blocked): just confirm the code. An organisation admin who just
+    // proved the work-email domain is active here and is signed in like an
+    // individual (M2-4-06 approves the organisation in the same step).
     if (!account || account.accountState !== ACCOUNT_STATES.ACTIVE) {
       return {
         message: 'Verification code verified',

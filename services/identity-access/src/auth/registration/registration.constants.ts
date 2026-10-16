@@ -17,7 +17,12 @@ export type AccountRole = (typeof ACCOUNT_ROLES)[number];
 
 export const ACCOUNT_STATES = {
   PENDING_VERIFICATION: 'pending_verification',
-  /** Email verified; used by organisation sign-up until domain check (M2-4-06). */
+  /**
+   * Reserved for a user account held back after verification. Organisation
+   * sign-up (M2-4-06) does not use it: the organisation row is pending_approval
+   * until the email code proves the domain, and the admin's user row goes
+   * straight from pending_verification to active.
+   */
   PENDING_APPROVAL: 'pending_approval',
   ACTIVE: 'active',
 } as const;

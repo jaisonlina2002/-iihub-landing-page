@@ -8,6 +8,8 @@ import { RateLimitModule } from '../rate-limit/rate-limit.module';
 
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { OrgAuthController } from './org-auth.controller';
+import { OrgRegistrationService } from './registration/org-registration.service';
 import { RegistrationService } from './registration/registration.service';
 import { jwtOptionsFromConfig } from './session/jwt.config';
 import { SessionGuard } from './session/session.guard';
@@ -25,10 +27,11 @@ import { RbacService } from './rbac/rbac.service';
       useFactory: jwtOptionsFromConfig,
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, OrgAuthController],
   providers: [
     AuthService,
     RegistrationService,
+    OrgRegistrationService,
     SessionService,
     // Global: every route in the app needs a live session unless @Public().
     { provide: APP_GUARD, useClass: SessionGuard },

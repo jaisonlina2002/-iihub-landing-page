@@ -193,10 +193,14 @@ export class RegistrationService {
   }
 
   /**
-   * Call after OtpService has verified the code. Individuals are the only
-   * sign-up path (M2-4-03), so a pending account always becomes active; the
-   * returned id/email/accountRole let the controller create the session in the
-   * same step. Returns null when no account uses this email.
+   * Call after OtpService has verified the code. A pending account becomes
+   * active; the returned id/email/accountRole let the controller create the
+   * session in the same step. Returns null when no account uses this email.
+   *
+   * Organisation admins (M2-4-06): the code went to an address on the
+   * organisation's own domain, so a correct code is the domain proof - the
+   * organisation moves pending_approval -> approved in the same transaction
+   * and the admin is signed in like an individual.
    */
   async completeEmailVerification(
     email: string,
@@ -205,22 +209,59 @@ export class RegistrationService {
   > {
     const user = await this.prisma.user.findUnique({
       where: { email },
-      select: { id: true, email: true, accountRole: true, accountState: true },
+      select: {
+        id: true,
+        email: true,
+        accountRole: true,
+        accountState: true,
+        accountType: true,
+      },
     });
     if (!user) return null;
+    const result = {
+      id: user.id,
+      email: user.email,
+      accountRole: user.accountRole,
+      accountState: user.accountState,
+    };
     if (user.accountState !== ACCOUNT_STATES.PENDING_VERIFICATION) {
-      return user;
+      return result;
     }
 
-    // Matching on the current state makes a concurrent second verify a no-op
-    // instead of a second transition. An organisation account that is already
-    // pending_approval (M2-4-06) returns above with its state unchanged.
-    await this.prisma.user.updateMany({
-      where: { id: user.id, accountState: ACCOUNT_STATES.PENDING_VERIFICATION },
-      data: { emailVerified: true, accountState: ACCOUNT_STATES.ACTIVE },
+    await this.prisma.$transaction(async (tx) => {
+      // Matching on the current state makes a concurrent second verify a
+      // no-op instead of a second transition.
+      const moved = await tx.user.updateMany({
+        where: { id: user.id, accountState: ACCOUNT_STATES.PENDING_VERIFICATION },
+        data: { emailVerified: true, accountState: ACCOUNT_STATES.ACTIVE },
+      });
+      if (moved.count === 0 || user.accountType !== 'organization') return;
+
+      const membership = await tx.orgMember.findFirst({
+        where: { userId: user.id, status: 'active', role: 'admin' },
+        select: { orgId: true },
+      });
+      if (!membership) return;
+      const approved = await tx.organization.updateMany({
+        where: { id: membership.orgId, status: 'pending_approval' },
+        data: { status: 'approved' },
+      });
+      if (approved.count === 0) return;
+      await this.audit.logAction(
+        {
+          actorId: user.id,
+          actorType: 'user',
+          action: 'org_domain_verified',
+          entityType: 'organization',
+          entityId: membership.orgId,
+          oldValue: { status: 'pending_approval' },
+          newValue: { status: 'approved', verifiedBy: 'work_email_code' },
+        },
+        tx,
+      );
     });
 
-    return { ...user, accountState: ACCOUNT_STATES.ACTIVE };
+    return { ...result, accountState: ACCOUNT_STATES.ACTIVE };
   }
 
   /**
