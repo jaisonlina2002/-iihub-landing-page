@@ -7,7 +7,12 @@ import {
   isValidUrl,
   getVisibleBlocks,
 } from "../../lib/validation/profileSetup";
-import { saveProfileStep, checkUsername } from "../../lib/api/profileSetup";
+import {
+  saveProfileStep,
+  checkUsername,
+  getProfileSetup,
+  type ProfileSetupData,
+} from "../../lib/api/profileSetup";
 
 const personas = [
   "Student",
@@ -71,10 +76,13 @@ export default function ProfileSetupPage() {
 
   const [step, setStep] = useState(1);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   // Step 1
   const [username, setUsername] = useState("");
+  // The username already saved on the server (not checked for "taken").
+  const [savedUsername, setSavedUsername] = useState("");
   const [usernameStatus, setUsernameStatus] =
     useState<UsernameStatus>("idle");
   const [location, setLocation] = useState("");
@@ -185,11 +193,62 @@ export default function ProfileSetupPage() {
 
   const initials = (username.trim() || "U").slice(0, 2).toUpperCase();
 
+  // Puts the saved setup (from the server) into the form fields.
+  function applySetup(data: ProfileSetupData) {
+    setUsername(data.username);
+    setSavedUsername(data.username);
+    setLocation(data.location);
+    setAbout(data.about);
+    setSelectedPersonas(data.personas);
+
+    setInstitution(data.education?.institution ?? "");
+    setLevel(data.education?.level ?? "");
+    setDegree(data.education?.degree ?? "");
+    setEducationStart(data.education?.startYear ?? "");
+    setEducationEnd(data.education?.endYear ?? "");
+    setGrade(data.education?.grade ?? "");
+
+    setOrganisation(data.experience?.organisation ?? "");
+    setJobTitle(data.experience?.jobTitle ?? "");
+    setExperienceStart(data.experience?.startYear ?? "");
+    setExperienceEnd(data.experience?.endYear ?? "");
+
+    setSkills(data.skills);
+    setLanguages(
+      data.languages.length > 0
+        ? data.languages
+        : [{ name: "", level: "Conversational" }]
+    );
+    setLinkedin(data.linkedin);
+    setPortfolio(data.portfolio);
+    setVisibility(data.visibility);
+  }
+
+  // On page load: show the values that were saved earlier.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadSaved() {
+      try {
+        const data = await getProfileSetup();
+        if (!cancelled) applySetup(data);
+      } catch {
+        // First visit or not signed in yet: start with an empty form.
+      }
+    }
+
+    loadSaved();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Live username availability check (waits 500ms after typing stops)
   useEffect(() => {
     const value = username.trim();
 
-    if (!value || !usernameRegex.test(value)) {
+    // Empty, invalid, or the person's own saved username: no check needed.
+    if (!value || !usernameRegex.test(value) || value === savedUsername) {
       setUsernameStatus("idle");
       return;
     }
@@ -212,7 +271,7 @@ export default function ProfileSetupPage() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [username]);
+  }, [username, savedUsername]);
 
   function clearError(key: string) {
     setErrors((current) => {
@@ -295,25 +354,59 @@ export default function ProfileSetupPage() {
   function validateStep2() {
     const newErrors: Record<string, string> = {};
 
-    if (showEducation && educationStart && educationEnd) {
-      if (Number(educationEnd) < Number(educationStart)) {
-        newErrors.educationEnd = "End year cannot be before the start year.";
+    if (showEducation) {
+      const anyEducation =
+        institution.trim() ||
+        level ||
+        degree.trim() ||
+        educationStart ||
+        educationEnd ||
+        grade.trim();
+
+      // The server needs institution and level whenever education is sent.
+      if (anyEducation && !institution.trim()) {
+        newErrors.institution = "Enter the institution name.";
+      }
+      if (anyEducation && !level) {
+        newErrors.level = "Select your education level.";
+      }
+
+      if (educationStart && educationEnd) {
+        if (Number(educationEnd) < Number(educationStart)) {
+          newErrors.educationEnd = "End year cannot be before the start year.";
+        }
       }
     }
 
-    if (showExperience && experienceEnd.trim() !== "") {
-      const end = experienceEnd.trim().toLowerCase();
-      const isNow = end === "now";
-      const isYear = /^\d{4}$/.test(end);
+    if (showExperience) {
+      const anyExperience =
+        organisation.trim() ||
+        jobTitle.trim() ||
+        experienceStart ||
+        experienceEnd.trim();
 
-      if (!isNow && !isYear) {
-        newErrors.experienceEnd = 'Enter a 4-digit year or "now".';
-      } else if (
-        isYear &&
-        experienceStart &&
-        Number(end) < Number(experienceStart)
-      ) {
-        newErrors.experienceEnd = "End year cannot be before the start year.";
+      // The server needs organisation and title whenever experience is sent.
+      if (anyExperience && !organisation.trim()) {
+        newErrors.organisation = `Enter this: ${experienceText.orgLabel}`;
+      }
+      if (anyExperience && !jobTitle.trim()) {
+        newErrors.jobTitle = `Enter this: ${experienceText.titleLabel}`;
+      }
+
+      if (experienceEnd.trim() !== "") {
+        const end = experienceEnd.trim().toLowerCase();
+        const isNow = end === "now";
+        const isYear = /^\d{4}$/.test(end);
+
+        if (!isNow && !isYear) {
+          newErrors.experienceEnd = 'Enter a 4-digit year or "now".';
+        } else if (
+          isYear &&
+          experienceStart &&
+          Number(end) < Number(experienceStart)
+        ) {
+          newErrors.experienceEnd = "End year cannot be before the start year.";
+        }
       }
     }
 
@@ -336,13 +429,15 @@ export default function ProfileSetupPage() {
   }
 
   // Builds the payload for one step. Hidden blocks (deselected personas)
-  // keep their data in state but are NOT sent.
+  // are NOT sent, so the server keeps their old data.
+  // Empty text is sent as "" so the server clears the old value.
   function buildPayload(currentStep: number) {
     if (currentStep === 1) {
       return {
+        // Empty username is not sent (it would count as a username change).
         username: username.trim() || undefined,
-        location: location.trim() || undefined,
-        about: about.trim() || undefined,
+        location: location.trim(),
+        about: about.trim(),
         personas: selectedPersonas,
       };
     }
@@ -353,10 +448,10 @@ export default function ProfileSetupPage() {
           ? {
               institution: institution.trim() || undefined,
               level: level || undefined,
-              degree: degree.trim() || undefined,
+              degree: degree.trim(),
               startYear: educationStart ? Number(educationStart) : undefined,
               endYear: educationEnd ? Number(educationEnd) : undefined,
-              grade: grade.trim() || undefined,
+              grade: grade.trim(),
             }
           : undefined,
         experience: showExperience
@@ -373,26 +468,41 @@ export default function ProfileSetupPage() {
     return {
       skills,
       languages: languages.filter((language) => language.name.trim() !== ""),
-      linkedin: linkedin.trim() || undefined,
-      portfolio: portfolio.trim() || undefined,
+      linkedin: linkedin.trim(),
+      portfolio: portfolio.trim(),
       visibility,
     };
   }
 
-  // Each step is saved when the person moves on (Next / Skip / Finish).
-  // The real API call is wired in lib/api/profileSetup.ts (mock for now).
-  async function saveStep(currentStep: number) {
-    const payload = buildPayload(currentStep);
-    await saveProfileStep(currentStep as 1 | 2 | 3, payload);
+  // Saves one step. Returns true when it worked, false when it failed.
+  // The finally block always runs, so the button never gets stuck on
+  // "Saving...".
+  async function saveStep(currentStep: number): Promise<boolean> {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const payload = buildPayload(currentStep);
+      const saved = await saveProfileStep(currentStep as 1 | 2 | 3, payload);
+      applySetup(saved); // reload the form from the server response
+      return true;
+    } catch (error) {
+      setSaveError(
+        error instanceof Error
+          ? error.message
+          : "Something went wrong. Please try again."
+      );
+      return false;
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function goNext() {
     if (step === 1 && !validateStep1()) return;
     if (step === 2 && !validateStep2()) return;
 
-    setSaving(true);
-    await saveStep(step);
-    setSaving(false);
+    const saved = await saveStep(step);
+    if (!saved) return;
 
     // No persona selected: skip step 2 completely.
     if (step === 1 && !hasBackgroundStep) {
@@ -405,6 +515,7 @@ export default function ProfileSetupPage() {
 
   function goBack() {
     setErrors({});
+    setSaveError(null);
 
     // Coming back from step 3 with no persona: skip step 2 too.
     if (step === 3 && !hasBackgroundStep) {
@@ -416,18 +527,16 @@ export default function ProfileSetupPage() {
 
   // Skip: save the current step first, then go to /home.
   async function skipSetup() {
-    setSaving(true);
-    await saveStep(step);
-    setSaving(false);
+    const saved = await saveStep(step);
+    if (!saved) return;
     router.push("/home");
   }
 
   async function finishSetup() {
     if (!validateStep3()) return;
 
-    setSaving(true);
-    await saveStep(3);
-    setSaving(false);
+    const saved = await saveStep(3);
+    if (!saved) return;
     router.push("/home");
   }
 
@@ -625,10 +734,15 @@ export default function ProfileSetupPage() {
                   <input
                     id="institution"
                     value={institution}
-                    onChange={(e) => setInstitution(e.target.value)}
+                    onChange={(e) => {
+                      setInstitution(e.target.value);
+                      clearError("institution");
+                    }}
                     placeholder={educationText.institutionPlaceholder}
-                    className={inputClass()}
+                    aria-invalid={!!errors.institution}
+                    className={inputClass(errors.institution)}
                   />
+                  <FieldError message={errors.institution} />
                 </div>
 
                 <div>
@@ -638,8 +752,12 @@ export default function ProfileSetupPage() {
                   <select
                     id="level"
                     value={level}
-                    onChange={(e) => setLevel(e.target.value)}
-                    className={inputClass()}
+                    onChange={(e) => {
+                      setLevel(e.target.value);
+                      clearError("level");
+                    }}
+                    aria-invalid={!!errors.level}
+                    className={inputClass(errors.level)}
                   >
                     <option value="">Select level</option>
                     {educationLevels.map((item) => (
@@ -648,6 +766,7 @@ export default function ProfileSetupPage() {
                       </option>
                     ))}
                   </select>
+                  <FieldError message={errors.level} />
                 </div>
 
                 <div>
@@ -735,10 +854,15 @@ export default function ProfileSetupPage() {
                   <input
                     id="organisation"
                     value={organisation}
-                    onChange={(e) => setOrganisation(e.target.value)}
+                    onChange={(e) => {
+                      setOrganisation(e.target.value);
+                      clearError("organisation");
+                    }}
                     placeholder={experienceText.orgPlaceholder}
-                    className={inputClass()}
+                    aria-invalid={!!errors.organisation}
+                    className={inputClass(errors.organisation)}
                   />
+                  <FieldError message={errors.organisation} />
                 </div>
 
                 <div>
@@ -748,10 +872,15 @@ export default function ProfileSetupPage() {
                   <input
                     id="jobTitle"
                     value={jobTitle}
-                    onChange={(e) => setJobTitle(e.target.value)}
+                    onChange={(e) => {
+                      setJobTitle(e.target.value);
+                      clearError("jobTitle");
+                    }}
                     placeholder={experienceText.titlePlaceholder}
-                    className={inputClass()}
+                    aria-invalid={!!errors.jobTitle}
+                    className={inputClass(errors.jobTitle)}
                   />
+                  <FieldError message={errors.jobTitle} />
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
@@ -952,7 +1081,7 @@ export default function ProfileSetupPage() {
 
               <div>
                 <label htmlFor="portfolio" className={labelClass}>
-                  Portfolio website{" "}
+                  GitHub or portfolio link{" "}
                   <span className="font-normal text-gray-500">(optional)</span>
                 </label>
                 <input
@@ -963,7 +1092,7 @@ export default function ProfileSetupPage() {
                     setPortfolio(e.target.value);
                     clearError("portfolio");
                   }}
-                  placeholder="https://your-portfolio.com"
+                  placeholder="https://github.com/your-name or https://your-portfolio.com"
                   aria-invalid={!!errors.portfolio}
                   className={inputClass(errors.portfolio)}
                 />
@@ -1004,6 +1133,16 @@ export default function ProfileSetupPage() {
               </div>
             </fieldset>
           </div>
+        )}
+
+        {/* Server error (for example username taken, or 30-day limit) */}
+        {saveError && (
+          <p
+            role="alert"
+            className="mt-6 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700"
+          >
+            {saveError}
+          </p>
         )}
 
         {/* Footer buttons (stay visible on long pages) */}
