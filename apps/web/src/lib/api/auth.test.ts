@@ -19,11 +19,11 @@ describe('Auth API Client Verification', () => {
     } as Response);
 
     const res = await registerUser({
-      fullName: 'Aakash',
+      firstName: 'Aakash',
+      lastName: 'Kumar',
       email: 'aakash@example.com',
       mobile: '9876543210',
       password: 'Password123!',
-      accountRole: 'student',
       acceptTerms: true,
     });
 
@@ -33,6 +33,20 @@ describe('Auth API Client Verification', () => {
       // credentials:include - the session lives in httpOnly cookies
       expect.objectContaining({ method: 'POST', credentials: 'include' })
     );
+
+    // The API rejects unknown fields with a 400.
+    const [, init] = (global.fetch as jest.Mock).mock.calls[0];
+    const body = JSON.parse(init.body);
+    expect(body).not.toHaveProperty('fullName');
+    expect(body).not.toHaveProperty('accountRole');
+    expect(body).toEqual({
+      firstName: 'Aakash',
+      lastName: 'Kumar',
+      email: 'aakash@example.com',
+      mobile: '9876543210',
+      password: 'Password123!',
+      acceptTerms: true,
+    });
   });
 
   test('loginUser handles 401 sanitized error properly', async () => {

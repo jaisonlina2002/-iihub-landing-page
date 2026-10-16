@@ -11,14 +11,13 @@ import type { SignupValues } from '@/lib/validation/signup';
 /**
  * Individual registration only.
  *
- * The organisation and institution tracks have their own routes now, so
- * the tabs and the organisation-type selector that used to live here are
- * gone - keeping them would reintroduce the two account types this task
- * asked to separate.
+ * The organisation and institution tracks have their own routes now (see
+ * M2-4-12), so there are no tabs and no organisation form here.
  *
- * Built against the agreed M2-4-03 contract (shapes fixed Oct 12): the
- * payload below is what the real endpoint expects when it is wired on
- * Oct 16.
+ * `POST /api/auth/register` takes: firstName (required), lastName
+ * (optional), email, mobile, password, acceptTerms. It rejects unknown
+ * fields with a 400, so `fullName` and `accountRole` must NOT be sent.
+ * Personas are chosen later, in profile setup.
  */
 const INDIVIDUAL_SUBTITLE =
   'Join the verified innovation network and start showcasing your projects.';
@@ -54,12 +53,15 @@ export default function SignupPage() {
   const [step, setStep] = useState(0);
 
   async function handleIndividualSubmit(values: SignupValues) {
+    const lastName = values.lastName.trim();
+
     const response = await registerUser({
-      fullName: values.fullName,
+      firstName: values.firstName.trim(),
+      // Optional: leave the key out entirely when it is empty.
+      ...(lastName ? { lastName } : {}),
       email: values.email,
       mobile: values.mobile,
       password: values.password,
-      accountRole: 'student',
       acceptTerms: values.terms,
     });
 

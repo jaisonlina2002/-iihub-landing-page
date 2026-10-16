@@ -5,7 +5,6 @@ import { useEffect, useState, type FormEvent } from 'react';
 import GoogleSignupButton from './GoogleSignupButton';
 import { Field, Spinner, StrengthMeter } from './AuthField';
 import {
-  FULL_NAME_MAX_LENGTH,
   MOBILE_LENGTH,
   hasErrors,
   sanitizeErrorMessage,
@@ -56,7 +55,8 @@ export default function IndividualSignupForm({
   termsHref = '/terms',
 }: IndividualSignupFormProps) {
   const [values, setValues] = useState<SignupValues>({
-    fullName: '',
+    firstName: '',
+    lastName: '',
     email: '',
     mobile: '',
     password: '',
@@ -64,16 +64,13 @@ export default function IndividualSignupForm({
     terms: false,
   });
 
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
   const [step, setStep] = useState(0);
   const [touched, setTouched] = useState<
     Partial<Record<SignupField, boolean>>
   >({});
   /**
-   * First and last name live outside `values` until step 1 is complete, so
-   * they need their own "the user tried to move on" flag. Set the moment
-   * Next is clicked on step 1 and left on afterwards, so a correction
+   * The name boxes get their own "the user tried to move on" flag. Set the
+   * moment Next is clicked on step 1 and left on afterwards, so a correction
    * re-validates live instead of waiting for another click.
    */
   const [nameAttempted, setNameAttempted] = useState(false);
@@ -96,13 +93,14 @@ export default function IndividualSignupForm({
     return undefined;
   }
 
-  /** Both name boxes are validated the moment the user tries to advance. */
+  /** First name is required; last name is only checked when typed. */
   const firstError = nameAttempted
-    ? validateNamePart(firstName, 'First name')
+    ? validateNamePart(values.firstName, 'First name')
     : undefined;
-  const lastError = nameAttempted
-    ? validateNamePart(lastName, 'Last name')
-    : undefined;
+  const lastError =
+    nameAttempted && values.lastName.trim() !== ''
+      ? validateNamePart(values.lastName, 'Last name')
+      : undefined;
 
   function set<Field extends SignupField>(
     field: Field,
@@ -114,11 +112,6 @@ export default function IndividualSignupForm({
 
   function touch(field: SignupField) {
     setTouched((previous) => ({ ...previous, [field]: true }));
-  }
-
-  /** Joins the two name boxes the way the API wants it. */
-  function composeFullName(): string {
-    return `${firstName.trim()} ${lastName.trim()}`.trim();
   }
 
   /**
@@ -142,26 +135,19 @@ export default function IndividualSignupForm({
 
     // ---- Step 1: personal information ---------------------------------
     if (step === 1) {
-      const first = validateNamePart(firstName, 'First name');
-      const last = validateNamePart(lastName, 'Last name');
-
-      if (first || last) {
-        setNameAttempted(true);
-        setFormError('Please check your first and last name.');
-        return;
-      }
-
-      const fullName = composeFullName();
-      if (fullName.length > FULL_NAME_MAX_LENGTH) {
-        setNameAttempted(true);
-        setFormError(
-          `Your full name must be ${FULL_NAME_MAX_LENGTH} characters or fewer.`
-        );
-        return;
-      }
+      const first = validateNamePart(values.firstName, 'First name');
+      const last =
+        values.lastName.trim() !== ''
+          ? validateNamePart(values.lastName, 'Last name')
+          : undefined;
 
       setNameAttempted(true);
-      set('fullName', fullName);
+
+      if (first || last) {
+        setFormError('Please check your name.');
+        return;
+      }
+
       setStep(2);
       return;
     }
@@ -182,14 +168,12 @@ export default function IndividualSignupForm({
     event.preventDefault();
     setFormError(null);
 
-    const finalValues = { ...values, fullName: composeFullName() };
-    setValues(finalValues);
-
-    const result = validateSignup(finalValues);
+    const result = validateSignup(values);
 
     if (hasErrors(result)) {
       setTouched({
-        fullName: true,
+        firstName: true,
+        lastName: true,
         email: true,
         mobile: true,
         password: true,
@@ -210,7 +194,7 @@ export default function IndividualSignupForm({
 
     setSubmitting(true);
     try {
-      await onSubmit(finalValues);
+      await onSubmit(values);
     } catch (error) {
       setFormError(sanitizeErrorMessage(error));
     } finally {
@@ -302,28 +286,21 @@ export default function IndividualSignupForm({
             type="text"
             autoComplete="given-name"
             placeholder="Enter your first name"
-            value={firstName}
+            value={values.firstName}
             error={firstError}
             required
-            onChange={(value) => {
-              setFirstName(value);
-              setFormError(null);
-            }}
+            onChange={(value) => set('firstName', value)}
           />
 
           <Field
             id="signup-last-name"
-            label="Last Name"
+            label="Last Name (optional)"
             type="text"
             autoComplete="family-name"
             placeholder="Enter your last name"
-            value={lastName}
+            value={values.lastName}
             error={lastError}
-            required
-            onChange={(value) => {
-              setLastName(value);
-              setFormError(null);
-            }}
+            onChange={(value) => set('lastName', value)}
           />
         </section>
       )}
