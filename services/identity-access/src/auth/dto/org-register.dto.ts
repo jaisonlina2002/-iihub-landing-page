@@ -13,6 +13,7 @@ import {
 } from 'class-validator';
 
 import {
+  INSTITUTION_FORM_TYPES,
   ORGANISATION_FORM_TYPES,
 } from '../registration/org-registration.constants';
 import { PASSWORD_PATTERN, REGISTRATION_MESSAGES } from '../registration/registration.constants';
@@ -41,8 +42,13 @@ export class OrgRegisterDto {
   @MaxLength(120)
   organisationName!: string;
 
-  @IsIn(ORGANISATION_FORM_TYPES)
-  organisationType!: (typeof ORGANISATION_FORM_TYPES)[number];
+  // Institution types are accepted here on purpose: the service refuses them
+  // with ORG_MESSAGES.INSTITUTION_TYPE (a message that points at the
+  // institution sign-up) instead of the generic IsIn wording.
+  @IsIn([...ORGANISATION_FORM_TYPES, ...INSTITUTION_FORM_TYPES])
+  organisationType!:
+    | (typeof ORGANISATION_FORM_TYPES)[number]
+    | (typeof INSTITUTION_FORM_TYPES)[number];
 
   @Transform(trim)
   @IsString()

@@ -169,7 +169,7 @@ describeStack('Organisation sign-up and sign-in (HTTP)', () => {
       const org = await orgByDomain(domain);
       expect(org).toMatchObject({
         domain,
-        orgType: 'company',
+        orgType: 'sme',
         status: 'pending_approval',
         verified: false,
         website: `https://www.${domain}`,
@@ -190,17 +190,20 @@ describeStack('Organisation sign-up and sign-in (HTTP)', () => {
       expect(audit).toMatchObject({ actorId: user?.id, result: 'success' });
     });
 
+    // M2-4-06 step 1: the form value IS the stored value - no mapping layer.
     it.each([
-      ['startup', 'startup'],
-      ['sme', 'company'],
-      ['enterprise', 'company'],
-      ['government', 'other'],
-      ['ngo', 'ngo'],
-      ['other', 'other'],
-    ])('form type %s is stored as org_type %s', async (formType, stored) => {
+      'startup',
+      'sme',
+      'enterprise',
+      'government',
+      'ngo',
+      'incubator',
+      'industry_body',
+      'other',
+    ])('category %s is stored verbatim in org_type', async (formType) => {
       const domain = newDomain();
       await orgSignUp({ organisationType: formType, email: `a@${domain}` }).expect(201);
-      expect((await orgByDomain(domain))?.orgType).toBe(stored);
+      expect((await orgByDomain(domain))?.orgType).toBe(formType);
     });
 
     it.each([
@@ -343,6 +346,31 @@ describeStack('Organisation sign-up and sign-in (HTTP)', () => {
         .get('/api/auth/org/domain-status')
         .query({ domain: 'x@y' })
         .expect(400);
+    });
+
+    // M2-4-06 step 3: the probe gets its own bucket - 30/min per IP.
+    it('answers 429 with Retry-After after 30 probes in a minute', async () => {
+      // One fixed client address, otherwise the suite's random
+      // X-Forwarded-For gives every probe its own bucket.
+      const RATE_IP = '10.99.98.97';
+      const probe = () =>
+        request(app.getHttpServer())
+          .get('/api/auth/org/domain-status')
+          .set('X-Forwarded-For', RATE_IP)
+          .query({ domain: newDomain() });
+      const clearBucket = async () => {
+        await redis.del(`rate:domain-status:${RATE_IP}`);
+      };
+
+      await clearBucket();
+      for (let i = 0; i < 30; i++) {
+        await probe().expect(200);
+      }
+
+      const res = await probe().expect(429);
+      expect(res.headers['retry-after']).toBeDefined();
+
+      await clearBucket();
     });
   });
 

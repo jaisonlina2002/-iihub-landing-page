@@ -49,6 +49,19 @@ const GENERIC_LOGIN_ERROR = {
   message: 'Invalid email or password',
 };
 
+/**
+ * M2-4-06 step 2: /login is the individual door. A correct organisation
+ * password is told where to go instead of being let in - the mirror of the
+ * 403 the organisation door gives members. A wrong password never reaches
+ * this branch (it falls into GENERIC_LOGIN_ERROR above), so the 403 cannot
+ * be used to discover which identifiers are organisation accounts.
+ */
+const MEMBER_PORTAL_ERROR = {
+  statusCode: 403,
+  message:
+    'That looks like an organisation account, not a member account. Organisations sign in on the organisation sign-in page.',
+};
+
 @Controller('api/auth')
 export class AuthController {
   private readonly logger = new Logger(AuthController.name);
@@ -128,6 +141,13 @@ export class AuthController {
       }
 
       throw new HttpException(GENERIC_LOGIN_ERROR, HttpStatus.UNAUTHORIZED);
+    }
+
+    // Right password, wrong portal (M2-4-06 step 2): no session, no
+    // failed-login record - the same shape the organisation door gives
+    // members, in reverse.
+    if (user.accountType === 'organization') {
+      throw new HttpException(MEMBER_PORTAL_ERROR, HttpStatus.FORBIDDEN);
     }
 
     await this.authService.clearFailedLogin(loginDto.loginIdentifier);

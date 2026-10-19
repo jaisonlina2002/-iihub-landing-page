@@ -13,13 +13,11 @@ import { PrismaService } from '../../prisma/prisma.service';
 import type { OrgRegisterDto } from '../dto/org-register.dto';
 import {
   INSTITUTION_FORM_TYPES,
-  ORGANISATION_TYPE_TO_ORG_TYPE,
   ORG_MESSAGES,
   ORG_STATUS,
   emailDomain,
   isFreeMailDomain,
   splitContactName,
-  type OrganisationFormType,
 } from './org-registration.constants';
 import {
   ACCOUNT_STATES,
@@ -116,8 +114,8 @@ export class OrgRegistrationService {
     if ((INSTITUTION_FORM_TYPES as readonly string[]).includes(dto.organisationType)) {
       throw new BadRequestException(ORG_MESSAGES.INSTITUTION_TYPE);
     }
-    const orgType =
-      ORGANISATION_TYPE_TO_ORG_TYPE[dto.organisationType as OrganisationFormType];
+    // The form value is the stored value (M2-4-06 step 1): no mapping.
+    const orgType = dto.organisationType;
 
     const domain = emailDomain(dto.email);
     if (!domain || isFreeMailDomain(domain)) {

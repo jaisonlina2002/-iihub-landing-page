@@ -63,28 +63,29 @@ export const FREE_MAIL_DOMAINS: readonly string[] = [
 ];
 
 /**
- * The form's organisation types mapped onto organizations.org_type
- * (company | startup | ngo | other | incubator). Colleges and research
- * institutes are institutions with their own table and sign-up (M2-5-02), so
- * they are not here; they are refused with INSTITUTION_TYPE_MESSAGE.
+ * The eight organisation categories (M2-4-06). The form value IS the stored
+ * value: organizations.org_type takes these verbatim, so there is no mapping
+ * layer. `company` exists only in the database CHECK as the legacy value of
+ * rows created before this list and is not offered on new sign-ups.
+ *
+ * Colleges and research institutes are institutions with their own table and
+ * sign-up (M2-5-02), so they are not here; they are refused with
+ * ORG_MESSAGES.INSTITUTION_TYPE.
  */
-export const ORGANISATION_TYPE_TO_ORG_TYPE = {
-  startup: 'startup',
-  sme: 'company',
-  enterprise: 'company',
-  government: 'other',
-  ngo: 'ngo',
-  other: 'other',
-} as const;
+export const ORGANISATION_FORM_TYPES = [
+  'startup',
+  'sme',
+  'enterprise',
+  'government',
+  'ngo',
+  'incubator',
+  'industry_body',
+  'other',
+] as const;
 
-export type OrganisationFormType = keyof typeof ORGANISATION_TYPE_TO_ORG_TYPE;
+export type OrganisationFormType = (typeof ORGANISATION_FORM_TYPES)[number];
 
 export const INSTITUTION_FORM_TYPES = ['college', 'research_institute'] as const;
-
-export const ORGANISATION_FORM_TYPES = [
-  ...(Object.keys(ORGANISATION_TYPE_TO_ORG_TYPE) as OrganisationFormType[]),
-  ...INSTITUTION_FORM_TYPES,
-] as const;
 
 /** organizations.status values (CHECK in the 20261011150000 migration). */
 export const ORG_STATUS = {

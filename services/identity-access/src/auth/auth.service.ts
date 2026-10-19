@@ -21,6 +21,8 @@ export interface VerifiedCredentials {
   email: string;
   username: string;
   accountRole: string[];
+  /** individual | organization | institution - which door may let them in. */
+  accountType: string;
 }
 
 /** Emails contain "@", usernames cannot (M2-4-04) - one field, two shapes. */
@@ -67,6 +69,7 @@ export class AuthService {
       email: user.email,
       username: user.username,
       accountRole: user.accountRole,
+      accountType: user.accountType,
     };
   }
 

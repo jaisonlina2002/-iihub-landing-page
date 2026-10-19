@@ -170,6 +170,7 @@ export class OrgAuthController {
    * the domain.
    */
   @Public()
+  @UseGuards(RateLimitGuard)
   @Get('domain-status')
   async domainStatus(@Query() query: OrgDomainStatusQueryDto) {
     return { registered: await this.orgRegistration.isDomainTaken(query.domain) };

@@ -504,6 +504,7 @@ describe('AuthController', () => {
           email: 'user@iihub.test',
           username: 'user',
           accountRole: ['student'],
+          accountType: 'individual',
         });
       const clear = jest
         .spyOn(authService, 'clearFailedLogin')

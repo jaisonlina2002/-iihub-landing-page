@@ -137,7 +137,7 @@ model Organization {
   domain          String    @db.VarChar(150)   // unique per lower(domain) while not deleted (partial index in the migration)
   address         String?   @db.Text
   website         String?   @db.VarChar(255)
-  orgType         String    @map("org_type") @db.VarChar(20)   // company | startup | ngo | other | incubator
+  orgType         String    @map("org_type") @db.VarChar(20)   // startup | sme | enterprise | government | ngo | incubator | industry_body | other  ('company' = legacy rows only, not offered on new sign-ups; CHECK in migration 20261019090000)
   status          String    @default("pending_approval") @db.VarChar(20)
   rejectionReason String?   @map("rejection_reason") @db.Text
   verified        Boolean   @default(false)

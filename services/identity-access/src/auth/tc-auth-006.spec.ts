@@ -30,10 +30,17 @@ const PASSWORD = 'Password@123';
 const ACTIVE_EMAIL = 'tc-auth-006@iihub.test';
 const PENDING_EMAIL = 'tc-auth-006-pending@iihub.test';
 const LOCK_EMAIL = 'tc-auth-006-lock@iihub.test';
+const ORG_EMAIL = 'tc-auth-006-org@iihub.test';
 
 /** The exact body every failed login must return - never says which half. */
 const GENERIC_401 = { statusCode: 401, message: 'Invalid email or password' };
 const LOCK_429 = { statusCode: 429, message: 'Too many failed login attempts' };
+/** M2-4-06 step 2: right password, wrong portal on /login. */
+const MEMBER_PORTAL_403 = {
+  statusCode: 403,
+  message:
+    'That looks like an organisation account, not a member account. Organisations sign in on the organisation sign-in page.',
+};
 
 /**
  * TC_AUTH_006 (IIHUB_Test_Cases_v4.xlsx, Login & Auth): "Verify successful
@@ -146,6 +153,26 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
         accountState: 'active',
       },
     });
+    // M2-4-06 step 2: an active organisation admin standing at the member
+    // door. No org membership row is needed - the 403 keys on accountType.
+    // accountRole mirrors what org registration writes (an empty list).
+    await prisma.user.upsert({
+      where: { email: ORG_EMAIL },
+      update: { passwordHash: hash, accountState: 'active', accountType: 'organization' },
+      create: {
+        fullName: 'TC Auth 006 Org',
+        firstName: 'TC',
+        lastName: 'Auth 006 Org',
+        username: 'tc.auth006org',
+        email: ORG_EMAIL,
+        passwordHash: hash,
+        accountRole: [],
+        consentAt: new Date(),
+        accountState: 'active',
+        emailVerified: true,
+        accountType: 'organization',
+      },
+    });
   });
 
   beforeEach(async () => {
@@ -157,7 +184,7 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
   afterAll(async () => {
     await clearRateKeys();
     await prisma.user.deleteMany({
-      where: { email: { in: [ACTIVE_EMAIL, PENDING_EMAIL, LOCK_EMAIL] } },
+      where: { email: { in: [ACTIVE_EMAIL, PENDING_EMAIL, LOCK_EMAIL, ORG_EMAIL] } },
     });
     await redis.quit();
     await app.close();
@@ -316,6 +343,25 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
 
     expect(unknown.body).toEqual(GENERIC_401);
     expect(unknown.body).toEqual(wrong.body);
+  });
+
+  // M2-4-06 step 2 - /login is the individual door, the mirror of the 403
+  // the organisation door gives members.
+  it('an organisation account with the right password -> 403 to the organisation portal, no session', async () => {
+    const res = await login({ email: ORG_EMAIL, password: PASSWORD }).expect(403);
+
+    expect(res.body).toEqual(MEMBER_PORTAL_403);
+    expect(res.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('an organisation account with a wrong password still gets the plain 401', async () => {
+    const res = await login({
+      email: ORG_EMAIL,
+      password: 'WrongPassword#1',
+    }).expect(401);
+
+    expect(res.body).toEqual(GENERIC_401);
+    expect(res.headers['set-cookie']).toBeUndefined();
   });
 
   it('an account that is not active yet cannot log in (TC_AUTH_004)', async () => {
