@@ -16,7 +16,10 @@ import { NETWORK_ERROR_MESSAGE, sanitizeErrorMessage } from '../validation/auth'
 
 import { API_BASE_URL } from './client';
 
-/** Roles the backend `RegisterDto` accepts for `accountRole`. */
+/**
+ * Roles are no longer sent at sign-up. Personas are chosen later in the
+ * profile-setup flow. Kept only so existing imports keep compiling.
+ */
 export type AccountRole =
   | 'student'
   | 'researcher'
@@ -26,13 +29,19 @@ export type AccountRole =
   | 'college_admin'
   | 'corporate_admin';
 
-/** Fields `POST /api/auth/register` accepts today. */
+/**
+ * Fields `POST /api/auth/register` accepts.
+ *
+ * `fullName` and `accountRole` are NOT accepted any more: the API rejects
+ * unknown fields with a 400, so they must never be sent.
+ */
 export interface RegisterPayload {
-  fullName: string;
+  firstName: string;
+  lastName?: string;
   email: string;
+  /** 10 digits, starts with 6 to 9. */
   mobile: string;
   password: string;
-  accountRole: AccountRole;
   acceptTerms: boolean;
 }
 
@@ -201,9 +210,8 @@ async function postJson(
 /**
  * Creates an account — `POST /api/auth/register` (AC-01.1).
  *
- * Sends all six `RegisterDto` fields: `fullName`, `email`, `mobile`,
- * `password`, `accountRole`, `acceptTerms` - the same shape
- * `validateSignup()` enforces client-side before this is called.
+ * Sends `firstName`, `lastName` (optional), `email`, `mobile`, `password`
+ * and `acceptTerms`. Do not add any other field: unknown fields get a 400.
  */
 export async function registerUser(
   payload: RegisterPayload
@@ -216,7 +224,13 @@ export async function loginUser(payload: LoginPayload): Promise<AuthResponse> {
   return postJson('login', payload);
 }
 
-/** Confirms the 6-digit code — `POST /api/auth/otp/verify` (AC-01.2). */
+/**
+ * Confirms the 6-digit code — `POST /api/auth/otp/verify` (AC-01.2).
+ *
+ * A correct code now also signs the person in: the server sets the
+ * `iihub_at` and `iihub_rt` cookies, so no second sign-in call is needed.
+ * The response also carries the tokens for Bearer clients.
+ */
 export async function verifyOtp(
   payload: VerifyOtpPayload
 ): Promise<AuthResponse> {

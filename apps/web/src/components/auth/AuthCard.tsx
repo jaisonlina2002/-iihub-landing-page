@@ -28,24 +28,14 @@ export interface AuthCardProps {
    */
   width?: 'sm' | 'md';
 
-  /* --------------------------------------------------------------------- *
-   * Split (two-column) layout                                             *
-   * --------------------------------------------------------------------- */
-
   /**
    * The visual — normally `<AuthVisual />` or an illustration.
    *
-   * It is shown in ONE place at a time, never both at once:
+   *   - Tablet & desktop (>=768px): rendered inside the brand panel on the
+   *     LEFT, with the form on the RIGHT.
+   *   - Mobile (<768px): rendered INSIDE the card, under the subtitle.
    *
-   *   - **Tablet & desktop (>=768px):** rendered inside a panel on the
-   *     RIGHT, with the form on the LEFT.
-   *   - **Mobile (<768px):** rendered INSIDE the card, directly under the
-   *     subtitle and above the form — the exact slot the original
-   *     single-card design used.
-   *
-   * When omitted the screen stays a single centred card with no visual at
-   * all, which is what the OTP, Welcome, Privacy and Profile Setup screens
-   * want.
+   * When omitted the screen stays a single centred card.
    */
   visual?: ReactNode;
   /** Optional heading rendered in the visual panel, above `visual`. */
@@ -62,18 +52,14 @@ const WIDTH_CLASSES: Record<'sm' | 'md', string> = {
 /**
  * Shared shell for every auth screen (sign in, sign up, OTP).
  *
- * It owns the page background, the responsive frame and the card markup so
- * the screens share one theme. Children are rendered where the prototype
- * keeps its form fields, between the subtitle and the footer link.
+ * Polished version: soft brand-tinted page background, a refined white form
+ * card, and (when `visual` is passed) a navy brand panel on the LEFT with
+ * the animation sitting on a white rounded tile so any Lottie colours stay
+ * readable.
  *
- * Passing `visual` turns on the split layout: on tablet and desktop the form
- * sits on the left with the visual in a panel on the right; below 768px the
- * panel disappears and the same visual renders INSIDE the card, in the slot
- * the original single-card design used. Passing nothing keeps the original
- * single centred card, so the screens that have no visual are unaffected.
- *
- * The page is sized with `min-h-screen`, never `h-screen` or
- * `overflow-hidden`, so a form taller than the viewport still scrolls.
+ * Layout logic is unchanged: `min-h-screen` (never `h-screen`), the visual
+ * shows in ONE place at a time (`md:hidden` card slot vs `hidden md:flex`
+ * panel), and no `visual` keeps the single centred card.
  */
 export default function AuthCard({
   title,
@@ -93,34 +79,32 @@ export default function AuthCard({
   const split = visual !== undefined;
 
   return (
-    <main className="min-h-screen w-full bg-slate-50">
+    <main className="min-h-screen w-full bg-gradient-to-br from-brand-mist via-white to-brand-mist">
       <div
         className={[
           'mx-auto w-full min-h-screen',
-          // max-w-6xl caps the split frame; the single-card case stays
-          // unconstrained so the card itself controls its own width.
           split ? 'max-w-6xl md:grid md:grid-cols-2' : '',
         ].join(' ')}
       >
-        {/* ---------------------------- FORM (left / top) ---------------- */}
+        {/* ---------------------------- FORM (right on desktop) ---------- */}
         <div className="flex min-w-0 items-center justify-center px-4 py-8 sm:px-6 md:px-8 md:py-12">
           <section
-            className={`w-full ${WIDTH_CLASSES[width]} space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_0_rgba(15,23,42,0.04),0_16px_40px_-16px_rgba(15,23,42,0.18)] sm:p-7`}
+            className={`w-full ${WIDTH_CLASSES[width]} space-y-6 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-[0_1px_2px_0_rgba(16,42,99,0.05),0_24px_48px_-20px_rgba(16,42,99,0.25)] sm:p-8`}
           >
-            <div className={centred ? 'space-y-2.5 text-center' : 'space-y-3'}>
+            <div className={centred ? 'space-y-3 text-center' : 'space-y-3'}>
               <header
                 className={
                   centred
-                    ? 'flex flex-col items-center gap-2.5'
-                    : 'flex items-center gap-2.5'
+                    ? 'flex flex-col items-center gap-3'
+                    : 'flex items-center gap-3'
                 }
               >
-                <span className="flex items-center justify-center rounded-lg bg-slate-900 p-2 text-sm font-black">
+                <span className="flex items-center justify-center rounded-xl bg-brand-ink px-2.5 py-2 text-sm font-black shadow-md shadow-brand-navy/30 ring-1 ring-white/10">
                   <span className="text-[#FF9933]">I</span>
                   <span className="text-white">I</span>
-                  <span className="text-[#128807]">H</span>
+                  <span className="text-[#34c46a]">H</span>
                 </span>
-                <h1 className="font-heading text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
+                <h1 className="font-heading text-xl font-extrabold tracking-tight text-brand-ink sm:text-2xl">
                   {title}
                 </h1>
               </header>
@@ -135,9 +119,7 @@ export default function AuthCard({
             {alert}
 
             {/* Mobile only. On tablet and desktop this same node is
-                rendered in the side panel further down instead, so the card
-                carries nothing but the form. `md:hidden` and the panel's
-                `hidden md:flex` are the two halves of that either/or. */}
+                rendered in the brand panel instead. */}
             {visual !== undefined ? (
               <div className="md:hidden">{visual}</div>
             ) : null}
@@ -145,11 +127,11 @@ export default function AuthCard({
             {children}
 
             {footerLinkLabel ? (
-              <p className="text-center text-xs text-slate-500">
+              <p className="border-t border-slate-100 pt-5 text-center text-sm text-slate-500">
                 {footerPrompt ? <span>{footerPrompt} </span> : null}
                 <Link
                   href={footerLinkHref ?? '#'}
-                  className="font-semibold text-indigo-600 hover:text-indigo-700 hover:underline"
+                  className="font-semibold text-brand-navy underline-offset-4 transition-colors hover:text-brand-orange hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2 rounded"
                 >
                   {footerLinkLabel}
                 </Link>
@@ -158,25 +140,36 @@ export default function AuthCard({
           </section>
         </div>
 
-        {/* ---------------------- VISUAL (right, tablet/desktop only) ---- */}
+        {/* ---------------------- VISUAL (left, tablet/desktop only) ----- */}
         {split ? (
-          <aside className="hidden min-w-0 flex-col items-center justify-center gap-7 border-l border-slate-200 bg-slate-50 px-6 py-12 md:flex md:px-10">
-            <div className="w-full max-w-sm text-center">
+          <aside className="relative m-4 hidden min-w-0 flex-col md:order-first items-center justify-center gap-8 overflow-hidden rounded-3xl bg-gradient-to-br from-brand-navy via-brand-ink to-[#0a1b44] px-6 py-12 text-white md:flex md:px-10">
+            {/* Decorative glows - purely visual. */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-brand-orange/25 blur-3xl"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-28 -left-24 h-72 w-72 rounded-full bg-sky-400/20 blur-3xl"
+            />
+
+            <div className="relative w-full max-w-sm text-center">
               {visualTitle ? (
-                <h2 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+                <h2 className="font-heading text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
                   {visualTitle}
                 </h2>
               ) : null}
               {visualSubtitle ? (
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                <p className="mt-3 text-sm leading-relaxed text-white/75">
                   {visualSubtitle}
                 </p>
               ) : null}
             </div>
 
-            {/* `min-w-0` + a full-width child keeps the animation inside the
-                column, so nothing can push the page sideways. */}
-            <div className="w-full min-w-0">{visual}</div>
+            {/* White tile keeps the Lottie readable whatever its colours. */}
+            <div className="relative w-full min-w-0 max-w-sm rounded-3xl bg-white p-4 shadow-2xl shadow-black/30 ring-1 ring-white/20">
+              {visual}
+            </div>
           </aside>
         ) : null}
       </div>
