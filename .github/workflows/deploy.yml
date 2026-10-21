@@ -185,6 +185,13 @@ jobs:
         run: |
           ssh staging 'echo "Connected to $(hostname) as $(whoami)"; docker compose version'
 
+      - name: Copy the staging compose file and proxy config
+        run: |
+          # The secrets file (~/i2hub-staging/.env) is created by hand on the
+          # VM and is never copied or overwritten here.
+          ssh staging 'mkdir -p ~/i2hub-staging'
+          scp docker-compose.staging.yml deploy/staging/Caddyfile staging:~/i2hub-staging/
+
       - name: Pull images, migrate, and restart
         env:
           API_IMAGE: ${{ needs.preflight.outputs.image_prefix }}/identity-access:${{ needs.preflight.outputs.short_sha }}
@@ -195,7 +202,7 @@ jobs:
           # prefix variables instead.
           ssh staging "API_IMAGE='$API_IMAGE' WEB_IMAGE='$WEB_IMAGE' bash -s" <<'REMOTE'
           set -euo pipefail
-          cd ~/iihub-aems
+          cd ~/i2hub-staging
 
           echo "--- pulling images ---"
           docker compose -f docker-compose.staging.yml pull
@@ -220,7 +227,7 @@ jobs:
         run: |
           ssh staging "API_IMAGE='$API_IMAGE' WEB_IMAGE='$WEB_IMAGE' bash -s" <<'REMOTE'
           set -euo pipefail
-          cd ~/iihub-aems
+          cd ~/i2hub-staging
 
           echo "Waiting for the API /health endpoint ..."
           for i in $(seq 1 30); do
