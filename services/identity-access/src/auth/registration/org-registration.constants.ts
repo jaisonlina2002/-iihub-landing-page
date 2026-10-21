@@ -1,0 +1,132 @@
+/**
+ * M2-4-06: organisation sign-up. Rules that belong to the organisation track
+ * only; the shared pieces (password rule, bcrypt cost, terms version) stay in
+ * registration.constants.ts.
+ */
+
+/**
+ * Public and throw-away mailboxes an organisation cannot register with. An
+ * organisation is proved by an address on its own domain (one domain, one
+ * organisation), so a shared mailbox proves nothing. Kept in step with
+ * FREE_MAIL_DOMAINS in apps/web/src/lib/validation/org.ts - the server is the
+ * authority, the web list only gives an early inline error.
+ *
+ * Matched on a dot boundary: mail.yahoo.com is caught by yahoo.com,
+ * notyahoo.com is not.
+ */
+export const FREE_MAIL_DOMAINS: readonly string[] = [
+  // Global
+  'gmail.com',
+  'googlemail.com',
+  'yahoo.com',
+  'yahoo.co.in',
+  'yahoo.in',
+  'ymail.com',
+  'hotmail.com',
+  'outlook.com',
+  'live.com',
+  'msn.com',
+  'aol.com',
+  'icloud.com',
+  'me.com',
+  'mac.com',
+  'protonmail.com',
+  'proton.me',
+  'pm.me',
+  'gmx.com',
+  'gmx.de',
+  'mail.com',
+  'zoho.com',
+  'zohomail.in',
+  'yandex.com',
+  'fastmail.com',
+  'hushmail.com',
+  'tutanota.com',
+  'tuta.io',
+  // India-facing free mail
+  'rediffmail.com',
+  'indiatimes.com',
+  'sancharnet.in',
+  // Throw-away / disposable
+  'temp-mail.org',
+  'tempmail.com',
+  '10minutemail.com',
+  'guerrillamail.com',
+  'mailinator.com',
+  'trashmail.com',
+  'yopmail.com',
+  'sharklasers.com',
+  'getnada.com',
+  'maildrop.cc',
+  'dispostable.com',
+  'throwawaymail.com',
+];
+
+/**
+ * The eight organisation categories (M2-4-06). The form value IS the stored
+ * value: organizations.org_type takes these verbatim, so there is no mapping
+ * layer. `company` exists only in the database CHECK as the legacy value of
+ * rows created before this list and is not offered on new sign-ups.
+ *
+ * Colleges and research institutes are institutions with their own table and
+ * sign-up (M2-5-02), so they are not here; they are refused with
+ * ORG_MESSAGES.INSTITUTION_TYPE.
+ */
+export const ORGANISATION_FORM_TYPES = [
+  'startup',
+  'sme',
+  'enterprise',
+  'government',
+  'ngo',
+  'incubator',
+  'industry_body',
+  'other',
+] as const;
+
+export type OrganisationFormType = (typeof ORGANISATION_FORM_TYPES)[number];
+
+export const INSTITUTION_FORM_TYPES = ['college', 'research_institute'] as const;
+
+/** organizations.status values (CHECK in the 20261011150000 migration). */
+export const ORG_STATUS = {
+  PENDING_APPROVAL: 'pending_approval',
+  APPROVED: 'approved',
+} as const;
+
+export const ORG_MESSAGES = {
+  WORK_EMAIL:
+    "Please use your organisation's work email address. Personal mailboxes such as Gmail, Yahoo and Outlook are not accepted.",
+  DUPLICATE_DOMAIN: 'That email domain is already registered to another organisation',
+  INSTITUTION_TYPE:
+    'Colleges and research institutes register through the institution sign-up, which is not open yet',
+  WRONG_PORTAL:
+    'That looks like a personal member account, not an organisation. Members sign in on the member portal.',
+} as const;
+
+/** Everything after the last "@", lower-cased, without a trailing dot or "www.". */
+export function emailDomain(email: string): string {
+  const at = email.lastIndexOf('@');
+  if (at === -1) return '';
+  return email
+    .slice(at + 1)
+    .trim()
+    .toLowerCase()
+    .replace(/\.$/, '')
+    .replace(/^www\./, '');
+}
+
+export function isFreeMailDomain(domain: string): boolean {
+  const d = domain.trim().toLowerCase();
+  if (!d) return false;
+  return FREE_MAIL_DOMAINS.some((listed) => d === listed || d.endsWith(`.${listed}`));
+}
+
+/** "Asha Rao" -> { firstName: 'Asha', lastName: 'Rao' }; one word -> no last name. */
+export function splitContactName(name: string): {
+  firstName: string;
+  lastName: string | null;
+} {
+  const [first, ...rest] = name.trim().split(/\s+/);
+  const lastName = rest.join(' ');
+  return { firstName: first.slice(0, 75), lastName: lastName ? lastName.slice(0, 75) : null };
+}

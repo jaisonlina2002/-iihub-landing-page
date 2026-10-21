@@ -11,8 +11,8 @@ import {
   BCRYPT_COST,
   INDIA_COUNTRY_CODE,
   REGISTRATION_MESSAGES,
-  splitFullName,
-  stateAfterEmailVerified,
+  composeFullName,
+  TERMS_VERSION,
 } from './registration.constants';
 
 export interface RequestContext {
@@ -26,9 +26,52 @@ export interface RegistrationResult {
   verification: 'sent' | 'failed';
 }
 
-const isUniqueViolation = (error: unknown): boolean =>
+const isUniqueViolation = (
+  error: unknown,
+  field: 'email' | 'phone' | 'username',
+): boolean =>
   error instanceof Prisma.PrismaClientKnownRequestError &&
-  error.code === 'P2002';
+  error.code === 'P2002' &&
+  // Classic engine: meta.target = ['email']; the pg driver adapter
+  // (@prisma/adapter-pg) instead nests the constraint name in
+  // meta.driverAdapterError.constraint.index = 'users_email_key'.
+  JSON.stringify(error.meta ?? {}).includes(field);
+
+/** Emails contain "@", usernames cannot (M2-4-04). */
+const identifierWhere = (identifier: string) =>
+  identifier.includes('@')
+    ? ({ email: identifier } as const)
+    : ({ username: identifier } as const);
+
+/**
+ * Builds the account handle from the sign-up name. One helper, called from
+ * register() inside the transaction with a "candidate already taken" check;
+ * M2-4-03 owns everything else about sign-up and will refine it.
+ *
+ * The rule mirrors the backfill in migration 20261013174536
+ * (sprint4_foundation_schema) byte for byte: first.last, lower-case, keep
+ * only a-z 0-9 . _, prefix "u" when it would not start with a letter, pad
+ * with "0" to at least 3 characters, cut to 30, then append 2, 3, ... while
+ * the candidate is taken. The DB CHECK is ^[a-z][a-z0-9._]{2,29}$.
+ */
+export async function generateUsername(
+  firstName: string,
+  lastName: string | null | undefined,
+  isTaken: (candidate: string) => Promise<boolean>,
+): Promise<string> {
+  let base = `${firstName}${lastName ? `.${lastName}` : ''}`
+    .toLowerCase()
+    .replace(/[^a-z0-9._]/g, '');
+  if (!/^[a-z]/.test(base)) base = `u${base}`;
+  while (base.length < 3) base += '0';
+  base = base.slice(0, 30);
+
+  let candidate = base;
+  for (let suffix = 2; await isTaken(candidate); suffix += 1) {
+    candidate = `${base.slice(0, 30 - String(suffix).length)}${suffix}`;
+  }
+  return candidate;
+}
 
 /**
  * Creates the users row on sign-up and advances it once the email is
@@ -51,25 +94,45 @@ export class RegistrationService {
   ): Promise<RegistrationResult> {
     const passwordHash = await hash(dto.password, BCRYPT_COST);
     const phone = `${INDIA_COUNTRY_CODE}${dto.mobile}`;
-    const { firstName, lastName } = splitFullName(dto.fullName);
+    const fullName = composeFullName(dto.firstName, dto.lastName);
 
     let userId: string;
-    try {
-      // One transaction: a users row never exists without its audit event.
-      userId = await this.prisma.$transaction(async (tx) => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        // One transaction: a users row never exists without its audit event.
+        userId = await this.prisma.$transaction(async (tx) => {
+        // users.username is NOT NULL and unique (M2-4-01), so the handle is
+        // generated against the same transaction that inserts the row.
+        const username = await generateUsername(
+          dto.firstName,
+          dto.lastName ?? null,
+          async (candidate) =>
+            Boolean(
+              await tx.user.findFirst({
+                where: { username: candidate },
+                select: { id: true },
+              }),
+            ),
+        );
+
         const user = await tx.user.create({
           data: {
-            fullName: dto.fullName,
-            firstName,
-            lastName,
+            fullName,
+            firstName: dto.firstName,
+            lastName: dto.lastName ?? null,
+            username,
             email: dto.email,
             authProvider: 'email',
             passwordHash,
-            accountRole: dto.accountRole,
+            // Personas are chosen later in profile setup (M2-4-05); sign-up
+            // accepts no accountRole at all (M2-4-03).
+            accountRole: [],
+            accountType: 'individual',
             accountState: ACCOUNT_STATES.PENDING_VERIFICATION,
             phone,
             // acceptTerms is validated true by RegisterDto, so reaching here means consent.
             consentAt: new Date(),
+            termsVersion: TERMS_VERSION,
           },
           select: { id: true },
         });
@@ -83,9 +146,9 @@ export class RegistrationService {
             entityId: user.id,
             newValue: {
               email: dto.email,
-              accountRole: dto.accountRole,
               accountState: ACCOUNT_STATES.PENDING_VERIFICATION,
               termsAccepted: true,
+              termsVersion: TERMS_VERSION,
             },
             ipAddress: context.ipAddress,
             userAgent: context.userAgent,
@@ -94,14 +157,28 @@ export class RegistrationService {
         );
 
         return user.id;
-      });
-    } catch (error) {
-      // The unique index on users.email is the guard, so two simultaneous
-      // sign-ups with one address still produce exactly one row.
-      if (isUniqueViolation(error)) {
-        throw new ConflictException(REGISTRATION_MESSAGES.DUPLICATE_EMAIL);
+        // Generous timeout: in CI the whole Jest suite shares one Postgres,
+        // and a contended interactive transaction must not fail the sign-up.
+      }, { timeout: 15_000 });
+        break;
+      } catch (error) {
+        // users.email and users.phone are both unique, so each pair gets its
+        // own conflict message - and two simultaneous sign-ups with one address
+        // still produce exactly one row.
+        if (isUniqueViolation(error, 'phone')) {
+          throw new ConflictException(REGISTRATION_MESSAGES.DUPLICATE_MOBILE);
+        }
+        if (isUniqueViolation(error, 'email')) {
+          throw new ConflictException(REGISTRATION_MESSAGES.DUPLICATE_EMAIL);
+        }
+        // Parallel sign-ups with the same name can pick the same handle
+        // inside concurrent transactions; the loser regenerates against the
+        // now-committed row and tries again.
+        if (isUniqueViolation(error, 'username') && attempt < 3) {
+          continue;
+        }
+        throw error;
       }
-      throw error;
     }
 
     return {
@@ -110,36 +187,144 @@ export class RegistrationService {
         userId,
         dto.email,
         phone,
-        firstName,
+        dto.firstName,
       ),
     };
   }
 
   /**
-   * Call after OtpService has verified the code. Returns the account's state,
-   * or null when no account uses this email.
+   * Call after OtpService has verified the code. A pending account becomes
+   * active; the returned id/email/accountRole let the controller create the
+   * session in the same step. Returns null when no account uses this email.
+   *
+   * Organisation admins (M2-4-06): the code went to an address on the
+   * organisation's own domain, so a correct code is the domain proof - the
+   * organisation moves pending_approval -> approved in the same transaction
+   * and the admin is signed in like an individual.
    */
   async completeEmailVerification(
     email: string,
-  ): Promise<{ accountState: string } | null> {
+  ): Promise<
+    { id: string; email: string; accountRole: string[]; accountState: string } | null
+  > {
     const user = await this.prisma.user.findUnique({
       where: { email },
-      select: { id: true, accountRole: true, accountState: true },
+      select: {
+        id: true,
+        email: true,
+        accountRole: true,
+        accountState: true,
+        accountType: true,
+      },
     });
     if (!user) return null;
+    const result = {
+      id: user.id,
+      email: user.email,
+      accountRole: user.accountRole,
+      accountState: user.accountState,
+    };
     if (user.accountState !== ACCOUNT_STATES.PENDING_VERIFICATION) {
-      return { accountState: user.accountState };
+      return result;
     }
 
-    const accountState = stateAfterEmailVerified(user.accountRole);
-    // Matching on the current state makes a concurrent second verify a no-op
-    // instead of a second transition.
-    await this.prisma.user.updateMany({
-      where: { id: user.id, accountState: ACCOUNT_STATES.PENDING_VERIFICATION },
-      data: { emailVerified: true, accountState },
+    await this.prisma.$transaction(async (tx) => {
+      // Matching on the current state makes a concurrent second verify a
+      // no-op instead of a second transition.
+      const moved = await tx.user.updateMany({
+        where: { id: user.id, accountState: ACCOUNT_STATES.PENDING_VERIFICATION },
+        data: { emailVerified: true, accountState: ACCOUNT_STATES.ACTIVE },
+      });
+      if (moved.count === 0 || user.accountType !== 'organization') return;
+
+      const membership = await tx.orgMember.findFirst({
+        where: { userId: user.id, status: 'active', role: 'admin' },
+        select: { orgId: true },
+      });
+      if (!membership) return;
+      const approved = await tx.organization.updateMany({
+        where: { id: membership.orgId, status: 'pending_approval' },
+        data: { status: 'approved' },
+      });
+      if (approved.count === 0) return;
+      await this.audit.logAction(
+        {
+          actorId: user.id,
+          actorType: 'user',
+          action: 'org_domain_verified',
+          entityType: 'organization',
+          entityId: membership.orgId,
+          oldValue: { status: 'pending_approval' },
+          newValue: { status: 'approved', verifiedBy: 'work_email_code' },
+        },
+        tx,
+      );
     });
 
-    return { accountState };
+    return { ...result, accountState: ACCOUNT_STATES.ACTIVE };
+  }
+
+  /**
+   * M2-4-04: the account behind a forgot-password identifier (email or
+   * username), with only the fields the reset flow needs. Null when nothing
+   * uses it - the controller must answer identically either way.
+   */
+  async findAccountForReset(
+    identifier: string,
+  ): Promise<{ id: string; email: string; firstName: string } | null> {
+    const user = await this.prisma.user.findUnique({
+      where: identifierWhere(identifier),
+      select: { id: true, email: true, firstName: true },
+    });
+
+    return user;
+  }
+
+  /** The email a reset code is keyed by, or null for an unknown identifier. */
+  async emailForResetIdentifier(identifier: string): Promise<string | null> {
+    const user = await this.prisma.user.findUnique({
+      where: identifierWhere(identifier),
+      select: { email: true },
+    });
+
+    return user?.email ?? null;
+  }
+
+  /**
+   * M2-4-04 / TC_AUTH_016: the verified code's last step - new password hash,
+   * and the audit row in the same transaction. Ending the sessions is the
+   * controller's job (it owns SessionService).
+   */
+  async completePasswordReset(
+    email: string,
+    newPassword: string,
+    context: RequestContext = {},
+  ): Promise<{ id: string }> {
+    const passwordHash = await hash(newPassword, BCRYPT_COST);
+
+    return this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.update({
+        where: { email },
+        data: { passwordHash },
+        select: { id: true },
+      });
+
+      await this.audit.logAction(
+        {
+          actorId: user.id,
+          actorType: 'user',
+          action: 'password_reset',
+          entityType: 'user',
+          entityId: user.id,
+          newValue: { passwordChanged: true },
+          ipAddress: context.ipAddress,
+          userAgent: context.userAgent,
+        },
+        tx,
+      );
+
+      return user;
+    });
   }
 
   /**

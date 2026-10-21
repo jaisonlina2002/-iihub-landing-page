@@ -58,8 +58,10 @@ describe('AuditService', () => {
         fullName: 'Audit Fixture',
         firstName: 'Audit',
         lastName: 'Fixture',
+        // users.username is NOT NULL (M2-4-01); random tail keeps re-runs unique.
+        username: `audit${randomUUID().replace(/-/g, '').slice(0, 12)}`,
         email: `audit-${randomUUID()}@iihub.test`,
-        accountRole: 'student',
+        accountRole: ['student'],
         consentAt: new Date(),
       },
     });
@@ -241,7 +243,7 @@ describe('AuditService', () => {
         action: 'role_change',
         entityType: 'user',
         entityId: target,
-        oldValue: { accountRole: 'student', accountState: 'pending_verification' },
+        oldValue: { accountRole: ['student'], accountState: 'pending_verification' },
         newValue: { accountRole: 'mentor', accountState: 'active' },
         ipAddress: ip,
       });
@@ -254,7 +256,7 @@ describe('AuditService', () => {
       expect(entry!.ipAddress).toBe(ip); // IP Address
       expect(entry!.action).toBe('role_change'); // Action
       expect(entry!.oldValue).toEqual({
-        accountRole: 'student',
+        accountRole: ['student'],
         accountState: 'pending_verification',
       }); // Before payload
       expect(entry!.newValue).toEqual({

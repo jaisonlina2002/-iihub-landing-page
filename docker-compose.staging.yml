@@ -1,130 +1,162 @@
-# Staging / production Compose. Separate from docker-compose.yml on purpose:
-# that file bind-mounts source and runs `npm run dev`, which is correct for
-# local work and wrong for a deployed box. This file runs built images only.
+name: i2hub_staging
+
+# Staging stack for the Google Cloud VM (folder ~/i2hub-staging on the VM).
 #
-# Image tags are injected by deploy.yml as WEB_IMAGE / API_IMAGE, each pinned
-# to a commit SHA so a deploy is always traceable and always reversible.
-name: iihub-staging
+# Used only by .github/workflows/deploy.yml, which copies this file and the
+# Caddyfile to the VM, then pulls the images tagged with the commit SHA. The
+# secrets live in ~/i2hub-staging/.env on the VM (never in Git): see
+# deploy/staging/.env.example.
+#
+# Only Caddy is reachable from the internet (80/443). Postgres, Redis and
+# Mongo publish no ports at all.
+#
+# Typesense is left out on purpose: nothing in the auth milestone uses it, and
+# the VM has 4 GB of RAM. Mongo stays because GET /health returns 503 unless it
+# answers, and the deploy health check waits for 200.
 
 services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: i2hub-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      WEB_HOST: ${WEB_HOST:?Set WEB_HOST in .env}
+      API_HOST: ${API_HOST:?Set API_HOST in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - identity-access
+    networks:
+      - i2hub-net
+
   postgres:
     image: postgres:16-alpine
-    container_name: iihub-staging-postgres
+    container_name: i2hub-postgres
     restart: unless-stopped
-    # Bound to 127.0.0.1: the database must never be reachable from the
-    # internet. Only the API on this same box talks to it.
-    ports:
-      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-iihub}
       POSTGRES_USER: ${POSTGRES_USER:-iihub}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-iihub} -d $${POSTGRES_DB:-iihub}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
     networks:
-      - iihub-net
+      - i2hub-net
 
   redis:
     image: redis:7-alpine
-    container_name: iihub-staging-redis
+    container_name: i2hub-redis
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:6379:6379"
-    command: >
-      sh -c 'if [ -n "$$REDIS_PASSWORD" ]; then
-               redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes;
-             else
-               redis-server --appendonly yes;
-             fi'
+    command: ["sh", "-c", 'exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes']
     environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "if [ -n \"$$REDIS_PASSWORD\" ]; then REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping; else redis-cli ping; fi | grep -q PONG"]
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
       interval: 10s
       timeout: 5s
       retries: 5
     networks:
-      - iihub-net
+      - i2hub-net
+
+  mongo:
+    image: mongo:7
+    container_name: i2hub-mongo
+    restart: unless-stopped
+    # Cache capped so Mongo cannot take half of the 4 GB VM.
+    command: ["mongod", "--wiredTigerCacheSizeGB", "0.25"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-iihub}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?Set MONGO_PASSWORD in .env}
+      MONGO_INITDB_DATABASE: ${MONGO_DB:-iihub}
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval \"db.adminCommand('ping')\" | grep -q ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - i2hub-net
 
   identity-access:
-    # Built by deploy.yml and pushed to GHCR tagged with the commit SHA.
-    image: ${API_IMAGE:?Set API_IMAGE to the GHCR image built by deploy.yml}
-    container_name: iihub-staging-identity-access
+    # Tag is the commit SHA, passed in by deploy.yml.
+    image: ${API_IMAGE:?API_IMAGE is set by the deploy workflow}
+    container_name: i2hub-identity-access
     restart: unless-stopped
-    # start:prod:migrated runs pending Prisma migrations and then starts the
-    # API. `&&` is deliberate: if a migration fails the container must NOT go
-    # on to serve traffic against a half-migrated schema.
-    ports:
-      - "127.0.0.1:4100:4000"
     environment:
       NODE_ENV: production
       PORT: 4000
-      CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS to the staging web origin}
-      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      # Behind Caddy: trust one proxy hop so request.ip is the real client and
+      # the per-IP rate limits do not collapse into one shared bucket.
+      TRUST_PROXY: "1"
+      # The browser calls the API from the web host, so CORS names it exactly.
+      CORS_ORIGINS: https://${WEB_HOST:?Set WEB_HOST in .env}
+      # Use hex passwords (openssl rand -hex 24) so no character needs URL
+      # encoding in this string.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-iihub}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-iihub}?schema=public
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      MONGO_HOST: mongo
+      MONGO_PORT: 27017
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-30m}
       CPASS_API_URL: ${CPASS_API_URL:-}
       CPASS_CLIENT_ID: ${CPASS_CLIENT_ID:-}
       CPASS_CLIENT_SECRET: ${CPASS_CLIENT_SECRET:-}
       CPASS_FROM_ADDRESS: ${CPASS_FROM_ADDRESS:-}
       CPASS_EMAIL_TEMPLATE_KEY: ${CPASS_EMAIL_TEMPLATE_KEY:-}
       CPASS_SMS_ENABLED: ${CPASS_SMS_ENABLED:-false}
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
-      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-30m}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     depends_on:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      mongo:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:4000/health"]
       interval: 10s
       timeout: 5s
       retries: 5
-      # Migrations can take a while on a cold start.
-      start_period: 90s
+      start_period: 60s
     networks:
-      - iihub-net
+      - i2hub-net
 
   web:
-    image: ${WEB_IMAGE:?Set WEB_IMAGE to the GHCR image built by deploy.yml}
-    container_name: iihub-staging-web
+    image: ${WEB_IMAGE:?WEB_IMAGE is set by the deploy workflow}
+    container_name: i2hub-web
     restart: unless-stopped
-    ports:
-      - "80:3000"
     environment:
-      # Inlined into the client bundle at BUILD time by the Dockerfile, so it
-      # is not read at runtime here. Kept for documentation and for any
-      # server-side rendering that reads process.env directly.
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?Set NEXT_PUBLIC_API_URL}
+      # Server-side calls from route handlers use the Compose service name.
+      # (The browser-facing API URL is baked in at build time, see deploy.yml.)
       API_URL: http://identity-access:4000
-      NODE_ENV: production
     depends_on:
-      identity-access:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/ || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
+      - identity-access
     networks:
-      - iihub-net
+      - i2hub-net
 
 volumes:
   postgres_data:
-    driver: local
   redis_data:
-    driver: local
+  mongo_data:
+  caddy_data:
+  caddy_config:
 
 networks:
-  iihub-net:
-    driver: bridge
+  i2hub-net:

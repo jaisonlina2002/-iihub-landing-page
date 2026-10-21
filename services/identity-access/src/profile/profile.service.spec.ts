@@ -1,0 +1,339 @@
+import { HttpException } from '@nestjs/common';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+
+import { Prisma } from '../generated/prisma/client';
+import type { PrismaService } from '../prisma/prisma.service';
+import { ProfileService } from './profile.service';
+
+/**
+ * M2-4-05 unit coverage for the rules that do not need a database: the
+ * 30-day username change rule, the taken-username conflict, the availability
+ * check ignoring the caller's own username and the end-year guard. The HTTP
+ * suite (profile-setup.http.spec.ts) drives the same paths end to end.
+ */
+describe('ProfileService', () => {
+  const USER_ID = 'user-1';
+  const NOW = new Date('2026-10-15T12:00:00Z');
+  const THIRTY_DAYS_AGO = new Date('2026-09-15T12:00:00Z');
+  const YESTERDAY = new Date('2026-10-14T12:00:00Z');
+
+  const userFindUnique = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const userFindFirst = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const userUpdate = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const educationDeleteMany = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const educationCreateMany = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const employmentDeleteMany = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const employmentCreateMany = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+
+  const prisma = {
+    user: {
+      findUnique: userFindUnique,
+      findFirst: userFindFirst,
+      update: userUpdate,
+    },
+    userEducation: {
+      deleteMany: educationDeleteMany,
+      createMany: educationCreateMany,
+    },
+    userEmployment: {
+      deleteMany: employmentDeleteMany,
+      createMany: employmentCreateMany,
+    },
+    $transaction: jest.fn<(fn: (tx: unknown) => Promise<unknown>) => Promise<unknown>>(
+      async (fn) =>
+        fn({
+          userEducation: {
+            deleteMany: educationDeleteMany,
+            createMany: educationCreateMany,
+          },
+          userEmployment: {
+            deleteMany: employmentDeleteMany,
+            createMany: employmentCreateMany,
+          },
+        }),
+    ),
+  };
+
+  let service: ProfileService;
+
+  /** A full setup row; override only the fields a test cares about. */
+  const freshUser = (overrides: Record<string, unknown> = {}) => ({
+    username: 'asha.k',
+    usernameChangedAt: null,
+    location: null,
+    bio: null,
+    accountRole: [] as string[],
+    skills: [] as string[],
+    languages: [] as unknown[],
+    socialLinks: null,
+    portfolioUrl: null,
+    visibility: 'public',
+    educations: [] as unknown[],
+    employment: [] as unknown[],
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.spyOn(Date, 'now').mockReturnValue(NOW.getTime());
+    service = new ProfileService(prisma as unknown as PrismaService);
+
+    // Default: a fresh active account with no setup yet.
+    userFindUnique.mockResolvedValue(freshUser());
+    userFindFirst.mockResolvedValue(null);
+    userUpdate.mockResolvedValue({ id: USER_ID });
+    educationDeleteMany.mockResolvedValue({ count: 0 });
+    educationCreateMany.mockResolvedValue({ count: 0 });
+    employmentDeleteMany.mockResolvedValue({ count: 0 });
+    employmentCreateMany.mockResolvedValue({ count: 0 });
+  });
+
+  afterAll(() => {
+    jest.restoreAllMocks();
+  });
+
+  describe('saveStep1 username rules', () => {
+    it('keeps the username when it is unchanged and does not touch usernameChangedAt', async () => {
+      await service.saveStep1(USER_ID, { username: 'asha.k' });
+
+      expect(userUpdate).not.toHaveBeenCalled();
+    });
+
+    it('sets the username and its changed-at stamp on the first change', async () => {
+      await service.saveStep1(USER_ID, { username: 'new.handle' });
+
+      expect(userUpdate).toHaveBeenCalledWith({
+        where: { id: USER_ID },
+        data: { username: 'new.handle', usernameChangedAt: expect.any(Date) },
+      });
+    });
+
+    it('refuses a second change within the 30-day cooldown (429)', async () => {
+      userFindUnique.mockResolvedValue(
+        freshUser({ usernameChangedAt: YESTERDAY }),
+      );
+
+      await expect(
+        service.saveStep1(USER_ID, { username: 'new.handle' }),
+      ).rejects.toMatchObject({ status: 429 });
+      expect(userUpdate).not.toHaveBeenCalled();
+    });
+
+    it('allows a change again once 30 days have passed', async () => {
+      userFindUnique.mockResolvedValue(
+        freshUser({ usernameChangedAt: THIRTY_DAYS_AGO }),
+      );
+
+      await service.saveStep1(USER_ID, { username: 'new.handle' });
+
+      expect(userUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ username: 'new.handle' }) }),
+      );
+    });
+
+    it('answers 409 when another account already owns the username', async () => {
+      userFindFirst.mockResolvedValue({ id: 'someone-else' });
+
+      await expect(
+        service.saveStep1(USER_ID, { username: 'taken.handle' }),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(userUpdate).not.toHaveBeenCalled();
+    });
+
+    it('never lets the cooldown block re-saving the current username', async () => {
+      userFindUnique.mockResolvedValue(
+        freshUser({ usernameChangedAt: YESTERDAY }),
+      );
+
+      await service.saveStep1(USER_ID, { username: 'asha.k', location: 'Kochi' });
+
+      expect(userUpdate).toHaveBeenCalledWith({
+        where: { id: USER_ID },
+        data: { location: 'Kochi' },
+      });
+    });
+  });
+
+  describe('saveStep2 blocks', () => {
+    it('replaces only the blocks that are present', async () => {
+      await service.saveStep2(USER_ID, {
+        education: [
+          {
+            institution: 'IITM',
+            level: 'bachelor',
+            degree: 'CSE',
+            startYear: 2018,
+            endYear: 2022,
+          },
+        ],
+      });
+
+      expect(educationDeleteMany).toHaveBeenCalledWith({ where: { userId: USER_ID } });
+      expect(educationCreateMany).toHaveBeenCalledWith({
+        data: [
+          {
+            userId: USER_ID,
+            institutionName: 'IITM',
+            qualificationLevel: 'bachelor',
+            degreeField: 'CSE',
+            startYear: 2018,
+            endYear: 2022,
+            grade: null,
+          },
+        ],
+      });
+      expect(employmentDeleteMany).not.toHaveBeenCalled();
+      expect(employmentCreateMany).not.toHaveBeenCalled();
+    });
+
+    it('keeps the rows of an omitted block (unticked persona keeps its data)', async () => {
+      await service.saveStep2(USER_ID, { experience: [] });
+
+      expect(educationDeleteMany).not.toHaveBeenCalled();
+      expect(employmentDeleteMany).toHaveBeenCalledWith({ where: { userId: USER_ID } });
+      expect(employmentCreateMany).not.toHaveBeenCalled();
+    });
+
+    it('refuses an end year before the start year', async () => {
+      await expect(
+        service.saveStep2(USER_ID, {
+          education: [
+            { institution: 'X', level: 'master', startYear: 2020, endYear: 2019 },
+          ],
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(educationDeleteMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('checkUsernameAvailable', () => {
+    it('reports taken when another account owns the handle', async () => {
+      userFindFirst.mockResolvedValue({ id: 'someone-else' });
+
+      await expect(
+        service.checkUsernameAvailable(USER_ID, 'asha.k'),
+      ).resolves.toEqual({ username: 'asha.k', available: false });
+      expect(userFindFirst).toHaveBeenCalledWith({
+        where: { username: 'asha.k', NOT: { id: USER_ID } },
+        select: { id: true },
+      });
+    });
+
+    it("reports the caller's own current username as available", async () => {
+      await expect(
+        service.checkUsernameAvailable(USER_ID, 'asha.k'),
+      ).resolves.toEqual({ username: 'asha.k', available: true });
+    });
+  });
+
+  describe('saveStep3', () => {
+    it('stores languages as { language, level } and links on the user row', async () => {
+      await service.saveStep3(USER_ID, {
+        skills: ['react'],
+        languages: [{ name: 'Tamil', level: 'native' }],
+        linkedin: 'https://linkedin.com/in/asha',
+        visibility: 'college_only',
+      });
+
+      expect(userUpdate).toHaveBeenCalledWith({
+        where: { id: USER_ID },
+        data: {
+          skills: ['react'],
+          languages: [{ language: 'Tamil', level: 'native' }],
+          socialLinks: { linkedin: 'https://linkedin.com/in/asha' },
+          visibility: 'college_only',
+        },
+      });
+    });
+
+    it('clears the LinkedIn link when an empty value arrives', async () => {
+      await service.saveStep3(USER_ID, { linkedin: '' });
+
+      const updateArg = userUpdate.mock.calls[0]?.[0] as {
+        data: { socialLinks: unknown };
+      };
+      expect(updateArg.data.socialLinks).toBe(Prisma.JsonNull);
+    });
+
+    it('an empty payload does not touch the row', async () => {
+      await service.saveStep3(USER_ID, {});
+
+      expect(userUpdate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getSetup', () => {
+    it('maps the row back into the screen shape', async () => {
+      userFindUnique.mockResolvedValue({
+        username: 'asha.k',
+        usernameChangedAt: null,
+        location: 'Kochi',
+        bio: 'About text',
+        accountRole: ['student'],
+        skills: ['react'],
+        languages: [{ language: 'Tamil', level: 'native' }],
+        socialLinks: { linkedin: 'https://linkedin.com/in/asha' },
+        portfolioUrl: 'https://asha.dev',
+        visibility: 'public',
+        educations: [
+          {
+            id: 'e1',
+            institutionName: 'IITM',
+            qualificationLevel: 'bachelor',
+            degreeField: 'CSE',
+            startYear: 2018,
+            endYear: 2022,
+            grade: null,
+          },
+        ],
+        employment: [
+          {
+            id: 'x1',
+            organisationName: 'Acme',
+            title: 'Engineer',
+            startYear: 2022,
+            endYear: null,
+          },
+        ],
+      });
+
+      await expect(service.getSetup(USER_ID)).resolves.toEqual({
+        username: 'asha.k',
+        location: 'Kochi',
+        about: 'About text',
+        personas: ['student'],
+        education: [
+          {
+            institution: 'IITM',
+            level: 'bachelor',
+            degree: 'CSE',
+            startYear: 2018,
+            endYear: 2022,
+            grade: null,
+          },
+        ],
+        experience: [
+          {
+            organisation: 'Acme',
+            title: 'Engineer',
+            startYear: 2022,
+            endYear: null,
+          },
+        ],
+        skills: ['react'],
+        languages: [{ name: 'Tamil', level: 'native' }],
+        linkedin: 'https://linkedin.com/in/asha',
+        portfolio: 'https://asha.dev',
+        visibility: 'public',
+      });
+    });
+
+    it('answers 404 when the account row is gone', async () => {
+      userFindUnique.mockResolvedValue(null);
+
+      await expect(service.getSetup(USER_ID)).rejects.toBeInstanceOf(
+        HttpException,
+      );
+    });
+  });
+});

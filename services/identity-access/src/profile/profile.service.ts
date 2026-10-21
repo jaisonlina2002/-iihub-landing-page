@@ -1,0 +1,371 @@
+import {
+  ConflictException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+} from '@nestjs/common';
+
+import { Prisma } from '../generated/prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import type { ProfileStep1Dto } from './dto/profile-step-1.dto';
+import type { ProfileStep2Dto } from './dto/profile-step-2.dto';
+import type { ProfileStep3Dto } from './dto/profile-step-3.dto';
+import {
+  PROFILE_LIMITS,
+  PROFILE_MESSAGES,
+} from './profile.constants';
+
+interface SetupRow {
+  username: string;
+  usernameChangedAt: Date | null;
+  location: string | null;
+  bio: string | null;
+  accountRole: string[];
+  skills: string[];
+  languages: unknown;
+  socialLinks: unknown;
+  portfolioUrl: string | null;
+  visibility: string;
+  educations: {
+    id: string;
+    institutionName: string;
+    qualificationLevel: string;
+    degreeField: string | null;
+    startYear: number | null;
+    endYear: number | null;
+    grade: string | null;
+  }[];
+  employment: {
+    id: string;
+    organisationName: string;
+    title: string;
+    startYear: number | null;
+    endYear: number | null;
+  }[];
+}
+
+const SETUP_SELECT = {
+  username: true,
+  usernameChangedAt: true,
+  location: true,
+  bio: true,
+  accountRole: true,
+  skills: true,
+  languages: true,
+  socialLinks: true,
+  portfolioUrl: true,
+  visibility: true,
+  educations: {
+    orderBy: { startYear: 'asc' as const },
+    select: {
+      id: true,
+      institutionName: true,
+      qualificationLevel: true,
+      degreeField: true,
+      startYear: true,
+      endYear: true,
+      grade: true,
+    },
+  },
+  employment: {
+    orderBy: { startYear: 'asc' as const },
+    select: {
+      id: true,
+      organisationName: true,
+      title: true,
+      startYear: true,
+      endYear: true,
+    },
+  },
+};
+
+const socialLinksLinkedin = (socialLinks: unknown): string | null => {
+  if (socialLinks && typeof socialLinks === 'object' && !Array.isArray(socialLinks)) {
+    const linkedin = (socialLinks as { linkedin?: unknown }).linkedin;
+    if (typeof linkedin === 'string' && linkedin) return linkedin;
+  }
+  return null;
+};
+
+const asLanguageList = (languages: unknown): { name: string; level: string }[] => {
+  if (!Array.isArray(languages)) return [];
+  return languages.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const record = entry as { language?: unknown; name?: unknown; level?: unknown };
+    const name =
+      typeof record.language === 'string'
+        ? record.language
+        : typeof record.name === 'string'
+          ? record.name
+          : '';
+    const level = typeof record.level === 'string' ? record.level : '';
+    return name && level ? [{ name, level }] : [];
+  });
+};
+
+/**
+ * M2-4-05: the profile-setup save API. Every route runs behind the global
+ * SessionGuard and writes only the signed-in person's own row - there is no
+ * userId in any path, so one person can never reach another's profile.
+ */
+@Injectable()
+export class ProfileService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** The whole setup state, so each step can save and reload. */
+  async getSetup(userId: string) {
+    const row = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: SETUP_SELECT,
+    });
+
+    if (!row) {
+      throw new HttpException(
+        { statusCode: HttpStatus.NOT_FOUND, message: 'Account not found' },
+        HttpStatus.NOT_FOUND,
+      );
+    }
+
+    return this.presentSetup(row);
+  }
+
+  /**
+   * Step 1: username (30-day change rule + unique), location, About me and
+   * personas. Absent fields are left untouched - the screen saves only what
+   * it holds.
+   */
+  async saveStep1(userId: string, dto: ProfileStep1Dto) {
+    const current = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { username: true, usernameChangedAt: true },
+    });
+
+    if (!current) {
+      throw new HttpException(
+        { statusCode: HttpStatus.NOT_FOUND, message: 'Account not found' },
+        HttpStatus.NOT_FOUND,
+      );
+    }
+
+    const data: {
+      username?: string;
+      usernameChangedAt?: Date;
+      location?: string | null;
+      bio?: string | null;
+      accountRole?: string[];
+    } = {};
+
+    if (dto.username !== undefined && dto.username !== current.username) {
+      const cooldownMs =
+        PROFILE_LIMITS.USERNAME_CHANGE_COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
+      if (
+        current.usernameChangedAt &&
+        Date.now() - current.usernameChangedAt.getTime() < cooldownMs
+      ) {
+        throw new HttpException(
+          {
+            statusCode: HttpStatus.TOO_MANY_REQUESTS,
+            message: PROFILE_MESSAGES.USERNAME_COOLDOWN,
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+
+      const taken = await this.prisma.user.findFirst({
+        where: { username: dto.username, NOT: { id: userId } },
+        select: { id: true },
+      });
+      if (taken) {
+        throw new ConflictException(PROFILE_MESSAGES.USERNAME_TAKEN);
+      }
+
+      data.username = dto.username;
+      data.usernameChangedAt = new Date();
+    }
+
+    if (dto.location !== undefined) data.location = dto.location;
+    if (dto.about !== undefined) data.bio = dto.about;
+    if (dto.personas !== undefined) data.accountRole = dto.personas;
+
+    if (Object.keys(data).length > 0) {
+      try {
+        await this.prisma.user.update({ where: { id: userId }, data });
+      } catch (error) {
+        // Two people submitting the same new username at once: the unique
+        // index decides, and the loser gets the same 409 as the pre-check.
+        if (
+          error instanceof Error &&
+          'code' in error &&
+          (error as { code?: string }).code === 'P2002'
+        ) {
+          throw new ConflictException(PROFILE_MESSAGES.USERNAME_TAKEN);
+        }
+        throw error;
+      }
+    }
+
+    return this.getSetup(userId);
+  }
+
+  /**
+   * Step 2: education and experience. A block that is present is replaced
+   * wholesale; a block that is absent (persona unticked, hidden in the UI)
+   * keeps its rows - "unticking a persona hides its block but keeps the data".
+   */
+  async saveStep2(userId: string, dto: ProfileStep2Dto) {
+    await this.assertOwnAccount(userId);
+
+    for (const entry of dto.education ?? []) {
+      this.assertYearRange(entry.startYear, entry.endYear);
+    }
+    for (const entry of dto.experience ?? []) {
+      this.assertYearRange(entry.startYear, entry.endYear);
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      if (dto.education !== undefined) {
+        await tx.userEducation.deleteMany({ where: { userId } });
+        if (dto.education.length > 0) {
+          await tx.userEducation.createMany({
+            data: dto.education.map((entry) => ({
+              userId,
+              institutionName: entry.institution,
+              qualificationLevel: entry.level,
+              degreeField: entry.degree ?? null,
+              startYear: entry.startYear ?? null,
+              endYear: entry.endYear ?? null,
+              grade: entry.grade ?? null,
+            })),
+          });
+        }
+      }
+
+      if (dto.experience !== undefined) {
+        await tx.userEmployment.deleteMany({ where: { userId } });
+        if (dto.experience.length > 0) {
+          await tx.userEmployment.createMany({
+            data: dto.experience.map((entry) => ({
+              userId,
+              organisationName: entry.organisation,
+              title: entry.title,
+              startYear: entry.startYear ?? null,
+              endYear: entry.endYear ?? null,
+            })),
+          });
+        }
+      }
+    });
+
+    return this.getSetup(userId);
+  }
+
+  /** Step 3: skills, languages, links and visibility. */
+  async saveStep3(userId: string, dto: ProfileStep3Dto) {
+    await this.assertOwnAccount(userId);
+
+    const data: {
+      skills?: string[];
+      languages?: { language: string; level: string }[];
+      socialLinks?: Prisma.InputJsonValue | typeof Prisma.JsonNull;
+      portfolioUrl?: string | null;
+      visibility?: string;
+    } = {};
+
+    if (dto.skills !== undefined) data.skills = dto.skills;
+    if (dto.languages !== undefined) {
+      data.languages = dto.languages.map((entry) => {
+        // { name, level } and the legacy { language, level } both land here.
+        const name = (entry.name ?? entry.language ?? '').trim();
+        if (!name) {
+          throw new HttpException(
+            {
+              statusCode: HttpStatus.BAD_REQUEST,
+              message: 'Each language needs a name',
+            },
+            HttpStatus.BAD_REQUEST,
+          );
+        }
+        return { language: name, level: entry.level };
+      });
+    }
+    if (dto.linkedin !== undefined) {
+      data.socialLinks = dto.linkedin
+        ? { linkedin: dto.linkedin }
+        : Prisma.JsonNull;
+    }
+    if (dto.portfolio !== undefined) data.portfolioUrl = dto.portfolio;
+    if (dto.visibility !== undefined) data.visibility = dto.visibility;
+
+    if (Object.keys(data).length > 0) {
+      await this.prisma.user.update({ where: { id: userId }, data });
+    }
+
+    return this.getSetup(userId);
+  }
+
+  /**
+   * The live check behind the step-1 username field. The person's own current
+   * username is available (keeping it must not look taken).
+   */
+  async checkUsernameAvailable(userId: string, username: string) {
+    const taken = await this.prisma.user.findFirst({
+      where: { username, NOT: { id: userId } },
+      select: { id: true },
+    });
+
+    return { username, available: !taken };
+  }
+
+  private async assertOwnAccount(userId: string): Promise<void> {
+    const exists = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true },
+    });
+    if (!exists) {
+      throw new HttpException(
+        { statusCode: HttpStatus.NOT_FOUND, message: 'Account not found' },
+        HttpStatus.NOT_FOUND,
+      );
+    }
+  }
+
+  private assertYearRange(startYear?: number, endYear?: number): void {
+    if (startYear !== undefined && endYear !== undefined && endYear < startYear) {
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.BAD_REQUEST,
+          message: 'End year cannot be before the start year',
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+  }
+
+  private presentSetup(row: SetupRow) {
+    return {
+      username: row.username,
+      location: row.location,
+      about: row.bio,
+      personas: row.accountRole,
+      education: row.educations.map((entry) => ({
+        institution: entry.institutionName,
+        level: entry.qualificationLevel,
+        degree: entry.degreeField,
+        startYear: entry.startYear,
+        endYear: entry.endYear,
+        grade: entry.grade,
+      })),
+      experience: row.employment.map((entry) => ({
+        organisation: entry.organisationName,
+        title: entry.title,
+        startYear: entry.startYear,
+        endYear: entry.endYear,
+      })),
+      skills: row.skills,
+      languages: asLanguageList(row.languages),
+      linkedin: socialLinksLinkedin(row.socialLinks),
+      portfolio: row.portfolioUrl,
+      visibility: row.visibility,
+    };
+  }
+}

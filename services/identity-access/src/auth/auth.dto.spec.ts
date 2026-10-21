@@ -39,6 +39,31 @@ describe('Auth DTO validation', () => {
     )) as LoginDto;
 
     expect(result.email).toBe('asha@gmail.com');
+    expect(result.loginIdentifier).toBe('asha@gmail.com');
+  });
+
+  it('accepts a username as the login identifier (M2-4-04)', async () => {
+    const result = (await pipe.transform(
+      { identifier: 'Asha.K', password: 'password123' },
+      metadata(LoginDto),
+    )) as LoginDto;
+
+    expect(result.loginIdentifier).toBe('asha.k');
+  });
+
+  it('rejects an identifier that is neither a valid email nor a username', async () => {
+    await expect(
+      pipe.transform(
+        { identifier: 'not a handle', password: 'password123' },
+        metadata(LoginDto),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('rejects a login body with no identifier at all', async () => {
+    await expect(
+      pipe.transform({ password: 'password123' }, metadata(LoginDto)),
+    ).rejects.toThrow();
   });
 
   it('should reject unknown fields in login DTO', async () => {
@@ -82,11 +107,11 @@ describe('Auth DTO validation', () => {
     await expect(
       pipe.transform(
         {
-          fullName: 'Test User',
+          firstName: 'Test',
+          lastName: 'User',
           email: 'user@example.com',
           mobile: '9876543210',
           password: 'Password@123',
-          accountRole: 'student',
           acceptTerms: true,
           unknownField: 'blocked',
         },
