@@ -1,0 +1,285 @@
+# Backend changes the new auth UI needs
+
+The redesigned `/signup` and `/login` screens are **frontend only**. Nothing
+in `services/` was touched. This file lists what the backend must grow for
+the new screens to work fully, so the two tracks can be scheduled
+independently.
+
+Status legend: ✅ already works · ⏳ planned · ❌ will not work until done
+
+---
+
+## 1. Sign-in by username — ❌ blocked on backend
+
+**Frontend (done):** `/login` now has one field labelled
+**"Email or Username"**, validated by `validateIdentifier()` in
+`apps/web/src/lib/validation/auth.ts`.
+
+**Backend today:** `POST /api/auth/login` takes `{ email, password }` and
+looks the user up by email only.
+
+**What happens now:** typing an email works normally. Typing a username
+passes client validation, is sent in the `email` slot
+(`LoginForm.tsx`), and the server answers **401**, which the UI shows as
+*"Email or password is incorrect."* — confusing, but not a crash.
+
+**Required change:**
+
+| File | Change |
+|---|---|
+| `services/identity-access/src/auth/dto/login.dto.ts` | Accept an optional `username` field, or rename `email` to `identifier` |
+| `services/identity-access/src/auth/auth.service.ts` | Resolve the account with `WHERE email = $1 OR username = $1` |
+| `services/identity-access/prisma/schema.prisma` | Add a `username String? @unique` column if one does not exist |
+
+**Username rules the frontend already enforces** — the backend must match
+them or a valid client value will be rejected:
+
+```
+3-32 characters
+letters, digits, dot (.), dash (-), underscore (_)
+```
+
+**Effort:** small — one query change plus a DTO field. No token, session or
+cookie change.
+
+---
+
+## 2. Google sign-in — ⏳ M2-4-07
+
+**Frontend (done):** `GoogleSignupButton.tsx` renders on `/login` and on
+step 1 of `/signup`. It is an explicit **placeholder** — clicking it shows a
+dismissible *"Coming soon in Sprint 6"* notice and does **not** navigate
+anywhere. It never pretends to authenticate.
+
+**Required change:**
+
+| File | Change |
+|---|---|
+| `services/identity-access/src/auth/` | New `GET /api/auth/google` (redirect to Google) and `GET /api/auth/callback` (exchange code, mint session) |
+| env | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` |
+| `.env.example` | Document all three |
+
+`GET /api/auth/callback` is already mapped in the Nest router, so the route
+slot exists — only the handler is empty.
+
+**Frontend switch-over:** replace the body of `handleClick()` in
+`GoogleSignupButton.tsx` with a redirect to the server's authorisation
+endpoint. Nothing else in the component changes.
+
+---
+
+## 3. Attempts remaining on OTP verify — ⏳
+
+**Frontend (done):** `OtpView.tsx` accepts an optional `attemptsLeft` prop
+and renders it only when supplied.
+
+**Backend today:** `POST /api/auth/otp/verify` returns `{ message }` only.
+
+**Required change:** include `attemptsRemaining: number` in the verify
+response so the UI can show a real counter instead of nothing.
+
+---
+
+## 4. M2-4-09 — three endpoints the new screens call ❌
+
+All three are called by `lib/api/auth.ts` today and will **404** until the
+server implements them. The frontend is complete and needs no change when
+they land.
+
+### 4a. `POST /api/auth/forgot-password`
+
+```jsonc
+// request
+{ "identifier": "user@example.com" }   // email OR username
+
+// response — MUST be byte-identical for a known and an unknown identifier
+{ "message": "accepted" }
+```
+
+**Security requirement:** the server must answer identically whether or not
+the account exists — same status, same body, same timing class. Any
+difference is an enumeration oracle. The frontend already collapses every
+HTTP status to one sentence (`sanitizeRecoveryError`), but that only hides
+the problem in the UI; the response itself must not leak it.
+
+### 4b. `POST /api/auth/reset-password`
+
+```jsonc
+// request
+{ "identifier": "user@example.com", "otp": "123456", "password": "..." }
+
+// response
+{ "message": "password updated" }
+```
+
+Must consume the recovery code in the same transaction that sets the
+password, so a code cannot be spent twice.
+
+| Status | Frontend shows |
+|---|---|
+| `410` | "That code has expired. Please request a new one." |
+| `400` / `422` | "That code is not correct. Please check it and try again." |
+| `429` | "Too many attempts. Please wait a moment before trying again." |
+| `423` | lockout message |
+
+The password is validated client-side against **the same** `validatePassword`
+used at sign-up, so the server should apply the identical rule rather than a
+stricter one — otherwise a password accepted at registration becomes
+impossible to reset to.
+
+### 4c. `POST /api/auth/google/confirm`
+
+```jsonc
+// request — only what the user ADDED on the confirm screen
+{ "mobile": "9876543210", "acceptTerms": true }
+
+// response
+{ "message": "account created" }
+```
+
+Requires the pending-OAuth session cookie that `GET /api/auth/callback` set.
+**Name and email are deliberately not sent** — they were proven by Google and
+the server already holds them; accepting them from the client would let the
+account be created against a different identity than the one that
+authenticated.
+
+Success must clear the pending session and mint the normal session cookies,
+because the browser goes straight to `/profile-setup` afterwards with no
+further round-trip.
+
+---
+
+## 5. Already correct — no work needed
+
+| Endpoint | Status |
+|---|---|
+| `POST /api/auth/register` | ✅ Frontend payload matches `RegisterDto` exactly (`fullName`, `email`, `mobile`, `password`, `accountRole`, `acceptTerms`). Verified live: returns **201** |
+| `POST /api/auth/otp/verify` | ✅ Works |
+| `POST /api/auth/otp/resend` | ✅ Works |
+| CORS | ✅ `CORS_ORIGINS` already lists `http://localhost:3000` |
+
+---
+
+## 6. M2-4-12 — organisation track — ❌ blocked on backend
+
+The organisation screens (`/org/signup`, `/org/login`, `/org/landing`) are
+implemented and pass validation, rendering and tests, but call three routes
+that do not exist yet. Each returns **404** today, which the forms survive —
+they show a sanitised message rather than crashing — so the screens can be
+reviewed now and will start working the moment these land.
+
+All three live under `/api/auth/org/*` so they never collide with the
+individual track, which is individual-only since M2-4-03.
+
+### 6a. `POST /api/auth/org/register`
+
+Called by `registerOrganisation()` in `src/lib/api/org.ts`.
+
+```jsonc
+// request
+{
+  "organisationName":  "Acme Innovations Pvt Ltd",
+  "organisationType":  "startup",   // see §6d
+  "contactPersonName": "Priya Nair",
+  "designation":       "Head of Research",
+  "email":             "priya@acmeinnovations.in",
+  "mobile":            "9876543210",
+  "website":           "https://acmeinnovations.in",  // absolute, or omitted
+  "password":          "…",
+  "acceptTerms":       true
+}
+```
+
+| Status | Meaning | What the UI shows |
+|---|---|---|
+| `201` | Created. Body should carry `verification: 'sent' \| 'failed'`, same as the member register | Routes to `/org/landing?verified=1&name=…` |
+| `409` | **Domain already registered** | `DUPLICATE_DOMAIN_MESSAGE` |
+| `400` / `422` | Validation failure | "Please check the details you entered." |
+| `429` | Throttled | Too-many-attempts wording |
+| `500` | Anything else | Generic message |
+
+**Two rules the backend must own, not the frontend:**
+
+1. **Free-mail domain block.** The client refuses `gmail.com`, `yahoo.com`,
+   `outlook.com` and ~29 others (`FREE_MAIL_DOMAINS` in
+   `src/lib/validation/org.ts`) with an inline error, but that is a courtesy.
+   The server must re-check, or a curl request walks straight past it.
+2. **Domain uniqueness.** `409` must be returned when the email's domain is
+   already on another organisation. The message is deliberately silent about
+   *which* organisation holds it — the requester has not proved they control
+   the domain yet.
+
+### 6b. `POST /api/auth/org/login`
+
+Called by `loginOrganisation()`.
+
+```jsonc
+// request — `email` carries an address OR a username
+{ "email": "priya@acmeinnovations.in", "password": "…" }
+```
+
+| Status | Meaning | What the UI shows |
+|---|---|---|
+| `200` | Session minted | Routes to `/org/landing` |
+| **`403`** | **Wrong portal — the credential belongs to an individual member account** | `WRONG_PORTAL_MESSAGE` + a "Go to member sign in" link to `/login` |
+| `423` / `429` | Locked out | Account-locked wording |
+| `401` and everything else | Credential failure | One identical sentence (anti-enumeration) |
+
+**The `403` is the important one.** It is a fork in the flow, not an error:
+an individual who types their password on the organisation portal must be
+sent to `/login`, not told their password is wrong. Only the backend can make
+that call — the browser cannot tell from an address. This is the single
+contract the wrong-portal guard depends on.
+
+### 6c. `GET /api/auth/org/domain-status?domain=`
+
+Called by `getOrgDomainStatus()`. Optional.
+
+```jsonc
+// 200
+{ "registered": true }
+```
+
+For a friendly early warning while the person types. **Advisory only** — the
+forms never refuse on it, because a probe can be stale or unreachable. Only
+the `409` from §6a may actually refuse a registration.
+
+### 6d. `organisationType` values
+
+The dropdown submits one of eight strings; the labels are display-only:
+
+| Value | Label |
+|---|---|
+| `startup` | Startup |
+| `sme` | Small or medium business |
+| `enterprise` | Large enterprise |
+| `college` | College or university |
+| `research_institute` | Research institute |
+| `government` | Government or public sector |
+| `ngo` | NGO or non-profit |
+| `other` | Other |
+
+If the approval flow wants a different taxonomy, change
+`ORGANISATION_TYPES` in `src/lib/validation/org.ts` — it is the single source
+for the dropdown, the payload type and the tests.
+
+### 6e. What already works without a backend
+
+- `/org/signup` renders, validates all ten fields, and shows the free-mail
+  error **while typing** (`priya@gmail.com` is refused the moment the
+  domain is complete, before the other eight fields are filled).
+- `/org/login` renders, and the wrong-portal branch is unit-tested against a
+  synthetic `403`, so the guidance appears the moment the endpoint exists.
+- `/org/landing` renders the "Domain verified" label with no backend at all.
+
+---
+
+## Known local-only issue (not blocking)
+
+The Compose `identity-access` service passes `DATABASE_URL` through from the
+root `.env`, which reads `localhost:5432`. That resolves correctly **on the
+host** but resolves to the container itself **inside** the container, so
+`docker compose up` crash-loops that one service with `P1001`. Local
+development runs the API on the host instead, which is what the `.env` is
+written for. Staging must either rewrite the host to `postgres` or set a
+container-specific `DATABASE_URL`.

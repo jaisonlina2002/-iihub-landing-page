@@ -7,11 +7,9 @@ import { useOtpTimer } from '@/hooks/useOtpTimer';
 import { resendOtp, verifyOtp } from '@/lib/api/auth';
 
 function OtpScreen() {
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   const identifier = searchParams.get('identifier') ?? '';
-  const isNewUser = searchParams.get('newUser') === '1';
 
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
@@ -19,6 +17,7 @@ function OtpScreen() {
 
   // Declared before the handlers below so they can close over it.
   const otp = useOtpTimer();
+  const router = useRouter();
 
   async function submitCode(code: string) {
     if (!identifier) {
@@ -28,10 +27,24 @@ function OtpScreen() {
 
     setVerifying(true);
     try {
-      await verifyOtp({ identifier, otp: code });
+      const result = await verifyOtp({ identifier, otp: code });
 
-      // Task rule: new users finish their profile; everyone else goes home.
-      router.push(isNewUser ? '/profile-setup' : '/');
+      // An *_admin account is verified but NOT signed in: the backend rejects
+      // sign-in for every non-active account state. Sending it to /welcome
+      // would strand it behind a guard it can never clear, so it is routed to
+      // the login notice that says an administrator must approve it first.
+      const accountState =
+        typeof result.accountState === 'string' ? result.accountState : '';
+
+      if (accountState === 'pending_approval') {
+        router.push('/login?pending_approval=1');
+        return;
+      }
+
+      // The person is now signed in. They land on the onboarding decision
+      // card, which is where they choose between building a profile now or
+      // heading straight to the prototype home page.
+      router.push('/welcome');
     } catch (error) {
       // Maps the failure onto wrong / expired / locked and shows the banner.
       otp.handleVerifyError(error);

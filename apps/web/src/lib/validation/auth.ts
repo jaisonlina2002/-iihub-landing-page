@@ -15,7 +15,13 @@
 
 /** Every field the auth forms can contain. */
 export type AuthField =
-  'email' | 'password' | 'fullName' | 'mobile' | 'otp' | 'terms';
+  | 'email'
+  | 'identifier'
+  | 'password'
+  | 'fullName'
+  | 'mobile'
+  | 'otp'
+  | 'terms';
 
 /** Errors keyed by field. An empty object (`{}`) means "valid". */
 export type AuthErrors = Partial<Record<AuthField, string>>;
@@ -77,6 +83,40 @@ export function validateTerms(accepted: boolean): string | undefined {
   return accepted ? undefined : 'Please accept the Terms & Conditions.';
 }
 
+/**
+ * A username, as the sign-in field accepts one: 3-32 characters drawn from
+ * letters, digits, dot, dash and underscore. Chosen so it cannot be confused
+ * with an email address and cannot contain spaces or `@`.
+ */
+const USERNAME_PATTERN = /^[A-Za-z0-9._-]{3,32}$/;
+
+/**
+ * Accepts EITHER an email address or a username — the single sign-in field
+ * is labelled "Email or Username".
+ *
+ * Anything containing `@` is routed to `validateEmail`; everything else is
+ * treated as a username. The split has to happen on `@` rather than on a
+ * full match, because `not-an-email@` must not be accepted as a *username*
+ * just because it fails the email rules.
+ *
+ * Note: the project's email pattern treats the top-level domain as optional,
+ * so `a@b` validates here (it is also accepted by the sign-up screen). That
+ * is the pre-existing rule and is deliberately not tightened in this module
+ * alone — the two screens share one pattern.
+ */
+export function validateIdentifier(value: string): string | undefined {
+  const trimmed = value.trim();
+
+  if (!trimmed) return 'Enter your email address or username.';
+  if (trimmed.includes('@')) return validateEmail(trimmed);
+
+  if (!USERNAME_PATTERN.test(trimmed)) {
+    return 'A username is 3-32 characters: letters, numbers, dot, dash or underscore.';
+  }
+
+  return undefined;
+}
+
 /** Accepts `9876543210` as well as `98765 43210` / `98765-43210`. */
 export function validateMobile(mobile: string): string | undefined {
   const value = mobile.replace(/[\s-]/g, '');
@@ -128,9 +168,15 @@ export interface SignupInput {
   terms: boolean;
 }
 
-/** Values collected by the login form (AC-01.4). */
+/**
+ * Values collected by the login form (AC-01.4).
+ *
+ * `identifier` is whatever the user typed into the "Email or Username" box.
+ * The API still names its field `email`, so `LoginForm` maps it across —
+ * see the note there about the backend change this needs.
+ */
 export interface LoginInput {
-  email: string;
+  identifier: string;
   password: string;
 }
 
@@ -162,15 +208,15 @@ export function validateSignup(input: SignupInput): AuthErrors {
 }
 
 /**
- * Login only checks that the fields are present and shaped correctly —
+ * Sign-in only checks that the fields are present and shaped correctly —
  * the complexity rules exist for *setting* a password, not for typing an
  * existing one. Whether the pair is correct is the backend's decision.
  */
 export function validateLogin(input: LoginInput): AuthErrors {
   const errors: AuthErrors = {};
 
-  const email = validateEmail(input.email);
-  if (email) errors.email = email;
+  const identifier = validateIdentifier(input.identifier);
+  if (identifier) errors.identifier = identifier;
 
   if (!input.password) errors.password = 'Password is required.';
 
@@ -239,4 +285,189 @@ export function sanitizeErrorMessage(error: unknown): string {
   if (status === undefined) return GENERIC_ERROR_MESSAGE;
 
   return SAFE_STATUS_MESSAGES[status] ?? GENERIC_ERROR_MESSAGE;
+}
+
+/* ======================================================================= *
+ * M2-4-09 - sign-in hardening, recovery, and post-auth redirects
+ * ======================================================================= */
+
+/** Shown when the request never reached our backend (network / CORS). */
+export const NETWORK_ERROR_MESSAGE =
+  'We could not reach the server. Check your connection and try again.';
+
+/**
+ * The ONLY credential failure wording the sign-in screen may show.
+ *
+ * Deliberately identical for "no such user", "wrong password" and
+ * "account does not exist yet" - anything more specific would let an
+ * attacker confirm which email addresses are registered.
+ */
+export const GENERIC_LOGIN_ERROR = 'Invalid email or password.';
+
+/**
+ * Shown for `423 Locked` and `429 Too Many Requests`.
+ *
+ * This is the one detail that is safe to reveal, because the user already
+ * knows the credentials they typed were accepted far enough to be counted.
+ */
+export const ACCOUNT_LOCKED_MESSAGE =
+  'Too many failed attempts. Your account is temporarily locked - please try again in a few minutes.';
+
+/**
+ * The response `/forgot-password` shows, ALWAYS.
+ *
+ * Whether the identifier resolves to an account is never revealed, so this
+ * sentence is returned on success, on unknown identifier, and on a
+ * validation failure alike. The wording deliberately says "those details"
+ * rather than naming the channel, because the field accepts an email OR a
+ * username.
+ */
+export const RECOVERY_CONFIRMATION_MESSAGE =
+  'If an account matches those details, a verification code has been sent.';
+
+/**
+ * Sign-in errors, sanitised for an anti-enumeration screen.
+ *
+ * Unlike `sanitizeErrorMessage` - which maps each status to a different
+ * sentence and would therefore leak which addresses exist - this returns
+ * ONE message for every credential outcome, with two exceptions:
+ *
+ *   - `423` / `429` -> lockout, which is safe and useful to disclose;
+ *   - no status at all -> the request never completed, so blaming the
+ *     password would send the user retyping it for no reason. That case
+ *     keeps the network message instead.
+ */
+export function sanitizeLoginError(error: unknown): string {
+  const status = readStatus(error);
+
+  if (status === undefined) return NETWORK_ERROR_MESSAGE;
+  if (status === 423 || status === 429) return ACCOUNT_LOCKED_MESSAGE;
+
+  return GENERIC_LOGIN_ERROR;
+}
+
+/**
+ * The message `/forgot-password` shows after a submit.
+ *
+ * Every HTTP outcome collapses to the same ambiguous sentence, so the
+ * response is byte-identical for a real account, an unknown one, and a
+ * malformed identifier. Only a request that never reached the server
+ * differs - that tells the user nothing about their account, and pretending
+ * a code was sent when none could have been would be worse than useless.
+ */
+export function sanitizeRecoveryError(error: unknown): string {
+  const status = readStatus(error);
+
+  if (status === undefined) return NETWORK_ERROR_MESSAGE;
+
+  return RECOVERY_CONFIRMATION_MESSAGE;
+}
+
+/* --------------------------- /reset-password -------------------------- */
+
+/**
+ * Safe wording for each `/reset-password` failure the task calls out.
+ *
+ * These four ARE meant to be distinguishable: unlike sign-in, the user has
+ * already proved they own the recovery code's destination, so telling them
+ * *why* it failed saves them from retyping a password that was fine.
+ */
+export const RESET_MESSAGES = {
+  /** `410 Gone` - the code aged out. */
+  expired: 'That code has expired. Please request a new one.',
+  /** `400` / `422` - wrong digits. */
+  incorrect: 'That code is not correct. Please check it and try again.',
+  /** `429` - throttled. */
+  tooManyRequests:
+    'Too many attempts. Please wait a moment before trying again.',
+  /** `423` - the account itself is locked. */
+  locked: ACCOUNT_LOCKED_MESSAGE,
+  /** Anything else. */
+  generic: GENERIC_ERROR_MESSAGE,
+} as const;
+
+/** Maps a `/reset-password` failure onto `RESET_MESSAGES`. */
+export function sanitizeResetError(error: unknown): string {
+  const status = readStatus(error);
+
+  if (status === undefined) return NETWORK_ERROR_MESSAGE;
+  if (status === 410) return RESET_MESSAGES.expired;
+  if (status === 423) return RESET_MESSAGES.locked;
+  if (status === 429) return RESET_MESSAGES.tooManyRequests;
+  if (status === 400 || status === 422) return RESET_MESSAGES.incorrect;
+
+  return RESET_MESSAGES.generic;
+}
+
+/** Values collected on `/reset-password`. */
+export interface ResetPasswordInput {
+  otp: string;
+  password: string;
+  confirmPassword: string;
+}
+
+/** Fields that can hold an error on `/reset-password`. */
+export type ResetPasswordField = keyof ResetPasswordInput;
+
+/** Errors keyed by field. `{}` means "the form is valid". */
+export type ResetPasswordErrors = Partial<Record<ResetPasswordField, string>>;
+
+/**
+ * Validates `/reset-password`.
+ *
+ * The password has to clear exactly the same bar as the sign-up screen -
+ * `validatePassword` is the single source for both, so a password that was
+ * strong enough to register is always strong enough to reset to, and the
+ * two screens can never drift apart.
+ */
+export function validateResetPassword(
+  input: ResetPasswordInput
+): ResetPasswordErrors {
+  const errors: ResetPasswordErrors = {};
+
+  const otp = validateOtp(input.otp);
+  if (otp) errors.otp = otp;
+
+  const password = validatePassword(input.password);
+  if (password) errors.password = password;
+
+  if (!input.confirmPassword) {
+    errors.confirmPassword = 'Please re-enter your new password.';
+  } else if (input.password !== input.confirmPassword) {
+    errors.confirmPassword = 'Passwords do not match.';
+  }
+
+  return errors;
+}
+
+/**
+ * True when `value` is a path INSIDE our own app.
+ *
+ * `callbackUrl` arrives from the query string, so it is attacker-controlled
+ * until proven otherwise. A login form that redirects to whatever it is
+ * handed is an open-redirect phishing vector: `?callbackUrl=https://evil.example`
+ * would bounce a freshly-authenticated user to a page that looks like ours.
+ *
+ * Accepted:  `/dashboard`, `/profile-setup?from=login`
+ * Rejected:  `//evil.example`, `https://evil.example`, `/\evil`, `javascript:...`
+ *
+ * The two-slash and backslash cases are the ones that matter - browsers
+ * treat `//host` and `/\host` as protocol-relative, so both leave the site.
+ */
+export function isSafeInternalPath(value: string | null | undefined): boolean {
+  if (!value) return false;
+  if (!value.startsWith('/')) return false;
+  if (value.startsWith('//')) return false;
+  if (value.startsWith('/\\')) return false;
+  if (value.includes('\\')) return false;
+
+  return true;
+}
+
+/** Falls back to `/welcome` when `callbackUrl` is absent or unsafe. */
+export function resolvePostAuthPath(
+  callbackUrl: string | null | undefined,
+  fallback = '/welcome'
+): string {
+  return isSafeInternalPath(callbackUrl) ? (callbackUrl as string) : fallback;
 }

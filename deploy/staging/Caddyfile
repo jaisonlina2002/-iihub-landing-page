@@ -1,0 +1,17 @@
+# HTTPS for staging. Caddy gets and renews the Let's Encrypt certificates by
+# itself once the two hostnames resolve to the VM and ports 80/443 are open.
+# The names come from ~/i2hub-staging/.env (WEB_HOST, API_HOST, ACME_EMAIL).
+
+{
+	email {$ACME_EMAIL}
+}
+
+{$WEB_HOST} {
+	encode gzip
+	reverse_proxy web:3000
+}
+
+{$API_HOST} {
+	encode gzip
+	reverse_proxy identity-access:4000
+}

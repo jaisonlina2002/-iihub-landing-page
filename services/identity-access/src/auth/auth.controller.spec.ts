@@ -9,6 +9,7 @@ import { OtpService } from '../otp/otp.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { LoginDto } from './dto/login.dto';
 import { RegistrationService } from './registration/registration.service';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
 import { SessionService } from './session/session.service';
@@ -27,15 +28,23 @@ describe('AuthController', () => {
     logAction: jest.fn<AuditService['logAction']>(async () => undefined),
   };
 
-  const mockRequest = () =>
+  const mockRequest = (cookie?: string) =>
     ({
       ip: '203.0.113.7',
-      headers: { 'user-agent': 'jest' },
+      headers: {
+        'user-agent': 'jest',
+        ...(cookie ? { cookie } : {}),
+      },
     }) as never;
 
   const mockResponse = () => {
     const header = jest.fn();
-    return { header, response: { header } as unknown as Response };
+    const append = jest.fn();
+    return {
+      header,
+      append,
+      response: { header, append } as unknown as Response,
+    };
   };
 
   const mockOtpService = {
@@ -62,7 +71,20 @@ describe('AuthController', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     mockRegistration.register.mockResolvedValue({ userId: 'u-1', verification: 'sent' });
-    mockRegistration.completeEmailVerification.mockResolvedValue({ accountState: 'active' });
+    mockRegistration.completeEmailVerification.mockResolvedValue({
+      id: 'u-1',
+      email: 'user@example.com',
+      accountRole: [],
+      accountState: 'active',
+    });
+    mockSessions.createSession.mockResolvedValue({
+      accessToken: 'a',
+      refreshToken: 'r',
+      tokenType: 'Bearer' as const,
+      expiresIn: 1800,
+      sessionId: 's-1',
+      evictedSessionIds: [],
+    });
 
     const mockRedis = {
       incr: jest.fn(),
@@ -121,11 +143,11 @@ describe('AuthController', () => {
 
   describe('register', () => {
     const dto = {
-      fullName: 'Test User',
+      firstName: 'Test',
+      lastName: 'User',
       email: 'user@example.com',
       mobile: '9876543210',
       password: 'Password1!',
-      accountRole: 'student',
       acceptTerms: true,
     } as never;
     const request = {
@@ -160,11 +182,13 @@ describe('AuthController', () => {
     });
   });
 
-  it('otp/verify succeeds and reports the advanced account state', async () => {
-    const result = await controller.verifyOtp({
-      identifier: 'user@example.com',
-      otp: '123456',
-    });
+  it('otp/verify succeeds, creates the session and signs the person in (M2-4-03)', async () => {
+    const { append, response } = mockResponse();
+    const result = await controller.verifyOtp(
+      { identifier: 'user@example.com', otp: '123456' },
+      response,
+      mockRequest(),
+    );
 
     expect(mockOtpService.verify).toHaveBeenCalledWith(
       'user@example.com',
@@ -173,18 +197,64 @@ describe('AuthController', () => {
     expect(mockRegistration.completeEmailVerification).toHaveBeenCalledWith(
       'user@example.com',
     );
-    expect(result).toEqual({
+    expect(mockSessions.createSession).toHaveBeenCalledWith('u-1');
+    expect(result).toMatchObject({
       message: 'Verification code verified',
       accountState: 'active',
+      accessToken: 'a',
+      refreshToken: 'r',
+      user: { email: 'user@example.com', accountRole: [] },
     });
+    const cookies = append.mock.calls.map((call) => String(call[1]));
+    expect(cookies.some((c) => c.startsWith('iihub_at=a;'))).toBe(true);
+    expect(cookies.some((c) => c.startsWith('iihub_rt=r;'))).toBe(true);
+    expect(mockAudit.logAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: 'u-1',
+        action: 'login',
+        sessionId: 's-1',
+        ipAddress: '203.0.113.7',
+        userAgent: 'jest',
+      }),
+    );
   });
 
-  it('otp/verify for an email with no account still confirms the code', async () => {
+  it('otp/verify for an email with no account still confirms the code, without a session', async () => {
     mockRegistration.completeEmailVerification.mockResolvedValueOnce(null);
 
+    const { append, response } = mockResponse();
     await expect(
-      controller.verifyOtp({ identifier: 'nobody@example.com', otp: '123456' }),
+      controller.verifyOtp(
+        { identifier: 'nobody@example.com', otp: '123456' },
+        response,
+        mockRequest(),
+      ),
     ).resolves.toEqual({ message: 'Verification code verified' });
+    expect(mockSessions.createSession).not.toHaveBeenCalled();
+    expect(append).not.toHaveBeenCalled();
+  });
+
+  it('otp/verify on a pending account confirms the code but does not sign in', async () => {
+    mockRegistration.completeEmailVerification.mockResolvedValueOnce({
+      id: 'u-2',
+      email: 'org@example.com',
+      accountRole: [],
+      accountState: 'pending_approval',
+    });
+
+    const { append, response } = mockResponse();
+    await expect(
+      controller.verifyOtp(
+        { identifier: 'org@example.com', otp: '123456' },
+        response,
+        mockRequest(),
+      ),
+    ).resolves.toEqual({
+      message: 'Verification code verified',
+      accountState: 'pending_approval',
+    });
+    expect(mockSessions.createSession).not.toHaveBeenCalled();
+    expect(append).not.toHaveBeenCalled();
   });
 
   it('otp/verify surfaces HTTP errors from verifyHttpResult', async () => {
@@ -200,7 +270,11 @@ describe('AuthController', () => {
     });
 
     await expect(
-      controller.verifyOtp({ identifier: 'user@example.com', otp: '999999' }),
+      controller.verifyOtp(
+        { identifier: 'user@example.com', otp: '999999' },
+        mockResponse().response,
+        mockRequest(),
+      ),
     ).rejects.toMatchObject({ status: 401 });
     expect(mockRegistration.completeEmailVerification).not.toHaveBeenCalled();
   });
@@ -208,6 +282,7 @@ describe('AuthController', () => {
   it('otp/resend re-issues when cooldown has passed', async () => {
     const result = await controller.resendOtp(
       { identifier: 'user@example.com' },
+      mockRequest(),
       { header: jest.fn() } as never,
     );
 
@@ -218,6 +293,22 @@ describe('AuthController', () => {
     expect(result).toEqual({ message: 'Verification code sent' });
   });
 
+  it('otp/resend greets the user by first name when the account exists', async () => {
+    jest
+      .spyOn(authService, 'findFirstNameByEmail')
+      .mockResolvedValueOnce('Asha');
+
+    await controller.resendOtp(
+      { identifier: 'user@example.com' },
+      mockRequest(),
+      { header: jest.fn() } as never,
+    );
+
+    expect(mockOtpService.issue).toHaveBeenCalledWith('user@example.com', {
+      name: 'Asha',
+    });
+  });
+
   it('otp/resend returns 429 with Retry-After when locked', async () => {
     mockOtpService.isLocked.mockResolvedValueOnce({ retryAfter: 45 });
 
@@ -226,6 +317,7 @@ describe('AuthController', () => {
     await expect(
       controller.resendOtp(
         { identifier: 'user@example.com' },
+        mockRequest(),
         { header } as never,
       ),
     ).rejects.toMatchObject({ status: 429 });
@@ -247,6 +339,7 @@ describe('AuthController', () => {
     await expect(
       controller.resendOtp(
         { identifier: 'user@example.com' },
+        mockRequest(),
         { header } as never,
       ),
     ).rejects.toMatchObject({ status: 429 });
@@ -256,7 +349,12 @@ describe('AuthController', () => {
   });
 
   describe('login', () => {
-    const dto = { email: 'user@iihub.test', password: 'secret' };
+    // A real DTO instance so the loginIdentifier getter works the same as
+    // after ValidationPipe.transform (M2-4-04).
+    const dto = Object.assign(new LoginDto(), {
+      identifier: 'user@iihub.test',
+      password: 'secret',
+    });
 
     it('returns 429 with Retry-After while the email is locked', async () => {
       jest
@@ -302,10 +400,67 @@ describe('AuthController', () => {
           message: 'Invalid email or password',
         });
       });
-      expect(record).toHaveBeenCalledWith(dto.email);
+      expect(record).toHaveBeenCalledWith(dto.identifier);
       expect(clear).not.toHaveBeenCalled();
       expect(mockSessions.createSession).not.toHaveBeenCalled();
-      expect(mockAudit.logAction).not.toHaveBeenCalled();
+      // The rejected attempt is audited as a failure (unknown email -> no actor).
+      expect(mockAudit.logAction).toHaveBeenCalledTimes(1);
+      expect(mockAudit.logAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'login_failed',
+          result: 'failure',
+          actorType: 'user',
+          actorId: undefined,
+        }),
+      );
+    });
+
+    it('attributes a failed sign-in to the account when the email exists', async () => {
+      jest
+        .spyOn(authService, 'isLoginLocked')
+        .mockResolvedValue({ locked: false, retryAfter: 0 });
+      jest.spyOn(authService, 'validateCredentials').mockResolvedValue(null);
+      jest
+        .spyOn(authService, 'recordFailedLogin')
+        .mockResolvedValue({ locked: false, count: 1, retryAfter: 900 });
+      jest
+        .spyOn(authService, 'findUserIdByIdentifier')
+        .mockResolvedValue('user-id-1');
+
+      await controller
+        .login(dto, mockResponse().response, mockRequest())
+        .catch(() => undefined);
+
+      expect(mockAudit.logAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'login_failed',
+          result: 'failure',
+          actorId: 'user-id-1',
+          entityId: 'user-id-1',
+        }),
+      );
+    });
+
+    it('still answers the generic 401 when the failure audit cannot be written', async () => {
+      jest
+        .spyOn(authService, 'isLoginLocked')
+        .mockResolvedValue({ locked: false, retryAfter: 0 });
+      jest.spyOn(authService, 'validateCredentials').mockResolvedValue(null);
+      jest
+        .spyOn(authService, 'recordFailedLogin')
+        .mockResolvedValue({ locked: false, count: 1, retryAfter: 900 });
+      mockAudit.logAction.mockRejectedValueOnce(new Error('db down'));
+
+      const attempt = controller.login(
+        dto,
+        mockResponse().response,
+        mockRequest(),
+      );
+
+      await expect(attempt).rejects.toBeInstanceOf(HttpException);
+      await attempt.catch((error: HttpException) => {
+        expect(error.getStatus()).toBe(401);
+      });
     });
 
     it('returns 429 on the attempt that hits the failure limit', async () => {
@@ -351,7 +506,9 @@ describe('AuthController', () => {
         .mockResolvedValue({
           userId: 'u-1',
           email: 'user@iihub.test',
-          accountRole: 'student',
+          username: 'user',
+          accountRole: ['student'],
+          accountType: 'individual',
         });
       const clear = jest
         .spyOn(authService, 'clearFailedLogin')
@@ -360,20 +517,25 @@ describe('AuthController', () => {
       mockSessions.createSession.mockResolvedValue(tokens);
       mockAudit.logAction.mockResolvedValue(undefined);
 
-      const result = await controller.login(
-        dto,
-        mockResponse().response,
-        mockRequest(),
-      );
+      const { append, response } = mockResponse();
+      const result = await controller.login(dto, response, mockRequest());
 
       expect(result).toEqual({
         accessToken: 'a',
         refreshToken: 'r',
         tokenType: 'Bearer',
         expiresIn: 1800,
-        user: { email: 'user@iihub.test', accountRole: 'student' },
+        user: {
+          email: 'user@iihub.test',
+          username: 'user',
+          accountRole: ['student'],
+        },
       });
-      expect(clear).toHaveBeenCalledWith(dto.email);
+      const cookies = append.mock.calls.map((call) => String(call[1]));
+      expect(cookies.some((c) => c.startsWith('iihub_at=a;'))).toBe(true);
+      expect(cookies.some((c) => c.startsWith('iihub_rt=r;'))).toBe(true);
+      expect(cookies.every((c) => c.includes('HttpOnly'))).toBe(true);
+      expect(clear).toHaveBeenCalledWith(dto.identifier);
       expect(record).not.toHaveBeenCalled();
       expect(mockSessions.createSession).toHaveBeenCalledWith('u-1');
       expect(mockAudit.logAction).toHaveBeenCalledWith({
@@ -382,6 +544,7 @@ describe('AuthController', () => {
         action: 'login',
         entityType: 'user',
         entityId: 'u-1',
+        sessionId: 's-1',
         ipAddress: '203.0.113.7',
         userAgent: 'jest',
       });
@@ -391,29 +554,73 @@ describe('AuthController', () => {
   describe('session endpoints', () => {
     const session = { userId: 'u-1', sessionId: 's-1' };
 
-    it('refresh delegates to SessionService', async () => {
-      const tokens = {
-        accessToken: 'a',
-        refreshToken: 'r',
-        tokenType: 'Bearer' as const,
-        expiresIn: 1800,
-      };
-      mockSessions.refresh.mockResolvedValue(tokens);
+    /** What the client may see: the session ids stay on the server. */
+    const PUBLIC_TOKENS = {
+      accessToken: 'a',
+      refreshToken: 'r',
+      tokenType: 'Bearer',
+      expiresIn: 1800,
+    };
 
-      await expect(controller.refresh({ refreshToken: 'old' })).resolves.toBe(tokens);
+    it('refresh delegates to SessionService', async () => {
+      mockSessions.refresh.mockResolvedValue({
+        userId: 'u-1',
+        sessionId: 's-1',
+        ...PUBLIC_TOKENS,
+        tokenType: 'Bearer' as const,
+      });
+
+      await expect(
+        controller.refresh(
+          { refreshToken: 'old' },
+          mockRequest(),
+          mockResponse().response,
+        ),
+        // The ids are used for the audit row and must not reach the client.
+      ).resolves.toEqual(PUBLIC_TOKENS);
       expect(mockSessions.refresh).toHaveBeenCalledWith('old');
     });
 
-    it('logout revokes the caller’s own session and audits it', async () => {
+    it('refresh falls back to the httpOnly cookie when no body is sent', async () => {
+      mockSessions.refresh.mockResolvedValue({
+        userId: 'u-1',
+        sessionId: 's-1',
+        ...PUBLIC_TOKENS,
+        tokenType: 'Bearer' as const,
+      });
+
+      await expect(
+        controller.refresh(
+          {},
+          mockRequest('iihub_rt=from-cookie'),
+          mockResponse().response,
+        ),
+      ).resolves.toEqual(PUBLIC_TOKENS);
+      expect(mockSessions.refresh).toHaveBeenCalledWith('from-cookie');
+    });
+
+    it('refresh with neither body nor cookie is the generic 401', async () => {
+      await expect(
+        controller.refresh({}, mockRequest(), mockResponse().response),
+      ).rejects.toMatchObject({
+        response: { message: 'Session Expired - Please Login Again' },
+      });
+    });
+
+    it('logout revokes the caller’s own session, audits it and clears cookies', async () => {
       mockSessions.revoke.mockResolvedValue(undefined);
       mockAudit.logAction.mockResolvedValue(undefined);
 
+      const { append, response } = mockResponse();
       await expect(
-        controller.logout(session, mockRequest()),
+        controller.logout(session, mockRequest(), response),
       ).resolves.toEqual({
         message: 'Logged out',
       });
       expect(mockSessions.revoke).toHaveBeenCalledWith('u-1', 's-1');
+      const cleared = append.mock.calls.map((call) => String(call[1]));
+      expect(cleared.some((c) => c.startsWith('iihub_at='))).toBe(true);
+      expect(cleared.some((c) => c.startsWith('iihub_rt='))).toBe(true);
       expect(mockAudit.logAction).toHaveBeenCalledWith(
         expect.objectContaining({
           actorId: 'u-1',
@@ -421,14 +628,50 @@ describe('AuthController', () => {
           action: 'logout',
           entityType: 'user',
           entityId: 'u-1',
+          sessionId: 's-1',
           ipAddress: '203.0.113.7',
           userAgent: 'jest',
         }),
       );
     });
 
-    it('me returns the authenticated session', () => {
-      expect(controller.me(session)).toBe(session);
+    it('me returns the session with the account profile', async () => {
+      const profile = {
+        id: 'u-1',
+        fullName: 'Test User',
+        email: 'me@iihub.test',
+        phone: null,
+        accountRole: 'student',
+        accountState: 'active',
+        emailVerified: true,
+        accountType: 'individual',
+        createdAt: new Date('2026-10-01T00:00:00.000Z'),
+      };
+      jest
+        .spyOn(authService, 'findUserProfile')
+        .mockResolvedValue(profile as never);
+
+      await expect(controller.me(session)).resolves.toEqual({
+        userId: 'u-1',
+        sessionId: 's-1',
+        fullName: profile.fullName,
+        email: profile.email,
+        phone: profile.phone,
+        accountRole: profile.accountRole,
+        accountState: profile.accountState,
+        emailVerified: profile.emailVerified,
+        accountType: profile.accountType,
+        createdAt: profile.createdAt,
+      });
+    });
+
+    it('me falls back to the bare principal when no account row exists', async () => {
+      jest.spyOn(authService, 'findUserProfile').mockResolvedValue(null);
+
+      await expect(controller.me(session)).resolves.toEqual({
+        userId: 'u-1',
+        sessionId: 's-1',
+      });
     });
   });
 
@@ -437,6 +680,97 @@ describe('AuthController', () => {
       ['callback', () => controller.callback({ code: 'c', state: 's' }), 'OAuth callback endpoint stub'],
     ])('%s', (_name, call, message) => {
       expect(call()).toEqual({ message });
+    });
+  });
+
+  // Sprint 3 verification (blocker B1): Master doc 9.4 asks for every
+  // authentication event, so refresh / otp/verify / otp/resend must leave a
+  // row just like register, login and logout already did.
+  describe('audit rows for every authentication event', () => {
+    const issued = {
+      userId: 'u-1',
+      sessionId: 's-1',
+      accessToken: 'a',
+      refreshToken: 'r',
+      tokenType: 'Bearer' as const,
+      expiresIn: 1800,
+    };
+
+    it('refresh writes a row naming the session it rotated', async () => {
+      mockSessions.refresh.mockResolvedValue(issued);
+
+      await controller.refresh(
+        { refreshToken: 'old' },
+        mockRequest(),
+        mockResponse().response,
+      );
+
+      expect(mockAudit.logAction).toHaveBeenCalledWith({
+        actorId: 'u-1',
+        actorType: 'user',
+        action: 'refresh',
+        entityType: 'user',
+        entityId: 'u-1',
+        sessionId: 's-1',
+        ipAddress: '203.0.113.7',
+        userAgent: 'jest',
+      });
+    });
+
+    it('otp/verify writes a row naming the account', async () => {
+      // completeEmailVerification (default mock) returns account u-1.
+      await controller.verifyOtp(
+        { identifier: 'user@example.com', otp: '123456' },
+        mockResponse().response,
+        mockRequest(),
+      );
+
+      expect(mockAudit.logAction).toHaveBeenCalledWith({
+        actorId: 'u-1',
+        actorType: 'user',
+        action: 'otp_verify',
+        entityType: 'user',
+        ipAddress: '203.0.113.7',
+        userAgent: 'jest',
+      });
+    });
+
+    it('otp/verify leaves the actor empty when no account exists', async () => {
+      mockRegistration.completeEmailVerification.mockResolvedValueOnce(null);
+
+      await controller.verifyOtp(
+        { identifier: 'nobody@example.com', otp: '123456' },
+        mockResponse().response,
+        mockRequest(),
+      );
+
+      expect(mockAudit.logAction).toHaveBeenCalledWith({
+        actorType: 'user',
+        action: 'otp_verify',
+        entityType: 'user',
+        ipAddress: '203.0.113.7',
+        userAgent: 'jest',
+      });
+    });
+
+    it('otp/resend writes a row and never looks the account up', async () => {
+      const lookup = jest.spyOn(authService, 'findUserIdByIdentifier');
+
+      await controller.resendOtp(
+        { identifier: 'user@example.com' },
+        mockRequest(),
+        { header: jest.fn() } as never,
+      );
+
+      expect(mockAudit.logAction).toHaveBeenCalledWith({
+        actorType: 'user',
+        action: 'otp_resend',
+        entityType: 'user',
+        ipAddress: '203.0.113.7',
+        userAgent: 'jest',
+      });
+      // Resend must answer identically whether or not the account exists.
+      expect(lookup).not.toHaveBeenCalled();
     });
   });
 });

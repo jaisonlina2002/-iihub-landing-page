@@ -2,16 +2,22 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { OtpProvider } from '../otp-provider.interface';
+import { OTP_POLICY } from '../otp.constants';
 
 /**
  * Zoho CPaaS (formerly ZeptoMail) provider.
  *
- * Email: POST {CPASS_API_URL}/v1.1/email with
- *   Authorization: Zoho-enczapikey {CPASS_CLIENT_SECRET}
- *   from = {CPASS_FROM_ADDRESS} (verified domain), agent = CPASS_CLIENT_ID.
+ * Email: POST {CPASS_API_URL}/v1.1/email/template when CPASS_EMAIL_TEMPLATE_KEY
+ *   is set (template lives in the CPaaS console; we only send merge vars) or
+ *   {CPASS_API_URL}/v1.1/email with inline htmlbody as fallback.
+ *   Auth: Authorization: Zoho-enczapikey {CPASS_CLIENT_SECRET},
+ *   from = {CPASS_FROM_ADDRESS} (verified domain).
  * SMS: POST {CPASS_API_URL}/v1.1/sms - enabled only when CPASS_SMS_ENABLED=true
  *   (sender/template approval tracked in M2-3-08 / M2-3-13).
  */
+const escapeHtml = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 @Injectable()
 export class CpassOtpProvider implements OtpProvider {
   readonly name = 'cpass';
@@ -41,22 +47,49 @@ export class CpassOtpProvider implements OtpProvider {
     );
   }
 
-  async sendEmail(to: string, code: string): Promise<void> {
-    const response = await fetch(`${this.baseUrl}/v1.1/email`, {
+  async sendEmail(to: string, code: string, name?: string): Promise<void> {
+    // The template reads {{first_name}}; never send it empty or the greeting
+    // would render as "Hi ,". Also strip anything that is not a plain name.
+    const userName = name?.replace(/[<>]/g, '').trim() || 'there';
+    const templateKey = this.configService.get<string>(
+      'CPASS_EMAIL_TEMPLATE_KEY',
+    );
+    const from = {
+      address: this.fromAddress,
+      name: 'IIHUB Verification',
+    };
+    const recipients = [{ email_address: { address: to } }];
+
+    // Template saved in the CPaaS console: reference it by key and send only
+    // merge variables - subject and body stay editable without a deploy.
+    const url = templateKey
+      ? `${this.baseUrl}/v1.1/email/template`
+      : `${this.baseUrl}/v1.1/email`;
+    const payload = templateKey
+      ? {
+          template_key: templateKey,
+          from,
+          to: recipients,
+          merge_info: {
+            code,
+            first_name: userName,
+            expiry_minutes: `${Math.round(OTP_POLICY.EXPIRY_SECONDS / 60)}`,
+          },
+        }
+      : {
+          from,
+          to: recipients,
+          subject: `Your IIHUB verification code is ${code}`,
+          htmlbody: `<p>Hi ${escapeHtml(userName)},</p><p>Your verification code is <b>${code}</b></p><p>It expires in <b>10 minutes</b>.</p>`,
+        };
+
+    const response = await fetch(url, {
       method: 'POST',
       headers: {
         Authorization: this.authHeader,
         'content-type': 'application/json',
       },
-      body: JSON.stringify({
-        from: {
-          address: this.fromAddress,
-          name: 'IIHUB Verification',
-        },
-        to: [{ email_address: { address: to } }],
-        subject: `Your IIHUB verification code is ${code}`,
-        htmlbody: `<p>Your verification code is <b>${code}</b></p><p>It expires in <b>10 minutes</b>.</p>`,
-      }),
+      body: JSON.stringify(payload),
     });
 
     if (!response.ok) {

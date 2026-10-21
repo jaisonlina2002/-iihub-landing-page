@@ -1,4 +1,4 @@
-﻿name: iihub
+name: iihub_project
 
 services:
   postgres:
@@ -6,7 +6,7 @@ services:
     container_name: iihub-postgres
     restart: unless-stopped
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-iihub}
       POSTGRES_USER: ${POSTGRES_USER:-iihub}
@@ -25,7 +25,7 @@ services:
     container_name: iihub-mongo
     restart: unless-stopped
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-iihub}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?Set MONGO_PASSWORD in .env}
@@ -44,7 +44,7 @@ services:
     container_name: iihub-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     command: >
       sh -c 'if [ -n "$$REDIS_PASSWORD" ]; then
                redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes;
@@ -67,7 +67,7 @@ services:
     container_name: iihub-typesense
     restart: unless-stopped
     ports:
-      - "8108:8108"
+      - "127.0.0.1:8108:8108"
     environment:
       TYPESENSE_API_KEY: ${TYPESENSE_API_KEY:?Set TYPESENSE_API_KEY in .env}
       TYPESENSE_DATA_DIR: /data
@@ -116,6 +116,7 @@ services:
       CPASS_CLIENT_ID: ${CPASS_CLIENT_ID:-}
       CPASS_CLIENT_SECRET: ${CPASS_CLIENT_SECRET:-}
       CPASS_FROM_ADDRESS: ${CPASS_FROM_ADDRESS:-}
+      CPASS_EMAIL_TEMPLATE_KEY: ${CPASS_EMAIL_TEMPLATE_KEY:-}
       CPASS_SMS_ENABLED: ${CPASS_SMS_ENABLED:-false}
       # Access tokens are signed here. No default for the secret on purpose:
       # each environment must supply its own.

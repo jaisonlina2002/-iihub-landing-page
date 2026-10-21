@@ -56,8 +56,13 @@ describe('AuditService', () => {
     const actor = await prisma.user.create({
       data: {
         fullName: 'Audit Fixture',
+        firstName: 'Audit',
+        lastName: 'Fixture',
+        // users.username is NOT NULL (M2-4-01); random tail keeps re-runs unique.
+        username: `audit${randomUUID().replace(/-/g, '').slice(0, 12)}`,
         email: `audit-${randomUUID()}@iihub.test`,
-        accountRole: 'student',
+        accountRole: ['student'],
+        consentAt: new Date(),
       },
     });
     actorId = actor.id;
@@ -88,6 +93,48 @@ describe('AuditService', () => {
   });
 
   describeDb('database: append-only', () => {
+    it('stores the outcome: success by default, failure when given, nothing else', async () => {
+      const ref = randomUUID();
+      await service.logAction({ actorType: 'system', action: 'login', entityType: 'user', entityId: ref });
+      await service.logAction({
+        action: 'login_failed',
+        actorType: 'user',
+        entityType: 'user',
+        result: 'failure',
+      });
+
+      const [ok] = await service.listByTarget('user', ref);
+      expect(ok.result).toBe('success');
+
+      // A failed sign-in for an unknown email has no actor and no entity.
+      const failed = await prisma.auditLog.findFirstOrThrow({
+        where: { action: 'login_failed', actorId: null },
+      });
+      expect(failed).toMatchObject({ result: 'failure', actorId: null, entityId: null });
+
+      // The CHECK rejects any other value, even from raw SQL.
+      await expect(
+        prisma.$executeRawUnsafe(
+          `INSERT INTO "audit_log" ("event_id", "actor_type", "action", "result") VALUES (gen_random_uuid(), 'system', 'x', 'maybe')`,
+        ),
+      ).rejects.toThrow();
+    });
+
+    it('stores the session id so one login session can be traced end to end', async () => {
+      const ref = randomUUID();
+      const sessionId = randomUUID();
+      await service.logAction({ actorType: 'system', action: 'login', entityType: 'user', entityId: ref, sessionId });
+      await service.logAction({ actorType: 'system', action: 'logout', entityType: 'user', entityId: ref, sessionId });
+      await service.logAction({ actorType: 'system', action: 'login_failed', entityType: 'user', entityId: ref });
+
+      const inSession = await prisma.auditLog.findMany({ where: { sessionId }, orderBy: { timestamp: 'asc' } });
+      expect(inSession.map((r) => r.action)).toEqual(['login', 'logout']);
+
+      // Rows written without a session (system work, failed logins) keep it null.
+      const none = await prisma.auditLog.findFirstOrThrow({ where: { entityId: ref, action: 'login_failed' } });
+      expect(none.sessionId).toBeNull();
+    });
+
     it('records approve, reject and role_change as 3 rows', async () => {
       await service.logAction({
         actorId: actorId,
@@ -196,7 +243,7 @@ describe('AuditService', () => {
         action: 'role_change',
         entityType: 'user',
         entityId: target,
-        oldValue: { accountRole: 'student', accountState: 'pending_verification' },
+        oldValue: { accountRole: ['student'], accountState: 'pending_verification' },
         newValue: { accountRole: 'mentor', accountState: 'active' },
         ipAddress: ip,
       });
@@ -209,7 +256,7 @@ describe('AuditService', () => {
       expect(entry!.ipAddress).toBe(ip); // IP Address
       expect(entry!.action).toBe('role_change'); // Action
       expect(entry!.oldValue).toEqual({
-        accountRole: 'student',
+        accountRole: ['student'],
         accountState: 'pending_verification',
       }); // Before payload
       expect(entry!.newValue).toEqual({

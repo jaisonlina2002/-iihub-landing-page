@@ -32,6 +32,15 @@ const config: Config = {
     'apps/**/*.(t|j)s',
   ],
   coverageDirectory: './coverage',
+  // The M2 coverage gate reads coverage/coverage-summary.json, which only
+  // exists when json-summary is one of the reporters - name them explicitly
+  // instead of relying on the jest-version default.
+  coverageReporters: ['clover', 'json', 'json-summary', 'lcov', 'text'],
+  // Runs before every test file: tests must never point at the dev database
+  // (they TRUNCATE audit_log and leave fixture rows behind). Locally this
+  // redirects DATABASE_URL to iihub_test; CI already exports an isolated
+  // throwaway URL and is left untouched.
+  setupFiles: ['<rootDir>/test/support/test-db-env.ts'],
   testEnvironment: 'node',
   // Integration suites all share one Postgres/Redis. Jest defaults to
   // cores-1 workers, which on a many-core dev machine saturates the DB

@@ -17,9 +17,16 @@
  * branches are merged.
  */
 
-/** Everything the registration form collects. */
+/**
+ * Everything the registration form collects.
+ *
+ * The API takes `firstName` (required) and `lastName` (optional) as two
+ * separate fields, so they are stored separately here too.
+ */
 export interface SignupValues {
-  fullName: string;
+  firstName: string;
+  /** Optional - an empty string means "not given". */
+  lastName: string;
   email: string;
   mobile: string;
   password: string;
@@ -41,6 +48,12 @@ export const MOBILE_LENGTH = 10;
 
 /** Longest full name we accept, so a paste bomb cannot bloat the request. */
 export const FULL_NAME_MAX_LENGTH = 60;
+
+/**
+ * Longest first or last name we accept. Same ceiling the single full-name
+ * box used to have. Confirm the real limit with the backend (RegisterDto).
+ */
+export const NAME_PART_MAX_LENGTH = 60;
 
 /** Used whenever we cannot (or must not) explain the real cause. */
 export const GENERIC_ERROR_MESSAGE = 'Something went wrong. Please try again.';
@@ -66,7 +79,12 @@ function hasLetter(value: string): boolean {
   return /[A-Za-z]/.test(value) || /[^\x00-\x7F]/.test(value);
 }
 
-/** Returns the message to show, or `undefined` when the value is acceptable. */
+/**
+ * Returns the message to show, or `undefined` when the value is acceptable.
+ *
+ * No longer used by the form (it now collects first and last name
+ * separately); kept so any other module importing it keeps compiling.
+ */
 export function validateFullName(fullName: string): string | undefined {
   const value = fullName.trim();
 
@@ -77,6 +95,30 @@ export function validateFullName(fullName: string): string | undefined {
   }
   if (!hasLetter(value)) return 'A name must contain at least one letter.';
   if (/\d/.test(value)) return 'A name cannot contain numbers.';
+
+  return undefined;
+}
+
+/**
+ * Validates ONE half of the name on the Personal Information step.
+ *
+ * Returns a message tagged with the box it belongs to, so each field can
+ * show its own error. A letter is required, no digits, at least two
+ * characters, and at most `NAME_PART_MAX_LENGTH`.
+ */
+export function validateNamePart(
+  value: string,
+  label: 'First name' | 'Last name'
+): string | undefined {
+  const trimmed = value.trim();
+
+  if (!trimmed) return `${label} is required.`;
+  if (trimmed.length < 2) return `${label} looks too short.`;
+  if (trimmed.length > NAME_PART_MAX_LENGTH) {
+    return `${label} can be at most ${NAME_PART_MAX_LENGTH} characters.`;
+  }
+  if (!hasLetter(trimmed)) return `${label} must contain at least one letter.`;
+  if (/\d/.test(trimmed)) return `${label} cannot contain numbers.`;
 
   return undefined;
 }
@@ -142,8 +184,14 @@ export function validateTerms(accepted: boolean): string | undefined {
 export function validateSignup(values: SignupValues): SignupErrors {
   const errors: SignupErrors = {};
 
-  const fullName = validateFullName(values.fullName);
-  if (fullName) errors.fullName = fullName;
+  const firstName = validateNamePart(values.firstName, 'First name');
+  if (firstName) errors.firstName = firstName;
+
+  // Last name is optional: only check it when something was typed.
+  if (values.lastName.trim() !== '') {
+    const lastName = validateNamePart(values.lastName, 'Last name');
+    if (lastName) errors.lastName = lastName;
+  }
 
   const email = validateEmail(values.email);
   if (email) errors.email = email;

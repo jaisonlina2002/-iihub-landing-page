@@ -8,10 +8,32 @@ import { PrismaModule } from './prisma/prisma.module';
 import { HealthController } from './health/health.controller';
 import { HealthService } from './health/health.service';
 import { AuthModule } from './auth/auth.module';
+import { ProfileModule } from './profile/profile.module';
 import { RedisModule } from './redis/redis.module';
 import { RateLimitModule } from './rate-limit/rate-limit.module';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
+
+/**
+ * Observe (https://observe.nestjs.com) is opt-in. The old scaffold shipped
+ * literal 'YOUR_APP_KEY' / 'YOUR_APP_SECRET' placeholders, which spawned the
+ * telemetry agent in every environment and let the collector reject every
+ * batch with 401. Without both keys in the process environment the module is
+ * simply not imported; main.ts gates the matching instrument option.
+ */
+export const observeEnabled = Boolean(
+  process.env.OBSERVE_APP_KEY && process.env.OBSERVE_APP_SECRET,
+);
+
+const observeModule = observeEnabled
+  ? [
+      ObserveModule.forRoot({
+        appKey: process.env.OBSERVE_APP_KEY!,
+        appSecret: process.env.OBSERVE_APP_SECRET!,
+        serviceId: process.env.OBSERVE_SERVICE_ID ?? 'identity-access',
+      }),
+    ]
+  : [];
 
 @Module({
   imports: [
@@ -21,14 +43,9 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
 }),
     PrismaModule,
     AuditModule,
-    // Distributed tracing, auto-correlated logs, request/job metrics, error
-    // telemetry, alarms, and more — out of the box. Sign up at https://observe.nestjs.com
-    ObserveModule.forRoot({
-      appKey: 'YOUR_APP_KEY',
-      appSecret: 'YOUR_APP_SECRET',
-      serviceId: 'identity-access',
-    }),
+    ...observeModule,
     AuthModule,
+    ProfileModule,
     RedisModule,
     RateLimitModule,
   ],

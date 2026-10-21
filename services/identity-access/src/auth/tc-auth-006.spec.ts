@@ -30,10 +30,17 @@ const PASSWORD = 'Password@123';
 const ACTIVE_EMAIL = 'tc-auth-006@iihub.test';
 const PENDING_EMAIL = 'tc-auth-006-pending@iihub.test';
 const LOCK_EMAIL = 'tc-auth-006-lock@iihub.test';
+const ORG_EMAIL = 'tc-auth-006-org@iihub.test';
 
 /** The exact body every failed login must return - never says which half. */
 const GENERIC_401 = { statusCode: 401, message: 'Invalid email or password' };
 const LOCK_429 = { statusCode: 429, message: 'Too many failed login attempts' };
+/** M2-4-06 step 2: right password, wrong portal on /login. */
+const MEMBER_PORTAL_403 = {
+  statusCode: 403,
+  message:
+    'That looks like an organisation account, not a member account. Organisations sign in on the organisation sign-in page.',
+};
 
 /**
  * TC_AUTH_006 (IIHUB_Test_Cases_v4.xlsx, Login & Auth): "Verify successful
@@ -105,9 +112,13 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       update: { passwordHash: hash, accountState: 'active', emailVerified: true },
       create: {
         fullName: 'TC Auth 006',
+        firstName: 'TC',
+        lastName: 'Auth 006',
+        username: 'tc.auth006',
         email: ACTIVE_EMAIL,
         passwordHash: hash,
-        accountRole: 'student',
+        accountRole: ['student'],
+        consentAt: new Date(),
         accountState: 'active',
         emailVerified: true,
       },
@@ -117,9 +128,13 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       update: { passwordHash: hash, accountState: 'pending_verification' },
       create: {
         fullName: 'TC Auth 006 Pending',
+        firstName: 'TC',
+        lastName: 'Auth 006 Pending',
+        username: 'tc.auth006pending',
         email: PENDING_EMAIL,
         passwordHash: hash,
-        accountRole: 'student',
+        accountRole: ['student'],
+        consentAt: new Date(),
         accountState: 'pending_verification',
       },
     });
@@ -128,10 +143,34 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       update: { passwordHash: hash, accountState: 'active' },
       create: {
         fullName: 'TC Auth 006 Lock',
+        firstName: 'TC',
+        lastName: 'Auth 006 Lock',
+        username: 'tc.auth006lock',
         email: LOCK_EMAIL,
         passwordHash: hash,
-        accountRole: 'student',
+        accountRole: ['student'],
+        consentAt: new Date(),
         accountState: 'active',
+      },
+    });
+    // M2-4-06 step 2: an active organisation admin standing at the member
+    // door. No org membership row is needed - the 403 keys on accountType.
+    // accountRole mirrors what org registration writes (an empty list).
+    await prisma.user.upsert({
+      where: { email: ORG_EMAIL },
+      update: { passwordHash: hash, accountState: 'active', accountType: 'organization' },
+      create: {
+        fullName: 'TC Auth 006 Org',
+        firstName: 'TC',
+        lastName: 'Auth 006 Org',
+        username: 'tc.auth006org',
+        email: ORG_EMAIL,
+        passwordHash: hash,
+        accountRole: [],
+        consentAt: new Date(),
+        accountState: 'active',
+        emailVerified: true,
+        accountType: 'organization',
       },
     });
   });
@@ -145,7 +184,7 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
   afterAll(async () => {
     await clearRateKeys();
     await prisma.user.deleteMany({
-      where: { email: { in: [ACTIVE_EMAIL, PENDING_EMAIL, LOCK_EMAIL] } },
+      where: { email: { in: [ACTIVE_EMAIL, PENDING_EMAIL, LOCK_EMAIL, ORG_EMAIL] } },
     });
     await redis.quit();
     await app.close();
@@ -161,14 +200,26 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       refreshToken: expect.any(String),
       tokenType: 'Bearer',
       expiresIn: 1800,
-      user: { email: ACTIVE_EMAIL, accountRole: 'student' },
+      user: {
+        email: ACTIVE_EMAIL,
+        username: 'tc.auth006',
+        accountRole: ['student'],
+      },
     });
 
-    // The token is a real session: /me resolves it, logout kills it.
+    // The token is a real session: /me resolves it with the account profile.
     const meRes = await me(res.body.accessToken).expect(200);
     expect(meRes.body).toEqual({
       userId: expect.any(String),
       sessionId: expect.any(String),
+      fullName: 'TC Auth 006',
+      email: ACTIVE_EMAIL,
+      phone: null,
+      accountRole: ['student'],
+      accountState: 'active',
+      emailVerified: true,
+      accountType: 'individual',
+      createdAt: expect.any(String),
     });
 
     await request(app.getHttpServer())
@@ -182,6 +233,93 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
     expect(
       await redis.exists(sessionKey(meRes.body.userId as string)),
     ).toBe(0);
+  });
+
+  it('browser flow: login sets httpOnly cookies; /me and logout accept them without a header', async () => {
+    const res = await login({ email: ACTIVE_EMAIL, password: PASSWORD }).expect(
+      200,
+    );
+
+    const setCookies = res.headers['set-cookie'] as unknown as string[];
+    expect(setCookies).toBeDefined();
+    const access = setCookies.find((c) => c.startsWith('iihub_at='));
+    const refresh = setCookies.find((c) => c.startsWith('iihub_rt='));
+    expect(access).toContain('HttpOnly');
+    expect(refresh).toContain('HttpOnly');
+    expect(refresh).toContain('Path=/api/auth');
+    expect(access).not.toContain('Secure'); // dev is plain http (Safari)
+
+    const cookiePairs = [access!.split(';')[0], refresh!.split(';')[0]];
+
+    // /me resolves with ONLY the cookie - no Authorization header at all.
+    const meRes = await request(app.getHttpServer())
+      .get('/api/auth/me')
+      .set('Cookie', cookiePairs)
+      .expect(200);
+    expect(meRes.body).toMatchObject({
+      email: ACTIVE_EMAIL,
+      accountRole: ['student'],
+    });
+
+    // Logout via cookie answers 200 and expires both cookies (Max-Age=0).
+    const out = await request(app.getHttpServer())
+      .post('/api/auth/logout')
+      .set('Cookie', [cookiePairs[0]])
+      .expect(200, { message: 'Logged out' });
+    const cleared = out.headers['set-cookie'] as unknown as string[];
+    expect(cleared.some((c) => c.startsWith('iihub_at=;'))).toBe(true);
+    expect(cleared.some((c) => c.startsWith('iihub_rt=;'))).toBe(true);
+
+    // The revoked session no longer authenticates from the old cookie value.
+    await request(app.getHttpServer())
+      .get('/api/auth/me')
+      .set('Cookie', [cookiePairs[0]])
+      .expect(401, { message: 'Session Expired - Please Login Again' });
+  });
+
+  it('the email is case-insensitive: Mixed-Case address logs in (stored lower-case)', async () => {
+    const res = await login({
+      email: ACTIVE_EMAIL.toUpperCase(),
+      password: PASSWORD,
+    }).expect(200);
+
+    expect(res.body.user.email).toBe(ACTIVE_EMAIL);
+  });
+
+  it('signs in with the username as well as the email (TC_AUTH_006, M2-4-04)', async () => {
+    const res = await login({
+      identifier: 'tc.auth006',
+      password: PASSWORD,
+    }).expect(200);
+
+    expect(res.body.user).toEqual({
+      email: ACTIVE_EMAIL,
+      username: 'tc.auth006',
+      accountRole: ['student'],
+    });
+  });
+
+  it('an unknown username returns the same generic 401 (no enumeration)', async () => {
+    const unknown = await login({
+      identifier: 'nobody.here',
+      password: PASSWORD,
+    }).expect(401);
+    const wrong = await login({
+      email: ACTIVE_EMAIL,
+      password: 'WrongPassword#1',
+    }).expect(401);
+
+    expect(unknown.body).toEqual(GENERIC_401);
+    expect(unknown.body).toEqual(wrong.body);
+  });
+
+  it('a username with the wrong password returns the same generic 401', async () => {
+    const res = await login({
+      identifier: 'tc.auth006',
+      password: 'WrongPassword#1',
+    }).expect(401);
+
+    expect(res.body).toEqual(GENERIC_401);
   });
 
   it('wrong password -> the one generic 401', async () => {
@@ -207,6 +345,25 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
     expect(unknown.body).toEqual(wrong.body);
   });
 
+  // M2-4-06 step 2 - /login is the individual door, the mirror of the 403
+  // the organisation door gives members.
+  it('an organisation account with the right password -> 403 to the organisation portal, no session', async () => {
+    const res = await login({ email: ORG_EMAIL, password: PASSWORD }).expect(403);
+
+    expect(res.body).toEqual(MEMBER_PORTAL_403);
+    expect(res.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('an organisation account with a wrong password still gets the plain 401', async () => {
+    const res = await login({
+      email: ORG_EMAIL,
+      password: 'WrongPassword#1',
+    }).expect(401);
+
+    expect(res.body).toEqual(GENERIC_401);
+    expect(res.headers['set-cookie']).toBeUndefined();
+  });
+
   it('an account that is not active yet cannot log in (TC_AUTH_004)', async () => {
     const res = await login({
       email: PENDING_EMAIL,
@@ -217,13 +374,23 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
   });
 
   it('locks with Retry-After after 5 wrong passwords (TC_SEC_002)', async () => {
+    // Other suites log in from the same IP while this one runs; empty the
+    // shared IP bucket around each attempt so only the failed-login lock
+    // can answer here (the lockout counter itself is never touched).
+    const clearLoginBucket = async () => {
+      const keys = await redis.keys('rate:login:*');
+      if (keys.length) await redis.del(...keys);
+    };
+
     for (let attempt = 1; attempt <= 4; attempt++) {
+      await clearLoginBucket();
       await login({ email: LOCK_EMAIL, password: `wrong-${attempt}` }).expect(
         401,
         GENERIC_401,
       );
     }
 
+    await clearLoginBucket();
     const fifth = await login({
       email: LOCK_EMAIL,
       password: 'wrong-5',
@@ -232,9 +399,7 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
     expect(fifth.headers['retry-after']).toBeDefined();
 
     // The IP limit is cleared so the next call reaches the pre-check lock.
-    await redis.keys('rate:login:*').then((keys) =>
-      keys.length ? redis.del(...keys) : undefined,
-    );
+    await clearLoginBucket();
 
     const sixth = await login({ email: LOCK_EMAIL, password: 'still-wrong' });
     expect(sixth.status).toBe(429);

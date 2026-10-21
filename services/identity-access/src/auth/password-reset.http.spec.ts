@@ -1,0 +1,295 @@
+// Loaded first so a local DATABASE_URL / REDIS_HOST is visible to the gate.
+import 'dotenv/config';
+
+import { randomUUID } from 'node:crypto';
+
+import { jest } from '@jest/globals';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
+import * as bcrypt from 'bcryptjs';
+import Redis from 'ioredis';
+import request from 'supertest';
+import { App } from 'supertest/types';
+
+import { describeWithDatabaseAndRedis } from '../../test/support/integration-gates';
+import { AuditModule } from '../audit/audit.module';
+import { AuditService } from '../audit/audit.service';
+import { OTP_PROVIDER } from '../otp/otp.constants';
+import type { OtpProvider } from '../otp/otp-provider.interface';
+import { PrismaModule } from '../prisma/prisma.module';
+import { PrismaService } from '../prisma/prisma.service';
+import { REDIS_CLIENT } from '../redis/redis.constants';
+import { RedisModule } from '../redis/redis.module';
+import { AuthModule } from './auth.module';
+import { sessionKey } from './session/session.constants';
+
+const describeStack = describeWithDatabaseAndRedis('Password reset');
+
+/**
+ * M2-4-04 / TC_AUTH_016 end to end over HTTP: forgot-password, reset-password
+ * and sign-in by username, against real Redis and Postgres. Only the CPaaS
+ * provider is replaced, so the test can read the code without sending mail.
+ */
+describeStack('Forgot / reset password (HTTP)', () => {
+  let app: INestApplication<App>;
+  let prisma: PrismaService;
+  let redis: Redis;
+
+  const outbox: { to: string; code: string }[] = [];
+  const cpaas: OtpProvider = {
+    name: 'fake-cpaas',
+    sendEmail: jest.fn(async (to: string, code: string) => {
+      outbox.push({ to, code });
+    }),
+    sendSms: jest.fn(async () => undefined),
+  };
+  const codeSentTo = (to: string) =>
+    [...outbox].reverse().find((m) => m.to === to)?.code;
+
+  const EMAIL = `reset-${randomUUID()}@iihub.test`;
+  const USERNAME = `reset${randomUUID().replace(/-/g, '').slice(0, 12)}`;
+  const OLD_PASSWORD = 'OldPassword@123';
+  const NEW_PASSWORD = 'NewPassword@456';
+
+  const forgot = (identifier: string) =>
+    request(app.getHttpServer())
+      .post('/api/auth/forgot-password')
+      .send({ identifier });
+
+  const reset = (body: Record<string, unknown>) =>
+    request(app.getHttpServer()).post('/api/auth/reset-password').send(body);
+
+  const login = (body: Record<string, unknown>) =>
+    request(app.getHttpServer()).post('/api/auth/login').send(body);
+
+  const me = (accessToken: string) =>
+    request(app.getHttpServer())
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${accessToken}`);
+
+  const clearRateKeys = async () => {
+    // Scoped to this suite's identifiers only: rate:failed-login / rate:otp
+    // counters are asserted on by other suites running in parallel
+    // (tc-auth-006's lockout, sign-up's OTP limit), so never wipe theirs.
+    const keys = [
+      `rate:otp:${EMAIL}`,
+      `rate:otp:${USERNAME}`,
+      `rate:failed-login:${EMAIL}`,
+      `otp:attempts:${EMAIL}`,
+      `otp:code:${EMAIL}`,
+      `otp:cooldown:${EMAIL}`,
+      // The IP login bucket is shared; clearing it only ever loosens limits
+      // and this suite needs its own logins to pass.
+      ...(await redis.keys('rate:login:*')),
+    ];
+    if (keys.length) await redis.del(...keys);
+  };
+
+  beforeAll(async () => {
+    process.env.JWT_SECRET ||= 'password-reset-spec-secret';
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+        PrismaModule,
+        AuditModule,
+        RedisModule,
+        AuthModule,
+      ],
+    })
+      .overrideProvider(OTP_PROVIDER)
+      .useValue(cpaas)
+      .compile();
+
+    app = moduleRef.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+    await app.init();
+
+    prisma = app.get(PrismaService);
+    redis = app.get(REDIS_CLIENT);
+
+    // The CI database is migrated but never seeded - create the one active
+    // account the whole suite uses. upsert keeps re-runs idempotent.
+    await prisma.user.upsert({
+      where: { email: EMAIL },
+      update: { passwordHash: bcrypt.hashSync(OLD_PASSWORD, 10) },
+      create: {
+        fullName: 'Reset Person',
+        firstName: 'Reset',
+        lastName: 'Person',
+        username: USERNAME,
+        email: EMAIL,
+        passwordHash: bcrypt.hashSync(OLD_PASSWORD, 10),
+        accountRole: ['student'],
+        consentAt: new Date(),
+        accountState: 'active',
+        emailVerified: true,
+      },
+    });
+  }, 60000);
+
+  beforeEach(async () => {
+    await clearRateKeys();
+  });
+
+  afterAll(async () => {
+    await clearRateKeys();
+    await prisma.user.deleteMany({ where: { email: EMAIL } });
+    await redis.quit();
+    await app.close();
+  });
+
+  it('answers identically for a known and an unknown identifier (no enumeration)', async () => {
+    const known = await forgot(EMAIL).expect(200);
+    const unknown = await forgot('nobody@iihub.test').expect(200);
+
+    expect(known.body).toEqual(unknown.body);
+    expect(known.body.message).toBe(
+      'If an account exists, a verification code has been sent',
+    );
+    // The code went to the account's email and to nobody else.
+    expect(codeSentTo(EMAIL)).toMatch(/^\d{6}$/);
+    expect(codeSentTo('nobody@iihub.test')).toBeUndefined();
+  });
+
+  it('accepts the username as the forgot-password identifier', async () => {
+    await forgot(USERNAME).expect(200);
+    expect(codeSentTo(EMAIL)).toMatch(/^\d{6}$/);
+  });
+
+  it('429 after 3 forgot requests a minute (TC_SEC_002 / TC_AUTH_016)', async () => {
+    await forgot(EMAIL).expect(200);
+    await forgot(EMAIL).expect(200);
+    await forgot(EMAIL).expect(200);
+
+    const fourth = await forgot(EMAIL);
+    expect(fourth.status).toBe(429);
+    expect(fourth.headers['retry-after']).toBeDefined();
+  });
+
+  it('a wrong code answers 401 with attempts remaining and never changes the password', async () => {
+    await forgot(EMAIL).expect(200);
+    const wrong = codeSentTo(EMAIL) === '000000' ? '111111' : '000000';
+
+    const res = await reset({
+      identifier: EMAIL,
+      otp: wrong,
+      password: NEW_PASSWORD,
+    }).expect(401);
+    expect(res.body.attemptsRemaining).toBe(4);
+
+    // The old password still works.
+    await login({ identifier: EMAIL, password: OLD_PASSWORD }).expect(200);
+  });
+
+  it('locks after 5 wrong codes (TC_AUTH_016)', async () => {
+    await forgot(EMAIL).expect(200);
+    const code = codeSentTo(EMAIL)!;
+    const wrong = code === '000000' ? '111111' : '000000';
+
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      await reset({
+        identifier: EMAIL,
+        otp: wrong,
+        password: NEW_PASSWORD,
+      }).expect(401);
+    }
+
+    const fifth = await reset({
+      identifier: EMAIL,
+      otp: wrong,
+      password: NEW_PASSWORD,
+    });
+    expect(fifth.status).toBe(429);
+    expect(fifth.headers['retry-after']).toBeDefined();
+
+    // Even the real code is refused while the lock lasts.
+    const withReal = await reset({
+      identifier: EMAIL,
+      otp: code,
+      password: NEW_PASSWORD,
+    });
+    expect(withReal.status).toBe(429);
+  });
+
+  it('an expired (never requested) code answers 410', async () => {
+    const res = await reset({
+      identifier: EMAIL,
+      otp: '123456',
+      password: NEW_PASSWORD,
+    }).expect(410);
+    expect(res.body.message).toBe('Verification code expired');
+  });
+
+  it('a verified code sets the new password, ends every session and audits (TC_AUTH_016)', async () => {
+    // Two live sessions that must both die on reset.
+    const first = await login({
+      identifier: EMAIL,
+      password: OLD_PASSWORD,
+    }).expect(200);
+    const second = await login({
+      identifier: EMAIL,
+      password: OLD_PASSWORD,
+    }).expect(200);
+    await me(first.body.accessToken).expect(200);
+
+    const user = await prisma.user.findUnique({ where: { email: EMAIL } });
+
+    await forgot(EMAIL).expect(200);
+    const code = codeSentTo(EMAIL)!;
+
+    await reset({
+      identifier: USERNAME,
+      otp: code,
+      password: NEW_PASSWORD,
+    }).expect(200);
+
+    // Both pre-reset sessions are gone - checked BEFORE signing in again,
+    // because a fresh login would create a new session.
+    await me(first.body.accessToken).expect(401);
+    await me(second.body.accessToken).expect(401);
+    expect(await redis.exists(sessionKey(user!.id))).toBe(0);
+
+    // Old password is dead; the new one signs in.
+    await login({ identifier: EMAIL, password: OLD_PASSWORD }).expect(401);
+    await login({ identifier: EMAIL, password: NEW_PASSWORD }).expect(200);
+
+    // The audit trail has the password_reset row.
+    const rows = await app
+      .get(AuditService)
+      .listByTarget('user', user!.id);
+    expect(
+      rows.some(
+        (row) => row.action === 'password_reset' && row.result === 'success',
+      ),
+    ).toBe(true);
+
+    // The code is single-use: replaying it answers 410.
+    await reset({
+      identifier: EMAIL,
+      otp: code,
+      password: 'Another@Pass1',
+    }).expect(410);
+  }, 30000);
+
+  it('validates the reset body with the sign-up password rules', async () => {
+    await reset({
+      identifier: EMAIL,
+      otp: '123456',
+      password: 'short',
+    }).expect(400);
+    await reset({ identifier: EMAIL, otp: '12345', password: NEW_PASSWORD }).expect(
+      400,
+    );
+    await reset({ identifier: 'not a handle', otp: '123456', password: NEW_PASSWORD }).expect(
+      400,
+    );
+  });
+});

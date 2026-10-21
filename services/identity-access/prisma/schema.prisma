@@ -12,46 +12,169 @@ datasource db {
 model User {
   id                String   @id @default(uuid()) @map("user_id") @db.Uuid
   fullName          String   @map("full_name") @db.VarChar(150)
+  firstName         String   @map("first_name") @db.VarChar(75)   // first token of full_name; the OTP email greets with this
+  lastName          String?  @map("last_name") @db.VarChar(75)    // remainder of full_name; null for single-word names
   email             String   @unique @db.VarChar(150)
   authProvider      String   @default("email") @map("auth_provider") @db.VarChar(20)
   passwordHash      String?  @map("password_hash") @db.VarChar(255)   // null for OAuth-only
   institutionId     String?  @map("institution_id") @db.Uuid
-  accountRole       String   @map("account_role") @db.VarChar(20)       // persona
+  // Personas the user picked in profile setup (step 2). Empty until then.
+  // The DB CHECK allows only the five individual personas; permissions come
+  // from account_type, never from here (M2-4-02).
+  accountRole       String[] @default([]) @map("account_role")
   verificationBadge Boolean  @default(false) @map("verification_badge")
   accountState      String   @default("pending_verification") @map("account_state") @db.VarChar(20)
-  createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt         DateTime @updatedAt @map("updated_at")
-  phone             String?  @db.VarChar(15)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  phone             String?  @unique @db.VarChar(15)
   emailVerified     Boolean  @default(false) @map("email_verified")
-  accountType       String   @default("individual") @map("account_type") @db.VarChar(20)  // permission tier
-  oauthSub          String?  @map("oauth_sub") @db.VarChar(191)
-  sessions Session[]
+  accountType       String   @default("individual") @map("account_type") @db.VarChar(20) // individual | organization | institution
+  oauthSub          String?  @unique @map("oauth_sub") @db.VarChar(191)
+  // When the user accepted the Terms & Conditions (DPDP consent, TC_AUTH_001).
+  consentAt         DateTime @map("consent_at") @db.Timestamptz
+  // Lower-case handle, NOT NULL and unique (M2-4-01): generated from the
+  // name at sign-up by generateUsername() in registration.service (M2-4-03
+  // refines it), changeable once per 30 days (M2-4-05).
+  // DB CHECK: ^[a-z][a-z0-9._]{2,29}$
+  username          String   @unique @db.VarChar(30)
+  usernameChangedAt DateTime? @map("username_changed_at") @db.Timestamptz
+  avatarUrl         String?  @map("avatar_url") @db.Text
+  bio               String?  @db.Text                                // About me; there is deliberately no headline column
+  location          String?  @db.VarChar(150)
+  skills            String[]                                          // text[]; up to 30, validated in the DTO
+  interests         String[]
+  portfolioUrl      String?  @map("portfolio_url") @db.Text
+  socialLinks       Json?    @map("social_links")                    // { linkedin, ... } https URLs only (enforced in the app) - Step 3 of profile setup
+  languages         Json     @default("[]")     // [{"language","level"}] up to 15 - shape validated in the app
+  certifications    Json     @default("[]")     // [{"name","issuer","year","credential_url"}] - validated in the app
+  visibility        String   @default("public") @db.VarChar(15)      // public | college_only | restricted (CHECK in the migration)
+  phoneVerified     Boolean  @default(false) @map("phone_verified")
+  termsVersion      String?  @map("terms_version") @db.VarChar(20)   // which T&C text was accepted at sign-up
+  lastLoginAt       DateTime? @map("last_login_at") @db.Timestamptz
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz
   institution Institution? @relation(fields: [institutionId], references: [institutionId])
-  auditLogs AuditLog[]
+  orgMemberships OrgMember[]
+  institutionMemberships InstitutionMember[]
+  organizationsCreated Organization[] @relation("OrganizationCreatedBy")
+  institutionsCreated Institution[] @relation("InstitutionCreatedBy")
+  educations UserEducation[]
+  employment UserEmployment[]
   @@map("users")
 }
 
 model Institution {
-  institutionId       String   @id @default(uuid()) @map("institution_id") @db.Uuid
-  name                String   @db.VarChar(200)
-  type                String   @db.VarChar(30)
-  verificationStatus  String   @default("pending") @map("verification_status") @db.VarChar(20)
-  city                String?  @db.VarChar(100)
-  createdAt           DateTime @default(now()) @map("created_at")
-  users User[]
+  institutionId   String    @id @default(uuid()) @map("institution_id") @db.Uuid
+  name            String    @db.VarChar(200)
+  type            String    @db.VarChar(30)
+  // pending_approval | approved | rejected | suspended (CHECK in the migration)
+  status          String    @default("pending_approval") @db.VarChar(20)
+  city            String?   @db.VarChar(100)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  slug            String?   @unique @db.VarChar(120)
+  domain          String?   @db.VarChar(150)
+  logoUrl         String?   @map("logo_url") @db.VarChar(500)
+  about           String?   @db.Text
+  website         String?   @db.VarChar(255)
+  rejectionReason String?   @map("rejection_reason") @db.Text
+  verified        Boolean   @default(false)
+  recognisedId    String?   @map("recognised_id") @db.Uuid
+  createdBy       String?   @map("created_by") @db.Uuid
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz
+  state           String?   @db.VarChar(100)
+  establishedYear Int?      @map("established_year") @db.SmallInt
+  accreditation   String?   @db.VarChar(100)
+  linkedinUrl     String?   @map("linkedin_url") @db.VarChar(255)
+  contactEmail    String?   @map("contact_email") @db.VarChar(150)
+
+  users      User[]
+  members    InstitutionMember[]
+  departments InstitutionDepartment[]
+  userEducation UserEducation[]
+  userEmployment UserEmployment[]
+  recognised RecognisedInstitution? @relation("InstitutionRecognised", fields: [recognisedId], references: [id])
+  claimedBy  RecognisedInstitution? @relation("InstitutionClaimedBy")
+  creator    User? @relation("InstitutionCreatedBy", fields: [createdBy], references: [id])
   @@map("institutions")
 }
 
-model Session {
-  id        String   @id @default(uuid())
-  userId    String   @map("user_id") @db.Uuid
-  token     String   @unique
-  expiresAt DateTime @map("expires_at")
-  createdAt DateTime @default(now()) @map("created_at")
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+// Claim list: a recognised college an institute can claim at sign-up.
+model RecognisedInstitution {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                 String   @db.VarChar(200)
+  normalisedName       String   @unique @map("normalised_name") @db.VarChar(200)
+  domain               String?  @db.VarChar(150)
+  city                 String?  @db.VarChar(100)
+  type                 String?  @db.VarChar(30)
+  source               String?  @db.VarChar(100)
+  claimedInstitutionId String?  @unique @map("claimed_institution_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz
 
+  claimedInstitution Institution?  @relation("InstitutionClaimedBy", fields: [claimedInstitutionId], references: [institutionId])
+  institutions       Institution[] @relation("InstitutionRecognised")
+  @@map("recognised_institutions")
+}
+
+model InstitutionMember {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  institutionId String   @map("institution_id") @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  role          String   @db.VarChar(10)   // admin only - exactly one active row per institution (CHECK + partial unique index in the migration)
+  status        String   @default("active") @db.VarChar(10)   // invited | active | removed
+  designation   String?  @db.VarChar(100)
+  joinedAt      DateTime @default(now()) @map("joined_at") @db.Timestamptz
+
+  institution Institution @relation(fields: [institutionId], references: [institutionId])
+  user        User        @relation(fields: [userId], references: [id])
+  @@unique([institutionId, userId])
   @@index([userId])
-  @@map("sessions")
+  @@map("institution_members")
+}
+
+// Companies, startups and NGOs. Colleges are Institution, not this.
+model Organization {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  legalName       String    @map("legal_name") @db.VarChar(200)
+  domain          String    @db.VarChar(150)   // unique per lower(domain) while not deleted (partial index in the migration)
+  address         String?   @db.Text
+  website         String?   @db.VarChar(255)
+  orgType         String    @map("org_type") @db.VarChar(20)   // startup | sme | enterprise | government | ngo | incubator | industry_body | other  ('company' = legacy rows only, not offered on new sign-ups; CHECK in migration 20261019090000)
+  status          String    @default("pending_approval") @db.VarChar(20)
+  rejectionReason String?   @map("rejection_reason") @db.Text
+  verified        Boolean   @default(false)
+  createdBy       String?   @map("created_by") @db.Uuid
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  city            String?   @db.VarChar(100)
+  tagline         String?   @db.VarChar(300)
+  about           String?   @db.Text
+  industry        String?   @db.VarChar(100)
+  sizeBand        String?   @map("size_band") @db.VarChar(30)
+  foundedYear     Int?      @map("founded_year") @db.SmallInt
+  linkedinUrl     String?   @map("linkedin_url") @db.VarChar(255)
+  contactEmail    String?   @map("contact_email") @db.VarChar(150)
+  slug            String?   @unique @db.VarChar(120)
+  logoUrl         String?   @map("logo_url") @db.VarChar(500)
+
+  members OrgMember[]
+  userEmployment UserEmployment[]
+  creator User? @relation("OrganizationCreatedBy", fields: [createdBy], references: [id])
+  @@map("organizations")
+}
+
+model OrgMember {
+  id       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgId    String   @map("org_id") @db.Uuid
+  userId   String   @map("user_id") @db.Uuid
+  role     String   @db.VarChar(10)   // admin only - exactly one active row per organisation (CHECK + partial unique index in the migration)
+  status   String   @default("active") @db.VarChar(10)   // invited | active | removed
+  designation String? @db.VarChar(100)
+  joinedAt DateTime @default(now()) @map("joined_at") @db.Timestamptz
+
+  org  Organization @relation(fields: [orgId], references: [id])
+  user User         @relation(fields: [userId], references: [id])
+  @@unique([orgId, userId])
+  @@index([userId])
+  @@map("org_members")
 }
 
 // Append-only audit trail.
@@ -65,7 +188,7 @@ model Session {
 model AuditLog {
   id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   eventId    String   @default(uuid()) @map("event_id") @db.Uuid
-  timestamp  DateTime @default(now())
+  timestamp  DateTime @default(now()) @db.Timestamptz
   actorId    String?  @map("actor_id") @db.Uuid
   actorType  String   @map("actor_type") @db.VarChar(20)   // user | admin | system
   action     String   @db.VarChar(100)
@@ -75,9 +198,98 @@ model AuditLog {
   newValue   Json?    @map("new_value")
   ipAddress  String?  @map("ip_address") @db.VarChar(45)   // 45 = longest IPv6 literal
   userAgent  String?  @map("user_agent") @db.Text
-
-  actor User? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  // success | failure (Master doc 9.4.1 "Result"); CHECK in the migration.
+  result     String   @default("success") @db.VarChar(10)
+  // Stable id of the login session that produced the row (null for system actions and failed logins).
+  sessionId  String?  @map("session_id") @db.Uuid
+  // Deliberately NOT a relation: the FK to users was dropped in the
+  // sprint4_foundation_schema migration (M2-4-01). Admin actors live in
+  // platform_admins, which has no users row; actor_type disambiguates.
 
   @@index([entityId, timestamp])
+  @@index([sessionId, timestamp])
   @@map("audit_log")
+}
+
+// Seeded only - the platform super admins. They are NOT users rows: they
+// sign in separately with their own audience and cookies (M2-4-02).
+model PlatformAdmin {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email       String    @unique @db.VarChar(150)
+  fullName    String    @map("full_name") @db.VarChar(150)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  role        String    @default("super_admin") @db.VarChar(20)   // CHECK: super_admin
+  status      String    @default("active") @db.VarChar(20)        // active | suspended
+  lastLoginAt DateTime? @map("last_login_at") @db.Timestamptz
+  createdBy   String?   @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("platform_admins")
+}
+
+// Education block of profile setup (Individual flow). institution_name is
+// free text; institution_id is filled later when the college is matched to
+// a verified institution. verified_at / verified_email_hash record an
+// institution-domain confirmation; a partial unique index (migration) keeps
+// one hashed email on one row only.
+model UserEducation {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  institutionName   String    @map("institution_name") @db.VarChar(200)
+  institutionId     String?   @map("institution_id") @db.Uuid
+  qualificationLevel String   @map("qualification_level") @db.VarChar(30) // school | higher_secondary | diploma | bachelor | master | phd
+  degreeField       String?   @map("degree_field") @db.Text
+  startYear         Int?      @map("start_year") @db.Integer
+  endYear           Int?      @map("end_year") @db.Integer
+  grade             String?   @db.VarChar(50)
+  verifiedAt        DateTime? @map("verified_at") @db.Timestamptz
+  verifiedEmailHash String?   @map("verified_email_hash") @db.VarChar(128)
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  institution Institution? @relation(fields: [institutionId], references: [institutionId], onDelete: SetNull)
+  @@index([userId])
+  @@index([institutionId])
+  @@map("user_education")
+}
+
+// Experience block. The "Verified employee" badge comes from a work-domain
+// email OTP: verified_at + verified_email_hash are set when the OTP matches
+// the organisation's verified domain (Organisation flow, user_employment).
+// A partial unique index (migration) keeps one hashed email on one row only.
+model UserEmployment {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  organisationName  String    @map("organisation_name") @db.VarChar(200)
+  organizationId    String?   @map("organization_id") @db.Uuid
+  institutionId     String?   @map("institution_id") @db.Uuid
+  title             String    @db.VarChar(150)
+  description       String?   @db.Text
+  employmentType    String?   @map("employment_type") @db.VarChar(30)
+  startYear         Int?      @map("start_year") @db.Integer
+  endYear           Int?      @map("end_year") @db.Integer
+  verifiedAt        DateTime? @map("verified_at") @db.Timestamptz
+  verifiedEmailHash String?   @map("verified_email_hash") @db.VarChar(128)
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  institution  Institution?  @relation(fields: [institutionId], references: [institutionId], onDelete: SetNull)
+  @@index([userId])
+  @@index([organizationId])
+  @@index([institutionId])
+  @@map("user_employment")
+}
+
+// Departments the institution sets up in its profile; students and staff
+// link themselves against them later (Organisation flow).
+model InstitutionDepartment {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  institutionId  String   @map("institution_id") @db.Uuid
+  code           String   @db.VarChar(20)
+  name           String   @db.VarChar(100)
+
+  institution Institution @relation(fields: [institutionId], references: [institutionId], onDelete: Cascade)
+  @@unique([institutionId, code])
+  @@index([institutionId])
+  @@map("institution_departments")
 }

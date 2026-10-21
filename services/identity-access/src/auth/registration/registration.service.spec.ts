@@ -15,7 +15,7 @@ import { OtpService } from '../../otp/otp.service';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { RegisterDto } from '../dto/register.dto';
-import { REGISTRATION_MESSAGES } from './registration.constants';
+import { REGISTRATION_MESSAGES, TERMS_VERSION } from './registration.constants';
 import { RegistrationService } from './registration.service';
 
 const describeDb = describeWithDatabaseAndRedis('RegistrationService');
@@ -30,12 +30,20 @@ describeDb('RegistrationService (Postgres)', () => {
     issue: jest.fn<OtpService['issue']>(),
   };
 
+  // Phone must be unique per row (UNIQUE(users.phone)), and suites run in
+  // parallel, so a random 10-digit number starting with 9: unique across
+  // files and re-runs without a shared counter.
+  const newMobile = () =>
+    `9${Math.floor(Math.random() * 1e9)
+      .toString()
+      .padStart(9, '0')}`;
+
   const dto = (overrides: Partial<RegisterDto> = {}): RegisterDto => ({
-    fullName: 'Aakash S',
+    firstName: 'Aakash',
+    lastName: 'S',
     email: `reg-${randomUUID()}@iihub.test`,
-    mobile: '9876543210',
+    mobile: newMobile(),
     password: 'Password@123',
-    accountRole: 'student',
     acceptTerms: true,
     ...overrides,
   });
@@ -77,14 +85,20 @@ describeDb('RegistrationService (Postgres)', () => {
       const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
       expect(user).toMatchObject({
         fullName: 'Aakash S',
+        firstName: 'Aakash',
+        lastName: 'S',
         email: input.email,
         authProvider: 'email',
-        accountRole: 'student',
+        accountRole: [],
         accountState: 'pending_verification',
         emailVerified: false,
         accountType: 'individual',
-        phone: '+919876543210',
+        termsVersion: TERMS_VERSION,
+        phone: `+91${input.mobile}`,
       });
+      // T&C consent is stored (TC_AUTH_001 / DPDP): set at creation, never in the future.
+      expect(user.consentAt).toBeInstanceOf(Date);
+      expect(Math.abs(Date.now() - user.consentAt!.getTime())).toBeLessThan(60_000);
       expect(user.passwordHash).toMatch(/^\$2[aby]\$12\$/);
       expect(user.passwordHash).not.toContain(input.password);
       await expect(compare(input.password, user.passwordHash!)).resolves.toBe(true);
@@ -109,9 +123,11 @@ describeDb('RegistrationService (Postgres)', () => {
         userAgent: 'jest',
         newValue: {
           email: input.email,
-          accountRole: 'student',
           accountState: 'pending_verification',
+          termsAccepted: true,
+          termsVersion: TERMS_VERSION,
         },
+        result: 'success',
       });
     });
 
@@ -120,14 +136,21 @@ describeDb('RegistrationService (Postgres)', () => {
       await registration.register(input);
 
       expect(otp.issue).toHaveBeenCalledTimes(1);
-      expect(otp.issue).toHaveBeenCalledWith(input.email, { mobile: '+919876543210' });
+      expect(otp.issue).toHaveBeenCalledWith(input.email, {
+        mobile: `+91${input.mobile}`,
+        name: 'Aakash',
+      });
     });
 
     it('the same email twice -> 409, never a second row', async () => {
       const input = dto();
       const { userId } = await registration.register(input);
 
-      const again = registration.register({ ...input, fullName: 'Someone Else' });
+      const again = registration.register({
+        ...input,
+        firstName: 'Someone',
+        lastName: 'Else',
+      });
 
       await expect(again).rejects.toBeInstanceOf(ConflictException);
       await expect(again).rejects.toThrow(REGISTRATION_MESSAGES.DUPLICATE_EMAIL);
@@ -147,6 +170,20 @@ describeDb('RegistrationService (Postgres)', () => {
       expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
       const rejected = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
       expect(rejected.reason).toBeInstanceOf(ConflictException);
+      expect(await rowsFor(input.email)).toBe(1);
+    });
+
+    it('the same mobile twice -> 409 with the mobile message', async () => {
+      const input = dto();
+      await registration.register(input);
+
+      const again = registration.register({
+        ...input,
+        email: `other-${randomUUID()}@iihub.test`,
+      });
+
+      await expect(again).rejects.toBeInstanceOf(ConflictException);
+      await expect(again).rejects.toThrow(REGISTRATION_MESSAGES.DUPLICATE_MOBILE);
       expect(await rowsFor(input.email)).toBe(1);
     });
 
@@ -171,7 +208,7 @@ describeDb('RegistrationService (Postgres)', () => {
     });
 
     it('lets other database errors through untouched', async () => {
-      const input = dto({ fullName: 'x'.repeat(151) }); // over VARCHAR(150)
+      const input = dto({ firstName: 'x'.repeat(76) }); // over VARCHAR(75)
 
       const attempt = registration.register(input);
 
@@ -181,17 +218,20 @@ describeDb('RegistrationService (Postgres)', () => {
     });
   });
 
-  describe('completeEmailVerification - advancing account_state', () => {
-    const registered = async (accountRole: RegisterDto['accountRole']) => {
-      const input = dto({ accountRole });
+  describe('completeEmailVerification - activating the account', () => {
+    const registered = async () => {
+      const input = dto();
       const { userId } = await registration.register(input);
       return { email: input.email, userId };
     };
 
-    it('student -> active, email_verified = true', async () => {
-      const { email, userId } = await registered('student');
+    it('a verified individual -> active, email_verified = true', async () => {
+      const { email, userId } = await registered();
 
-      await expect(registration.completeEmailVerification(email)).resolves.toEqual({
+      await expect(
+        registration.completeEmailVerification(email),
+      ).resolves.toMatchObject({
+        id: userId,
         accountState: 'active',
       });
       await expect(
@@ -199,41 +239,20 @@ describeDb('RegistrationService (Postgres)', () => {
       ).resolves.toMatchObject({ emailVerified: true, accountState: 'active' });
     });
 
-    it.each(['college_admin', 'corporate_admin'] as const)(
-      '%s -> pending_approval (can log in, restricted until approved)',
-      async (accountRole) => {
-        const { email, userId } = await registered(accountRole);
-
-        await expect(registration.completeEmailVerification(email)).resolves.toEqual({
-          accountState: 'pending_approval',
-        });
-        await expect(
-          prisma.user.findUniqueOrThrow({ where: { id: userId } }),
-        ).resolves.toMatchObject({ emailVerified: true, accountState: 'pending_approval' });
-      },
-    );
-
-    it.each(['researcher', 'employee', 'mentor', 'freelancer'] as const)(
-      'other individual persona %s -> active',
-      async (accountRole) => {
-        const { email } = await registered(accountRole);
-        await expect(registration.completeEmailVerification(email)).resolves.toEqual({
-          accountState: 'active',
-        });
-      },
-    );
-
     it('verifying again changes nothing', async () => {
-      const { email, userId } = await registered('college_admin');
+      const { email, userId } = await registered();
       await registration.completeEmailVerification(email);
       const before = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
 
-      await expect(registration.completeEmailVerification(email)).resolves.toEqual({
-        accountState: 'pending_approval',
+      await expect(
+        registration.completeEmailVerification(email),
+      ).resolves.toMatchObject({
+        id: userId,
+        accountState: 'active',
       });
       await expect(
         prisma.user.findUniqueOrThrow({ where: { id: userId } }),
-      ).resolves.toMatchObject({ accountState: 'pending_approval', updatedAt: before.updatedAt });
+      ).resolves.toMatchObject({ accountState: 'active', updatedAt: before.updatedAt });
     });
 
     it('returns null when no account uses the email', async () => {

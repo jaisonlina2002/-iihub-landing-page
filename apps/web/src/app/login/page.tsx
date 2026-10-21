@@ -1,35 +1,47 @@
 'use client';
 
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
-import LoginView, { type LoginValues } from '@/components/auth/LoginView';
-import { loginUser } from '@/lib/api/auth';
+import LoginForm from '@/components/auth/LoginForm';
 
-function LoginForm() {
-  const router = useRouter();
+function LoginScreen() {
   const searchParams = useSearchParams();
 
   // Task rule: /login?error=session_expired shows the alert banner.
-  const sessionExpired = searchParams.get('error') === 'session_expired';
+  const error = searchParams.get('error');
+  const sessionExpired = error === 'session_expired';
 
-  async function handleSubmit(values: LoginValues) {
-    // LoginView already validated the email + password shape.
-    await loginUser({
-      email: values.email,
-      password: values.password,
-    });
+  // M2-4-09: an aborted Google round-trip returns here with a flag, so the
+  // cancel path is explained rather than silent.
+  const googleNotice =
+    error === 'google_cancelled'
+      ? ('cancelled' as const)
+      : error === 'google_failed'
+        ? ('failed' as const)
+        : null;
 
-    // TODO: persist accessToken / refreshToken once a storage or cookie
-    // strategy is agreed. Until then we simply land on the home page.
-    router.push('/');
-  }
+  // Kept for hand-off links; the OTP screen now routes to /welcome.
+  const verified = searchParams.get('verified') === '1';
+
+  // /login?pending_approval=1 - set by the OTP screen for *_admin accounts.
+  // The backend blocks every non-active account state, so these users are
+  // told plainly that an administrator has to approve them before sign-in
+  // works, instead of watching a rejected submit.
+  const pendingApproval = searchParams.get('pending_approval') === '1';
+
+  // M2-4-09: send the user back to the page they were heading for. Validated
+  // by `resolvePostAuthPath` before it is ever navigated to.
+  const callbackUrl = searchParams.get('callbackUrl');
 
   return (
-    <LoginView
-      onSubmit={handleSubmit}
+    <LoginForm
       sessionExpired={sessionExpired}
+      verified={verified}
+      pendingApproval={pendingApproval}
       signupHref="/signup"
       forgotPasswordHref="/forgot-password"
+      callbackUrl={callbackUrl}
+      googleNotice={googleNotice}
     />
   );
 }
@@ -37,7 +49,7 @@ function LoginForm() {
 export default function LoginPage() {
   return (
     <Suspense fallback={null}>
-      <LoginForm />
+      <LoginScreen />
     </Suspense>
   );
 }

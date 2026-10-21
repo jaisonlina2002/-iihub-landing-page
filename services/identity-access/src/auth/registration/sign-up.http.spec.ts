@@ -13,6 +13,7 @@ import { App } from 'supertest/types';
 
 import { describeWithDatabaseAndRedis } from '../../../test/support/integration-gates';
 import { AuditModule } from '../../audit/audit.module';
+import { AuditService } from '../../audit/audit.service';
 import { OTP_POLICY, OTP_PROVIDER, OTP_REDIS_PREFIX } from '../../otp/otp.constants';
 import type { OtpProvider } from '../../otp/otp-provider.interface';
 import { PrismaModule } from '../../prisma/prisma.module';
@@ -20,7 +21,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { REDIS_CLIENT } from '../../redis/redis.constants';
 import { RedisModule } from '../../redis/redis.module';
 import { AuthModule } from '../auth.module';
-import { REGISTRATION_MESSAGES } from './registration.constants';
+import { REGISTRATION_MESSAGES, TERMS_VERSION } from './registration.constants';
 
 const describeStack = describeWithDatabaseAndRedis('Sign-up provisioning');
 
@@ -49,16 +50,23 @@ describeStack('Sign-up provisioning (HTTP)', () => {
 
   const newEmail = () => `signup-${randomUUID()}@iihub.test`;
 
-  // TC_AUTH_001 test data.
+  // UNIQUE(users.phone): every row needs its own number. Random beats a
+  // counter because spec files run in parallel workers.
+  const newMobile = () =>
+    `9${Math.floor(Math.random() * 1e9)
+      .toString()
+      .padStart(9, '0')}`;
+
+  // TC_AUTH_001 test data (M2-4-03: name split, no accountRole).
   const signUp = (overrides: Record<string, unknown> = {}) =>
     request(app.getHttpServer())
       .post('/api/auth/register')
       .send({
-        fullName: 'Aakash S',
+        firstName: 'Aakash',
+        lastName: 'S',
         email: newEmail(),
-        mobile: '9876543210',
+        mobile: newMobile(),
         password: 'Password@123',
-        accountRole: 'student',
         acceptTerms: true,
         ...overrides,
       });
@@ -116,8 +124,9 @@ describeStack('Sign-up provisioning (HTTP)', () => {
   describe('POST /api/auth/register', () => {
     it('TC_AUTH_001: creates exactly one row and sends the code to email and mobile', async () => {
       const email = newEmail();
+      const mobile = newMobile();
 
-      await signUp({ email }).expect(201, {
+      await signUp({ email, mobile }).expect(201, {
         message: 'Verification code sent',
         verification: 'sent',
       });
@@ -125,25 +134,55 @@ describeStack('Sign-up provisioning (HTTP)', () => {
       expect(await prisma.user.count({ where: { email } })).toBe(1);
       await expect(userByEmail(email)).resolves.toMatchObject({
         accountState: 'pending_verification',
+        accountType: 'individual',
+        accountRole: [],
+        termsVersion: TERMS_VERSION,
         emailVerified: false,
-        phone: '+919876543210',
+        firstName: 'Aakash',
+        lastName: 'S',
+        phone: `+91${mobile}`,
       });
       const emailCode = codeSentTo(email);
       expect(emailCode).toMatch(/^\d{6}$/);
-      expect(cpaas.sendSms).toHaveBeenCalledWith('+919876543210', emailCode);
+      expect(cpaas.sendSms).toHaveBeenCalledWith(`+91${mobile}`, emailCode);
     });
 
     it('re-registering the same email -> 409, never a second row', async () => {
       const email = newEmail();
       await signUp({ email }).expect(201);
 
-      const res = await signUp({ email: email.toUpperCase(), fullName: 'Someone Else' }).expect(409);
+      const res = await signUp({
+        email: email.toUpperCase(),
+        firstName: 'Someone',
+        lastName: 'Else',
+      }).expect(409);
 
       expect(res.body).toMatchObject({
         statusCode: 409,
         message: REGISTRATION_MESSAGES.DUPLICATE_EMAIL,
       });
       expect(await prisma.user.count({ where: { email } })).toBe(1);
+    });
+
+    it('re-registering the same mobile -> 409 with the mobile message', async () => {
+      const mobile = newMobile();
+      await signUp({ mobile }).expect(201);
+
+      const res = await signUp({ mobile, email: newEmail() }).expect(409);
+
+      expect(res.body).toMatchObject({
+        statusCode: 409,
+        message: REGISTRATION_MESSAGES.DUPLICATE_MOBILE,
+      });
+    });
+
+    it('an unknown property is rejected and creates nothing', async () => {
+      const email = newEmail();
+
+      const res = await signUp({ email, accountRole: 'student' }).expect(400);
+
+      expect(JSON.stringify(res.body)).toContain('accountRole');
+      expect(await userByEmail(email)).toBeNull();
     });
 
     it('TC_AUTH_002: unchecked T&C is rejected and creates nothing', async () => {
@@ -188,38 +227,48 @@ describeStack('Sign-up provisioning (HTTP)', () => {
   });
 
   // POST /otp/verify answers 201 (Nest's POST default) - the existing
-  // contract from M2-3-05, left unchanged here.
+  // contract from M2-3-05, with the sign-in added by M2-4-03.
   describe('POST /api/auth/otp/verify', () => {
-    it('TC_AUTH_005: a correct code sets email_verified and advances a student to active', async () => {
+    it('TC_AUTH_005: a correct code activates the account AND signs the person in', async () => {
       const email = newEmail();
       await signUp({ email }).expect(201);
 
-      await verify(email, codeSentTo(email)!).expect(201, {
+      const res = await verify(email, codeSentTo(email)!).expect(201);
+
+      expect(res.body).toMatchObject({
         message: 'Verification code verified',
         accountState: 'active',
       });
+      expect(res.body.accessToken).toEqual(expect.any(String));
+      expect(res.body.refreshToken).toEqual(expect.any(String));
+      expect(res.body.user).toMatchObject({ email });
+
+      const cookies = String(res.headers['set-cookie']);
+      expect(cookies).toContain('iihub_at=');
+      expect(cookies).toContain('iihub_rt=');
+      expect(cookies.toLowerCase()).toContain('httponly');
 
       await expect(userByEmail(email)).resolves.toMatchObject({
         emailVerified: true,
         accountState: 'active',
       });
+
+      const user = await userByEmail(email);
+      const events = await app.get(AuditService).listByTarget('user', user!.id);
+      expect(events.some((event) => event.action === 'login' && event.sessionId)).toBe(
+        true,
+      );
     });
 
     it.each(['college_admin', 'corporate_admin'])(
-      'TC_AUTH_004: a correct code moves a %s to pending_approval',
+      'sending the retired admin persona %s is a rejected unknown property (M2-4-03)',
       async (accountRole) => {
         const email = newEmail();
-        await signUp({ email, accountRole }).expect(201);
 
-        await verify(email, codeSentTo(email)!).expect(201, {
-          message: 'Verification code verified',
-          accountState: 'pending_approval',
-        });
+        await signUp({ email, accountRole }).expect(400);
 
-        await expect(userByEmail(email)).resolves.toMatchObject({
-          emailVerified: true,
-          accountState: 'pending_approval',
-        });
+        // Nothing was written: the DTO rejects before the service runs.
+        await expect(userByEmail(email)).resolves.toBeNull();
       },
     );
 

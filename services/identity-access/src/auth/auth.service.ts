@@ -19,8 +19,17 @@ const DUMMY_HASH =
 export interface VerifiedCredentials {
   userId: string;
   email: string;
-  accountRole: string;
+  username: string;
+  accountRole: string[];
+  /** individual | organization | institution - which door may let them in. */
+  accountType: string;
 }
+
+/** Emails contain "@", usernames cannot (M2-4-04) - one field, two shapes. */
+const identifierWhere = (identifier: string) =>
+  identifier.includes('@')
+    ? ({ email: identifier } as const)
+    : ({ username: identifier } as const);
 
 @Injectable()
 export class AuthService {
@@ -31,18 +40,19 @@ export class AuthService {
   ) {}
 
   /**
-   * TC_AUTH_006: email + password -> the user, or null.
+   * TC_AUTH_006: email-or-username + password -> the user, or null.
    *
-   * Every failure mode returns the same null - unknown email, wrong password,
-   * OAuth-only account (no password hash) and account not active yet - so the
-   * controller can send one generic 401 and never hints which half was wrong.
+   * Every failure mode returns the same null - unknown identifier, wrong
+   * password, OAuth-only account (no password hash) and account not active
+   * yet - so the controller can send one generic 401 and never hints which
+   * half was wrong.
    */
   async validateCredentials(
     identifier: string,
     password: string,
   ): Promise<VerifiedCredentials | null> {
     const user = await this.prisma.user.findUnique({
-      where: { email: identifier },
+      where: identifierWhere(identifier),
     });
 
     const matches = await bcrypt.compare(
@@ -57,8 +67,55 @@ export class AuthService {
     return {
       userId: user.id,
       email: user.email,
+      username: user.username,
       accountRole: user.accountRole,
+      accountType: user.accountType,
     };
+  }
+
+  /**
+   * GET /me profile. Explicit select: passwordHash, oauthSub and institution
+   * internals must never leave the server - only public account fields.
+   */
+  async findUserProfile(userId: string) {
+    return this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        accountRole: true,
+        accountState: true,
+        emailVerified: true,
+        accountType: true,
+        createdAt: true,
+      },
+    });
+  }
+
+  /** First name for the OTP email greeting. Null when no account uses this email. */
+  async findFirstNameByEmail(email: string): Promise<string | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      select: { firstName: true },
+    });
+
+    return user?.firstName ?? null;
+  }
+
+  /**
+   * Account id for a login identifier (email or username), or null. Used only
+   * to attribute a *failed* sign-in in the audit trail; callers must not
+   * reveal the result to clients.
+   */
+  async findUserIdByIdentifier(identifier: string): Promise<string | null> {
+    const user = await this.prisma.user.findUnique({
+      where: identifierWhere(identifier),
+      select: { id: true },
+    });
+
+    return user?.id ?? null;
   }
 
   /** A successful login wipes the failure window so the next typo starts fresh. */

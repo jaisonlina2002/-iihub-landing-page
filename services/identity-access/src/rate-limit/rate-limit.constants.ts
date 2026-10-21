@@ -13,6 +13,12 @@ export const RATE_LIMITS = {
     maxAttempts: 5,
     windowSeconds: 60 * 60,
   },
+  // GET /api/auth/org/domain-status - a probe fired while the person types,
+  // so it is far more generous than the write paths but still bounded.
+  DOMAIN_STATUS: {
+    maxAttempts: 30,
+    windowSeconds: 60,
+  },
   FAILED_LOGIN: {
     maxAttempts: 5,
     windowSeconds: 15 * 60,
