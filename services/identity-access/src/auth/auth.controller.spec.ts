@@ -718,10 +718,10 @@ describe('AuthController', () => {
     });
 
     it('otp/verify writes a row naming the account', async () => {
-      jest.spyOn(authService, 'findUserIdByEmail').mockResolvedValueOnce('u-1');
-
+      // completeEmailVerification (default mock) returns account u-1.
       await controller.verifyOtp(
         { identifier: 'user@example.com', otp: '123456' },
+        mockResponse().response,
         mockRequest(),
       );
 
@@ -737,12 +737,10 @@ describe('AuthController', () => {
 
     it('otp/verify leaves the actor empty when no account exists', async () => {
       mockRegistration.completeEmailVerification.mockResolvedValueOnce(null);
-      jest
-        .spyOn(authService, 'findUserIdByEmail')
-        .mockResolvedValueOnce(null);
 
       await controller.verifyOtp(
         { identifier: 'nobody@example.com', otp: '123456' },
+        mockResponse().response,
         mockRequest(),
       );
 
@@ -756,7 +754,7 @@ describe('AuthController', () => {
     });
 
     it('otp/resend writes a row and never looks the account up', async () => {
-      const lookup = jest.spyOn(authService, 'findUserIdByEmail');
+      const lookup = jest.spyOn(authService, 'findUserIdByIdentifier');
 
       await controller.resendOtp(
         { identifier: 'user@example.com' },

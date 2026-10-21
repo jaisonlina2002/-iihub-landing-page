@@ -337,12 +337,10 @@ export class AuthController {
       verifyOtpDto.identifier,
     );
 
-    // The code is correct here, so the account can safely be named. A missing
-    // actor means no account uses this identifier.
+    // The code is correct here, so the account can safely be named; it was
+    // just loaded above. A missing actor means no account uses this identifier.
     await this.audit.logAction({
-      actorId:
-        (await this.authService.findUserIdByEmail(verifyOtpDto.identifier)) ??
-        undefined,
+      actorId: account?.id,
       actorType: 'user',
       action: 'otp_verify',
       entityType: 'user',
