@@ -160,7 +160,10 @@ jobs:
         run: |
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          echo "$SSH_KEY" > ~/.ssh/id_deploy
+          # A multi-line secret pasted from Windows can be stored with CRLF line
+          # endings, which OpenSSH rejects ("error in libcrypto"). Strip them,
+          # and make sure the file ends with exactly one newline.
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
 
           # Port 22 unless Infra says otherwise.
