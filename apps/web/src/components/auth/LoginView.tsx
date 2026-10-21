@@ -5,7 +5,7 @@ import { useState, type FormEvent } from 'react';
 import AuthCard from './AuthCard';
 import AuthVisual from './AuthVisual';
 import GoogleSignupButton from './GoogleSignupButton';
-import { Field } from './AuthField';
+import { Field, Spinner } from './AuthField';
 import {
   hasErrors,
   sanitizeLoginError,
@@ -126,7 +126,7 @@ export default function LoginView({
       footerPrompt="New to IIHub?"
       footerLinkLabel="Create an account"
       footerLinkHref={signupHref}
-      visual={<AuthVisual animation="security" />}
+      visual={<AuthVisual animation="login" />}
       visualTitle={VISUAL_TITLE}
       visualSubtitle={VISUAL_SUBTITLE}
     >
@@ -136,7 +136,7 @@ export default function LoginView({
         className="space-y-5"
         onSubmit={handleSubmit}
       >
-        <div className="space-y-3">
+        <div className="space-y-4">
           <Field
             id="login-identifier"
             label="Email or Username"
@@ -182,13 +182,13 @@ export default function LoginView({
               type="checkbox"
               checked={rememberMe}
               onChange={(event) => setRememberMe(event.target.checked)}
-              className="h-4 w-4 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 focus:ring-offset-1"
+              className="h-4 w-4 cursor-pointer rounded border-slate-300 text-brand-navy focus:ring-brand-orange focus:ring-offset-1"
             />
             Remember Me
           </label>
           <Link
             href={forgotPasswordHref}
-            className="text-sm font-medium text-indigo-600 hover:text-indigo-700 hover:underline"
+            className="rounded text-sm font-semibold text-brand-navy underline-offset-4 transition-colors hover:text-brand-orange hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
           >
             Forgot Password?
           </Link>
@@ -197,7 +197,7 @@ export default function LoginView({
         {formError ? (
           <p
             role="alert"
-            className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700"
+            className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
           >
             {formError}
           </p>
@@ -206,30 +206,11 @@ export default function LoginView({
         <button
           type="submit"
           disabled={!canSubmit}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-indigo-500/30 transition-all hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-indigo-400 disabled:shadow-none"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-navy px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all duration-150 hover:-translate-y-px hover:bg-brand-ink hover:shadow-xl hover:shadow-brand-navy/30 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 active:translate-y-0 active:scale-[0.99] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-brand-navy/50 disabled:shadow-none"
         >
           {submitting ? (
             <>
-              <svg
-                aria-hidden="true"
-                className="h-3.5 w-3.5 animate-spin"
-                viewBox="0 0 24 24"
-                fill="none"
-              >
-                <circle
-                  className="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                />
-                <path
-                  className="opacity-75"
-                  d="M4 12a8 8 0 0 1 8-8V4a8 8 0 0 0-8 8z"
-                  fill="currentColor"
-                />
-              </svg>
+              <Spinner />
               Signing in...
             </>
           ) : (
@@ -243,7 +224,7 @@ export default function LoginView({
         <div className="space-y-4">
           <div className="flex items-center gap-3" aria-hidden="true">
             <span className="h-px flex-1 bg-slate-200" />
-            <span className="text-xs font-medium uppercase tracking-wide text-slate-400">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
               or
             </span>
             <span className="h-px flex-1 bg-slate-200" />
@@ -261,7 +242,7 @@ function SessionExpiredBanner() {
   return (
     <p
       role="alert"
-      className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm font-medium text-amber-800"
+      className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800"
     >
       <svg
         aria-hidden="true"
@@ -285,7 +266,7 @@ function VerifiedBanner() {
   return (
     <p
       role="status"
-      className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-800"
+      className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
     >
       <svg
         aria-hidden="true"
@@ -316,7 +297,7 @@ function GoogleNoticeBanner({ kind }: { kind: 'cancelled' | 'failed' }) {
   return (
     <p
       role="status"
-      className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm font-medium text-amber-800"
+      className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800"
     >
       <svg
         aria-hidden="true"

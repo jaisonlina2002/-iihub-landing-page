@@ -13,12 +13,22 @@ export default function LottiePlayer({ animationData }: Props) {
   useEffect(() => {
     if (!containerRef.current) return;
 
+    // Respect "reduce motion" in the user's OS settings.
+    const reduceMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+
     const instance = lottie.loadAnimation({
       container: containerRef.current,
       renderer: 'svg',
-      loop: true,
-      autoplay: true,
+      loop: !reduceMotion,
+      autoplay: !reduceMotion,
       animationData,
+      rendererSettings: {
+        // "meet" fits the whole animation inside the 250px box without
+        // cropping, whatever size the artist exported it at.
+        preserveAspectRatio: 'xMidYMid meet',
+      },
     });
 
     return () => {

@@ -3,9 +3,8 @@ import { passwordStrength } from '@/lib/validation/signup';
 /**
  * Field primitives shared by the individual and organization sign-up forms.
  *
- * They are lifted verbatim out of the Task 3 sign-up screen so both tracks
- * render the exact same input, label, error and password-strength treatment -
- * one visual language, one source of truth.
+ * Same props and behaviour as before - only the styling is polished:
+ * sentence-case labels, taller inputs, brand focus ring, error icon.
  */
 
 export interface FieldProps {
@@ -52,7 +51,7 @@ export function Field({
     <div className="space-y-1.5">
       <label
         htmlFor={id}
-        className="text-xs font-semibold uppercase tracking-wide text-slate-500"
+        className="block text-sm font-semibold text-slate-700"
       >
         {label}
       </label>
@@ -74,13 +73,13 @@ export function Field({
           onChange={(event) => onChange(event.target.value)}
           onBlur={onBlur}
           className={[
-            'w-full rounded-xl border bg-white px-3.5 py-2.5 text-base text-slate-900 sm:text-sm',
-            'transition-colors placeholder:text-slate-400',
-            'focus:outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10',
-            reveal ? 'pr-14' : '',
+            'w-full rounded-xl border bg-slate-50/60 px-4 py-3 text-base text-slate-900 sm:text-sm',
+            'shadow-sm transition-all duration-150 placeholder:text-slate-400',
+            'focus:bg-white focus:outline-none focus:ring-4',
+            reveal ? 'pr-16' : '',
             error
-              ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/10'
-              : 'border-slate-300 hover:border-slate-400',
+              ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/15'
+              : 'border-slate-300 hover:border-slate-400 focus:border-brand-navy focus:ring-brand-orange/20',
           ]
             .filter(Boolean)
             .join(' ')}
@@ -92,7 +91,7 @@ export function Field({
             onClick={reveal.onToggle}
             aria-pressed={reveal.shown}
             aria-label={`${reveal.shown ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded text-xs font-semibold text-slate-500 transition-colors hover:text-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md px-1.5 py-1 text-xs font-semibold text-slate-500 transition-colors hover:text-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-orange"
           >
             {reveal.shown ? 'Hide' : 'Show'}
           </button>
@@ -100,8 +99,23 @@ export function Field({
       </div>
 
       {error ? (
-        <p id={errorId} className="text-xs font-medium text-rose-600">
-          {error}
+        <p
+          id={errorId}
+          className="flex items-center gap-1.5 text-xs font-medium text-rose-600"
+        >
+          <svg
+            aria-hidden="true"
+            className="h-3.5 w-3.5 shrink-0"
+            viewBox="0 0 20 20"
+            fill="currentColor"
+          >
+            <path
+              fillRule="evenodd"
+              clipRule="evenodd"
+              d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm0-11a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 7zm0 7.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"
+            />
+          </svg>
+          <span>{error}</span>
         </p>
       ) : helper ? (
         <p id={helperId} className="text-xs leading-relaxed text-slate-500">
@@ -113,9 +127,8 @@ export function Field({
 }
 
 /**
- * Live feedback for AC-01.1's "strong password" rule. It is decorative: the
- * requirements are announced through the field's `aria-describedby` helper
- * and its error message, so this is hidden from assistive technology.
+ * Live feedback for AC-01.1's "strong password" rule. Decorative: the
+ * requirements are announced through the field's helper / error text.
  */
 export function StrengthMeter({ password }: { password: string }) {
   const { checks, score, level, label } = passwordStrength(password);
@@ -124,14 +137,14 @@ export function StrengthMeter({ password }: { password: string }) {
     'bg-rose-500',
     'bg-rose-500',
     'bg-amber-500',
-    'bg-indigo-600',
+    'bg-brand-navy',
     'bg-emerald-500',
   ];
   const LABEL_TONES = [
     'text-rose-600',
     'text-rose-600',
     'text-amber-600',
-    'text-indigo-600',
+    'text-brand-navy',
     'text-emerald-600',
   ];
 
@@ -144,12 +157,12 @@ export function StrengthMeter({ password }: { password: string }) {
   ];
 
   return (
-    <div className="space-y-1.5 pt-1" aria-hidden="true">
-      <div className="flex gap-1">
+    <div className="space-y-2 pt-1" aria-hidden="true">
+      <div className="flex gap-1.5">
         {rules.map((rule, index) => (
           <span
             key={rule.key}
-            className={`h-1 flex-1 rounded-full transition-colors ${
+            className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${
               index < score ? METER_TONES[level] : 'bg-slate-200'
             }`}
           />
@@ -157,7 +170,7 @@ export function StrengthMeter({ password }: { password: string }) {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <p className={`text-xs font-medium ${LABEL_TONES[level]}`}>
+        <p className={`text-xs font-semibold ${LABEL_TONES[level]}`}>
           Password strength: {label}
         </p>
 
@@ -165,7 +178,7 @@ export function StrengthMeter({ password }: { password: string }) {
           {rules.map((rule) => (
             <li
               key={rule.key}
-              className={`flex items-center gap-1 ${
+              className={`flex items-center gap-1 transition-colors ${
                 rule.ok ? 'text-emerald-600' : 'text-slate-400'
               }`}
             >
@@ -179,12 +192,12 @@ export function StrengthMeter({ password }: { password: string }) {
   );
 }
 
-/** Matches the spinner the sign-in screen shows while submitting. */
+/** Spinner shown on buttons while submitting. */
 export function Spinner() {
   return (
     <svg
       aria-hidden="true"
-      className="h-3.5 w-3.5 animate-spin"
+      className="h-4 w-4 animate-spin"
       viewBox="0 0 24 24"
       fill="none"
     >
