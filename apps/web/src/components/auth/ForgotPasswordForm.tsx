@@ -122,7 +122,7 @@ export default function ForgotPasswordForm({
             label="Email or Username"
             type="text"
             autoComplete="username"
-            placeholder="you@institute.ac.in or your username"
+            placeholder="Enter your email or username"
             value={identifier}
             error={identifierError}
             required
