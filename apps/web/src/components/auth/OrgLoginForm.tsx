@@ -95,7 +95,7 @@ export default function OrgLoginForm({
           label="Official Email or Username"
           type="text"
           value={values.identifier}
-          placeholder="priya@acmeinnovations.in"
+          placeholder="Enter your email or username"
           autoComplete="username"
           error={fieldError('identifier')}
           required

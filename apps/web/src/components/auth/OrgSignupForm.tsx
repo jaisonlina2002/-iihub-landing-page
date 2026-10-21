@@ -17,7 +17,6 @@ import {
 export interface OrgSignupFormProps {
   /** Called once the form is valid. The page owns the API call and redirect. */
   onSubmit: (values: OrgSignupValues) => Promise<void>;
-  loginHref?: string;
   termsHref?: string;
   privacyHref?: string;
 }
@@ -51,7 +50,6 @@ const SECTION_HEADING =
  */
 export default function OrgSignupForm({
   onSubmit,
-  loginHref = '/org/login',
   termsHref = '/terms',
   privacyHref = '/privacy',
 }: OrgSignupFormProps) {
@@ -131,7 +129,7 @@ export default function OrgSignupForm({
           label="Organisation name"
           type="text"
           value={values.organisationName}
-          placeholder="Acme Innovations Pvt Ltd"
+          placeholder="Enter your organisation name"
           autoComplete="organization"
           maxLength={120}
           error={fieldError('organisationName')}
@@ -164,7 +162,7 @@ export default function OrgSignupForm({
           label="Contact person name"
           type="text"
           value={values.contactPersonName}
-          placeholder="Priya Nair"
+          placeholder="Enter your full name"
           autoComplete="name"
           maxLength={80}
           error={fieldError('contactPersonName')}
@@ -178,7 +176,7 @@ export default function OrgSignupForm({
           label="Designation"
           type="text"
           value={values.designation}
-          placeholder="Head of Research"
+          placeholder="Enter your designation"
           autoComplete="organization-title"
           maxLength={80}
           error={fieldError('designation')}
@@ -192,7 +190,7 @@ export default function OrgSignupForm({
           label="Official work email"
           type="email"
           value={values.workEmail}
-          placeholder="priya@acmeinnovations.in"
+          placeholder="Enter your organisation email"
           autoComplete="email"
           inputMode="email"
           error={workEmailError}
@@ -212,7 +210,7 @@ export default function OrgSignupForm({
           type="tel"
           prefix="+91"
           value={values.mobile}
-          placeholder="98765 43210"
+          placeholder="Enter your mobile number"
           autoComplete="tel-national"
           inputMode="tel"
           maxLength={12}
@@ -230,7 +228,7 @@ export default function OrgSignupForm({
           label="Website"
           type="url"
           value={values.website}
-          placeholder="acmeinnovations.in"
+          placeholder="Enter your website"
           autoComplete="url"
           error={fieldError('website')}
           helper="Optional. We will link to it from your organisation profile."
