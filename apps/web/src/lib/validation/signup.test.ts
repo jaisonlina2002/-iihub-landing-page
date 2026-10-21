@@ -7,6 +7,7 @@ import {
   validateEmail,
   validateFullName,
   validateMobile,
+  validateNamePart,
   validatePassword,
   validateSignup,
   validateTerms,
@@ -14,7 +15,8 @@ import {
 } from './signup';
 
 const valid: SignupValues = {
-  fullName: 'Aarav Sharma',
+  firstName: 'Aarav',
+  lastName: 'Sharma',
   email: 'aarav@institute.ac.in',
   mobile: '9876543210',
   password: 'Password1!',
@@ -50,6 +52,23 @@ describe('validateFullName', () => {
 
   it('rejects a name longer than the limit', () => {
     expect(validateFullName('a'.repeat(61))).toMatch(/at most 60 characters/);
+  });
+});
+
+describe('validateNamePart', () => {
+  it('accepts a normal name part', () => {
+    expect(validateNamePart('Aarav', 'First name')).toBeUndefined();
+  });
+
+  it('rejects empty, short, numeric and over-long values', () => {
+    expect(validateNamePart('  ', 'First name')).toBe('First name is required.');
+    expect(validateNamePart('A', 'Last name')).toBe('Last name looks too short.');
+    expect(validateNamePart('Aa1', 'First name')).toBe(
+      'First name cannot contain numbers.'
+    );
+    expect(validateNamePart('a'.repeat(61), 'First name')).toMatch(
+      /at most 60 characters/
+    );
   });
 });
 
@@ -135,7 +154,8 @@ describe('validateSignup', () => {
 
   it('reports every invalid field at once', () => {
     const errors = validateSignup({
-      fullName: '',
+      firstName: '',
+      lastName: '',
       email: 'nope',
       mobile: '12345',
       password: 'short',
@@ -143,15 +163,32 @@ describe('validateSignup', () => {
       terms: false,
     });
 
+    // lastName is optional, so an empty one is not an error.
     expect(Object.keys(errors).sort()).toEqual([
       'confirmPassword',
       'email',
-      'fullName',
+      'firstName',
       'mobile',
       'password',
       'terms',
     ]);
     expect(hasErrors(errors)).toBe(true);
+  });
+
+  it('allows the last name to be left empty', () => {
+    expect(validateSignup({ ...valid, lastName: '' })).toEqual({});
+  });
+
+  it('requires a first name', () => {
+    expect(validateSignup({ ...valid, firstName: '' }).firstName).toBe(
+      'First name is required.'
+    );
+  });
+
+  it('checks the last name only when it is given', () => {
+    expect(validateSignup({ ...valid, lastName: 'Sh1' }).lastName).toBe(
+      'Last name cannot contain numbers.'
+    );
   });
 
   it('flags a confirm-password mismatch even when the password is strong', () => {

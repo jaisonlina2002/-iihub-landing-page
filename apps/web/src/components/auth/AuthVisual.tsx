@@ -16,6 +16,7 @@ export const USE_THemed_ILLUSTRATION = false;
 
 /** The animation names `AuthAnimation` can load from `/public`. */
 export type AuthVisualAnimation =
+  | 'login'
   | 'profile'
   | 'email'
   | 'security'
