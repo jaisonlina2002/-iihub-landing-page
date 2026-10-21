@@ -413,6 +413,42 @@ export type ResetPasswordField = keyof ResetPasswordInput;
 export type ResetPasswordErrors = Partial<Record<ResetPasswordField, string>>;
 
 /**
+ * The password half of `/reset-password`.
+ *
+ * The code half now lives on `/forgot-password`, where the code is typed and
+ * carried forward, so this is the part the reset screen actually collects.
+ * The password bar is unchanged - `validatePassword` is still the single
+ * source shared with sign-up.
+ */
+export interface NewPasswordInput {
+  password: string;
+  confirmPassword: string;
+}
+
+/** Fields that can hold a password error. */
+export type NewPasswordField = keyof NewPasswordInput;
+
+/** Errors keyed by field. `{}` means "both fields are fine". */
+export type NewPasswordErrors = Partial<Record<NewPasswordField, string>>;
+
+export function validateNewPassword(
+  input: NewPasswordInput
+): NewPasswordErrors {
+  const errors: NewPasswordErrors = {};
+
+  const password = validatePassword(input.password);
+  if (password) errors.password = password;
+
+  if (!input.confirmPassword) {
+    errors.confirmPassword = 'Please re-enter your new password.';
+  } else if (input.password !== input.confirmPassword) {
+    errors.confirmPassword = 'Passwords do not match.';
+  }
+
+  return errors;
+}
+
+/**
  * Validates `/reset-password`.
  *
  * The password has to clear exactly the same bar as the sign-up screen -
@@ -428,16 +464,7 @@ export function validateResetPassword(
   const otp = validateOtp(input.otp);
   if (otp) errors.otp = otp;
 
-  const password = validatePassword(input.password);
-  if (password) errors.password = password;
-
-  if (!input.confirmPassword) {
-    errors.confirmPassword = 'Please re-enter your new password.';
-  } else if (input.password !== input.confirmPassword) {
-    errors.confirmPassword = 'Passwords do not match.';
-  }
-
-  return errors;
+  return { ...errors, ...validateNewPassword(input) };
 }
 
 /**
