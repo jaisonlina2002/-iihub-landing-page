@@ -32,6 +32,9 @@ export class OrgLoginDto {
 
   /** The value every step of the login flow uses. */
   get loginIdentifier(): string {
-    return (this.identifier ?? this.email ?? '').trim().toLowerCase();
+    // A JSON body can carry a number or boolean here; IsString reports it, so
+    // the getter must not throw while the other validators run.
+    const raw: unknown = this.identifier ?? this.email ?? '';
+    return (typeof raw === 'string' ? raw : '').trim().toLowerCase();
   }
 }
