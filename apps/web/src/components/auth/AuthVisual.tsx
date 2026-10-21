@@ -19,7 +19,8 @@ export type AuthVisualAnimation =
   | 'profile'
   | 'email'
   | 'security'
-  | 'organization';
+  | 'organization'
+  | 'login';
 
 export interface AuthVisualProps {
   /** Which Lottie to load when `USE_THemed_ILLUSTRATION` is `false`. */

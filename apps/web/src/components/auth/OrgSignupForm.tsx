@@ -17,7 +17,6 @@ import {
 export interface OrgSignupFormProps {
   /** Called once the form is valid. The page owns the API call and redirect. */
   onSubmit: (values: OrgSignupValues) => Promise<void>;
-  /** Where "Already have an organisation account?" goes. */
   loginHref?: string;
   termsHref?: string;
   privacyHref?: string;
@@ -41,18 +40,14 @@ const EMPTY_VALUES: OrgSignupValues = {
   terms: false,
 };
 
+const SECTION_HEADING =
+  'text-xs font-semibold uppercase tracking-wide text-brand-navy/70';
+
 /**
  * Organisation registration (M2-4-12).
  *
- * VALIDATION LIVES IN `lib/validation/org.ts`, NOT HERE. This component only
- * decides WHEN to show a message; `validateOrgSignup` decides WHAT it says.
- * That split is what lets the 44 Jest cases cover the rules without needing
- * a DOM.
- *
- * The one rule that shapes the whole screen is the free-mail block. It is
- * shown while the person is still TYPING rather than after they submit -
- * telling someone their Gmail address is unusable only once they have filled
- * in the other eight fields is how you get a support ticket.
+ * Validation lives in `lib/validation/org.ts`. The free-mail refusal is
+ * shown while typing, not after submit.
  */
 export default function OrgSignupForm({
   onSubmit,
@@ -70,7 +65,6 @@ export default function OrgSignupForm({
 
   function set<K extends keyof OrgSignupValues>(key: K, value: OrgSignupValues[K]) {
     setValues((current) => ({ ...current, [key]: value }));
-    // A new value invalidates the previous form-level failure.
     setFormError(null);
   }
 
@@ -82,10 +76,6 @@ export default function OrgSignupForm({
     return touched[key] ? errors[key] : undefined;
   }
 
-  /**
-   * The free-mail refusal is special: it fires the moment a public domain is
-   * complete, without waiting for a blur or a submit. Every other rule waits.
-   */
   const workEmailError =
     values.workEmail.includes('@') && isFreeMailDomain(values.workEmail)
       ? WORK_EMAIL_MESSAGE
@@ -96,7 +86,6 @@ export default function OrgSignupForm({
     setFormError(null);
 
     if (Object.keys(errors).length > 0) {
-      // Show every error at once rather than one per submit.
       setTouched(
         Object.keys(EMPTY_VALUES).reduce<Record<string, boolean>>(
           (all, key) => ({ ...all, [key]: true }),
@@ -110,12 +99,10 @@ export default function OrgSignupForm({
     try {
       await onSubmit({
         ...values,
-        // A bare domain is stored absolute, so it can be used as an href.
         website: normaliseWebsite(values.website),
         workEmail: values.workEmail.trim(),
       });
     } catch (failure) {
-      // A 409 here is the duplicate-domain refusal; nothing else leaks.
       setFormError(sanitizeOrgSignupError(failure));
     } finally {
       setSubmitting(false);
@@ -127,18 +114,15 @@ export default function OrgSignupForm({
       {formError ? (
         <p
           role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700"
+          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
         >
           {formError}
         </p>
       ) : null}
 
       {/* ---------------------------- Organisation --------------------- */}
-      <section className="space-y-4" aria-labelledby="org-section">
-        <h2
-          id="org-section"
-          className="text-xs font-semibold uppercase tracking-wide text-slate-500"
-        >
+      <section className="space-y-4 text-left" aria-labelledby="org-section">
+        <h2 id="org-section" className={SECTION_HEADING}>
           Organisation
         </h2>
 
@@ -170,11 +154,8 @@ export default function OrgSignupForm({
       </section>
 
       {/* ------------------------------ Contact ------------------------ */}
-      <section className="space-y-4" aria-labelledby="contact-section">
-        <h2
-          id="contact-section"
-          className="text-xs font-semibold uppercase tracking-wide text-slate-500"
-        >
+      <section className="space-y-4 text-left" aria-labelledby="contact-section">
+        <h2 id="contact-section" className={SECTION_HEADING}>
           Primary contact
         </h2>
 
@@ -243,25 +224,24 @@ export default function OrgSignupForm({
       </section>
 
       {/* ---------------------------- Web presence -------------------- */}
-      <Field
-        id="org-website"
-        label="Website"
-        type="url"
-        value={values.website}
-        placeholder="acmeinnovations.in"
-        autoComplete="url"
-        error={fieldError('website')}
-        helper="Optional. We will link to it from your organisation profile."
-        onChange={(value) => set('website', value)}
-        onBlur={() => touch('website')}
-      />
+      <div className="text-left">
+        <Field
+          id="org-website"
+          label="Website"
+          type="url"
+          value={values.website}
+          placeholder="acmeinnovations.in"
+          autoComplete="url"
+          error={fieldError('website')}
+          helper="Optional. We will link to it from your organisation profile."
+          onChange={(value) => set('website', value)}
+          onBlur={() => touch('website')}
+        />
+      </div>
 
       {/* ------------------------------ Security ---------------------- */}
-      <section className="space-y-4" aria-labelledby="security-section">
-        <h2
-          id="security-section"
-          className="text-xs font-semibold uppercase tracking-wide text-slate-500"
-        >
+      <section className="space-y-4 text-left" aria-labelledby="security-section">
+        <h2 id="security-section" className={SECTION_HEADING}>
           Security
         </h2>
 
@@ -301,7 +281,7 @@ export default function OrgSignupForm({
       </section>
 
       {/* ------------------------------- Terms ------------------------ */}
-      <div className="space-y-1.5">
+      <div className="space-y-1.5 text-left">
         <label
           htmlFor="org-terms"
           className="flex cursor-pointer items-start gap-2 text-sm text-slate-600"
@@ -317,20 +297,20 @@ export default function OrgSignupForm({
             aria-describedby={fieldError('terms') ? 'org-terms-error' : undefined}
             onChange={(event) => set('terms', event.target.checked)}
             onBlur={() => touch('terms')}
-            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            className="mt-0.5 h-4 w-4 cursor-pointer rounded border-slate-300 text-brand-navy focus:ring-brand-orange focus:ring-offset-1"
           />
           <span>
             I agree to the{' '}
             <Link
               href={termsHref}
-              className="font-semibold text-indigo-600 hover:underline"
+              className="rounded font-semibold text-brand-navy underline-offset-4 transition-colors hover:text-brand-orange hover:underline"
             >
               Terms &amp; Conditions
             </Link>{' '}
             and the{' '}
             <Link
               href={privacyHref}
-              className="font-semibold text-indigo-600 hover:underline"
+              className="rounded font-semibold text-brand-navy underline-offset-4 transition-colors hover:text-brand-orange hover:underline"
             >
               Privacy Policy
             </Link>
@@ -347,7 +327,7 @@ export default function OrgSignupForm({
       <button
         type="submit"
         disabled={submitting}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-indigo-500/30 transition-all hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-indigo-400 disabled:shadow-none"
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-navy px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all duration-150 hover:-translate-y-px hover:bg-brand-ink hover:shadow-xl hover:shadow-brand-navy/30 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 active:translate-y-0 active:scale-[0.99] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-brand-navy/50 disabled:shadow-none"
       >
         {submitting ? (
           <>
@@ -358,16 +338,6 @@ export default function OrgSignupForm({
           'Create organisation account'
         )}
       </button>
-
-      <p className="text-center text-xs text-slate-500">
-        Already represent an organisation?{' '}
-        <Link
-          href={loginHref}
-          className="font-semibold text-indigo-600 hover:text-indigo-700 hover:underline"
-        >
-          Sign in instead
-        </Link>
-      </p>
     </form>
   );
 }

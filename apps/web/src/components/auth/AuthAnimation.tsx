@@ -40,7 +40,7 @@ function loadAnimation(name: string): Promise<object> {
 }
 
 type Props = {
-  animation: 'profile' | 'email' | 'security' | 'organization';
+  animation: 'profile' | 'email' | 'security' | 'organization' | 'login';
 };
 
 export default function AuthAnimation({ animation }: Props) {
