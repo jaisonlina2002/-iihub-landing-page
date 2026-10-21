@@ -232,8 +232,13 @@ jobs:
           echo "--- running migrations ---"
           # One-off container, so a migration failure stops the deploy here
           # instead of hiding inside a restart loop.
-          docker compose -f docker-compose.staging.yml run --rm \
-            identity-access npx prisma migrate deploy
+          #
+          # -T and </dev/null are required: this script arrives on ssh's stdin
+          # (bash -s), and without them `docker compose run` reads the REST of
+          # the script as its own input - the migration succeeds, then the
+          # "up -d" below silently never runs.
+          docker compose -f docker-compose.staging.yml run --rm -T \
+            identity-access npx prisma migrate deploy < /dev/null
 
           echo "--- starting the stack ---"
           docker compose -f docker-compose.staging.yml up -d --remove-orphans
@@ -254,7 +259,7 @@ jobs:
           echo "Waiting for the API /health endpoint ..."
           for i in $(seq 1 30); do
             if docker compose -f docker-compose.staging.yml exec -T identity-access \
-                 wget -q -O /dev/null http://localhost:4000/health; then
+                 wget -q -O /dev/null http://localhost:4000/health < /dev/null; then
               echo "API healthy after $i attempt(s)."
               break
             fi
@@ -269,7 +274,7 @@ jobs:
           echo "Waiting for the web ..."
           for i in $(seq 1 30); do
             if docker compose -f docker-compose.staging.yml exec -T web \
-                 wget -q -O /dev/null http://127.0.0.1:3000/; then
+                 wget -q -O /dev/null http://127.0.0.1:3000/ < /dev/null; then
               echo "Web healthy after $i attempt(s)."
               break
             fi
