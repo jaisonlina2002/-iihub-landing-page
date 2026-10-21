@@ -675,14 +675,6 @@ describe('AuthController', () => {
     });
   });
 
-  describe('stubs not yet implemented', () => {
-    it.each([
-      ['callback', () => controller.callback({ code: 'c', state: 's' }), 'OAuth callback endpoint stub'],
-    ])('%s', (_name, call, message) => {
-      expect(call()).toEqual({ message });
-    });
-  });
-
   // Sprint 3 verification (blocker B1): Master doc 9.4 asks for every
   // authentication event, so refresh / otp/verify / otp/resend must leave a
   // row just like register, login and logout already did.

@@ -225,10 +225,14 @@ describeRedis('TC_AUTH_008 - Session expires after 30 minutes idle', () => {
   });
 
   it('leaves public routes reachable without a token', async () => {
-    await request(app.getHttpServer())
+    // /api/auth/callback is public: Google sends the browser there before any
+    // session exists. M2-4-07 turned it from a stub into the real callback, which
+    // answers with a redirect (here back to /login: the state is not ours), never 401.
+    const response = await request(app.getHttpServer())
       .get('/api/auth/callback')
-      .query({ code: 'c', state: 's' })
-      .expect(200);
+      .query({ code: 'c', state: 's' });
+    expect(response.status).toBe(302);
+    expect(response.headers.location).toContain('/login?error=google_failed');
   });
 
   it('refresh with neither body nor cookie is the generic 401', async () => {

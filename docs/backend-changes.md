@@ -44,27 +44,48 @@ cookie change.
 
 ---
 
-## 2. Google sign-in — ⏳ M2-4-07
+## 2. Google sign-in — ✅ built (M2-4-07, backend)
 
-**Frontend (done):** `GoogleSignupButton.tsx` renders on `/login` and on
-step 1 of `/signup`. It is an explicit **placeholder** — clicking it shows a
-dismissible *"Coming soon in Sprint 6"* notice and does **not** navigate
-anywhere. It never pretends to authenticate.
+The server flow is done and tested (TC_AUTH_007). Individuals only; our own
+authorization-code flow with `state` and PKCE; an unverified Google email is
+refused; the same verified email as an existing account is **linked** (never a
+duplicate); a new person confirms their details first.
 
-**Required change:**
-
-| File | Change |
+| Route | What it does |
 |---|---|
-| `services/identity-access/src/auth/` | New `GET /api/auth/google` (redirect to Google) and `GET /api/auth/callback` (exchange code, mint session) |
-| env | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` |
-| `.env.example` | Document all three |
+| `GET /api/auth/google` | Starts the flow: sets a short-lived state cookie and redirects to Google. Open it with a normal navigation (`window.location`), **not** `fetch`. |
+| `GET /api/auth/callback` | The URI registered in Google Cloud. Checks `state`, exchanges the code, then redirects the browser (see below). Never called by the frontend. |
+| `GET /api/auth/google/pending` | For the confirm screen: `{ name, email, picture }` held server-side for this browser. `401` when there is no pending sign-in. Send with `credentials: 'include'`. |
+| `POST /api/auth/google/confirm` | `{ mobile?, acceptTerms: true }` → `201 { message: "account created" }` and the normal session cookies. |
 
-`GET /api/auth/callback` is already mapped in the Nest router, so the route
-slot exists — only the handler is empty.
+**Where the callback sends the browser** (`WEB_APP_URL` is the site):
 
-**Frontend switch-over:** replace the body of `handleClick()` in
-`GoogleSignupButton.tsx` with a redirect to the server's authorisation
-endpoint. Nothing else in the component changes.
+| Outcome | Redirect |
+|---|---|
+| Known Google account, or linked to an existing account | `/welcome` (already signed in) |
+| First-time person | `/google/confirm?name=…&email=…` and a pending-ticket cookie |
+| Cancelled at Google | `/login?error=google_cancelled` |
+| Anything else | `/login?error=google_failed&reason=<reason>` |
+
+`reason` is one of `unverified_email`, `individuals_only`, `account_conflict`,
+`account_inactive`, `state_invalid`, `exchange_failed`, `google_error`,
+`not_configured`. The login screen already understands the two `error` values;
+a clearer message per `reason` is optional.
+
+**Frontend switch-over (M2-4-08 / M2-4-09, not done here):**
+
+1. `GoogleSignupButton.tsx`: replace the body of `handleClick()` with
+   `window.location.assign(`${API_BASE_URL}/api/auth/google`)`.
+2. `/google/confirm`: stop reading `?name=` / `?email=`; call
+   `GET /api/auth/google/pending` on load and show what it returns. On `401`
+   go to `/login?error=google_failed`. (The two query parameters are display-only
+   and are sent only so the current screen keeps working; the server ignores them.)
+3. `POST /api/auth/google/confirm` already matches `confirmGoogleAccount`.
+
+**Settings:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`
+(`https://<api host>/api/auth/callback`, registered exactly in Google Cloud) and
+`WEB_APP_URL`. With the first three empty, the button returns to `/login` with
+`reason=not_configured`.
 
 ---
 
