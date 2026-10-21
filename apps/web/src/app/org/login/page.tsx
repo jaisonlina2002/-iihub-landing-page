@@ -32,7 +32,7 @@ export default function OrgLoginPage() {
     <AuthCard
       title="Organisation sign in"
       subtitle={SUBTITLE}
-      visual={<AuthVisual animation="security" />}
+      visual={<AuthVisual animation="organization" />}
       visualSubtitle="Manage your organisation's verified work and team members."
       footerPrompt="Not registered yet?"
       footerLinkLabel="Register your organisation"

@@ -65,7 +65,7 @@ export default function OrgSignupPage() {
       footerPrompt="Already represent an organisation?"
       footerLinkLabel="Sign in"
       footerLinkHref="/org/login"
-      visual={<AuthVisual animation="profile" />}
+      visual={<AuthVisual animation="organization" />}
       visualSubtitle="One verified domain for every project your team publishes."
     >
       <OrgSignupForm onSubmit={handleSubmit} />
