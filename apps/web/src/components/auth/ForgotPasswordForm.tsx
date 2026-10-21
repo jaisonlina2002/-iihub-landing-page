@@ -94,8 +94,14 @@ export default function ForgotPasswordForm({
             </p>
           </div>
 
+          {/*
+            The identifier travels in the query string: `/reset-password`
+            renders the code + new-password form only when it knows which
+            account is being recovered, and otherwise falls back to a "request
+            a code" card - which would send the person straight back here.
+          */}
           <Link
-            href={resetHref}
+            href={`${resetHref}?identifier=${encodeURIComponent(identifier.trim())}`}
             className="flex w-full items-center justify-center rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 active:scale-[0.99]"
           >
             Enter the code

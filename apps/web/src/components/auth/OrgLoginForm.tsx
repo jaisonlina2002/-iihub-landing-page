@@ -13,6 +13,11 @@ export interface OrgLoginFormProps {
   /** Called once the form is valid. The page owns the API call and redirect. */
   onSubmit: (identifier: string, password: string) => Promise<void>;
   signupHref?: string;
+  /**
+   * Where "Forgot password?" goes. Recovery is account-level, so an
+   * organisation admin walks the same two pages as everyone else.
+   */
+  forgotPasswordHref?: string;
   /** Where the wrong-portal guidance sends individual members. */
   memberLoginHref?: string;
 }
@@ -27,6 +32,7 @@ const EMPTY_VALUES = { identifier: '', password: '' };
  */
 export default function OrgLoginForm({
   onSubmit,
+  forgotPasswordHref = '/forgot-password',
   memberLoginHref = '/login',
 }: OrgLoginFormProps) {
   const [values, setValues] = useState(EMPTY_VALUES);
@@ -125,6 +131,15 @@ export default function OrgLoginForm({
           }}
           onBlur={() => setTouched((current) => ({ ...current, password: true }))}
         />
+
+        <div className="flex justify-end">
+          <Link
+            href={forgotPasswordHref}
+            className="text-sm font-medium text-brand-navy transition-colors hover:text-brand-orange hover:underline"
+          >
+            Forgot password?
+          </Link>
+        </div>
       </div>
 
       <button
