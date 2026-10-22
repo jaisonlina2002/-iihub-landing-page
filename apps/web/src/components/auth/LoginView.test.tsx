@@ -183,8 +183,8 @@ describe('LoginHero (the animated scene)', () => {
     const { container } = render(<LoginHero />);
     const text = container.textContent ?? '';
 
-    expect(text).toContain('Project verified');
-    expect(text).toContain('+25 tokens');
+    expect(text).toContain('Idea verified');
+    expect(text).toContain('New connection');
     expect(container.querySelectorAll('.ih-float, .ih-float-b, .ih-float-c, .ih-float-d').length).toBeGreaterThanOrEqual(7);
   });
 });

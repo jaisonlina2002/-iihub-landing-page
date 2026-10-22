@@ -42,7 +42,7 @@ const SCENE_CSS = `
 export default function LoginHero() {
   return (
     <svg
-      className="ih-hero h-full w-full select-none"
+      className="ih-hero h-full w-full select-none overflow-visible"
       viewBox="0 0 520 520"
       aria-hidden="true"
       focusable="false"
@@ -159,21 +159,22 @@ export default function LoginHero() {
       {/* ------------------------------------------------ floating status pills */}
       <g transform="translate(262 78)">
         <g className="ih-float-b" filter="url(#ih-shadow-sm)">
-          <rect width="148" height="36" rx="18" fill="#fff" />
+          <rect width="132" height="36" rx="18" fill="#fff" />
           <circle cx="19" cy="18" r="8.5" fill="#1faa59" />
           <path d="M14.8 18.2l3 3 5.4-6" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
           <text x="36" y="22.5" fontSize="12.5" fontWeight="700" fill="#0b2a5b" style={{ fontFamily: 'inherit' }}>
-            Project verified
+            Idea verified
           </text>
         </g>
       </g>
       <g transform="translate(36 330)">
         <g className="ih-float-c" filter="url(#ih-shadow-sm)">
-          <rect width="104" height="34" rx="17" fill="#FD6801" />
+          <rect width="148" height="34" rx="17" fill="#FD6801" />
           <circle cx="18" cy="17" r="8.5" fill="#fff" fillOpacity="0.28" />
-          <path d="M18.6 11.5L14.5 18h3.6l-1 5 4.2-6.8h-3.6Z" fill="#fff" />
+          <circle cx="15.6" cy="17" r="3.6" fill="none" stroke="#fff" strokeWidth="1.8" />
+          <circle cx="20.4" cy="17" r="3.6" fill="none" stroke="#fff" strokeWidth="1.8" />
           <text x="34" y="21.5" fontSize="12.5" fontWeight="700" fill="#fff" style={{ fontFamily: 'inherit' }}>
-            +25 tokens
+            New connection
           </text>
         </g>
       </g>
@@ -183,9 +184,9 @@ export default function LoginHero() {
 
 const BACKDROP_CSS = `
 .ih-backdrop .ih-orb { position: absolute; border-radius: 9999px; filter: blur(70px); will-change: transform; }
-.ih-backdrop .ih-orb-a { width: 620px; height: 620px; right: -190px; top: -170px; background: radial-gradient(circle, rgba(253,104,1,.55), rgba(253,104,1,0) 68%); animation: ih-orb 24s ease-in-out infinite; }
-.ih-backdrop .ih-orb-b { width: 680px; height: 680px; left: -240px; bottom: -230px; background: radial-gradient(circle, rgba(56,189,248,.42), rgba(56,189,248,0) 68%); animation: ih-orb 28s ease-in-out -9s infinite reverse; }
-.ih-backdrop .ih-orb-c { width: 520px; height: 520px; left: 18%; top: 34%; background: radial-gradient(circle, rgba(99,102,241,.38), rgba(99,102,241,0) 68%); animation: ih-orb 32s ease-in-out -14s infinite; }
+.ih-backdrop .ih-orb-a { width: 620px; height: 620px; right: -190px; top: -170px; background: radial-gradient(closest-side, rgba(253,104,1,.55), rgba(253,104,1,0)); animation: ih-orb 24s ease-in-out infinite; }
+.ih-backdrop .ih-orb-b { width: 680px; height: 680px; left: -240px; bottom: -230px; background: radial-gradient(closest-side, rgba(56,189,248,.42), rgba(56,189,248,0)); animation: ih-orb 28s ease-in-out -9s infinite reverse; }
+.ih-backdrop .ih-orb-c { width: 520px; height: 520px; left: 18%; top: 34%; background: radial-gradient(closest-side, rgba(99,102,241,.38), rgba(99,102,241,0)); animation: ih-orb 32s ease-in-out -14s infinite; }
 @keyframes ih-orb { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(34px, -26px) scale(1.12); } }
 @media (prefers-reduced-motion: reduce) { .ih-backdrop .ih-orb { animation: none !important; } }
 `;
