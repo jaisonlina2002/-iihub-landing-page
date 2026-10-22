@@ -3,9 +3,9 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import AuthAnimation from '@/components/auth/AuthAnimation';
 import AuthHeading, { ICONS } from '@/components/auth/AuthHeading';
 import SignupShell from '@/components/auth/SignupShell';
+import WelcomeHero from '@/components/auth/WelcomeHero';
 import { goToPrototypeDashboard } from '@/lib/post-auth';
 
 /**
@@ -36,7 +36,7 @@ export default function WelcomePage() {
     <SignupShell>
       <AuthHeading
         icon={ICONS.check}
-        visual={<AuthAnimation animation="profile" fill />}
+        visual={<WelcomeHero />}
         title="One last step"
         subtitle="Your account is created and you're signed in."
       />
