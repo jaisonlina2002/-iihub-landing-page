@@ -29,7 +29,7 @@ const outfit = Outfit({
 });
 
 export const metadata: Metadata = {
-  title: 'IIHUB - Indian Innovators Hub',
+  title: 'I2HUB - Indian Innovators Hub',
   description:
     'One platform for students, researchers, mentors, companies and universities to share work, find opportunities and collaborate.',
 };

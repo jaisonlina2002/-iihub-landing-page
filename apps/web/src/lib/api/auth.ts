@@ -228,7 +228,7 @@ export async function loginUser(payload: LoginPayload): Promise<AuthResponse> {
  * Confirms the 6-digit code — `POST /api/auth/otp/verify` (AC-01.2).
  *
  * A correct code now also signs the person in: the server sets the
- * `iihub_at` and `iihub_rt` cookies, so no second sign-in call is needed.
+ * `i2hub_at` and `i2hub_rt` cookies, so no second sign-in call is needed.
  * The response also carries the tokens for Bearer clients.
  */
 export async function verifyOtp(

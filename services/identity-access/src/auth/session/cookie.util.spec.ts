@@ -2,9 +2,9 @@ import { clearCookie, parseCookies, serializeCookie } from './cookie.util';
 
 describe('parseCookies', () => {
   it('parses multiple pairs and decodes values', () => {
-    expect(parseCookies('a=1; iihub_rt=abc%20def; z=9')).toEqual({
+    expect(parseCookies('a=1; i2hub_rt=abc%20def; z=9')).toEqual({
       a: '1',
-      iihub_rt: 'abc def',
+      i2hub_rt: 'abc def',
       z: '9',
     });
   });
@@ -28,16 +28,16 @@ describe('parseCookies', () => {
 
 describe('serializeCookie', () => {
   it('marks the session cookie HttpOnly + SameSite=Lax on the default path', () => {
-    const value = serializeCookie('iihub_at', 'token');
-    expect(value).toBe('iihub_at=token; Path=/; HttpOnly; SameSite=Lax');
+    const value = serializeCookie('i2hub_at', 'token');
+    expect(value).toBe('i2hub_at=token; Path=/; HttpOnly; SameSite=Lax');
   });
 
   it('encodes the value and honours maxAge + custom path', () => {
-    const value = serializeCookie('iihub_rt', 'a b/c', {
+    const value = serializeCookie('i2hub_rt', 'a b/c', {
       maxAgeSeconds: 600.9,
       path: '/api/auth',
     });
-    expect(value).toContain('iihub_rt=a%20b%2Fc;');
+    expect(value).toContain('i2hub_rt=a%20b%2Fc;');
     expect(value).toContain('Path=/api/auth;');
     expect(value).toContain('Max-Age=600;');
   });
@@ -49,8 +49,8 @@ describe('serializeCookie', () => {
 
 describe('clearCookie', () => {
   it('expires the cookie immediately', () => {
-    expect(clearCookie('iihub_at')).toBe(
-      'iihub_at=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax',
+    expect(clearCookie('i2hub_at')).toBe(
+      'i2hub_at=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax',
     );
   });
 });

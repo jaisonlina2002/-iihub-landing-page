@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
+import AuthHeading, { ICONS } from './AuthHeading';
 import { Field, SelectField, Spinner, StrengthMeter } from './AuthField';
 import {
   ORGANISATION_TYPE_LABELS,
@@ -11,14 +12,15 @@ import {
   normaliseWebsite,
   sanitizeOrgSignupError,
   validateOrgSignup,
+  type OrgSignupField,
   type OrgSignupValues,
 } from '@/lib/validation/org';
 
 export interface OrgSignupFormProps {
   /** Called once the form is valid. The page owns the API call and redirect. */
   onSubmit: (values: OrgSignupValues) => Promise<void>;
-  /** Where "Already have an organisation account?" goes. */
-  loginHref?: string;
+  /** Where "Not an organization?" goes. */
+  individualHref?: string;
   termsHref?: string;
   privacyHref?: string;
 }
@@ -42,31 +44,83 @@ const EMPTY_VALUES: OrgSignupValues = {
 };
 
 /**
- * Organisation registration (M2-4-12).
+ * The four sliding steps. Each lists the fields it owns, so Continue can
+ * validate exactly that step and nothing else.
+ */
+const STEPS: ReadonlyArray<{
+  title: string;
+  description: string;
+  icon: string;
+  fields: readonly OrgSignupField[];
+}> = [
+  {
+    title: 'Your organisation',
+    description: 'Tell us who you are registering',
+    icon: 'M4 21V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v6h5a1 1 0 0 1 1 1v9h-2v-8h-4V6H6v15H4zm4-12h2v2H8V9zm0 4h2v2H8v-2zm0 4h2v2H8v-2z',
+    fields: ['organisationName', 'organisationType', 'website'],
+  },
+  {
+    title: 'Primary contact',
+    description: 'The person who will manage this account',
+    icon: ICONS.user,
+    fields: ['contactPersonName', 'designation'],
+  },
+  {
+    title: 'Work email and mobile',
+    description: 'We will send a verification code to your work email',
+    icon: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm0 2v.5l8 5 8-5V7H4zm16 10V9.9l-8 5-8-5V17h16z',
+    fields: ['workEmail', 'mobile'],
+  },
+  {
+    title: 'Secure your account',
+    description: 'Choose a strong password',
+    icon: ICONS.lock,
+    fields: ['password', 'confirmPassword', 'terms'],
+  },
+];
+
+const LAST_STEP = STEPS.length - 1;
+
+const SLIDE_CSS = `
+@keyframes su-in-fwd { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: none; } }
+@keyframes su-in-back { from { opacity: 0; transform: translateX(-32px); } to { opacity: 1; transform: none; } }
+.su-fwd { animation: su-in-fwd 0.32s ease-out both; }
+.su-back { animation: su-in-back 0.32s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .su-fwd, .su-back { animation: none; } }
+`;
+
+/**
+ * Organisation registration (M2-4-12), one sliding screen per step.
  *
  * VALIDATION LIVES IN `lib/validation/org.ts`, NOT HERE. This component only
  * decides WHEN to show a message; `validateOrgSignup` decides WHAT it says.
- * That split is what lets the 44 Jest cases cover the rules without needing
- * a DOM.
  *
- * The one rule that shapes the whole screen is the free-mail block. It is
- * shown while the person is still TYPING rather than after they submit -
+ * The one rule that shapes the screen is the free-mail block. It is shown
+ * while the person is still TYPING rather than after they continue -
  * telling someone their Gmail address is unusable only once they have filled
- * in the other eight fields is how you get a support ticket.
+ * in the other fields is how you get a support ticket.
  */
 export default function OrgSignupForm({
   onSubmit,
-  loginHref = '/org/login',
+  individualHref = '/signup?type=individual',
   termsHref = '/terms',
   privacyHref = '/privacy',
 }: OrgSignupFormProps) {
   const [values, setValues] = useState<OrgSignupValues>(EMPTY_VALUES);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [step, setStep] = useState(0);
+  const [direction, setDirection] = useState<'fwd' | 'back'>('fwd');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
 
   const errors = validateOrgSignup(values);
+
+  function goTo(next: number) {
+    setDirection(next > step ? 'fwd' : 'back');
+    setStep(next);
+    setFormError(null);
+  }
 
   function set<K extends keyof OrgSignupValues>(key: K, value: OrgSignupValues[K]) {
     setValues((current) => ({ ...current, [key]: value }));
@@ -83,26 +137,53 @@ export default function OrgSignupForm({
   }
 
   /**
-   * The free-mail refusal is special: it fires the moment a public domain is
-   * complete, without waiting for a blur or a submit. Every other rule waits.
+   * The free-mail refusal fires the moment a public domain is complete,
+   * without waiting for a blur or a Continue. Every other rule waits.
    */
-  const workEmailError =
-    values.workEmail.includes('@') && isFreeMailDomain(values.workEmail)
-      ? WORK_EMAIL_MESSAGE
-      : fieldError('workEmail');
+  const freeMail =
+    values.workEmail.includes('@') && isFreeMailDomain(values.workEmail);
+  const workEmailError = freeMail ? WORK_EMAIL_MESSAGE : fieldError('workEmail');
+
+  /** Does the current step still have a problem? */
+  function stepHasError(index: number): boolean {
+    return STEPS[index].fields.some(
+      (field) => errors[field] || (field === 'workEmail' && freeMail)
+    );
+  }
+
+  function goNext() {
+    setFormError(null);
+
+    if (stepHasError(step)) {
+      setTouched((current) =>
+        STEPS[step].fields.reduce<Record<string, boolean>>(
+          (all, field) => ({ ...all, [field]: true }),
+          { ...current }
+        )
+      );
+      setFormError('Please check the highlighted fields.');
+      return;
+    }
+
+    goTo(step + 1);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError(null);
 
     if (Object.keys(errors).length > 0) {
-      // Show every error at once rather than one per submit.
+      // Show every error at once rather than one per submit, and jump back to
+      // the first step that has a problem.
       setTouched(
         Object.keys(EMPTY_VALUES).reduce<Record<string, boolean>>(
           (all, key) => ({ ...all, [key]: true }),
           {}
         )
       );
+      const firstBad = STEPS.findIndex((_, index) => stepHasError(index));
+      if (firstBad !== -1 && firstBad !== step) goTo(firstBad);
+      setFormError('Please check the highlighted fields.');
       return;
     }
 
@@ -123,7 +204,221 @@ export default function OrgSignupForm({
   }
 
   return (
-    <form noValidate aria-busy={submitting} className="space-y-5" onSubmit={handleSubmit}>
+    <form
+      noValidate
+      aria-busy={submitting}
+      className="space-y-4"
+      onSubmit={handleSubmit}
+    >
+      <style>{SLIDE_CSS}</style>
+
+      {/* One screen at a time; the key restarts the slide on every step. */}
+      <div key={step} className={direction === 'fwd' ? 'su-fwd' : 'su-back'}>
+        <AuthHeading
+          icon={STEPS[step].icon}
+          title={STEPS[step].title}
+          subtitle={STEPS[step].description}
+        />
+
+        {/* ------------------ Step 1: organisation ------------------ */}
+        {step === 0 && (
+          <section aria-label="Organisation" className="space-y-4">
+            <Field
+              id="org-name"
+              label="Organisation name"
+              type="text"
+              value={values.organisationName}
+              placeholder="Acme Innovations Pvt Ltd"
+              autoComplete="organization"
+              maxLength={120}
+              error={fieldError('organisationName')}
+              required
+              onChange={(value) => set('organisationName', value)}
+              onBlur={() => touch('organisationName')}
+            />
+
+            <SelectField
+              id="org-type"
+              label="Organisation type"
+              value={values.organisationType}
+              options={TYPE_OPTIONS}
+              placeholder="Choose one"
+              error={fieldError('organisationType')}
+              required
+              onChange={(value) => set('organisationType', value)}
+              onBlur={() => touch('organisationType')}
+            />
+
+            <Field
+              id="org-website"
+              label="Website (optional)"
+              type="url"
+              value={values.website}
+              placeholder="acmeinnovations.in"
+              autoComplete="url"
+              error={fieldError('website')}
+              onChange={(value) => set('website', value)}
+              onBlur={() => touch('website')}
+            />
+          </section>
+        )}
+
+        {/* ------------------ Step 2: primary contact --------------- */}
+        {step === 1 && (
+          <section aria-label="Primary contact" className="space-y-4">
+            <Field
+              id="org-contact-name"
+              label="Contact person name"
+              type="text"
+              value={values.contactPersonName}
+              placeholder="Full name"
+              autoComplete="name"
+              maxLength={80}
+              error={fieldError('contactPersonName')}
+              required
+              onChange={(value) => set('contactPersonName', value)}
+              onBlur={() => touch('contactPersonName')}
+            />
+
+            <Field
+              id="org-designation"
+              label="Designation"
+              type="text"
+              value={values.designation}
+              placeholder="e.g. Head of Research"
+              autoComplete="organization-title"
+              maxLength={80}
+              error={fieldError('designation')}
+              required
+              onChange={(value) => set('designation', value)}
+              onBlur={() => touch('designation')}
+            />
+          </section>
+        )}
+
+        {/* ------------------ Step 3: work email and mobile --------- */}
+        {step === 2 && (
+          <section aria-label="Work email and mobile" className="space-y-4">
+            <Field
+              id="org-work-email"
+              label="Official work email"
+              type="email"
+              value={values.workEmail}
+              placeholder="name@yourcompany.in"
+              autoComplete="email"
+              inputMode="email"
+              error={workEmailError}
+              helper={
+                workEmailError
+                  ? undefined
+                  : 'This becomes your organisation sign-in, so use a company or institution domain, not a personal mailbox.'
+              }
+              required
+              onChange={(value) => set('workEmail', value)}
+              onBlur={() => touch('workEmail')}
+            />
+
+            <Field
+              id="org-mobile"
+              label="Mobile"
+              type="tel"
+              prefix="+91"
+              value={values.mobile}
+              placeholder="98765 43210"
+              autoComplete="tel-national"
+              inputMode="tel"
+              maxLength={12}
+              error={fieldError('mobile')}
+              required
+              onChange={(value) => set('mobile', value)}
+              onBlur={() => touch('mobile')}
+            />
+          </section>
+        )}
+
+        {/* ------------------ Step 4: password and terms ------------ */}
+        {step === 3 && (
+          <section aria-label="Password and terms" className="space-y-4">
+            <div className="space-y-1">
+              <Field
+                id="org-password"
+                label="Password"
+                type="password"
+                value={values.password}
+                placeholder="At least 8 characters"
+                autoComplete="new-password"
+                error={fieldError('password')}
+                required
+                reveal={{
+                  shown: showPassword,
+                  onToggle: () => setShowPassword((shown) => !shown),
+                }}
+                onChange={(value) => set('password', value)}
+                onBlur={() => touch('password')}
+              />
+
+              <StrengthMeter password={values.password} />
+            </div>
+
+            <Field
+              id="org-confirm-password"
+              label="Confirm password"
+              type="password"
+              value={values.confirmPassword}
+              placeholder="Type it once more"
+              autoComplete="new-password"
+              error={fieldError('confirmPassword')}
+              required
+              onChange={(value) => set('confirmPassword', value)}
+              onBlur={() => touch('confirmPassword')}
+            />
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="org-terms"
+                className="flex cursor-pointer items-start gap-2 text-sm text-slate-600"
+              >
+                <input
+                  id="org-terms"
+                  name="terms"
+                  type="checkbox"
+                  checked={values.terms}
+                  required
+                  aria-required="true"
+                  aria-invalid={fieldError('terms') ? true : undefined}
+                  aria-describedby={fieldError('terms') ? 'org-terms-error' : undefined}
+                  onChange={(event) => set('terms', event.target.checked)}
+                  onBlur={() => touch('terms')}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-orange-700 focus:ring-brand-orange"
+                />
+                <span>
+                  I agree to the{' '}
+                  <Link
+                    href={termsHref}
+                    className="font-semibold text-orange-700 hover:underline"
+                  >
+                    Terms &amp; Conditions
+                  </Link>{' '}
+                  and the{' '}
+                  <Link
+                    href={privacyHref}
+                    className="font-semibold text-orange-700 hover:underline"
+                  >
+                    Privacy Policy
+                  </Link>
+                </span>
+              </label>
+
+              {fieldError('terms') ? (
+                <p id="org-terms-error" className="text-xs font-medium text-rose-600">
+                  {fieldError('terms')}
+                </p>
+              ) : null}
+            </div>
+          </section>
+        )}
+      </div>
+
       {formError ? (
         <p
           role="alert"
@@ -133,241 +428,55 @@ export default function OrgSignupForm({
         </p>
       ) : null}
 
-      {/* ---------------------------- Organisation --------------------- */}
-      <section className="space-y-4" aria-labelledby="org-section">
-        <h2
-          id="org-section"
-          className="text-xs font-semibold uppercase tracking-wide text-slate-500"
-        >
-          Organisation
-        </h2>
+      <div className="flex gap-3">
+        {step > 0 && (
+          <button
+            type="button"
+            onClick={() => goTo(step - 1)}
+            disabled={submitting}
+            className="flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            Back
+          </button>
+        )}
 
-        <Field
-          id="org-name"
-          label="Organisation name"
-          type="text"
-          value={values.organisationName}
-          placeholder="Acme Innovations Pvt Ltd"
-          autoComplete="organization"
-          maxLength={120}
-          error={fieldError('organisationName')}
-          required
-          onChange={(value) => set('organisationName', value)}
-          onBlur={() => touch('organisationName')}
-        />
-
-        <SelectField
-          id="org-type"
-          label="Organisation type"
-          value={values.organisationType}
-          options={TYPE_OPTIONS}
-          placeholder="Choose one"
-          error={fieldError('organisationType')}
-          required
-          onChange={(value) => set('organisationType', value)}
-          onBlur={() => touch('organisationType')}
-        />
-      </section>
-
-      {/* ------------------------------ Contact ------------------------ */}
-      <section className="space-y-4" aria-labelledby="contact-section">
-        <h2
-          id="contact-section"
-          className="text-xs font-semibold uppercase tracking-wide text-slate-500"
-        >
-          Primary contact
-        </h2>
-
-        <Field
-          id="org-contact-name"
-          label="Contact person name"
-          type="text"
-          value={values.contactPersonName}
-          placeholder="Priya Nair"
-          autoComplete="name"
-          maxLength={80}
-          error={fieldError('contactPersonName')}
-          required
-          onChange={(value) => set('contactPersonName', value)}
-          onBlur={() => touch('contactPersonName')}
-        />
-
-        <Field
-          id="org-designation"
-          label="Designation"
-          type="text"
-          value={values.designation}
-          placeholder="Head of Research"
-          autoComplete="organization-title"
-          maxLength={80}
-          error={fieldError('designation')}
-          required
-          onChange={(value) => set('designation', value)}
-          onBlur={() => touch('designation')}
-        />
-
-        <Field
-          id="org-work-email"
-          label="Official work email"
-          type="email"
-          value={values.workEmail}
-          placeholder="priya@acmeinnovations.in"
-          autoComplete="email"
-          inputMode="email"
-          error={workEmailError}
-          helper={
-            workEmailError
-              ? undefined
-              : 'This address becomes your organisation sign-in, so use a company or institution domain — not a personal mailbox.'
-          }
-          required
-          onChange={(value) => set('workEmail', value)}
-          onBlur={() => touch('workEmail')}
-        />
-
-        <Field
-          id="org-mobile"
-          label="Mobile"
-          type="tel"
-          prefix="+91"
-          value={values.mobile}
-          placeholder="98765 43210"
-          autoComplete="tel-national"
-          inputMode="tel"
-          maxLength={12}
-          error={fieldError('mobile')}
-          required
-          onChange={(value) => set('mobile', value)}
-          onBlur={() => touch('mobile')}
-        />
-      </section>
-
-      {/* ---------------------------- Web presence -------------------- */}
-      <Field
-        id="org-website"
-        label="Website"
-        type="url"
-        value={values.website}
-        placeholder="acmeinnovations.in"
-        autoComplete="url"
-        error={fieldError('website')}
-        helper="Optional. We will link to it from your organisation profile."
-        onChange={(value) => set('website', value)}
-        onBlur={() => touch('website')}
-      />
-
-      {/* ------------------------------ Security ---------------------- */}
-      <section className="space-y-4" aria-labelledby="security-section">
-        <h2
-          id="security-section"
-          className="text-xs font-semibold uppercase tracking-wide text-slate-500"
-        >
-          Security
-        </h2>
-
-        <div className="space-y-1">
-          <Field
-            id="org-password"
-            label="Password"
-            type="password"
-            value={values.password}
-            placeholder="At least 8 characters"
-            autoComplete="new-password"
-            error={fieldError('password')}
-            required
-            reveal={{
-              shown: showPassword,
-              onToggle: () => setShowPassword((shown) => !shown),
-            }}
-            onChange={(value) => set('password', value)}
-            onBlur={() => touch('password')}
-          />
-
-          <StrengthMeter password={values.password} />
-        </div>
-
-        <Field
-          id="org-confirm-password"
-          label="Confirm password"
-          type="password"
-          value={values.confirmPassword}
-          placeholder="Re-enter the password"
-          autoComplete="new-password"
-          error={fieldError('confirmPassword')}
-          required
-          onChange={(value) => set('confirmPassword', value)}
-          onBlur={() => touch('confirmPassword')}
-        />
-      </section>
-
-      {/* ------------------------------- Terms ------------------------ */}
-      <div className="space-y-1.5">
-        <label
-          htmlFor="org-terms"
-          className="flex cursor-pointer items-start gap-2 text-sm text-slate-600"
-        >
-          <input
-            id="org-terms"
-            name="terms"
-            type="checkbox"
-            checked={values.terms}
-            required
-            aria-required="true"
-            aria-invalid={fieldError('terms') ? true : undefined}
-            aria-describedby={fieldError('terms') ? 'org-terms-error' : undefined}
-            onChange={(event) => set('terms', event.target.checked)}
-            onBlur={() => touch('terms')}
-            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-          />
-          <span>
-            I agree to the{' '}
-            <Link
-              href={termsHref}
-              className="font-semibold text-indigo-600 hover:underline"
-            >
-              Terms &amp; Conditions
-            </Link>{' '}
-            and the{' '}
-            <Link
-              href={privacyHref}
-              className="font-semibold text-indigo-600 hover:underline"
-            >
-              Privacy Policy
-            </Link>
-          </span>
-        </label>
-
-        {fieldError('terms') ? (
-          <p id="org-terms-error" className="text-xs font-medium text-rose-600">
-            {fieldError('terms')}
-          </p>
-        ) : null}
+        {step < LAST_STEP ? (
+          <button
+            type="button"
+            onClick={goNext}
+            className="flex-1 rounded-xl bg-brand-navy px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all hover:-translate-y-px hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+          >
+            Continue
+          </button>
+        ) : (
+          <button
+            type="submit"
+            disabled={submitting}
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-brand-navy px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all hover:-translate-y-px hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-brand-navy/50 disabled:shadow-none"
+          >
+            {submitting ? (
+              <>
+                <Spinner />
+                Creating organisation…
+              </>
+            ) : (
+              'Create account'
+            )}
+          </button>
+        )}
       </div>
 
-      <button
-        type="submit"
-        disabled={submitting}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-indigo-500/30 transition-all hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-indigo-400 disabled:shadow-none"
-      >
-        {submitting ? (
-          <>
-            <Spinner />
-            Creating organisation…
-          </>
-        ) : (
-          'Create organisation account'
-        )}
-      </button>
-
-      <p className="text-center text-xs text-slate-500">
-        Already represent an organisation?{' '}
-        <Link
-          href={loginHref}
-          className="font-semibold text-indigo-600 hover:text-indigo-700 hover:underline"
-        >
-          Sign in instead
-        </Link>
-      </p>
+      {step === 0 ? (
+        <p className="text-center text-xs text-slate-500">
+          Not an organization?{' '}
+          <Link
+            href={individualHref}
+            className="font-semibold text-orange-700 hover:text-orange-800 hover:underline"
+          >
+            Sign up as an individual
+          </Link>
+        </p>
+      ) : null}
     </form>
   );
 }

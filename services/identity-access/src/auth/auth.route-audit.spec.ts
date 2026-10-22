@@ -9,6 +9,7 @@ import { AppController } from '../app.controller';
 import { HealthController } from '../health/health.controller';
 import { ProfileController } from '../profile/profile.controller';
 import { AuthController } from './auth.controller';
+import { GoogleAuthController } from './google/google-auth.controller';
 import { OrgAuthController } from './org-auth.controller';
 import {
   INSTITUTION_ADMIN_KEY,
@@ -100,6 +101,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'app.controller.ts', controller: AppController },
   { file: 'health.controller.ts', controller: HealthController },
   { file: 'auth.controller.ts', controller: AuthController },
+  { file: 'google-auth.controller.ts', controller: GoogleAuthController },
   { file: 'org-auth.controller.ts', controller: OrgAuthController },
   { file: 'profile.controller.ts', controller: ProfileController },
 ];
@@ -113,6 +115,8 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /': 'public',
   'GET /health': 'public',
   'GET /api/auth/callback': 'public',
+  'GET /api/auth/google': 'public',
+  'GET /api/auth/google/pending': 'public',
   'GET /api/auth/me': 'session',
   'GET /api/profile/setup': 'session',
   'GET /api/profile/username-available': 'session',
@@ -120,6 +124,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/auth/org/login': 'public',
   'POST /api/auth/org/register': 'public',
   'POST /api/auth/forgot-password': 'public',
+  'POST /api/auth/google/confirm': 'public',
   'POST /api/auth/login': 'public',
   'POST /api/auth/logout': 'session',
   'POST /api/auth/otp/resend': 'public',

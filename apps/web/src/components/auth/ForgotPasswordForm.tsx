@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
-import AuthCard from './AuthCard';
 import { Field } from './AuthField';
+import SignupShell from './SignupShell';
 import { forgotPassword } from '@/lib/api/auth';
 import {
   RECOVERY_CONFIRMATION_MESSAGE,
@@ -68,13 +68,26 @@ export default function ForgotPasswordForm({
   }
 
   return (
-    <AuthCard
-      title="Forgot your password?"
-      subtitle={SUBTITLE}
+    <SignupShell
       footerPrompt="Remember your password?"
       footerLinkLabel="Sign in"
       footerLinkHref={loginHref}
     >
+      <div className="mb-4 flex flex-col items-center text-center">
+        {/* Animated artwork; shrinks on short screens so the card never scrolls. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/forgot-password.svg"
+          alt=""
+          aria-hidden="true"
+          className="mb-2 h-52 w-auto [@media(max-height:680px)]:h-36 [@media(max-height:600px)]:h-24"
+        />
+        <h1 className="font-heading text-xl font-extrabold tracking-tight text-slate-900">
+          Forgot your password?
+        </h1>
+        <p className="mt-0.5 text-sm text-slate-500">{SUBTITLE}</p>
+      </div>
+
       {sent ? (
         /* role="status" rather than "alert": this is expected news, not a
            failure, so screen readers announce it without interrupting. */
@@ -96,7 +109,7 @@ export default function ForgotPasswordForm({
 
           <Link
             href={resetHref}
-            className="flex w-full items-center justify-center rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 active:scale-[0.99]"
+            className="flex w-full items-center justify-center rounded-xl bg-brand-navy px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all hover:-translate-y-px hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 active:translate-y-0 active:scale-[0.99]"
           >
             Enter the code
           </Link>
@@ -105,7 +118,7 @@ export default function ForgotPasswordForm({
             href={loginHref}
             className="block text-center text-xs text-slate-500"
           >
-            <span className="font-semibold text-indigo-600 hover:text-indigo-700 hover:underline">
+            <span className="font-semibold text-orange-700 hover:text-orange-800 hover:underline">
               Back to sign in
             </span>
           </Link>
@@ -114,7 +127,7 @@ export default function ForgotPasswordForm({
         <form
           noValidate
           aria-busy={submitting}
-          className="space-y-5"
+          className="space-y-4"
           onSubmit={handleSubmit}
         >
           <Field
@@ -133,7 +146,7 @@ export default function ForgotPasswordForm({
           <button
             type="submit"
             disabled={submitting}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-indigo-500/30 transition-all hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-indigo-400 disabled:shadow-none"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-navy px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all hover:-translate-y-px hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 active:translate-y-0 active:scale-[0.99] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-brand-navy/50 disabled:shadow-none"
           >
             {submitting ? (
               <>
@@ -170,6 +183,6 @@ export default function ForgotPasswordForm({
           </p>
         </form>
       )}
-    </AuthCard>
+    </SignupShell>
   );
 }

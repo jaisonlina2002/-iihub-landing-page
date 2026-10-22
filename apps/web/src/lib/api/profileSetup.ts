@@ -20,6 +20,8 @@ export type ProfileStep1Payload = {
   username?: string;
   location?: string;
   about?: string;
+  /** A small image data URL or https link; "" removes the picture. */
+  avatarUrl?: string;
   personas: string[];
 };
 
@@ -53,6 +55,7 @@ export type ProfileSetupData = {
   username: string;
   location: string;
   about: string;
+  avatarUrl: string;
   personas: string[];
   education: {
     institution: string;
@@ -78,7 +81,7 @@ export type ProfileSetupData = {
 // ---------- Request helper ----------
 
 // If your project keeps the access token somewhere (see client.ts), return
-// { Authorization: `Bearer ${token}` } here. Cookies (iihub_at) are also
+// { Authorization: `Bearer ${token}` } here. Cookies (i2hub_at) are also
 // sent because of credentials: "include".
 function authHeaders(): Record<string, string> {
   return {};
@@ -148,6 +151,7 @@ function mapStep1(p: ProfileStep1Payload) {
     username: p.username,
     location: p.location,
     about: p.about,
+    avatarUrl: p.avatarUrl,
     personas: p.personas.map(toApiPersona),
   };
 }
@@ -225,6 +229,7 @@ function fromApi(response: any): ProfileSetupData {
     username: str(raw.username),
     location: str(raw.location),
     about: str(raw.about),
+    avatarUrl: str(raw.avatarUrl),
     personas: Array.isArray(raw.personas)
       ? raw.personas.map(fromApiPersona)
       : [],

@@ -296,13 +296,31 @@ describeStack('Organisation sign-up and sign-in (HTTP)', () => {
     });
 
     it.each(['college', 'research_institute'])(
-      'institution type %s is refused here and creates nothing',
+      'a %s is stored as an institution with its admin, and an organisation row is NOT created',
       async (organisationType) => {
         const domain = newDomain();
-        const res = await orgSignUp({ organisationType, email: `a@${domain}` }).expect(400);
+        const email = `dean@${domain}`;
+        await orgSignUp({ organisationType, email }).expect(201);
 
-        expect(res.body.message).toBe(ORG_MESSAGES.INSTITUTION_TYPE);
         expect(await orgByDomain(domain)).toBeNull();
+        const user = await userByEmail(email);
+        expect(user).toMatchObject({ accountType: 'institution', accountState: 'pending_verification' });
+        const institution = await prisma.institution.findFirst({
+          where: { domain },
+          include: { members: true },
+        });
+        expect(institution).toMatchObject({
+          type: organisationType,
+          status: 'pending_approval',
+          contactEmail: email,
+        });
+        expect(institution?.members).toHaveLength(1);
+        expect(institution?.members[0]).toMatchObject({
+          userId: user?.id,
+          role: 'admin',
+          status: 'active',
+          designation: 'Founder',
+        });
       },
     );
 
@@ -383,7 +401,7 @@ describeStack('Organisation sign-up and sign-in (HTTP)', () => {
       const res = await verify(email, codeSentTo(email) as string).expect(201);
 
       expect(res.body).toMatchObject({ accountState: 'active', user: { email } });
-      expect(String(res.headers['set-cookie'])).toContain('iihub_at=');
+      expect(String(res.headers['set-cookie'])).toContain('i2hub_at=');
       expect(await userByEmail(email)).toMatchObject({
         accountState: 'active',
         emailVerified: true,
@@ -410,6 +428,72 @@ describeStack('Organisation sign-up and sign-in (HTTP)', () => {
     });
   });
 
+  describe('institute (college) on the same door', () => {
+    const instituteSignUp = (domain: string) =>
+      orgSignUp({
+        organisationType: 'college',
+        organisationName: `College ${randomUUID().slice(0, 8)}`,
+        email: `dean@${domain}`,
+      });
+
+    it('a correct code approves the institution and signs the admin in', async () => {
+      const domain = newDomain();
+      const email = `dean@${domain}`;
+      await instituteSignUp(domain).expect(201);
+
+      await verify(email, codeSentTo(email) as string).expect(201);
+
+      const institution = await prisma.institution.findFirst({ where: { domain } });
+      expect(institution?.status).toBe('approved');
+      const event = await prisma.auditLog.findFirst({
+        where: { entityId: institution?.institutionId, action: 'org_domain_verified' },
+      });
+      expect(event).toMatchObject({ result: 'success', entityType: 'institution' });
+    });
+
+    it('is refused on the organisation door until verified (generic 401)', async () => {
+      const domain = newDomain();
+      await instituteSignUp(domain).expect(201);
+      await orgLogin(`dean@${domain}`).expect(401);
+    });
+
+    it('an approved institute admin signs in on the organisation door', async () => {
+      const domain = newDomain();
+      const email = `dean@${domain}`;
+      await instituteSignUp(domain).expect(201);
+      await verify(email, codeSentTo(email) as string).expect(201);
+
+      const res = await orgLogin(email).expect(200);
+
+      expect(res.body.user).toMatchObject({ email, accountType: 'institution' });
+      expect(String(res.headers['set-cookie'])).toContain('i2hub_at=');
+    });
+
+    it('the member sign-in refuses an institute admin with the portal hint and no session', async () => {
+      const domain = newDomain();
+      const email = `dean@${domain}`;
+      await instituteSignUp(domain).expect(201);
+      await verify(email, codeSentTo(email) as string).expect(201);
+
+      const res = await http()
+        .post('/api/auth/login')
+        .send({ email, password: PASSWORD })
+        .expect(403);
+
+      expect(res.headers['set-cookie']).toBeUndefined();
+    });
+
+    it('a suspended institution cannot sign in', async () => {
+      const domain = newDomain();
+      const email = `dean@${domain}`;
+      await instituteSignUp(domain).expect(201);
+      await verify(email, codeSentTo(email) as string).expect(201);
+      await prisma.institution.updateMany({ where: { domain }, data: { status: 'suspended' } });
+
+      await orgLogin(email).expect(401);
+    });
+  });
+
   describe('POST /api/auth/org/login', () => {
     it('is refused before the email is verified (generic 401)', async () => {
       const email = `a@${newDomain()}`;
@@ -429,8 +513,8 @@ describeStack('Organisation sign-up and sign-in (HTTP)', () => {
         tokenType: 'Bearer',
         user: { email, accountType: 'organization' },
       });
-      expect(String(byEmail.headers['set-cookie'])).toContain('iihub_at=');
-      expect(String(byEmail.headers['set-cookie'])).toContain('iihub_rt=');
+      expect(String(byEmail.headers['set-cookie'])).toContain('i2hub_at=');
+      expect(String(byEmail.headers['set-cookie'])).toContain('i2hub_rt=');
 
       const username = (await userByEmail(email))?.username as string;
       await orgLogin(username).expect(200);

@@ -60,7 +60,21 @@ export const ORG_EVENTS = [
 
 export type OrgEventKind = (typeof ORG_EVENTS)[number];
 
-export type AuditActionKind = AdminActionKind | UserActionKind | OrgEventKind;
+/**
+ * Google sign-in (M2-4-07). A Google sign-in is audited with the normal
+ * actions - 'login' on success, 'login_failed' (result failure, with the
+ * reason) on refusal, 'register' when a new account is created - plus this
+ * one when a Google identity is linked to an account that already existed.
+ */
+export const GOOGLE_EVENTS = ['google_link'] as const;
+
+export type GoogleEventKind = (typeof GOOGLE_EVENTS)[number];
+
+export type AuditActionKind =
+  | AdminActionKind
+  | UserActionKind
+  | OrgEventKind
+  | GoogleEventKind;
 
 /**
  * Anything with the auditLog delegate: the PrismaService itself, or the `tx`

@@ -235,7 +235,12 @@ export class RegistrationService {
         where: { id: user.id, accountState: ACCOUNT_STATES.PENDING_VERIFICATION },
         data: { emailVerified: true, accountState: ACCOUNT_STATES.ACTIVE },
       });
-      if (moved.count === 0 || user.accountType !== 'organization') return;
+      if (moved.count === 0) return;
+      if (user.accountType === 'institution') {
+        await this.approveInstitution(tx, user.id);
+        return;
+      }
+      if (user.accountType !== 'organization') return;
 
       const membership = await tx.orgMember.findFirst({
         where: { userId: user.id, status: 'active', role: 'admin' },
@@ -262,6 +267,35 @@ export class RegistrationService {
     });
 
     return { ...result, accountState: ACCOUNT_STATES.ACTIVE };
+  }
+
+  /** The institution twin of the organisation approval above (M2-5-02). */
+  private async approveInstitution(
+    tx: Prisma.TransactionClient,
+    userId: string,
+  ): Promise<void> {
+    const membership = await tx.institutionMember.findFirst({
+      where: { userId, status: 'active', role: 'admin' },
+      select: { institutionId: true },
+    });
+    if (!membership) return;
+    const approved = await tx.institution.updateMany({
+      where: { institutionId: membership.institutionId, status: 'pending_approval' },
+      data: { status: 'approved' },
+    });
+    if (approved.count === 0) return;
+    await this.audit.logAction(
+      {
+        actorId: userId,
+        actorType: 'user',
+        action: 'org_domain_verified',
+        entityType: 'institution',
+        entityId: membership.institutionId,
+        oldValue: { status: 'pending_approval' },
+        newValue: { status: 'approved', verifiedBy: 'work_email_code' },
+      },
+      tx,
+    );
   }
 
   /**

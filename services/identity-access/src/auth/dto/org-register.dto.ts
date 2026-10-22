@@ -42,9 +42,8 @@ export class OrgRegisterDto {
   @MaxLength(120)
   organisationName!: string;
 
-  // Institution types are accepted here on purpose: the service refuses them
-  // with ORG_MESSAGES.INSTITUTION_TYPE (a message that points at the
-  // institution sign-up) instead of the generic IsIn wording.
+  // Institution types share this form: the service stores them as an
+  // institution (its own table) instead of an organisation (M2-5-02).
   @IsIn([...ORGANISATION_FORM_TYPES, ...INSTITUTION_FORM_TYPES])
   organisationType!:
     | (typeof ORGANISATION_FORM_TYPES)[number]

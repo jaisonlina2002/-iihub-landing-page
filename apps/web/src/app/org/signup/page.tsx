@@ -1,8 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import AuthCard from '@/components/auth/AuthCard';
-import AuthVisual from '@/components/auth/AuthVisual';
+import SignupShell from '@/components/auth/SignupShell';
 import OrgSignupForm from '@/components/auth/OrgSignupForm';
 import { registerOrganisation, type OrgTypeValue } from '@/lib/api/org';
 import type { OrgSignupValues } from '@/lib/validation/org';
@@ -18,9 +17,6 @@ import type { OrgSignupValues } from '@/lib/validation/org';
  * On success the administrator is routed to `/org/landing`, which is the
  * minimal post-verification view the task calls for.
  */
-
-const SUBTITLE =
-  'Register your organisation so your team can verify its work under one verified domain.';
 
 export default function OrgSignupPage() {
   const router = useRouter();
@@ -57,18 +53,12 @@ export default function OrgSignupPage() {
   }
 
   return (
-    <AuthCard
-      title="Register your organisation"
-      subtitle={SUBTITLE}
-      align="center"
-      width="md"
+    <SignupShell
       footerPrompt="Already represent an organisation?"
       footerLinkLabel="Sign in"
       footerLinkHref="/org/login"
-      visual={<AuthVisual animation="profile" />}
-      visualSubtitle="One verified domain for every project your team publishes."
     >
       <OrgSignupForm onSubmit={handleSubmit} />
-    </AuthCard>
+    </SignupShell>
   );
 }

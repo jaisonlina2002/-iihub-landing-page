@@ -30,6 +30,8 @@ const makeMocks = () => {
     user: { updateMany: jest.fn<Fn>() },
     orgMember: { findFirst: jest.fn<Fn>() },
     organization: { updateMany: jest.fn<Fn>() },
+    institutionMember: { findFirst: jest.fn<Fn>() },
+    institution: { updateMany: jest.fn<Fn>() },
   };
   const prisma = {
     $transaction: jest.fn<Fn>(),
@@ -37,6 +39,7 @@ const makeMocks = () => {
     organization: { findFirst: jest.fn<Fn>() },
     institution: { findFirst: jest.fn<Fn>() },
     orgMember: { findFirst: jest.fn<Fn>() },
+    institutionMember: { findFirst: jest.fn<Fn>() },
   };
   const audit = { logAction: jest.fn<Fn>() };
   const otp = { issue: jest.fn<Fn>() };
@@ -66,14 +69,78 @@ describe('OrgRegistrationService error paths (M2-4-06)', () => {
     service = new OrgRegistrationService(m.prisma as never, m.audit as never, m.otp as never);
   });
 
-  it('refuses college and research institute types before touching the database', async () => {
-    await expect(
-      service.register({ ...dto, organisationType: 'college' } as OrgRegisterDto),
-    ).rejects.toThrow(ORG_MESSAGES.INSTITUTION_TYPE);
-    await expect(
-      service.register({ ...dto, organisationType: 'research_institute' } as OrgRegisterDto),
-    ).rejects.toBeInstanceOf(BadRequestException);
-    expect(m.prisma.$transaction).not.toHaveBeenCalled();
+  it.each(['college', 'research_institute'])(
+    'stores a %s as an institution with its own admin link, not as an organisation',
+    async (organisationType) => {
+      const created = {
+        user: { findFirst: jest.fn<Fn>().mockResolvedValue(null), create: jest.fn<Fn>() },
+        institution: {
+          create: jest.fn<Fn>().mockResolvedValue({ institutionId: 'i-1' }),
+          findFirst: jest.fn<Fn>().mockResolvedValue(null),
+        },
+        institutionMember: { create: jest.fn<Fn>() },
+        organization: { create: jest.fn<Fn>(), findFirst: jest.fn<Fn>() },
+        orgMember: { create: jest.fn<Fn>() },
+      };
+      created.user.create.mockResolvedValue({ id: 'u-1' });
+      m.audit.logAction.mockResolvedValue(undefined);
+      m.prisma.$transaction.mockImplementationOnce(async (fn) =>
+        (fn as (tx: unknown) => Promise<unknown>)(created),
+      );
+
+      await expect(
+        service.register({ ...dto, organisationType } as OrgRegisterDto),
+      ).resolves.toEqual({ userId: 'u-1', orgId: 'i-1', verification: 'sent' });
+
+      expect(created.user.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ accountType: 'institution' }) }),
+      );
+      expect(created.institution.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            type: organisationType,
+            status: 'pending_approval',
+            domain: 'acme-error-paths.in',
+            contactEmail: dto.email,
+          }),
+        }),
+      );
+      expect(created.institutionMember.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ institutionId: 'i-1', userId: 'u-1', role: 'admin' }),
+      });
+      expect(created.organization.create).not.toHaveBeenCalled();
+      expect(m.audit.logAction).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'org_register', entityType: 'institution' }),
+        created,
+      );
+    },
+  );
+
+  it('flags an institution whose name another institution already uses', async () => {
+    const created = {
+      user: { findFirst: jest.fn<Fn>().mockResolvedValue(null), create: jest.fn<Fn>() },
+      institution: {
+        create: jest.fn<Fn>().mockResolvedValue({ institutionId: 'i-2' }),
+        findFirst: jest.fn<Fn>().mockResolvedValue({ institutionId: 'i-1' }),
+      },
+      institutionMember: { create: jest.fn<Fn>() },
+    };
+    created.user.create.mockResolvedValue({ id: 'u-1' });
+    m.audit.logAction.mockResolvedValue(undefined);
+    m.prisma.$transaction.mockImplementationOnce(async (fn) =>
+      (fn as (tx: unknown) => Promise<unknown>)(created),
+    );
+
+    await service.register({ ...dto, organisationType: 'college' } as OrgRegisterDto);
+
+    expect(m.audit.logAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'org_duplicate_name_flag',
+        entityType: 'institution',
+        newValue: expect.objectContaining({ otherOrgId: 'i-1' }),
+      }),
+      created,
+    );
   });
 
   it('refuses a free-mail address and an address with no domain', async () => {
@@ -162,6 +229,18 @@ describe('OrgRegistrationService error paths (M2-4-06)', () => {
       m.prisma.user.findUnique.mockResolvedValueOnce({ accountType: 'organization' });
       m.prisma.orgMember.findFirst.mockResolvedValueOnce({ id: 'm-1' });
       await expect(service.loginKind('u-1')).resolves.toBe('organization');
+    });
+
+    it('is "institution" for an admin of an approved institution', async () => {
+      m.prisma.user.findUnique.mockResolvedValueOnce({ accountType: 'institution' });
+      m.prisma.institutionMember.findFirst.mockResolvedValueOnce({ id: 'm-1' });
+      await expect(service.loginKind('u-1')).resolves.toBe('institution');
+    });
+
+    it('is "not-approved" for an institution admin whose institution is not approved', async () => {
+      m.prisma.user.findUnique.mockResolvedValueOnce({ accountType: 'institution' });
+      m.prisma.institutionMember.findFirst.mockResolvedValueOnce(null);
+      await expect(service.loginKind('u-1')).resolves.toBe('not-approved');
     });
   });
 });
@@ -288,6 +367,43 @@ describe('RegistrationService error and verification paths', () => {
 
       await service.completeEmailVerification('asha@acme.in');
       expect(m.audit.logAction).not.toHaveBeenCalled();
+    });
+
+    it('an institution account with no admin link is activated but approves nothing', async () => {
+      m.prisma.user.findUnique.mockResolvedValueOnce(pending('institution'));
+      m.tx.user.updateMany.mockResolvedValueOnce({ count: 1 });
+      m.tx.institutionMember.findFirst.mockResolvedValueOnce(null);
+
+      await service.completeEmailVerification('asha@acme.in');
+      expect(m.tx.institution.updateMany).not.toHaveBeenCalled();
+      expect(m.tx.orgMember.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('does not write an audit event when the institution was already approved', async () => {
+      m.prisma.user.findUnique.mockResolvedValueOnce(pending('institution'));
+      m.tx.user.updateMany.mockResolvedValueOnce({ count: 1 });
+      m.tx.institutionMember.findFirst.mockResolvedValueOnce({ institutionId: 'i-1' });
+      m.tx.institution.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await service.completeEmailVerification('asha@acme.in');
+      expect(m.audit.logAction).not.toHaveBeenCalled();
+    });
+
+    it('approves the institution and records org_domain_verified', async () => {
+      m.prisma.user.findUnique.mockResolvedValueOnce(pending('institution'));
+      m.tx.user.updateMany.mockResolvedValueOnce({ count: 1 });
+      m.tx.institutionMember.findFirst.mockResolvedValueOnce({ institutionId: 'i-1' });
+      m.tx.institution.updateMany.mockResolvedValueOnce({ count: 1 });
+
+      await service.completeEmailVerification('asha@acme.in');
+      expect(m.audit.logAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'org_domain_verified',
+          entityType: 'institution',
+          entityId: 'i-1',
+        }),
+        m.tx,
+      );
     });
 
     it('approves the organisation and records org_domain_verified', async () => {

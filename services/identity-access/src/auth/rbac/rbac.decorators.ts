@@ -29,7 +29,7 @@ export const InstitutionAdmin = () =>
 
 /**
  * Platform-admin-only route. It carries its own credential - a token with the
- * platform_admin audience in the iihub_pa cookie or Bearer header - instead
+ * platform_admin audience in the i2hub_pa cookie or Bearer header - instead
  * of a user session; a normal user token always fails here (M2-4-02, DO.3).
  * Mark such routes @Public() as well so SessionGuard does not demand a user
  * session first.

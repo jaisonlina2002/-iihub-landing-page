@@ -11,7 +11,7 @@ const config: Config = {
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",
-        // IIHUB brand colours, taken from the logo.
+        // I2HUB brand colours, taken from the logo.
         brand: {
           navy: "#14367e",
           ink: "#102a63",

@@ -244,8 +244,8 @@ describeStack('Sign-up provisioning (HTTP)', () => {
       expect(res.body.user).toMatchObject({ email });
 
       const cookies = String(res.headers['set-cookie']);
-      expect(cookies).toContain('iihub_at=');
-      expect(cookies).toContain('iihub_rt=');
+      expect(cookies).toContain('i2hub_at=');
+      expect(cookies).toContain('i2hub_rt=');
       expect(cookies.toLowerCase()).toContain('httponly');
 
       await expect(userByEmail(email)).resolves.toMatchObject({

@@ -8,6 +8,11 @@ import { RateLimitModule } from '../rate-limit/rate-limit.module';
 
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { GoogleAuthController } from './google/google-auth.controller';
+import { GoogleAuthService } from './google/google-auth.service';
+import { GoogleSessionStore } from './google/google-session.store';
+import { HttpGoogleOAuthClient } from './google/google-oauth.client';
+import { GOOGLE_OAUTH_CLIENT } from './google/google.constants';
 import { OrgAuthController } from './org-auth.controller';
 import { OrgRegistrationService } from './registration/org-registration.service';
 import { RegistrationService } from './registration/registration.service';
@@ -27,11 +32,15 @@ import { RbacService } from './rbac/rbac.service';
       useFactory: jwtOptionsFromConfig,
     }),
   ],
-  controllers: [AuthController, OrgAuthController],
+  controllers: [AuthController, OrgAuthController, GoogleAuthController],
   providers: [
     AuthService,
     RegistrationService,
     OrgRegistrationService,
+    GoogleAuthService,
+    GoogleSessionStore,
+    // The real Google client; tests swap it for a fake (no network).
+    { provide: GOOGLE_OAUTH_CLIENT, useClass: HttpGoogleOAuthClient },
     SessionService,
     // Global: every route in the app needs a live session unless @Public().
     { provide: APP_GUARD, useClass: SessionGuard },

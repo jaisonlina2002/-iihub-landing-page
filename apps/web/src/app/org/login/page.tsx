@@ -1,8 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import AuthCard from '@/components/auth/AuthCard';
-import AuthVisual from '@/components/auth/AuthVisual';
+import AuthAnimation from '@/components/auth/AuthAnimation';
+import AuthSplitShell, { Accent } from '@/components/auth/AuthSplitShell';
 import OrgLoginForm from '@/components/auth/OrgLoginForm';
 import { loginOrganisation } from '@/lib/api/org';
 
@@ -15,7 +15,7 @@ import { loginOrganisation } from '@/lib/api/org';
  * into guidance pointing back to `/login` rather than a credential error.
  */
 
-const SUBTITLE = 'Sign in to manage your organisation and verify your team.';
+const SUBTITLE = 'Sign in to manage your organisation or institute and verify your team.';
 
 export default function OrgLoginPage() {
   const router = useRouter();
@@ -29,16 +29,23 @@ export default function OrgLoginPage() {
   }
 
   return (
-    <AuthCard
-      title="Organisation sign in"
+    <AuthSplitShell
+      current="organisation"
+      mode="signin"
+      title="Organisation Sign In"
       subtitle={SUBTITLE}
-      visual={<AuthVisual animation="security" />}
-      visualSubtitle="Manage your organisation's verified work and team members."
+      heroTitle={
+        <>
+          Build trust <Accent>as a team</Accent>
+        </>
+      }
+      heroSubtitle="Verify your team and projects, and grow your reputation across India's innovation network."
+      visual={<AuthAnimation animation="business-team" fill />}
       footerPrompt="Not registered yet?"
       footerLinkLabel="Register your organisation"
       footerLinkHref="/org/signup"
     >
       <OrgLoginForm onSubmit={handleSubmit} />
-    </AuthCard>
+    </AuthSplitShell>
   );
 }

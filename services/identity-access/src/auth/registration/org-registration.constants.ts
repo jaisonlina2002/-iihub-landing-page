@@ -68,9 +68,9 @@ export const FREE_MAIL_DOMAINS: readonly string[] = [
  * layer. `company` exists only in the database CHECK as the legacy value of
  * rows created before this list and is not offered on new sign-ups.
  *
- * Colleges and research institutes are institutions with their own table and
- * sign-up (M2-5-02), so they are not here; they are refused with
- * ORG_MESSAGES.INSTITUTION_TYPE.
+ * Colleges, universities and research institutes use the SAME sign-up door
+ * (the form offers them as types) but are stored as institutions, with their
+ * own table and fields (M2-5-02): INSTITUTION_FORM_TYPES below.
  */
 export const ORGANISATION_FORM_TYPES = [
   'startup',
@@ -87,6 +87,12 @@ export type OrganisationFormType = (typeof ORGANISATION_FORM_TYPES)[number];
 
 export const INSTITUTION_FORM_TYPES = ['college', 'research_institute'] as const;
 
+export type InstitutionFormType = (typeof INSTITUTION_FORM_TYPES)[number];
+
+export function isInstitutionFormType(value: string): value is InstitutionFormType {
+  return (INSTITUTION_FORM_TYPES as readonly string[]).includes(value);
+}
+
 /** organizations.status values (CHECK in the 20261011150000 migration). */
 export const ORG_STATUS = {
   PENDING_APPROVAL: 'pending_approval',
@@ -97,8 +103,6 @@ export const ORG_MESSAGES = {
   WORK_EMAIL:
     "Please use your organisation's work email address. Personal mailboxes such as Gmail, Yahoo and Outlook are not accepted.",
   DUPLICATE_DOMAIN: 'That email domain is already registered to another organisation',
-  INSTITUTION_TYPE:
-    'Colleges and research institutes register through the institution sign-up, which is not open yet',
   WRONG_PORTAL:
     'That looks like a personal member account, not an organisation. Members sign in on the member portal.',
 } as const;

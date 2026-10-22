@@ -12,11 +12,11 @@ import { OtpService } from '../../otp/otp.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { OrgRegisterDto } from '../dto/org-register.dto';
 import {
-  INSTITUTION_FORM_TYPES,
   ORG_MESSAGES,
   ORG_STATUS,
   emailDomain,
   isFreeMailDomain,
+  isInstitutionFormType,
   splitContactName,
 } from './org-registration.constants';
 import {
@@ -30,6 +30,7 @@ import { generateUsername, type RequestContext } from './registration.service';
 
 export interface OrgRegistrationResult {
   userId: string;
+  /** The organisation id, or the institution id for a college / research institute. */
   orgId: string;
   /** 'failed' means the account exists but the admin must use Resend. */
   verification: 'sent' | 'failed';
@@ -82,39 +83,53 @@ export class OrgRegistrationService {
   }
 
   /**
-   * Which door a credential-checked account belongs to. 'organization' means
-   * an organisation admin whose organisation is approved and is allowed in;
-   * 'not-approved' is an organisation admin whose organisation is not (rejected
-   * or suspended); anything else is another kind of account.
+   * Which door a credential-checked account belongs to. 'organization' and
+   * 'institution' mean an admin whose organisation / institution is approved
+   * and is allowed in (both sign in on this door); 'not-approved' is an admin
+   * whose organisation or institution is not (rejected or suspended); anything
+   * else is another kind of account.
    */
   async loginKind(
     userId: string,
-  ): Promise<'organization' | 'not-approved' | 'other'> {
+  ): Promise<'organization' | 'institution' | 'not-approved' | 'other'> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { accountType: true },
     });
-    if (user?.accountType !== 'organization') return 'other';
-    const membership = await this.prisma.orgMember.findFirst({
-      where: {
-        userId,
-        status: 'active',
-        role: 'admin',
-        org: { status: ORG_STATUS.APPROVED, deletedAt: null },
-      },
-      select: { id: true },
-    });
-    return membership ? 'organization' : 'not-approved';
+    if (user?.accountType === 'organization') {
+      const membership = await this.prisma.orgMember.findFirst({
+        where: {
+          userId,
+          status: 'active',
+          role: 'admin',
+          org: { status: ORG_STATUS.APPROVED, deletedAt: null },
+        },
+        select: { id: true },
+      });
+      return membership ? 'organization' : 'not-approved';
+    }
+    if (user?.accountType === 'institution') {
+      const membership = await this.prisma.institutionMember.findFirst({
+        where: {
+          userId,
+          status: 'active',
+          role: 'admin',
+          institution: { status: ORG_STATUS.APPROVED, deletedAt: null },
+        },
+        select: { id: true },
+      });
+      return membership ? 'institution' : 'not-approved';
+    }
+    return 'other';
   }
 
   async register(
     dto: OrgRegisterDto,
     context: RequestContext = {},
   ): Promise<OrgRegistrationResult> {
-    if ((INSTITUTION_FORM_TYPES as readonly string[]).includes(dto.organisationType)) {
-      throw new BadRequestException(ORG_MESSAGES.INSTITUTION_TYPE);
-    }
-    // The form value is the stored value (M2-4-06 step 1): no mapping.
+    // Colleges and research institutes use this door too but are stored as
+    // institutions (M2-5-02). The form value is the stored value: no mapping.
+    const isInstitution = isInstitutionFormType(dto.organisationType);
     const orgType = dto.organisationType;
 
     const domain = emailDomain(dto.email);
@@ -159,7 +174,7 @@ export class OrgRegistrationService {
                 authProvider: 'email',
                 passwordHash,
                 accountRole: [],
-                accountType: 'organization',
+                accountType: isInstitution ? 'institution' : 'organization',
                 accountState: ACCOUNT_STATES.PENDING_VERIFICATION,
                 phone,
                 consentAt: new Date(),
@@ -168,35 +183,18 @@ export class OrgRegistrationService {
               select: { id: true },
             });
 
-            const org = await tx.organization.create({
-              data: {
-                legalName: dto.organisationName,
-                domain,
-                website: dto.website ?? null,
-                orgType,
-                status: ORG_STATUS.PENDING_APPROVAL,
-                createdBy: user.id,
-              },
-              select: { id: true },
-            });
-
-            await tx.orgMember.create({
-              data: {
-                orgId: org.id,
-                userId: user.id,
-                role: 'admin',
-                status: 'active',
-                designation: dto.designation,
-              },
-            });
+            const entity = isInstitution
+              ? await this.createInstitution(tx, dto, domain, user.id)
+              : await this.createOrganisation(tx, dto, domain, orgType, user.id);
+            const entityType = isInstitution ? 'institution' : 'organization';
 
             await this.audit.logAction(
               {
                 actorId: user.id,
                 actorType: 'user',
                 action: 'org_register',
-                entityType: 'organization',
-                entityId: org.id,
+                entityType,
+                entityId: entity.id,
                 newValue: {
                   email: dto.email,
                   domain,
@@ -214,23 +212,21 @@ export class OrgRegistrationService {
 
             // Soft flag, never a refusal: two real organisations can share a
             // name. It is only a signal for the platform admins' later review.
-            const sameName = await tx.organization.findFirst({
-              where: {
-                legalName: { equals: dto.organisationName, mode: 'insensitive' },
-                deletedAt: null,
-                id: { not: org.id },
-              },
-              select: { id: true },
-            });
+            const sameName = await this.findSameName(
+              tx,
+              dto.organisationName,
+              entity.id,
+              isInstitution,
+            );
             if (sameName) {
               await this.audit.logAction(
                 {
                   actorId: user.id,
                   actorType: 'system',
                   action: 'org_duplicate_name_flag',
-                  entityType: 'organization',
-                  entityId: org.id,
-                  newValue: { legalName: dto.organisationName, otherOrgId: sameName.id },
+                  entityType,
+                  entityId: entity.id,
+                  newValue: { legalName: dto.organisationName, otherOrgId: sameName },
                   ipAddress: context.ipAddress,
                   userAgent: context.userAgent,
                 },
@@ -238,7 +234,7 @@ export class OrgRegistrationService {
               );
             }
 
-            return { userId: user.id, orgId: org.id };
+            return { userId: user.id, orgId: entity.id };
           },
           { timeout: 15_000 },
         );
@@ -270,6 +266,88 @@ export class OrgRegistrationService {
         firstName,
       ),
     };
+  }
+
+  private async createOrganisation(
+    tx: Prisma.TransactionClient,
+    dto: OrgRegisterDto,
+    domain: string,
+    orgType: string,
+    userId: string,
+  ): Promise<{ id: string }> {
+    const org = await tx.organization.create({
+      data: {
+        legalName: dto.organisationName,
+        domain,
+        website: dto.website ?? null,
+        orgType,
+        status: ORG_STATUS.PENDING_APPROVAL,
+        createdBy: userId,
+      },
+      select: { id: true },
+    });
+    await tx.orgMember.create({
+      data: {
+        orgId: org.id,
+        userId,
+        role: 'admin',
+        status: 'active',
+        designation: dto.designation,
+      },
+    });
+    return org;
+  }
+
+  /** A college or research institute: its own table, one active admin. */
+  private async createInstitution(
+    tx: Prisma.TransactionClient,
+    dto: OrgRegisterDto,
+    domain: string,
+    userId: string,
+  ): Promise<{ id: string }> {
+    const institution = await tx.institution.create({
+      data: {
+        name: dto.organisationName,
+        type: dto.organisationType,
+        status: ORG_STATUS.PENDING_APPROVAL,
+        domain,
+        website: dto.website ?? null,
+        contactEmail: dto.email,
+        createdBy: userId,
+      },
+      select: { institutionId: true },
+    });
+    await tx.institutionMember.create({
+      data: {
+        institutionId: institution.institutionId,
+        userId,
+        role: 'admin',
+        status: 'active',
+        designation: dto.designation,
+      },
+    });
+    return { id: institution.institutionId };
+  }
+
+  private async findSameName(
+    tx: Prisma.TransactionClient,
+    name: string,
+    ownId: string,
+    isInstitution: boolean,
+  ): Promise<string | null> {
+    const equalsName = { equals: name, mode: 'insensitive' as const };
+    if (isInstitution) {
+      const other = await tx.institution.findFirst({
+        where: { name: equalsName, deletedAt: null, institutionId: { not: ownId } },
+        select: { institutionId: true },
+      });
+      return other?.institutionId ?? null;
+    }
+    const other = await tx.organization.findFirst({
+      where: { legalName: equalsName, deletedAt: null, id: { not: ownId } },
+      select: { id: true },
+    });
+    return other?.id ?? null;
   }
 
   /**

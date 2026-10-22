@@ -206,8 +206,8 @@ describe('AuthController', () => {
       user: { email: 'user@example.com', accountRole: [] },
     });
     const cookies = append.mock.calls.map((call) => String(call[1]));
-    expect(cookies.some((c) => c.startsWith('iihub_at=a;'))).toBe(true);
-    expect(cookies.some((c) => c.startsWith('iihub_rt=r;'))).toBe(true);
+    expect(cookies.some((c) => c.startsWith('i2hub_at=a;'))).toBe(true);
+    expect(cookies.some((c) => c.startsWith('i2hub_rt=r;'))).toBe(true);
     expect(mockAudit.logAction).toHaveBeenCalledWith(
       expect.objectContaining({
         actorId: 'u-1',
@@ -532,8 +532,8 @@ describe('AuthController', () => {
         },
       });
       const cookies = append.mock.calls.map((call) => String(call[1]));
-      expect(cookies.some((c) => c.startsWith('iihub_at=a;'))).toBe(true);
-      expect(cookies.some((c) => c.startsWith('iihub_rt=r;'))).toBe(true);
+      expect(cookies.some((c) => c.startsWith('i2hub_at=a;'))).toBe(true);
+      expect(cookies.some((c) => c.startsWith('i2hub_rt=r;'))).toBe(true);
       expect(cookies.every((c) => c.includes('HttpOnly'))).toBe(true);
       expect(clear).toHaveBeenCalledWith(dto.identifier);
       expect(record).not.toHaveBeenCalled();
@@ -592,7 +592,7 @@ describe('AuthController', () => {
       await expect(
         controller.refresh(
           {},
-          mockRequest('iihub_rt=from-cookie'),
+          mockRequest('i2hub_rt=from-cookie'),
           mockResponse().response,
         ),
       ).resolves.toEqual(PUBLIC_TOKENS);
@@ -619,8 +619,8 @@ describe('AuthController', () => {
       });
       expect(mockSessions.revoke).toHaveBeenCalledWith('u-1', 's-1');
       const cleared = append.mock.calls.map((call) => String(call[1]));
-      expect(cleared.some((c) => c.startsWith('iihub_at='))).toBe(true);
-      expect(cleared.some((c) => c.startsWith('iihub_rt='))).toBe(true);
+      expect(cleared.some((c) => c.startsWith('i2hub_at='))).toBe(true);
+      expect(cleared.some((c) => c.startsWith('i2hub_rt='))).toBe(true);
       expect(mockAudit.logAction).toHaveBeenCalledWith(
         expect.objectContaining({
           actorId: 'u-1',
@@ -672,14 +672,6 @@ describe('AuthController', () => {
         userId: 'u-1',
         sessionId: 's-1',
       });
-    });
-  });
-
-  describe('stubs not yet implemented', () => {
-    it.each([
-      ['callback', () => controller.callback({ code: 'c', state: 's' }), 'OAuth callback endpoint stub'],
-    ])('%s', (_name, call, message) => {
-      expect(call()).toEqual({ message });
     });
   });
 

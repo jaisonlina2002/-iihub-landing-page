@@ -38,8 +38,8 @@ const GENERIC_LOGIN_ERROR = {
 };
 
 /**
- * M2-4-06: the organisation door. Separate from /api/auth/login so the web
- * client can tell "wrong password" from "this is a member account": a correct
+ * M2-4-06: the organisation door - organisations AND institutes (M2-5-02).
+ * Separate from /api/auth/login so the web client can tell "wrong password" from "this is a member account": a correct
  * password for a non-organisation account is answered 403 and no session is
  * created. The 403 only follows a correct password, so it cannot be used to
  * find out which emails belong to members.
@@ -119,7 +119,7 @@ export class OrgAuthController {
       throw new HttpException(GENERIC_LOGIN_ERROR, HttpStatus.UNAUTHORIZED);
     }
 
-    if (kind !== 'organization') {
+    if (kind !== 'organization' && kind !== 'institution') {
       // Right password, wrong portal: tell them where to go, sign nobody in.
       throw new HttpException(
         { statusCode: 403, message: ORG_MESSAGES.WRONG_PORTAL },
@@ -160,7 +160,7 @@ export class OrgAuthController {
       refreshToken: tokens.refreshToken,
       tokenType: tokens.tokenType,
       expiresIn: tokens.expiresIn,
-      user: { email: user.email, username: user.username, accountType: 'organization' },
+      user: { email: user.email, username: user.username, accountType: kind },
     };
   }
 

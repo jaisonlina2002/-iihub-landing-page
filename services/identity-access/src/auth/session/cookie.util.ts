@@ -4,8 +4,8 @@
  */
 
 /** Browser-flow cookie names. Postman / Bearer clients are unaffected. */
-export const ACCESS_TOKEN_COOKIE = 'iihub_at';
-export const REFRESH_TOKEN_COOKIE = 'iihub_rt';
+export const ACCESS_TOKEN_COOKIE = 'i2hub_at';
+export const REFRESH_TOKEN_COOKIE = 'i2hub_rt';
 
 /** Parses a Cookie request header into a name -> value map. */
 export function parseCookies(header?: string): Record<string, string> {

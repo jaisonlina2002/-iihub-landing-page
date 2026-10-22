@@ -7,7 +7,6 @@ import {
   HttpStatus,
   Logger,
   Post,
-  Query,
   Req,
   Res,
   UseGuards,
@@ -20,7 +19,6 @@ import { OtpService } from '../otp/otp.service';
 import { RateLimitGuard } from '../rate-limit/rate-limit.guard';
 
 import { AuthService } from './auth.service';
-import { CallbackDto } from './dto/callback.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
@@ -146,7 +144,7 @@ export class AuthController {
     // Right password, wrong portal (M2-4-06 step 2): no session, no
     // failed-login record - the same shape the organisation door gives
     // members, in reverse.
-    if (user.accountType === 'organization') {
+    if (user.accountType === 'organization' || user.accountType === 'institution') {
       throw new HttpException(MEMBER_PORTAL_ERROR, HttpStatus.FORBIDDEN);
     }
 
@@ -579,14 +577,6 @@ export class AuthController {
       emailVerified: profile.emailVerified,
       accountType: profile.accountType,
       createdAt: profile.createdAt,
-    };
-  }
-
-  @Public()
-  @Get('callback')
-  callback(@Query() _callbackDto: CallbackDto) {
-    return {
-      message: 'OAuth callback endpoint stub',
     };
   }
 }

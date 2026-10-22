@@ -24,9 +24,11 @@ export class RateLimitGuard implements CanActivate {
       ? 'domain'
       : path.includes('login')
         ? 'login'
-        : path.includes('otp') || path.includes('forgot')
-          ? 'otp'
-          : 'registration';
+        : path.includes('google') || path.includes('callback')
+          ? 'oauth'
+          : path.includes('otp') || path.includes('forgot')
+            ? 'otp'
+            : 'registration';
 
     const ip = request.ip ?? 'unknown';
 
@@ -34,6 +36,8 @@ export class RateLimitGuard implements CanActivate {
 
     if (type === 'domain') {
       result = await this.rateLimitService.checkDomainStatus(ip);
+    } else if (type === 'oauth') {
+      result = await this.rateLimitService.checkOauth(ip);
     } else if (type === 'login') {
       result = await this.rateLimitService.checkLogin(ip);
     } else if (type === 'otp') {

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 export interface AuthCardProps {
-  /** Heading, e.g. `Create your IIHub Account`. */
+  /** Heading, e.g. `Create your I2Hub Account`. */
   title: string;
   /** One supporting line under the heading. */
   subtitle?: string;
@@ -42,6 +42,12 @@ export interface AuthCardProps {
   visualTitle?: string;
   /** Optional supporting line under `visualTitle`. */
   visualSubtitle?: string;
+
+  /**
+   * Optional row under the subtitle for switching to another kind of account
+   * (see `AccountTypeSwitch`). Centred when the heading is centred.
+   */
+  accountSwitch?: ReactNode;
 }
 
 const WIDTH_CLASSES: Record<'sm' | 'md', string> = {
@@ -74,6 +80,7 @@ export default function AuthCard({
   visual,
   visualTitle,
   visualSubtitle,
+  accountSwitch,
 }: AuthCardProps) {
   const centred = align === 'center';
   const split = visual !== undefined;
@@ -101,7 +108,7 @@ export default function AuthCard({
               >
                 <span className="flex items-center justify-center rounded-xl bg-brand-ink px-2.5 py-2 text-sm font-black shadow-md shadow-brand-navy/30 ring-1 ring-white/10">
                   <span className="text-[#FF9933]">I</span>
-                  <span className="text-white">I</span>
+                  <span className="text-white">2</span>
                   <span className="text-[#34c46a]">H</span>
                 </span>
                 <h1 className="font-heading text-xl font-extrabold tracking-tight text-brand-ink sm:text-2xl">
@@ -113,6 +120,12 @@ export default function AuthCard({
                 <p className="text-sm leading-relaxed text-slate-500">
                   {subtitle}
                 </p>
+              ) : null}
+
+              {accountSwitch ? (
+                <div className={centred ? 'flex justify-center' : undefined}>
+                  {accountSwitch}
+                </div>
               ) : null}
             </div>
 

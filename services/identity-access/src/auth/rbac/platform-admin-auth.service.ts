@@ -20,7 +20,7 @@ interface PlatformAdminTokenPayload extends AccessTokenPayload {
 /**
  * Platform admins are rows in platform_admins, not users, so they never hold
  * a user session token (M2-4-02, DO.3). Their access token is the same JWT
- * with aud=platform_admin, delivered in its own cookie (iihub_pa) or the
+ * with aud=platform_admin, delivered in its own cookie (i2hub_pa) or the
  * Bearer header. Verification is strict in both directions: a user token
  * (no audience) presented here is a 403, and a missing or invalid platform
  * token is a 401 - a normal token never works on either side of the fence.

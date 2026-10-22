@@ -122,6 +122,10 @@ services:
       CPASS_SMS_ENABLED: ${CPASS_SMS_ENABLED:-false}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # Derived from the hostnames, so only the client id and secret are secrets.
+      # This URI must be registered in the Google Cloud client character for character.
+      GOOGLE_REDIRECT_URI: https://${API_HOST:?Set API_HOST in .env}/api/auth/callback
+      WEB_APP_URL: https://${WEB_HOST:?Set WEB_HOST in .env}
     depends_on:
       postgres:
         condition: service_healthy
