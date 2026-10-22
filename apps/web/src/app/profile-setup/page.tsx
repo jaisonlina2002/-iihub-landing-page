@@ -656,12 +656,6 @@ export default function ProfileSetupPage() {
     "Share your skills, languages and professional links.",
   ];
 
-  const stepIcons = [
-    "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-8 1.7-8 5v1h16v-1c0-3.3-4.7-5-8-5z",
-    "M12 3 1 9l11 6 9-4.9V17h2V9L12 3zM5 13.2v3.5c0 1.7 3.1 3.3 7 3.3s7-1.6 7-3.3v-3.5l-7 3.8-7-3.8z",
-    "M12 2 9.2 8.6 2 9.3l5.5 4.8L5.8 21 12 17.3 18.2 21l-1.7-6.9L22 9.3l-7.2-.7L12 2z",
-  ];
-
   // What the live preview counts towards "profile strength".
   const checklist = [
     { label: "Username", done: username.trim() !== "" },
@@ -762,40 +756,47 @@ export default function ProfileSetupPage() {
 
         <section className="mx-auto flex min-h-0 w-full max-w-3xl flex-col rounded-3xl bg-white p-5 shadow-[0_30px_70px_-25px_rgba(16,42,99,0.45)] ring-1 ring-slate-900/5 sm:p-6 lg:max-w-none">
       {/* Header */}
-      <header className="relative mb-4 shrink-0 overflow-hidden rounded-2xl bg-gradient-to-r from-brand-mist via-white to-white px-4 py-2.5 ring-1 ring-slate-900/5">
-        {/* a soft accent bar down the left edge */}
-        <span
-          aria-hidden="true"
-          className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-gradient-to-b from-brand-navy to-brand-orange"
-        />
+      <header className="mb-4 flex shrink-0 items-center gap-4">
+        {/* A small ring: how far through the three steps you are. */}
+        <svg
+          viewBox="0 0 56 56"
+          className="h-14 w-14 shrink-0"
+          role="img"
+          aria-label={`Step ${step} of 3`}
+        >
+          <circle cx="28" cy="28" r="23" fill="none" stroke="#e3ebf8" strokeWidth="5" />
+          <circle
+            cx="28"
+            cy="28"
+            r="23"
+            fill="none"
+            stroke="url(#hd-grad)"
+            strokeWidth="5"
+            strokeLinecap="round"
+            strokeDasharray={2 * Math.PI * 23}
+            strokeDashoffset={2 * Math.PI * 23 * (1 - step / 3)}
+            transform="rotate(-90 28 28)"
+            style={{ transition: "stroke-dashoffset 0.5s ease" }}
+          />
+          <text x="28" y="33" textAnchor="middle" className="fill-brand-navy text-[15px] font-extrabold">
+            {step}/3
+          </text>
+          <defs>
+            <linearGradient id="hd-grad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#0b52bd" />
+              <stop offset="1" stopColor="#ff9933" />
+            </linearGradient>
+          </defs>
+        </svg>
 
-        <div className="flex items-center justify-between gap-4 pl-2">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-brand-navy px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-white">
-                Step {step} of 3
-              </span>
-              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
-                All fields optional
-              </span>
-            </div>
-
-            <h1 className="mt-1 font-heading text-xl font-extrabold leading-tight tracking-tight text-slate-900 sm:text-2xl">
-              {stepTitles[step - 1]}
-            </h1>
-            <p className="mt-0.5 text-sm text-slate-500">
-              {stepDescriptions[step - 1]}
-            </p>
-          </div>
-
-          <span
-            aria-hidden="true"
-            className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white text-brand-navy shadow-md shadow-brand-navy/15 ring-1 ring-brand-navy/10 sm:flex"
-          >
-            <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor">
-              <path d={stepIcons[step - 1]} />
-            </svg>
-          </span>
+        <div className="min-w-0">
+          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
+            {stepTitles[step - 1]}
+          </h1>
+          <p className="text-sm text-slate-500">
+            {stepDescriptions[step - 1]}{" "}
+            <span className="font-medium text-emerald-700">Everything here is optional.</span>
+          </p>
         </div>
       </header>
 
