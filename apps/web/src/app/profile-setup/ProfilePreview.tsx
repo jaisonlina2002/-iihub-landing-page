@@ -30,15 +30,26 @@ export default function ProfilePreview({
 }: ProfilePreviewProps) {
   const done = checklist.filter((item) => item.done).length;
   const percent = Math.round((done / checklist.length) * 100);
-  const missing = checklist.filter((item) => !item.done).slice(0, 3);
+  const complete = done === checklist.length;
 
   return (
     <aside
       aria-label="Profile preview"
       className="hidden min-h-0 flex-col overflow-hidden rounded-3xl bg-white shadow-[0_30px_70px_-25px_rgba(16,42,99,0.45)] ring-1 ring-slate-900/5 lg:flex"
     >
+      <style>{`
+        @keyframes pp-shimmer { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+        @keyframes pp-pop { 0% { transform: scale(0.6); opacity: 0; } 70% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
+        .pp-banner { background-size: 200% 200%; animation: pp-shimmer 8s ease-in-out infinite alternate; }
+        .pp-pop { animation: pp-pop 0.45s cubic-bezier(.3,1.4,.5,1) both; }
+        @media (prefers-reduced-motion: reduce) { .pp-banner, .pp-pop { animation: none; } }
+      `}</style>
+
       {/* banner + avatar */}
-      <div className="relative h-20 shrink-0 bg-[linear-gradient(120deg,#013C88,#0b52bd_60%,#ff9933)]">
+      <div className="pp-banner relative h-20 shrink-0 bg-[linear-gradient(120deg,#013C88,#0b52bd_45%,#ff9933_100%)]">
+        <span className="absolute right-3 top-3 rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur">
+          {complete ? "Profile complete" : "New member"}
+        </span>
         <span
           role="img"
           aria-label="Profile picture"
@@ -108,20 +119,25 @@ export default function ProfilePreview({
       {/* completeness */}
       <div className="shrink-0 border-t border-slate-100 bg-slate-50/60 px-5 py-3">
         <div className="flex items-center gap-3">
-          <svg viewBox="0 0 64 64" className="h-14 w-14 shrink-0" role="img" aria-label={`Profile ${percent}% complete`}>
+          <svg
+            viewBox="0 0 64 64"
+            className={`h-14 w-14 shrink-0 ${complete ? "pp-pop drop-shadow-[0_0_10px_rgba(52,196,106,0.55)]" : ""}`}
+            role="img"
+            aria-label={`Profile ${percent}% complete`}
+          >
             <circle cx="32" cy="32" r={RING_RADIUS} fill="none" stroke="#e3ebf8" strokeWidth="7" />
             <circle
               cx="32"
               cy="32"
               r={RING_RADIUS}
               fill="none"
-              stroke="url(#pp-grad)"
+              stroke={complete ? "#34c46a" : "url(#pp-grad)"}
               strokeWidth="7"
               strokeLinecap="round"
               strokeDasharray={RING_CIRCUMFERENCE}
               strokeDashoffset={RING_CIRCUMFERENCE * (1 - percent / 100)}
               transform="rotate(-90 32 32)"
-              style={{ transition: 'stroke-dashoffset 0.5s ease' }}
+              style={{ transition: "stroke-dashoffset 0.5s ease" }}
             />
             <text x="32" y="36" textAnchor="middle" className="fill-slate-900 text-[14px] font-bold">
               {percent}%
@@ -136,12 +152,36 @@ export default function ProfilePreview({
           <div className="min-w-0">
             <p className="text-sm font-bold text-slate-900">Profile strength</p>
             <p className="text-xs text-slate-500">
-              {missing.length === 0
-                ? 'Looking great. Everything is filled in.'
-                : `Next: ${missing.map((item) => item.label.toLowerCase()).join(', ')}`}
+              {complete
+                ? "Everything is filled in. Nice work!"
+                : `${done} of ${checklist.length} done. Fill the rest to be discoverable.`}
             </p>
           </div>
         </div>
+
+        <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1">
+          {checklist.map((item) => (
+            <li
+              key={item.label}
+              className={`flex items-center gap-1.5 text-xs ${item.done ? "font-medium text-slate-700" : "text-slate-400"}`}
+            >
+              <span
+                aria-hidden="true"
+                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
+                  item.done ? "bg-emerald-500 text-white" : "border border-slate-300"
+                }`}
+              >
+                {item.done ? (
+                  <svg viewBox="0 0 20 20" className="h-3 w-3" fill="currentColor">
+                    <path d="M8.2 13.4 4.8 10l1.2-1.2 2.2 2.2 5.8-5.8L15.2 6.4l-7 7z" />
+                  </svg>
+                ) : null}
+              </span>
+              <span className="truncate">{item.label}</span>
+              <span className="sr-only">{item.done ? "(done)" : "(to do)"}</span>
+            </li>
+          ))}
+        </ul>
       </div>
     </aside>
   );

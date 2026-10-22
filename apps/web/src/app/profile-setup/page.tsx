@@ -64,6 +64,30 @@ const personaIcons: Record<string, string> = {
     "M4 5h16a1 1 0 0 1 1 1v10H3V6a1 1 0 0 1 1-1zM1 17h22v1.5a1.5 1.5 0 0 1-1.5 1.5h-19A1.5 1.5 0 0 1 1 18.5V17z",
 };
 
+const skillSuggestions = [
+  "Python",
+  "Machine Learning",
+  "IoT",
+  "Embedded Systems",
+  "Data Analysis",
+  "UI/UX Design",
+  "Research Writing",
+  "Public Speaking",
+  "Project Management",
+  "Product Design",
+];
+
+const languageSuggestions = [
+  "English",
+  "Hindi",
+  "Tamil",
+  "Telugu",
+  "Malayalam",
+  "Kannada",
+  "Bengali",
+  "Marathi",
+];
+
 const SLIDE_CSS = `
 @keyframes ps-in-fwd { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
 @keyframes ps-in-back { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
@@ -348,6 +372,26 @@ export default function ProfileSetupPage() {
     clearError("skills");
   }
 
+  // One-click skill from the suggestions row.
+  function addSuggestedSkill(name: string) {
+    if (skills.length >= 30) return;
+    if (skills.some((skill) => skill.toLowerCase() === name.toLowerCase())) return;
+    setSkills([...skills, name]);
+    clearError("skills");
+  }
+
+  // One-click language: fills an empty row if there is one, otherwise adds a row.
+  function addSuggestedLanguage(name: string) {
+    if (languages.some((language) => language.name.toLowerCase() === name.toLowerCase())) return;
+    const emptyIndex = languages.findIndex((language) => language.name.trim() === "");
+    if (emptyIndex !== -1) {
+      updateLanguage(emptyIndex, "name", name);
+      return;
+    }
+    if (languages.length >= 15) return;
+    setLanguages((current) => [...current, { name, level: "Conversational" }]);
+  }
+
   function updateLanguage(
     index: number,
     field: "name" | "level",
@@ -627,7 +671,7 @@ export default function ProfileSetupPage() {
           </span>
         </Link>
 
-        <ol aria-label="Profile setup steps" className="flex items-center gap-2">
+        <ol aria-label="Profile setup steps" className="flex items-center gap-6">
           {stepTitles.map((title, index) => {
             const number = index + 1;
             const current = number === step;
@@ -637,7 +681,7 @@ export default function ProfileSetupPage() {
               <li
                 key={title}
                 aria-current={current ? "step" : undefined}
-                className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                className={`relative flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                   current
                     ? "bg-brand-navy text-white shadow-md shadow-brand-navy/25"
                     : finished
@@ -658,6 +702,14 @@ export default function ProfileSetupPage() {
                   {finished ? "✓" : number}
                 </span>
                 <span className="hidden sm:inline">{title}</span>
+                {number < 3 ? (
+                  <span
+                    aria-hidden="true"
+                    className={`absolute -right-3 top-1/2 h-0.5 w-3 -translate-y-1/2 rounded-full ${
+                      finished ? "bg-brand-navy" : "bg-slate-300"
+                    }`}
+                  />
+                ) : null}
               </li>
             );
           })}
@@ -1046,7 +1098,7 @@ export default function ProfileSetupPage() {
         {/* STEP 3 */}
         {step === 3 && (
           <div className="space-y-5">
-            <section>
+            <section className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
               <label htmlFor="skillInput" className={labelClass}>
                 {skillsLabel}
               </label>
@@ -1111,9 +1163,30 @@ export default function ProfileSetupPage() {
                   ))}
                 </div>
               )}
+
+              <div className="mt-3">
+                <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  Popular
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {skillSuggestions
+                    .filter((name) => !skills.some((skill) => skill.toLowerCase() === name.toLowerCase()))
+                    .slice(0, 6)
+                    .map((name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        onClick={() => addSuggestedSkill(name)}
+                        className="rounded-full border border-dashed border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-brand-navy hover:bg-brand-mist hover:text-brand-navy focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
+                      >
+                        + {name}
+                      </button>
+                    ))}
+                </div>
+              </div>
             </section>
 
-            <section>
+            <section className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
               <div className="mb-3 flex items-center justify-between">
                 <p className="text-sm font-medium text-slate-700">Languages</p>
                 <button
@@ -1171,12 +1244,27 @@ export default function ProfileSetupPage() {
                   </div>
                 ))}
               </div>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {languageSuggestions
+                  .filter((name) => !languages.some((language) => language.name.toLowerCase() === name.toLowerCase()))
+                  .slice(0, 6)
+                  .map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => addSuggestedLanguage(name)}
+                      className="rounded-full border border-dashed border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-brand-navy hover:bg-brand-mist hover:text-brand-navy focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
+                    >
+                      + {name}
+                    </button>
+                  ))}
+              </div>
               <p className="mt-2 text-xs text-slate-500">
                 Add up to 15 languages ({languages.length}/15).
               </p>
             </section>
 
-            <section className="space-y-3">
+            <section className="space-y-3 rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
               <div>
                 <label htmlFor="linkedin" className={labelClass}>
                   LinkedIn{" "}
