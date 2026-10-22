@@ -108,7 +108,7 @@ export default function AuthCard({
               >
                 <span className="flex items-center justify-center rounded-xl bg-brand-ink px-2.5 py-2 text-sm font-black shadow-md shadow-brand-navy/30 ring-1 ring-white/10">
                   <span className="text-[#FF9933]">I</span>
-                  <span className="text-white">I</span>
+                  <span className="text-white">2</span>
                   <span className="text-[#34c46a]">H</span>
                 </span>
                 <h1 className="font-heading text-xl font-extrabold tracking-tight text-brand-ink sm:text-2xl">

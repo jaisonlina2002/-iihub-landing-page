@@ -1,36 +1,49 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import AccountTypeSwitch, { type AuthMode } from './AccountTypeSwitch';
-import AuthAnimation from './AuthAnimation';
+import AccountTypeSwitch, { type AccountType, type AuthMode } from './AccountTypeSwitch';
 import { LogoMark } from './LoginView';
 
-interface OrgAuthShellProps {
+interface AuthSplitShellProps {
+  /** Which kind of account this page is for (selects the toggle option). */
+  current: AccountType;
   mode: AuthMode;
   title: string;
   subtitle: string;
+  /** Headline in the brand panel; wrap the accent words in `<Accent>`. */
+  heroTitle: ReactNode;
+  heroSubtitle: string;
+  /** The animation shown in the brand panel; it fills the space it is given. */
+  visual: ReactNode;
   footerPrompt: string;
   footerLinkLabel: string;
   footerLinkHref: string;
   children: ReactNode;
 }
 
-const HERO_SUBTITLE =
-  "Verify your team and projects, and grow your reputation across India's innovation network.";
+/** The orange accent words of a brand-panel headline. */
+export function Accent({ children }: { children: ReactNode }) {
+  return <span className="text-brand-orange">{children}</span>;
+}
 
 /**
- * Split-screen shell for the organisation door: the same layout as the member
- * sign-in (brand panel on the left, form on the right) with the business-team
- * animation in the brand panel.
+ * Split-screen shell for the organisation sign-in and every sign-up screen:
+ * a light brand panel with an animation on the left, the form on the right,
+ * and the Individual | Organization toggle under the heading. On phones and
+ * tablets the brand panel is hidden and a small brand header leads instead.
  */
-export default function OrgAuthShell({
+export default function AuthSplitShell({
+  current,
   mode,
   title,
   subtitle,
+  heroTitle,
+  heroSubtitle,
+  visual,
   footerPrompt,
   footerLinkLabel,
   footerLinkHref,
   children,
-}: OrgAuthShellProps) {
+}: AuthSplitShellProps) {
   return (
     <main className="min-h-screen w-full bg-white lg:grid lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
       <aside className="relative hidden overflow-hidden bg-[linear-gradient(135deg,#eaf2ff_0%,#dbe8ff_45%,#c9dcfb_100%)] px-12 py-10 text-slate-900 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col xl:px-16">
@@ -52,15 +65,14 @@ export default function OrgAuthShell({
 
         <div className="relative mt-10 max-w-lg">
           <h2 className="font-heading text-4xl font-extrabold leading-[1.1] tracking-tight xl:text-5xl">
-            Build trust{' '}
-            <span className="text-brand-orange">as a team</span>
+            {heroTitle}
           </h2>
-          <p className="mt-4 text-base leading-relaxed text-slate-600">{HERO_SUBTITLE}</p>
+          <p className="mt-4 text-base leading-relaxed text-slate-600">{heroSubtitle}</p>
         </div>
 
         <div className="relative min-h-0 flex-1">
           <div className="absolute inset-0">
-            <AuthAnimation animation="business-team" fill />
+            {visual}
           </div>
         </div>
       </aside>
@@ -79,7 +91,7 @@ export default function OrgAuthShell({
               {title}
             </h1>
             <p className="text-sm leading-relaxed text-slate-600 sm:text-base">{subtitle}</p>
-            <AccountTypeSwitch current="organisation" mode={mode} />
+            <AccountTypeSwitch current={current} mode={mode} />
           </div>
 
           <div className="mt-8">{children}</div>

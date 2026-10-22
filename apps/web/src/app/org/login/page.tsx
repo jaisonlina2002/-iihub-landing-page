@@ -1,7 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import OrgAuthShell from '@/components/auth/OrgAuthShell';
+import AuthAnimation from '@/components/auth/AuthAnimation';
+import AuthSplitShell, { Accent } from '@/components/auth/AuthSplitShell';
 import OrgLoginForm from '@/components/auth/OrgLoginForm';
 import { loginOrganisation } from '@/lib/api/org';
 
@@ -28,15 +29,23 @@ export default function OrgLoginPage() {
   }
 
   return (
-    <OrgAuthShell
+    <AuthSplitShell
+      current="organisation"
       mode="signin"
       title="Organisation Sign In"
       subtitle={SUBTITLE}
+      heroTitle={
+        <>
+          Build trust <Accent>as a team</Accent>
+        </>
+      }
+      heroSubtitle="Verify your team and projects, and grow your reputation across India's innovation network."
+      visual={<AuthAnimation animation="business-team" fill />}
       footerPrompt="Not registered yet?"
       footerLinkLabel="Register your organisation"
       footerLinkHref="/org/signup"
     >
       <OrgLoginForm onSubmit={handleSubmit} />
-    </OrgAuthShell>
+    </AuthSplitShell>
   );
 }

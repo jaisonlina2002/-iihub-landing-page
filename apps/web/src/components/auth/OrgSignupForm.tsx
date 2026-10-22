@@ -317,20 +317,20 @@ export default function OrgSignupForm({
             aria-describedby={fieldError('terms') ? 'org-terms-error' : undefined}
             onChange={(event) => set('terms', event.target.checked)}
             onBlur={() => touch('terms')}
-            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-orange-700 focus:ring-brand-orange"
           />
           <span>
             I agree to the{' '}
             <Link
               href={termsHref}
-              className="font-semibold text-indigo-600 hover:underline"
+              className="font-semibold text-orange-700 hover:underline"
             >
               Terms &amp; Conditions
             </Link>{' '}
             and the{' '}
             <Link
               href={privacyHref}
-              className="font-semibold text-indigo-600 hover:underline"
+              className="font-semibold text-orange-700 hover:underline"
             >
               Privacy Policy
             </Link>
@@ -347,7 +347,7 @@ export default function OrgSignupForm({
       <button
         type="submit"
         disabled={submitting}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-indigo-500/30 transition-all hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-indigo-400 disabled:shadow-none"
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-navy px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-brand-navy/25 transition-all hover:bg-brand-ink focus:outline-none focus:ring-2 focus:ring-brand-orange focus:ring-offset-2 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-brand-navy/50 disabled:shadow-none"
       >
         {submitting ? (
           <>
@@ -363,7 +363,7 @@ export default function OrgSignupForm({
         Already represent an organisation?{' '}
         <Link
           href={loginHref}
-          className="font-semibold text-indigo-600 hover:text-indigo-700 hover:underline"
+          className="font-semibold text-orange-700 hover:text-orange-800 hover:underline"
         >
           Sign in instead
         </Link>

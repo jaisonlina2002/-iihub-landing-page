@@ -1,9 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import AccountTypeSwitch from '@/components/auth/AccountTypeSwitch';
+import Link from 'next/link';
 import AuthCard from '@/components/auth/AuthCard';
-import AuthVisual from '@/components/auth/AuthVisual';
 import OrgSignupForm from '@/components/auth/OrgSignupForm';
 import { registerOrganisation, type OrgTypeValue } from '@/lib/api/org';
 import type { OrgSignupValues } from '@/lib/validation/org';
@@ -61,14 +60,19 @@ export default function OrgSignupPage() {
     <AuthCard
       title="Register your organisation or institute"
       subtitle={SUBTITLE}
-      accountSwitch={<AccountTypeSwitch current="organisation" mode="signup" />}
       align="center"
       width="md"
+      accountSwitch={
+        <Link
+          href="/signup"
+          className="rounded text-sm font-semibold text-orange-700 underline-offset-4 hover:text-orange-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
+        >
+          &larr; Not an organization? Sign up as an individual
+        </Link>
+      }
       footerPrompt="Already represent an organisation?"
       footerLinkLabel="Sign in"
       footerLinkHref="/org/login"
-      visual={<AuthVisual animation="profile" />}
-      visualSubtitle="One verified domain for every project your team publishes."
     >
       <OrgSignupForm onSubmit={handleSubmit} />
     </AuthCard>
