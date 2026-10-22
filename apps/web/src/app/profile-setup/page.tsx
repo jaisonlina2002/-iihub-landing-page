@@ -149,6 +149,8 @@ export default function ProfileSetupPage() {
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const avatarInput = useRef<HTMLInputElement>(null);
+  // True only for the development design preview (see the effect below).
+  const previewMode = useRef(false);
   const [selectedPersonas, setSelectedPersonas] = useState<string[]>([]);
 
   // Step 2 - education
@@ -287,6 +289,24 @@ export default function ProfileSetupPage() {
   // On page load: show the values that were saved earlier.
   useEffect(() => {
     let cancelled = false;
+
+    // Design preview (development only): /profile-setup?preview=1&step=2
+    // opens any step with sample personas and never calls the API, so every
+    // screen can be reviewed without a signed-in session.
+    if (process.env.NODE_ENV !== "production") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("preview") === "1") {
+        previewMode.current = true;
+        const wanted = Number(params.get("step"));
+        setStep(wanted >= 1 && wanted <= 3 ? wanted : 1);
+        setSelectedPersonas(
+          (params.get("personas") ?? "Student,Mentor")
+            .split(",")
+            .filter((persona) => personas.includes(persona))
+        );
+        return;
+      }
+    }
 
     async function loadSaved() {
       try {
@@ -591,6 +611,7 @@ export default function ProfileSetupPage() {
   // The finally block always runs, so the button never gets stuck on
   // "Saving...".
   async function saveStep(currentStep: number): Promise<boolean> {
+    if (previewMode.current) return true; // design preview: nothing is saved
     setSaving(true);
     setSaveError(null);
     try {
@@ -641,7 +662,7 @@ export default function ProfileSetupPage() {
   // Skip: save the current step first, then go to /home.
   async function skipSetup() {
     const saved = await saveStep(step);
-    if (!saved) return;
+    if (!saved || previewMode.current) return;
     router.push("/home");
   }
 
@@ -649,7 +670,7 @@ export default function ProfileSetupPage() {
     if (!validateStep3()) return;
 
     const saved = await saveStep(3);
-    if (!saved) return;
+    if (!saved || previewMode.current) return;
     router.push("/home");
   }
 
@@ -1021,12 +1042,12 @@ export default function ProfileSetupPage() {
             </p>
 
             {showEducation && (
-              <section className="space-y-3">
-                <h2 className="font-heading text-base font-bold text-slate-900">
+              <section className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+                <h2 className="font-heading text-base font-bold text-slate-900 sm:col-span-2">
                   Education
                 </h2>
 
-                <div>
+                <div className="sm:col-span-2">
                   <label htmlFor="institution" className={labelClass}>
                     Institution
                   </label>
@@ -1141,8 +1162,8 @@ export default function ProfileSetupPage() {
             )}
 
             {showExperience && (
-              <section className="space-y-3">
-                <h2 className="font-heading text-base font-bold text-slate-900">
+              <section className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+                <h2 className="font-heading text-base font-bold text-slate-900 sm:col-span-2">
                   {experienceHeading}
                 </h2>
 
@@ -1182,7 +1203,7 @@ export default function ProfileSetupPage() {
                   <FieldError message={errors.jobTitle} />
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-2 gap-4 sm:col-span-2">
                   <div>
                     <label htmlFor="experienceStart" className={labelClass}>
                       Start year
