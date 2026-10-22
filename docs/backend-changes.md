@@ -312,6 +312,17 @@ flow cookies `i2hub_g_state`, `i2hub_g_pending` (were `iihub_*`). Anyone signed
 in at the moment of the deploy is signed out once. The web client never reads
 these by name (they are `HttpOnly`), so no frontend change is needed.
 
+### 6h. Profile picture on profile setup step 1
+
+`PUT /api/profile/setup/step-1` accepts an optional `avatarUrl`: a small
+`data:image/png|jpeg|webp;base64,...` string the browser built (it crops to a
+square and shrinks to 256px first), or an `https://` link such as the Google
+photo stored at Google sign-in. Capped at 60,000 characters so the request
+stays under the 100 KB body limit. `""` or `null` removes the picture; leaving
+the field out keeps it. `GET /api/profile/setup` and every save response now
+return `avatarUrl`. It is stored in `users.avatar_url` (text), so there is no
+migration. SVG and non-image data URLs are refused.
+
 ---
 
 ## Known local-only issue (not blocking)
