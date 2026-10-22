@@ -180,3 +180,50 @@ export default function LoginHero() {
     </svg>
   );
 }
+
+const BACKDROP_CSS = `
+.ih-backdrop .ih-orb { position: absolute; border-radius: 9999px; filter: blur(70px); will-change: transform; }
+.ih-backdrop .ih-orb-a { width: 620px; height: 620px; right: -190px; top: -170px; background: radial-gradient(circle, rgba(253,104,1,.55), rgba(253,104,1,0) 68%); animation: ih-orb 24s ease-in-out infinite; }
+.ih-backdrop .ih-orb-b { width: 680px; height: 680px; left: -240px; bottom: -230px; background: radial-gradient(circle, rgba(56,189,248,.42), rgba(56,189,248,0) 68%); animation: ih-orb 28s ease-in-out -9s infinite reverse; }
+.ih-backdrop .ih-orb-c { width: 520px; height: 520px; left: 18%; top: 34%; background: radial-gradient(circle, rgba(99,102,241,.38), rgba(99,102,241,0) 68%); animation: ih-orb 32s ease-in-out -14s infinite; }
+@keyframes ih-orb { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(34px, -26px) scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .ih-backdrop .ih-orb { animation: none !important; } }
+`;
+
+/**
+ * The rich navy background behind the brand panel: a deep gradient, three
+ * slowly drifting blurred colour orbs (orange, sky, indigo), a soft diagonal
+ * sheen, and a few wide thin rings for depth. No texture, no dots. Decorative
+ * only and hidden from assistive technology.
+ */
+export function LoginBackdrop() {
+  return (
+    <div
+      aria-hidden="true"
+      className="ih-backdrop pointer-events-none absolute inset-0 overflow-hidden"
+    >
+      <style>{BACKDROP_CSS}</style>
+      <div className="ih-orb ih-orb-a" />
+      <div className="ih-orb ih-orb-b" />
+      <div className="ih-orb ih-orb-c" />
+
+      {/* soft diagonal light across the panel */}
+      <div className="absolute inset-0 bg-[linear-gradient(118deg,rgba(255,255,255,0)_30%,rgba(255,255,255,0.07)_46%,rgba(255,255,255,0)_62%)]" />
+
+      {/* wide thin rings, bottom-right, for depth */}
+      <svg
+        className="absolute -bottom-40 -right-40 h-[720px] w-[720px]"
+        viewBox="0 0 720 720"
+        fill="none"
+        focusable="false"
+      >
+        <circle cx="360" cy="360" r="340" stroke="#fff" strokeOpacity="0.07" strokeWidth="1.5" />
+        <circle cx="360" cy="360" r="270" stroke="#fff" strokeOpacity="0.08" strokeWidth="1.5" />
+        <circle cx="360" cy="360" r="200" stroke="#fff" strokeOpacity="0.09" strokeWidth="1.5" />
+      </svg>
+
+      {/* gentle vignette so the edges settle */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0)_55%,rgba(2,10,36,0.45)_100%)]" />
+    </div>
+  );
+}

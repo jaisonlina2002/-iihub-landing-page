@@ -48,7 +48,7 @@ const PROMPT: Record<AuthMode, string> = {
 const BADGE_BASE =
   'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold';
 
-const BADGE_LINK = `${BADGE_BASE} border-brand-navy/15 bg-brand-mist text-brand-navy transition-colors hover:border-brand-orange hover:bg-white hover:text-brand-orange focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2`;
+const BADGE_LINK = `${BADGE_BASE} border-slate-200 bg-white text-slate-700 shadow-sm transition-colors hover:border-brand-orange hover:text-orange-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2`;
 
 const BADGE_SOON = `${BADGE_BASE} cursor-not-allowed border-dashed border-slate-300 bg-slate-50 text-slate-400`;
 

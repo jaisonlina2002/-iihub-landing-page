@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import AccountTypeSwitch from './AccountTypeSwitch';
 import GoogleSignupButton from './GoogleSignupButton';
-import LoginHero from './LoginHero';
+import LoginHero, { LoginBackdrop } from './LoginHero';
 import { Field, Spinner } from './AuthField';
 import {
   hasErrors,
@@ -56,13 +56,10 @@ export interface LoginViewProps {
   googleNotice?: 'cancelled' | 'failed' | null;
 }
 
-const SUBTITLE =
-  'Sign in to access your verified project repository, token ledger, and Circle connections.';
+const SUBTITLE = 'Welcome back! Enter your details to pick up where you left off.';
 
 const HERO_SUBTITLE =
-  'Pick up your projects, tokens and Circle connections exactly where you left them.';
-
-const HERO_CHIPS = ['Verified projects', 'Token ledger', 'Circle connections'] as const;
+  "Sign in to continue your projects, earn tokens and grow your Circle across India's innovation community.";
 
 export default function LoginView({
   onSubmit,
@@ -134,11 +131,8 @@ export default function LoginView({
   return (
     <main className="min-h-screen w-full bg-white lg:grid lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
       {/* ----------------------------------------------- BRAND PANEL (desktop) */}
-      <aside className="relative hidden overflow-hidden bg-gradient-to-br from-brand-navy via-brand-ink to-[#050f2c] px-12 py-10 text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col xl:px-16">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.07] [background-image:radial-gradient(#fff_1px,transparent_1px)] [background-size:22px_22px]"
-        />
+      <aside className="relative hidden overflow-hidden bg-[linear-gradient(135deg,#0b52bd_0%,#013C88_36%,#082760_68%,#041433_100%)] px-12 py-10 text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col xl:px-16">
+        <LoginBackdrop />
 
         <div className="relative flex items-center gap-3">
           <LogoMark />
@@ -149,32 +143,22 @@ export default function LoginView({
 
         <div className="relative mt-10 max-w-lg">
           <h2 className="font-heading text-4xl font-extrabold leading-[1.1] tracking-tight xl:text-5xl">
-            Where verified innovation{' '}
-            <span className="text-brand-orange">connects</span>
+            Turn your ideas into{' '}
+            <span className="text-brand-orange">verified impact</span>
           </h2>
           <p className="mt-4 text-base leading-relaxed text-white/75">
             {HERO_SUBTITLE}
           </p>
         </div>
 
-        {/* The scene takes whatever height is left between the headline and
-            the chips, so it grows on tall screens and never forces a scroll. */}
-        <div className="relative flex min-h-0 flex-1 items-center justify-center py-4">
-          <div className="aspect-square h-full max-h-[500px]">
+        {/* The scene takes all the height left under the headline, and is drawn
+            a little larger than its box (the artwork has clear margins), so it
+            is big on every screen and never forces a scroll. */}
+        <div className="relative -mb-4 flex min-h-0 flex-1 items-center justify-center">
+          <div className="aspect-square h-full max-h-[760px] scale-[1.16] [@media(max-height:780px)]:scale-100">
             <LoginHero />
           </div>
         </div>
-
-        <ul className="relative flex flex-wrap gap-2">
-          {HERO_CHIPS.map((chip) => (
-            <li
-              key={chip}
-              className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-white/85 backdrop-blur"
-            >
-              {chip}
-            </li>
-          ))}
-        </ul>
       </aside>
 
       {/* ----------------------------------------------------------- FORM SIDE */}
@@ -183,16 +167,16 @@ export default function LoginView({
           {/* Phones and tablets have no brand panel, so the brand leads here. */}
           <div className="mb-8 flex items-center gap-3 lg:hidden">
             <LogoMark />
-            <span className="font-heading text-lg font-bold tracking-tight text-brand-ink">
+            <span className="font-heading text-lg font-bold tracking-tight text-slate-900">
               Indian Innovators Hub
             </span>
           </div>
 
           <div className="space-y-3">
-            <h1 className="font-heading text-3xl font-extrabold tracking-tight text-brand-ink sm:text-4xl">
-              Welcome back
+            <h1 className="font-heading text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+              Sign in to IIHub
             </h1>
-            <p className="text-sm leading-relaxed text-slate-500 sm:text-base">
+            <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
               {SUBTITLE}
             </p>
             <AccountTypeSwitch current="individual" mode="signin" />
@@ -252,13 +236,13 @@ export default function LoginView({
                   type="checkbox"
                   checked={rememberMe}
                   onChange={(event) => setRememberMe(event.target.checked)}
-                  className="h-4 w-4 cursor-pointer rounded border-slate-300 text-brand-navy focus:ring-brand-orange focus:ring-offset-1"
+                  className="h-4 w-4 cursor-pointer rounded border-slate-300 text-brand-orange focus:ring-brand-orange focus:ring-offset-1"
                 />
                 Remember Me
               </label>
               <Link
                 href={forgotPasswordHref}
-                className="rounded text-sm font-semibold text-brand-navy underline-offset-4 transition-colors hover:text-brand-orange hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
+                className="rounded text-sm font-semibold text-orange-700 underline-offset-4 transition-colors hover:text-orange-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
               >
                 Forgot Password?
               </Link>
@@ -308,7 +292,7 @@ export default function LoginView({
             New to IIHub?{' '}
             <Link
               href={signupHref}
-              className="rounded font-semibold text-brand-navy underline-offset-4 transition-colors hover:text-brand-orange hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
+              className="rounded font-semibold text-orange-700 underline-offset-4 transition-colors hover:text-orange-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
             >
               Create an account
             </Link>

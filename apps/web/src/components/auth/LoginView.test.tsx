@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import LoginHero from './LoginHero';
+import LoginHero, { LoginBackdrop } from './LoginHero';
 import LoginView from './LoginView';
 
 const IDENTIFIER = 'priya@acmeinnovations.in';
@@ -13,10 +13,11 @@ async function fillValid(user: ReturnType<typeof userEvent.setup>) {
 
 describe('LoginView (redesigned sign-in)', () => {
   describe('the page', () => {
-    it('leads with one "Welcome back" heading and keeps every sign-in control', () => {
+    it('leads with one "Sign in to IIHub" heading and keeps every sign-in control', () => {
       render(<LoginView />);
 
-      expect(screen.getByRole('heading', { level: 1, name: 'Welcome back' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: 'Sign in to IIHub' })).toBeInTheDocument();
+      expect(screen.getByText(/enter your details to pick up where you left off/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/email or username/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/^password/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/remember me/i)).not.toBeChecked();
@@ -28,14 +29,14 @@ describe('LoginView (redesigned sign-in)', () => {
       expect(screen.getByRole('button', { name: /continue with google/i })).toBeInTheDocument();
     });
 
-    it('shows the brand panel copy, and the account-type badges', () => {
+    it('shows the brand panel headline and the account-type badges, with no feature chips', () => {
       render(<LoginView />);
 
       expect(
-        screen.getByRole('heading', { level: 2, name: /where verified innovation connects/i }),
+        screen.getByRole('heading', { level: 2, name: /turn your ideas into verified impact/i }),
       ).toBeInTheDocument();
       ['Verified projects', 'Token ledger', 'Circle connections'].forEach((chip) =>
-        expect(screen.getByText(chip)).toBeInTheDocument(),
+        expect(screen.queryByText(chip)).not.toBeInTheDocument(),
       );
 
       const nav = screen.getByRole('navigation', { name: /choose an account type/i });
@@ -134,6 +135,26 @@ describe('LoginView (redesigned sign-in)', () => {
       render(<LoginView />);
       expect(screen.queryByRole('status')).not.toBeInTheDocument();
     });
+  });
+});
+
+describe('LoginBackdrop (the blue panel background)', () => {
+  it('is decorative, carries no text, and stops moving for reduced motion', () => {
+    const { container } = render(<LoginBackdrop />);
+    const root = container.firstElementChild as HTMLElement;
+
+    expect(root).toHaveAttribute('aria-hidden', 'true');
+    expect(root.textContent?.replace(/\s+/g, ' ').includes('@keyframes ih-orb')).toBe(true);
+    expect(container.querySelector('style')?.textContent).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)[^}]*animation: none/,
+    );
+    expect(container.querySelectorAll('.ih-orb')).toHaveLength(3);
+    expect(root.querySelectorAll('a, button, input, [tabindex]')).toHaveLength(0);
+  });
+
+  it('has no dot texture', () => {
+    const { container } = render(<LoginBackdrop />);
+    expect(container.innerHTML).not.toContain('radial-gradient(#fff_1px');
   });
 });
 
