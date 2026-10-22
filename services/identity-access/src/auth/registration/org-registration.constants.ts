@@ -68,9 +68,10 @@ export const FREE_MAIL_DOMAINS: readonly string[] = [
  * layer. `company` exists only in the database CHECK as the legacy value of
  * rows created before this list and is not offered on new sign-ups.
  *
- * Colleges and research institutes are institutions with their own table and
- * sign-up (M2-5-02), so they are not here; they are refused with
- * ORG_MESSAGES.INSTITUTION_TYPE.
+ * Colleges, universities and research institutes use the SAME sign-up door
+ * (the form offers them as types) but are stored as institutions, with their
+ * own table and fields (M2-5-02). Until that creates the institution row they
+ * are not in this list and are refused with ORG_MESSAGES.INSTITUTION_TYPE.
  */
 export const ORGANISATION_FORM_TYPES = [
   'startup',
@@ -98,7 +99,7 @@ export const ORG_MESSAGES = {
     "Please use your organisation's work email address. Personal mailboxes such as Gmail, Yahoo and Outlook are not accepted.",
   DUPLICATE_DOMAIN: 'That email domain is already registered to another organisation',
   INSTITUTION_TYPE:
-    'Colleges and research institutes register through the institution sign-up, which is not open yet',
+    'Registering a college, university or research institute here will open soon',
   WRONG_PORTAL:
     'That looks like a personal member account, not an organisation. Members sign in on the member portal.',
 } as const;
