@@ -8,6 +8,13 @@ interface SignupShellProps {
   footerPrompt?: string;
   footerLinkLabel?: string;
   footerLinkHref?: string;
+  /** Wider card, for the longer profile forms. */
+  wide?: boolean;
+  /**
+   * Keep the card inside the viewport: the card never grows past the screen,
+   * so its children decide what scrolls (the page itself stays still).
+   */
+  contained?: boolean;
 }
 
 /**
@@ -21,9 +28,13 @@ export default function SignupShell({
   footerPrompt,
   footerLinkLabel,
   footerLinkHref,
+  wide = false,
+  contained = false,
 }: SignupShellProps) {
   return (
-    <main className="relative flex min-h-dvh w-full flex-col overflow-hidden bg-[linear-gradient(120deg,#e8f1ff_0%,#f3ecff_45%,#fff1e4_100%)] px-4 py-3 sm:px-6">
+    <main
+      className={`relative flex w-full flex-col overflow-hidden ${contained ? 'h-dvh' : 'min-h-dvh'} bg-[linear-gradient(120deg,#e8f1ff_0%,#f3ecff_45%,#fff1e4_100%)] px-4 py-3 sm:px-6`}
+    >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
         <div className="absolute -left-32 -top-32 h-[34rem] w-[34rem] rounded-full bg-[radial-gradient(closest-side,rgba(11,82,189,0.38),transparent)]" />
         <div className="absolute -right-24 top-1/4 h-[30rem] w-[30rem] rounded-full bg-[radial-gradient(closest-side,rgba(255,153,51,0.40),transparent)]" />
@@ -42,8 +53,12 @@ export default function SignupShell({
         </span>
       </Link>
 
-      <div className="relative flex flex-1 items-center justify-center py-2">
-        <section className="w-full max-w-md rounded-3xl bg-white p-5 shadow-[0_30px_70px_-25px_rgba(16,42,99,0.45)] ring-1 ring-slate-900/5 sm:p-6">
+      <div className="relative flex min-h-0 flex-1 items-center justify-center py-2">
+        <section
+          className={`w-full ${wide ? 'max-w-2xl' : 'max-w-md'} rounded-3xl bg-white p-5 shadow-[0_30px_70px_-25px_rgba(16,42,99,0.45)] ring-1 ring-slate-900/5 sm:p-6 ${
+            contained ? 'flex max-h-[calc(100dvh-5.5rem)] flex-col' : ''
+          }`}
+        >
           {children}
 
           {footerLinkLabel ? (

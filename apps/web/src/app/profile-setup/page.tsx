@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import SignupShell from "@/components/auth/SignupShell";
 import {
   usernameRegex,
   isValidUrl,
@@ -50,22 +51,22 @@ const visibilityOptions = [
 type UsernameStatus = "idle" | "checking" | "available" | "taken";
 
 const baseInput =
-  "w-full rounded-lg border bg-white px-4 py-3 text-sm text-gray-900 outline-none transition placeholder:text-gray-500 focus:ring-2";
+  "w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:ring-4";
 
 function inputClass(error?: string) {
   return `${baseInput} ${
     error
-      ? "border-red-500 focus:border-red-500 focus:ring-red-100"
-      : "border-gray-300 focus:border-blue-600 focus:ring-blue-100"
+      ? "border-rose-400 focus:border-rose-500 focus:ring-rose-100"
+      : "border-slate-300 focus:border-brand-navy focus:ring-brand-navy/10"
   }`;
 }
 
-const labelClass = "mb-2 block text-sm font-medium text-gray-800";
+const labelClass = "mb-1.5 block text-sm font-medium text-slate-700";
 
 function FieldError({ message }: { message?: string }) {
   if (!message) return null;
   return (
-    <p role="alert" className="mt-1 text-xs text-red-600">
+    <p role="alert" className="mt-1 text-xs font-medium text-rose-600">
       {message}
     </p>
   );
@@ -547,65 +548,60 @@ export default function ProfileSetupPage() {
     "Share your skills, languages and professional links.",
   ];
 
+  const stepIcons = [
+    "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-8 1.7-8 5v1h16v-1c0-3.3-4.7-5-8-5z",
+    "M12 3 1 9l11 6 9-4.9V17h2V9L12 3zM5 13.2v3.5c0 1.7 3.1 3.3 7 3.3s7-1.6 7-3.3v-3.5l-7 3.8-7-3.8z",
+    "M12 2 9.2 8.6 2 9.3l5.5 4.8L5.8 21 12 17.3 18.2 21l-1.7-6.9L22 9.3l-7.2-.7L12 2z",
+  ];
+
   return (
-    <main className="min-h-screen bg-gray-50 px-4 py-10">
-      <section className="mx-auto max-w-2xl rounded-2xl border border-gray-100 bg-white p-6 shadow-sm sm:p-8">
-        {/* Header */}
-        <header className="mb-8">
-          <p className="text-xs font-semibold uppercase tracking-wide text-blue-600">
-            Profile setup · Step {step} of 3
-          </p>
-
-          <div
-            className="mt-4 flex gap-2"
-            role="progressbar"
-            aria-label="Setup progress"
-            aria-valuenow={step}
-            aria-valuemin={1}
-            aria-valuemax={3}
+    <SignupShell wide contained>
+      {/* Header */}
+      <header className="mb-4 flex shrink-0 items-center gap-4">
+        {step === 1 ? (
+          <span
+            role="img"
+            aria-label="Profile picture"
+            className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-brand-navy to-[#0b52bd] text-lg font-bold text-white shadow-lg shadow-brand-navy/30 ring-4 ring-brand-mist"
           >
-            {[1, 2, 3].map((number) => (
-              <div
-                key={number}
-                className={`h-1.5 flex-1 rounded-full transition-colors ${
-                  number <= step ? "bg-blue-600" : "bg-gray-200"
-                }`}
+            {googlePhotoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={googlePhotoUrl}
+                alt="Your Google profile picture"
+                className="h-full w-full object-cover"
               />
-            ))}
-          </div>
-
-          <h1 className="mt-6 text-2xl font-bold text-gray-900">
+            ) : (
+              initials
+            )}
+          </span>
+        ) : (
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-navy to-[#0b52bd] text-white shadow-lg shadow-brand-navy/30">
+            <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor" aria-hidden="true">
+              <path d={stepIcons[step - 1]} />
+            </svg>
+          </span>
+        )}
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-wide text-orange-700">
+            Complete your profile
+          </p>
+          <h1 className="font-heading text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
             {stepTitles[step - 1]}
           </h1>
-          <p className="mt-2 text-sm text-gray-600">
-            {stepDescriptions[step - 1]}
+          <p className="text-sm text-slate-500">
+            {stepDescriptions[step - 1]}{" "}
+            <span className="text-slate-400">Every field is optional.</span>
           </p>
-          <p className="mt-1 text-xs text-gray-500">
-            Every field is optional. You can skip any step and finish later.
-          </p>
-        </header>
+        </div>
+      </header>
 
+      {/* Only this area scrolls, and only when a step is taller than the screen. */}
+      <div className="min-h-0 flex-1 overflow-y-auto pr-1 [scrollbar-width:thin]">
         {/* STEP 1 */}
         {step === 1 && (
-          <div className="space-y-6">
-            {/* Avatar: Google photo or initials (no upload yet) */}
-            <div
-              role="img"
-              aria-label="Profile picture"
-              className="mx-auto flex h-20 w-20 items-center justify-center overflow-hidden rounded-full bg-blue-100 text-2xl font-bold text-blue-700"
-            >
-              {googlePhotoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={googlePhotoUrl}
-                  alt="Your Google profile picture"
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                initials
-              )}
-            </div>
-
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="username" className={labelClass}>
                 Username
@@ -627,22 +623,21 @@ export default function ProfileSetupPage() {
 
               <p aria-live="polite" className="mt-1 text-xs">
                 {usernameStatus === "checking" && (
-                  <span className="text-gray-500">Checking availability…</span>
+                  <span className="text-slate-500">Checking availability…</span>
                 )}
                 {usernameStatus === "available" && (
-                  <span className="text-green-600">✓ Username is available</span>
+                  <span className="text-emerald-600">✓ Username is available</span>
                 )}
                 {usernameStatus === "taken" && (
-                  <span className="text-red-600">✗ Username is already taken</span>
+                  <span className="text-rose-600">✗ Username is already taken</span>
                 )}
               </p>
 
               {errors.username ? (
                 <FieldError message={errors.username} />
               ) : (
-                <p id="username-help" className="mt-1 text-xs text-gray-500">
-                  3–30 characters. Start with a letter. Use only a-z, 0-9, dot
-                  (.) and underscore (_). You can change your username only
+                <p id="username-help" className="mt-1 text-xs text-slate-500">
+                  3–30 characters: a-z, 0-9, dot or underscore. Changeable
                   once every 30 days.
                 </p>
               )}
@@ -661,6 +656,8 @@ export default function ProfileSetupPage() {
               />
             </div>
 
+            </div>
+
             <div>
               <label htmlFor="about" className={labelClass}>
                 About me
@@ -670,11 +667,11 @@ export default function ProfileSetupPage() {
                 value={about}
                 onChange={(e) => setAbout(e.target.value)}
                 maxLength={3000}
-                rows={5}
+                rows={2}
                 placeholder="Write a short introduction: who you are, what you work on, and what you want to connect about."
                 className={inputClass()}
               />
-              <p className="mt-1 text-right text-xs text-gray-500">
+              <p className="mt-1 text-right text-xs text-slate-500">
                 {wordCount} {wordCount === 1 ? "word" : "words"} ·{" "}
                 {about.length}/3000 characters
               </p>
@@ -682,28 +679,28 @@ export default function ProfileSetupPage() {
 
             <fieldset>
               <legend className={labelClass}>Personas</legend>
-              <p className="mb-3 text-sm text-gray-600">
+              <p className="mb-2 text-sm text-slate-500">
                 Select one or more that describe you. This decides which
                 questions you see next.
               </p>
 
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-wrap gap-2">
                 {personas.map((persona) => {
                   const selected = selectedPersonas.includes(persona);
                   return (
                     <label
                       key={persona}
-                      className={`flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition ${
+                      className={`flex cursor-pointer items-center gap-2 rounded-full border-2 px-4 py-2 text-sm font-semibold transition ${
                         selected
-                          ? "border-blue-600 bg-blue-50 text-blue-800"
-                          : "border-gray-200 text-gray-700 hover:border-gray-300 hover:bg-gray-50"
+                          ? "border-brand-navy bg-brand-mist text-brand-navy"
+                          : "border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50"
                       }`}
                     >
                       <input
                         type="checkbox"
                         checked={selected}
                         onChange={() => togglePersona(persona)}
-                        className="accent-blue-600"
+                        className="accent-brand-navy"
                       />
                       {persona}
                     </label>
@@ -716,14 +713,14 @@ export default function ProfileSetupPage() {
 
         {/* STEP 2 */}
         {step === 2 && (
-          <div className="space-y-8">
-            <p className="rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-800">
+          <div className="space-y-5">
+            <p className="rounded-xl bg-brand-mist px-4 py-3 text-sm font-medium text-brand-navy">
               Based on your selection: {selectedPersonas.join(", ")}
             </p>
 
             {showEducation && (
-              <section className="space-y-4">
-                <h2 className="text-base font-semibold text-gray-900">
+              <section className="space-y-3">
+                <h2 className="font-heading text-base font-bold text-slate-900">
                   Education
                 </h2>
 
@@ -826,7 +823,7 @@ export default function ProfileSetupPage() {
                 <div>
                   <label htmlFor="grade" className={labelClass}>
                     Grade or marks{" "}
-                    <span className="font-normal text-gray-500">
+                    <span className="font-normal text-slate-500">
                       (optional)
                     </span>
                   </label>
@@ -842,8 +839,8 @@ export default function ProfileSetupPage() {
             )}
 
             {showExperience && (
-              <section className="space-y-4">
-                <h2 className="text-base font-semibold text-gray-900">
+              <section className="space-y-3">
+                <h2 className="font-heading text-base font-bold text-slate-900">
                   {experienceHeading}
                 </h2>
 
@@ -927,7 +924,7 @@ export default function ProfileSetupPage() {
 
         {/* STEP 3 */}
         {step === 3 && (
-          <div className="space-y-8">
+          <div className="space-y-5">
             <section>
               <label htmlFor="skillInput" className={labelClass}>
                 {skillsLabel}
@@ -955,7 +952,7 @@ export default function ProfileSetupPage() {
                   type="button"
                   onClick={addSkill}
                   disabled={skills.length >= 30}
-                  className="rounded-lg bg-blue-600 px-5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-xl bg-brand-navy px-5 text-sm font-semibold text-white transition hover:bg-brand-ink disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Add
                 </button>
@@ -964,7 +961,7 @@ export default function ProfileSetupPage() {
               {errors.skills ? (
                 <FieldError message={errors.skills} />
               ) : (
-                <p className="mt-1 text-xs text-gray-500">
+                <p className="mt-1 text-xs text-slate-500">
                   Press Enter or click Add. Up to 30 ({skills.length}/30).
                 </p>
               )}
@@ -974,7 +971,7 @@ export default function ProfileSetupPage() {
                   {skills.map((skill) => (
                     <span
                       key={skill}
-                      className="flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1.5 text-sm text-blue-800"
+                      className="flex items-center gap-2 rounded-full bg-brand-mist px-3 py-1.5 text-sm font-medium text-brand-navy"
                     >
                       {skill}
                       <button
@@ -985,7 +982,7 @@ export default function ProfileSetupPage() {
                           )
                         }
                         aria-label={`Remove ${skill}`}
-                        className="text-blue-600 hover:text-blue-900"
+                        className="text-brand-navy/70 hover:text-brand-navy"
                       >
                         ×
                       </button>
@@ -997,7 +994,7 @@ export default function ProfileSetupPage() {
 
             <section>
               <div className="mb-3 flex items-center justify-between">
-                <p className="text-sm font-medium text-gray-800">Languages</p>
+                <p className="text-sm font-medium text-slate-700">Languages</p>
                 <button
                   type="button"
                   disabled={languages.length >= 15}
@@ -1007,7 +1004,7 @@ export default function ProfileSetupPage() {
                       { name: "", level: "Conversational" },
                     ])
                   }
-                  className="text-sm font-medium text-blue-600 hover:text-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="text-sm font-semibold text-orange-700 hover:text-orange-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   + Add language
                 </button>
@@ -1046,23 +1043,23 @@ export default function ProfileSetupPage() {
                       type="button"
                       onClick={() => removeLanguage(index)}
                       aria-label={`Remove language ${index + 1}`}
-                      className="rounded-lg px-3 text-sm text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+                      className="rounded-xl px-3 text-sm text-slate-500 hover:bg-slate-100 hover:text-slate-800"
                     >
                       Remove
                     </button>
                   </div>
                 ))}
               </div>
-              <p className="mt-2 text-xs text-gray-500">
+              <p className="mt-2 text-xs text-slate-500">
                 Add up to 15 languages ({languages.length}/15).
               </p>
             </section>
 
-            <section className="space-y-4">
+            <section className="space-y-3">
               <div>
                 <label htmlFor="linkedin" className={labelClass}>
                   LinkedIn{" "}
-                  <span className="font-normal text-gray-500">(optional)</span>
+                  <span className="font-normal text-slate-500">(optional)</span>
                 </label>
                 <input
                   id="linkedin"
@@ -1082,7 +1079,7 @@ export default function ProfileSetupPage() {
               <div>
                 <label htmlFor="portfolio" className={labelClass}>
                   GitHub or portfolio link{" "}
-                  <span className="font-normal text-gray-500">(optional)</span>
+                  <span className="font-normal text-slate-500">(optional)</span>
                 </label>
                 <input
                   id="portfolio"
@@ -1102,14 +1099,14 @@ export default function ProfileSetupPage() {
 
             <fieldset>
               <legend className={labelClass}>Profile visibility</legend>
-              <div className="space-y-3">
+              <div className="space-y-2">
                 {visibilityOptions.map((option) => (
                   <label
                     key={option.value}
-                    className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm transition ${
+                    className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 text-sm transition ${
                       visibility === option.value
-                        ? "border-blue-600 bg-blue-50"
-                        : "border-gray-200 hover:bg-gray-50"
+                        ? "border-brand-navy bg-brand-mist"
+                        : "border-slate-200 hover:bg-slate-50"
                     }`}
                   >
                     <input
@@ -1118,13 +1115,13 @@ export default function ProfileSetupPage() {
                       value={option.value}
                       checked={visibility === option.value}
                       onChange={(e) => setVisibility(e.target.value)}
-                      className="mt-0.5 accent-blue-600"
+                      className="mt-0.5 accent-brand-navy"
                     />
                     <span>
-                      <span className="block font-medium text-gray-900">
+                      <span className="block font-semibold text-slate-900">
                         {option.value}
                       </span>
-                      <span className="block text-xs text-gray-600">
+                      <span className="block text-xs text-slate-500">
                         {option.hint}
                       </span>
                     </span>
@@ -1139,57 +1136,57 @@ export default function ProfileSetupPage() {
         {saveError && (
           <p
             role="alert"
-            className="mt-6 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700"
+            className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
           >
             {saveError}
           </p>
         )}
+      </div>
 
-        {/* Footer buttons (stay visible on long pages) */}
-        <div className="sticky bottom-0 -mx-6 mt-8 -mb-6 flex items-center justify-between gap-3 rounded-b-2xl border-t border-gray-100 bg-white px-6 py-4 sm:-mx-8 sm:-mb-8 sm:px-8">
-          <button
-            type="button"
-            onClick={skipSetup}
-            disabled={saving}
-            className="text-sm font-medium text-gray-600 underline-offset-4 hover:text-gray-900 hover:underline disabled:opacity-50"
-          >
-            Skip for now
-          </button>
+      {/* Footer buttons: always visible, outside the scrolling area */}
+      <div className="mt-4 flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 pt-4">
+        <button
+          type="button"
+          onClick={skipSetup}
+          disabled={saving}
+          className="rounded text-sm font-semibold text-slate-500 underline-offset-4 hover:text-slate-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange disabled:opacity-50"
+        >
+          Skip for now
+        </button>
 
-          <div className="flex gap-3">
-            {step > 1 && (
-              <button
-                type="button"
-                onClick={goBack}
-                disabled={saving}
-                className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-50"
-              >
-                Back
-              </button>
-            )}
+        <div className="flex gap-3">
+          {step > 1 && (
+            <button
+              type="button"
+              onClick={goBack}
+              disabled={saving}
+              className="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+            >
+              Back
+            </button>
+          )}
 
-            {step < 3 ? (
-              <button
-                type="button"
-                onClick={goNext}
-                disabled={saving}
-                className="rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60"
-              >
-                {saving ? "Saving..." : "Next"}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={finishSetup}
-                disabled={saving}
-                className="rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60"
-              >
-                {saving ? "Saving..." : "Finish"}
-              </button>
-            )}
-          </div>
+          {step < 3 ? (
+            <button
+              type="button"
+              onClick={goNext}
+              disabled={saving}
+              className="rounded-xl bg-brand-navy px-6 py-2.5 text-sm font-semibold text-white shadow-md shadow-brand-navy/25 transition hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 disabled:opacity-60"
+            >
+              {saving ? "Saving..." : "Continue"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={finishSetup}
+              disabled={saving}
+              className="rounded-xl bg-brand-navy px-6 py-2.5 text-sm font-semibold text-white shadow-md shadow-brand-navy/25 transition hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 disabled:opacity-60"
+            >
+              {saving ? "Saving..." : "Finish"}
+            </button>
+          )}
         </div>
-      </section>
-    </main>
+      </div>
+    </SignupShell>
   );
 }
