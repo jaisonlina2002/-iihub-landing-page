@@ -1,7 +1,6 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import SignupShell from '@/components/auth/SignupShell';
 import OrgSignupForm from '@/components/auth/OrgSignupForm';
 import { registerOrganisation, type OrgTypeValue } from '@/lib/api/org';
@@ -18,9 +17,6 @@ import type { OrgSignupValues } from '@/lib/validation/org';
  * On success the administrator is routed to `/org/landing`, which is the
  * minimal post-verification view the task calls for.
  */
-
-const SUBTITLE =
-  'Register your organisation or institute so your team can verify its work under one verified domain.';
 
 export default function OrgSignupPage() {
   const router = useRouter();
@@ -62,18 +58,6 @@ export default function OrgSignupPage() {
       footerLinkLabel="Sign in"
       footerLinkHref="/org/login"
     >
-      <div className="mb-5 flex flex-col items-center text-center">
-        <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
-          Register your organisation or institute
-        </h1>
-        <p className="mt-1 text-sm text-slate-500">{SUBTITLE}</p>
-        <Link
-          href="/signup"
-          className="mt-2 rounded text-sm font-semibold text-orange-700 underline-offset-4 hover:text-orange-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
-        >
-          &larr; Not an organization? Sign up as an individual
-        </Link>
-      </div>
       <OrgSignupForm onSubmit={handleSubmit} />
     </SignupShell>
   );
