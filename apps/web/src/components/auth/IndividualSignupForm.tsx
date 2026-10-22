@@ -360,7 +360,7 @@ export default function IndividualSignupForm({
                 label="First Name"
                 type="text"
                 autoComplete="given-name"
-                placeholder="e.g. Priya"
+                placeholder="Your first name"
                 value={values.firstName}
                 error={firstError}
                 required
@@ -372,7 +372,7 @@ export default function IndividualSignupForm({
                 label="Last Name (optional)"
                 type="text"
                 autoComplete="family-name"
-                placeholder="e.g. Nair"
+                placeholder="Your last name"
                 value={values.lastName}
                 error={lastError}
                 onChange={(value) => set('lastName', value)}
