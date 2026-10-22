@@ -2,10 +2,9 @@
 
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
-import AuthCard from './AuthCard';
-import AuthVisual from './AuthVisual';
 import AccountTypeSwitch from './AccountTypeSwitch';
 import GoogleSignupButton from './GoogleSignupButton';
+import LoginHero from './LoginHero';
 import { Field, Spinner } from './AuthField';
 import {
   hasErrors,
@@ -58,11 +57,12 @@ export interface LoginViewProps {
 }
 
 const SUBTITLE =
-  'Access your verified project repository, token ledger, and Circle connections.';
+  'Sign in to access your verified project repository, token ledger, and Circle connections.';
 
-const VISUAL_TITLE = 'Welcome back';
-const VISUAL_SUBTITLE =
-  'Sign in to pick up your projects, tokens and Circle connections exactly where you left them.';
+const HERO_SUBTITLE =
+  'Pick up your projects, tokens and Circle connections exactly where you left them.';
+
+const HERO_CHIPS = ['Verified projects', 'Token ledger', 'Circle connections'] as const;
 
 export default function LoginView({
   onSubmit,
@@ -121,133 +121,212 @@ export default function LoginView({
     }
   }
 
+  const notice = googleNotice ? (
+    <GoogleNoticeBanner kind={googleNotice} />
+  ) : sessionExpired ? (
+    <SessionExpiredBanner />
+  ) : pendingApproval ? (
+    <PendingApprovalBanner />
+  ) : verified ? (
+    <VerifiedBanner />
+  ) : null;
+
   return (
-    <AuthCard
-      title="Sign In to IIHub"
-      subtitle={SUBTITLE}
-      accountSwitch={<AccountTypeSwitch current="individual" mode="signin" />}
-      alert={
-        googleNotice ? (
-          <GoogleNoticeBanner kind={googleNotice} />
-        ) : sessionExpired ? (
-          <SessionExpiredBanner />
-        ) : pendingApproval ? (
-          <PendingApprovalBanner />
-        ) : verified ? (
-          <VerifiedBanner />
-        ) : null
-      }
-      footerPrompt="New to IIHub?"
-      footerLinkLabel="Create an account"
-      footerLinkHref={signupHref}
-      visual={<AuthVisual animation="login" />}
-      visualTitle={VISUAL_TITLE}
-      visualSubtitle={VISUAL_SUBTITLE}
-    >
-      <form
-        noValidate
-        aria-busy={submitting}
-        className="space-y-5"
-        onSubmit={handleSubmit}
-      >
-        <div className="space-y-4">
-          <Field
-            id="login-identifier"
-            label="Email or Username"
-            type="text"
-            autoComplete="username"
-            placeholder="you@institute.ac.in or your username"
-            value={identifier}
-            error={fieldError('identifier')}
-            required
-            onChange={(value) => {
-              setIdentifier(value);
-              setFormError(null);
-            }}
-            onBlur={() =>
-              setTouched((prev) => ({ ...prev, identifier: true }))
-            }
-          />
-          <Field
-            id="login-password"
-            label="Password"
-            type="password"
-            autoComplete="current-password"
-            placeholder="Enter your password"
-            value={password}
-            error={fieldError('password')}
-            required
-            onChange={(value) => {
-              setPassword(value);
-              setFormError(null);
-            }}
-            onBlur={() => setTouched((prev) => ({ ...prev, password: true }))}
-          />
+    <main className="min-h-screen w-full bg-white lg:grid lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
+      {/* ----------------------------------------------- BRAND PANEL (desktop) */}
+      <aside className="relative hidden overflow-hidden bg-gradient-to-br from-brand-navy via-brand-ink to-[#050f2c] px-12 py-10 text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col xl:px-16">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-[0.07] [background-image:radial-gradient(#fff_1px,transparent_1px)] [background-size:22px_22px]"
+        />
+
+        <div className="relative flex items-center gap-3">
+          <LogoMark />
+          <span className="font-heading text-lg font-bold tracking-tight">
+            Indian Innovators Hub
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <label
-            htmlFor="login-remember"
-            className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-600"
-          >
-            <input
-              id="login-remember"
-              name="remember"
-              type="checkbox"
-              checked={rememberMe}
-              onChange={(event) => setRememberMe(event.target.checked)}
-              className="h-4 w-4 cursor-pointer rounded border-slate-300 text-brand-navy focus:ring-brand-orange focus:ring-offset-1"
-            />
-            Remember Me
-          </label>
-          <Link
-            href={forgotPasswordHref}
-            className="rounded text-sm font-semibold text-brand-navy underline-offset-4 transition-colors hover:text-brand-orange hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
-          >
-            Forgot Password?
-          </Link>
-        </div>
-
-        {formError ? (
-          <p
-            role="alert"
-            className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
-          >
-            {formError}
+        <div className="relative mt-10 max-w-lg">
+          <h2 className="font-heading text-4xl font-extrabold leading-[1.1] tracking-tight xl:text-5xl">
+            Where verified innovation{' '}
+            <span className="text-brand-orange">connects</span>
+          </h2>
+          <p className="mt-4 text-base leading-relaxed text-white/75">
+            {HERO_SUBTITLE}
           </p>
-        ) : null}
+        </div>
 
-        <button
-          type="submit"
-          disabled={!canSubmit}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-navy px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all duration-150 hover:-translate-y-px hover:bg-brand-ink hover:shadow-xl hover:shadow-brand-navy/30 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 active:translate-y-0 active:scale-[0.99] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-brand-navy/50 disabled:shadow-none"
-        >
-          {submitting ? (
-            <>
-              <Spinner />
-              Signing in...
-            </>
-          ) : (
-            'Sign In'
-          )}
-        </button>
+        {/* The scene takes whatever height is left between the headline and
+            the chips, so it grows on tall screens and never forces a scroll. */}
+        <div className="relative flex min-h-0 flex-1 items-center justify-center py-4">
+          <div className="aspect-square h-full max-h-[500px]">
+            <LoginHero />
+          </div>
+        </div>
 
-        {/* Divider + Google. Below the primary action so the email/username
-            path stays the default, and the social path is still one click
-            away. */}
-        <div className="space-y-4">
-          <div className="flex items-center gap-3" aria-hidden="true">
-            <span className="h-px flex-1 bg-slate-200" />
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              or
+        <ul className="relative flex flex-wrap gap-2">
+          {HERO_CHIPS.map((chip) => (
+            <li
+              key={chip}
+              className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-white/85 backdrop-blur"
+            >
+              {chip}
+            </li>
+          ))}
+        </ul>
+      </aside>
+
+      {/* ----------------------------------------------------------- FORM SIDE */}
+      <section className="flex min-h-screen items-center justify-center bg-gradient-to-br from-white via-white to-brand-mist px-5 py-10 sm:px-10">
+        <div className="w-full max-w-md">
+          {/* Phones and tablets have no brand panel, so the brand leads here. */}
+          <div className="mb-8 flex items-center gap-3 lg:hidden">
+            <LogoMark />
+            <span className="font-heading text-lg font-bold tracking-tight text-brand-ink">
+              Indian Innovators Hub
             </span>
-            <span className="h-px flex-1 bg-slate-200" />
           </div>
 
-          <GoogleSignupButton />
+          <div className="space-y-3">
+            <h1 className="font-heading text-3xl font-extrabold tracking-tight text-brand-ink sm:text-4xl">
+              Welcome back
+            </h1>
+            <p className="text-sm leading-relaxed text-slate-500 sm:text-base">
+              {SUBTITLE}
+            </p>
+            <AccountTypeSwitch current="individual" mode="signin" />
+          </div>
+
+          {notice ? <div className="mt-6">{notice}</div> : null}
+
+          <form
+            noValidate
+            aria-busy={submitting}
+            className="mt-8 space-y-5"
+            onSubmit={handleSubmit}
+          >
+            <div className="space-y-4">
+              <Field
+                id="login-identifier"
+                label="Email or Username"
+                type="text"
+                autoComplete="username"
+                placeholder="you@institute.ac.in or your username"
+                value={identifier}
+                error={fieldError('identifier')}
+                required
+                onChange={(value) => {
+                  setIdentifier(value);
+                  setFormError(null);
+                }}
+                onBlur={() =>
+                  setTouched((prev) => ({ ...prev, identifier: true }))
+                }
+              />
+              <Field
+                id="login-password"
+                label="Password"
+                type="password"
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                value={password}
+                error={fieldError('password')}
+                required
+                onChange={(value) => {
+                  setPassword(value);
+                  setFormError(null);
+                }}
+                onBlur={() => setTouched((prev) => ({ ...prev, password: true }))}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+              <label
+                htmlFor="login-remember"
+                className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-600"
+              >
+                <input
+                  id="login-remember"
+                  name="remember"
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(event) => setRememberMe(event.target.checked)}
+                  className="h-4 w-4 cursor-pointer rounded border-slate-300 text-brand-navy focus:ring-brand-orange focus:ring-offset-1"
+                />
+                Remember Me
+              </label>
+              <Link
+                href={forgotPasswordHref}
+                className="rounded text-sm font-semibold text-brand-navy underline-offset-4 transition-colors hover:text-brand-orange hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
+              >
+                Forgot Password?
+              </Link>
+            </div>
+
+            {formError ? (
+              <p
+                role="alert"
+                className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
+              >
+                {formError}
+              </p>
+            ) : null}
+
+            <button
+              type="submit"
+              disabled={!canSubmit}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-navy px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all duration-150 hover:-translate-y-px hover:bg-brand-ink hover:shadow-xl hover:shadow-brand-navy/30 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 active:translate-y-0 active:scale-[0.99] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-brand-navy/50 disabled:shadow-none"
+            >
+              {submitting ? (
+                <>
+                  <Spinner />
+                  Signing in...
+                </>
+              ) : (
+                'Sign In'
+              )}
+            </button>
+
+            {/* Divider + Google. Below the primary action so the email/username
+                path stays the default, and the social path is still one click
+                away. */}
+            <div className="space-y-4">
+              <div className="flex items-center gap-3" aria-hidden="true">
+                <span className="h-px flex-1 bg-slate-200" />
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  or
+                </span>
+                <span className="h-px flex-1 bg-slate-200" />
+              </div>
+
+              <GoogleSignupButton />
+            </div>
+          </form>
+
+          <p className="mt-8 border-t border-slate-100 pt-6 text-center text-sm text-slate-500">
+            New to IIHub?{' '}
+            <Link
+              href={signupHref}
+              className="rounded font-semibold text-brand-navy underline-offset-4 transition-colors hover:text-brand-orange hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
+            >
+              Create an account
+            </Link>
+          </p>
         </div>
-      </form>
-    </AuthCard>
+      </section>
+    </main>
+  );
+}
+
+/** The IIH badge used in the page header. */
+function LogoMark() {
+  return (
+    <span className="flex items-center justify-center rounded-xl bg-brand-ink px-2.5 py-2 text-sm font-black shadow-md shadow-brand-navy/30 ring-1 ring-white/10">
+      <span className="text-[#FF9933]">I</span>
+      <span className="text-white">I</span>
+      <span className="text-[#34c46a]">H</span>
+    </span>
   );
 }
 
