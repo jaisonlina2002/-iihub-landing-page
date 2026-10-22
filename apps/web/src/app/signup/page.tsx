@@ -1,7 +1,8 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import AuthCard from '@/components/auth/AuthCard';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense } from 'react';
+import SignupShell from '@/components/auth/SignupShell';
 import IndividualSignupForm from '@/components/auth/IndividualSignupForm';
 import { registerUser } from '@/lib/api/auth';
 import type { SignupValues } from '@/lib/validation/signup';
@@ -17,9 +18,6 @@ import type { SignupValues } from '@/lib/validation/signup';
  * fields with a 400, so `fullName` and `accountRole` must NOT be sent.
  * Personas are chosen later, in profile setup.
  */
-const SUBTITLE =
-  'Join the verified innovation network and start showcasing your projects.';
-
 /** Carries the email forward so /otp knows which code to verify. */
 function otpHref(identifier: string, verification: unknown): string {
   const params = new URLSearchParams({ identifier, newUser: '1' });
@@ -29,8 +27,12 @@ function otpHref(identifier: string, verification: unknown): string {
   return `/otp?${params.toString()}`;
 }
 
-export default function SignupPage() {
+function SignupScreen() {
   const router = useRouter();
+  // /signup shows the account-type screen first (the home page's Sign up
+  // button); /signup?type=individual ("Create an account" on the sign-in
+  // page) skips straight to the details.
+  const startAtDetails = useSearchParams().get('type') === 'individual';
 
   async function handleIndividualSubmit(values: SignupValues) {
     const lastName = values.lastName.trim();
@@ -49,11 +51,7 @@ export default function SignupPage() {
   }
 
   return (
-    <AuthCard
-      title="Create your I2Hub Account"
-      subtitle={SUBTITLE}
-      align="center"
-      width="md"
+    <SignupShell
       footerPrompt="Already have an account?"
       footerLinkLabel="Sign in instead"
       footerLinkHref="/login"
@@ -61,7 +59,16 @@ export default function SignupPage() {
       <IndividualSignupForm
         onSubmit={handleIndividualSubmit}
         onChooseOrganisation={() => router.push('/org/signup')}
+        startAtDetails={startAtDetails}
       />
-    </AuthCard>
+    </SignupShell>
+  );
+}
+
+export default function SignupPage() {
+  return (
+    <Suspense fallback={null}>
+      <SignupScreen />
+    </Suspense>
   );
 }

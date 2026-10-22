@@ -64,7 +64,7 @@ const HERO_SUBTITLE =
 export default function LoginView({
   onSubmit,
   forgotPasswordHref = '/forgot-password',
-  signupHref = '/signup',
+  signupHref = '/signup?type=individual',
   sessionExpired = false,
   verified = false,
   pendingApproval = false,

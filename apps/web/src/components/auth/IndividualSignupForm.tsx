@@ -20,6 +20,8 @@ export interface IndividualSignupFormProps {
   onSubmit?: (values: SignupValues) => void | Promise<void>;
   /** Called when the person picks "Organization" on the first step. */
   onChooseOrganisation?: () => void;
+  /** Skip the account-type screen (the person already chose Individual). */
+  startAtDetails?: boolean;
   termsHref?: string;
 }
 
@@ -32,18 +34,22 @@ const steps = [
   {
     title: 'Who is joining?',
     description: 'Pick the option that fits you best',
-  },
-  {
-    title: 'What should we call you?',
-    description: 'Start with Google, or enter your name',
+    icon: 'M16 11a3 3 0 1 0-2.9-3.7A5 5 0 0 1 14 10a5 5 0 0 1-.4 2A3 3 0 0 0 16 11zM8 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm0 1.5c-2.7 0-6 1.3-6 4V19h12v-1.5c0-2.7-3.3-4-6-4zm8.5.3c1.9.4 4.5 1.5 4.5 3.7V19h-4v-1.5c0-1.4-.6-2.6-1.5-3.5.3-.1.7-.2 1-.2z',
   },
   {
     title: 'How can we reach you?',
     description: 'We will send a verification code to your email',
+    icon: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm0 2v.5l8 5 8-5V7H4zm16 10V9.9l-8 5-8-5V17h16z',
+  },
+  {
+    title: 'What should we call you?',
+    description: 'Your name appears on your profile',
+    icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-8 1.7-8 5v1h16v-1c0-3.3-4.7-5-8-5z',
   },
   {
     title: 'Secure your account',
     description: 'Choose a strong password',
+    icon: 'M12 2a5 5 0 0 1 5 5v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h1V7a5 5 0 0 1 5-5zm0 2a3 3 0 0 0-3 3v3h6V7a3 3 0 0 0-3-3zm0 10a2 2 0 0 0-1 3.7V19h2v-1.3A2 2 0 0 0 12 14z',
   },
 ] as const;
 
@@ -60,6 +66,7 @@ const SLIDE_CSS = `
 export default function IndividualSignupForm({
   onSubmit,
   onChooseOrganisation,
+  startAtDetails = false,
   termsHref = '/terms',
 }: IndividualSignupFormProps) {
   const [values, setValues] = useState<SignupValues>({
@@ -72,7 +79,7 @@ export default function IndividualSignupForm({
     terms: false,
   });
 
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(startAtDetails ? 1 : 0);
   const [direction, setDirection] = useState<'fwd' | 'back'>('fwd');
   const [touched, setTouched] = useState<
     Partial<Record<SignupField, boolean>>
@@ -130,8 +137,23 @@ export default function IndividualSignupForm({
   function goNext() {
     setFormError(null);
 
-    // ---- Step 2: name ---------------------------------------------------
+    // ---- Step 2: email and mobile ---------------------------------------
     if (step === 1) {
+      const emailError = validateEmail(values.email);
+      const mobileError = validateMobile(values.mobile);
+
+      if (emailError || mobileError) {
+        setTouched((previous) => ({ ...previous, email: true, mobile: true }));
+        setFormError('Please check the highlighted fields.');
+        return;
+      }
+
+      goTo(2);
+      return;
+    }
+
+    // ---- Step 3: name ---------------------------------------------------
+    if (step === 2) {
       const first = validateNamePart(values.firstName, 'First name');
       const last =
         values.lastName.trim() !== ''
@@ -142,21 +164,6 @@ export default function IndividualSignupForm({
 
       if (first || last) {
         setFormError('Please check your name.');
-        return;
-      }
-
-      goTo(2);
-      return;
-    }
-
-    // ---- Step 3: mobile and email --------------------------------------
-    if (step === 2) {
-      const mobileError = validateMobile(values.mobile);
-      const emailError = validateEmail(values.email);
-
-      if (mobileError || emailError) {
-        setTouched((previous) => ({ ...previous, mobile: true, email: true }));
-        setFormError('Please check the highlighted fields.');
         return;
       }
 
@@ -206,43 +213,25 @@ export default function IndividualSignupForm({
     <form
       noValidate
       aria-busy={submitting}
-      className="space-y-6"
+      className="space-y-4"
       onSubmit={handleSubmit}
     >
       <style>{SLIDE_CSS}</style>
 
-      <div>
-        <div className="mb-3 flex items-center justify-between">
-          <p className="text-sm font-semibold text-brand-navy">
-            Step {step + 1} of {steps.length}
-          </p>
-          <p className="text-sm text-slate-500">
-            {Math.round(((step + 1) / steps.length) * 100)}% complete
-          </p>
-        </div>
-
-        <div
-          className="h-2 overflow-hidden rounded-full bg-slate-100"
-          role="progressbar"
-          aria-valuemin={1}
-          aria-valuemax={steps.length}
-          aria-valuenow={step + 1}
-          aria-label="Signup progress"
-        >
-          <div
-            className="h-full rounded-full bg-brand-navy transition-all duration-300"
-            style={{ width: `${((step + 1) / steps.length) * 100}%` }}
-          />
-        </div>
-      </div>
-
       {/* One screen at a time; the key restarts the slide on every step. */}
       <div key={step} className={direction === 'fwd' ? 'su-fwd' : 'su-back'}>
-        <div className="mb-5">
-          <h2 className="font-heading text-xl font-extrabold text-slate-900 sm:text-2xl">
+        <div className="mb-4 flex flex-col items-center text-center">
+          <span className="mb-2 flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-navy to-[#0b52bd] text-white shadow-lg shadow-brand-navy/30 [@media(max-height:700px)]:hidden">
+            <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor" aria-hidden="true">
+              <path d={steps[step].icon} />
+            </svg>
+          </span>
+          <h2 className="font-heading text-xl font-extrabold tracking-tight text-slate-900">
             {steps[step].title}
           </h2>
-          <p className="mt-1 text-sm text-slate-500">{steps[step].description}</p>
+          <p className="mt-0.5 text-sm text-slate-500 [@media(max-height:700px)]:hidden">
+            {steps[step].description}
+          </p>
         </div>
 
         {/* ------------------ Step 1: individual or organization ------- */}
@@ -267,9 +256,9 @@ export default function IndividualSignupForm({
           </section>
         )}
 
-        {/* ------------------ Step 2: Google or name ------------------- */}
+        {/* ------------------ Step 2: Google, email and mobile ---------- */}
         {step === 1 && (
-          <section aria-label="Your name" className="space-y-5">
+          <section aria-label="Contact details" className="space-y-4">
             <GoogleSignupButton />
 
             <div className="flex items-center gap-3" aria-hidden="true">
@@ -280,36 +269,19 @@ export default function IndividualSignupForm({
               <span className="h-px flex-1 bg-slate-200" />
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                id="signup-first-name"
-                label="First Name"
-                type="text"
-                autoComplete="given-name"
-                placeholder="First name"
-                value={values.firstName}
-                error={firstError}
-                required
-                onChange={(value) => set('firstName', value)}
-              />
+            <Field
+              id="signup-email"
+              label="Email Address"
+              type="email"
+              autoComplete="email"
+              placeholder="you@institute.ac.in"
+              value={values.email}
+              error={fieldError('email')}
+              required
+              onChange={(value) => set('email', value)}
+              onBlur={() => touch('email')}
+            />
 
-              <Field
-                id="signup-last-name"
-                label="Last Name (optional)"
-                type="text"
-                autoComplete="family-name"
-                placeholder="Last name"
-                value={values.lastName}
-                error={lastError}
-                onChange={(value) => set('lastName', value)}
-              />
-            </div>
-          </section>
-        )}
-
-        {/* ------------------ Step 3: mobile and email ----------------- */}
-        {step === 2 && (
-          <section aria-label="Contact details" className="space-y-5">
             <div>
               <label
                 htmlFor="signup-mobile"
@@ -376,24 +348,42 @@ export default function IndividualSignupForm({
               ) : null}
             </div>
 
-            <Field
-              id="signup-email"
-              label="Email Address"
-              type="email"
-              autoComplete="email"
-              placeholder="you@institute.ac.in"
-              value={values.email}
-              error={fieldError('email')}
-              required
-              onChange={(value) => set('email', value)}
-              onBlur={() => touch('email')}
-            />
+          </section>
+        )}
+
+        {/* ------------------ Step 3: name ------------------------------ */}
+        {step === 2 && (
+          <section aria-label="Your name" className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                id="signup-first-name"
+                label="First Name"
+                type="text"
+                autoComplete="given-name"
+                placeholder="First name"
+                value={values.firstName}
+                error={firstError}
+                required
+                onChange={(value) => set('firstName', value)}
+              />
+
+              <Field
+                id="signup-last-name"
+                label="Last Name (optional)"
+                type="text"
+                autoComplete="family-name"
+                placeholder="Last name"
+                value={values.lastName}
+                error={lastError}
+                onChange={(value) => set('lastName', value)}
+              />
+            </div>
           </section>
         )}
 
         {/* ------------------ Step 4: password setup ------------------- */}
         {step === 3 && (
-          <section aria-label="Password setup" className="space-y-5">
+          <section aria-label="Password setup" className="space-y-4">
             <div className="space-y-1.5">
               <Field
                 id="signup-password"

@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import AuthCard from '@/components/auth/AuthCard';
+import SignupShell from '@/components/auth/SignupShell';
 import OrgSignupForm from '@/components/auth/OrgSignupForm';
 import { registerOrganisation, type OrgTypeValue } from '@/lib/api/org';
 import type { OrgSignupValues } from '@/lib/validation/org';
@@ -57,24 +57,24 @@ export default function OrgSignupPage() {
   }
 
   return (
-    <AuthCard
-      title="Register your organisation or institute"
-      subtitle={SUBTITLE}
-      align="center"
-      width="md"
-      accountSwitch={
-        <Link
-          href="/signup"
-          className="rounded text-sm font-semibold text-orange-700 underline-offset-4 hover:text-orange-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
-        >
-          &larr; Not an organization? Sign up as an individual
-        </Link>
-      }
+    <SignupShell
       footerPrompt="Already represent an organisation?"
       footerLinkLabel="Sign in"
       footerLinkHref="/org/login"
     >
+      <div className="mb-5 flex flex-col items-center text-center">
+        <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
+          Register your organisation or institute
+        </h1>
+        <p className="mt-1 text-sm text-slate-500">{SUBTITLE}</p>
+        <Link
+          href="/signup"
+          className="mt-2 rounded text-sm font-semibold text-orange-700 underline-offset-4 hover:text-orange-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
+        >
+          &larr; Not an organization? Sign up as an individual
+        </Link>
+      </div>
       <OrgSignupForm onSubmit={handleSubmit} />
-    </AuthCard>
+    </SignupShell>
   );
 }
