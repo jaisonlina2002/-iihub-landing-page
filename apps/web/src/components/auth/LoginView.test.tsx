@@ -40,7 +40,7 @@ describe('LoginView (redesigned sign-in)', () => {
       );
 
       const nav = screen.getByRole('navigation', { name: /choose an account type/i });
-      expect(within(nav).getByRole('link', { name: /organisation/i })).toHaveAttribute(
+      expect(within(nav).getByRole('link', { name: /organization/i })).toHaveAttribute(
         'href',
         '/org/login',
       );
