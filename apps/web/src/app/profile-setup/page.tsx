@@ -94,13 +94,14 @@ const SLIDE_CSS = `
 @keyframes ps-in-back { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
 .ps-fwd { animation: ps-in-fwd 0.3s ease-out both; }
 .ps-back { animation: ps-in-back 0.3s ease-out both; }
+.ps-root button:not(:disabled), .ps-root label { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .ps-fwd, .ps-back { animation: none; } }
 `;
 
 type UsernameStatus = "idle" | "checking" | "available" | "taken";
 
 const baseInput =
-  "w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:ring-4";
+  "h-11 w-full rounded-xl border bg-white px-3.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:ring-4";
 
 function inputClass(error?: string) {
   return `${baseInput} ${
@@ -110,12 +111,15 @@ function inputClass(error?: string) {
   }`;
 }
 
-const labelClass = "mb-1.5 block text-sm font-medium text-slate-700";
+const labelClass = "mb-1.5 block text-[13px] font-semibold text-slate-700";
 
 function FieldError({ message }: { message?: string }) {
   if (!message) return null;
   return (
-    <p role="alert" className="mt-1 text-xs font-medium text-rose-600">
+    <p role="alert" className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600">
+      <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0" fill="currentColor" aria-hidden="true">
+        <path fillRule="evenodd" clipRule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM9.25 6.5a.75.75 0 0 1 1.5 0v4a.75.75 0 0 1-1.5 0v-4zm.75 7.75a.9.9 0 1 0 0-1.8.9.9 0 0 0 0 1.8z" />
+      </svg>
       {message}
     </p>
   );
@@ -679,7 +683,7 @@ export default function ProfileSetupPage() {
 
   return (
     <main
-      className={`relative flex h-dvh w-full flex-col overflow-hidden ${MESH_BG} px-4 py-3 sm:px-6`}
+      className={`ps-root relative flex h-dvh w-full flex-col overflow-hidden ${MESH_BG} px-4 py-3 sm:px-6`}
     >
       <MeshOrbs />
       <style>{SLIDE_CSS}</style>
@@ -697,7 +701,10 @@ export default function ProfileSetupPage() {
           </span>
         </Link>
 
-        <ol aria-label="Profile setup steps" className="flex items-center gap-6">
+        <ol
+          aria-label="Profile setup steps"
+          className="flex items-center gap-1 rounded-full bg-white/80 p-1 shadow-sm ring-1 ring-slate-900/5 backdrop-blur"
+        >
           {stepTitles.map((title, index) => {
             const number = index + 1;
             const current = number === step;
@@ -707,35 +714,33 @@ export default function ProfileSetupPage() {
               <li
                 key={title}
                 aria-current={current ? "step" : undefined}
-                className={`relative flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition-all duration-200 ${
                   current
-                    ? "bg-brand-navy text-white shadow-md shadow-brand-navy/25"
+                    ? "bg-brand-navy text-white shadow-md shadow-brand-navy/30"
                     : finished
-                      ? "bg-white/80 text-brand-navy ring-1 ring-brand-navy/15"
-                      : "bg-white/50 text-slate-500 ring-1 ring-slate-900/5"
+                      ? "text-brand-navy"
+                      : "text-slate-500"
                 } ${skipped ? "opacity-50" : ""}`}
               >
                 <span
                   aria-hidden="true"
-                  className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${
+                  className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold transition-colors duration-200 ${
                     current
-                      ? "bg-white/20"
+                      ? "bg-white/20 text-white"
                       : finished
-                        ? "bg-brand-navy text-white"
-                        : "bg-slate-200 text-slate-600"
+                        ? "bg-emerald-500 text-white"
+                        : "bg-slate-100 text-slate-500 ring-1 ring-slate-200"
                   }`}
                 >
-                  {finished ? "✓" : number}
+                  {finished ? (
+                    <svg viewBox="0 0 20 20" className="h-3 w-3" fill="currentColor">
+                      <path d="M8.2 13.4 4.8 10l1.2-1.2 2.2 2.2 5.8-5.8L15.2 6.4l-7 7z" />
+                    </svg>
+                  ) : (
+                    number
+                  )}
                 </span>
-                <span className="hidden sm:inline">{title}</span>
-                {number < 3 ? (
-                  <span
-                    aria-hidden="true"
-                    className={`absolute -right-3 top-1/2 h-0.5 w-3 -translate-y-1/2 rounded-full ${
-                      finished ? "bg-brand-navy" : "bg-slate-300"
-                    }`}
-                  />
-                ) : null}
+                <span className="hidden md:inline">{title}</span>
               </li>
             );
           })}
@@ -754,7 +759,7 @@ export default function ProfileSetupPage() {
           checklist={checklist}
         />
 
-        <section className="mx-auto flex min-h-0 w-full max-w-3xl flex-col rounded-3xl bg-white p-5 shadow-[0_30px_70px_-25px_rgba(16,42,99,0.45)] ring-1 ring-slate-900/5 sm:p-6 lg:max-w-none">
+        <section className="mx-auto flex min-h-0 w-full max-w-3xl flex-col rounded-3xl bg-gradient-to-b from-white via-white to-brand-mist p-5 shadow-[0_30px_70px_-25px_rgba(16,42,99,0.45)] ring-1 ring-slate-900/5 sm:p-6 lg:max-w-none">
       {/* Header */}
       <header className="mb-4 flex shrink-0 items-center gap-4">
         {/* A small ring: how far through the three steps you are. */}
@@ -867,6 +872,13 @@ export default function ProfileSetupPage() {
               <label htmlFor="username" className={labelClass}>
                 Username
               </label>
+              <div className="relative">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-500"
+                >
+                  @
+                </span>
               <input
                 id="username"
                 value={username}
@@ -876,11 +888,12 @@ export default function ProfileSetupPage() {
                 }}
                 maxLength={30}
                 autoComplete="off"
-                placeholder="Choose a unique username"
+                placeholder="choose.a.username"
                 aria-invalid={!!errors.username}
                 aria-describedby="username-help"
-                className={inputClass(errors.username)}
+                className={`${inputClass(errors.username)} pl-8`}
               />
+              </div>
 
               <p aria-live="polite" className="mt-1 text-xs">
                 {usernameStatus === "checking" && (
@@ -908,13 +921,23 @@ export default function ProfileSetupPage() {
               <label htmlFor="location" className={labelClass}>
                 Location
               </label>
-              <input
-                id="location"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                placeholder="City, State"
-                className={inputClass()}
-              />
+              <div className="relative">
+                <svg
+                  viewBox="0 0 24 24"
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" />
+                </svg>
+                <input
+                  id="location"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder="City, State"
+                  className={`${inputClass()} pl-10`}
+                />
+              </div>
             </div>
 
             </div>
@@ -930,7 +953,7 @@ export default function ProfileSetupPage() {
                 maxLength={3000}
                 rows={2}
                 placeholder="Write a short introduction: who you are, what you work on, and what you want to connect about."
-                className={inputClass()}
+                className={`${inputClass()} h-auto min-h-[5.5rem] resize-none py-2.5`}
               />
               <p className="mt-1 text-right text-xs text-slate-500">
                 {wordCount} {wordCount === 1 ? "word" : "words"} ·{" "}
@@ -965,7 +988,7 @@ export default function ProfileSetupPage() {
                       />
                       <svg
                         viewBox="0 0 24 24"
-                        className={`h-6 w-6 ${selected ? "text-brand-navy" : "text-slate-400"}`}
+                        className={`h-6 w-6 ${selected ? "text-brand-navy" : "text-slate-500"}`}
                         fill="currentColor"
                         aria-hidden="true"
                       >
@@ -1271,7 +1294,7 @@ export default function ProfileSetupPage() {
               )}
 
               <div className="mt-3">
-                <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
                   Popular
                 </p>
                 <div className="flex flex-wrap gap-1.5">
@@ -1466,7 +1489,7 @@ export default function ProfileSetupPage() {
           type="button"
           onClick={skipSetup}
           disabled={saving}
-          className="rounded text-sm font-semibold text-slate-500 underline-offset-4 hover:text-slate-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange disabled:opacity-50"
+          className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition-colors duration-200 hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange disabled:opacity-50"
         >
           Skip for now
         </button>
@@ -1477,7 +1500,7 @@ export default function ProfileSetupPage() {
               type="button"
               onClick={goBack}
               disabled={saving}
-              className="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+              className="h-11 rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 transition duration-200 hover:bg-slate-50 disabled:opacity-50"
             >
               Back
             </button>
@@ -1488,16 +1511,21 @@ export default function ProfileSetupPage() {
               type="button"
               onClick={goNext}
               disabled={saving}
-              className="rounded-xl bg-brand-navy px-6 py-2.5 text-sm font-semibold text-white shadow-md shadow-brand-navy/25 transition hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 disabled:opacity-60"
+              className="flex h-11 items-center gap-2 rounded-xl bg-brand-navy px-6 text-sm font-semibold text-white shadow-md shadow-brand-navy/25 transition duration-200 hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 disabled:opacity-60"
             >
               {saving ? "Saving..." : "Continue"}
+              {!saving && (
+                <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor" aria-hidden="true">
+                  <path fillRule="evenodd" clipRule="evenodd" d="M7.2 4.2a1 1 0 0 1 1.4 0l5.1 5.1a1 1 0 0 1 0 1.4l-5.1 5.1a1 1 0 0 1-1.4-1.4L11.6 10 7.2 5.6a1 1 0 0 1 0-1.4z" />
+                </svg>
+              )}
             </button>
           ) : (
             <button
               type="button"
               onClick={finishSetup}
               disabled={saving}
-              className="rounded-xl bg-brand-navy px-6 py-2.5 text-sm font-semibold text-white shadow-md shadow-brand-navy/25 transition hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 disabled:opacity-60"
+              className="flex h-11 items-center gap-2 rounded-xl bg-brand-navy px-6 text-sm font-semibold text-white shadow-md shadow-brand-navy/25 transition duration-200 hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 disabled:opacity-60"
             >
               {saving ? "Saving..." : "Finish"}
             </button>
