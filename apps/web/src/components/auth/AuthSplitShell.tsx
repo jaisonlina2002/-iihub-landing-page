@@ -4,9 +4,9 @@ import AccountTypeSwitch, { type AccountType, type AuthMode } from './AccountTyp
 import { LogoMark } from './LoginView';
 
 interface AuthSplitShellProps {
-  /** Which kind of account this page is for (selects the toggle option). */
-  current: AccountType;
-  mode: AuthMode;
+  /** Which kind of account this page is for (selects the toggle option). Omit to hide the toggle. */
+  current?: AccountType;
+  mode?: AuthMode;
   title: string;
   subtitle: string;
   /** Headline in the brand panel; wrap the accent words in `<Accent>`. */
@@ -14,9 +14,9 @@ interface AuthSplitShellProps {
   heroSubtitle: string;
   /** The animation shown in the brand panel; it fills the space it is given. */
   visual: ReactNode;
-  footerPrompt: string;
-  footerLinkLabel: string;
-  footerLinkHref: string;
+  footerPrompt?: string;
+  footerLinkLabel?: string;
+  footerLinkHref?: string;
   children: ReactNode;
 }
 
@@ -33,7 +33,7 @@ export function Accent({ children }: { children: ReactNode }) {
  */
 export default function AuthSplitShell({
   current,
-  mode,
+  mode = 'signin',
   title,
   subtitle,
   heroTitle,
@@ -77,7 +77,7 @@ export default function AuthSplitShell({
         </div>
       </aside>
 
-      <section className="flex min-h-screen items-center justify-center bg-gradient-to-br from-white via-white to-brand-mist px-5 py-10 sm:px-10">
+      <section className="flex min-h-screen items-center justify-center bg-gradient-to-br from-white via-white to-brand-mist px-5 py-6 sm:px-10">
         <div className="w-full max-w-md">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
             <LogoMark />
@@ -91,20 +91,22 @@ export default function AuthSplitShell({
               {title}
             </h1>
             <p className="text-sm leading-relaxed text-slate-600 sm:text-base">{subtitle}</p>
-            <AccountTypeSwitch current={current} mode={mode} />
+            {current ? <AccountTypeSwitch current={current} mode={mode} /> : null}
           </div>
 
           <div className="mt-8">{children}</div>
 
+          {footerLinkLabel ? (
           <p className="mt-8 border-t border-slate-100 pt-6 text-center text-sm text-slate-500">
             {footerPrompt}{' '}
             <Link
-              href={footerLinkHref}
+              href={footerLinkHref ?? '#'}
               className="rounded font-semibold text-orange-700 underline-offset-4 transition-colors hover:text-orange-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
             >
               {footerLinkLabel}
             </Link>
           </p>
+          ) : null}
         </div>
       </section>
     </main>

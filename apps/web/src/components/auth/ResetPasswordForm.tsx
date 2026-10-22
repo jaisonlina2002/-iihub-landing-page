@@ -10,8 +10,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 import AuthAnimation from './AuthAnimation';
-import AuthHeading, { ICONS } from './AuthHeading';
-import SignupShell from './SignupShell';
+import AuthSplitShell, { Accent } from './AuthSplitShell';
 import { Field, StrengthMeter } from './AuthField';
 import {
   OTP_LENGTH,
@@ -31,6 +30,18 @@ const PASSWORD_RULES = [
   'a digit',
   'a special character',
 ];
+
+/** The split-screen panel shared by every state of this page. */
+const HERO = {
+  heroTitle: (
+    <>
+      A fresh start, <Accent>safely</Accent>
+    </>
+  ),
+  heroSubtitle:
+    'Choose a strong new password to keep your work and verified credentials secure.',
+  visual: <AuthAnimation animation="reset" fill />,
+};
 
 export interface ResetPasswordFormProps {
   /** The account the recovery code was issued for. */
@@ -153,13 +164,11 @@ export default function ResetPasswordForm({
 
   if (done) {
     return (
-      <SignupShell>
-        <AuthHeading
-          icon={ICONS.check}
-          visual={<AuthAnimation animation="profile" fill />}
-          title="Password updated"
-          subtitle="You are all set."
-        />
+      <AuthSplitShell
+        {...HERO}
+        title="Password updated"
+        subtitle="You are all set."
+      >
         <div className="space-y-4">
           <p
             role="status"
@@ -176,36 +185,28 @@ export default function ResetPasswordForm({
             Continue to sign in
           </Link>
         </div>
-      </SignupShell>
+      </AuthSplitShell>
     );
   }
 
   /* -------------------------------- form ------------------------------ */
 
   return (
-    <SignupShell
+    <AuthSplitShell
+      {...HERO}
+      title="Reset your password"
+      subtitle="Enter the 6-digit code we sent you, then choose a new password."
       footerPrompt="Need a new code?"
       footerLinkLabel="Request another"
       footerLinkHref={forgotHref}
     >
-      <AuthHeading
-        icon={ICONS.key}
-        visualSize="sm"
-        visual={
-          <div className="h-full w-full scale-[1.7]">
-            <AuthAnimation animation="otp" fill />
-          </div>
-        }
-        title="Reset your password"
-        subtitle="Enter your 6-digit code, then choose a new password."
-      />
       <form
         noValidate
         aria-busy={submitting}
-        className="space-y-4"
+        className="space-y-5"
         onSubmit={handleSubmit}
       >
-        <p className="-mt-1 text-center text-xs text-slate-500">
+        <p className="text-xs text-slate-500">
           Sent to{' '}
           <span className="rounded-full bg-brand-mist px-2 py-0.5 font-semibold text-brand-navy">
             {identifier}
@@ -213,7 +214,7 @@ export default function ResetPasswordForm({
         </p>
 
         <div>
-          <div className="flex justify-center gap-2 sm:gap-2.5">
+          <div className="flex justify-start gap-2 sm:gap-2.5">
             {BOXES.map((index) => (
               <input
                 key={index}
@@ -241,7 +242,7 @@ export default function ResetPasswordForm({
           {fieldError('otp') ? (
             <p
               id="reset-otp-error"
-              className="mt-1.5 text-center text-xs font-medium text-rose-600"
+              className="mt-1.5 text-xs font-medium text-rose-600"
             >
               {fieldError('otp')}
             </p>
@@ -335,7 +336,7 @@ export default function ResetPasswordForm({
           )}
         </button>
       </form>
-    </SignupShell>
+    </AuthSplitShell>
   );
 }
 
@@ -355,20 +356,18 @@ export function ResetPasswordScreen() {
 
   if (!identifier) {
     return (
-      <SignupShell
+      <AuthSplitShell
+        {...HERO}
+        title="Reset your password"
+        subtitle="We could not tell which account this reset is for."
         footerPrompt="Start again"
         footerLinkLabel="Request a code"
         footerLinkHref="/forgot-password"
       >
-        <AuthHeading
-          icon={ICONS.key}
-          title="Reset your password"
-          subtitle="We could not tell which account this reset is for."
-        />
         <p className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-600">
           Open the link from your recovery email, or request a new code.
         </p>
-      </SignupShell>
+      </AuthSplitShell>
     );
   }
 
