@@ -2,33 +2,23 @@
 
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import {
-  useRef,
-  useState,
-  type ClipboardEvent,
-  type FormEvent,
-  type KeyboardEvent,
-} from 'react';
+import { useState, type FormEvent } from 'react';
 import AuthAnimation from './AuthAnimation';
 import AuthSplitShell, { Accent } from './AuthSplitShell';
 import { Field, StrengthMeter } from './AuthField';
 import {
-  OTP_LENGTH,
   sanitizeResetError,
-  validateResetPassword,
-  type ResetPasswordErrors,
-  type ResetPasswordField,
+  validateNewPassword,
+  type NewPasswordErrors,
+  type NewPasswordField,
 } from '@/lib/validation/auth';
 import { resetPassword } from '@/lib/api/auth';
 
-const BOXES = Array.from({ length: OTP_LENGTH }, (_, index) => index);
-
 /** Matches the sign-up strength meter, so both screens look the same. */
 const PASSWORD_RULES = [
-  '8+ characters',
-  'upper and lower case',
-  'a digit',
-  'a special character',
+  'At least 8 characters',
+  'One uppercase and one lowercase letter',
+  'One digit and one special character',
 ];
 
 /** The split-screen panel shared by every state of this page. */
@@ -46,6 +36,8 @@ const HERO = {
 export interface ResetPasswordFormProps {
   /** The account the recovery code was issued for. */
   identifier: string;
+  /** The code typed on `/forgot-password`, still unspent. */
+  otp: string;
   loginHref?: string;
   forgotHref?: string;
 }
@@ -53,98 +45,51 @@ export interface ResetPasswordFormProps {
 /**
  * Password reset (M2-4-09).
  *
- * The password rules are NOT re-implemented here - `validateResetPassword`
+ * The code is no longer typed here: it is collected on `/forgot-password`,
+ * which hands it over in the query string once the person has entered it.
+ * This screen therefore holds only the two password fields.
+ *
+ * The password rules are NOT re-implemented here - `validateNewPassword`
  * delegates to the same `validatePassword` the sign-up screen uses, so a
  * password that would have been accepted at registration is always accepted
  * here, and the two can never drift.
  *
- * Failures are mapped by `sanitizeResetError`, which distinguishes expired
- * code, wrong code, throttling and a locked account. That is safe on this
- * screen (unlike sign-in) because the user has already proved ownership of
- * the recovery destination.
+ * The backend still verifies the code in the same transaction that changes
+ * the password, so a wrong or expired code surfaces here (via
+ * `sanitizeResetError`) and the code remains single-use. Distinguishing the
+ * failures is safe on this screen (unlike sign-in) because the person has
+ * already proved ownership of the recovery destination.
  */
 export default function ResetPasswordForm({
   identifier,
+  otp,
   loginHref = '/login',
   forgotHref = '/forgot-password',
 }: ResetPasswordFormProps) {
-  const [digits, setDigits] = useState<string[]>(() =>
-    Array.from({ length: OTP_LENGTH }, () => '')
-  );
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [touched, setTouched] = useState<
-    Partial<Record<ResetPasswordField, boolean>>
-  >({});
+  const [touched, setTouched] = useState<Partial<Record<NewPasswordField, boolean>>>({});
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const boxesRef = useRef<Array<HTMLInputElement | null>>([]);
+  const validation = validateNewPassword({ password, confirmPassword });
 
-  const otp = digits.join('');
-  const validation = validateResetPassword({ otp, password, confirmPassword });
-
-  function fieldError(field: ResetPasswordField): string | undefined {
+  function fieldError(field: NewPasswordField): string | undefined {
     return touched[field] ? validation[field] : undefined;
   }
 
-  function touch(field: ResetPasswordField) {
+  function touch(field: NewPasswordField) {
     setTouched((previous) => ({ ...previous, [field]: true }));
   }
-
-  /* ------------------------------ OTP boxes --------------------------- */
-
-  function setDigit(index: number, raw: string) {
-    const digit = raw.replace(/\D/g, '').slice(-1);
-    setDigits((previous) => {
-      const next = [...previous];
-      next[index] = digit;
-      return next;
-    });
-    setFormError(null);
-
-    // Typing a digit jumps forward, which is what people expect from a
-    // one-time-code field on both keyboard and phone.
-    if (digit && index < OTP_LENGTH - 1) {
-      boxesRef.current[index + 1]?.focus();
-    }
-  }
-
-  function handleKeyDown(
-    index: number,
-    event: KeyboardEvent<HTMLInputElement>
-  ) {
-    if (event.key === 'Backspace' && !digits[index] && index > 0) {
-      boxesRef.current[index - 1]?.focus();
-    }
-  }
-
-  function handlePaste(event: ClipboardEvent<HTMLInputElement>) {
-    const pasted = event.clipboardData
-      .getData('text')
-      .replace(/\D/g, '')
-      .slice(0, OTP_LENGTH);
-
-    if (!pasted) return;
-    event.preventDefault();
-
-    setDigits(
-      Array.from({ length: OTP_LENGTH }, (_, index) => pasted[index] ?? '')
-    );
-    setFormError(null);
-    boxesRef.current[Math.min(pasted.length, OTP_LENGTH - 1)]?.focus();
-  }
-
-  /* ------------------------------- submit ----------------------------- */
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError(null);
 
     if (hasError(validation)) {
-      setTouched({ otp: true, password: true, confirmPassword: true });
+      setTouched({ password: true, confirmPassword: true });
       setFormError('Please check the highlighted fields.');
       return;
     }
@@ -164,12 +109,8 @@ export default function ResetPasswordForm({
 
   if (done) {
     return (
-      <AuthSplitShell
-        {...HERO}
-        title="Password updated"
-        subtitle="You are all set."
-      >
-        <div className="space-y-4">
+      <AuthSplitShell {...HERO} title="Password updated" subtitle="You are all set.">
+        <div className="space-y-5">
           <p
             role="status"
             className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-800"
@@ -180,7 +121,7 @@ export default function ResetPasswordForm({
 
           <Link
             href={loginHref}
-            className="flex w-full items-center justify-center rounded-xl bg-brand-navy px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all hover:-translate-y-px hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 active:translate-y-0 active:scale-[0.99]"
+            className="flex w-full items-center justify-center rounded-xl bg-brand-navy px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all hover:-translate-y-px hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 active:translate-y-0 active:scale-[0.99] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-brand-navy/50 disabled:shadow-none"
           >
             Continue to sign in
           </Link>
@@ -195,7 +136,7 @@ export default function ResetPasswordForm({
     <AuthSplitShell
       {...HERO}
       title="Reset your password"
-      subtitle="Enter the 6-digit code we sent you, then choose a new password."
+      subtitle="Choose a new password for your account."
       footerPrompt="Need a new code?"
       footerLinkLabel="Request another"
       footerLinkHref={forgotHref}
@@ -208,46 +149,8 @@ export default function ResetPasswordForm({
       >
         <p className="text-xs text-slate-500">
           Sent to{' '}
-          <span className="rounded-full bg-brand-mist px-2 py-0.5 font-semibold text-brand-navy">
-            {identifier}
-          </span>
+          <span className="font-semibold text-slate-700">{identifier}</span>
         </p>
-
-        <div>
-          <div className="flex justify-start gap-2 sm:gap-2.5">
-            {BOXES.map((index) => (
-              <input
-                key={index}
-                ref={(node) => {
-                  boxesRef.current[index] = node;
-                }}
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={1}
-                value={digits[index]}
-                aria-label={`Verification code digit ${index + 1}`}
-                aria-invalid={fieldError('otp') ? true : undefined}
-                aria-describedby={
-                  fieldError('otp') ? 'reset-otp-error' : undefined
-                }
-                onChange={(event) => setDigit(index, event.target.value)}
-                onKeyDown={(event) => handleKeyDown(index, event)}
-                onPaste={handlePaste}
-                className="h-12 w-10 rounded-xl border-2 border-slate-200 bg-slate-50 text-center text-xl font-bold text-brand-navy outline-none transition-all focus:border-brand-navy focus:bg-white focus:ring-4 focus:ring-brand-navy/10 sm:h-14 sm:w-12"
-              />
-            ))}
-          </div>
-
-          {fieldError('otp') ? (
-            <p
-              id="reset-otp-error"
-              className="mt-1.5 text-xs font-medium text-rose-600"
-            >
-              {fieldError('otp')}
-            </p>
-          ) : null}
-        </div>
 
         <div className="space-y-1.5">
           <Field
@@ -272,9 +175,13 @@ export default function ResetPasswordForm({
 
           {password ? <StrengthMeter password={password} /> : null}
 
-          <p className="text-xs text-slate-500">
-            {PASSWORD_RULES.join(' · ')}
-          </p>
+          <ul className="space-y-1 pt-1">
+            {PASSWORD_RULES.map((rule) => (
+              <li key={rule} className="text-xs text-slate-500">
+                {rule}
+              </li>
+            ))}
+          </ul>
         </div>
 
         <Field
@@ -294,18 +201,27 @@ export default function ResetPasswordForm({
         />
 
         {formError ? (
-          <p
+          <div
             role="alert"
-            className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700"
+            className="space-y-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3"
           >
-            {formError}
-          </p>
+            <p className="text-sm font-medium text-rose-700">{formError}</p>
+
+            {/* A rejected code can only be fixed by asking for a fresh one,
+                so the way out is offered right where the message appears. */}
+            <Link
+              href={forgotHref}
+              className="inline-block text-sm font-semibold text-orange-700 hover:text-orange-800 hover:underline"
+            >
+              Request another code
+            </Link>
+          </div>
         ) : null}
 
         <button
           type="submit"
           disabled={submitting}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-navy px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all hover:-translate-y-px hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 active:translate-y-0 active:scale-[0.99] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-brand-navy/50 disabled:shadow-none"
+          className="flex w-full items-center justify-center rounded-xl bg-brand-navy px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all hover:-translate-y-px hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 active:translate-y-0 active:scale-[0.99] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-brand-navy/50 disabled:shadow-none"
         >
           {submitting ? (
             <>
@@ -341,20 +257,22 @@ export default function ResetPasswordForm({
 }
 
 /** True when at least one field holds an error. */
-function hasError(errors: ResetPasswordErrors): boolean {
+function hasError(errors: NewPasswordErrors): boolean {
   return Object.keys(errors).length > 0;
 }
 
 /**
- * Reads `?identifier=` so the code the user already received stays bound to
- * its account. Without it there is nothing to reset, so the screen points
- * back at `/forgot-password` instead of showing a form that cannot succeed.
+ * Reads `?identifier=` and `?code=`, both written by `/forgot-password`
+ * after the code was entered. Without them there is nothing to reset, so the
+ * screen points back at `/forgot-password` instead of showing a form that
+ * cannot succeed.
  */
 export function ResetPasswordScreen() {
   const params = useSearchParams();
   const identifier = params.get('identifier')?.trim() ?? '';
+  const otp = params.get('code')?.trim() ?? '';
 
-  if (!identifier) {
+  if (!identifier || !otp) {
     return (
       <AuthSplitShell
         {...HERO}
@@ -365,11 +283,12 @@ export function ResetPasswordScreen() {
         footerLinkHref="/forgot-password"
       >
         <p className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-600">
-          Open the link from your recovery email, or request a new code.
+          Enter your verification code on the previous page, or request a new
+          one.
         </p>
       </AuthSplitShell>
     );
   }
 
-  return <ResetPasswordForm identifier={identifier} />;
+  return <ResetPasswordForm identifier={identifier} otp={otp} />;
 }

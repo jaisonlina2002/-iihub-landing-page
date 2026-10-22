@@ -92,6 +92,9 @@ export function Field({
             'w-full rounded-xl border bg-slate-50/60 px-4 py-3 text-base text-slate-900 sm:text-sm',
             'shadow-sm transition-all duration-150 placeholder:text-slate-400',
             'focus:bg-white focus:outline-none focus:ring-4',
+            // The `+91` span sits over the control, so this side needs the
+            // room to keep the typed digits clear of it. `pl` outranks `px`
+            // in the generated stylesheet, so the two do not fight.
             prefix ? 'pl-12' : '',
             reveal ? 'pr-16' : '',
             error
