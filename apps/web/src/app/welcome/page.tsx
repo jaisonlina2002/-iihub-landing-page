@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import AuthAnimation from '@/components/auth/AuthAnimation';
 import AuthHeading, { ICONS } from '@/components/auth/AuthHeading';
 import SignupShell from '@/components/auth/SignupShell';
 import { goToPrototypeDashboard } from '@/lib/post-auth';
@@ -35,6 +36,7 @@ export default function WelcomePage() {
     <SignupShell>
       <AuthHeading
         icon={ICONS.check}
+        visual={<AuthAnimation animation="profile" fill />}
         title="One last step"
         subtitle="Your account is created and you're signed in."
       />
@@ -42,13 +44,23 @@ export default function WelcomePage() {
       <div className="space-y-4">
         {/* Why complete the profile - the whole reason this card exists. */}
         <div className="rounded-2xl bg-brand-mist p-4">
-          <p className="text-sm leading-relaxed text-slate-700">
-            Profiles that are{' '}
-            <span className="font-semibold text-brand-navy">100% complete</span>{' '}
-            are fully visible and discoverable to everyone else across the
-            platform. An incomplete profile will not appear in search,
-            directories or collaboration requests.
+          <p className="text-sm font-semibold text-slate-800">
+            Complete profiles are fully visible across the platform. You will:
           </p>
+          <ul className="mt-2 space-y-1.5">
+            {[
+              'Appear in search and directories',
+              'Receive collaboration requests',
+              'Stand out with a 100% complete profile',
+            ].map((item) => (
+              <li key={item} className="flex items-center gap-2 text-sm text-slate-600">
+                <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-emerald-600" fill="currentColor" aria-hidden="true">
+                  <path fillRule="evenodd" clipRule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm3.78-9.72a.75.75 0 0 0-1.06-1.06L9 10.94 7.28 9.22a.75.75 0 0 0-1.06 1.06l2.25 2.25a.75.75 0 0 0 1.06 0l4.25-4.25z" />
+                </svg>
+                {item}
+              </li>
+            ))}
+          </ul>
         </div>
 
         <p className="text-center text-sm text-slate-500">

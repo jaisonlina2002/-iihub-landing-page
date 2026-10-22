@@ -3,6 +3,10 @@ import type { ReactNode } from 'react';
 interface AuthHeadingProps {
   /** SVG path data (24x24 viewBox) for the icon tile. */
   icon: string;
+  /** An animation shown instead of the icon tile (`<AuthAnimation fill />`). */
+  visual?: ReactNode;
+  /** `sm` for forms that are already tall. */
+  visualSize?: 'md' | 'sm';
   title: string;
   subtitle?: ReactNode;
   /** Left-align (long text pages) instead of centring. */
@@ -17,6 +21,8 @@ interface AuthHeadingProps {
  */
 export default function AuthHeading({
   icon,
+  visual,
+  visualSize = 'md',
   title,
   subtitle,
   align = 'center',
@@ -29,15 +35,27 @@ export default function AuthHeading({
         centred ? 'flex-col items-center text-center' : 'items-center gap-4'
       }`}
     >
-      <span
-        className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-navy to-[#0b52bd] text-white shadow-lg shadow-brand-navy/30 ${
-          centred ? 'mb-2 [@media(max-height:660px)]:hidden' : ''
-        }`}
-      >
-        <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor" aria-hidden="true">
-          <path d={icon} />
-        </svg>
-      </span>
+      {visual ? (
+        <div
+          className={`mb-1 shrink-0 ${
+            visualSize === 'sm'
+              ? 'h-24 w-24 [@media(max-height:760px)]:h-20 [@media(max-height:760px)]:w-20 [@media(max-height:660px)]:hidden'
+              : 'h-36 w-36 [@media(max-height:700px)]:h-24 [@media(max-height:700px)]:w-24 [@media(max-height:620px)]:hidden'
+          }`}
+        >
+          {visual}
+        </div>
+      ) : (
+        <span
+          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-navy to-[#0b52bd] text-white shadow-lg shadow-brand-navy/30 ${
+            centred ? 'mb-2 [@media(max-height:660px)]:hidden' : ''
+          }`}
+        >
+          <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor" aria-hidden="true">
+            <path d={icon} />
+          </svg>
+        </span>
+      )}
       <div className="min-w-0">
         <h1 className="font-heading text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
           {title}

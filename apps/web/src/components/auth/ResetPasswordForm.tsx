@@ -9,6 +9,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
+import AuthAnimation from './AuthAnimation';
 import AuthHeading, { ICONS } from './AuthHeading';
 import SignupShell from './SignupShell';
 import { Field, StrengthMeter } from './AuthField';
@@ -153,7 +154,12 @@ export default function ResetPasswordForm({
   if (done) {
     return (
       <SignupShell>
-        <AuthHeading icon={ICONS.check} title="Password updated" subtitle="You are all set." />
+        <AuthHeading
+          icon={ICONS.check}
+          visual={<AuthAnimation animation="profile" fill />}
+          title="Password updated"
+          subtitle="You are all set."
+        />
         <div className="space-y-4">
           <p
             role="status"
@@ -184,8 +190,14 @@ export default function ResetPasswordForm({
     >
       <AuthHeading
         icon={ICONS.key}
+        visualSize="sm"
+        visual={
+          <div className="h-full w-full scale-[1.7]">
+            <AuthAnimation animation="otp" fill />
+          </div>
+        }
         title="Reset your password"
-        subtitle="Enter the 6-digit code we sent you, then choose a new password."
+        subtitle="Enter your 6-digit code, then choose a new password."
       />
       <form
         noValidate

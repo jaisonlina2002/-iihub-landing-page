@@ -105,12 +105,33 @@ export default function GoogleConfirmForm({
         onSubmit={handleSubmit}
       >
         {/* ---------------- read-only, straight from Google -------------- */}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <ReadOnlyField id="google-name" label="Full Name" value={name} />
-          <ReadOnlyField id="google-email" label="Email Address" value={email} />
+        <div
+          role="group"
+          aria-label="Your Google account"
+          className="flex items-center gap-3 rounded-2xl bg-brand-mist p-3.5"
+        >
+          <span
+            aria-hidden="true"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-navy to-[#0b52bd] text-lg font-bold text-white shadow-md shadow-brand-navy/30"
+          >
+            {(name.trim()[0] ?? '?').toUpperCase()}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-bold text-slate-900">{name}</p>
+            <p className="truncate text-sm text-slate-600">{email}</p>
+          </div>
+          <span className="flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200">
+            <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z" />
+              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z" />
+              <path fill="#FBBC05" d="M5.84 14.1A6.6 6.6 0 0 1 5.5 12c0-.73.13-1.44.34-2.1V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84z" />
+              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z" />
+            </svg>
+            Google
+          </span>
         </div>
 
-        <p className="-mt-1 rounded-xl bg-brand-mist px-3.5 py-2 text-xs leading-relaxed text-slate-600">
+        <p className="-mt-1 text-center text-xs text-slate-500">
           These details come from your Google account and cannot be changed
           here.
         </p>
@@ -268,42 +289,5 @@ export default function GoogleConfirmForm({
         </button>
       </form>
     </SignupShell>
-  );
-}
-
-/**
- * A value the user may read and copy but not edit.
- *
- * `readOnly` rather than `disabled`: a disabled input is dropped from the
- * tab order and many screen readers skip it, which would hide the single
- * most important fact on this screen - which Google account is being used.
- */
-function ReadOnlyField({
-  id,
-  label,
-  value,
-}: {
-  id: string;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <label
-        htmlFor={id}
-        className="text-xs font-semibold uppercase tracking-wide text-slate-500"
-      >
-        {label}
-      </label>
-      <input
-        id={id}
-        name={id}
-        type="text"
-        value={value}
-        readOnly
-        aria-readonly="true"
-        className="w-full cursor-default rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-base text-slate-700 outline-none sm:text-sm"
-      />
-    </div>
   );
 }
