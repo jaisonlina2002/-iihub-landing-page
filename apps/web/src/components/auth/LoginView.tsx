@@ -304,7 +304,7 @@ export default function LoginView({
 }
 
 /** The IIH badge used in the page header. */
-function LogoMark() {
+export function LogoMark() {
   return (
     <span className="flex items-center justify-center rounded-xl bg-brand-ink px-2.5 py-2 text-sm font-black shadow-md shadow-brand-navy/30 ring-1 ring-white/10">
       <span className="text-[#FF9933]">I</span>

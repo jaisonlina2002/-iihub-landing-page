@@ -1,9 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import AccountTypeSwitch from '@/components/auth/AccountTypeSwitch';
-import AuthCard from '@/components/auth/AuthCard';
-import AuthVisual from '@/components/auth/AuthVisual';
+import OrgAuthShell from '@/components/auth/OrgAuthShell';
 import OrgLoginForm from '@/components/auth/OrgLoginForm';
 import { loginOrganisation } from '@/lib/api/org';
 
@@ -30,18 +28,15 @@ export default function OrgLoginPage() {
   }
 
   return (
-    <AuthCard
+    <OrgAuthShell
+      mode="signin"
       title="Organisation Sign In"
       subtitle={SUBTITLE}
-      accountSwitch={<AccountTypeSwitch current="organisation" mode="signin" />}
-      visual={<AuthVisual animation="login" />}
-      visualTitle="Welcome back"
-      visualSubtitle="Manage your organisation or institute's verified work and team members."
       footerPrompt="Not registered yet?"
       footerLinkLabel="Register your organisation"
       footerLinkHref="/org/signup"
     >
       <OrgLoginForm onSubmit={handleSubmit} />
-    </AuthCard>
+    </OrgAuthShell>
   );
 }

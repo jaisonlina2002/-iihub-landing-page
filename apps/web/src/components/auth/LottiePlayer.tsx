@@ -5,9 +5,11 @@ import lottie from 'lottie-web';
 
 type Props = {
   animationData: object;
+  /** CSS height of the box; the 250px default suits the small card visuals. */
+  height?: string;
 };
 
-export default function LottiePlayer({ animationData }: Props) {
+export default function LottiePlayer({ animationData, height = '250px' }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -36,5 +38,5 @@ export default function LottiePlayer({ animationData }: Props) {
     };
   }, [animationData]);
 
-  return <div ref={containerRef} style={{ width: '100%', height: '250px' }} />;
+  return <div ref={containerRef} style={{ width: '100%', height }} />;
 }
