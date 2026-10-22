@@ -44,7 +44,7 @@ type Props = {
    * Linux servers are case-sensitive, so `Login.json` would work on
    * Windows but fail after deploy.
    */
-  animation: 'login' | 'profile' | 'email' | 'security' | 'organization' | 'business-team';
+  animation: 'login' | 'profile' | 'email' | 'security' | 'organization' | 'business-team' | 'otp';
   /** Fill the parent's box instead of the small 250px card visual. */
   fill?: boolean;
 };

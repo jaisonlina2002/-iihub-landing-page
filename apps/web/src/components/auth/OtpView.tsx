@@ -6,7 +6,8 @@ import type {
   KeyboardEvent,
 } from 'react';
 import { useState } from 'react';
-import AuthCard from './AuthCard';
+import AuthAnimation from './AuthAnimation';
+import SignupShell from './SignupShell';
 
 export interface OtpViewProps {
   title?: string;
@@ -41,7 +42,7 @@ export interface OtpViewProps {
   loading?: boolean;
   /** Blocks submit, e.g. while the account is locked. */
   disabled?: boolean;
-    /** Banner text, rendered with `role="alert"`. */
+  /** Banner text, rendered with `role="alert"`. */
   error?: string | null;
   /**
    * Attempts still available. Rendered only when supplied, because the
@@ -51,9 +52,14 @@ export interface OtpViewProps {
   attemptsLeft?: number;
 }
 
+/**
+ * The verification-code screen: one centred card on the sign-up backdrop,
+ * with the verification animation on top, six large digit boxes, and the
+ * resend and verify controls below. Sized to fit one screen without scrolling.
+ */
 export default function OtpView({
-  title = 'Verify Your Account',
-  subtitle = 'Enter the 6-digit OTP sent to your registered contact.',
+  title = 'Verify your account',
+  subtitle = 'Enter the 6-digit code we sent you.',
   destination = 'user@***.com',
   digits,
   onDigitChange,
@@ -98,18 +104,31 @@ export default function OtpView({
   const isSubmitDisabled = disabled || loading;
 
   return (
-    <AuthCard title={title} subtitle={subtitle}>
-      <form onSubmit={handleSubmit} className="space-y-5">
-        {/* OTP Destination */}
-        <p className="text-center text-xs text-slate-500">
-          Sent to{' '}
-          <span className="font-semibold text-slate-700">
-            {destination}
-          </span>
-        </p>
+    <SignupShell
+      footerPrompt="Wrong details?"
+      footerLinkLabel="Start over"
+      footerLinkHref="/signup"
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="flex flex-col items-center text-center">
+          {/* The animation shrinks on short screens so the card never scrolls. */}
+          <div className="mb-4 h-36 w-36 scale-[1.7] [@media(max-height:700px)]:h-24 [@media(max-height:700px)]:w-24 [@media(max-height:700px)]:scale-[1.5]">
+            <AuthAnimation animation="otp" fill />
+          </div>
 
-        {/* OTP Boxes */}
-        <div className="flex justify-center gap-2 sm:gap-3">
+          <h1 className="font-heading text-xl font-extrabold tracking-tight text-slate-900">
+            {title}
+          </h1>
+          <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>
+
+          <p className="mt-2 max-w-full truncate rounded-full bg-brand-mist px-3 py-1 text-xs text-slate-600">
+            Sent to{' '}
+            <span className="font-semibold text-brand-navy">{destination}</span>
+          </p>
+        </div>
+
+        {/* OTP boxes */}
+        <div className="flex justify-center gap-2 sm:gap-2.5">
           {value.map((digit, index) => (
             <input
               key={index}
@@ -119,52 +138,38 @@ export default function OtpView({
               autoComplete="one-time-code"
               maxLength={1}
               value={digit}
-              onChange={(event) =>
-                handleChange(index, event.target.value)
-              }
+              onChange={(event) => handleChange(index, event.target.value)}
               onKeyDown={(event) => onDigitKeyDown?.(index, event)}
               onPaste={(event) => onDigitPaste?.(index, event)}
-              className="h-11 w-10 rounded-xl border border-slate-300 text-center text-lg font-semibold text-slate-900 transition-colors outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 sm:h-12 sm:w-12"
+              className={`h-12 w-10 rounded-xl border-2 text-center text-xl font-bold text-brand-navy outline-none transition-all focus:border-brand-navy focus:bg-white focus:ring-4 focus:ring-brand-navy/10 sm:h-14 sm:w-12 ${
+                digit
+                  ? 'border-brand-navy/40 bg-brand-mist'
+                  : 'border-slate-200 bg-slate-50'
+              }`}
               aria-label={`OTP digit ${index + 1}`}
             />
           ))}
         </div>
 
-                {/* Code validity + attempts. Shown above resend so the user reads
-            the constraint before they try again. */}
-        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-center text-xs text-slate-600">
-          <p>
-            This code is valid for{' '}
-            <span className="font-semibold text-slate-800">10 minutes</span>.
-          </p>
+        {/* Code validity + attempts, above resend so the constraint is read
+            before trying again. */}
+        <p className="text-center text-xs text-slate-500">
+          This code is valid for{' '}
+          <span className="font-semibold text-slate-800">10 minutes</span>
+          {attemptsLeft !== undefined ? (
+            <>
+              {' '}
+              &middot;{' '}
+              <span role="status">
+                <span className="font-semibold text-slate-800">
+                  {attemptsLeft}
+                </span>{' '}
+                {attemptsLeft === 1 ? 'attempt' : 'attempts'} left
+              </span>
+            </>
+          ) : null}
+        </p>
 
-          {attemptsLeft !== undefined && (
-            <p className="mt-1" role="status">
-              <span className="font-semibold text-slate-800">
-                {attemptsLeft}
-              </span>{' '}
-              {attemptsLeft === 1 ? 'attempt' : 'attempts'} left
-            </p>
-          )}
-        </div>
-
-        {/* Resend OTP */}
-        <div className="text-center text-sm text-slate-500">
-          <p>
-            Resend in <span className="font-mono">{resendIn}</span>
-          </p>
-
-          <button
-            type="button"
-            onClick={onResend}
-            disabled={resendDisabled}
-            className="mt-1 font-medium text-indigo-600 underline hover:text-indigo-700 disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline"
-          >
-            Resend OTP
-          </button>
-        </div>
-
-        {/* Error Message */}
         {error ? (
           <div
             role="alert"
@@ -174,11 +179,10 @@ export default function OtpView({
           </div>
         ) : null}
 
-        {/* Verify Button */}
         <button
           type="submit"
           disabled={isSubmitDisabled}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-indigo-500/30 transition-all hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-indigo-400 disabled:shadow-none"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-navy px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all hover:-translate-y-px hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 active:translate-y-0 active:scale-[0.99] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-brand-navy/50 disabled:shadow-none"
         >
           {loading && (
             <svg
@@ -204,12 +208,26 @@ export default function OtpView({
             </svg>
           )}
 
-          <span>
-            {loading ? 'Verifying...' : 'Verify & Proceed'}
-          </span>
+          <span>{loading ? 'Verifying...' : 'Verify & Proceed'}</span>
         </button>
+
+        {/* Resend OTP */}
+        <div className="flex items-center justify-center gap-2 text-sm text-slate-500">
+          <span>
+            Didn&apos;t get it? Resend in{' '}
+            <span className="font-mono text-slate-700">{resendIn}</span>
+          </span>
+          <button
+            type="button"
+            onClick={onResend}
+            disabled={resendDisabled}
+            className="rounded font-semibold text-orange-700 underline-offset-4 hover:text-orange-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline"
+          >
+            Resend OTP
+          </button>
+        </div>
       </form>
-    </AuthCard>
+    </SignupShell>
   );
 }
 
