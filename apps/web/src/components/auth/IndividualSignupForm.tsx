@@ -274,7 +274,7 @@ export default function IndividualSignupForm({
               label="Email Address"
               type="email"
               autoComplete="email"
-              placeholder="you@institute.ac.in"
+              placeholder="yourname@email.com"
               value={values.email}
               error={fieldError('email')}
               required
@@ -309,7 +309,7 @@ export default function IndividualSignupForm({
                   type="tel"
                   autoComplete="tel-national"
                   inputMode="numeric"
-                  placeholder="Enter your mobile number"
+                  placeholder="98765 43210"
                   value={values.mobile}
                   required
                   maxLength={MOBILE_LENGTH}
@@ -360,7 +360,7 @@ export default function IndividualSignupForm({
                 label="First Name"
                 type="text"
                 autoComplete="given-name"
-                placeholder="First name"
+                placeholder="e.g. Priya"
                 value={values.firstName}
                 error={firstError}
                 required
@@ -372,7 +372,7 @@ export default function IndividualSignupForm({
                 label="Last Name (optional)"
                 type="text"
                 autoComplete="family-name"
-                placeholder="Last name"
+                placeholder="e.g. Nair"
                 value={values.lastName}
                 error={lastError}
                 onChange={(value) => set('lastName', value)}
@@ -390,7 +390,7 @@ export default function IndividualSignupForm({
                 label="Password"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
-                placeholder="Create a password"
+                placeholder="At least 8 characters"
                 value={values.password}
                 error={fieldError('password')}
                 required
@@ -411,7 +411,7 @@ export default function IndividualSignupForm({
               label="Confirm Password"
               type={showConfirmPassword ? 'text' : 'password'}
               autoComplete="new-password"
-              placeholder="Re-enter your password"
+              placeholder="Type it once more"
               value={values.confirmPassword}
               error={fieldError('confirmPassword')}
               required
