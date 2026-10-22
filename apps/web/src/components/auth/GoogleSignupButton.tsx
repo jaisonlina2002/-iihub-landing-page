@@ -24,7 +24,7 @@ export default function GoogleSignupButton() {
       <button
         type="button"
         onClick={handleClick}
-        className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-sm transition-all hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 active:scale-[0.99]"
+        className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-sm transition-all hover:bg-slate-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 active:scale-[0.99]"
       >
         <svg
           className="h-4 w-4"
@@ -56,7 +56,7 @@ export default function GoogleSignupButton() {
       {showNotice && (
         <div
           role="status"
-          className="flex items-start justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-sm text-indigo-800"
+          className="flex items-start justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-sm text-sky-900"
         >
           <p>
             <span className="font-semibold">Coming soon in Sprint 6.</span>{' '}
@@ -66,7 +66,7 @@ export default function GoogleSignupButton() {
             type="button"
             onClick={() => setShowNotice(false)}
             aria-label="Dismiss Google sign-in notice"
-            className="shrink-0 rounded-md px-1.5 py-0.5 text-indigo-500 hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="shrink-0 rounded-md px-1.5 py-0.5 text-sky-600 hover:bg-sky-100 focus:outline-none focus:ring-2 focus:ring-brand-orange"
           >
             ✕
           </button>

@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import AuthCard from './AuthCard';
+import AuthHeading, { ICONS } from './AuthHeading';
+import SignupShell from './SignupShell';
 import { confirmGoogleAccount } from '@/lib/api/auth';
 import {
   MOBILE_LENGTH,
@@ -91,27 +92,25 @@ export default function GoogleConfirmForm({
   }
 
   return (
-    <AuthCard
-      title="Confirm your details"
-      subtitle={SUBTITLE}
-      width="md"
+    <SignupShell
       footerPrompt="Not you?"
       footerLinkLabel="Use a different account"
       footerLinkHref="/login"
     >
+      <AuthHeading icon={ICONS.user} title="Confirm your details" subtitle={SUBTITLE} />
       <form
         noValidate
         aria-busy={submitting}
-        className="space-y-5"
+        className="space-y-4"
         onSubmit={handleSubmit}
       >
         {/* ---------------- read-only, straight from Google -------------- */}
-        <div className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <ReadOnlyField id="google-name" label="Full Name" value={name} />
           <ReadOnlyField id="google-email" label="Email Address" value={email} />
         </div>
 
-        <p className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-600">
+        <p className="-mt-1 rounded-xl bg-brand-mist px-3.5 py-2 text-xs leading-relaxed text-slate-600">
           These details come from your Google account and cannot be changed
           here.
         </p>
@@ -142,7 +141,7 @@ export default function GoogleConfirmForm({
               type="tel"
               autoComplete="tel-national"
               inputMode="numeric"
-              placeholder="Enter your mobile number"
+              placeholder="98765 43210"
               value={mobile}
               maxLength={MOBILE_LENGTH}
               aria-invalid={mobileError ? true : undefined}
@@ -156,7 +155,7 @@ export default function GoogleConfirmForm({
                 setFormError(null);
               }}
               onBlur={() => setMobileTouched(true)}
-              className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10 sm:text-sm"
+              className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-brand-navy focus:outline-none focus:ring-4 focus:ring-brand-navy/10 sm:text-sm"
             />
           </div>
 
@@ -195,20 +194,20 @@ export default function GoogleConfirmForm({
                 setTermsTouched(true);
                 setFormError(null);
               }}
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-orange-700 focus:ring-brand-orange"
             />
             <span>
               I agree to the{' '}
               <Link
                 href={termsHref}
-                className="font-semibold text-indigo-600 hover:underline"
+                className="font-semibold text-orange-700 hover:underline"
               >
                 Terms &amp; Conditions
               </Link>{' '}
               and the{' '}
               <Link
                 href={privacyHref}
-                className="font-semibold text-indigo-600 hover:underline"
+                className="font-semibold text-orange-700 hover:underline"
               >
                 Privacy Policy
               </Link>
@@ -237,7 +236,7 @@ export default function GoogleConfirmForm({
         <button
           type="submit"
           disabled={submitting}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-indigo-500/30 transition-all hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-indigo-400 disabled:shadow-none"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-navy px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all hover:-translate-y-px hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 active:translate-y-0 active:scale-[0.99] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-brand-navy/50 disabled:shadow-none"
         >
           {submitting ? (
             <>
@@ -268,7 +267,7 @@ export default function GoogleConfirmForm({
           )}
         </button>
       </form>
-    </AuthCard>
+    </SignupShell>
   );
 }
 

@@ -9,7 +9,8 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
-import AuthCard from './AuthCard';
+import AuthHeading, { ICONS } from './AuthHeading';
+import SignupShell from './SignupShell';
 import { Field, StrengthMeter } from './AuthField';
 import {
   OTP_LENGTH,
@@ -24,9 +25,10 @@ const BOXES = Array.from({ length: OTP_LENGTH }, (_, index) => index);
 
 /** Matches the sign-up strength meter, so both screens look the same. */
 const PASSWORD_RULES = [
-  'At least 8 characters',
-  'One uppercase and one lowercase letter',
-  'One digit and one special character',
+  '8+ characters',
+  'upper and lower case',
+  'a digit',
+  'a special character',
 ];
 
 export interface ResetPasswordFormProps {
@@ -150,8 +152,9 @@ export default function ResetPasswordForm({
 
   if (done) {
     return (
-      <AuthCard title="Password updated" align="center" width="md">
-        <div className="space-y-5">
+      <SignupShell>
+        <AuthHeading icon={ICONS.check} title="Password updated" subtitle="You are all set." />
+        <div className="space-y-4">
           <p
             role="status"
             className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-800"
@@ -162,42 +165,43 @@ export default function ResetPasswordForm({
 
           <Link
             href={loginHref}
-            className="flex w-full items-center justify-center rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 active:scale-[0.99]"
+            className="flex w-full items-center justify-center rounded-xl bg-brand-navy px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all hover:-translate-y-px hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 active:translate-y-0 active:scale-[0.99]"
           >
             Continue to sign in
           </Link>
         </div>
-      </AuthCard>
+      </SignupShell>
     );
   }
 
   /* -------------------------------- form ------------------------------ */
 
   return (
-    <AuthCard
-      title="Reset your password"
-      subtitle="Enter the 6-digit code we sent you, then choose a new password."
+    <SignupShell
       footerPrompt="Need a new code?"
       footerLinkLabel="Request another"
       footerLinkHref={forgotHref}
     >
+      <AuthHeading
+        icon={ICONS.key}
+        title="Reset your password"
+        subtitle="Enter the 6-digit code we sent you, then choose a new password."
+      />
       <form
         noValidate
         aria-busy={submitting}
-        className="space-y-5"
+        className="space-y-4"
         onSubmit={handleSubmit}
       >
-        <p className="text-center text-xs text-slate-500">
+        <p className="-mt-1 text-center text-xs text-slate-500">
           Sent to{' '}
-          <span className="font-semibold text-slate-700">{identifier}</span>
+          <span className="rounded-full bg-brand-mist px-2 py-0.5 font-semibold text-brand-navy">
+            {identifier}
+          </span>
         </p>
 
         <div>
-          <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Verification code
-          </span>
-
-          <div className="flex justify-center gap-2 sm:gap-3">
+          <div className="flex justify-center gap-2 sm:gap-2.5">
             {BOXES.map((index) => (
               <input
                 key={index}
@@ -217,7 +221,7 @@ export default function ResetPasswordForm({
                 onChange={(event) => setDigit(index, event.target.value)}
                 onKeyDown={(event) => handleKeyDown(index, event)}
                 onPaste={handlePaste}
-                className="h-11 w-10 rounded-xl border border-slate-300 text-center text-lg font-semibold text-slate-900 transition-colors outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 sm:h-12 sm:w-12"
+                className="h-12 w-10 rounded-xl border-2 border-slate-200 bg-slate-50 text-center text-xl font-bold text-brand-navy outline-none transition-all focus:border-brand-navy focus:bg-white focus:ring-4 focus:ring-brand-navy/10 sm:h-14 sm:w-12"
               />
             ))}
           </div>
@@ -255,13 +259,9 @@ export default function ResetPasswordForm({
 
           {password ? <StrengthMeter password={password} /> : null}
 
-          <ul className="space-y-1 pt-1">
-            {PASSWORD_RULES.map((rule) => (
-              <li key={rule} className="text-xs text-slate-500">
-                {rule}
-              </li>
-            ))}
-          </ul>
+          <p className="text-xs text-slate-500">
+            {PASSWORD_RULES.join(' · ')}
+          </p>
         </div>
 
         <Field
@@ -292,7 +292,7 @@ export default function ResetPasswordForm({
         <button
           type="submit"
           disabled={submitting}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-indigo-500/30 transition-all hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-indigo-400 disabled:shadow-none"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-navy px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all hover:-translate-y-px hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 active:translate-y-0 active:scale-[0.99] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-brand-navy/50 disabled:shadow-none"
         >
           {submitting ? (
             <>
@@ -323,7 +323,7 @@ export default function ResetPasswordForm({
           )}
         </button>
       </form>
-    </AuthCard>
+    </SignupShell>
   );
 }
 
@@ -343,17 +343,20 @@ export function ResetPasswordScreen() {
 
   if (!identifier) {
     return (
-      <AuthCard
-        title="Reset your password"
-        subtitle="We could not tell which account this reset is for."
+      <SignupShell
         footerPrompt="Start again"
         footerLinkLabel="Request a code"
         footerLinkHref="/forgot-password"
       >
+        <AuthHeading
+          icon={ICONS.key}
+          title="Reset your password"
+          subtitle="We could not tell which account this reset is for."
+        />
         <p className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-600">
           Open the link from your recovery email, or request a new code.
         </p>
-      </AuthCard>
+      </SignupShell>
     );
   }
 
