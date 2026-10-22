@@ -114,7 +114,7 @@ describe('AuthService', () => {
     const activeUser = {
       id: 'u-1',
       email: 'user@iihub.test',
-      accountRole: 'student',
+      accountRole: ['student'],
       accountState: 'active',
       passwordHash: PASSWORD_HASH,
     };
@@ -127,7 +127,7 @@ describe('AuthService', () => {
       ).resolves.toEqual({
         userId: 'u-1',
         email: 'user@iihub.test',
-        accountRole: 'student',
+        accountRole: ['student'],
       });
       expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
         where: { email: 'user@iihub.test' },

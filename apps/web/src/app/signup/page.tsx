@@ -1,9 +1,8 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import AuthCard from '@/components/auth/AuthCard';
-import AuthVisual from '@/components/auth/AuthVisual';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense } from 'react';
+import SignupShell from '@/components/auth/SignupShell';
 import IndividualSignupForm from '@/components/auth/IndividualSignupForm';
 import { registerUser } from '@/lib/api/auth';
 import type { SignupValues } from '@/lib/validation/signup';
@@ -19,26 +18,6 @@ import type { SignupValues } from '@/lib/validation/signup';
  * fields with a 400, so `fullName` and `accountRole` must NOT be sent.
  * Personas are chosen later, in profile setup.
  */
-const INDIVIDUAL_SUBTITLE =
-  'Join the verified innovation network and start showcasing your projects.';
-
-type AnimationName = 'profile' | 'email' | 'security';
-
-/**
- * Animation per step of the individual form (steps 0-3, see
- * `IndividualSignupForm`).
- *
- * Only three Lottie files ship, so one has to repeat. The mapping is chosen
- * so the animation changes on EVERY step transition, and the two steps that
- * share one are both "how we contact you":
- *
- *   0 Email      -> email     (contact)
- *   1 Name       -> profile   (identity)
- *   2 Mobile     -> email     (contact again, but two steps later)
- *   3 Password   -> security  (safety)
- */
-const STEP_ANIMATIONS: AnimationName[] = ['email', 'profile', 'email', 'security'];
-
 /** Carries the email forward so /otp knows which code to verify. */
 function otpHref(identifier: string, verification: unknown): string {
   const params = new URLSearchParams({ identifier, newUser: '1' });
@@ -48,9 +27,12 @@ function otpHref(identifier: string, verification: unknown): string {
   return `/otp?${params.toString()}`;
 }
 
-export default function SignupPage() {
+function SignupScreen() {
   const router = useRouter();
-  const [step, setStep] = useState(0);
+  // /signup shows the account-type screen first (the home page's Sign up
+  // button); /signup?type=individual ("Create an account" on the sign-in
+  // page) skips straight to the details.
+  const startAtDetails = useSearchParams().get('type') === 'individual';
 
   async function handleIndividualSubmit(values: SignupValues) {
     const lastName = values.lastName.trim();
@@ -68,25 +50,25 @@ export default function SignupPage() {
     router.push(otpHref(values.email, response.verification));
   }
 
-  const animation = STEP_ANIMATIONS[step] ?? 'profile';
-
   return (
-    <AuthCard
-      title="Create your IIHub Account"
-      subtitle={INDIVIDUAL_SUBTITLE}
-      align="center"
-      width="md"
+    <SignupShell
       footerPrompt="Already have an account?"
       footerLinkLabel="Sign in instead"
       footerLinkHref="/login"
-      visual={<AuthVisual animation={animation} />}
-      visualTitle="Your work, verified"
-      visualSubtitle="Publish projects, earn tokens and join innovation Circles."
     >
       <IndividualSignupForm
         onSubmit={handleIndividualSubmit}
-        onStepChange={setStep}
+        onChooseOrganisation={() => router.push('/org/signup')}
+        startAtDetails={startAtDetails}
       />
-    </AuthCard>
+    </SignupShell>
+  );
+}
+
+export default function SignupPage() {
+  return (
+    <Suspense fallback={null}>
+      <SignupScreen />
+    </Suspense>
   );
 }

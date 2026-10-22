@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import AuthCard from './AuthCard';
+import AuthAnimation from './AuthAnimation';
+import AuthSplitShell, { Accent } from './AuthSplitShell';
 import { Field, StrengthMeter } from './AuthField';
 import {
   sanitizeResetError,
@@ -19,6 +20,18 @@ const PASSWORD_RULES = [
   'One uppercase and one lowercase letter',
   'One digit and one special character',
 ];
+
+/** The split-screen panel shared by every state of this page. */
+const HERO = {
+  heroTitle: (
+    <>
+      A fresh start, <Accent>safely</Accent>
+    </>
+  ),
+  heroSubtitle:
+    'Choose a strong new password to keep your work and verified credentials secure.',
+  visual: <AuthAnimation animation="reset" fill />,
+};
 
 export interface ResetPasswordFormProps {
   /** The account the recovery code was issued for. */
@@ -96,7 +109,7 @@ export default function ResetPasswordForm({
 
   if (done) {
     return (
-      <AuthCard title="Password updated" align="center" width="md">
+      <AuthSplitShell {...HERO} title="Password updated" subtitle="You are all set.">
         <div className="space-y-5">
           <p
             role="status"
@@ -108,19 +121,20 @@ export default function ResetPasswordForm({
 
           <Link
             href={loginHref}
-            className="flex w-full items-center justify-center rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 active:scale-[0.99]"
+            className="flex w-full items-center justify-center rounded-xl bg-brand-navy px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all hover:-translate-y-px hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 active:translate-y-0 active:scale-[0.99] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-brand-navy/50 disabled:shadow-none"
           >
             Continue to sign in
           </Link>
         </div>
-      </AuthCard>
+      </AuthSplitShell>
     );
   }
 
   /* -------------------------------- form ------------------------------ */
 
   return (
-    <AuthCard
+    <AuthSplitShell
+      {...HERO}
       title="Reset your password"
       subtitle="Choose a new password for your account."
       footerPrompt="Need a new code?"
@@ -133,7 +147,7 @@ export default function ResetPasswordForm({
         className="space-y-5"
         onSubmit={handleSubmit}
       >
-        <p className="text-center text-xs text-slate-500">
+        <p className="text-xs text-slate-500">
           Sent to{' '}
           <span className="font-semibold text-slate-700">{identifier}</span>
         </p>
@@ -197,7 +211,7 @@ export default function ResetPasswordForm({
                 so the way out is offered right where the message appears. */}
             <Link
               href={forgotHref}
-              className="inline-block text-sm font-semibold text-indigo-600 hover:text-indigo-700 hover:underline"
+              className="inline-block text-sm font-semibold text-orange-700 hover:text-orange-800 hover:underline"
             >
               Request another code
             </Link>
@@ -207,7 +221,7 @@ export default function ResetPasswordForm({
         <button
           type="submit"
           disabled={submitting}
-          className="flex w-full items-center justify-center rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-indigo-500/30 transition-all hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-indigo-400 disabled:shadow-none"
+          className="flex w-full items-center justify-center rounded-xl bg-brand-navy px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all hover:-translate-y-px hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 active:translate-y-0 active:scale-[0.99] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-brand-navy/50 disabled:shadow-none"
         >
           {submitting ? (
             <>
@@ -238,7 +252,7 @@ export default function ResetPasswordForm({
           )}
         </button>
       </form>
-    </AuthCard>
+    </AuthSplitShell>
   );
 }
 
@@ -260,7 +274,8 @@ export function ResetPasswordScreen() {
 
   if (!identifier || !otp) {
     return (
-      <AuthCard
+      <AuthSplitShell
+        {...HERO}
         title="Reset your password"
         subtitle="We could not tell which account this reset is for."
         footerPrompt="Start again"
@@ -271,7 +286,7 @@ export function ResetPasswordScreen() {
           Enter your verification code on the previous page, or request a new
           one.
         </p>
-      </AuthCard>
+      </AuthSplitShell>
     );
   }
 

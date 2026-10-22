@@ -23,9 +23,10 @@ export type AdminActionKind = (typeof ADMIN_ACTIONS)[number];
 
 /**
  * Actions a user takes on their own account (actor_type 'user'):
- * registration (M2-3-09), successful sign-in/sign-out (M2-3-11), and the rest
+ * registration (M2-3-09), successful sign-in/sign-out (M2-3-11), the rest
  * of the authentication events Master doc 9.4 asks for - otp_verify,
- * otp_resend and refresh (Sprint 3 verification, blocker B1).
+ * otp_resend and refresh (Sprint 3 verification, blocker B1) - and the
+ * password reset (M2-4-04 / TC_AUTH_016).
  * Failed sign-ins are audited as 'login_failed' with result 'failure'; the
  * actor is the account when the email exists and NULL when it does not.
  * otp_verify / otp_resend / refresh keep that same rule: actor is the account
@@ -40,11 +41,40 @@ export const USER_ACTIONS = [
   'otp_verify',
   'otp_resend',
   'refresh',
+  'password_reset',
+  // M2-4-06: an organisation and its one admin sign up together.
+  'org_register',
 ] as const;
 
 export type UserActionKind = (typeof USER_ACTIONS)[number];
 
-export type AuditActionKind = AdminActionKind | UserActionKind;
+/**
+ * Events the platform records about an organisation without a person deciding
+ * (M2-4-06): the domain proved by the work-email code, and a same-name signal
+ * for the later platform-admin review.
+ */
+export const ORG_EVENTS = [
+  'org_domain_verified',
+  'org_duplicate_name_flag',
+] as const;
+
+export type OrgEventKind = (typeof ORG_EVENTS)[number];
+
+/**
+ * Google sign-in (M2-4-07). A Google sign-in is audited with the normal
+ * actions - 'login' on success, 'login_failed' (result failure, with the
+ * reason) on refusal, 'register' when a new account is created - plus this
+ * one when a Google identity is linked to an account that already existed.
+ */
+export const GOOGLE_EVENTS = ['google_link'] as const;
+
+export type GoogleEventKind = (typeof GOOGLE_EVENTS)[number];
+
+export type AuditActionKind =
+  | AdminActionKind
+  | UserActionKind
+  | OrgEventKind
+  | GoogleEventKind;
 
 /**
  * Anything with the auditLog delegate: the PrismaService itself, or the `tx`

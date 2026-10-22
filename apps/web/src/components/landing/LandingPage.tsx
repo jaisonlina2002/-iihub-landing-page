@@ -14,7 +14,7 @@ import { Icon } from './icons';
 
 /* ------------------------------------------------------------------ */
 /* Design tokens                                                       */
-/* Palette follows the IIHUB prototype: navy (#0F172A) and indigo      */
+/* Palette follows the I2HUB prototype: navy (#0F172A) and indigo      */
 /* surfaces, saffron (#FF9933) and India green (#128807) accents.      */
 /* Only default Tailwind colours + arbitrary hex values are used, so   */
 /* no tailwind config change is needed. Headings use `font-heading`    */
@@ -104,10 +104,10 @@ function Header() {
       <div className={`h-1 w-full ${TRICOLOR}`} aria-hidden="true" />
 
       <div className={`${CONTAINER} flex h-16 items-center justify-between gap-4`}>
-        <Link href="/" className={`shrink-0 rounded ${FOCUS}`} aria-label="IIHUB home">
+        <Link href="/" className={`shrink-0 rounded ${FOCUS}`} aria-label="I2HUB home">
           <Image
             src="/iihub-logo.png"
-            alt="IIHUB - Indian Innovators Hub"
+            alt="I2HUB - Indian Innovators Hub"
             width={613}
             height={267}
             priority
@@ -214,7 +214,7 @@ function Hero() {
           </h1>
 
           <p className="mt-6 max-w-xl text-lg leading-8 text-slate-600">
-            IIHUB brings students, researchers, mentors, companies and
+            I2HUB brings students, researchers, mentors, companies and
             universities onto a single platform. Share your work, find the right
             people and turn ideas into projects, jobs and ventures.
           </p>
@@ -702,7 +702,7 @@ function FinalCta() {
                 <span className="block text-base font-semibold">
                   Create your account
                 </span>
-                <span className="block text-sm text-slate-300">New to IIHUB</span>
+                <span className="block text-sm text-slate-300">New to I2HUB</span>
               </span>
               <Icon
                 name="arrow"
@@ -752,7 +752,7 @@ function Footer() {
         className={`${CONTAINER} flex flex-col gap-4 py-8 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between`}
       >
         <p>
-          <span className="font-heading font-semibold text-slate-900">IIHUB</span>{' '}
+          <span className="font-heading font-semibold text-slate-900">I2HUB</span>{' '}
           &ndash; Indian Innovators Hub
         </p>
         <nav aria-label="Footer" className="flex items-center gap-6">

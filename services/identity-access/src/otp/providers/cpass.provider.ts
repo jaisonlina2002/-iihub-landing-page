@@ -56,7 +56,7 @@ export class CpassOtpProvider implements OtpProvider {
     );
     const from = {
       address: this.fromAddress,
-      name: 'IIHUB Verification',
+      name: 'I2HUB Verification',
     };
     const recipients = [{ email_address: { address: to } }];
 
@@ -79,7 +79,7 @@ export class CpassOtpProvider implements OtpProvider {
       : {
           from,
           to: recipients,
-          subject: `Your IIHUB verification code is ${code}`,
+          subject: `Your I2HUB verification code is ${code}`,
           htmlbody: `<p>Hi ${escapeHtml(userName)},</p><p>Your verification code is <b>${code}</b></p><p>It expires in <b>10 minutes</b>.</p>`,
         };
 

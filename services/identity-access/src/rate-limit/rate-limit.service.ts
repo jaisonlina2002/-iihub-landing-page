@@ -59,6 +59,22 @@ export class RateLimitService {
     );
   }
 
+  async checkDomainStatus(ip: string) {
+    return this.checkLimit(
+      `rate:domain-status:${ip}`,
+      RATE_LIMITS.DOMAIN_STATUS.maxAttempts,
+      RATE_LIMITS.DOMAIN_STATUS.windowSeconds,
+    );
+  }
+
+  async checkOauth(ip: string) {
+    return this.checkLimit(
+      `rate:oauth:${ip}`,
+      RATE_LIMITS.OAUTH.maxAttempts,
+      RATE_LIMITS.OAUTH.windowSeconds,
+    );
+  }
+
   async checkFailedLogin(identifier: string) {
     return this.checkLimit(
       `rate:failed-login:${identifier}`,

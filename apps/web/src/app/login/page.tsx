@@ -38,7 +38,7 @@ function LoginScreen() {
       sessionExpired={sessionExpired}
       verified={verified}
       pendingApproval={pendingApproval}
-      signupHref="/signup"
+      signupHref="/signup?type=individual"
       forgotPasswordHref="/forgot-password"
       callbackUrl={callbackUrl}
       googleNotice={googleNotice}

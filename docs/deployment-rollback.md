@@ -72,7 +72,7 @@ mode" that could behave differently and surprise you.
 
 ```bash
 ssh staging
-cd ~/iihub-aems
+cd ~/i2hub-staging
 docker compose -f docker-compose.staging.yml ps
 docker compose -f docker-compose.staging.yml images
 ```
@@ -104,7 +104,7 @@ column can be undone by reverting code, but the column stays. A migration that
 
 ```bash
 ssh staging
-cd ~/iihub-aems
+cd ~/i2hub-staging
 docker compose -f docker-compose.staging.yml run --rm \
   identity-access npx prisma migrate status
 ```
@@ -126,7 +126,7 @@ Backups are the only true undo for data. Confirm the backup schedule with Infra
 
 ```bash
 ssh staging
-cd ~/iihub-aems
+cd ~/i2hub-staging
 docker compose -f docker-compose.staging.yml stop identity-access   # stop writes first
 # ... restore procedure supplied by Infra ...
 docker compose -f docker-compose.staging.yml start identity-access
@@ -155,7 +155,7 @@ The deploy job's last two steps poll health for up to 5 minutes. If it goes red:
 
 ```bash
 ssh staging
-cd ~/iihub-aems
+cd ~/i2hub-staging
 
 docker compose -f docker-compose.staging.yml ps          # what is running / restarting?
 docker compose -f docker-compose.staging.yml logs --tail=100 identity-access
@@ -167,7 +167,7 @@ Most common causes, in order of likelihood:
 1. **A required env var is missing on the box.** The staging compose file uses
    `${VAR:?message}` for `POSTGRES_PASSWORD`, `DATABASE_URL`, `JWT_SECRET`,
    `CORS_ORIGINS` and the two image tags. Compose refuses to start and prints
-   exactly which one. Set it in `~/iihub-aems/.env` on the box and `up -d` again.
+   exactly which one. Set it in `~/i2hub-staging/.env` on the box and `up -d` again.
 2. **Migration applied but the app expects something else** — an old image
    paired with a new schema. Roll forward to the matching commit (§2).
 3. **Port already bound** by a leftover container from a previous attempt.
@@ -178,7 +178,7 @@ If the site must come down rather than serve errors:
 
 ```bash
 ssh staging
-cd ~/iihub-aems
+cd ~/i2hub-staging
 docker compose -f docker-compose.staging.yml stop identity-access web
 ```
 
@@ -194,7 +194,7 @@ is never part of a rollback.
 convenient locally and **dangerous on a server**, because it means a copy of the
 development `.env` will silently satisfy every variable.
 
-On the staging box, `~/iihub-aems/.env` must contain:
+On the staging box, `~/i2hub-staging/.env` must contain:
 
 - a **`JWT_SECRET` unique to staging** — never the development one. If they
   match, anyone holding the dev secret can mint tokens accepted by staging.
@@ -231,7 +231,7 @@ prefixes are required.**
 | 5 | `STAGING_SSH_PORT` secret, or confirm 22 | Infra |
 | 6 | GitHub **Environment** named `staging` (the deploy job targets it) | Repo admin |
 | 7 | Actions **variable** `STAGING_API_URL` — the browser-facing API origin | Repo admin |
-| 8 | `~/iihub-aems/.env` on the box, with a staging-unique `JWT_SECRET` | whoever owns the box |
+| 8 | `~/i2hub-staging/.env` on the box, with a staging-unique `JWT_SECRET` | whoever owns the box |
 | 9 | Confirm the **backup schedule** for §3.3 | Infra |
 | 10 | Replace `accept-new` with a pinned host key fingerprint | Infra |
 

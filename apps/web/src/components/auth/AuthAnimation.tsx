@@ -44,10 +44,12 @@ type Props = {
    * Linux servers are case-sensitive, so `Login.json` would work on
    * Windows but fail after deploy.
    */
-  animation: 'login' | 'profile' | 'email' | 'security' | 'organization';
+  animation: 'login' | 'profile' | 'email' | 'security' | 'organization' | 'business-team' | 'otp' | 'reset' | 'welcome';
+  /** Fill the parent's box instead of the small 250px card visual. */
+  fill?: boolean;
 };
 
-export default function AuthAnimation({ animation }: Props) {
+export default function AuthAnimation({ animation, fill = false }: Props) {
   const [animationData, setAnimationData] = useState<object | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -77,6 +79,14 @@ export default function AuthAnimation({ animation }: Props) {
 
   if (!animationData) {
     return <div className={PLACEHOLDER_CLASS} />;
+  }
+
+  if (fill) {
+    return (
+      <div className="h-full w-full">
+        <LottiePlayer animationData={animationData} height="100%" />
+      </div>
+    );
   }
 
   return (

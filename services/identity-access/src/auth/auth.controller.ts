@@ -7,7 +7,6 @@ import {
   HttpStatus,
   Logger,
   Post,
-  Query,
   Req,
   Res,
   UseGuards,
@@ -20,13 +19,15 @@ import { OtpService } from '../otp/otp.service';
 import { RateLimitGuard } from '../rate-limit/rate-limit.guard';
 
 import { AuthService } from './auth.service';
-import { CallbackDto } from './dto/callback.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
 import { RegisterDto } from './dto/register.dto';
 import { ResendOtpDto } from './dto/resend-otp.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { RegistrationService } from './registration/registration.service';
+import { ACCOUNT_STATES } from './registration/registration.constants';
 import {
   ACCESS_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
@@ -44,6 +45,19 @@ import type { SessionPrincipal } from './session/session.types';
 const GENERIC_LOGIN_ERROR = {
   statusCode: 401,
   message: 'Invalid email or password',
+};
+
+/**
+ * M2-4-06 step 2: /login is the individual door. A correct organisation
+ * password is told where to go instead of being let in - the mirror of the
+ * 403 the organisation door gives members. A wrong password never reaches
+ * this branch (it falls into GENERIC_LOGIN_ERROR above), so the 403 cannot
+ * be used to discover which identifiers are organisation accounts.
+ */
+const MEMBER_PORTAL_ERROR = {
+  statusCode: 403,
+  message:
+    'That looks like an organisation account, not a member account. Organisations sign in on the organisation sign-in page.',
 };
 
 @Controller('api/auth')
@@ -86,7 +100,7 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
     @Req() request: Request,
   ) {
-    const lockStatus = await this.authService.isLoginLocked(loginDto.email);
+    const lockStatus = await this.authService.isLoginLocked(loginDto.loginIdentifier);
 
     if (lockStatus.locked) {
       response.header('Retry-After', lockStatus.retryAfter.toString());
@@ -102,14 +116,14 @@ export class AuthController {
     }
 
     const user = await this.authService.validateCredentials(
-      loginDto.email,
+      loginDto.loginIdentifier,
       loginDto.password,
     );
 
     if (!user) {
-      await this.auditFailedLogin(loginDto.email, request);
+      await this.auditFailedLogin(loginDto.loginIdentifier, request);
 
-      const attempt = await this.authService.recordFailedLogin(loginDto.email);
+      const attempt = await this.authService.recordFailedLogin(loginDto.loginIdentifier);
 
       if (attempt.locked) {
         response.header('Retry-After', attempt.retryAfter.toString());
@@ -127,7 +141,14 @@ export class AuthController {
       throw new HttpException(GENERIC_LOGIN_ERROR, HttpStatus.UNAUTHORIZED);
     }
 
-    await this.authService.clearFailedLogin(loginDto.email);
+    // Right password, wrong portal (M2-4-06 step 2): no session, no
+    // failed-login record - the same shape the organisation door gives
+    // members, in reverse.
+    if (user.accountType === 'organization' || user.accountType === 'institution') {
+      throw new HttpException(MEMBER_PORTAL_ERROR, HttpStatus.FORBIDDEN);
+    }
+
+    await this.authService.clearFailedLogin(loginDto.loginIdentifier);
 
     const tokens = await this.sessionService.createSession(user.userId);
 
@@ -168,6 +189,7 @@ export class AuthController {
       expiresIn: tokens.expiresIn,
       user: {
         email: user.email,
+        username: user.username,
         accountRole: user.accountRole,
       },
     };
@@ -179,9 +201,9 @@ export class AuthController {
    * error is logged and swallowed - unlike success paths, where a missing audit
    * row fails the action.
    */
-  private async auditFailedLogin(email: string, request: Request) {
+  private async auditFailedLogin(identifier: string, request: Request) {
     try {
-      const actorId = await this.authService.findUserIdByEmail(email);
+      const actorId = await this.authService.findUserIdByIdentifier(identifier);
 
       await this.audit.logAction({
         actorId: actorId ?? undefined,
@@ -289,10 +311,15 @@ export class AuthController {
   // *requesting* codes - TC_SEC_002) would answer the 4th wrong code with a
   // generic 429, so the "attempts remaining" 401s and the 5-wrong lockout
   // could never be reached. OtpService's lockout is the brute-force guard.
+  //
+  // Public on purpose: the person is not signed in yet - this endpoint IS the
+  // sign-in (M2-4-03: a correct code activates the account and creates the
+  // session in one step).
   @Public()
   @Post('otp/verify')
   async verifyOtp(
     @Body() verifyOtpDto: VerifyOtpDto,
+    @Res({ passthrough: true }) response: Response,
     @Req() request: Request,
   ) {
     const result = await this.otpService.verify(
@@ -308,12 +335,10 @@ export class AuthController {
       verifyOtpDto.identifier,
     );
 
-    // The code is correct here, so the account can safely be named. A missing
-    // actor means no account uses this identifier.
+    // The code is correct here, so the account can safely be named; it was
+    // just loaded above. A missing actor means no account uses this identifier.
     await this.audit.logAction({
-      actorId:
-        (await this.authService.findUserIdByEmail(verifyOtpDto.identifier)) ??
-        undefined,
+      actorId: account?.id,
       actorType: 'user',
       action: 'otp_verify',
       entityType: 'user',
@@ -321,9 +346,54 @@ export class AuthController {
       userAgent: request.headers['user-agent'],
     });
 
+    // No account, or an account that is not active (already past this step,
+    // or blocked): just confirm the code. An organisation admin who just
+    // proved the work-email domain is active here and is signed in like an
+    // individual (M2-4-06 approves the organisation in the same step).
+    if (!account || account.accountState !== ACCOUNT_STATES.ACTIVE) {
+      return {
+        message: 'Verification code verified',
+        ...(account ? { accountState: account.accountState } : {}),
+      };
+    }
+
+    const tokens = await this.sessionService.createSession(account.id);
+
+    await this.audit.logAction({
+      actorId: account.id,
+      actorType: 'user',
+      action: 'login',
+      entityType: 'user',
+      entityId: account.id,
+      sessionId: tokens.sessionId,
+      ipAddress: request.ip,
+      userAgent: request.headers['user-agent'],
+    });
+
+    // Same cookie pair as login, so the browser is authenticated immediately;
+    // the JSON body keeps the same explicit fields for Bearer clients.
+    response.append(
+      'Set-Cookie',
+      serializeCookie(ACCESS_TOKEN_COOKIE, tokens.accessToken, {
+        maxAgeSeconds: tokens.expiresIn,
+      }),
+    );
+    response.append(
+      'Set-Cookie',
+      serializeCookie(REFRESH_TOKEN_COOKIE, tokens.refreshToken, {
+        maxAgeSeconds: SESSION_ABSOLUTE_LIFETIME_SECONDS,
+        path: '/api/auth',
+      }),
+    );
+
     return {
       message: 'Verification code verified',
-      ...(account ? { accountState: account.accountState } : {}),
+      accountState: account.accountState,
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      tokenType: tokens.tokenType,
+      expiresIn: tokens.expiresIn,
+      user: { email: account.email, accountRole: account.accountRole },
     };
   }
 
@@ -386,6 +456,105 @@ export class AuthController {
     };
   }
 
+  /**
+   * M2-4-04 / TC_AUTH_016: starts password recovery. The OTP bucket gives the
+   * required 3 requests a minute per identifier (TC_SEC_002), and the answer
+   * is identical whether or not an account uses the identifier - the response
+   * can never be used to discover which emails or usernames exist. A CPaaS
+   * failure is logged and swallowed so even delivery errors cannot change the
+   * answer.
+   */
+  @Public()
+  @UseGuards(RateLimitGuard)
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  async forgotPassword(@Body() forgotPasswordDto: ForgotPasswordDto) {
+    const account = await this.registrationService.findAccountForReset(
+      forgotPasswordDto.identifier,
+    );
+
+    if (account) {
+      try {
+        await this.otpService.issue(account.email, { name: account.firstName });
+      } catch (error) {
+        this.logger.error(
+          `Password-reset code for user ${account.id} could not be sent: ${(error as Error).message}`,
+        );
+      }
+    }
+
+    return {
+      message: 'If an account exists, a verification code has been sent',
+    };
+  }
+
+  /**
+   * M2-4-04 / TC_AUTH_016: verifies the emailed code, sets the new password,
+   * ends every other session and writes the audit row. An unknown identifier
+   * has no code in Redis, so it fails with the same 410 as an expired code -
+   * there is no separate "no such account" answer. Wrong codes keep the OTP
+   * lockout (5 wrong -> 429, single-use code).
+   */
+  @Public()
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  async resetPassword(
+    @Body() resetPasswordDto: ResetPasswordDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    // Codes are always keyed by the account's email, whatever the identifier
+    // the person typed (M2-4-04).
+    const email =
+      await this.registrationService.emailForResetIdentifier(
+        resetPasswordDto.identifier,
+      );
+
+    try {
+      const result = await this.otpService.verify(
+        email ?? resetPasswordDto.identifier,
+        resetPasswordDto.otp,
+      );
+
+      this.otpService.verifyHttpResult(result);
+    } catch (error) {
+      // Wrong / expired / locked: mirror the OTP retryAfter into the header,
+      // exactly as otp/resend does.
+      if (error instanceof HttpException) {
+        const body = error.getResponse() as { retryAfter?: number };
+        if (body?.retryAfter) {
+          response.header('Retry-After', body.retryAfter.toString());
+        }
+      }
+      throw error;
+    }
+
+    // Only a verified code can exist, and only for a real account - a deleted
+    // user between request and reset is the one edge that lands here.
+    if (!email) {
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.BAD_REQUEST,
+          message: 'Unable to reset password',
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    const account = await this.registrationService.completePasswordReset(
+      email,
+      resetPasswordDto.password,
+      { ipAddress: request.ip, userAgent: request.headers['user-agent'] },
+    );
+
+    await this.sessionService.revokeAll(account.id);
+    await this.authService.clearFailedLogin(resetPasswordDto.identifier);
+
+    return {
+      message: 'Password updated. Please sign in with your new password',
+    };
+  }
+
   /** Public account profile for the signed-in user (never password internals). */
   @Get('me')
   async me(@CurrentSession() session: SessionPrincipal) {
@@ -410,12 +579,5 @@ export class AuthController {
       createdAt: profile.createdAt,
     };
   }
-
-  @Public()
-  @Get('callback')
-  callback(@Query() _callbackDto: CallbackDto) {
-    return {
-      message: 'OAuth callback endpoint stub',
-    };
-  }
 }
+

@@ -8,6 +8,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { HealthController } from './health/health.controller';
 import { HealthService } from './health/health.service';
 import { AuthModule } from './auth/auth.module';
+import { ProfileModule } from './profile/profile.module';
 import { RedisModule } from './redis/redis.module';
 import { RateLimitModule } from './rate-limit/rate-limit.module';
 
@@ -44,6 +45,7 @@ const observeModule = observeEnabled
     AuditModule,
     ...observeModule,
     AuthModule,
+    ProfileModule,
     RedisModule,
     RateLimitModule,
   ],

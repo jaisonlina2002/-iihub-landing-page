@@ -1,13 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import AuthHeading, { ICONS } from './AuthHeading';
 import { Field, SelectField, Spinner, StrengthMeter } from './AuthField';
 import {
   ORGANISATION_TYPE_LABELS,
   ORGANISATION_TYPES,
-  ORG_DESIGNATION_MAX_LENGTH,
-  ORG_NAME_MAX_LENGTH,
   WORK_EMAIL_MESSAGE,
   isFreeMailDomain,
   normaliseWebsite,
@@ -20,6 +19,8 @@ import {
 export interface OrgSignupFormProps {
   /** Called once the form is valid. The page owns the API call and redirect. */
   onSubmit: (values: OrgSignupValues) => Promise<void>;
+  /** Where "Not an organization?" goes. */
+  individualHref?: string;
   termsHref?: string;
   privacyHref?: string;
 }
@@ -43,108 +44,87 @@ const EMPTY_VALUES: OrgSignupValues = {
 };
 
 /**
- * The four registration steps.
- *
- * `fields` drives both the per-step gate and the "jump to the first step
- * with a problem" behaviour on submit, so the grouping cannot drift out of
- * sync with the rendered inputs - add a field here and the gate follows.
+ * The four sliding steps. Each lists the fields it owns, so Continue can
+ * validate exactly that step and nothing else.
  */
-interface SignupStep {
-  /** 1-based, matching the number the progress indicator prints. */
-  number: number;
+const STEPS: ReadonlyArray<{
   title: string;
-  summary: string;
+  description: string;
+  icon: string;
   fields: readonly OrgSignupField[];
-}
-
-const STEPS: readonly SignupStep[] = [
+}> = [
   {
-    number: 1,
-    title: 'Organisation details',
-    summary: 'What you are registering, and how it is classified.',
-    fields: ['organisationName', 'organisationType'],
+    title: 'Your organisation',
+    description: 'Tell us who you are registering',
+    icon: 'M4 21V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v6h5a1 1 0 0 1 1 1v9h-2v-8h-4V6H6v15H4zm4-12h2v2H8V9zm0 4h2v2H8v-2zm0 4h2v2H8v-2z',
+    fields: ['organisationName', 'organisationType', 'website'],
   },
   {
-    number: 2,
     title: 'Primary contact',
-    summary: 'The administrator we contact about this organisation.',
-    fields: ['contactPersonName', 'designation', 'workEmail'],
+    description: 'The person who will manage this account',
+    icon: ICONS.user,
+    fields: ['contactPersonName', 'designation'],
   },
   {
-    number: 3,
-    title: 'Contact information',
-    summary: 'A mobile number for verification, plus your public site.',
-    fields: ['mobile', 'website'],
+    title: 'Work email and mobile',
+    description: 'We will send a verification code to your work email',
+    icon: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm0 2v.5l8 5 8-5V7H4zm16 10V9.9l-8 5-8-5V17h16z',
+    fields: ['workEmail', 'mobile'],
   },
   {
-    number: 4,
-    title: 'Security and account creation',
-    summary: 'Choose a password, accept the terms, and create the account.',
+    title: 'Secure your account',
+    description: 'Choose a strong password',
+    icon: ICONS.lock,
     fields: ['password', 'confirmPassword', 'terms'],
   },
 ];
 
-/** DOM id per field, so focus can be moved to the first invalid control. */
-const FIELD_IDS: Record<OrgSignupField, string> = {
-  organisationName: 'org-name',
-  organisationType: 'org-type',
-  contactPersonName: 'org-contact-name',
-  designation: 'org-designation',
-  workEmail: 'org-work-email',
-  mobile: 'org-mobile',
-  website: 'org-website',
-  password: 'org-password',
-  confirmPassword: 'org-confirm-password',
-  terms: 'org-terms',
-};
+const LAST_STEP = STEPS.length - 1;
+
+const SLIDE_CSS = `
+@keyframes su-in-fwd { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: none; } }
+@keyframes su-in-back { from { opacity: 0; transform: translateX(-32px); } to { opacity: 1; transform: none; } }
+.su-fwd { animation: su-in-fwd 0.32s ease-out both; }
+.su-back { animation: su-in-back 0.32s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .su-fwd, .su-back { animation: none; } }
+`;
 
 /**
- * Primary action styling. Shared by "Next" and the final submit so the
- * forward affordance never changes colour or shape between steps.
- */
-const PRIMARY_BUTTON =
-  'flex w-full items-center justify-center gap-2 rounded-xl bg-brand-navy px-5 py-3.5 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all duration-150 hover:-translate-y-px hover:bg-brand-ink hover:shadow-xl hover:shadow-brand-navy/30 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 active:translate-y-0 active:scale-[0.99] disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-brand-navy/50 disabled:shadow-none sm:w-auto';
-
-const BACK_BUTTON =
-  'flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/30 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:py-3.5';
-
-/**
- * Organisation registration (M2-4-12), as a four-step wizard.
+ * Organisation registration (M2-4-12), one sliding screen per step.
  *
- * ONE `values` object is held for the whole form and never reset while
- * navigating, so anything typed on step 1 is still there on step 4 - the
- * steps only decide which slice of it is on screen.
+ * VALIDATION LIVES IN `lib/validation/org.ts`, NOT HERE. This component only
+ * decides WHEN to show a message; `validateOrgSignup` decides WHAT it says.
  *
- * Validation lives in `lib/validation/org.ts`; this component does not
- * re-implement a single rule. `validateOrgSignup` is recomputed on every
- * render and each step simply gates on its own slice of the result, so the
- * per-step gate, the inline errors and the final submit can never disagree.
- *
- * The free-mail refusal is shown while typing, not after submit.
+ * The one rule that shapes the screen is the free-mail block. It is shown
+ * while the person is still TYPING rather than after they continue -
+ * telling someone their Gmail address is unusable only once they have filled
+ * in the other fields is how you get a support ticket.
  */
 export default function OrgSignupForm({
   onSubmit,
+  individualHref = '/signup?type=individual',
   termsHref = '/terms',
   privacyHref = '/privacy',
 }: OrgSignupFormProps) {
   const [values, setValues] = useState<OrgSignupValues>(EMPTY_VALUES);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
-  const [stepIndex, setStepIndex] = useState(0);
+  const [step, setStep] = useState(0);
+  const [direction, setDirection] = useState<'fwd' | 'back'>('fwd');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
 
-  const stepHeadingRef = useRef<HTMLHeadingElement | null>(null);
-
   const errors = validateOrgSignup(values);
-  const step = STEPS[stepIndex];
-  const isFinalStep = stepIndex === STEPS.length - 1;
 
-  /** Errors on the fields this step shows - what blocks "Next". */
-  const stepErrors = step.fields.filter((field) => errors[field]);
+  function goTo(next: number) {
+    setDirection(next > step ? 'fwd' : 'back');
+    setStep(next);
+    setFormError(null);
+  }
 
   function set<K extends keyof OrgSignupValues>(key: K, value: OrgSignupValues[K]) {
     setValues((current) => ({ ...current, [key]: value }));
+    // A new value invalidates the previous form-level failure.
     setFormError(null);
   }
 
@@ -156,70 +136,54 @@ export default function OrgSignupForm({
     return touched[key] ? errors[key] : undefined;
   }
 
-  /** Marks a set of fields as seen, so their errors become visible. */
-  function touchFields(fields: readonly (keyof OrgSignupValues)[]) {
-    setTouched((current) => {
-      const next = { ...current };
-      for (const field of fields) next[field] = true;
-      return next;
-    });
+  /**
+   * The free-mail refusal fires the moment a public domain is complete,
+   * without waiting for a blur or a Continue. Every other rule waits.
+   */
+  const freeMail =
+    values.workEmail.includes('@') && isFreeMailDomain(values.workEmail);
+  const workEmailError = freeMail ? WORK_EMAIL_MESSAGE : fieldError('workEmail');
+
+  /** Does the current step still have a problem? */
+  function stepHasError(index: number): boolean {
+    return STEPS[index].fields.some(
+      (field) => errors[field] || (field === 'workEmail' && freeMail)
+    );
   }
 
-  /** Moves focus to a control by DOM id, if it is currently rendered. */
-  function focusField(key: OrgSignupField) {
-    document.getElementById(FIELD_IDS[key])?.focus();
-  }
+  function goNext() {
+    setFormError(null);
 
-  /** Moves to another step and lands focus on its heading. */
-  function goToStep(next: number) {
-    setStepIndex(next);
-    // Focus follows the step change so keyboard and screen-reader users
-    // arrive at the new content instead of staying on the old button.
-    window.requestAnimationFrame(() => stepHeadingRef.current?.focus());
-  }
-
-  const workEmailError =
-    values.workEmail.includes('@') && isFreeMailDomain(values.workEmail)
-      ? WORK_EMAIL_MESSAGE
-      : fieldError('workEmail');
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    // "Next" on steps 1-3: gate on THIS step only. Back never blocks.
-    if (!isFinalStep) {
-      touchFields(step.fields);
-      if (stepErrors.length > 0) {
-        focusField(stepErrors[0]);
-        return;
-      }
-
-      goToStep(stepIndex + 1);
+    if (stepHasError(step)) {
+      setTouched((current) =>
+        STEPS[step].fields.reduce<Record<string, boolean>>(
+          (all, field) => ({ ...all, [field]: true }),
+          { ...current }
+        )
+      );
+      setFormError('Please check the highlighted fields.');
       return;
     }
 
+    goTo(step + 1);
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     setFormError(null);
 
     if (Object.keys(errors).length > 0) {
-      touchFields(Object.keys(EMPTY_VALUES) as (keyof OrgSignupValues)[]);
-
-      // Send the person to the EARLIEST step still holding a problem,
-      // rather than failing silently on the last one.
-      const firstBadIndex = STEPS.findIndex((candidate) =>
-        candidate.fields.some((field) => errors[field])
+      // Show every error at once rather than one per submit, and jump back to
+      // the first step that has a problem.
+      setTouched(
+        Object.keys(EMPTY_VALUES).reduce<Record<string, boolean>>(
+          (all, key) => ({ ...all, [key]: true }),
+          {}
+        )
       );
-      const badField = STEPS[firstBadIndex]?.fields.find((field) => errors[field]);
-
-      if (badField) {
-        if (firstBadIndex !== stepIndex) {
-          setStepIndex(firstBadIndex);
-          // Deferred: the target step is not in the DOM until it renders.
-          window.requestAnimationFrame(() => focusField(badField));
-        } else {
-          focusField(badField);
-        }
-      }
-
+      const firstBad = STEPS.findIndex((_, index) => stepHasError(index));
+      if (firstBad !== -1 && firstBad !== step) goTo(firstBad);
+      setFormError('Please check the highlighted fields.');
       return;
     }
 
@@ -227,10 +191,12 @@ export default function OrgSignupForm({
     try {
       await onSubmit({
         ...values,
+        // A bare domain is stored absolute, so it can be used as an href.
         website: normaliseWebsite(values.website),
         workEmail: values.workEmail.trim(),
       });
     } catch (failure) {
+      // A 409 here is the duplicate-domain refusal; nothing else leaks.
       setFormError(sanitizeOrgSignupError(failure));
     } finally {
       setSubmitting(false);
@@ -241,74 +207,31 @@ export default function OrgSignupForm({
     <form
       noValidate
       aria-busy={submitting}
-      className="space-y-5 text-left"
+      className="space-y-4"
       onSubmit={handleSubmit}
     >
-      {formError ? (
-        <p
-          role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
-        >
-          {formError}
-        </p>
-      ) : null}
+      <style>{SLIDE_CSS}</style>
 
-      {/* ------------------------------ Progress ----------------------- */}
-      <div className="space-y-2.5">
-        {/*
-          `role="status"` so moving between steps is announced without
-          stealing focus from the control the person was using.
-        */}
-        <p
-          role="status"
-          className="text-xs font-semibold uppercase tracking-wide text-brand-navy/70"
-        >
-          Step {step.number} of {STEPS.length}
-        </p>
+      {/* One screen at a time; the key restarts the slide on every step. */}
+      <div key={step} className={direction === 'fwd' ? 'su-fwd' : 'su-back'}>
+        <AuthHeading
+          icon={STEPS[step].icon}
+          title={STEPS[step].title}
+          subtitle={STEPS[step].description}
+        />
 
-        <ol aria-hidden="true" className="flex gap-1.5">
-          {STEPS.map((candidate) => (
-            <li
-              key={candidate.number}
-              className={[
-                'h-1.5 flex-1 rounded-full transition-colors',
-                candidate.number < step.number
-                  ? 'bg-brand-navy'
-                  : candidate.number === step.number
-                    ? 'bg-brand-orange'
-                    : 'bg-slate-200',
-              ].join(' ')}
-            />
-          ))}
-        </ol>
-
-        <div className="space-y-1">
-          <h2
-            id="org-signup-step-title"
-            ref={stepHeadingRef}
-            tabIndex={-1}
-            className="font-heading text-lg font-bold tracking-tight text-brand-ink outline-none sm:text-xl"
-          >
-            {step.title}
-          </h2>
-          <p className="text-sm leading-relaxed text-slate-500">{step.summary}</p>
-        </div>
-      </div>
-
-      {/* ------------------------------- Fields ------------------------ */}
-      <section className="space-y-4" aria-labelledby="org-signup-step-title">
-        {step.number === 1 ? (
-          <>
+        {/* ------------------ Step 1: organisation ------------------ */}
+        {step === 0 && (
+          <section aria-label="Organisation" className="space-y-4">
             <Field
               id="org-name"
               label="Organisation name"
               type="text"
               value={values.organisationName}
-              placeholder="Enter your organisation name"
+              placeholder="Acme Innovations Pvt Ltd"
               autoComplete="organization"
-              maxLength={ORG_NAME_MAX_LENGTH}
+              maxLength={120}
               error={fieldError('organisationName')}
-              helper={`Required. Up to ${ORG_NAME_MAX_LENGTH} characters, as registered.`}
               required
               onChange={(value) => set('organisationName', value)}
               onBlur={() => touch('organisationName')}
@@ -321,26 +244,37 @@ export default function OrgSignupForm({
               options={TYPE_OPTIONS}
               placeholder="Choose one"
               error={fieldError('organisationType')}
-              helper="Required. Choose the category that best describes your organisation."
               required
               onChange={(value) => set('organisationType', value)}
               onBlur={() => touch('organisationType')}
             />
-          </>
-        ) : null}
 
-        {step.number === 2 ? (
-          <>
+            <Field
+              id="org-website"
+              label="Website (optional)"
+              type="url"
+              value={values.website}
+              placeholder="acmeinnovations.in"
+              autoComplete="url"
+              error={fieldError('website')}
+              onChange={(value) => set('website', value)}
+              onBlur={() => touch('website')}
+            />
+          </section>
+        )}
+
+        {/* ------------------ Step 2: primary contact --------------- */}
+        {step === 1 && (
+          <section aria-label="Primary contact" className="space-y-4">
             <Field
               id="org-contact-name"
               label="Contact person name"
               type="text"
               value={values.contactPersonName}
-              placeholder="Enter your full name"
+              placeholder="Full name"
               autoComplete="name"
               maxLength={80}
               error={fieldError('contactPersonName')}
-              helper="Required. The administrator responsible for this account."
               required
               onChange={(value) => set('contactPersonName', value)}
               onBlur={() => touch('contactPersonName')}
@@ -351,73 +285,60 @@ export default function OrgSignupForm({
               label="Designation"
               type="text"
               value={values.designation}
-              placeholder="Enter your designation"
+              placeholder="e.g. Head of Research"
               autoComplete="organization-title"
-              maxLength={ORG_DESIGNATION_MAX_LENGTH}
+              maxLength={80}
               error={fieldError('designation')}
-              helper={`Required. Your role inside the organisation, up to ${ORG_DESIGNATION_MAX_LENGTH} characters.`}
               required
               onChange={(value) => set('designation', value)}
               onBlur={() => touch('designation')}
             />
+          </section>
+        )}
 
+        {/* ------------------ Step 3: work email and mobile --------- */}
+        {step === 2 && (
+          <section aria-label="Work email and mobile" className="space-y-4">
             <Field
               id="org-work-email"
               label="Official work email"
               type="email"
               value={values.workEmail}
-              placeholder="Enter your organisation email"
+              placeholder="name@yourcompany.in"
               autoComplete="email"
               inputMode="email"
               error={workEmailError}
               helper={
                 workEmailError
                   ? undefined
-                  : 'Required. This becomes your organisation sign-in, so use a company or institution domain — not a personal mailbox.'
+                  : 'This becomes your organisation sign-in, so use a company or institution domain, not a personal mailbox.'
               }
               required
               onChange={(value) => set('workEmail', value)}
               onBlur={() => touch('workEmail')}
             />
-          </>
-        ) : null}
 
-        {step.number === 3 ? (
-          <>
             <Field
               id="org-mobile"
               label="Mobile"
               type="tel"
               prefix="+91"
               value={values.mobile}
-              placeholder="Enter your mobile number"
+              placeholder="98765 43210"
               autoComplete="tel-national"
               inputMode="tel"
               maxLength={12}
               error={fieldError('mobile')}
-              helper="Required. A 10-digit Indian number, starting 6 to 9. Verification codes are sent here."
               required
               onChange={(value) => set('mobile', value)}
               onBlur={() => touch('mobile')}
             />
+          </section>
+        )}
 
-            <Field
-              id="org-website"
-              label="Website"
-              type="url"
-              value={values.website}
-              placeholder="Enter your website"
-              autoComplete="url"
-              error={fieldError('website')}
-              helper="Optional. We will link to it from your organisation profile."
-              onChange={(value) => set('website', value)}
-              onBlur={() => touch('website')}
-            />
-          </>
-        ) : null}
-
-        {step.number === 4 ? (
-          <>
+        {/* ------------------ Step 4: password and terms ------------ */}
+        {step === 3 && (
+          <section aria-label="Password and terms" className="space-y-4">
             <div className="space-y-1">
               <Field
                 id="org-password"
@@ -444,10 +365,9 @@ export default function OrgSignupForm({
               label="Confirm password"
               type="password"
               value={values.confirmPassword}
-              placeholder="Re-enter the password"
+              placeholder="Type it once more"
               autoComplete="new-password"
               error={fieldError('confirmPassword')}
-              helper="Required. Must match the password above."
               required
               onChange={(value) => set('confirmPassword', value)}
               onBlur={() => touch('confirmPassword')}
@@ -469,20 +389,20 @@ export default function OrgSignupForm({
                   aria-describedby={fieldError('terms') ? 'org-terms-error' : undefined}
                   onChange={(event) => set('terms', event.target.checked)}
                   onBlur={() => touch('terms')}
-                  className="mt-0.5 h-4 w-4 cursor-pointer rounded border-slate-300 text-brand-navy focus:ring-brand-orange focus:ring-offset-1"
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-orange-700 focus:ring-brand-orange"
                 />
                 <span>
                   I agree to the{' '}
                   <Link
                     href={termsHref}
-                    className="rounded font-semibold text-brand-navy underline-offset-4 transition-colors hover:text-brand-orange hover:underline"
+                    className="font-semibold text-orange-700 hover:underline"
                   >
                     Terms &amp; Conditions
                   </Link>{' '}
                   and the{' '}
                   <Link
                     href={privacyHref}
-                    className="rounded font-semibold text-brand-navy underline-offset-4 transition-colors hover:text-brand-orange hover:underline"
+                    className="font-semibold text-orange-700 hover:underline"
                   >
                     Privacy Policy
                   </Link>
@@ -493,52 +413,70 @@ export default function OrgSignupForm({
                 <p id="org-terms-error" className="text-xs font-medium text-rose-600">
                   {fieldError('terms')}
                 </p>
-              ) : (
-                <p className="text-xs text-slate-500">
-                  Required before the account can be created.
-                </p>
-              )}
+              ) : null}
             </div>
-          </>
-        ) : null}
-      </section>
+          </section>
+        )}
+      </div>
 
-      {/* ----------------------------- Navigation ---------------------- */}
-      {/*
-        Column-reverse on mobile puts the primary action on top; from sm up
-        the row reads Back ... Next / Create account.
-      */}
-      <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
-        {stepIndex > 0 ? (
+      {formError ? (
+        <p
+          role="alert"
+          className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700"
+        >
+          {formError}
+        </p>
+      ) : null}
+
+      <div className="flex gap-3">
+        {step > 0 && (
           <button
             type="button"
-            onClick={() => goToStep(stepIndex - 1)}
+            onClick={() => goTo(step - 1)}
             disabled={submitting}
-            className={BACK_BUTTON}
+            className="flex-1 rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             Back
           </button>
-        ) : (
-          <span aria-hidden="true" className="hidden sm:block" />
         )}
 
-        {isFinalStep ? (
-          <button type="submit" disabled={submitting} className={PRIMARY_BUTTON}>
+        {step < LAST_STEP ? (
+          <button
+            type="button"
+            onClick={goNext}
+            className="flex-1 rounded-xl bg-brand-navy px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all hover:-translate-y-px hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+          >
+            Continue
+          </button>
+        ) : (
+          <button
+            type="submit"
+            disabled={submitting}
+            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-brand-navy px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-brand-navy/25 transition-all hover:-translate-y-px hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-brand-navy/50 disabled:shadow-none"
+          >
             {submitting ? (
               <>
                 <Spinner />
                 Creating organisation…
               </>
             ) : (
-              'Create organisation account'
+              'Create account'
             )}
-          </button>
-        ) : (
-          <button type="submit" className={PRIMARY_BUTTON}>
-            Next
           </button>
         )}
       </div>
+
+      {step === 0 ? (
+        <p className="text-center text-xs text-slate-500">
+          Not an organization?{' '}
+          <Link
+            href={individualHref}
+            className="font-semibold text-orange-700 hover:text-orange-800 hover:underline"
+          >
+            Sign up as an individual
+          </Link>
+        </p>
+      ) : null}
     </form>
   );
 }

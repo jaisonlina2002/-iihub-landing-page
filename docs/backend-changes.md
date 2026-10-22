@@ -44,27 +44,48 @@ cookie change.
 
 ---
 
-## 2. Google sign-in — ⏳ M2-4-07
+## 2. Google sign-in — ✅ built (M2-4-07, backend)
 
-**Frontend (done):** `GoogleSignupButton.tsx` renders on `/login` and on
-step 1 of `/signup`. It is an explicit **placeholder** — clicking it shows a
-dismissible *"Coming soon in Sprint 6"* notice and does **not** navigate
-anywhere. It never pretends to authenticate.
+The server flow is done and tested (TC_AUTH_007). Individuals only; our own
+authorization-code flow with `state` and PKCE; an unverified Google email is
+refused; the same verified email as an existing account is **linked** (never a
+duplicate); a new person confirms their details first.
 
-**Required change:**
-
-| File | Change |
+| Route | What it does |
 |---|---|
-| `services/identity-access/src/auth/` | New `GET /api/auth/google` (redirect to Google) and `GET /api/auth/callback` (exchange code, mint session) |
-| env | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` |
-| `.env.example` | Document all three |
+| `GET /api/auth/google` | Starts the flow: sets a short-lived state cookie and redirects to Google. Open it with a normal navigation (`window.location`), **not** `fetch`. |
+| `GET /api/auth/callback` | The URI registered in Google Cloud. Checks `state`, exchanges the code, then redirects the browser (see below). Never called by the frontend. |
+| `GET /api/auth/google/pending` | For the confirm screen: `{ name, email, picture }` held server-side for this browser. `401` when there is no pending sign-in. Send with `credentials: 'include'`. |
+| `POST /api/auth/google/confirm` | `{ mobile?, acceptTerms: true }` → `201 { message: "account created" }` and the normal session cookies. |
 
-`GET /api/auth/callback` is already mapped in the Nest router, so the route
-slot exists — only the handler is empty.
+**Where the callback sends the browser** (`WEB_APP_URL` is the site):
 
-**Frontend switch-over:** replace the body of `handleClick()` in
-`GoogleSignupButton.tsx` with a redirect to the server's authorisation
-endpoint. Nothing else in the component changes.
+| Outcome | Redirect |
+|---|---|
+| Known Google account, or linked to an existing account | `/welcome` (already signed in) |
+| First-time person | `/google/confirm?name=…&email=…` and a pending-ticket cookie |
+| Cancelled at Google | `/login?error=google_cancelled` |
+| Anything else | `/login?error=google_failed&reason=<reason>` |
+
+`reason` is one of `unverified_email`, `individuals_only`, `account_conflict`,
+`account_inactive`, `state_invalid`, `exchange_failed`, `google_error`,
+`not_configured`. The login screen already understands the two `error` values;
+a clearer message per `reason` is optional.
+
+**Frontend switch-over (M2-4-08 / M2-4-09, not done here):**
+
+1. `GoogleSignupButton.tsx`: replace the body of `handleClick()` with
+   `window.location.assign(`${API_BASE_URL}/api/auth/google`)`.
+2. `/google/confirm`: stop reading `?name=` / `?email=`; call
+   `GET /api/auth/google/pending` on load and show what it returns. On `401`
+   go to `/login?error=google_failed`. (The two query parameters are display-only
+   and are sent only so the current screen keeps working; the server ignores them.)
+3. `POST /api/auth/google/confirm` already matches `confirmGoogleAccount`.
+
+**Settings:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`
+(`https://<api host>/api/auth/callback`, registered exactly in Google Cloud) and
+`WEB_APP_URL`. With the first three empty, the button returns to `/login` with
+`reason=not_configured`.
 
 ---
 
@@ -271,6 +292,36 @@ for the dropdown, the payload type and the tests.
 - `/org/login` renders, and the wrong-portal branch is unit-tested against a
   synthetic `403`, so the guidance appears the moment the endpoint exists.
 - `/org/landing` renders the "Domain verified" label with no backend at all.
+
+### 6f. Institutes use the same door (M2-5-02) - done
+
+`college` and `research_institute` are accepted by `POST /api/auth/org/register`
+and stored as an **institution** (its own table, one active admin in
+`institution_members`, `users.account_type = 'institution'`), not as an
+organisation. The email-code step approves the institution the same way it
+approves an organisation (`org_domain_verified`, `entityType: institution`),
+and an approved institute admin signs in on `POST /api/auth/org/login`; that
+response carries `user.accountType: "institution"`. The member `/login` answers
+an institute admin with the same 403 portal hint it gives organisation admins.
+The old "will open soon" refusal is gone.
+
+### 6g. Cookie names changed
+
+The session cookies are now `i2hub_at`, `i2hub_rt`, `i2hub_pa` and the Google
+flow cookies `i2hub_g_state`, `i2hub_g_pending` (were `iihub_*`). Anyone signed
+in at the moment of the deploy is signed out once. The web client never reads
+these by name (they are `HttpOnly`), so no frontend change is needed.
+
+### 6h. Profile picture on profile setup step 1
+
+`PUT /api/profile/setup/step-1` accepts an optional `avatarUrl`: a small
+`data:image/png|jpeg|webp;base64,...` string the browser built (it crops to a
+square and shrinks to 256px first), or an `https://` link such as the Google
+photo stored at Google sign-in. Capped at 60,000 characters so the request
+stays under the 100 KB body limit. `""` or `null` removes the picture; leaving
+the field out keeps it. `GET /api/profile/setup` and every save response now
+return `avatarUrl`. It is stored in `users.avatar_url` (text), so there is no
+migration. SVG and non-image data URLs are refused.
 
 ---
 

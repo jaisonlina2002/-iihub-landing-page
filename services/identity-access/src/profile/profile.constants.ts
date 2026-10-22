@@ -1,0 +1,61 @@
+/**
+ * M2-4-05 profile-setup constraints. The limits mirror the sprint plan and
+ * apps/web/src/lib/validation/profileSetup.ts so both sides refuse the same
+ * values.
+ */
+
+export const PROFILE_LIMITS = {
+  USERNAME_MIN: 3,
+  USERNAME_MAX: 30,
+  LOCATION_MAX: 150,
+  ABOUT_MAX: 3000,
+  PERSONAS_MAX: 5,
+  EDUCATION_ENTRIES_MAX: 10,
+  EXPERIENCE_ENTRIES_MAX: 10,
+  SKILLS_MAX: 30,
+  SKILL_LENGTH_MAX: 50,
+  LANGUAGES_MAX: 15,
+  USERNAME_CHANGE_COOLDOWN_DAYS: 30,
+  // A 256px JPEG data URL is ~20-40 KB. The cap keeps every request well under
+  // the 100 KB default body limit and keeps users.avatar_url small.
+  AVATAR_MAX_CHARS: 60_000,
+} as const;
+
+/**
+ * What users.avatar_url may hold: a small image the browser resized and
+ * encoded itself (png / jpeg / webp data URL), or an https link such as the
+ * Google profile photo stored at Google sign-in.
+ */
+export const AVATAR_PATTERN =
+  /^(data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}|https:\/\/[^\s]+)$/;
+
+/** The DB CHECK on user_education.qualification_level. */
+export const EDUCATION_LEVELS = [
+  'school',
+  'higher_secondary',
+  'diploma',
+  'bachelor',
+  'master',
+  'phd',
+] as const;
+
+/** The DB CHECK on users.visibility. */
+export const PROFILE_VISIBILITIES = ['public', 'college_only', 'restricted'] as const;
+
+/**
+ * Language level is a free label ("Conversational", "Native", ...) - the plan
+ * asks for "languages with level" but names no closed list, so only the
+ * length is capped.
+ */
+export const LANGUAGE_LEVEL_MAX = 30;
+
+export const PROFILE_MESSAGES = {
+  USERNAME_FORMAT:
+    'Use 3-30 characters, start with a letter, and use only a-z, 0-9, dot or underscore.',
+  USERNAME_TAKEN: 'This username is taken',
+  USERNAME_COOLDOWN:
+    'You can change your username once every 30 days',
+  ABOUT_MAX: `About me must be at most ${PROFILE_LIMITS.ABOUT_MAX} characters`,
+  AVATAR_FORMAT:
+    'Profile picture must be a small PNG, JPEG or WebP image, or an https link',
+} as const;
