@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { LogoMark } from "@/components/auth/LoginView";
-import { MESH_BG_TEAL, MeshOrbs } from "@/components/auth/MeshBackground";
+import { MESH_BG, MeshOrbs } from "@/components/auth/MeshBackground";
 import { fitAvatar } from "@/lib/image/avatar";
 import ProfilePreview from "./ProfilePreview";
 import {
@@ -106,7 +106,7 @@ function inputClass(error?: string) {
   return `${baseInput} ${
     error
       ? "border-rose-400 focus:border-rose-500 focus:ring-rose-100"
-      : "border-slate-300 focus:border-teal-700 focus:ring-teal-700/10"
+      : "border-slate-300 focus:border-brand-navy focus:ring-brand-navy/10"
   }`;
 }
 
@@ -685,9 +685,9 @@ export default function ProfileSetupPage() {
 
   return (
     <main
-      className={`relative flex h-dvh w-full flex-col overflow-hidden ${MESH_BG_TEAL} px-4 py-3 sm:px-6`}
+      className={`relative flex h-dvh w-full flex-col overflow-hidden ${MESH_BG} px-4 py-3 sm:px-6`}
     >
-      <MeshOrbs palette="teal" />
+      <MeshOrbs />
       <style>{SLIDE_CSS}</style>
 
       {/* Top bar: brand, and where you are in the three steps. */}
@@ -695,10 +695,10 @@ export default function ProfileSetupPage() {
         <Link
           href="/"
           aria-label="I2Hub home"
-          className="flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+          className="flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
         >
           <LogoMark />
-          <span className="hidden font-heading text-lg font-bold tracking-tight text-teal-800 sm:inline">
+          <span className="hidden font-heading text-lg font-bold tracking-tight text-brand-navy sm:inline">
             Indian Innovators Hub
           </span>
         </Link>
@@ -715,9 +715,9 @@ export default function ProfileSetupPage() {
                 aria-current={current ? "step" : undefined}
                 className={`relative flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                   current
-                    ? "bg-teal-700 text-white shadow-md shadow-teal-700/25"
+                    ? "bg-brand-navy text-white shadow-md shadow-brand-navy/25"
                     : finished
-                      ? "bg-white/80 text-teal-800 ring-1 ring-teal-700/15"
+                      ? "bg-white/80 text-brand-navy ring-1 ring-brand-navy/15"
                       : "bg-white/50 text-slate-500 ring-1 ring-slate-900/5"
                 } ${skipped ? "opacity-50" : ""}`}
               >
@@ -727,7 +727,7 @@ export default function ProfileSetupPage() {
                     current
                       ? "bg-white/20"
                       : finished
-                        ? "bg-teal-700 text-white"
+                        ? "bg-brand-navy text-white"
                         : "bg-slate-200 text-slate-600"
                   }`}
                 >
@@ -738,7 +738,7 @@ export default function ProfileSetupPage() {
                   <span
                     aria-hidden="true"
                     className={`absolute -right-3 top-1/2 h-0.5 w-3 -translate-y-1/2 rounded-full ${
-                      finished ? "bg-teal-700" : "bg-slate-300"
+                      finished ? "bg-brand-navy" : "bg-slate-300"
                     }`}
                   />
                 ) : null}
@@ -762,23 +762,40 @@ export default function ProfileSetupPage() {
 
         <section className="mx-auto flex min-h-0 w-full max-w-3xl flex-col rounded-3xl bg-white p-5 shadow-[0_30px_70px_-25px_rgba(16,42,99,0.45)] ring-1 ring-slate-900/5 sm:p-6 lg:max-w-none">
       {/* Header */}
-      <header className="mb-4 flex shrink-0 items-center gap-4">
-        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-700 to-teal-500 text-white shadow-lg shadow-teal-700/30">
-          <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor" aria-hidden="true">
-            <path d={stepIcons[step - 1]} />
-          </svg>
-        </span>
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wide text-amber-700">
-            Step {step} of 3 &middot; Complete your profile
-          </p>
-          <h1 className="font-heading text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
-            {stepTitles[step - 1]}
-          </h1>
-          <p className="text-sm text-slate-500">
-            {stepDescriptions[step - 1]}{" "}
-            <span className="text-slate-400">Every field is optional.</span>
-          </p>
+      <header className="relative mb-4 shrink-0 overflow-hidden rounded-2xl bg-gradient-to-r from-brand-mist via-white to-white px-4 py-2.5 ring-1 ring-slate-900/5">
+        {/* a soft accent bar down the left edge */}
+        <span
+          aria-hidden="true"
+          className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-gradient-to-b from-brand-navy to-brand-orange"
+        />
+
+        <div className="flex items-center justify-between gap-4 pl-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-brand-navy px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-white">
+                Step {step} of 3
+              </span>
+              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                All fields optional
+              </span>
+            </div>
+
+            <h1 className="mt-1 font-heading text-xl font-extrabold leading-tight tracking-tight text-slate-900 sm:text-2xl">
+              {stepTitles[step - 1]}
+            </h1>
+            <p className="mt-0.5 text-sm text-slate-500">
+              {stepDescriptions[step - 1]}
+            </p>
+          </div>
+
+          <span
+            aria-hidden="true"
+            className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white text-brand-navy shadow-md shadow-brand-navy/15 ring-1 ring-brand-navy/10 sm:flex"
+          >
+            <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor">
+              <path d={stepIcons[step - 1]} />
+            </svg>
+          </span>
         </div>
       </header>
 
@@ -792,7 +809,7 @@ export default function ProfileSetupPage() {
               <span
                 role="img"
                 aria-label="Your profile picture"
-                className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-teal-700 to-teal-500 text-lg font-bold text-white shadow-md shadow-teal-700/30 ring-4 ring-white"
+                className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-brand-navy to-[#0b52bd] text-lg font-bold text-white shadow-md shadow-brand-navy/30 ring-4 ring-white"
               >
                 {avatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -812,7 +829,7 @@ export default function ProfileSetupPage() {
                     type="button"
                     onClick={() => avatarInput.current?.click()}
                     disabled={avatarBusy}
-                    className="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-teal-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/50 disabled:opacity-60"
+                    className="rounded-lg bg-brand-navy px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 disabled:opacity-60"
                   >
                     {avatarBusy ? "Preparing…" : avatarUrl ? "Change photo" : "Upload photo"}
                   </button>
@@ -820,7 +837,7 @@ export default function ProfileSetupPage() {
                     <button
                       type="button"
                       onClick={removeAvatar}
-                      className="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                      className="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
                     >
                       Remove
                     </button>
@@ -933,9 +950,9 @@ export default function ProfileSetupPage() {
                   return (
                     <label
                       key={persona}
-                      className={`relative flex cursor-pointer flex-col items-center gap-1.5 rounded-2xl border-2 px-2 py-3 text-center text-xs font-semibold transition focus-within:ring-4 focus-within:ring-amber-400/40 ${
+                      className={`relative flex cursor-pointer flex-col items-center gap-1.5 rounded-2xl border-2 px-2 py-3 text-center text-xs font-semibold transition focus-within:ring-4 focus-within:ring-brand-orange/40 ${
                         selected
-                          ? "border-teal-700 bg-teal-50 text-teal-800"
+                          ? "border-brand-navy bg-brand-mist text-brand-navy"
                           : "border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50"
                       }`}
                     >
@@ -947,7 +964,7 @@ export default function ProfileSetupPage() {
                       />
                       <svg
                         viewBox="0 0 24 24"
-                        className={`h-6 w-6 ${selected ? "text-teal-800" : "text-slate-400"}`}
+                        className={`h-6 w-6 ${selected ? "text-brand-navy" : "text-slate-400"}`}
                         fill="currentColor"
                         aria-hidden="true"
                       >
@@ -957,7 +974,7 @@ export default function ProfileSetupPage() {
                       {selected && (
                         <span
                           aria-hidden="true"
-                          className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-teal-700 text-white"
+                          className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-brand-navy text-white"
                         >
                           <svg viewBox="0 0 20 20" className="h-3 w-3" fill="currentColor">
                             <path d="M8.2 13.4 4.8 10l1.2-1.2 2.2 2.2 5.8-5.8L15.2 6.4l-7 7z" />
@@ -975,7 +992,7 @@ export default function ProfileSetupPage() {
         {/* STEP 2 */}
         {step === 2 && (
           <div className="space-y-5">
-            <p className="rounded-xl bg-teal-50 px-4 py-3 text-sm font-medium text-teal-800">
+            <p className="rounded-xl bg-brand-mist px-4 py-3 text-sm font-medium text-brand-navy">
               Based on your selection: {selectedPersonas.join(", ")}
             </p>
 
@@ -1213,7 +1230,7 @@ export default function ProfileSetupPage() {
                   type="button"
                   onClick={addSkill}
                   disabled={skills.length >= 30}
-                  className="rounded-xl bg-teal-700 px-5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="rounded-xl bg-brand-navy px-5 text-sm font-semibold text-white transition hover:bg-brand-ink disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Add
                 </button>
@@ -1232,7 +1249,7 @@ export default function ProfileSetupPage() {
                   {skills.map((skill) => (
                     <span
                       key={skill}
-                      className="flex items-center gap-2 rounded-full bg-teal-50 px-3 py-1.5 text-sm font-medium text-teal-800"
+                      className="flex items-center gap-2 rounded-full bg-brand-mist px-3 py-1.5 text-sm font-medium text-brand-navy"
                     >
                       {skill}
                       <button
@@ -1243,7 +1260,7 @@ export default function ProfileSetupPage() {
                           )
                         }
                         aria-label={`Remove ${skill}`}
-                        className="text-teal-800/70 hover:text-teal-800"
+                        className="text-brand-navy/70 hover:text-brand-navy"
                       >
                         ×
                       </button>
@@ -1265,7 +1282,7 @@ export default function ProfileSetupPage() {
                         key={name}
                         type="button"
                         onClick={() => addSuggestedSkill(name)}
-                        className="rounded-full border border-dashed border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-teal-700 hover:bg-teal-50 hover:text-teal-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                        className="rounded-full border border-dashed border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-brand-navy hover:bg-brand-mist hover:text-brand-navy focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
                       >
                         + {name}
                       </button>
@@ -1286,7 +1303,7 @@ export default function ProfileSetupPage() {
                       { name: "", level: "Conversational" },
                     ])
                   }
-                  className="text-sm font-semibold text-amber-700 hover:text-amber-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="text-sm font-semibold text-orange-700 hover:text-orange-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   + Add language
                 </button>
@@ -1341,7 +1358,7 @@ export default function ProfileSetupPage() {
                       key={name}
                       type="button"
                       onClick={() => addSuggestedLanguage(name)}
-                      className="rounded-full border border-dashed border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-teal-700 hover:bg-teal-50 hover:text-teal-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                      className="rounded-full border border-dashed border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-brand-navy hover:bg-brand-mist hover:text-brand-navy focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
                     >
                       + {name}
                     </button>
@@ -1400,9 +1417,9 @@ export default function ProfileSetupPage() {
                 {visibilityOptions.map((option) => (
                   <label
                     key={option.value}
-                    className={`flex cursor-pointer items-start gap-2.5 rounded-xl border-2 p-3 text-sm transition focus-within:ring-4 focus-within:ring-amber-400/40 ${
+                    className={`flex cursor-pointer items-start gap-2.5 rounded-xl border-2 p-3 text-sm transition focus-within:ring-4 focus-within:ring-brand-orange/40 ${
                       visibility === option.value
-                        ? "border-teal-700 bg-teal-50"
+                        ? "border-brand-navy bg-brand-mist"
                         : "border-slate-200 hover:bg-slate-50"
                     }`}
                   >
@@ -1412,7 +1429,7 @@ export default function ProfileSetupPage() {
                       value={option.value}
                       checked={visibility === option.value}
                       onChange={(e) => setVisibility(e.target.value)}
-                      className="mt-0.5 accent-teal-700"
+                      className="mt-0.5 accent-brand-navy"
                     />
                     <span>
                       <span className="block font-semibold text-slate-900">
@@ -1448,7 +1465,7 @@ export default function ProfileSetupPage() {
           type="button"
           onClick={skipSetup}
           disabled={saving}
-          className="rounded text-sm font-semibold text-slate-500 underline-offset-4 hover:text-slate-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 disabled:opacity-50"
+          className="rounded text-sm font-semibold text-slate-500 underline-offset-4 hover:text-slate-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange disabled:opacity-50"
         >
           Skip for now
         </button>
@@ -1470,7 +1487,7 @@ export default function ProfileSetupPage() {
               type="button"
               onClick={goNext}
               disabled={saving}
-              className="rounded-xl bg-teal-700 px-6 py-2.5 text-sm font-semibold text-white shadow-md shadow-teal-700/25 transition hover:bg-teal-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/40 disabled:opacity-60"
+              className="rounded-xl bg-brand-navy px-6 py-2.5 text-sm font-semibold text-white shadow-md shadow-brand-navy/25 transition hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 disabled:opacity-60"
             >
               {saving ? "Saving..." : "Continue"}
             </button>
@@ -1479,7 +1496,7 @@ export default function ProfileSetupPage() {
               type="button"
               onClick={finishSetup}
               disabled={saving}
-              className="rounded-xl bg-teal-700 px-6 py-2.5 text-sm font-semibold text-white shadow-md shadow-teal-700/25 transition hover:bg-teal-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-400/40 disabled:opacity-60"
+              className="rounded-xl bg-brand-navy px-6 py-2.5 text-sm font-semibold text-white shadow-md shadow-brand-navy/25 transition hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 disabled:opacity-60"
             >
               {saving ? "Saving..." : "Finish"}
             </button>
