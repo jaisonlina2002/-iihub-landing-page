@@ -59,7 +59,7 @@ export interface LoginViewProps {
 const SUBTITLE = 'Welcome back! Enter your details to pick up where you left off.';
 
 const HERO_SUBTITLE =
-  'Showcase your work, earn trust through verification, and connect with innovators across India.';
+  'Showcase your projects, get them verified, and connect with innovators across India.';
 
 export default function LoginView({
   onSubmit,

@@ -15,7 +15,7 @@ interface OrgAuthShellProps {
 }
 
 const HERO_SUBTITLE =
-  'Register your organisation or institute, verify your team and projects, and grow with innovators across India.';
+  "Verify your team and projects, and grow your reputation across India's innovation network.";
 
 /**
  * Split-screen shell for the organisation door: the same layout as the member
