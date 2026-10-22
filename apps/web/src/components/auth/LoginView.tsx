@@ -162,7 +162,7 @@ export default function LoginView({
             a little larger than its box (the artwork has clear margins), so it
             is big on every screen and never forces a scroll. */}
         <div className="relative -mb-4 flex min-h-0 flex-1 items-center justify-center">
-          <div className="aspect-square h-full max-h-[760px] scale-[1.16] [@media(max-height:780px)]:scale-100">
+          <div className="aspect-square h-full max-h-[760px] scale-[1.4] [@media(max-height:780px)]:scale-[1.15]">
             <LoginHero />
           </div>
         </div>
