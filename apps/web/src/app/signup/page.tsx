@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import AccountTypeSwitch from '@/components/auth/AccountTypeSwitch';
 import AuthCard from '@/components/auth/AuthCard';
 import AuthVisual from '@/components/auth/AuthVisual';
 import IndividualSignupForm from '@/components/auth/IndividualSignupForm';
@@ -74,6 +75,7 @@ export default function SignupPage() {
     <AuthCard
       title="Create your IIHub Account"
       subtitle={INDIVIDUAL_SUBTITLE}
+      accountSwitch={<AccountTypeSwitch current="individual" mode="signup" />}
       align="center"
       width="md"
       footerPrompt="Already have an account?"

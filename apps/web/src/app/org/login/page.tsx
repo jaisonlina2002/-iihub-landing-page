@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import AccountTypeSwitch from '@/components/auth/AccountTypeSwitch';
 import AuthCard from '@/components/auth/AuthCard';
 import AuthVisual from '@/components/auth/AuthVisual';
 import OrgLoginForm from '@/components/auth/OrgLoginForm';
@@ -32,6 +33,7 @@ export default function OrgLoginPage() {
     <AuthCard
       title="Organisation sign in"
       subtitle={SUBTITLE}
+      accountSwitch={<AccountTypeSwitch current="organisation" mode="signin" />}
       visual={<AuthVisual animation="security" />}
       visualSubtitle="Manage your organisation's verified work and team members."
       footerPrompt="Not registered yet?"

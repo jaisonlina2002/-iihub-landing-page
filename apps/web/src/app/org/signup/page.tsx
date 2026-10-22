@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import AccountTypeSwitch from '@/components/auth/AccountTypeSwitch';
 import AuthCard from '@/components/auth/AuthCard';
 import AuthVisual from '@/components/auth/AuthVisual';
 import OrgSignupForm from '@/components/auth/OrgSignupForm';
@@ -60,6 +61,7 @@ export default function OrgSignupPage() {
     <AuthCard
       title="Register your organisation"
       subtitle={SUBTITLE}
+      accountSwitch={<AccountTypeSwitch current="organisation" mode="signup" />}
       align="center"
       width="md"
       footerPrompt="Already represent an organisation?"

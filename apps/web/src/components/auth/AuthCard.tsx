@@ -42,6 +42,12 @@ export interface AuthCardProps {
   visualTitle?: string;
   /** Optional supporting line under `visualTitle`. */
   visualSubtitle?: string;
+
+  /**
+   * Optional row under the subtitle for switching to another kind of account
+   * (see `AccountTypeSwitch`). Centred when the heading is centred.
+   */
+  accountSwitch?: ReactNode;
 }
 
 const WIDTH_CLASSES: Record<'sm' | 'md', string> = {
@@ -74,6 +80,7 @@ export default function AuthCard({
   visual,
   visualTitle,
   visualSubtitle,
+  accountSwitch,
 }: AuthCardProps) {
   const centred = align === 'center';
   const split = visual !== undefined;
@@ -113,6 +120,12 @@ export default function AuthCard({
                 <p className="text-sm leading-relaxed text-slate-500">
                   {subtitle}
                 </p>
+              ) : null}
+
+              {accountSwitch ? (
+                <div className={centred ? 'flex justify-center' : undefined}>
+                  {accountSwitch}
+                </div>
               ) : null}
             </div>
 

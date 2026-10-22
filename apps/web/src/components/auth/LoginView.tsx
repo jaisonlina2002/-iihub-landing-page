@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import AuthCard from './AuthCard';
 import AuthVisual from './AuthVisual';
+import AccountTypeSwitch from './AccountTypeSwitch';
 import GoogleSignupButton from './GoogleSignupButton';
 import { Field, Spinner } from './AuthField';
 import {
@@ -124,6 +125,7 @@ export default function LoginView({
     <AuthCard
       title="Sign In to IIHub"
       subtitle={SUBTITLE}
+      accountSwitch={<AccountTypeSwitch current="individual" mode="signin" />}
       alert={
         googleNotice ? (
           <GoogleNoticeBanner kind={googleNotice} />
