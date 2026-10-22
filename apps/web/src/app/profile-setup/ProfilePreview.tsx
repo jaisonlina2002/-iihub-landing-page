@@ -46,7 +46,7 @@ export default function ProfilePreview({
   return (
     <aside
       aria-label="Profile preview"
-      className="relative hidden min-h-0 flex-col overflow-hidden rounded-3xl bg-[linear-gradient(160deg,#0d2a6b_0%,#14367e_48%,#0f2a68_100%)] text-white shadow-[0_30px_70px_-25px_rgba(16,42,99,0.7)] ring-1 ring-white/10 lg:flex"
+      className="relative hidden min-h-0 flex-col overflow-hidden rounded-3xl bg-[linear-gradient(160deg,#2f6fe4_0%,#2259c9_50%,#1b4cb0_100%)] text-white shadow-[0_30px_70px_-25px_rgba(27,76,176,0.6)] ring-1 ring-white/15 lg:flex"
     >
       <style>{`
         @keyframes pp-glow { 0%, 100% { opacity: 0.55; transform: scale(1); } 50% { opacity: 0.95; transform: scale(1.08); } }
@@ -56,18 +56,14 @@ export default function ProfilePreview({
         @media (prefers-reduced-motion: reduce) { .pp-glow, .pp-pop { animation: none; } }
       `}</style>
 
-      {/* decoration: warm glow, cool glow, fine diagonal lines */}
+      {/* decoration: a warm glow and a light glow */}
       <div
         aria-hidden="true"
         className="pp-glow pointer-events-none absolute -right-12 -top-16 h-56 w-56 rounded-full bg-[radial-gradient(closest-side,rgba(255,122,26,0.55),transparent)]"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-[radial-gradient(closest-side,rgba(66,133,255,0.35),transparent)]"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.06] [background-image:repeating-linear-gradient(135deg,#fff_0,#fff_1px,transparent_1px,transparent_16px)]"
+        className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-[radial-gradient(closest-side,rgba(147,197,253,0.45),transparent)]"
       />
 
       <div className="relative flex min-h-0 flex-1 flex-col p-5">
@@ -98,7 +94,7 @@ export default function ProfilePreview({
             <span
               role="img"
               aria-label="Profile picture"
-              className="flex h-[5.5rem] w-[5.5rem] items-center justify-center overflow-hidden rounded-3xl bg-gradient-to-br from-[#2a5fd0] to-[#14367e] text-3xl font-bold text-white shadow-xl shadow-black/30 ring-4 ring-white/20"
+              className="flex h-[5.5rem] w-[5.5rem] items-center justify-center overflow-hidden rounded-3xl bg-gradient-to-br from-[#6a9bf5] to-[#2259c9] text-3xl font-bold text-white shadow-xl shadow-black/30 ring-4 ring-white/20"
             >
               {photoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -110,7 +106,7 @@ export default function ProfilePreview({
             <span
               aria-hidden="true"
               title="Email verified"
-              className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-400 text-emerald-950 ring-4 ring-[#14367e]"
+              className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-400 text-emerald-950 ring-4 ring-[#2259c9]"
             >
               <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="currentColor">
                 <path d="M8.2 13.4 4.8 10l1.2-1.2 2.2 2.2 5.8-5.8L15.2 6.4l-7 7z" />
