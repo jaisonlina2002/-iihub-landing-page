@@ -73,7 +73,7 @@ export default function SignupPage() {
 
   return (
     <AuthCard
-      title="Create your IIHub Account"
+      title="Create your I2Hub Account"
       subtitle={INDIVIDUAL_SUBTITLE}
       accountSwitch={<AccountTypeSwitch current="individual" mode="signup" />}
       align="center"

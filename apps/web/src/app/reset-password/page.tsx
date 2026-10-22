@@ -5,7 +5,7 @@ import { ResetPasswordScreen } from '@/components/auth/ResetPasswordForm';
 export const metadata: Metadata = {
   title: 'Reset your password',
   description:
-    'Enter the verification code from IIHub and choose a new password.',
+    'Enter the verification code from I2Hub and choose a new password.',
 };
 
 /**

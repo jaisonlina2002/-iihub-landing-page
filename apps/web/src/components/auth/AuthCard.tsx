@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 export interface AuthCardProps {
-  /** Heading, e.g. `Create your IIHub Account`. */
+  /** Heading, e.g. `Create your I2Hub Account`. */
   title: string;
   /** One supporting line under the heading. */
   subtitle?: string;
