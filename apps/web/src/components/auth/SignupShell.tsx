@@ -15,6 +15,12 @@ interface SignupShellProps {
    * so its children decide what scrolls (the page itself stays still).
    */
   contained?: boolean;
+  /**
+   * Decoration drawn on the page background, behind the card (for example a
+   * large animation beside it). Hidden below the `lg` breakpoint, where there
+   * is no room beside the card.
+   */
+  backdrop?: ReactNode;
 }
 
 /**
@@ -30,6 +36,7 @@ export default function SignupShell({
   footerLinkHref,
   wide = false,
   contained = false,
+  backdrop,
 }: SignupShellProps) {
   return (
     <main
@@ -41,6 +48,12 @@ export default function SignupShell({
         <div className="absolute -bottom-40 left-1/4 h-[32rem] w-[32rem] rounded-full bg-[radial-gradient(closest-side,rgba(52,196,106,0.30),transparent)]" />
         <div className="absolute bottom-0 right-1/3 h-[24rem] w-[24rem] rounded-full bg-[radial-gradient(closest-side,rgba(139,92,246,0.22),transparent)]" />
       </div>
+
+      {backdrop ? (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 hidden lg:block">
+          {backdrop}
+        </div>
+      ) : null}
 
       <Link
         href="/"

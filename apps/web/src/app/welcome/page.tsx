@@ -3,18 +3,19 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import AuthAnimation from '@/components/auth/AuthAnimation';
 import AuthHeading, { ICONS } from '@/components/auth/AuthHeading';
 import SignupShell from '@/components/auth/SignupShell';
-import WelcomeHero from '@/components/auth/WelcomeHero';
 import { goToPrototypeDashboard } from '@/lib/post-auth';
 
 /**
  * Pre-profile onboarding card (Step 3 of the flow).
  *
  * Shown once, immediately after OTP verification and before
- * /profile-setup. It exists because a half-built profile is invisible to
- * everyone else on the platform, and the user should hear that from us
- * rather than discover it later.
+ * /profile-setup. It opens with a welcome note, then explains why a complete
+ * profile matters: a half-built profile is invisible to everyone else on the
+ * platform, and the user should hear that from us rather than discover it
+ * later.
  *
  * "Maybe Later" is not a failure path - it is a legitimate choice, so it
  * goes straight to the prototype home page with no nagging.
@@ -33,18 +34,28 @@ export default function WelcomePage() {
   }
 
   return (
-    <SignupShell>
+    <SignupShell
+      // The animation lives on the page background, beside the card, so the
+      // card stays a single centred screen. It is hidden on narrow screens.
+      backdrop={
+        <div className="absolute bottom-[3%] left-[1.5%] w-[30vw] max-w-[540px]">
+          <AuthAnimation animation="welcome" fill />
+        </div>
+      }
+    >
       <AuthHeading
-        icon={ICONS.check}
-        visual={<WelcomeHero />}
-        title="One last step"
-        subtitle="Your account is created and you're signed in."
+        icon={ICONS.sparkle}
+        title="Welcome to I2Hub!"
+        subtitle="Your account is ready and you're signed in. We're glad you're here."
       />
 
       <div className="space-y-4">
-        {/* Why complete the profile - the whole reason this card exists. */}
+        {/* Why complete the profile - the whole reason this section exists. */}
         <div className="rounded-2xl bg-brand-mist p-4">
-          <p className="text-sm font-semibold text-slate-800">
+          <p className="font-heading text-sm font-bold text-brand-navy">
+            Complete your profile
+          </p>
+          <p className="mt-1 text-sm text-slate-600">
             Complete profiles are fully visible across the platform. You will:
           </p>
           <ul className="mt-2 space-y-1.5">
