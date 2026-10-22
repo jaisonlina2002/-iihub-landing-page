@@ -15,7 +15,7 @@ interface OrgAuthShellProps {
 }
 
 const HERO_SUBTITLE =
-  'Bring your organisation or institute onto IIHub, verify your people and projects, and grow together.';
+  'Register your organisation or institute, verify your team and projects, and grow with innovators across India.';
 
 /**
  * Split-screen shell for the organisation door: the same layout as the member

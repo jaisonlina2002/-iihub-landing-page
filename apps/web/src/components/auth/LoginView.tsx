@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import AccountTypeSwitch from './AccountTypeSwitch';
 import GoogleSignupButton from './GoogleSignupButton';
-import LoginHero, { LoginBackdrop } from './LoginHero';
+import LoginHero from './LoginHero';
 import { Field, Spinner } from './AuthField';
 import {
   hasErrors,
@@ -59,7 +59,7 @@ export interface LoginViewProps {
 const SUBTITLE = 'Welcome back! Enter your details to pick up where you left off.';
 
 const HERO_SUBTITLE =
-  'Showcase your work, build trust through verification, and connect with innovators across India.';
+  'Showcase your work, earn trust through verification, and connect with innovators across India.';
 
 export default function LoginView({
   onSubmit,
@@ -131,12 +131,19 @@ export default function LoginView({
   return (
     <main className="min-h-screen w-full bg-white lg:grid lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
       {/* ----------------------------------------------- BRAND PANEL (desktop) */}
-      <aside className="relative hidden overflow-hidden bg-[linear-gradient(135deg,#0b52bd_0%,#013C88_36%,#082760_68%,#041433_100%)] px-12 py-10 text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col xl:px-16">
-        <LoginBackdrop />
+      <aside className="relative hidden overflow-hidden bg-[linear-gradient(135deg,#eaf2ff_0%,#dbe8ff_45%,#c9dcfb_100%)] px-12 py-10 text-slate-900 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col xl:px-16">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-[radial-gradient(closest-side,rgba(255,153,51,0.22),transparent)]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-28 -left-24 h-[28rem] w-[28rem] rounded-full bg-[radial-gradient(closest-side,rgba(11,82,189,0.22),transparent)]"
+        />
 
         <div className="relative flex items-center gap-3">
           <LogoMark />
-          <span className="font-heading text-lg font-bold tracking-tight">
+          <span className="font-heading text-lg font-bold tracking-tight text-brand-navy">
             Indian Innovators Hub
           </span>
         </div>
@@ -146,7 +153,7 @@ export default function LoginView({
             Turn your ideas into{' '}
             <span className="text-brand-orange">verified impact</span>
           </h2>
-          <p className="mt-4 text-base leading-relaxed text-white/75">
+          <p className="mt-4 text-base leading-relaxed text-slate-600">
             {HERO_SUBTITLE}
           </p>
         </div>
