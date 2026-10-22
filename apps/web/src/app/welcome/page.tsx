@@ -6,6 +6,7 @@ import { useState } from 'react';
 import AuthAnimation from '@/components/auth/AuthAnimation';
 import AuthHeading, { ICONS } from '@/components/auth/AuthHeading';
 import SignupShell from '@/components/auth/SignupShell';
+import WelcomeHero from '@/components/auth/WelcomeHero';
 import { goToPrototypeDashboard } from '@/lib/post-auth';
 
 /**
@@ -35,18 +36,19 @@ export default function WelcomePage() {
 
   return (
     <SignupShell
-      // The animation lives on the page background, beside the card, so the
-      // card stays a single centred screen. It is hidden on narrow screens.
+      // The scene lives on the page background, to the right of the card, so
+      // the card stays a single centred screen. Hidden on narrow screens.
       backdrop={
-        <div className="absolute bottom-[3%] left-[1.5%] w-[30vw] max-w-[540px]">
+        <div className="absolute right-[1.5%] top-1/2 w-[32vw] max-w-[560px] -translate-y-1/2">
           <AuthAnimation animation="welcome" fill />
         </div>
       }
     >
       <AuthHeading
         icon={ICONS.sparkle}
+        visual={<WelcomeHero />}
         title="Welcome to I2Hub!"
-        subtitle="Your account is ready and you're signed in. We're glad you're here."
+        subtitle="Your account is ready and you're signed in."
       />
 
       <div className="space-y-4">
@@ -74,7 +76,7 @@ export default function WelcomePage() {
           </ul>
         </div>
 
-        <p className="text-center text-sm text-slate-500">
+        <p className="text-center text-sm text-slate-500 [@media(max-height:700px)]:hidden">
           It takes about 3 minutes. You can always finish it later from your
           account settings.
         </p>
