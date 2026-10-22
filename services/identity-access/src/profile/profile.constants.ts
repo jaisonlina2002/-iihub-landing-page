@@ -16,7 +16,18 @@ export const PROFILE_LIMITS = {
   SKILL_LENGTH_MAX: 50,
   LANGUAGES_MAX: 15,
   USERNAME_CHANGE_COOLDOWN_DAYS: 30,
+  // A 256px JPEG data URL is ~20-40 KB. The cap keeps every request well under
+  // the 100 KB default body limit and keeps users.avatar_url small.
+  AVATAR_MAX_CHARS: 60_000,
 } as const;
+
+/**
+ * What users.avatar_url may hold: a small image the browser resized and
+ * encoded itself (png / jpeg / webp data URL), or an https link such as the
+ * Google profile photo stored at Google sign-in.
+ */
+export const AVATAR_PATTERN =
+  /^(data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}|https:\/\/[^\s]+)$/;
 
 /** The DB CHECK on user_education.qualification_level. */
 export const EDUCATION_LEVELS = [
@@ -45,4 +56,6 @@ export const PROFILE_MESSAGES = {
   USERNAME_COOLDOWN:
     'You can change your username once every 30 days',
   ABOUT_MAX: `About me must be at most ${PROFILE_LIMITS.ABOUT_MAX} characters`,
+  AVATAR_FORMAT:
+    'Profile picture must be a small PNG, JPEG or WebP image, or an https link',
 } as const;

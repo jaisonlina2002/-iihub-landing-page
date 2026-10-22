@@ -154,6 +154,32 @@ describe('ProfileService', () => {
     });
   });
 
+  describe('saveStep1 profile picture', () => {
+    it('stores the picture it is given', async () => {
+      const avatarUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+      await service.saveStep1(USER_ID, { avatarUrl });
+
+      expect(userUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ avatarUrl }) }),
+      );
+    });
+
+    it('null removes the picture', async () => {
+      await service.saveStep1(USER_ID, { avatarUrl: null });
+
+      expect(userUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ avatarUrl: null }) }),
+      );
+    });
+
+    it('leaves the picture alone when the field is absent', async () => {
+      await service.saveStep1(USER_ID, { location: 'Kochi' });
+
+      const data = (userUpdate.mock.calls[0][0] as { data: Record<string, unknown> }).data;
+      expect('avatarUrl' in data).toBe(false);
+    });
+  });
+
   describe('saveStep2 blocks', () => {
     it('replaces only the blocks that are present', async () => {
       await service.saveStep2(USER_ID, {
@@ -269,6 +295,7 @@ describe('ProfileService', () => {
         usernameChangedAt: null,
         location: 'Kochi',
         bio: 'About text',
+        avatarUrl: 'https://lh3.googleusercontent.com/a/asha',
         accountRole: ['student'],
         skills: ['react'],
         languages: [{ language: 'Tamil', level: 'native' }],
@@ -301,6 +328,7 @@ describe('ProfileService', () => {
         username: 'asha.k',
         location: 'Kochi',
         about: 'About text',
+        avatarUrl: 'https://lh3.googleusercontent.com/a/asha',
         personas: ['student'],
         education: [
           {

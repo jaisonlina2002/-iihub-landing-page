@@ -20,6 +20,7 @@ interface SetupRow {
   usernameChangedAt: Date | null;
   location: string | null;
   bio: string | null;
+  avatarUrl: string | null;
   accountRole: string[];
   skills: string[];
   languages: unknown;
@@ -49,6 +50,7 @@ const SETUP_SELECT = {
   usernameChangedAt: true,
   location: true,
   bio: true,
+  avatarUrl: true,
   accountRole: true,
   skills: true,
   languages: true,
@@ -152,6 +154,7 @@ export class ProfileService {
       usernameChangedAt?: Date;
       location?: string | null;
       bio?: string | null;
+      avatarUrl?: string | null;
       accountRole?: string[];
     } = {};
 
@@ -185,6 +188,7 @@ export class ProfileService {
 
     if (dto.location !== undefined) data.location = dto.location;
     if (dto.about !== undefined) data.bio = dto.about;
+    if (dto.avatarUrl !== undefined) data.avatarUrl = dto.avatarUrl;
     if (dto.personas !== undefined) data.accountRole = dto.personas;
 
     if (Object.keys(data).length > 0) {
@@ -346,6 +350,7 @@ export class ProfileService {
       username: row.username,
       location: row.location,
       about: row.bio,
+      avatarUrl: row.avatarUrl,
       personas: row.accountRole,
       education: row.educations.map((entry) => ({
         institution: entry.institutionName,

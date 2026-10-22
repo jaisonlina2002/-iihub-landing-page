@@ -14,6 +14,7 @@ import { USERNAME_PATTERN } from '../../auth/dto/email-or-username.validator';
 import { ACCOUNT_ROLES } from '../../auth/registration/registration.constants';
 
 import {
+  AVATAR_PATTERN,
   PROFILE_LIMITS,
   PROFILE_MESSAGES,
 } from '../profile.constants';
@@ -60,6 +61,17 @@ export class ProfileStep1Dto {
   @IsString()
   @MaxLength(PROFILE_LIMITS.ABOUT_MAX, { message: PROFILE_MESSAGES.ABOUT_MAX })
   about?: string | null;
+
+  // The profile picture: a small data URL the browser built, or an https link.
+  // Empty / null removes it; absent leaves it as is.
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(PROFILE_LIMITS.AVATAR_MAX_CHARS, {
+    message: PROFILE_MESSAGES.AVATAR_FORMAT,
+  })
+  @Matches(AVATAR_PATTERN, { message: PROFILE_MESSAGES.AVATAR_FORMAT })
+  avatarUrl?: string | null;
 
   @IsOptional()
   @IsArray()

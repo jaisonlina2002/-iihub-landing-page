@@ -46,14 +46,14 @@ export default function ProfilePreview({
       `}</style>
 
       {/* banner + avatar */}
-      <div className="pp-banner relative h-20 shrink-0 bg-[linear-gradient(120deg,#013C88,#0b52bd_45%,#ff9933_100%)]">
+      <div className="pp-banner relative h-20 shrink-0 bg-[linear-gradient(120deg,#115e59,#14b8a6_50%,#fbbf24_100%)]">
         <span className="absolute right-3 top-3 rounded-full bg-white/20 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur">
           {complete ? "Profile complete" : "New member"}
         </span>
         <span
           role="img"
           aria-label="Profile picture"
-          className="absolute -bottom-8 left-5 flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-brand-navy to-[#0b52bd] text-lg font-bold text-white ring-4 ring-white"
+          className="absolute -bottom-8 left-5 flex h-16 w-16 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-teal-700 to-teal-500 text-lg font-bold text-white ring-4 ring-white"
         >
           {photoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -89,7 +89,7 @@ export default function ProfilePreview({
             {personas.map((persona) => (
               <span
                 key={persona}
-                className="rounded-full bg-brand-mist px-2.5 py-1 text-xs font-semibold text-brand-navy"
+                className="rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800"
               >
                 {persona}
               </span>
@@ -144,8 +144,8 @@ export default function ProfilePreview({
             </text>
             <defs>
               <linearGradient id="pp-grad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stopColor="#0b52bd" />
-                <stop offset="1" stopColor="#ff9933" />
+                <stop offset="0" stopColor="#14b8a6" />
+                <stop offset="1" stopColor="#fbbf24" />
               </linearGradient>
             </defs>
           </svg>
