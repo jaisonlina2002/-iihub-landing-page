@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import AuthAnimation from "@/components/auth/AuthAnimation";
-import SignupShell from "@/components/auth/SignupShell";
+import Link from "next/link";
+import { LogoMark } from "@/components/auth/LoginView";
+import { MESH_BG, MeshOrbs } from "@/components/auth/MeshBackground";
+import ProfilePreview from "./ProfilePreview";
 import {
   usernameRegex,
   isValidUrl,
@@ -584,50 +586,107 @@ export default function ProfileSetupPage() {
     "M12 2 9.2 8.6 2 9.3l5.5 4.8L5.8 21 12 17.3 18.2 21l-1.7-6.9L22 9.3l-7.2-.7L12 2z",
   ];
 
+  // What the live preview counts towards "profile strength".
+  const checklist = [
+    { label: "Username", done: username.trim() !== "" },
+    { label: "Location", done: location.trim() !== "" },
+    { label: "A short intro", done: about.trim() !== "" },
+    { label: "Your personas", done: selectedPersonas.length > 0 },
+    {
+      label: "Education or work",
+      done: institution.trim() !== "" || organisation.trim() !== "",
+    },
+    { label: "Skills", done: skills.length > 0 },
+    {
+      label: "Languages",
+      done: languages.some((language) => language.name.trim() !== ""),
+    },
+    {
+      label: "A professional link",
+      done: linkedin.trim() !== "" || portfolio.trim() !== "",
+    },
+  ];
+
   return (
-    <SignupShell
-      wide
-      contained
-      // A different scene beside the card for each step; hidden on narrow screens.
-      backdrop={
-        <div className="absolute right-[1.5%] top-1/2 w-[23vw] max-w-[420px] -translate-y-1/2">
-          <AuthAnimation
-            animation={step === 1 ? "profile" : step === 2 ? "business-team" : "welcome"}
-            fill
-          />
-        </div>
-      }
+    <main
+      className={`relative flex h-dvh w-full flex-col overflow-hidden ${MESH_BG} px-4 py-3 sm:px-6`}
     >
+      <MeshOrbs />
       <style>{SLIDE_CSS}</style>
+
+      {/* Top bar: brand, and where you are in the three steps. */}
+      <div className="relative flex shrink-0 items-center justify-between gap-4">
+        <Link
+          href="/"
+          aria-label="I2Hub home"
+          className="flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
+        >
+          <LogoMark />
+          <span className="hidden font-heading text-lg font-bold tracking-tight text-brand-navy sm:inline">
+            Indian Innovators Hub
+          </span>
+        </Link>
+
+        <ol aria-label="Profile setup steps" className="flex items-center gap-2">
+          {stepTitles.map((title, index) => {
+            const number = index + 1;
+            const current = number === step;
+            const finished = number < step;
+            const skipped = number === 2 && !hasBackgroundStep;
+            return (
+              <li
+                key={title}
+                aria-current={current ? "step" : undefined}
+                className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                  current
+                    ? "bg-brand-navy text-white shadow-md shadow-brand-navy/25"
+                    : finished
+                      ? "bg-white/80 text-brand-navy ring-1 ring-brand-navy/15"
+                      : "bg-white/50 text-slate-500 ring-1 ring-slate-900/5"
+                } ${skipped ? "opacity-50" : ""}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${
+                    current
+                      ? "bg-white/20"
+                      : finished
+                        ? "bg-brand-navy text-white"
+                        : "bg-slate-200 text-slate-600"
+                  }`}
+                >
+                  {finished ? "✓" : number}
+                </span>
+                <span className="hidden sm:inline">{title}</span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+
+      <div className="relative mt-3 grid min-h-0 flex-1 gap-5 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)]">
+        <ProfilePreview
+          initials={initials}
+          photoUrl={googlePhotoUrl}
+          username={username.trim()}
+          location={location.trim()}
+          about={about.trim()}
+          personas={selectedPersonas}
+          skills={skills}
+          checklist={checklist}
+        />
+
+        <section className="mx-auto flex min-h-0 w-full max-w-3xl flex-col rounded-3xl bg-white p-5 shadow-[0_30px_70px_-25px_rgba(16,42,99,0.45)] ring-1 ring-slate-900/5 sm:p-6 lg:max-w-none">
       {/* Header */}
       <header className="mb-4 flex shrink-0 items-center gap-4">
-        {step === 1 ? (
-          <span
-            role="img"
-            aria-label="Profile picture"
-            className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-brand-navy to-[#0b52bd] text-lg font-bold text-white shadow-lg shadow-brand-navy/30 ring-4 ring-brand-mist"
-          >
-            {googlePhotoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={googlePhotoUrl}
-                alt="Your Google profile picture"
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              initials
-            )}
-          </span>
-        ) : (
-          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-navy to-[#0b52bd] text-white shadow-lg shadow-brand-navy/30">
-            <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor" aria-hidden="true">
-              <path d={stepIcons[step - 1]} />
-            </svg>
-          </span>
-        )}
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-navy to-[#0b52bd] text-white shadow-lg shadow-brand-navy/30">
+          <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor" aria-hidden="true">
+            <path d={stepIcons[step - 1]} />
+          </svg>
+        </span>
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-orange-700">
-            Complete your profile
+            Step {step} of 3 &middot; Complete your profile
           </p>
           <h1 className="font-heading text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
             {stepTitles[step - 1]}
@@ -1251,6 +1310,8 @@ export default function ProfileSetupPage() {
           )}
         </div>
       </div>
-    </SignupShell>
+        </section>
+      </div>
+    </main>
   );
 }
