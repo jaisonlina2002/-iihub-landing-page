@@ -70,10 +70,13 @@ describe('AuditService', () => {
 
   afterAll(async () => {
     if (!databaseUrl) return;
-    // Order matters: the append-only trigger blocks DELETE on audit_log,
-    // and the actor FK is RESTRICT, so the audit rows must go first.
-    await prisma.$executeRawUnsafe('TRUNCATE TABLE "audit_log"');
-    await prisma.user.delete({ where: { id: actorId } }).catch(() => undefined);
+    // This used to TRUNCATE audit_log so the fixture actor could be deleted
+    // (the append-only trigger blocks DELETE, and the actor FK is RESTRICT).
+    // But audit_log is shared with every other spec, and Jest runs spec files
+    // in parallel workers: the truncate wiped rows other specs had just
+    // written, which failed them at random in CI ("audit row is null").
+    // The fixture actor and its rows are uniquely named, so they are simply
+    // left behind in the throwaway test database.
     await prisma.$disconnect();
   }, 60000);
 
@@ -233,7 +236,9 @@ describe('AuditService', () => {
 
   describeDb('TC_ADM_004 - Compliance & Audit Logs', () => {
     const target = randomUUID();
-    const ip = '203.0.113.42';
+    // Unique per run: audit rows are append-only and are no longer wiped
+    // between runs, so a fixed address would match earlier runs' rows too.
+    const ip = `198.51.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 254) + 1}`;
 
     // Expected Result: "Complete immutable audit log entries with timestamp,
     // Actor ID, IP Address, Action, and Before/After payloads."

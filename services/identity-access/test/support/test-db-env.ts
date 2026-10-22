@@ -1,9 +1,9 @@
 // Jest setupFiles - runs before every test file, before the suites' own
 // `import 'dotenv/config'`.
 //
-// Tests must never run against the dev database: they TRUNCATE audit_log,
-// leave @iihub.test fixture rows behind, and (before 2026-10-09) silently
-// polluted a developer's data. The rules:
+// Tests must never run against the dev database: they leave audit_log and
+// @iihub.test fixture rows behind, and (before 2026-10-09) silently polluted
+// a developer's data. The rules:
 //
 //   1. TEST_DATABASE_URL, when set, always wins (opt-in override).
 //   2. In CI the workflow already exports a throwaway database URL
