@@ -21,7 +21,7 @@ import type { OrgSignupValues } from '@/lib/validation/org';
  */
 
 const SUBTITLE =
-  'Register your organisation so your team can verify its work under one verified domain.';
+  'Register your organisation or institute so your team can verify its work under one verified domain.';
 
 export default function OrgSignupPage() {
   const router = useRouter();
@@ -59,7 +59,7 @@ export default function OrgSignupPage() {
 
   return (
     <AuthCard
-      title="Register your organisation"
+      title="Register your organisation or institute"
       subtitle={SUBTITLE}
       accountSwitch={<AccountTypeSwitch current="organisation" mode="signup" />}
       align="center"

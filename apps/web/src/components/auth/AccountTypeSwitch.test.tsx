@@ -3,23 +3,23 @@ import AccountTypeSwitch from './AccountTypeSwitch';
 
 describe('AccountTypeSwitch', () => {
   describe('on the member (individual) pages', () => {
-    it('offers Organisation and Institute on sign-in, with the sign-in prompt', () => {
+    it('offers one Organisation / Institute badge on sign-in, with the sign-in prompt', () => {
       render(<AccountTypeSwitch current="individual" mode="signin" />);
 
       const nav = screen.getByRole('navigation', { name: /choose an account type/i });
       expect(within(nav).getByText('Login as')).toBeInTheDocument();
-      expect(within(nav).getByRole('link', { name: /organisation/i })).toHaveAttribute(
+      expect(within(nav).getByRole('link', { name: 'Organisation / Institute' })).toHaveAttribute(
         'href',
         '/org/login',
       );
-      expect(within(nav).getByText('Institute')).toBeInTheDocument();
+      expect(within(nav).getAllByRole('link')).toHaveLength(1);
     });
 
-    it('points Organisation at the org SIGN-UP page when the page is a sign-up', () => {
+    it('points the badge at the org SIGN-UP page when the page is a sign-up', () => {
       render(<AccountTypeSwitch current="individual" mode="signup" />);
 
       expect(screen.getByText('Sign up as')).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: /organisation/i })).toHaveAttribute(
+      expect(screen.getByRole('link', { name: /organisation \/ institute/i })).toHaveAttribute(
         'href',
         '/org/signup',
       );
@@ -31,38 +31,22 @@ describe('AccountTypeSwitch', () => {
     });
   });
 
-  describe('on the organisation pages', () => {
+  describe('on the organisation / institute pages', () => {
     it('offers a way back to Individual on sign-in and on sign-up', () => {
       const { rerender } = render(<AccountTypeSwitch current="organisation" mode="signin" />);
       expect(screen.getByRole('link', { name: /individual/i })).toHaveAttribute('href', '/login');
-      expect(screen.queryByText('Organisation')).not.toBeInTheDocument();
+      expect(screen.queryByText(/organisation \/ institute/i)).not.toBeInTheDocument();
 
       rerender(<AccountTypeSwitch current="organisation" mode="signup" />);
       expect(screen.getByRole('link', { name: /individual/i })).toHaveAttribute('href', '/signup');
     });
   });
 
-  describe('the Institute badge (no pages yet)', () => {
-    it('is shown but is not a link, and says it is coming soon', () => {
-      render(<AccountTypeSwitch current="individual" mode="signin" />);
+  it('has no separate Institute badge and no "coming soon" placeholder: institutes use the organisation door', () => {
+    const { container } = render(<AccountTypeSwitch current="individual" mode="signin" />);
 
-      const institute = screen.getByText('Institute').closest('span[aria-disabled]');
-      expect(institute).not.toBeNull();
-      expect(institute).toHaveAttribute('aria-disabled', 'true');
-      expect(institute).toHaveAttribute('title', expect.stringMatching(/coming soon/i));
-      expect(within(institute as HTMLElement).getByText('Soon')).toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: /institute/i })).not.toBeInTheDocument();
-    });
-
-    it('is also shown on the organisation pages', () => {
-      render(<AccountTypeSwitch current="organisation" mode="signup" />);
-      expect(screen.getByText('Institute')).toBeInTheDocument();
-    });
-
-    it('is left out on an institute page (nothing links to itself)', () => {
-      render(<AccountTypeSwitch current="institute" mode="signin" />);
-      expect(screen.queryByText('Institute')).not.toBeInTheDocument();
-      expect(screen.getAllByRole('link')).toHaveLength(2);
-    });
+    expect(screen.queryByText(/^institute$/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/soon/i)).not.toBeInTheDocument();
+    expect(container.querySelector('[aria-disabled]')).toBeNull();
   });
 });

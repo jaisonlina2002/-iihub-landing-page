@@ -16,7 +16,7 @@ import { loginOrganisation } from '@/lib/api/org';
  * into guidance pointing back to `/login` rather than a credential error.
  */
 
-const SUBTITLE = 'Sign in to manage your organisation and verify your team.';
+const SUBTITLE = 'Sign in to manage your organisation or institute and verify your team.';
 
 export default function OrgLoginPage() {
   const router = useRouter();
@@ -36,7 +36,7 @@ export default function OrgLoginPage() {
       accountSwitch={<AccountTypeSwitch current="organisation" mode="signin" />}
       visual={<AuthVisual animation="login" />}
       visualTitle="Welcome back"
-      visualSubtitle="Manage your organisation's verified work and team members."
+      visualSubtitle="Manage your organisation or institute's verified work and team members."
       footerPrompt="Not registered yet?"
       footerLinkLabel="Register your organisation"
       footerLinkHref="/org/signup"

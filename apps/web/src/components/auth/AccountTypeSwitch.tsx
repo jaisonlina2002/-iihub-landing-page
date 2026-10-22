@@ -4,19 +4,16 @@ import type { ReactNode } from 'react';
 /**
  * Account-type badges for the sign-in and sign-up screens.
  *
- * There are three kinds of account and each has its own door: individuals use
- * /login and /signup, organisations use /org/login and /org/signup, and
- * institutes will get theirs with the institution sign-up (M2-5-02). The row
- * shows a badge for every kind EXCEPT the one the page already is, so a person
- * who landed on the wrong door is one click from the right one.
- *
- * An institute badge has nowhere to go yet, so it is shown but not clickable,
- * with a "Soon" tag - a link to a page that does not exist would only produce
- * a 404. Give it a route in `ROUTES` when the institution flow lands and it
- * becomes a normal link with no other change.
+ * There are two doors: individuals use /login and /signup, and organisations
+ * AND institutes (colleges, universities, research institutes) use
+ * /org/login and /org/signup. Institutes sit under the organisation door on
+ * purpose: the first thing the organisation form asks is the type, and the
+ * data behind it stays separate (an institute keeps its own fields). The row
+ * shows a badge for every kind EXCEPT the one the page already is, so a
+ * person who landed on the wrong door is one click from the right one.
  */
 
-export type AccountType = 'individual' | 'organisation' | 'institute';
+export type AccountType = 'individual' | 'organisation';
 export type AuthMode = 'signin' | 'signup';
 
 interface AccountTypeSwitchProps {
@@ -25,32 +22,25 @@ interface AccountTypeSwitchProps {
   mode: AuthMode;
 }
 
-const ROUTES: Record<AccountType, Record<AuthMode, string> | null> = {
+const ROUTES: Record<AccountType, Record<AuthMode, string>> = {
   individual: { signin: '/login', signup: '/signup' },
   organisation: { signin: '/org/login', signup: '/org/signup' },
-  // No institute pages yet (M2-5-02).
-  institute: null,
 };
 
 const LABELS: Record<AccountType, string> = {
   individual: 'Individual',
-  organisation: 'Organisation',
-  institute: 'Institute',
+  organisation: 'Organisation / Institute',
 };
 
-const ORDER: readonly AccountType[] = ['individual', 'organisation', 'institute'];
+const ORDER: readonly AccountType[] = ['individual', 'organisation'];
 
 const PROMPT: Record<AuthMode, string> = {
   signin: 'Login as',
   signup: 'Sign up as',
 };
 
-const BADGE_BASE =
-  'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold';
-
-const BADGE_LINK = `${BADGE_BASE} border-slate-200 bg-white text-slate-700 shadow-sm transition-colors hover:border-brand-orange hover:text-orange-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2`;
-
-const BADGE_SOON = `${BADGE_BASE} cursor-not-allowed border-dashed border-slate-300 bg-slate-50 text-slate-400`;
+const BADGE_LINK =
+  'inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:border-brand-orange hover:text-orange-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2';
 
 /** Small inline icons: no extra dependency, and decorative only. */
 function Icon({ type }: { type: AccountType }): ReactNode {
@@ -68,16 +58,9 @@ function Icon({ type }: { type: AccountType }): ReactNode {
       </svg>
     );
   }
-  if (type === 'organisation') {
-    return (
-      <svg {...common}>
-        <path d="M3 3.5A1.5 1.5 0 0 1 4.5 2h6A1.5 1.5 0 0 1 12 3.5V8h3.5A1.5 1.5 0 0 1 17 9.5V17h1a.5.5 0 0 1 0 1H2a.5.5 0 0 1 0-1h1V3.5ZM6 5v1.5h1.5V5H6Zm0 3.5V10h1.5V8.5H6Zm0 3.5v1.5h1.5V12H6Zm4-7v1.5h1V5h-1Zm0 3.5V10h1V8.5h-1Z" />
-      </svg>
-    );
-  }
   return (
     <svg {...common}>
-      <path d="M10.4 2.2a1 1 0 0 0-.8 0l-8 3.5a1 1 0 0 0 0 1.8L4 8.6v3.2c0 1.2 2.7 2.7 6 2.7s6-1.5 6-2.7V8.6l1.4-.6V12a.8.8 0 0 0 1.6 0V6.6a1 1 0 0 0-.6-.9l-8-3.5Z" />
+      <path d="M3 3.5A1.5 1.5 0 0 1 4.5 2h6A1.5 1.5 0 0 1 12 3.5V8h3.5A1.5 1.5 0 0 1 17 9.5V17h1a.5.5 0 0 1 0 1H2a.5.5 0 0 1 0-1h1V3.5ZM6 5v1.5h1.5V5H6Zm0 3.5V10h1.5V8.5H6Zm0 3.5v1.5h1.5V12H6Zm4-7v1.5h1V5h-1Zm0 3.5V10h1V8.5h-1Z" />
     </svg>
   );
 }
@@ -92,33 +75,12 @@ export default function AccountTypeSwitch({ current, mode }: AccountTypeSwitchPr
     >
       <span className="text-xs font-medium text-slate-500">{PROMPT[mode]}</span>
 
-      {others.map((type) => {
-        const routes = ROUTES[type];
-
-        if (!routes) {
-          return (
-            <span
-              key={type}
-              aria-disabled="true"
-              title="Institute accounts are coming soon"
-              className={BADGE_SOON}
-            >
-              <Icon type={type} />
-              {LABELS[type]}
-              <span className="rounded bg-slate-200 px-1 text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                Soon
-              </span>
-            </span>
-          );
-        }
-
-        return (
-          <Link key={type} href={routes[mode]} className={BADGE_LINK}>
-            <Icon type={type} />
-            {LABELS[type]}
-          </Link>
-        );
-      })}
+      {others.map((type) => (
+        <Link key={type} href={ROUTES[type][mode]} className={BADGE_LINK}>
+          <Icon type={type} />
+          {LABELS[type]}
+        </Link>
+      ))}
     </nav>
   );
 }
