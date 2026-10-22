@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import AuthAnimation from "@/components/auth/AuthAnimation";
 import SignupShell from "@/components/auth/SignupShell";
 import {
   usernameRegex,
@@ -48,6 +49,27 @@ const visibilityOptions = [
   },
 ];
 
+const personaIcons: Record<string, string> = {
+  Student:
+    "M12 3 1 9l11 6 9-4.9V17h2V9L12 3zM5 13.2v3.5c0 1.7 3.1 3.3 7 3.3s7-1.6 7-3.3v-3.5l-7 3.8-7-3.8z",
+  Researcher:
+    "M9 2v2h1v5.5L4.6 18.6A2 2 0 0 0 6.3 21.5h11.4a2 2 0 0 0 1.7-2.9L14 9.5V4h1V2H9z",
+  Employee:
+    "M9 3h6a2 2 0 0 1 2 2v2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3V5a2 2 0 0 1 2-2zm0 2v2h6V5H9z",
+  Mentor:
+    "M12 2 9.2 8.6 2 9.3l5.5 4.8L5.8 21 12 17.3 18.2 21l-1.7-6.9L22 9.3l-7.2-.7L12 2z",
+  Freelancer:
+    "M4 5h16a1 1 0 0 1 1 1v10H3V6a1 1 0 0 1 1-1zM1 17h22v1.5a1.5 1.5 0 0 1-1.5 1.5h-19A1.5 1.5 0 0 1 1 18.5V17z",
+};
+
+const SLIDE_CSS = `
+@keyframes ps-in-fwd { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes ps-in-back { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+.ps-fwd { animation: ps-in-fwd 0.3s ease-out both; }
+.ps-back { animation: ps-in-back 0.3s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .ps-fwd, .ps-back { animation: none; } }
+`;
+
 type UsernameStatus = "idle" | "checking" | "available" | "taken";
 
 const baseInput =
@@ -76,6 +98,7 @@ export default function ProfileSetupPage() {
   const router = useRouter();
 
   const [step, setStep] = useState(1);
+  const [direction, setDirection] = useState<"fwd" | "back">("fwd");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -273,6 +296,13 @@ export default function ProfileSetupPage() {
       clearTimeout(timer);
     };
   }, [username, savedUsername]);
+
+  // Remembers which way the person moved, so the next screen slides in from
+  // the matching side.
+  function moveTo(next: number) {
+    setDirection(next > step ? "fwd" : "back");
+    setStep(next);
+  }
 
   function clearError(key: string) {
     setErrors((current) => {
@@ -507,11 +537,11 @@ export default function ProfileSetupPage() {
 
     // No persona selected: skip step 2 completely.
     if (step === 1 && !hasBackgroundStep) {
-      setStep(3);
+      moveTo(3);
       return;
     }
 
-    setStep((current) => Math.min(3, current + 1));
+    moveTo(Math.min(3, step + 1));
   }
 
   function goBack() {
@@ -520,10 +550,10 @@ export default function ProfileSetupPage() {
 
     // Coming back from step 3 with no persona: skip step 2 too.
     if (step === 3 && !hasBackgroundStep) {
-      setStep(1);
+      moveTo(1);
       return;
     }
-    setStep((current) => Math.max(1, current - 1));
+    moveTo(Math.max(1, step - 1));
   }
 
   // Skip: save the current step first, then go to /home.
@@ -555,7 +585,20 @@ export default function ProfileSetupPage() {
   ];
 
   return (
-    <SignupShell wide contained>
+    <SignupShell
+      wide
+      contained
+      // A different scene beside the card for each step; hidden on narrow screens.
+      backdrop={
+        <div className="absolute right-[1.5%] top-1/2 w-[23vw] max-w-[420px] -translate-y-1/2">
+          <AuthAnimation
+            animation={step === 1 ? "profile" : step === 2 ? "business-team" : "welcome"}
+            fill
+          />
+        </div>
+      }
+    >
+      <style>{SLIDE_CSS}</style>
       {/* Header */}
       <header className="mb-4 flex shrink-0 items-center gap-4">
         {step === 1 ? (
@@ -597,7 +640,8 @@ export default function ProfileSetupPage() {
       </header>
 
       {/* Only this area scrolls, and only when a step is taller than the screen. */}
-      <div className="min-h-0 flex-1 overflow-y-auto pr-1 [scrollbar-width:thin]">
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-1 [scrollbar-width:thin]">
+        <div key={step} className={direction === "fwd" ? "ps-fwd" : "ps-back"}>
         {/* STEP 1 */}
         {step === 1 && (
           <div className="space-y-4">
@@ -684,13 +728,13 @@ export default function ProfileSetupPage() {
                 questions you see next.
               </p>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                 {personas.map((persona) => {
                   const selected = selectedPersonas.includes(persona);
                   return (
                     <label
                       key={persona}
-                      className={`flex cursor-pointer items-center gap-2 rounded-full border-2 px-4 py-2 text-sm font-semibold transition ${
+                      className={`relative flex cursor-pointer flex-col items-center gap-1.5 rounded-2xl border-2 px-2 py-3 text-center text-xs font-semibold transition focus-within:ring-4 focus-within:ring-brand-orange/40 ${
                         selected
                           ? "border-brand-navy bg-brand-mist text-brand-navy"
                           : "border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50"
@@ -700,9 +744,27 @@ export default function ProfileSetupPage() {
                         type="checkbox"
                         checked={selected}
                         onChange={() => togglePersona(persona)}
-                        className="accent-brand-navy"
+                        className="sr-only"
                       />
+                      <svg
+                        viewBox="0 0 24 24"
+                        className={`h-6 w-6 ${selected ? "text-brand-navy" : "text-slate-400"}`}
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        <path d={personaIcons[persona]} />
+                      </svg>
                       {persona}
+                      {selected && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-brand-navy text-white"
+                        >
+                          <svg viewBox="0 0 20 20" className="h-3 w-3" fill="currentColor">
+                            <path d="M8.2 13.4 4.8 10l1.2-1.2 2.2 2.2 5.8-5.8L15.2 6.4l-7 7z" />
+                          </svg>
+                        </span>
+                      )}
                     </label>
                   );
                 })}
@@ -1099,11 +1161,11 @@ export default function ProfileSetupPage() {
 
             <fieldset>
               <legend className={labelClass}>Profile visibility</legend>
-              <div className="space-y-2">
+              <div className="grid gap-2 sm:grid-cols-3">
                 {visibilityOptions.map((option) => (
                   <label
                     key={option.value}
-                    className={`flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 text-sm transition ${
+                    className={`flex cursor-pointer items-start gap-2.5 rounded-xl border-2 p-3 text-sm transition focus-within:ring-4 focus-within:ring-brand-orange/40 ${
                       visibility === option.value
                         ? "border-brand-navy bg-brand-mist"
                         : "border-slate-200 hover:bg-slate-50"
@@ -1131,6 +1193,8 @@ export default function ProfileSetupPage() {
             </fieldset>
           </div>
         )}
+
+        </div>
 
         {/* Server error (for example username taken, or 30-day limit) */}
         {saveError && (

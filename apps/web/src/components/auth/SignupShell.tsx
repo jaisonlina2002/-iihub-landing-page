@@ -10,6 +10,8 @@ interface SignupShellProps {
   footerLinkHref?: string;
   /** Wider card, for the longer profile forms. */
   wide?: boolean;
+  /** Even wider (legal pages). Takes precedence over `wide`. */
+  extraWide?: boolean;
   /**
    * Keep the card inside the viewport: the card never grows past the screen,
    * so its children decide what scrolls (the page itself stays still).
@@ -35,6 +37,7 @@ export default function SignupShell({
   footerLinkLabel,
   footerLinkHref,
   wide = false,
+  extraWide = false,
   contained = false,
   backdrop,
 }: SignupShellProps) {
@@ -68,7 +71,7 @@ export default function SignupShell({
 
       <div className="relative flex min-h-0 flex-1 items-center justify-center py-2">
         <section
-          className={`w-full ${wide ? 'max-w-2xl' : 'max-w-md'} rounded-3xl bg-white p-5 shadow-[0_30px_70px_-25px_rgba(16,42,99,0.45)] ring-1 ring-slate-900/5 sm:p-6 ${
+          className={`w-full ${extraWide ? 'max-w-4xl' : wide ? 'max-w-2xl' : 'max-w-md'} rounded-3xl bg-white p-5 shadow-[0_30px_70px_-25px_rgba(16,42,99,0.45)] ring-1 ring-slate-900/5 sm:p-6 ${
             contained ? 'flex max-h-[calc(100dvh-5.5rem)] flex-col' : ''
           }`}
         >

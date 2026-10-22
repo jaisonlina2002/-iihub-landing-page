@@ -36,9 +36,8 @@ export default function LegalPage({
   sections,
 }: LegalPageProps) {
   return (
-    <SignupShell wide contained>
+    <SignupShell extraWide contained>
       <AuthHeading
-        align="start"
         icon={current === 'privacy' ? ICONS.shield : ICONS.doc}
         title={title}
         subtitle={subtitle}
@@ -46,7 +45,7 @@ export default function LegalPage({
 
       <nav
         aria-label="Legal pages"
-        className="mb-4 grid shrink-0 grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1"
+        className="mx-auto mb-4 grid w-full max-w-sm shrink-0 grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1"
       >
         {TABS.map((tab) =>
           tab.key === current ? (
@@ -69,15 +68,16 @@ export default function LegalPage({
         )}
       </nav>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1 [scrollbar-width:thin]">
-        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-800">
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-1 [scrollbar-width:thin]">
+        <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-center text-xs font-medium text-amber-800">
           Draft pending legal review. Final wording will replace this.
         </p>
 
+        <div className="grid gap-3 sm:grid-cols-2">
         {sections.map((section, index) => (
           <section
             key={section.heading}
-            className="flex gap-3 rounded-2xl bg-brand-mist/70 p-4"
+            className="flex gap-3 rounded-2xl border border-slate-100 bg-brand-mist/70 p-4 shadow-sm"
           >
             <span
               aria-hidden="true"
@@ -95,6 +95,7 @@ export default function LegalPage({
             </div>
           </section>
         ))}
+        </div>
       </div>
 
       <p className="mt-4 shrink-0 border-t border-slate-100 pt-3 text-center text-sm">
