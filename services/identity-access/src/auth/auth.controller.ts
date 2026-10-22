@@ -144,7 +144,7 @@ export class AuthController {
     // Right password, wrong portal (M2-4-06 step 2): no session, no
     // failed-login record - the same shape the organisation door gives
     // members, in reverse.
-    if (user.accountType === 'organization') {
+    if (user.accountType === 'organization' || user.accountType === 'institution') {
       throw new HttpException(MEMBER_PORTAL_ERROR, HttpStatus.FORBIDDEN);
     }
 

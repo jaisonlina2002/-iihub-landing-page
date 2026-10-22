@@ -65,9 +65,9 @@ describe('cookie utilities', () => {
 
   it('marks cookies Secure only in production', () => {
     process.env.NODE_ENV = 'production';
-    expect(serializeCookie('iihub_at', 'abc', { maxAgeSeconds: 60 })).toContain('Secure');
+    expect(serializeCookie('i2hub_at', 'abc', { maxAgeSeconds: 60 })).toContain('Secure');
     process.env.NODE_ENV = 'development';
-    expect(serializeCookie('iihub_at', 'abc', { maxAgeSeconds: 60 })).not.toContain('Secure');
+    expect(serializeCookie('i2hub_at', 'abc', { maxAgeSeconds: 60 })).not.toContain('Secure');
   });
 });
 

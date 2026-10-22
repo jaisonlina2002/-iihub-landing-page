@@ -18,5 +18,5 @@ export const FORBIDDEN_MESSAGE =
  */
 export const PLATFORM_ADMIN_AUDIENCE = 'platform_admin';
 
-/** Browser cookie holding the platform-admin access token (cf. iihub_at). */
-export const PLATFORM_ADMIN_ACCESS_COOKIE = 'iihub_pa';
+/** Browser cookie holding the platform-admin access token (cf. i2hub_at). */
+export const PLATFORM_ADMIN_ACCESS_COOKIE = 'i2hub_pa';

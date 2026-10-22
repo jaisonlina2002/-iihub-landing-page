@@ -70,8 +70,7 @@ export const FREE_MAIL_DOMAINS: readonly string[] = [
  *
  * Colleges, universities and research institutes use the SAME sign-up door
  * (the form offers them as types) but are stored as institutions, with their
- * own table and fields (M2-5-02). Until that creates the institution row they
- * are not in this list and are refused with ORG_MESSAGES.INSTITUTION_TYPE.
+ * own table and fields (M2-5-02): INSTITUTION_FORM_TYPES below.
  */
 export const ORGANISATION_FORM_TYPES = [
   'startup',
@@ -88,6 +87,12 @@ export type OrganisationFormType = (typeof ORGANISATION_FORM_TYPES)[number];
 
 export const INSTITUTION_FORM_TYPES = ['college', 'research_institute'] as const;
 
+export type InstitutionFormType = (typeof INSTITUTION_FORM_TYPES)[number];
+
+export function isInstitutionFormType(value: string): value is InstitutionFormType {
+  return (INSTITUTION_FORM_TYPES as readonly string[]).includes(value);
+}
+
 /** organizations.status values (CHECK in the 20261011150000 migration). */
 export const ORG_STATUS = {
   PENDING_APPROVAL: 'pending_approval',
@@ -98,8 +103,6 @@ export const ORG_MESSAGES = {
   WORK_EMAIL:
     "Please use your organisation's work email address. Personal mailboxes such as Gmail, Yahoo and Outlook are not accepted.",
   DUPLICATE_DOMAIN: 'That email domain is already registered to another organisation',
-  INSTITUTION_TYPE:
-    'Registering a college, university or research institute here will open soon',
   WRONG_PORTAL:
     'That looks like a personal member account, not an organisation. Members sign in on the member portal.',
 } as const;

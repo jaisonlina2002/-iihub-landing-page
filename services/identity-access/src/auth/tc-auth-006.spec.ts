@@ -242,8 +242,8 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
 
     const setCookies = res.headers['set-cookie'] as unknown as string[];
     expect(setCookies).toBeDefined();
-    const access = setCookies.find((c) => c.startsWith('iihub_at='));
-    const refresh = setCookies.find((c) => c.startsWith('iihub_rt='));
+    const access = setCookies.find((c) => c.startsWith('i2hub_at='));
+    const refresh = setCookies.find((c) => c.startsWith('i2hub_rt='));
     expect(access).toContain('HttpOnly');
     expect(refresh).toContain('HttpOnly');
     expect(refresh).toContain('Path=/api/auth');
@@ -267,8 +267,8 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       .set('Cookie', [cookiePairs[0]])
       .expect(200, { message: 'Logged out' });
     const cleared = out.headers['set-cookie'] as unknown as string[];
-    expect(cleared.some((c) => c.startsWith('iihub_at=;'))).toBe(true);
-    expect(cleared.some((c) => c.startsWith('iihub_rt=;'))).toBe(true);
+    expect(cleared.some((c) => c.startsWith('i2hub_at=;'))).toBe(true);
+    expect(cleared.some((c) => c.startsWith('i2hub_rt=;'))).toBe(true);
 
     // The revoked session no longer authenticates from the old cookie value.
     await request(app.getHttpServer())

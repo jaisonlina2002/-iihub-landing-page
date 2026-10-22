@@ -115,7 +115,7 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
     const callback = await request(app.getHttpServer())
       .get(`/api/auth/callback?${query.toString()}`)
       .set('X-Forwarded-For', ip)
-      .set('Cookie', `iihub_g_state=${state}`);
+      .set('Cookie', `i2hub_g_state=${state}`);
     return { ip, start, state, callback };
   };
 
@@ -127,12 +127,12 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
       .post('/api/auth/google/confirm')
       .set('X-Forwarded-For', randomIp())
       .send(body);
-    return pendingTicket ? req.set('Cookie', `iihub_g_pending=${pendingTicket}`) : req;
+    return pendingTicket ? req.set('Cookie', `i2hub_g_pending=${pendingTicket}`) : req;
   };
 
   const asNewPerson = async (profile = newProfile()) => {
     const { callback } = await signInWithGoogle(profile);
-    return { profile, callback, ticket: cookieValue(callback, 'iihub_g_pending') as string };
+    return { profile, callback, ticket: cookieValue(callback, 'i2hub_g_pending') as string };
   };
 
   const makeUser = (overrides: Record<string, unknown> = {}) =>
@@ -217,8 +217,8 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
       const state = url.searchParams.get('state');
       expect(state).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
-      const cookie = cookieOf(res, 'iihub_g_state') ?? '';
-      expect(cookieValue(res, 'iihub_g_state')).toBe(state);
+      const cookie = cookieOf(res, 'i2hub_g_state') ?? '';
+      expect(cookieValue(res, 'i2hub_g_state')).toBe(state);
       expect(cookie).toContain('HttpOnly');
       expect(cookie).toContain('Path=/api/auth');
       // the verifier is kept on the server, never sent to the browser or to Google
@@ -238,7 +238,7 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
           .set('X-Forwarded-For', ip)
           .expect(302);
         expect(res.headers.location).toBe(`${WEB}/login?error=google_failed&reason=not_configured`);
-        expect(cookieOf(res, 'iihub_g_state')).toBeUndefined();
+        expect(cookieOf(res, 'i2hub_g_state')).toBeUndefined();
         expect((await failedAudit(ip))?.newValue).toMatchObject({
           provider: 'google',
           reason: 'not_configured',
@@ -259,10 +259,10 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
       expect(location.searchParams.get('name')).toBe(profile.name);
       expect(location.searchParams.get('email')).toBe(profile.email);
       expect(ticket).toMatch(/^[A-Za-z0-9_-]{43}$/);
-      expect(cookieOf(callback, 'iihub_at')).toBeUndefined();
+      expect(cookieOf(callback, 'i2hub_at')).toBeUndefined();
       expect(await prisma.user.findUnique({ where: { email: profile.email } })).toBeNull();
       // the state cookie is spent
-      expect(cookieOf(callback, 'iihub_g_state')).toContain('Max-Age=0');
+      expect(cookieOf(callback, 'i2hub_g_state')).toContain('Max-Age=0');
     });
 
     it('can read the profile held for them, but only with their own ticket', async () => {
@@ -271,7 +271,7 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
       const res = await request(app.getHttpServer())
         .get('/api/auth/google/pending')
         .set('X-Forwarded-For', randomIp())
-        .set('Cookie', `iihub_g_pending=${ticket}`)
+        .set('Cookie', `i2hub_g_pending=${ticket}`)
         .expect(200);
       expect(res.body).toEqual({ name: profile.name, email: profile.email, picture: profile.picture });
 
@@ -282,7 +282,7 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
       await request(app.getHttpServer())
         .get('/api/auth/google/pending')
         .set('X-Forwarded-For', randomIp())
-        .set('Cookie', 'iihub_g_pending=not-a-real-ticket')
+        .set('Cookie', 'i2hub_g_pending=not-a-real-ticket')
         .expect(401);
     });
 
@@ -293,9 +293,9 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
       const res = await confirm({ mobile, acceptTerms: true }, ticket).expect(201);
 
       expect(res.body).toEqual({ message: 'account created' });
-      expect(cookieOf(res, 'iihub_at')).toBeDefined();
-      expect(cookieOf(res, 'iihub_rt')).toContain('Path=/api/auth');
-      expect(cookieOf(res, 'iihub_g_pending')).toContain('Max-Age=0');
+      expect(cookieOf(res, 'i2hub_at')).toBeDefined();
+      expect(cookieOf(res, 'i2hub_rt')).toContain('Path=/api/auth');
+      expect(cookieOf(res, 'i2hub_g_pending')).toContain('Max-Age=0');
 
       const user = await prisma.user.findUnique({ where: { email: profile.email } });
       expect(user).toMatchObject({
@@ -320,7 +320,7 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
       const me = await request(app.getHttpServer())
         .get('/api/auth/me')
         .set('X-Forwarded-For', randomIp())
-        .set('Cookie', `iihub_at=${cookieValue(res, 'iihub_at')}`)
+        .set('Cookie', `i2hub_at=${cookieValue(res, 'i2hub_at')}`)
         .expect(200);
       expect(me.body).toMatchObject({ email: profile.email, accountState: 'active' });
 
@@ -391,15 +391,15 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
 
       expect(callback.status).toBe(302);
       expect(callback.headers.location).toBe(`${WEB}/welcome`);
-      expect(cookieOf(callback, 'iihub_at')).toBeDefined();
-      expect(cookieOf(callback, 'iihub_rt')).toBeDefined();
+      expect(cookieOf(callback, 'i2hub_at')).toBeDefined();
+      expect(cookieOf(callback, 'i2hub_rt')).toBeDefined();
       expect(await prisma.user.count({ where: { email: profile.email } })).toBe(before);
       expect(await prisma.user.count({ where: { oauthSub: profile.sub } })).toBe(1);
 
       const me = await request(app.getHttpServer())
         .get('/api/auth/me')
         .set('X-Forwarded-For', randomIp())
-        .set('Cookie', `iihub_at=${cookieValue(callback, 'iihub_at')}`)
+        .set('Cookie', `i2hub_at=${cookieValue(callback, 'i2hub_at')}`)
         .expect(200);
       expect(me.body.email).toBe(profile.email);
     });
@@ -422,7 +422,7 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
       const { callback, ip } = await signInWithGoogle(profile);
 
       expect(callback.headers.location).toBe(`${WEB}/login?error=google_failed&reason=account_inactive`);
-      expect(cookieOf(callback, 'iihub_at')).toBeUndefined();
+      expect(cookieOf(callback, 'i2hub_at')).toBeUndefined();
       expect((await failedAudit(ip))?.newValue).toMatchObject({ reason: 'account_inactive' });
     });
   });
@@ -435,7 +435,7 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
       const { callback } = await signInWithGoogle(profile);
 
       expect(callback.headers.location).toBe(`${WEB}/welcome`);
-      expect(cookieOf(callback, 'iihub_at')).toBeDefined();
+      expect(cookieOf(callback, 'i2hub_at')).toBeDefined();
       expect(await prisma.user.count({ where: { email: existing.email } })).toBe(1);
       const linked = await prisma.user.findUnique({ where: { id: existing.id } });
       expect(linked).toMatchObject({
@@ -495,7 +495,7 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
       const { callback, ip } = await signInWithGoogle(profile);
 
       expect(callback.headers.location).toBe(`${WEB}/login?error=google_failed&reason=individuals_only`);
-      expect(cookieOf(callback, 'iihub_at')).toBeUndefined();
+      expect(cookieOf(callback, 'i2hub_at')).toBeUndefined();
       expect((await prisma.user.findUnique({ where: { id: org.id } }))?.oauthSub).toBeNull();
       expect((await failedAudit(ip))?.entityId).toBe(org.id);
     });
@@ -509,8 +509,8 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
 
       expect(callback.status).toBe(302);
       expect(callback.headers.location).toBe(`${WEB}/login?error=google_failed&reason=unverified_email`);
-      expect(cookieOf(callback, 'iihub_at')).toBeUndefined();
-      expect(cookieOf(callback, 'iihub_g_pending')).toBeUndefined();
+      expect(cookieOf(callback, 'i2hub_at')).toBeUndefined();
+      expect(cookieOf(callback, 'i2hub_g_pending')).toBeUndefined();
       expect(await prisma.user.count({ where: { email: profile.email } })).toBe(0);
       expect(await prisma.user.count({ where: { oauthSub: profile.sub } })).toBe(0);
       const audit = await failedAudit(ip);
@@ -586,7 +586,7 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
       const res = await request(app.getHttpServer())
         .get(`/api/auth/callback?code=c&state=${state}`)
         .set('X-Forwarded-For', randomIp())
-        .set('Cookie', 'iihub_g_state=someone-elses-state')
+        .set('Cookie', 'i2hub_g_state=someone-elses-state')
         .expect(302);
       expect(res.headers.location).toBe(stateInvalid);
       expect(google.exchangeCode).not.toHaveBeenCalled();
@@ -596,7 +596,7 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
       const res = await request(app.getHttpServer())
         .get('/api/auth/callback?code=c&state=forged-state')
         .set('X-Forwarded-For', randomIp())
-        .set('Cookie', 'iihub_g_state=forged-state')
+        .set('Cookie', 'i2hub_g_state=forged-state')
         .expect(302);
       expect(res.headers.location).toBe(stateInvalid);
     });
@@ -606,7 +606,7 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
       const res = await request(app.getHttpServer())
         .get(`/api/auth/callback?state=${state}`)
         .set('X-Forwarded-For', randomIp())
-        .set('Cookie', `iihub_g_state=${state}`)
+        .set('Cookie', `i2hub_g_state=${state}`)
         .expect(302);
       expect(res.headers.location).toBe(stateInvalid);
       expect(google.exchangeCode).not.toHaveBeenCalled();
@@ -621,7 +621,7 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
       const replay = await request(app.getHttpServer())
         .get(`/api/auth/callback?code=auth-code&state=${first.state}`)
         .set('X-Forwarded-For', randomIp())
-        .set('Cookie', `iihub_g_state=${first.state}`)
+        .set('Cookie', `i2hub_g_state=${first.state}`)
         .expect(302);
       expect(replay.headers.location).toBe(stateInvalid);
     });

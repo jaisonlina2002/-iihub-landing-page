@@ -393,14 +393,14 @@ describe('RbacGuard (M2-4-02 permission matrix)', () => {
       ).toBe(403);
     });
 
-    it('the iihub_pa cookie carries the same accepted audience', async () => {
+    it('the i2hub_pa cookie carries the same accepted audience', async () => {
       const { guard, platformAuth } = makeGuard(null);
       const token = await platformAuth.issueAccessToken('admin-1');
       expect(
         await status(
           guard,
           'platformRoute',
-          withHeaders({ cookie: `iihub_pa=${encodeURIComponent(token)}` }),
+          withHeaders({ cookie: `i2hub_pa=${encodeURIComponent(token)}` }),
         ),
       ).toBe(200);
     });

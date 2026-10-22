@@ -10,14 +10,14 @@ export const GOOGLE_OAUTH_CLIENT = 'GOOGLE_OAUTH_CLIENT';
  * finishes it (login CSRF protection). It holds the same random `state` that
  * went to Google; the callback refuses a mismatch.
  */
-export const GOOGLE_STATE_COOKIE = 'iihub_g_state';
+export const GOOGLE_STATE_COOKIE = 'i2hub_g_state';
 
 /**
  * Cookie holding the ticket of a first-time Google user who has not yet
  * confirmed their details. The profile itself stays in Redis, never in the
  * cookie or the URL, so the browser cannot change who authenticated.
  */
-export const GOOGLE_PENDING_COOKIE = 'iihub_g_pending';
+export const GOOGLE_PENDING_COOKIE = 'i2hub_g_pending';
 
 /** Both cookies are only needed by the auth routes. */
 export const GOOGLE_COOKIE_PATH = '/api/auth';

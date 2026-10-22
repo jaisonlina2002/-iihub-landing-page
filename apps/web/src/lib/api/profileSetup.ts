@@ -78,7 +78,7 @@ export type ProfileSetupData = {
 // ---------- Request helper ----------
 
 // If your project keeps the access token somewhere (see client.ts), return
-// { Authorization: `Bearer ${token}` } here. Cookies (iihub_at) are also
+// { Authorization: `Bearer ${token}` } here. Cookies (i2hub_at) are also
 // sent because of credentials: "include".
 function authHeaders(): Record<string, string> {
   return {};

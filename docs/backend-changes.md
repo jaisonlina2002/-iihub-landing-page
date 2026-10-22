@@ -293,6 +293,25 @@ for the dropdown, the payload type and the tests.
   synthetic `403`, so the guidance appears the moment the endpoint exists.
 - `/org/landing` renders the "Domain verified" label with no backend at all.
 
+### 6f. Institutes use the same door (M2-5-02) - done
+
+`college` and `research_institute` are accepted by `POST /api/auth/org/register`
+and stored as an **institution** (its own table, one active admin in
+`institution_members`, `users.account_type = 'institution'`), not as an
+organisation. The email-code step approves the institution the same way it
+approves an organisation (`org_domain_verified`, `entityType: institution`),
+and an approved institute admin signs in on `POST /api/auth/org/login`; that
+response carries `user.accountType: "institution"`. The member `/login` answers
+an institute admin with the same 403 portal hint it gives organisation admins.
+The old "will open soon" refusal is gone.
+
+### 6g. Cookie names changed
+
+The session cookies are now `i2hub_at`, `i2hub_rt`, `i2hub_pa` and the Google
+flow cookies `i2hub_g_state`, `i2hub_g_pending` (were `iihub_*`). Anyone signed
+in at the moment of the deploy is signed out once. The web client never reads
+these by name (they are `HttpOnly`), so no frontend change is needed.
+
 ---
 
 ## Known local-only issue (not blocking)

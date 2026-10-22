@@ -278,7 +278,7 @@ describeStack('RBAC matrix over HTTP (M2-4-02)', () => {
     it('the platform-admin cookie is accepted', async () => {
       const { body } = await api()
         .get('/api/probe/platform')
-        .set('Cookie', `iihub_pa=${encodeURIComponent(tokens.platform)}`)
+        .set('Cookie', `i2hub_pa=${encodeURIComponent(tokens.platform)}`)
         .expect(200);
       expect(body.adminId).toBe(platformAdminIds[0]);
     });
