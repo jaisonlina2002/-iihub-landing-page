@@ -181,7 +181,7 @@ export default function LoginView({
 
           <div className="space-y-3">
             <h1 className="font-heading text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-              Sign in to IIHub
+              Sign in to I2Hub
             </h1>
             <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
               {SUBTITLE}
@@ -296,7 +296,7 @@ export default function LoginView({
           </form>
 
           <p className="mt-8 border-t border-slate-100 pt-6 text-center text-sm text-slate-500">
-            New to IIHub?{' '}
+            New to I2Hub?{' '}
             <Link
               href={signupHref}
               className="rounded font-semibold text-orange-700 underline-offset-4 transition-colors hover:text-orange-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
@@ -310,12 +310,12 @@ export default function LoginView({
   );
 }
 
-/** The IIH badge used in the page header. */
+/** The I2H badge used in the page header. */
 export function LogoMark() {
   return (
     <span className="flex items-center justify-center rounded-xl bg-brand-ink px-2.5 py-2 text-sm font-black shadow-md shadow-brand-navy/30 ring-1 ring-white/10">
       <span className="text-[#FF9933]">I</span>
-      <span className="text-white">I</span>
+      <span className="text-white">2</span>
       <span className="text-[#34c46a]">H</span>
     </span>
   );

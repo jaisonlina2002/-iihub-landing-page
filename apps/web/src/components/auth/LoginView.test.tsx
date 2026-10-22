@@ -13,10 +13,10 @@ async function fillValid(user: ReturnType<typeof userEvent.setup>) {
 
 describe('LoginView (redesigned sign-in)', () => {
   describe('the page', () => {
-    it('leads with one "Sign in to IIHub" heading and keeps every sign-in control', () => {
+    it('leads with one "Sign in to I2Hub" heading and keeps every sign-in control', () => {
       render(<LoginView />);
 
-      expect(screen.getByRole('heading', { level: 1, name: 'Sign in to IIHub' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: 'Sign in to I2Hub' })).toBeInTheDocument();
       expect(screen.getByText(/enter your details to pick up where you left off/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/email or username/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/^password/i)).toBeInTheDocument();
