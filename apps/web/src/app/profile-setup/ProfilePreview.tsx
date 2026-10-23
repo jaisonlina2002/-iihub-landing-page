@@ -10,7 +10,14 @@ export interface ProfilePreviewProps {
   location: string;
   about: string;
   personas: string[];
+  /** One short line per entry, for example "B.Tech · Anna University". */
+  education: string[];
+  experience: string[];
   skills: string[];
+  /** Language names only. */
+  languages: string[];
+  hasLinkedin: boolean;
+  hasPortfolio: boolean;
   /** One entry per completeness item, in the order shown to the person. */
   checklist: { label: string; done: boolean }[];
 }
@@ -29,6 +36,42 @@ function strengthLabel(percent: number): string {
 const SECTION_LABEL =
   'text-[11px] font-bold uppercase tracking-[0.14em] text-white/60';
 
+/**
+ * One high-level line: the first entry, and how many more there are. The
+ * preview is a glance, not a copy of the form.
+ */
+function SummaryRow({
+  label,
+  items,
+  placeholder,
+}: {
+  label: string;
+  items: string[];
+  placeholder: string;
+}) {
+  return (
+    <section>
+      <p className={SECTION_LABEL}>{label}</p>
+      {items.length > 0 ? (
+        <p className="mt-1 flex items-baseline gap-2 text-sm font-medium text-white/95">
+          <span className="min-w-0 truncate">{items[0]}</span>
+          {items.length > 1 ? (
+            <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-semibold text-white/85">
+              +{items.length - 1} more
+            </span>
+          ) : null}
+        </p>
+      ) : (
+        <p className="mt-1.5">
+          <span className="rounded-lg border border-dashed border-white/30 px-2.5 py-1 text-xs text-white/60">
+            {placeholder}
+          </span>
+        </p>
+      )}
+    </section>
+  );
+}
+
 export default function ProfilePreview({
   initials,
   photoUrl,
@@ -36,7 +79,12 @@ export default function ProfilePreview({
   location,
   about,
   personas,
+  education,
+  experience,
   skills,
+  languages,
+  hasLinkedin,
+  hasPortfolio,
   checklist,
 }: ProfilePreviewProps) {
   const done = checklist.filter((item) => item.done).length;
@@ -177,12 +225,23 @@ export default function ProfilePreview({
             </div>
           </section>
 
+          <SummaryRow
+            label="Education"
+            items={education}
+            placeholder="Add your education"
+          />
+          <SummaryRow
+            label="Work"
+            items={experience}
+            placeholder="Add your work experience"
+          />
+
           <section>
             <p className={SECTION_LABEL}>Skills</p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
               {skills.length > 0 ? (
                 <>
-                  {skills.slice(0, 6).map((skill) => (
+                  {skills.slice(0, 5).map((skill) => (
                     <span
                       key={skill}
                       className="rounded-lg border border-white/25 px-2.5 py-1 text-xs font-medium text-white/90"
@@ -190,9 +249,9 @@ export default function ProfilePreview({
                       {skill}
                     </span>
                   ))}
-                  {skills.length > 6 ? (
+                  {skills.length > 5 ? (
                     <span className="px-1 py-1 text-xs font-medium text-white/70">
-                      +{skills.length - 6} more
+                      +{skills.length - 5} more
                     </span>
                   ) : null}
                 </>
@@ -203,6 +262,34 @@ export default function ProfilePreview({
               )}
             </div>
           </section>
+
+          {languages.length > 0 ? (
+            <section>
+              <p className={SECTION_LABEL}>Languages</p>
+              <p className="mt-1 text-sm font-medium text-white/95">
+                {languages.slice(0, 3).join(", ")}
+                {languages.length > 3 ? ` +${languages.length - 3}` : ""}
+              </p>
+            </section>
+          ) : null}
+
+          {hasLinkedin || hasPortfolio ? (
+            <section>
+              <p className={SECTION_LABEL}>Links</p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {hasLinkedin ? (
+                  <span className="rounded-lg bg-white/15 px-2.5 py-1 text-xs font-semibold text-white ring-1 ring-white/20">
+                    LinkedIn
+                  </span>
+                ) : null}
+                {hasPortfolio ? (
+                  <span className="rounded-lg bg-white/15 px-2.5 py-1 text-xs font-semibold text-white ring-1 ring-white/20">
+                    Portfolio
+                  </span>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
         </div>
 
         {/* ------------------------------------------------ strength */}
@@ -248,7 +335,7 @@ export default function ProfilePreview({
           </div>
 
           {/* the sections as pills: lit when done */}
-          <ul className="mt-3 flex flex-wrap gap-1.5">
+          <ul className="mt-3 flex flex-wrap gap-1.5 [@media(max-height:780px)]:hidden">
             {checklist.map((item) => (
               <li
                 key={item.label}

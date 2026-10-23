@@ -1,0 +1,361 @@
+"use client";
+
+import {
+  EDUCATION_LEVELS,
+  emptyEducation,
+  emptyExperience,
+  type EducationFields,
+  type ExperienceFields,
+} from "@/lib/profile/entries";
+import {
+  MAX_ENTRIES,
+  type FormErrors,
+  type PatchForm,
+  type ProfileForm,
+} from "./constants";
+import MonthYearField from "./MonthYearField";
+import { FieldError, inputClass, labelClass } from "./ui";
+
+interface StepBackgroundProps {
+  form: ProfileForm;
+  patch: PatchForm;
+  errors: FormErrors;
+  clearError: (key: string) => void;
+}
+
+const entryCard =
+  "space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm";
+
+function AddButton({
+  label,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 px-4 py-3 text-sm font-semibold text-slate-600 transition hover:border-brand-navy hover:bg-brand-mist hover:text-brand-navy focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor" aria-hidden="true">
+        <path d="M10 3a1 1 0 0 1 1 1v5h5a1 1 0 1 1 0 2h-5v5a1 1 0 1 1-2 0v-5H4a1 1 0 1 1 0-2h5V4a1 1 0 0 1 1-1z" />
+      </svg>
+      {label}
+    </button>
+  );
+}
+
+function EntryHeader({
+  title,
+  onRemove,
+}: {
+  title: string;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="flex items-center justify-between">
+      <p className="font-heading text-sm font-bold text-slate-900">{title}</p>
+      <button
+        type="button"
+        onClick={onRemove}
+        className="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
+      >
+        Remove
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Step 2: any number of education entries and any number of jobs. Both
+ * sections are always shown; nothing depends on which personas were picked.
+ */
+export default function StepBackground({
+  form,
+  patch,
+  errors,
+  clearError,
+}: StepBackgroundProps) {
+  function updateEducation(index: number, change: Partial<EducationFields>) {
+    patch({
+      education: form.education.map((entry, i) =>
+        i === index ? { ...entry, ...change } : entry,
+      ),
+    });
+    for (const key of Object.keys(change)) clearError(`edu.${index}.${key}`);
+    if ("start" in change || "end" in change || "current" in change) {
+      clearError(`edu.${index}.start`);
+      clearError(`edu.${index}.end`);
+    }
+  }
+
+  function removeEducation(index: number) {
+    const rest = form.education.filter((_, i) => i !== index);
+    // The section always keeps one row to type into.
+    patch({ education: rest.length > 0 ? rest : [emptyEducation()] });
+  }
+
+  function updateExperience(index: number, change: Partial<ExperienceFields>) {
+    patch({
+      experience: form.experience.map((entry, i) =>
+        i === index ? { ...entry, ...change } : entry,
+      ),
+    });
+    for (const key of Object.keys(change)) clearError(`exp.${index}.${key}`);
+    if ("start" in change || "end" in change || "current" in change) {
+      clearError(`exp.${index}.start`);
+      clearError(`exp.${index}.end`);
+    }
+  }
+
+  function removeExperience(index: number) {
+    const rest = form.experience.filter((_, i) => i !== index);
+    patch({ experience: rest.length > 0 ? rest : [emptyExperience()] });
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* ------------------------------------------------ education */}
+      <section aria-labelledby="education-heading" className="space-y-3">
+        <h2
+          id="education-heading"
+          className="font-heading text-base font-bold text-slate-900"
+        >
+          Education
+        </h2>
+
+        {form.education.map((entry, index) => {
+          const key = (field: string) => `edu.${index}.${field}`;
+          return (
+            <div key={index} className={entryCard}>
+              <EntryHeader
+                title={`Education ${index + 1}`}
+                onRemove={() => removeEducation(index)}
+              />
+
+              <div>
+                <label htmlFor={`edu-${index}-institution`} className={labelClass}>
+                  Institution
+                </label>
+                <input
+                  id={`edu-${index}-institution`}
+                  value={entry.institution}
+                  onChange={(event) =>
+                    updateEducation(index, { institution: event.target.value })
+                  }
+                  placeholder="School, college or university"
+                  aria-invalid={!!errors[key("institution")]}
+                  className={inputClass(errors[key("institution")])}
+                />
+                <FieldError message={errors[key("institution")]} />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor={`edu-${index}-level`} className={labelClass}>
+                    Education level
+                  </label>
+                  <select
+                    id={`edu-${index}-level`}
+                    value={entry.level}
+                    onChange={(event) =>
+                      updateEducation(index, { level: event.target.value })
+                    }
+                    aria-invalid={!!errors[key("level")]}
+                    className={inputClass(errors[key("level")])}
+                  >
+                    <option value="">Select level</option>
+                    {EDUCATION_LEVELS.map((level) => (
+                      <option key={level} value={level}>
+                        {level}
+                      </option>
+                    ))}
+                  </select>
+                  <FieldError message={errors[key("level")]} />
+                </div>
+
+                <div>
+                  <label htmlFor={`edu-${index}-degree`} className={labelClass}>
+                    Degree or field
+                  </label>
+                  <input
+                    id={`edu-${index}-degree`}
+                    value={entry.degree}
+                    onChange={(event) =>
+                      updateEducation(index, { degree: event.target.value })
+                    }
+                    placeholder="Degree, course or field of study"
+                    className={inputClass()}
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <MonthYearField
+                  id={`edu-${index}-start`}
+                  label="Start"
+                  value={entry.start}
+                  onChange={(start) => updateEducation(index, { start })}
+                  error={errors[key("start")]}
+                />
+                <MonthYearField
+                  id={`edu-${index}-end`}
+                  label="End"
+                  value={entry.end}
+                  onChange={(end) => updateEducation(index, { end })}
+                  error={errors[key("end")]}
+                  lockedText={entry.current ? "Present" : undefined}
+                />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
+                <div>
+                  <label htmlFor={`edu-${index}-grade`} className={labelClass}>
+                    Grade or marks{" "}
+                    <span className="font-normal text-slate-500">(optional)</span>
+                  </label>
+                  <input
+                    id={`edu-${index}-grade`}
+                    value={entry.grade}
+                    onChange={(event) =>
+                      updateEducation(index, { grade: event.target.value })
+                    }
+                    placeholder="CGPA or percentage"
+                    className={inputClass()}
+                  />
+                </div>
+
+                <label className="flex h-11 cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={entry.current}
+                    onChange={(event) =>
+                      updateEducation(index, {
+                        current: event.target.checked,
+                        end: event.target.checked ? { month: "", year: "" } : entry.end,
+                      })
+                    }
+                    className="h-4 w-4 rounded border-slate-300 accent-brand-navy"
+                  />
+                  I am studying here now
+                </label>
+              </div>
+            </div>
+          );
+        })}
+
+        <AddButton
+          label="Add another education"
+          disabled={form.education.length >= MAX_ENTRIES}
+          onClick={() =>
+            patch({ education: [...form.education, emptyEducation()] })
+          }
+        />
+      </section>
+
+      {/* ------------------------------------------------ work */}
+      <section aria-labelledby="work-heading" className="space-y-3">
+        <h2
+          id="work-heading"
+          className="font-heading text-base font-bold text-slate-900"
+        >
+          Work experience
+        </h2>
+
+        {form.experience.map((entry, index) => {
+          const key = (field: string) => `exp.${index}.${field}`;
+          return (
+            <div key={index} className={entryCard}>
+              <EntryHeader
+                title={`Experience ${index + 1}`}
+                onRemove={() => removeExperience(index)}
+              />
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor={`exp-${index}-title`} className={labelClass}>
+                    Job title
+                  </label>
+                  <input
+                    id={`exp-${index}-title`}
+                    value={entry.jobTitle}
+                    onChange={(event) =>
+                      updateExperience(index, { jobTitle: event.target.value })
+                    }
+                    placeholder="Your job title"
+                    aria-invalid={!!errors[key("jobTitle")]}
+                    className={inputClass(errors[key("jobTitle")])}
+                  />
+                  <FieldError message={errors[key("jobTitle")]} />
+                </div>
+
+                <div>
+                  <label htmlFor={`exp-${index}-org`} className={labelClass}>
+                    Company or organisation
+                  </label>
+                  <input
+                    id={`exp-${index}-org`}
+                    value={entry.organisation}
+                    onChange={(event) =>
+                      updateExperience(index, { organisation: event.target.value })
+                    }
+                    placeholder="Where you work or worked"
+                    aria-invalid={!!errors[key("organisation")]}
+                    className={inputClass(errors[key("organisation")])}
+                  />
+                  <FieldError message={errors[key("organisation")]} />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <MonthYearField
+                  id={`exp-${index}-start`}
+                  label="Start"
+                  value={entry.start}
+                  onChange={(start) => updateExperience(index, { start })}
+                  error={errors[key("start")]}
+                />
+                <MonthYearField
+                  id={`exp-${index}-end`}
+                  label="End"
+                  value={entry.end}
+                  onChange={(end) => updateExperience(index, { end })}
+                  error={errors[key("end")]}
+                  lockedText={entry.current ? "Present" : undefined}
+                />
+              </div>
+
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={entry.current}
+                  onChange={(event) =>
+                    updateExperience(index, {
+                      current: event.target.checked,
+                      end: event.target.checked ? { month: "", year: "" } : entry.end,
+                    })
+                  }
+                  className="h-4 w-4 rounded border-slate-300 accent-brand-navy"
+                />
+                I currently work here
+              </label>
+            </div>
+          );
+        })}
+
+        <AddButton
+          label="Add another work experience"
+          disabled={form.experience.length >= MAX_ENTRIES}
+          onClick={() =>
+            patch({ experience: [...form.experience, emptyExperience()] })
+          }
+        />
+      </section>
+    </div>
+  );
+}
