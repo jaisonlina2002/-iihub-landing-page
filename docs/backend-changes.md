@@ -365,6 +365,53 @@ The other routes act on the session's own resume only (no id in the path):
 404 when none), `DELETE /api/profile/resume` -> 204. Migration
 `20261023120000_user_resumes`.
 
+### 6k. Organisation / institute profile: `GET` and `PUT /api/org/profile`
+
+Session required, and the account must be an active organisation or
+institution (RbacGuard, `account-types:institution+organization`). There is no id
+in the path: the target is the caller's own active admin membership, so one
+admin can never read or write another organisation.
+
+`GET` returns `{ kind, id, name, domain, status, verified, statusReason,
+profile: { about, city, website, linkedinUrl, contactEmail, tagline, industry,
+sizeBand, foundedYear, address, state, establishedYear, accreditation },
+completeness: { percent, missing: [] } }`. Fields of the other kind come back
+`null`. `PUT` takes any subset: an omitted field is left alone, an empty string
+clears it. Company-only fields (`tagline`, `industry`, `sizeBand`, `foundedYear`,
+`address`) and institute-only fields (`state`, `establishedYear`,
+`accreditation`) are refused with 400 for the wrong kind. `website` and
+`linkedinUrl` must be absolute http(s) URLs, `sizeBand` is one of `1-10`,
+`11-50`, `51-200`, `201-500`, `501-1000`, `1000+`, and years run from 1800 to
+this year. "Complete" means about, city, website, industry and size for a
+company, and about, city, state and website for an institute. The logo is not
+part of this (`logo_url` is a 500-character URL column; file upload is a later
+step). Web screen: `/org/profile-setup`, where org sign-in now lands.
+
+### 6l. Platform admin: sign-in and review, `/api/platform/*`
+
+Platform admins are rows in `platform_admins`, not users. Their credential is a
+token with audience `platform_admin`, in the `i2hub_pa` cookie or a Bearer
+header; a user session never works here and the reverse. Seed or create the
+admin row first (there is no sign-up).
+
+| Route | What it does |
+|---|---|
+| `POST /api/platform/login` | `{ email, password }`. 200 sets the cookie and returns the token; 401 with one fixed message for a wrong password, unknown email or suspended admin. Shares the login rate limit; writes a `login` audit row. |
+| `POST /api/platform/logout` | Clears the cookie (204). |
+| `GET /api/platform/organisations` | Companies and institutes together, newest first. Query: `status` (`pending_approval`, `approved`, `rejected`, `suspended`), `kind` (`organization`, `institution`), `q` (name or domain), `page`, `pageSize` (max 100). |
+| `POST /api/platform/organisations/:kind/:id/decision` | `{ action, reason? }` with action `approve`, `reject`, `suspend` or `reinstate`. |
+
+Allowed moves: pending or rejected can be approved; pending can be rejected;
+approved can be suspended; suspended can only be reinstated. Anything else is
+409. `reject` and `suspend` need a `reason` (400 without one); it is stored in
+`rejection_reason` and shown to the organisation on its profile page. Approve and
+reinstate clear it. Every decision writes an `audit_log` row (action `approve`,
+`reject` or `suspend`, actor type `admin`, the old and new status) in the same
+transaction as the status change. Not built yet: the email to the organisation
+about a decision (only OTP emails exist today) and an admin screen; the review is
+API-only for now. Organisations approve themselves through the work-email code, so
+this queue is for rejecting, suspending and reconsidering.
+
 ---
 
 ## Known local-only issue (not blocking)
