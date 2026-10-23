@@ -1,12 +1,20 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
+  Post,
   Put,
   Query,
+  Res,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
+import { memoryStorage } from 'multer';
 
 import { CurrentSession } from '../auth/session/session.decorators';
 import type { SessionPrincipal } from '../auth/session/session.types';
@@ -15,6 +23,8 @@ import { ProfileStep2Dto } from './dto/profile-step-2.dto';
 import { ProfileStep3Dto } from './dto/profile-step-3.dto';
 import { UsernameAvailableQueryDto } from './dto/username-available.query.dto';
 import { ProfileService } from './profile.service';
+import { ResumeService } from './resume/resume.service';
+import { RESUME_UPLOAD, type UploadedResume } from './resume/resume-text';
 
 /**
  * M2-4-05: one endpoint per profile-setup step, all behind the global
@@ -23,7 +33,10 @@ import { ProfileService } from './profile.service';
  */
 @Controller('api/profile')
 export class ProfileController {
-  constructor(private readonly profileService: ProfileService) {}
+  constructor(
+    private readonly profileService: ProfileService,
+    private readonly resumeService: ResumeService,
+  ) {}
 
   /** The saved state of all three steps, for reloading the screens. */
   @Get('setup')
@@ -56,6 +69,58 @@ export class ProfileController {
     @Body() dto: ProfileStep3Dto,
   ) {
     return this.profileService.saveStep3(session.userId, dto);
+  }
+
+  /**
+   * Reads a resume (PDF, .docx or .txt, up to 5 MB), keeps it for its owner
+   * (replacing any earlier one), and returns the fields it contains to
+   * pre-fill the profile setup. The fields are only suggestions: the person
+   * reviews them and saves through the normal steps.
+   */
+  @Post('resume')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(
+    FileInterceptor(RESUME_UPLOAD.FIELD, {
+      storage: memoryStorage(),
+      limits: { fileSize: RESUME_UPLOAD.MAX_BYTES, files: 1 },
+    }),
+  )
+  async uploadResume(
+    @CurrentSession() session: SessionPrincipal,
+    @UploadedFile() file: UploadedResume | undefined,
+  ) {
+    const { fields, file: info } = await this.resumeService.save(session.userId, file);
+    return { ...fields, file: info };
+  }
+
+  /** Details of the stored resume, or `{ file: null }`. */
+  @Get('resume')
+  async resumeInfo(@CurrentSession() session: SessionPrincipal) {
+    return { file: await this.resumeService.info(session.userId) };
+  }
+
+  /** The stored resume file, as a download. */
+  @Get('resume/file')
+  async downloadResume(
+    @CurrentSession() session: SessionPrincipal,
+    @Res() response: Response,
+  ) {
+    const resume = await this.resumeService.download(session.userId);
+    response
+      .set({
+        'Content-Type': resume.contentType,
+        'Content-Length': String(resume.sizeBytes),
+        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(resume.fileName)}`,
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'private, no-store',
+      })
+      .end(Buffer.from(resume.content));
+  }
+
+  @Delete('resume')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async deleteResume(@CurrentSession() session: SessionPrincipal) {
+    await this.resumeService.remove(session.userId);
   }
 
   /** The live Available / Taken check on the step-1 username field. */

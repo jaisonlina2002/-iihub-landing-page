@@ -3,12 +3,24 @@
 //
 //   GET  /api/profile/setup
 //   PUT  /api/profile/setup/step-1 | step-2 | step-3
+//   POST /api/profile/resume         (multipart, field "resume"; stores it)
+//   GET /api/profile/resume, GET /api/profile/resume/file, DELETE /api/profile/resume
 //   GET  /api/profile/username-available?username=x
 //
 // The form uses display values ("Student", "Higher secondary", "College-only").
 // This file maps them to API values ("student", "higher_secondary",
 // "college_only"). The API rejects unknown keys with 400, so only the exact
 // keys from the contract are sent.
+
+import {
+  levelFromApi,
+  levelToApi,
+  savableEducation,
+  savableExperience,
+  type EducationFields,
+  type ExperienceFields,
+  type MonthYear,
+} from "../profile/entries";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
 
@@ -25,21 +37,11 @@ export type ProfileStep1Payload = {
   personas: string[];
 };
 
+// Step 2 sends the full lists it is showing (any number of entries); the
+// server replaces what it had.
 export type ProfileStep2Payload = {
-  education?: {
-    institution?: string;
-    level?: string;
-    degree?: string;
-    startYear?: number;
-    endYear?: number;
-    grade?: string;
-  };
-  experience?: {
-    organisation?: string;
-    jobTitle?: string;
-    startYear?: number;
-    endYear?: string; // 4-digit year or "now"
-  };
+  education: EducationFields[];
+  experience: ExperienceFields[];
 };
 
 export type ProfileStep3Payload = {
@@ -57,20 +59,8 @@ export type ProfileSetupData = {
   about: string;
   avatarUrl: string;
   personas: string[];
-  education: {
-    institution: string;
-    level: string;
-    degree: string;
-    startYear: string;
-    endYear: string;
-    grade: string;
-  } | null;
-  experience: {
-    organisation: string;
-    jobTitle: string;
-    startYear: string;
-    endYear: string;
-  } | null;
+  education: EducationFields[];
+  experience: ExperienceFields[];
   skills: string[];
   languages: { name: string; level: string }[];
   linkedin: string;
@@ -93,21 +83,27 @@ function fallbackMessage(status: number): string {
   if (status === 429)
     return "You can change your username only once every 30 days.";
   if (status === 400) return "Some details are not valid. Please check them.";
+  if (status === 413) return "That file is too large. Choose one under 5 MB.";
   return "Something went wrong. Please try again.";
 }
 
 async function request<T>(
-  method: "GET" | "PUT",
+  method: "GET" | "PUT" | "POST" | "DELETE",
   path: string,
-  body?: object
+  body?: object | FormData
 ): Promise<T> {
+  const isForm = typeof FormData !== "undefined" && body instanceof FormData;
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${path}`, {
       method,
-      headers: { "Content-Type": "application/json", ...authHeaders() },
+      // A file upload must NOT set Content-Type: the browser adds the
+      // multipart boundary itself.
+      headers: isForm
+        ? { ...authHeaders() }
+        : { "Content-Type": "application/json", ...authHeaders() },
       credentials: "include",
-      body: body ? JSON.stringify(body) : undefined,
+      body: !body ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
     });
   } catch {
     throw new Error("Cannot reach the server. Check your connection.");
@@ -138,9 +134,7 @@ async function request<T>(
 
 const toApiPersona = (p: string) => p.trim().toLowerCase();
 
-// "Higher secondary" -> "higher_secondary"
-const toApiLevel = (level: string) =>
-  level.trim().toLowerCase().replace(/[\s-]+/g, "_");
+const toApiLevel = levelToApi;
 
 // "College-only" -> "college_only"
 const toApiVisibility = (v: string) =>
@@ -156,37 +150,35 @@ function mapStep1(p: ProfileStep1Payload) {
   };
 }
 
+const yearOf = (v: MonthYear) => (v.year.trim() ? Number(v.year) : undefined);
+// A month only means something next to a year.
+const monthOf = (v: MonthYear) =>
+  v.year.trim() && v.month ? Number(v.month) : undefined;
+
 function mapStep2(p: ProfileStep2Payload) {
-  const body: Record<string, unknown> = {};
-
-  // Single object -> array with one element. Hidden block = key not sent.
-  if (p.education && p.education.institution && p.education.level) {
-    body.education = [
-      {
-        institution: p.education.institution,
-        level: toApiLevel(p.education.level),
-        degree: p.education.degree,
-        startYear: p.education.startYear,
-        endYear: p.education.endYear,
-        grade: p.education.grade,
-      },
-    ];
-  }
-
-  if (p.experience && p.experience.organisation && p.experience.jobTitle) {
-    const end = (p.experience.endYear ?? "").trim().toLowerCase();
-    body.experience = [
-      {
-        organisation: p.experience.organisation,
-        title: p.experience.jobTitle, // jobTitle -> title
-        startYear: p.experience.startYear,
-        // endYear "now" (or empty) = current role -> omit the field
-        endYear: end === "" || end === "now" ? undefined : Number(end),
-      },
-    ];
-  }
-
-  return body;
+  return {
+    // Both lists are always sent, so removing the last entry clears it.
+    education: savableEducation(p.education).map((e) => ({
+      institution: e.institution.trim(),
+      level: toApiLevel(e.level),
+      degree: e.degree.trim() || undefined,
+      startYear: yearOf(e.start),
+      startMonth: monthOf(e.start),
+      // Still studying: no end date is sent.
+      endYear: e.current ? undefined : yearOf(e.end),
+      endMonth: e.current ? undefined : monthOf(e.end),
+      grade: e.grade.trim() || undefined,
+    })),
+    experience: savableExperience(p.experience).map((e) => ({
+      organisation: e.organisation.trim(),
+      title: e.jobTitle.trim(), // jobTitle -> title
+      startYear: yearOf(e.start),
+      startMonth: monthOf(e.start),
+      // Still works here: no end date is sent.
+      endYear: e.current ? undefined : yearOf(e.end),
+      endMonth: e.current ? undefined : monthOf(e.end),
+    })),
+  };
 }
 
 function mapStep3(p: ProfileStep3Payload) {
@@ -206,9 +198,7 @@ const capitalise = (s: string) =>
 
 const fromApiPersona = (p: string) => capitalise(String(p).toLowerCase());
 
-// "higher_secondary" -> "Higher secondary"
-const fromApiLevel = (level: string) =>
-  capitalise(String(level).replace(/_/g, " "));
+const fromApiLevel = levelFromApi;
 
 const VISIBILITY_LABELS: Record<string, string> = {
   public: "Public",
@@ -219,11 +209,16 @@ const VISIBILITY_LABELS: Record<string, string> = {
 const str = (v: unknown) =>
   v === undefined || v === null ? "" : String(v);
 
+const monthYearFrom = (month: unknown, year: unknown): MonthYear => ({
+  month: month ? String(month) : "",
+  year: str(year),
+});
+
 function fromApi(response: any): ProfileSetupData {
   // Works whether the API returns the setup directly or inside "setup".
   const raw = response?.setup ?? response ?? {};
-  const edu = Array.isArray(raw.education) ? raw.education[0] : null;
-  const exp = Array.isArray(raw.experience) ? raw.experience[0] : null;
+  const education: any[] = Array.isArray(raw.education) ? raw.education : [];
+  const experience: any[] = Array.isArray(raw.experience) ? raw.experience : [];
 
   return {
     username: str(raw.username),
@@ -233,28 +228,24 @@ function fromApi(response: any): ProfileSetupData {
     personas: Array.isArray(raw.personas)
       ? raw.personas.map(fromApiPersona)
       : [],
-    education: edu
-      ? {
-          institution: str(edu.institution),
-          level: edu.level ? fromApiLevel(edu.level) : "",
-          degree: str(edu.degree),
-          startYear: str(edu.startYear),
-          endYear: str(edu.endYear),
-          grade: str(edu.grade),
-        }
-      : null,
-    experience: exp
-      ? {
-          organisation: str(exp.organisation),
-          jobTitle: str(exp.title), // title -> jobTitle
-          startYear: str(exp.startYear),
-          // no endYear = current role
-          endYear:
-            exp.endYear === undefined || exp.endYear === null
-              ? "now"
-              : str(exp.endYear),
-        }
-      : null,
+    education: education.map((edu) => ({
+      institution: str(edu.institution),
+      level: edu.level ? fromApiLevel(edu.level) : "",
+      degree: str(edu.degree),
+      grade: str(edu.grade),
+      start: monthYearFrom(edu.startMonth, edu.startYear),
+      end: monthYearFrom(edu.endMonth, edu.endYear),
+      // No end date saved = still studying.
+      current: Boolean(edu.startYear) && !edu.endYear,
+    })),
+    experience: experience.map((exp) => ({
+      organisation: str(exp.organisation),
+      jobTitle: str(exp.title), // title -> jobTitle
+      start: monthYearFrom(exp.startMonth, exp.startYear),
+      end: monthYearFrom(exp.endMonth, exp.endYear),
+      // No end date saved = current role.
+      current: Boolean(exp.startYear) && !exp.endYear,
+    })),
     skills: Array.isArray(raw.skills) ? raw.skills.map(String) : [],
     languages: Array.isArray(raw.languages)
       ? raw.languages.map((l: any) => ({
@@ -306,4 +297,75 @@ export async function checkUsername(
     `/api/profile/username-available?username=${encodeURIComponent(username)}`
   );
   return { available: data.available };
+}
+
+// ---------- Resume ----------
+
+// What the server found in a resume. These are only suggestions: the page
+// lets the person review everything first, and the profile is saved by the
+// normal steps. (The resume file itself is kept by the server; see StoredResume.)
+export type ParsedResume = {
+  fullName?: string;
+  email?: string;
+  location?: string;
+  about?: string;
+  education: {
+    institution: string;
+    level: string;
+    degree?: string;
+    startYear?: number;
+    startMonth?: number;
+    endYear?: number;
+    endMonth?: number;
+    grade?: string;
+  }[];
+  experience: {
+    organisation: string;
+    title: string;
+    startYear?: number;
+    startMonth?: number;
+    endYear?: number;
+    endMonth?: number;
+  }[];
+  skills: string[];
+  languages: { name: string; level: string }[];
+  linkedin?: string;
+  portfolio?: string;
+};
+
+// The resume file the server is keeping for this person.
+export type StoredResume = {
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedAt: string;
+};
+
+// Where the stored file is downloaded from (cookies authorise the request).
+export const RESUME_DOWNLOAD_URL = `${API_BASE}/api/profile/resume/file`;
+
+// Uploads a PDF, .docx or .txt resume. The server keeps the file (replacing
+// any earlier one) and returns what it contains.
+export async function uploadResume(
+  file: File
+): Promise<ParsedResume & { file: StoredResume }> {
+  const form = new FormData();
+  form.append("resume", file);
+  return request<ParsedResume & { file: StoredResume }>(
+    "POST",
+    "/api/profile/resume",
+    form
+  );
+}
+
+export async function getStoredResume(): Promise<StoredResume | null> {
+  const data = await request<{ file: StoredResume | null }>(
+    "GET",
+    "/api/profile/resume"
+  );
+  return data.file;
+}
+
+export async function deleteStoredResume(): Promise<void> {
+  await request<null>("DELETE", "/api/profile/resume");
 }

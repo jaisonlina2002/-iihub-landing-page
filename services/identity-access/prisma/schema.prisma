@@ -58,6 +58,7 @@ model User {
   organizationsCreated Organization[] @relation("OrganizationCreatedBy")
   institutionsCreated Institution[] @relation("InstitutionCreatedBy")
   educations UserEducation[]
+  resume     UserResume?
   employment UserEmployment[]
   @@map("users")
 }
@@ -241,7 +242,9 @@ model UserEducation {
   qualificationLevel String   @map("qualification_level") @db.VarChar(30) // school | higher_secondary | diploma | bachelor | master | phd
   degreeField       String?   @map("degree_field") @db.Text
   startYear         Int?      @map("start_year") @db.Integer
+  startMonth        Int?      @map("start_month") @db.SmallInt   // 1-12, optional (CHECK in the migration)
   endYear           Int?      @map("end_year") @db.Integer
+  endMonth          Int?      @map("end_month") @db.SmallInt     // 1-12, optional
   grade             String?   @db.VarChar(50)
   verifiedAt        DateTime? @map("verified_at") @db.Timestamptz
   verifiedEmailHash String?   @map("verified_email_hash") @db.VarChar(128)
@@ -267,7 +270,9 @@ model UserEmployment {
   description       String?   @db.Text
   employmentType    String?   @map("employment_type") @db.VarChar(30)
   startYear         Int?      @map("start_year") @db.Integer
+  startMonth        Int?      @map("start_month") @db.SmallInt   // 1-12, optional (CHECK in the migration)
   endYear           Int?      @map("end_year") @db.Integer
+  endMonth          Int?      @map("end_month") @db.SmallInt     // 1-12, optional
   verifiedAt        DateTime? @map("verified_at") @db.Timestamptz
   verifiedEmailHash String?   @map("verified_email_hash") @db.VarChar(128)
 
@@ -292,4 +297,19 @@ model InstitutionDepartment {
   @@unique([institutionId, code])
   @@index([institutionId])
   @@map("institution_departments")
+}
+
+// The one resume a person has uploaded on profile setup. The file itself is
+// kept here (5 MB cap, PDF / .docx / .txt); only its owner can read or delete
+// it. A new upload replaces the old one.
+model UserResume {
+  userId      String   @id @map("user_id") @db.Uuid
+  fileName    String   @map("file_name") @db.VarChar(255)
+  contentType String   @map("content_type") @db.VarChar(100)
+  sizeBytes   Int      @map("size_bytes") @db.Integer
+  content     Bytes
+  uploadedAt  DateTime @default(now()) @map("uploaded_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@map("user_resumes")
 }

@@ -2,85 +2,12 @@ import {
   MAX_SKILLS,
   MAX_LANGUAGES,
   MAX_ABOUT,
-  getVisibleBlocks,
-  hasBackgroundStep,
-  getNextStep,
-  getPrevStep,
   validateUsername,
   canAddSkill,
   canAddLanguage,
   isAboutWithinLimit,
-  isValidYearRange,
-  validateExperienceEnd,
   isValidUrl,
 } from "./profileSetup";
-
-describe("persona-based rendering", () => {
-  it("Student shows education only", () => {
-    expect(getVisibleBlocks(["Student"])).toEqual({
-      education: true,
-      experience: false,
-    });
-  });
-  it("Researcher shows both", () => {
-    expect(getVisibleBlocks(["Researcher"])).toEqual({
-      education: true,
-      experience: true,
-    });
-  });
-  it("Employee shows experience only", () => {
-    expect(getVisibleBlocks(["Employee"])).toEqual({
-      education: false,
-      experience: true,
-    });
-  });
-  it("Mentor shows experience only", () => {
-    expect(getVisibleBlocks(["Mentor"])).toEqual({
-      education: false,
-      experience: true,
-    });
-  });
-  it("Freelancer shows experience only", () => {
-    expect(getVisibleBlocks(["Freelancer"])).toEqual({
-      education: false,
-      experience: true,
-    });
-  });
-  it("Student + Employee shows both", () => {
-    expect(getVisibleBlocks(["Student", "Employee"])).toEqual({
-      education: true,
-      experience: true,
-    });
-  });
-  it("no persona shows nothing", () => {
-    expect(getVisibleBlocks([])).toEqual({
-      education: false,
-      experience: false,
-    });
-    expect(hasBackgroundStep([])).toBe(false);
-  });
-  it("deselecting a persona hides its block", () => {
-    expect(getVisibleBlocks(["Student", "Employee"]).education).toBe(true);
-    expect(getVisibleBlocks(["Employee"]).education).toBe(false);
-  });
-});
-
-describe("step navigation", () => {
-  it("goes 1 -> 2 when a persona is selected", () => {
-    expect(getNextStep(1, ["Student"])).toBe(2);
-  });
-  it("skips step 2 when no persona is selected", () => {
-    expect(getNextStep(1, [])).toBe(3);
-    expect(getPrevStep(3, [])).toBe(1);
-  });
-  it("goes back 3 -> 2 when a persona is selected", () => {
-    expect(getPrevStep(3, ["Mentor"])).toBe(2);
-  });
-  it("never goes outside 1..3", () => {
-    expect(getNextStep(3, ["Student"])).toBe(3);
-    expect(getPrevStep(1, ["Student"])).toBe(1);
-  });
-});
 
 describe("username validation", () => {
   it("accepts empty (all fields optional)", () => {
@@ -135,21 +62,7 @@ describe("limits", () => {
   });
 });
 
-describe("step 2 and 3 validation", () => {
-  it("end year before start year is invalid", () => {
-    expect(isValidYearRange("2022", "2020")).toBe(false);
-    expect(isValidYearRange("2020", "2022")).toBe(true);
-    expect(isValidYearRange("", "2020")).toBe(true);
-  });
-  it("experience end accepts year or 'now'", () => {
-    expect(validateExperienceEnd("now", "2020")).toBeNull();
-    expect(validateExperienceEnd("2024", "2020")).toBeNull();
-    expect(validateExperienceEnd("", "2020")).toBeNull();
-  });
-  it("experience end rejects bad values", () => {
-    expect(validateExperienceEnd("abc", "")).not.toBeNull();
-    expect(validateExperienceEnd("2019", "2020")).not.toBeNull();
-  });
+describe("link validation", () => {
   it("validates URLs", () => {
     expect(isValidUrl("https://linkedin.com/in/aakash")).toBe(true);
     expect(isValidUrl("linkedin.com/in/aakash")).toBe(false);
