@@ -1,6 +1,7 @@
 "use client";
 
 import type { RefObject } from "react";
+import type { StoredResume } from "@/lib/api/profileSetup";
 import ResumeUpload, { type ResumeOutcome } from "./ResumeUpload";
 import {
   PERSONAS,
@@ -28,6 +29,8 @@ interface StepAboutProps {
     remove: () => void;
   };
   onResume: (file: File) => Promise<ResumeOutcome>;
+  storedResume: StoredResume | null;
+  onRemoveResume: () => Promise<void>;
 }
 
 /** Step 1: resume shortcut, photo, username, location, intro and personas. */
@@ -40,6 +43,8 @@ export default function StepAbout({
   initials,
   avatar,
   onResume,
+  storedResume,
+  onRemoveResume,
 }: StepAboutProps) {
   const words = form.about.trim() === "" ? 0 : form.about.trim().split(/\s+/).length;
 
@@ -54,7 +59,11 @@ export default function StepAbout({
   return (
     <div className="space-y-4">
       {/* The fastest way through: one upload can fill most of the profile. */}
-      <ResumeUpload onFile={onResume} />
+      <ResumeUpload
+        onFile={onResume}
+        stored={storedResume}
+        onRemove={onRemoveResume}
+      />
 
       <div className={`flex items-center gap-4 ${sectionCard} p-3`}>
         <span

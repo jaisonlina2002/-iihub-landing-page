@@ -25,10 +25,17 @@ export const RESUME_MESSAGES = {
   MISSING: 'Choose a resume file to upload.',
 } as const;
 
-type Kind = 'pdf' | 'docx' | 'txt';
+export type ResumeKind = 'pdf' | 'docx' | 'txt';
+
+/** The content type each kind is stored and served with. */
+export const RESUME_CONTENT_TYPES: Record<ResumeKind, string> = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  txt: 'text/plain; charset=utf-8',
+};
 
 /** Decides what a file really is from its first bytes, not its name or type. */
-function detectKind(file: UploadedResume): Kind | null {
+export function detectKind(file: UploadedResume): ResumeKind | null {
   const { buffer } = file;
   const name = file.originalname.toLowerCase();
 

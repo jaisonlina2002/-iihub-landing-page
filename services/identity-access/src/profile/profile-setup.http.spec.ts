@@ -47,6 +47,8 @@ describeStack('Profile setup (HTTP)', () => {
   const as = (token: string) => ({
     get: (path: string) =>
       request(app.getHttpServer()).get(path).set('Authorization', `Bearer ${token}`),
+    delete: (path: string) =>
+      request(app.getHttpServer()).delete(path).set('Authorization', `Bearer ${token}`),
     put: (path: string, body: Record<string, unknown>) =>
       request(app.getHttpServer())
         .put(path)
@@ -125,7 +127,7 @@ describeStack('Profile setup (HTTP)', () => {
     await app.close();
   });
 
-  describe('resume upload (POST /api/profile/resume/parse)', () => {
+  describe('resume (POST/GET/DELETE /api/profile/resume)', () => {
     const RESUME = [
       'Arjun Kumar',
       'EDUCATION',
@@ -138,16 +140,16 @@ describeStack('Profile setup (HTTP)', () => {
 
     it('needs a session', async () => {
       await request(app.getHttpServer())
-        .post('/api/profile/resume/parse')
+        .post('/api/profile/resume')
         .attach('resume', Buffer.from(RESUME), 'cv.txt')
         .expect(401);
     });
 
-    it('returns the fields found in the resume, and saves nothing', async () => {
+    it('returns the fields found in the resume, and does not fill the profile', async () => {
       const before = await as(tokenA).get('/api/profile/setup').expect(200);
 
       const res = await as(tokenA)
-        .upload('/api/profile/resume/parse', Buffer.from(RESUME), 'cv.txt')
+        .upload('/api/profile/resume', Buffer.from(RESUME), 'cv.txt')
         .expect(200);
 
       expect(res.body.education[0]).toMatchObject({ level: 'bachelor', startMonth: 8, endYear: 2021 });
@@ -158,23 +160,56 @@ describeStack('Profile setup (HTTP)', () => {
       expect(after.body).toEqual(before.body);
     });
 
+    it('stores the file for its owner, replaces it on a second upload, and deletes it', async () => {
+      await as(tokenA).delete('/api/profile/resume').expect(204);
+      expect((await as(tokenA).get('/api/profile/resume').expect(200)).body).toEqual({ file: null });
+      await as(tokenA).get('/api/profile/resume/file').expect(404);
+
+      const first = await as(tokenA).upload('/api/profile/resume', Buffer.from(RESUME), 'cv.txt').expect(200);
+      expect(first.body.file).toMatchObject({ fileName: 'cv.txt', sizeBytes: RESUME.length });
+
+      const file = await as(tokenA).get('/api/profile/resume/file').expect(200);
+      expect(file.headers['content-type']).toMatch(/^text\/plain/);
+      expect(file.headers['content-disposition']).toMatch(/attachment/);
+      expect(file.headers['x-content-type-options']).toBe('nosniff');
+      expect(file.text).toBe(RESUME);
+
+      // someone else sees none of it
+      expect((await as(tokenB).get('/api/profile/resume').expect(200)).body).toEqual({ file: null });
+      await as(tokenB).get('/api/profile/resume/file').expect(404);
+
+      // a new upload replaces the old one
+      await as(tokenA).upload('/api/profile/resume', Buffer.from(`${RESUME}
+Python`), 'cv-2.txt').expect(200);
+      const info = await as(tokenA).get('/api/profile/resume').expect(200);
+      expect(info.body.file.fileName).toBe('cv-2.txt');
+
+      await as(tokenA).delete('/api/profile/resume').expect(204);
+      await as(tokenA).get('/api/profile/resume/file').expect(404);
+    });
+
+    it('keeps nothing when the file is refused', async () => {
+      await as(tokenB).upload('/api/profile/resume', Buffer.from([0x89, 0x50, 0x4e, 0x47]), 'cv.png').expect(400);
+      expect((await as(tokenB).get('/api/profile/resume').expect(200)).body).toEqual({ file: null });
+    });
+
     it('refuses an unsupported file with a plain message', async () => {
       const res = await as(tokenA)
-        .upload('/api/profile/resume/parse', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]), 'cv.png')
+        .upload('/api/profile/resume', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]), 'cv.png')
         .expect(400);
       expect(res.body.message).toMatch(/PDF, Word/);
     });
 
     it('answers 400 when no file is sent', async () => {
       await request(app.getHttpServer())
-        .post('/api/profile/resume/parse')
+        .post('/api/profile/resume')
         .set('Authorization', `Bearer ${tokenA}`)
         .expect(400);
     });
 
     it('answers 413 for a file over 5 MB', async () => {
       await as(tokenA)
-        .upload('/api/profile/resume/parse', Buffer.alloc(5 * 1024 * 1024 + 1024, 65), 'cv.txt')
+        .upload('/api/profile/resume', Buffer.alloc(5 * 1024 * 1024 + 1024, 65), 'cv.txt')
         .expect(413);
     });
   });

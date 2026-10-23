@@ -58,6 +58,7 @@ model User {
   organizationsCreated Organization[] @relation("OrganizationCreatedBy")
   institutionsCreated Institution[] @relation("InstitutionCreatedBy")
   educations UserEducation[]
+  resume     UserResume?
   employment UserEmployment[]
   @@map("users")
 }
@@ -296,4 +297,19 @@ model InstitutionDepartment {
   @@unique([institutionId, code])
   @@index([institutionId])
   @@map("institution_departments")
+}
+
+// The one resume a person has uploaded on profile setup. The file itself is
+// kept here (5 MB cap, PDF / .docx / .txt); only its owner can read or delete
+// it. A new upload replaces the old one.
+model UserResume {
+  userId      String   @id @map("user_id") @db.Uuid
+  fileName    String   @map("file_name") @db.VarChar(255)
+  contentType String   @map("content_type") @db.VarChar(100)
+  sizeBytes   Int      @map("size_bytes") @db.Integer
+  content     Bytes
+  uploadedAt  DateTime @default(now()) @map("uploaded_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@map("user_resumes")
 }

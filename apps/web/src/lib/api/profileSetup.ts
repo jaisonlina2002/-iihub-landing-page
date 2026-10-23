@@ -3,7 +3,8 @@
 //
 //   GET  /api/profile/setup
 //   PUT  /api/profile/setup/step-1 | step-2 | step-3
-//   POST /api/profile/resume/parse   (multipart, field "resume")
+//   POST /api/profile/resume         (multipart, field "resume"; stores it)
+//   GET /api/profile/resume, GET /api/profile/resume/file, DELETE /api/profile/resume
 //   GET  /api/profile/username-available?username=x
 //
 // The form uses display values ("Student", "Higher secondary", "College-only").
@@ -87,7 +88,7 @@ function fallbackMessage(status: number): string {
 }
 
 async function request<T>(
-  method: "GET" | "PUT" | "POST",
+  method: "GET" | "PUT" | "POST" | "DELETE",
   path: string,
   body?: object | FormData
 ): Promise<T> {
@@ -300,8 +301,9 @@ export async function checkUsername(
 
 // ---------- Resume ----------
 
-// What the server found in a resume. Only suggestions: nothing is saved by
-// the call, and the page lets the person review everything first.
+// What the server found in a resume. These are only suggestions: the page
+// lets the person review everything first, and the profile is saved by the
+// normal steps. (The resume file itself is kept by the server; see StoredResume.)
 export type ParsedResume = {
   fullName?: string;
   email?: string;
@@ -331,9 +333,39 @@ export type ParsedResume = {
   portfolio?: string;
 };
 
-// Uploads a PDF, .docx or .txt resume and returns what it contains.
-export async function parseResume(file: File): Promise<ParsedResume> {
+// The resume file the server is keeping for this person.
+export type StoredResume = {
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedAt: string;
+};
+
+// Where the stored file is downloaded from (cookies authorise the request).
+export const RESUME_DOWNLOAD_URL = `${API_BASE}/api/profile/resume/file`;
+
+// Uploads a PDF, .docx or .txt resume. The server keeps the file (replacing
+// any earlier one) and returns what it contains.
+export async function uploadResume(
+  file: File
+): Promise<ParsedResume & { file: StoredResume }> {
   const form = new FormData();
   form.append("resume", file);
-  return request<ParsedResume>("POST", "/api/profile/resume/parse", form);
+  return request<ParsedResume & { file: StoredResume }>(
+    "POST",
+    "/api/profile/resume",
+    form
+  );
+}
+
+export async function getStoredResume(): Promise<StoredResume | null> {
+  const data = await request<{ file: StoredResume | null }>(
+    "GET",
+    "/api/profile/resume"
+  );
+  return data.file;
+}
+
+export async function deleteStoredResume(): Promise<void> {
+  await request<null>("DELETE", "/api/profile/resume");
 }

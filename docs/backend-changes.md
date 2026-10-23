@@ -336,14 +336,18 @@ a missing month read as January for the start and December for the end) is
 refused with 400. `GET /api/profile/setup` and every save response return the
 months, `null` when not set.
 
-### 6j. Resume upload: `POST /api/profile/resume/parse`
+### 6j. Resume upload and storage: `/api/profile/resume`
 
 Session required. `multipart/form-data` with one file in the field `resume`:
 PDF, `.docx` or `.txt`, at most 5 MB (413 above that). The type is decided from
 the file's first bytes, not its name or `Content-Type`; a legacy `.doc`, an
 image or a scanned PDF with no text gets a plain 400 message. The text is read
-in memory and parsed with rules (no AI call): nothing is stored, nothing is
-saved. The response is only a suggestion for the page to pre-fill empty fields:
+in memory and parsed with rules (no AI call). A readable resume is then stored
+in `user_resumes` (one row per user, bytes in the database, deleted with the
+account; a new upload replaces it; an unreadable file stores nothing). The
+parsed fields are only a suggestion for the page to pre-fill empty fields; the
+profile itself is saved by the normal steps. The response is the fields below
+plus `file: { fileName, contentType, sizeBytes, uploadedAt }`:
 
 ```
 { fullName?, email?, location?, about?, linkedin?, portfolio?,
@@ -354,6 +358,12 @@ saved. The response is only a suggestion for the page to pre-fill empty fields:
 It never returns more than the profile allows (10 entries, 30 skills, 15
 languages) and leaves a field out when the text does not say it. New
 dependencies: `pdf-parse` (PDF) and `mammoth` (.docx), plus `@types/multer`.
+
+The other routes act on the session's own resume only (no id in the path):
+`GET /api/profile/resume` -> `{ file }` (`null` when none), `GET
+/api/profile/resume/file` -> the file as an attachment (`nosniff`, `no-store`;
+404 when none), `DELETE /api/profile/resume` -> 204. Migration
+`20261023120000_user_resumes`.
 
 ---
 

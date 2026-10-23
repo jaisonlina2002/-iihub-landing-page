@@ -20,7 +20,10 @@ import { describeFilled, mergeResume } from "@/lib/profile/resume";
 import {
   checkUsername,
   getProfileSetup,
-  parseResume,
+  uploadResume,
+  getStoredResume,
+  deleteStoredResume,
+  type StoredResume,
   saveProfileStep,
   type ProfileSetupData,
 } from "@/lib/api/profileSetup";
@@ -151,6 +154,7 @@ export default function ProfileSetupPage() {
   // Only sent when the person changed it, so a failed load can never clear it.
   const [avatarTouched, setAvatarTouched] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  const [storedResume, setStoredResume] = useState<StoredResume | null>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const avatarInput = useRef<HTMLInputElement>(null);
 
@@ -208,6 +212,12 @@ export default function ProfileSetupPage() {
         setSavedUsername(data.username);
       } catch {
         // First visit or not signed in yet: start with an empty form.
+      }
+      try {
+        const stored = await getStoredResume();
+        if (!cancelled) setStoredResume(stored);
+      } catch {
+        // No stored resume to show.
       }
     }
 
@@ -276,7 +286,8 @@ export default function ProfileSetupPage() {
   // Reads the resume and fills the gaps in the form. It never replaces what
   // the person already typed, and nothing is saved until they continue.
   async function handleResume(file: File): Promise<ResumeOutcome> {
-    const parsed = await parseResume(file);
+    const parsed = await uploadResume(file);
+    setStoredResume(parsed.file);
     const result = mergeResume(formRef.current, parsed);
     patch({
       location: result.next.location,
@@ -299,6 +310,11 @@ export default function ProfileSetupPage() {
     });
     setErrors({});
     return { summary: describeFilled(result.filled), total: result.total };
+  }
+
+  async function removeResume() {
+    await deleteStoredResume();
+    setStoredResume(null);
   }
 
   /* -------------------------------------------------------- validation */
@@ -648,6 +664,8 @@ export default function ProfileSetupPage() {
                     remove: removeAvatar,
                   }}
                   onResume={handleResume}
+                  storedResume={storedResume}
+                  onRemoveResume={removeResume}
                 />
               )}
               {step === 2 && (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type DragEvent } from "react";
+import { RESUME_DOWNLOAD_URL, type StoredResume } from "@/lib/api/profileSetup";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const ACCEPTED = /\.(pdf|docx|txt)$/i;
@@ -18,6 +19,9 @@ interface ResumeUploadProps {
    * an Error whose message is safe to show to the person.
    */
   onFile: (file: File) => Promise<ResumeOutcome>;
+  /** The resume the server is keeping, if any. */
+  stored: StoredResume | null;
+  onRemove: () => Promise<void>;
 }
 
 type State =
@@ -32,7 +36,11 @@ type State =
  * It only suggests; the person reviews every step and nothing is saved until
  * they continue.
  */
-export default function ResumeUpload({ onFile }: ResumeUploadProps) {
+export default function ResumeUpload({
+  onFile,
+  stored,
+  onRemove,
+}: ResumeUploadProps) {
   const input = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<State>({ kind: "idle" });
   const [dragging, setDragging] = useState(false);
@@ -78,6 +86,19 @@ export default function ResumeUpload({ onFile }: ResumeUploadProps) {
     event.preventDefault();
     setDragging(false);
     void handle(event.dataTransfer.files?.[0]);
+  }
+
+  async function remove() {
+    try {
+      await onRemove();
+      setState({ kind: "idle" });
+    } catch (error) {
+      setState({
+        kind: "error",
+        message:
+          error instanceof Error ? error.message : "We could not remove that file.",
+      });
+    }
   }
 
   const reading = state.kind === "reading";
@@ -147,8 +168,8 @@ export default function ResumeUpload({ onFile }: ResumeUploadProps) {
               </svg>
               Reading…
             </>
-          ) : state.kind === "done" ? (
-            "Upload another"
+          ) : state.kind === "done" || stored ? (
+            "Replace resume"
           ) : (
             "Upload resume"
           )}
@@ -202,8 +223,30 @@ export default function ResumeUpload({ onFile }: ResumeUploadProps) {
         ) : null}
       </div>
 
-      <p className="mt-3 text-[11px] text-slate-500">
-        We read your resume only to fill this form. The file is not stored.
+      {stored ? (
+        <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-700">
+          <span className="min-w-0 truncate font-semibold">
+            Saved: {stored.fileName}
+          </span>
+          <a
+            href={RESUME_DOWNLOAD_URL}
+            className="font-semibold text-brand-navy underline-offset-2 hover:underline"
+          >
+            Download
+          </a>
+          <button
+            type="button"
+            onClick={() => void remove()}
+            className="font-semibold text-rose-600 underline-offset-2 hover:underline"
+          >
+            Remove
+          </button>
+        </p>
+      ) : null}
+
+      <p className="mt-2 text-[11px] text-slate-500">
+        Your resume is saved to your profile. Only you can see or remove it.
+        We also read it to fill this form.
       </p>
     </section>
   );
