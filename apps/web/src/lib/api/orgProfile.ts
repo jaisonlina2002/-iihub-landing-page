@@ -28,6 +28,7 @@ export interface OrgProfileView {
   kind: OrgKind;
   id: string;
   name: string;
+  type: string;
   domain: string | null;
   status: string;
   verified: boolean;
@@ -97,4 +98,16 @@ async function call(
 }
 
 export const getOrgProfile = () => call('GET');
+
+/** Ends the signed-in session (the same route members use). */
+export async function signOutOrg(): Promise<void> {
+  try {
+    await fetch(`${API_BASE_URL}/api/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+    });
+  } catch {
+    // Nothing to do: the caller leaves the page either way.
+  }
+}
 export const saveOrgProfile = (payload: OrgProfilePayload) => call('PUT', payload);

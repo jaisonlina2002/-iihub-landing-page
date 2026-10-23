@@ -36,6 +36,8 @@ export interface OrganisationProfileView {
   kind: OrgKind;
   id: string;
   name: string;
+  /** Organisation type (startup, sme, ...) or institute type (college, university). */
+  type: string;
   domain: string | null;
   status: string;
   verified: boolean;
@@ -173,6 +175,7 @@ export class OrganisationProfileService {
       kind: target.kind,
       id: target.id,
       name: org ? org.legalName : inst!.name,
+      type: org ? org.orgType : inst!.type,
       domain: row.domain ?? null,
       status: row.status,
       verified: row.verified,

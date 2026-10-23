@@ -23,9 +23,8 @@ export default function OrgLoginPage() {
   async function handleSubmit(identifier: string, password: string) {
     await loginOrganisation({ email: identifier, password });
 
-    // First stop after signing in: fill in the organisation profile. It has a
-    // "Skip for now" link to the landing view.
-    router.push('/org/profile-setup');
+    // The organisation page (with its dashboard tab) is the home screen.
+    router.push('/org/landing');
   }
 
   return (
