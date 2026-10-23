@@ -132,6 +132,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/auth/refresh': 'public',
   'POST /api/auth/register': 'public',
   'POST /api/auth/reset-password': 'public',
+  'POST /api/profile/resume/parse': 'session',
   'PUT /api/profile/setup/step-1': 'session',
   'PUT /api/profile/setup/step-2': 'session',
   'PUT /api/profile/setup/step-3': 'session',

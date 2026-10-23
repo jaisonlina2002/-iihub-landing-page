@@ -241,7 +241,9 @@ model UserEducation {
   qualificationLevel String   @map("qualification_level") @db.VarChar(30) // school | higher_secondary | diploma | bachelor | master | phd
   degreeField       String?   @map("degree_field") @db.Text
   startYear         Int?      @map("start_year") @db.Integer
+  startMonth        Int?      @map("start_month") @db.SmallInt   // 1-12, optional (CHECK in the migration)
   endYear           Int?      @map("end_year") @db.Integer
+  endMonth          Int?      @map("end_month") @db.SmallInt     // 1-12, optional
   grade             String?   @db.VarChar(50)
   verifiedAt        DateTime? @map("verified_at") @db.Timestamptz
   verifiedEmailHash String?   @map("verified_email_hash") @db.VarChar(128)
@@ -267,7 +269,9 @@ model UserEmployment {
   description       String?   @db.Text
   employmentType    String?   @map("employment_type") @db.VarChar(30)
   startYear         Int?      @map("start_year") @db.Integer
+  startMonth        Int?      @map("start_month") @db.SmallInt   // 1-12, optional (CHECK in the migration)
   endYear           Int?      @map("end_year") @db.Integer
+  endMonth          Int?      @map("end_month") @db.SmallInt     // 1-12, optional
   verifiedAt        DateTime? @map("verified_at") @db.Timestamptz
   verifiedEmailHash String?   @map("verified_email_hash") @db.VarChar(128)
 

@@ -32,6 +32,8 @@ const lower = ({ value }: { value: unknown }) =>
 
 const YEAR_MIN = 1950;
 const YEAR_MAX = 2100;
+const MONTH_MIN = 1;
+const MONTH_MAX = 12;
 
 /** One education row (users.education / user_education). */
 export class EducationEntryDto {
@@ -59,12 +61,25 @@ export class EducationEntryDto {
   @Max(YEAR_MAX)
   startYear?: number;
 
+  // 1-12. Optional: a person may know only the year.
+  @IsOptional()
+  @IsInt()
+  @Min(MONTH_MIN)
+  @Max(MONTH_MAX)
+  startMonth?: number;
+
   // Absent for a current course of study.
   @IsOptional()
   @IsInt()
   @Min(YEAR_MIN)
   @Max(YEAR_MAX)
   endYear?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(MONTH_MIN)
+  @Max(MONTH_MAX)
+  endMonth?: number;
 
   @Transform(trimToUndefined)
   @IsOptional()
@@ -93,18 +108,31 @@ export class ExperienceEntryDto {
   @Max(YEAR_MAX)
   startYear?: number;
 
-  // Absent for a current role ("now" in the UI).
+  @IsOptional()
+  @IsInt()
+  @Min(MONTH_MIN)
+  @Max(MONTH_MAX)
+  startMonth?: number;
+
+  // Absent for a current role ("Present" in the UI).
   @IsOptional()
   @IsInt()
   @Min(YEAR_MIN)
   @Max(YEAR_MAX)
   endYear?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(MONTH_MIN)
+  @Max(MONTH_MAX)
+  endMonth?: number;
 }
 
 /**
  * M2-4-05 step 2 (Background). Each block is optional and replaced wholesale
- * when present: the UI sends the full list it is showing. A block that is
- * hidden (persona unticked) is simply not sent, so its rows are kept.
+ * when present: the UI sends the full list it is showing (any number of
+ * entries, up to the caps in PROFILE_LIMITS). A block that is absent keeps
+ * its rows.
  */
 export class ProfileStep2Dto {
   @IsOptional()

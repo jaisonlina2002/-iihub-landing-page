@@ -203,7 +203,9 @@ describe('ProfileService', () => {
             qualificationLevel: 'bachelor',
             degreeField: 'CSE',
             startYear: 2018,
+            startMonth: null,
             endYear: 2022,
+            endMonth: null,
             grade: null,
           },
         ],
@@ -218,6 +220,96 @@ describe('ProfileService', () => {
       expect(educationDeleteMany).not.toHaveBeenCalled();
       expect(employmentDeleteMany).toHaveBeenCalledWith({ where: { userId: USER_ID } });
       expect(employmentCreateMany).not.toHaveBeenCalled();
+    });
+
+    it('stores several entries and their months', async () => {
+      await service.saveStep2(USER_ID, {
+        education: [
+          { institution: 'IITM', level: 'bachelor', startYear: 2018, startMonth: 8, endYear: 2022, endMonth: 5 },
+          { institution: 'IISc', level: 'master', startYear: 2022, startMonth: 8 },
+        ],
+        experience: [
+          { organisation: 'Acme', title: 'Intern', startYear: 2021, startMonth: 6, endYear: 2021, endMonth: 8 },
+          { organisation: 'Globex', title: 'Engineer', startYear: 2022, startMonth: 9 },
+        ],
+      });
+
+      const education = (educationCreateMany.mock.calls[0][0] as { data: unknown[] }).data;
+      expect(education).toHaveLength(2);
+      expect(education[0]).toMatchObject({ startYear: 2018, startMonth: 8, endYear: 2022, endMonth: 5 });
+      expect(education[1]).toMatchObject({ startYear: 2022, startMonth: 8, endYear: null, endMonth: null });
+
+      const experience = (employmentCreateMany.mock.calls[0][0] as { data: unknown[] }).data;
+      expect(experience).toHaveLength(2);
+      expect(experience[0]).toMatchObject({ startMonth: 6, endMonth: 8 });
+      expect(experience[1]).toMatchObject({ startMonth: 9, endYear: null, endMonth: null });
+    });
+
+    it('refuses an end month before the start month in the same year', async () => {
+      await expect(
+        service.saveStep2(USER_ID, {
+          experience: [
+            { organisation: 'X', title: 'Y', startYear: 2022, startMonth: 9, endYear: 2022, endMonth: 3 },
+          ],
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(employmentDeleteMany).not.toHaveBeenCalled();
+    });
+
+    it('accepts the same month, and a year-only entry that ends in the same year', async () => {
+      await expect(
+        service.saveStep2(USER_ID, {
+          experience: [
+            { organisation: 'A', title: 'B', startYear: 2022, startMonth: 5, endYear: 2022, endMonth: 5 },
+            { organisation: 'C', title: 'D', startYear: 2022, endYear: 2022 },
+          ],
+        }),
+      ).resolves.toBeDefined();
+    });
+
+    it('stores several entries and their months', async () => {
+      await service.saveStep2(USER_ID, {
+        education: [
+          { institution: 'IITM', level: 'bachelor', startYear: 2018, startMonth: 8, endYear: 2022, endMonth: 5 },
+          { institution: 'IISc', level: 'master', startYear: 2022, startMonth: 8 },
+        ],
+        experience: [
+          { organisation: 'Acme', title: 'Intern', startYear: 2021, startMonth: 6, endYear: 2021, endMonth: 8 },
+          { organisation: 'Globex', title: 'Engineer', startYear: 2022, startMonth: 9 },
+        ],
+      });
+
+      const education = (educationCreateMany.mock.calls[0][0] as { data: unknown[] }).data;
+      expect(education).toHaveLength(2);
+      expect(education[0]).toMatchObject({ startYear: 2018, startMonth: 8, endYear: 2022, endMonth: 5 });
+      expect(education[1]).toMatchObject({ startYear: 2022, startMonth: 8, endYear: null, endMonth: null });
+
+      const experience = (employmentCreateMany.mock.calls[0][0] as { data: unknown[] }).data;
+      expect(experience).toHaveLength(2);
+      expect(experience[0]).toMatchObject({ startMonth: 6, endMonth: 8 });
+      expect(experience[1]).toMatchObject({ startMonth: 9, endYear: null, endMonth: null });
+    });
+
+    it('refuses an end month before the start month in the same year', async () => {
+      await expect(
+        service.saveStep2(USER_ID, {
+          experience: [
+            { organisation: 'X', title: 'Y', startYear: 2022, startMonth: 9, endYear: 2022, endMonth: 3 },
+          ],
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(employmentDeleteMany).not.toHaveBeenCalled();
+    });
+
+    it('accepts the same month, and a year-only entry that ends in the same year', async () => {
+      await expect(
+        service.saveStep2(USER_ID, {
+          experience: [
+            { organisation: 'A', title: 'B', startYear: 2022, startMonth: 5, endYear: 2022, endMonth: 5 },
+            { organisation: 'C', title: 'D', startYear: 2022, endYear: 2022 },
+          ],
+        }),
+      ).resolves.toBeDefined();
     });
 
     it('refuses an end year before the start year', async () => {

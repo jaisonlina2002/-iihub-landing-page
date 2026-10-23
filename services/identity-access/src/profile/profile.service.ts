@@ -33,7 +33,9 @@ interface SetupRow {
     qualificationLevel: string;
     degreeField: string | null;
     startYear: number | null;
+    startMonth: number | null;
     endYear: number | null;
+    endMonth: number | null;
     grade: string | null;
   }[];
   employment: {
@@ -41,7 +43,9 @@ interface SetupRow {
     organisationName: string;
     title: string;
     startYear: number | null;
+    startMonth: number | null;
     endYear: number | null;
+    endMonth: number | null;
   }[];
 }
 
@@ -65,7 +69,9 @@ const SETUP_SELECT = {
       qualificationLevel: true,
       degreeField: true,
       startYear: true,
+      startMonth: true,
       endYear: true,
+      endMonth: true,
       grade: true,
     },
   },
@@ -76,7 +82,9 @@ const SETUP_SELECT = {
       organisationName: true,
       title: true,
       startYear: true,
+      startMonth: true,
       endYear: true,
+      endMonth: true,
     },
   },
 };
@@ -220,10 +228,10 @@ export class ProfileService {
     await this.assertOwnAccount(userId);
 
     for (const entry of dto.education ?? []) {
-      this.assertYearRange(entry.startYear, entry.endYear);
+      this.assertDateRange(entry);
     }
     for (const entry of dto.experience ?? []) {
-      this.assertYearRange(entry.startYear, entry.endYear);
+      this.assertDateRange(entry);
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -237,7 +245,9 @@ export class ProfileService {
               qualificationLevel: entry.level,
               degreeField: entry.degree ?? null,
               startYear: entry.startYear ?? null,
+              startMonth: entry.startMonth ?? null,
               endYear: entry.endYear ?? null,
+              endMonth: entry.endMonth ?? null,
               grade: entry.grade ?? null,
             })),
           });
@@ -253,7 +263,9 @@ export class ProfileService {
               organisationName: entry.organisation,
               title: entry.title,
               startYear: entry.startYear ?? null,
+              startMonth: entry.startMonth ?? null,
               endYear: entry.endYear ?? null,
+              endMonth: entry.endMonth ?? null,
             })),
           });
         }
@@ -333,12 +345,26 @@ export class ProfileService {
     }
   }
 
-  private assertYearRange(startYear?: number, endYear?: number): void {
-    if (startYear !== undefined && endYear !== undefined && endYear < startYear) {
+  /**
+   * The end of an entry may not come before its start. Months only count when
+   * both ends have a year, and a missing month is read as January for the
+   * start and December for the end so a year-only entry is never "backwards".
+   */
+  private assertDateRange(entry: {
+    startYear?: number;
+    startMonth?: number;
+    endYear?: number;
+    endMonth?: number;
+  }): void {
+    if (entry.startYear === undefined || entry.endYear === undefined) return;
+
+    const start = entry.startYear * 12 + (entry.startMonth ?? 1);
+    const end = entry.endYear * 12 + (entry.endMonth ?? 12);
+    if (end < start) {
       throw new HttpException(
         {
           statusCode: HttpStatus.BAD_REQUEST,
-          message: 'End year cannot be before the start year',
+          message: 'End date cannot be before the start date',
         },
         HttpStatus.BAD_REQUEST,
       );
@@ -357,14 +383,18 @@ export class ProfileService {
         level: entry.qualificationLevel,
         degree: entry.degreeField,
         startYear: entry.startYear,
+        startMonth: entry.startMonth,
         endYear: entry.endYear,
+        endMonth: entry.endMonth,
         grade: entry.grade,
       })),
       experience: row.employment.map((entry) => ({
         organisation: entry.organisationName,
         title: entry.title,
         startYear: entry.startYear,
+        startMonth: entry.startMonth,
         endYear: entry.endYear,
+        endMonth: entry.endMonth,
       })),
       skills: row.skills,
       languages: asLanguageList(row.languages),

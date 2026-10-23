@@ -1,0 +1,613 @@
+/**
+ * Turns the plain text of a resume into the fields the profile setup asks for.
+ *
+ * This is a rule-based reader, not a guess at what the person meant: it only
+ * returns what the text actually says, and leaves a field out when it cannot
+ * find it. The web page uses the result to PRE-FILL empty fields and always
+ * asks the person to review them.
+ *
+ * It is a pure function (text in, object out) so every rule can be tested.
+ */
+
+export interface ParsedEducation {
+  institution: string;
+  level: 'school' | 'higher_secondary' | 'diploma' | 'bachelor' | 'master' | 'phd';
+  degree?: string;
+  startYear?: number;
+  startMonth?: number;
+  endYear?: number;
+  endMonth?: number;
+  grade?: string;
+}
+
+export interface ParsedExperience {
+  organisation: string;
+  title: string;
+  startYear?: number;
+  startMonth?: number;
+  endYear?: number;
+  endMonth?: number;
+}
+
+export interface ParsedResume {
+  fullName?: string;
+  email?: string;
+  location?: string;
+  about?: string;
+  education: ParsedEducation[];
+  experience: ParsedExperience[];
+  skills: string[];
+  languages: { name: string; level: string }[];
+  linkedin?: string;
+  portfolio?: string;
+}
+
+/** Caps that mirror PROFILE_LIMITS, so a parsed resume is always saveable. */
+export const RESUME_LIMITS = {
+  ENTRIES_MAX: 10,
+  SKILLS_MAX: 30,
+  SKILL_LENGTH_MAX: 50,
+  LANGUAGES_MAX: 15,
+  ABOUT_MAX: 3000,
+  LOCATION_MAX: 150,
+  DEGREE_MAX: 300,
+  NAME_MAX: 200,
+  YEAR_MIN: 1950,
+  YEAR_MAX: 2100,
+} as const;
+
+type SectionKey =
+  | 'header'
+  | 'about'
+  | 'education'
+  | 'experience'
+  | 'skills'
+  | 'languages'
+  | 'other';
+
+const HEADINGS: { key: Exclude<SectionKey, 'header'>; pattern: RegExp }[] = [
+  {
+    key: 'about',
+    pattern:
+      /^(professional\s+|career\s+)?(summary|profile|about(\s+me)?|objective)$/i,
+  },
+  {
+    key: 'education',
+    pattern:
+      /^(education(al)?(\s+(background|qualifications?|details))?|academics?(\s+(background|qualifications?))?|qualifications?)$/i,
+  },
+  {
+    key: 'experience',
+    pattern:
+      /^((work|professional|relevant|industry|employment)\s+)?(experience|history)$|^employment$|^internships?$/i,
+  },
+  {
+    key: 'skills',
+    pattern:
+      /^((key|core|technical|professional|it)\s+)?skills?(\s*(&|and)\s*[a-z ]+)?$|^technical\s+(proficiency|expertise)$|^core\s+competenc(y|ies)$/i,
+  },
+  {
+    key: 'languages',
+    pattern: /^(languages?(\s+known)?|spoken\s+languages?)$/i,
+  },
+  {
+    key: 'other',
+    pattern:
+      /^(projects?|academic\s+projects?|certifications?|certificates?|achievements?|awards?|publications?|interests?|hobbies|references?|declaration|personal\s+(details|information)|extra[\s-]?curricular.*|volunteer.*|activities|courses?)$/i,
+  },
+];
+
+const MONTHS = [
+  'jan',
+  'feb',
+  'mar',
+  'apr',
+  'may',
+  'jun',
+  'jul',
+  'aug',
+  'sep',
+  'oct',
+  'nov',
+  'dec',
+];
+
+/** One date: an optional month name, then a four-digit year. */
+const DATE = String.raw`(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?,?\s*)?((?:19|20)\d{2})`;
+const PRESENT = String.raw`(present|current|currently|now|ongoing|till\s+date|to\s+date|date)`;
+const RANGE = new RegExp(
+  `${DATE}\\s*(?:-|\\u2013|\\u2014|to|until)\\s*(?:${PRESENT}|${DATE})`,
+  'i',
+);
+const RANGE_GLOBAL = new RegExp(RANGE.source, 'gi');
+
+const INDIAN_STATES = [
+  'Andhra Pradesh',
+  'Arunachal Pradesh',
+  'Assam',
+  'Bihar',
+  'Chhattisgarh',
+  'Goa',
+  'Gujarat',
+  'Haryana',
+  'Himachal Pradesh',
+  'Jharkhand',
+  'Karnataka',
+  'Kerala',
+  'Madhya Pradesh',
+  'Maharashtra',
+  'Manipur',
+  'Meghalaya',
+  'Mizoram',
+  'Nagaland',
+  'Odisha',
+  'Punjab',
+  'Rajasthan',
+  'Sikkim',
+  'Tamil Nadu',
+  'Telangana',
+  'Tripura',
+  'Uttar Pradesh',
+  'Uttarakhand',
+  'West Bengal',
+  'Delhi',
+  'Jammu and Kashmir',
+  'Puducherry',
+  'Chandigarh',
+  'Ladakh',
+];
+
+const SPOKEN_LANGUAGES = [
+  'English',
+  'Hindi',
+  'Tamil',
+  'Telugu',
+  'Kannada',
+  'Malayalam',
+  'Marathi',
+  'Bengali',
+  'Gujarati',
+  'Punjabi',
+  'Urdu',
+  'Odia',
+  'Assamese',
+  'Sanskrit',
+  'Konkani',
+  'Nepali',
+  'French',
+  'German',
+  'Spanish',
+  'Japanese',
+  'Mandarin',
+  'Chinese',
+  'Arabic',
+  'Russian',
+  'Portuguese',
+  'Italian',
+  'Korean',
+];
+
+const INSTITUTION_WORDS =
+  /\b(university|institute|institution|college|school|academy|polytechnic|vidyalaya|vidyalayam|matriculation|iit|nit|iiit|iisc|bits|campus)\b/i;
+
+const JOB_WORDS =
+  /\b(engineer|developer|intern|internship|manager|analyst|designer|lead|consultant|scientist|researcher|professor|lecturer|associate|specialist|architect|director|officer|executive|trainee|assistant|administrator|coordinator|head|founder|co-?founder|technician|programmer|tester|devops|sde|ceo|cto|teacher|trainer|mentor|freelancer|freelance)\b/i;
+
+/** Degree keyword -> the level the database knows. */
+const DEGREES: { pattern: RegExp; level: ParsedEducation['level'] }[] = [
+  { pattern: /\b(ph\.?\s?d|doctorate|doctor of philosophy)\b/i, level: 'phd' },
+  {
+    pattern:
+      /\b(m\.?\s?tech|m\.?\s?e\b|m\.?\s?sc|m\.?\s?c\.?\s?a|m\.?\s?b\.?\s?a|m\.?\s?com|m\.?\s?a\b|m\.?\s?s\b|m\.?\s?phil|master'?s?|post\s?graduat\w*|pgdm|pg\s?diploma)/i,
+    level: 'master',
+  },
+  {
+    pattern:
+      /\b(b\.?\s?tech|b\.?\s?e\b|b\.?\s?sc|b\.?\s?c\.?\s?a|b\.?\s?b\.?\s?a|b\.?\s?com|b\.?\s?a\b|b\.?\s?arch|b\.?\s?des|b\.?\s?pharm|bachelor'?s?|under\s?graduat\w*|b\.?\s?s\b)/i,
+    level: 'bachelor',
+  },
+  { pattern: /\b(diploma|polytechnic)\b/i, level: 'diploma' },
+  {
+    pattern:
+      /\b(higher secondary|hsc|12th|xii|plus two|\+2|intermediate|senior secondary|pre-?university|puc)\b/i,
+    level: 'higher_secondary',
+  },
+  {
+    pattern: /\b(sslc|ssc|10th|class x\b|matriculation|secondary school|high school|cbse|icse)\b/i,
+    level: 'school',
+  },
+];
+
+const SPOKEN_LEVELS: { pattern: RegExp; level: string }[] = [
+  { pattern: /native|mother\s*tongue|bilingual/i, level: 'Native' },
+  { pattern: /fluent|proficient|professional|advanced|full\s+working/i, level: 'Fluent' },
+  { pattern: /conversational|intermediate|working|good/i, level: 'Conversational' },
+  { pattern: /basic|beginner|elementary|limited|read|write/i, level: 'Basic' },
+];
+
+/* ------------------------------ small helpers ---------------------------- */
+
+const collapse = (value: string) => value.replace(/\s+/g, ' ').trim();
+
+/** Bullets and decoration at the start of a line. */
+const stripBullet = (line: string) =>
+  line.replace(/^[\s•●▪◦‣⁃*>\-–—~+]+/, '').trim();
+
+const monthNumber = (name?: string): number | undefined => {
+  if (!name) return undefined;
+  const index = MONTHS.indexOf(name.slice(0, 3).toLowerCase());
+  return index === -1 ? undefined : index + 1;
+};
+
+const validYear = (year?: number): number | undefined =>
+  year !== undefined &&
+  year >= RESUME_LIMITS.YEAR_MIN &&
+  year <= RESUME_LIMITS.YEAR_MAX
+    ? year
+    : undefined;
+
+interface DateRange {
+  startYear?: number;
+  startMonth?: number;
+  endYear?: number;
+  endMonth?: number;
+}
+
+/** The first "Aug 2018 - May 2022" / "2018 - Present" in the text. */
+function findRange(text: string): DateRange {
+  const match = RANGE.exec(text);
+  if (!match) return {};
+
+  const [, month1, year1, present, month2, year2] = match;
+  const startYear = validYear(Number(year1));
+  if (startYear === undefined) return {};
+
+  const range: DateRange = { startYear };
+  const startMonth = monthNumber(month1);
+  if (startMonth) range.startMonth = startMonth;
+
+  if (!present && year2) {
+    const endYear = validYear(Number(year2));
+    if (endYear !== undefined) {
+      range.endYear = endYear;
+      const endMonth = monthNumber(month2);
+      if (endMonth) range.endMonth = endMonth;
+    }
+  }
+
+  // Never hand back a range the database would refuse.
+  if (
+    range.endYear !== undefined &&
+    range.endYear * 12 + (range.endMonth ?? 12) <
+      range.startYear! * 12 + (range.startMonth ?? 1)
+  ) {
+    return { startYear: range.startYear, startMonth: range.startMonth };
+  }
+  return range;
+}
+
+const stripRange = (text: string) => text.replace(RANGE_GLOBAL, ' ');
+
+/* ------------------------------ section split ---------------------------- */
+
+function headingKey(line: string): Exclude<SectionKey, 'header'> | null {
+  const cleaned = line
+    .replace(/[:—–|_#*=•]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned || cleaned.length > 40) return null;
+  for (const { key, pattern } of HEADINGS) {
+    if (pattern.test(cleaned)) return key;
+  }
+  return null;
+}
+
+function splitSections(lines: string[]): Record<SectionKey, string[]> {
+  const sections: Record<SectionKey, string[]> = {
+    header: [],
+    about: [],
+    education: [],
+    experience: [],
+    skills: [],
+    languages: [],
+    other: [],
+  };
+  let current: SectionKey = 'header';
+  for (const line of lines) {
+    const key = headingKey(line.trim());
+    if (key) {
+      current = key;
+      continue;
+    }
+    sections[current].push(line);
+  }
+  return sections;
+}
+
+/** Groups a section into entries: blank lines, or a second date range, start a new one. */
+function toBlocks(lines: string[]): string[][] {
+  const blocks: string[][] = [];
+  let block: string[] = [];
+  let hasRange = false;
+
+  const flush = () => {
+    if (block.some((line) => line.trim())) blocks.push(block);
+    block = [];
+    hasRange = false;
+  };
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) {
+      flush();
+      continue;
+    }
+    const lineHasRange = RANGE.test(line);
+    if (lineHasRange && hasRange) flush();
+    block.push(line);
+    if (lineHasRange) hasRange = true;
+  }
+  flush();
+  return blocks;
+}
+
+/* --------------------------------- fields ------------------------------- */
+
+function parseSkills(lines: string[]): string[] {
+  const seen = new Set<string>();
+  const skills: string[] = [];
+
+  for (const raw of lines) {
+    let line = stripBullet(raw);
+    if (!line) continue;
+    // "Programming: Python, Java" -> keep what follows the label.
+    const label = /^[A-Za-z][A-Za-z &/+.-]{1,30}:\s*(.+)$/.exec(line);
+    if (label) line = label[1];
+
+    for (const part of line.split(/[,;|•·●]+/)) {
+      const skill = collapse(stripBullet(part));
+      if (!skill || skill.length > RESUME_LIMITS.SKILL_LENGTH_MAX) continue;
+      if (skill.split(' ').length > 5) continue;
+      if (/^[\d\W]+$/.test(skill)) continue;
+      const key = skill.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      skills.push(skill);
+      if (skills.length >= RESUME_LIMITS.SKILLS_MAX) return skills;
+    }
+  }
+  return skills;
+}
+
+function parseLanguages(lines: string[]): { name: string; level: string }[] {
+  const found: { name: string; level: string }[] = [];
+  const seen = new Set<string>();
+
+  for (const raw of lines) {
+    for (const part of stripBullet(raw).split(/[,;|•·]+/)) {
+      const name = SPOKEN_LANGUAGES.find((language) =>
+        new RegExp(`\\b${language}\\b`, 'i').test(part),
+      );
+      if (!name || seen.has(name)) continue;
+      seen.add(name);
+      const level =
+        SPOKEN_LEVELS.find(({ pattern }) => pattern.test(part))?.level ??
+        'Conversational';
+      found.push({ name, level });
+      if (found.length >= RESUME_LIMITS.LANGUAGES_MAX) return found;
+    }
+  }
+  return found;
+}
+
+function parseGrade(text: string): string | undefined {
+  const cgpa = /(?:cgpa|gpa)\s*[:-]?\s*(\d{1,2}(?:\.\d{1,2})?)(?:\s*\/\s*(?:10|4))?/i.exec(text);
+  if (cgpa) return `${cgpa[1]} CGPA`;
+  const reverse = /(\d{1,2}(?:\.\d{1,2})?)\s*(?:\/\s*10\s*)?cgpa/i.exec(text);
+  if (reverse) return `${reverse[1]} CGPA`;
+  const percent = /(\d{2,3}(?:\.\d{1,2})?)\s*%/.exec(text);
+  if (percent && Number(percent[1]) <= 100) return `${percent[1]}%`;
+  return undefined;
+}
+
+function degreeLevel(text: string): ParsedEducation['level'] | undefined {
+  return DEGREES.find(({ pattern }) => pattern.test(text))?.level;
+}
+
+function parseEducation(lines: string[]): ParsedEducation[] {
+  const entries: ParsedEducation[] = [];
+
+  for (const block of toBlocks(lines)) {
+    const text = block.join(' ');
+    const dates = findRange(text);
+
+    // Work segment by segment, because one line often holds both:
+    // "B.Tech, Computer Science - IIT Madras".
+    const segments = block
+      .flatMap((line) => stripRange(stripBullet(line)).split(/\s[|–—-]\s|,\s{0,1}(?=[A-Z])|\s\|\s/))
+      .map((segment) => collapse(segment.replace(/^[,;-]+|[,;-]+$/g, '')))
+      .filter(Boolean);
+
+    const institutionLine =
+      segments.find((s) => INSTITUTION_WORDS.test(s) && !degreeLevel(s)) ??
+      segments.find((s) => INSTITUTION_WORDS.test(s));
+    const degreeSegments = segments.filter(
+      (s) => degreeLevel(s) && s !== institutionLine,
+    );
+    const degreeText = degreeSegments[0];
+    const level =
+      degreeLevel(degreeText ?? '') ??
+      degreeLevel(institutionLine ?? '') ??
+      degreeLevel(text);
+
+    // An entry needs an institution and a level, exactly as the API does.
+    const institution =
+      institutionLine ??
+      segments.find((s) => !degreeLevel(s) && !/(cgpa|gpa|%)/i.test(s));
+    if (!institution || !level) continue;
+
+    const entry: ParsedEducation = {
+      institution: collapse(institution).slice(0, 200),
+      level,
+    };
+    if (degreeText) {
+      const detail = degreeSegments.slice(0, 2).join(', ');
+      entry.degree = detail.slice(0, RESUME_LIMITS.DEGREE_MAX);
+    }
+    const grade = parseGrade(text);
+    if (grade) entry.grade = grade;
+    Object.assign(entry, dates);
+    entries.push(entry);
+    if (entries.length >= RESUME_LIMITS.ENTRIES_MAX) break;
+  }
+  return entries;
+}
+
+/** "Software Engineer at Acme", "Acme | Engineer", "Engineer, Acme Labs". */
+function splitTitleAndOrganisation(
+  line: string,
+): { title?: string; organisation?: string } {
+  const parts = line
+    .split(/\s+(?:at|@)\s+|\s[|–—-]\s|,\s+/i)
+    .map((part) => collapse(part))
+    .filter(Boolean);
+  if (parts.length < 2) return {};
+
+  const titleIndex = parts.findIndex((part) => JOB_WORDS.test(part));
+  if (titleIndex === -1) return {};
+  const title = parts[titleIndex];
+  const organisation = parts.find((_, index) => index !== titleIndex);
+  return { title, organisation };
+}
+
+function parseExperience(lines: string[]): ParsedExperience[] {
+  const entries: ParsedExperience[] = [];
+
+  for (const block of toBlocks(lines)) {
+    const text = block.join(' ');
+    const dates = findRange(text);
+
+    const candidates = block
+      .map((line) => collapse(stripRange(stripBullet(line))))
+      .map((line) => line.replace(/^[,;\-|]+|[,;\-|]+$/g, '').trim())
+      .filter((line) => line.length > 1);
+    if (candidates.length === 0) continue;
+
+    // Bullet-point descriptions are never the title or the employer.
+    const heading = block
+      .map((line, index) => ({ raw: line, clean: candidates[index] }))
+      .filter(
+        ({ raw, clean }) =>
+          clean && !/^[•●▪◦\-*]/.test(raw.trim()) && clean.split(' ').length <= 14,
+      )
+      .map(({ clean }) => clean);
+
+    let title: string | undefined;
+    let organisation: string | undefined;
+
+    for (const line of heading.slice(0, 2)) {
+      const split = splitTitleAndOrganisation(line);
+      if (split.title && split.organisation) {
+        ({ title, organisation } = split);
+        break;
+      }
+    }
+
+    if (!title || !organisation) {
+      const titleLine = heading.find((line) => JOB_WORDS.test(line));
+      const other = heading.find((line) => line !== titleLine);
+      if (titleLine && other) {
+        title = titleLine;
+        organisation = other;
+      }
+    }
+
+    if (!title || !organisation) continue;
+
+    const entry: ParsedExperience = {
+      organisation: organisation.slice(0, 200),
+      title: title.slice(0, 150),
+    };
+    Object.assign(entry, dates);
+    entries.push(entry);
+    if (entries.length >= RESUME_LIMITS.ENTRIES_MAX) break;
+  }
+  return entries;
+}
+
+function parseAbout(lines: string[]): string | undefined {
+  const text = collapse(lines.map(stripBullet).join(' '));
+  return text ? text.slice(0, RESUME_LIMITS.ABOUT_MAX) : undefined;
+}
+
+function parseLinks(text: string): { linkedin?: string; portfolio?: string } {
+  const links: { linkedin?: string; portfolio?: string } = {};
+
+  const linkedin = /(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/in\/[\w\-%.]+/i.exec(text);
+  if (linkedin) {
+    links.linkedin = /^https?:/i.test(linkedin[0]) ? linkedin[0] : `https://${linkedin[0]}`;
+  }
+
+  const github = /(?:https?:\/\/)?(?:www\.)?github\.com\/[\w\-.]+/i.exec(text);
+  if (github) {
+    links.portfolio = /^https?:/i.test(github[0]) ? github[0] : `https://${github[0]}`;
+  } else {
+    const labelled = /(?:portfolio|website|blog|web)\s*[:-]\s*(https?:\/\/[^\s)]+)/i.exec(text);
+    if (labelled) links.portfolio = labelled[1];
+  }
+  return links;
+}
+
+function parseLocation(lines: string[]): string | undefined {
+  const head = lines.slice(0, 14);
+
+  for (const line of head) {
+    const labelled = /^(?:location|address|city|based in)\s*[:-]\s*(.+)$/i.exec(line.trim());
+    if (labelled) return collapse(labelled[1]).slice(0, RESUME_LIMITS.LOCATION_MAX);
+  }
+
+  const states = INDIAN_STATES.map((state) => state.replace(/ /g, '\\s+')).join('|');
+  const cityState = new RegExp(`([A-Z][A-Za-z.]+(?:\\s[A-Z][A-Za-z.]+)?),\\s*(${states})\\b`);
+  for (const line of head) {
+    const match = cityState.exec(line);
+    if (match) return `${match[1]}, ${collapse(match[2])}`.slice(0, RESUME_LIMITS.LOCATION_MAX);
+  }
+  return undefined;
+}
+
+/* --------------------------------- entry --------------------------------- */
+
+export function parseResumeText(input: string): ParsedResume {
+  const text = input.replace(/\r\n?/g, '\n').replace(/ /g, ' ');
+  const lines = text.split('\n');
+  const sections = splitSections(lines);
+
+  const result: ParsedResume = {
+    education: parseEducation(sections.education),
+    experience: parseExperience(sections.experience),
+    skills: parseSkills(sections.skills),
+    languages: parseLanguages(sections.languages),
+  };
+
+  const firstLine = lines.map((line) => line.trim()).find(Boolean);
+  if (
+    firstLine &&
+    /^[A-Za-z][A-Za-z.'\- ]{2,60}$/.test(firstLine) &&
+    firstLine.split(' ').length <= 4 &&
+    !headingKey(firstLine)
+  ) {
+    result.fullName = collapse(firstLine).slice(0, RESUME_LIMITS.NAME_MAX);
+  }
+
+  const email = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(text);
+  if (email) result.email = email[0].toLowerCase();
+
+  const location = parseLocation(sections.header.length ? sections.header : lines);
+  if (location) result.location = location;
+
+  const about = parseAbout(sections.about);
+  if (about) result.about = about;
+
+  Object.assign(result, parseLinks(text));
+  return result;
+}
