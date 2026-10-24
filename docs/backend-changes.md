@@ -412,6 +412,33 @@ about a decision (only OTP emails exist today) and an admin screen; the review i
 API-only for now. Organisations approve themselves through the work-email code, so
 this queue is for rejecting, suspending and reconsidering.
 
+### 6m. Organisation and institution pages are visible to every signed-in user
+
+Product decision: the page of an approved organisation or institution is open
+to **all signed-in platform users** (individuals, organisations and
+institutions alike). Only the **Dashboard and the account controls** (Edit page,
+Sign out, completeness, status) belong to the page's own admin.
+
+| Route | Who | What |
+|---|---|---|
+| `GET /api/pages/:kind/:slug` | any session | `kind` is `organization` or `institution`. Returns `{ kind, id, slug, name, type, domain, verified, profile, canManage }`. 404 for an unknown slug, a wrong kind, or a page that is not `approved` (pending, rejected, suspended and deleted pages are hidden, so a suspension takes the page down at once). No session is 401. |
+| `GET /api/org/profile` | the page's own admin | Unchanged, plus `slug`. Still has the status, reason and completeness. |
+
+The public response has no status, reason or completeness. `canManage` is true
+only for the page's own admin, so the web page can point them at their dashboard.
+
+Every page has a link: `/company/<slug>` for organisations and
+`/institution/<slug>` for institutions. New sign-ups get the slug at
+registration (the name in lower case with hyphens; a taken name becomes
+`name-2`, `name-3`, ...). Migration `20261024100000_page_slugs` fills the slug of
+older rows with the name plus the first six characters of the id. Letting an
+admin choose or change the slug is not built.
+
+Web: `/company/[slug]` and `/institution/[slug]` (Home and About only) and
+`/org/landing` (the owner's own page plus the Dashboard tab) share one
+component. Not built yet: finding pages (search or a directory), posts, Follow
+and the feed.
+
 ---
 
 ## Known local-only issue (not blocking)

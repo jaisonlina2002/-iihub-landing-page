@@ -118,19 +118,19 @@ describeStack('Organisation lifecycle (HTTP)', () => {
     const adminInst = await createUser('inst', 'institution');
 
     const orgA = await prisma.organization.create({
-      data: { legalName: `Lifecycle A ${suffix}`, domain: `${tag('a')}.test`, orgType: 'startup', status: 'approved', verified: true },
+      data: { legalName: `Lifecycle A ${suffix}`, slug: tag('sa'), domain: `${tag('a')}.test`, orgType: 'startup', status: 'approved', verified: true },
       select: { id: true },
     });
     const orgB = await prisma.organization.create({
-      data: { legalName: `Lifecycle B ${suffix}`, domain: `${tag('b')}.test`, orgType: 'sme', status: 'approved', verified: true },
+      data: { legalName: `Lifecycle B ${suffix}`, slug: tag('sb'), domain: `${tag('b')}.test`, orgType: 'sme', status: 'approved', verified: true },
       select: { id: true },
     });
     const pending = await prisma.organization.create({
-      data: { legalName: `Lifecycle Pending ${suffix}`, domain: `${tag('p')}.test`, orgType: 'startup', status: 'pending_approval' },
+      data: { legalName: `Lifecycle Pending ${suffix}`, slug: tag('sp'), domain: `${tag('p')}.test`, orgType: 'startup', status: 'pending_approval' },
       select: { id: true },
     });
     const institution = await prisma.institution.create({
-      data: { name: `Lifecycle College ${suffix}`, type: 'college', status: 'approved', domain: `${tag('c')}.test`, verified: true },
+      data: { name: `Lifecycle College ${suffix}`, slug: tag('sc'), type: 'college', status: 'approved', domain: `${tag('c')}.test`, verified: true },
       select: { institutionId: true },
     });
     orgAId = orgA.id;
@@ -261,6 +261,58 @@ describeStack('Organisation lifecycle (HTTP)', () => {
       expect(res.body).toMatchObject({ kind: 'institution', id: institutionId });
       expect(res.body.profile).toMatchObject({ state: 'Tamil Nadu', accreditation: 'NAAC A', establishedYear: 1965 });
       expect(res.body.completeness.percent).toBe(100);
+    });
+  });
+
+  describe('public pages (GET /api/pages/:kind/:slug)', () => {
+    const open = (kind: string, slug: string, token: string) =>
+      api().get(`/api/pages/${kind}/${slug}`).set(bearer(token));
+
+    it('needs a session', async () => {
+      await api().get(`/api/pages/organization/${tag('sa')}`).expect(401);
+    });
+
+    it('every signed-in user can open an approved page, whatever their account type', async () => {
+      for (const token of [tokens.indiv, tokens.orgb, tokens.inst]) {
+        const res = await open('organization', tag('sa'), token).expect(200);
+        expect(res.body).toMatchObject({ kind: 'organization', id: orgAId, slug: tag('sa'), verified: true });
+      }
+      const inst = await open('institution', tag('sc'), tokens.indiv).expect(200);
+      expect(inst.body).toMatchObject({ kind: 'institution', id: institutionId });
+    });
+
+    it('shows the profile, and nothing that belongs to the owner', async () => {
+      const res = await open('organization', tag('sa'), tokens.indiv).expect(200);
+      expect(res.body.profile).toMatchObject({ city: 'Kochi', industry: 'Software' });
+      expect(res.body).not.toHaveProperty('completeness');
+      expect(res.body).not.toHaveProperty('statusReason');
+      expect(res.body).not.toHaveProperty('status');
+    });
+
+    it('tells only the own admin of a page that they can manage it', async () => {
+      expect((await open('organization', tag('sa'), tokens.orga).expect(200)).body.canManage).toBe(true);
+      expect((await open('organization', tag('sa'), tokens.orgb).expect(200)).body.canManage).toBe(false);
+      expect((await open('organization', tag('sa'), tokens.indiv).expect(200)).body.canManage).toBe(false);
+      expect((await open('institution', tag('sc'), tokens.inst).expect(200)).body.canManage).toBe(true);
+    });
+
+    it('answers 404 for a pending, unknown or wrong-kind page', async () => {
+      await open('organization', tag('sp'), tokens.indiv).expect(404);
+      await open('organization', 'no-such-page', tokens.indiv).expect(404);
+      await open('institution', tag('sa'), tokens.indiv).expect(404);
+      await open('school', tag('sa'), tokens.indiv).expect(404);
+    });
+
+    it('a suspended page disappears for visitors and comes back when reinstated', async () => {
+      await decide('organization', orgBId, { action: 'suspend', reason: 'check' }).expect(200);
+      await open('organization', tag('sb'), tokens.indiv).expect(404);
+      await decide('organization', orgBId, { action: 'reinstate' }).expect(200);
+      await open('organization', tag('sb'), tokens.indiv).expect(200);
+    });
+
+    it('the owner profile route shows the link to the page', async () => {
+      const res = await api().get('/api/org/profile').set(bearer(tokens.orga)).expect(200);
+      expect(res.body.slug).toBe(tag('sa'));
     });
   });
 

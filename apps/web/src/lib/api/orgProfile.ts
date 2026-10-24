@@ -27,6 +27,8 @@ export interface OrgProfileFields {
 export interface OrgProfileView {
   kind: OrgKind;
   id: string;
+  /** The public link: /company/<slug> or /institution/<slug>. */
+  slug: string | null;
   name: string;
   type: string;
   domain: string | null;
@@ -58,16 +60,17 @@ export class OrgProfileError extends Error {
 const FALLBACKS: Record<number, string> = {
   401: 'Please sign in to your organisation account.',
   403: 'This page is for organisation and institute admins.',
-  404: 'We could not find your organisation.',
+  404: 'We could not find that page.',
 };
 
-async function call(
+async function call<T = OrgProfileView>(
   method: 'GET' | 'PUT',
   body?: OrgProfilePayload,
-): Promise<OrgProfileView> {
+  path = '/api/org/profile',
+): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}/api/org/profile`, {
+    response = await fetch(`${API_BASE_URL}${path}`, {
       method,
       headers: body ? { 'Content-Type': 'application/json' } : undefined,
       credentials: 'include',
@@ -94,10 +97,27 @@ async function call(
       response.status,
     );
   }
-  return data as unknown as OrgProfileView;
+  return data as unknown as T;
 }
 
 export const getOrgProfile = () => call('GET');
+
+/** What every signed-in user sees of a page. No dashboard data. */
+export interface PublicPage {
+  kind: OrgKind;
+  id: string;
+  slug: string;
+  name: string;
+  type: string;
+  domain: string | null;
+  verified: boolean;
+  profile: OrgProfileFields;
+  /** True when the viewer is this page's own admin. */
+  canManage: boolean;
+}
+
+export const getPublicPage = (kind: OrgKind, slug: string) =>
+  call<PublicPage>('GET', undefined, `/api/pages/${kind}/${encodeURIComponent(slug)}`);
 
 /** Ends the signed-in session (the same route members use). */
 export async function signOutOrg(): Promise<void> {

@@ -35,6 +35,8 @@ export interface OrganisationProfile {
 export interface OrganisationProfileView {
   kind: OrgKind;
   id: string;
+  /** The public link: /company/<slug> or /institution/<slug>. */
+  slug: string | null;
   name: string;
   /** Organisation type (startup, sme, ...) or institute type (college, university). */
   type: string;
@@ -174,6 +176,7 @@ export class OrganisationProfileService {
     return {
       kind: target.kind,
       id: target.id,
+      slug: row.slug ?? null,
       name: org ? org.legalName : inst!.name,
       type: org ? org.orgType : inst!.type,
       domain: row.domain ?? null,

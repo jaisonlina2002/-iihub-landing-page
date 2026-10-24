@@ -1,3 +1,4 @@
+import { uniqueSlug } from '../../organisation/slug';
 import {
   BadRequestException,
   ConflictException,
@@ -275,9 +276,15 @@ export class OrgRegistrationService {
     orgType: string,
     userId: string,
   ): Promise<{ id: string }> {
+    const slug = await uniqueSlug(
+      dto.organisationName,
+      async (candidate) =>
+        (await tx.organization.findUnique({ where: { slug: candidate }, select: { id: true } })) !== null,
+    );
     const org = await tx.organization.create({
       data: {
         legalName: dto.organisationName,
+        slug,
         domain,
         website: dto.website ?? null,
         orgType,
@@ -305,9 +312,18 @@ export class OrgRegistrationService {
     domain: string,
     userId: string,
   ): Promise<{ id: string }> {
+    const slug = await uniqueSlug(
+      dto.organisationName,
+      async (candidate) =>
+        (await tx.institution.findUnique({
+          where: { slug: candidate },
+          select: { institutionId: true },
+        })) !== null,
+    );
     const institution = await tx.institution.create({
       data: {
         name: dto.organisationName,
+        slug,
         type: dto.organisationType,
         status: ORG_STATUS.PENDING_APPROVAL,
         domain,

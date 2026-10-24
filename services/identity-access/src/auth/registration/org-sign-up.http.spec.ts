@@ -271,6 +271,29 @@ describeStack('Organisation sign-up and sign-in (HTTP)', () => {
         where: { entityId: org?.id, action: 'org_duplicate_name_flag' },
       });
       expect(flag).not.toBeNull();
+
+      // Both get a page link, and the second one is numbered, not refused.
+      const first = await prisma.organization.findFirst({
+        where: { legalName: organisationName },
+        select: { slug: true },
+      });
+      expect(first?.slug).toMatch(/^same-name-[0-9a-f]{8}$/);
+      expect(org?.slug).toBe(`${first?.slug}-2`);
+    });
+
+    it('gives a new organisation and a new institute a public page link', async () => {
+      const orgDomain = newDomain();
+      await orgSignUp({ organisationName: 'Page Link Labs Pvt. Ltd.', email: `a@${orgDomain}` }).expect(201);
+      expect((await orgByDomain(orgDomain))?.slug).toMatch(/^page-link-labs-pvt-ltd(-\d+)?$/);
+
+      const collegeDomain = newDomain();
+      await orgSignUp({
+        organisationName: 'Page Link College',
+        organisationType: 'college',
+        email: `dean@${collegeDomain}`,
+      }).expect(201);
+      const college = await prisma.institution.findFirst({ where: { domain: collegeDomain } });
+      expect(college?.slug).toMatch(/^page-link-college(-\d+)?$/);
     });
 
     it('re-using an existing account email -> 409', async () => {

@@ -28,6 +28,7 @@ export const INSTITUTION_ONLY_FIELDS = [
 
 export const ORG_PROFILE_MESSAGES = {
   NOT_FOUND: 'No organisation or institution found for this account.',
+  PAGE_NOT_FOUND: 'Page not found.',
   WRONG_KIND: (field: string, kind: string) =>
     `"${field}" does not apply to a ${kind}.`,
 } as const;
