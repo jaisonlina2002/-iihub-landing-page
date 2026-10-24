@@ -55,8 +55,9 @@ describe('Public organisation page', () => {
     await screen.findByRole('heading', { name: 'Acme Labs' });
 
     fireEvent.click(screen.getByRole('tab', { name: 'About' }));
-    expect(screen.getByText('11-50 people')).toBeInTheDocument();
-    expect(screen.getByText('hello@acme.example')).toBeInTheDocument();
+    // The same facts also sit in the "At a glance" sidebar, so they appear twice.
+    expect(screen.getAllByText('11-50 people')).toHaveLength(2);
+    expect(screen.getAllByText('hello@acme.example')).toHaveLength(2);
   });
 
   it('asks the page owner to use their dashboard, without showing it here', async () => {

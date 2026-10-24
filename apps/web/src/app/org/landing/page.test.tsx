@@ -45,7 +45,10 @@ describe('Organisation landing page', () => {
 
     expect(await screen.findByRole('heading', { name: 'Acme Labs' })).toBeInTheDocument();
     expect(screen.getByText('Tools for builders')).toBeInTheDocument();
-    expect(screen.getByText('Startup · Software · Kochi')).toBeInTheDocument();
+    const facts = screen.getByRole('list', { name: 'Page facts' });
+    expect(facts).toHaveTextContent('Startup');
+    expect(facts).toHaveTextContent('Software');
+    expect(facts).toHaveTextContent('Kochi');
     expect(screen.getByRole('img', { name: 'Acme Labs logo' })).toHaveTextContent('AL');
     expect(screen.getByText(/Domain verified: acme.test/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Visit website' })).toHaveAttribute('href', 'https://acme.example');
@@ -61,13 +64,16 @@ describe('Organisation landing page', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'About' }));
     expect(screen.getByRole('tab', { name: 'About' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('11-50 people')).toBeInTheDocument();
-    expect(screen.getByText('hello@acme.example')).toBeInTheDocument();
+    // The same facts also sit in the "At a glance" sidebar, so they appear twice.
+    expect(screen.getAllByText('11-50 people')).toHaveLength(2);
+    expect(screen.getAllByText('hello@acme.example')).toHaveLength(2);
 
     fireEvent.click(screen.getByRole('tab', { name: 'Dashboard' }));
     expect(screen.getByText('Approved')).toBeInTheDocument();
-    expect(screen.getByText('100%')).toBeInTheDocument();
-    expect(screen.getByText('Everything is filled in. Nice work.')).toBeInTheDocument();
+    // The page-strength ring in the sidebar and the Dashboard tile both show it.
+    expect(screen.getAllByText('100%')).toHaveLength(2);
+    // Said by the Dashboard checklist and by the sidebar's page-strength card.
+    expect(screen.getAllByText('Everything is filled in. Nice work.')).toHaveLength(2);
   });
 
   it('nudges an incomplete page and lists what is missing on the dashboard', async () => {
@@ -101,8 +107,8 @@ describe('Organisation landing page', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'About' }));
     expect(screen.getByText('NAAC A', { selector: 'dd' })).toBeInTheDocument();
-    expect(screen.getByText('1965')).toBeInTheDocument();
-    expect(screen.getByText('Kochi, Tamil Nadu')).toBeInTheDocument();
+    expect(screen.getAllByText('1965')).toHaveLength(2);
+    expect(screen.getAllByText('Kochi, Tamil Nadu').length).toBeGreaterThan(0);
     expect(screen.queryByText('Company size')).not.toBeInTheDocument();
   });
 
@@ -125,5 +131,41 @@ describe('Organisation landing page', () => {
 
     expect(await screen.findByRole('heading', { name: 'Welcome, Priya' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Continue to organisation sign in' })).toHaveAttribute('href', '/org/login');
+  });
+
+  it('has an account bar with a link to the visitor view and to the account page', async () => {
+    fetchMock.mockReturnValueOnce(reply(200, view({ slug: 'acme-labs' })));
+    render(<OrgLandingPage />);
+    await screen.findByRole('heading', { name: 'Acme Labs' });
+
+    const bar = screen.getByRole('navigation', { name: 'Account' });
+    expect(bar).toHaveTextContent('My account');
+    expect(screen.getByRole('link', { name: /View as visitor/ })).toHaveAttribute('href', '/company/acme-labs');
+    expect(screen.getByRole('link', { name: 'My account' })).toHaveAttribute('href', '/account');
+  });
+
+  it('shows the page-strength card with what to do next', async () => {
+    fetchMock.mockReturnValueOnce(
+      reply(200, view({ completeness: { percent: 60, missing: ['website', 'sizeBand'] } })),
+    );
+    render(<OrgLandingPage />);
+
+    const ring = await screen.findByRole('progressbar', { name: 'Page completeness' });
+    expect(ring).toHaveAttribute('aria-valuenow', '60');
+    expect(screen.getByRole('heading', { name: 'Page strength' })).toBeInTheDocument();
+  });
+
+  it('copies the page link from the Dashboard', async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    fetchMock.mockReturnValueOnce(reply(200, view({ slug: 'acme-labs' })));
+    render(<OrgLandingPage />);
+    await screen.findByRole('heading', { name: 'Acme Labs' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Dashboard' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+
+    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/\/company\/acme-labs$/));
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
   });
 });
