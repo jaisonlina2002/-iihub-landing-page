@@ -2,12 +2,16 @@ import Image from 'next/image';
 import Link from 'next/link';
 
 import {
-  FEATURES,
+  FOR_ORGANISATIONS,
+  JOURNEY,
   NAV_LINKS,
-  ORGANISATIONS,
+  ONE_UPLOAD,
   PERSONAS,
+  PILLARS,
   POST_DOMAINS,
-  STEPS,
+  STAKEHOLDERS,
+  THREE_E,
+  THREE_E_IN_IIHUB,
   TRUST,
 } from './content';
 import { Icon } from './icons';
@@ -19,6 +23,10 @@ import { Icon } from './icons';
 /* Only default Tailwind colours + arbitrary hex values are used, so   */
 /* no tailwind config change is needed. Headings use `font-heading`    */
 /* (Outfit); body text inherits Inter.                                 */
+/*                                                                     */
+/* Page order follows FRD 3.2 and the prototype's pitch page: promise, */
+/* why it exists (one upload), the seven-pillar ecosystem, who gets    */
+/* what, how people grow (3E), what you can post, then organisations.  */
 /* ------------------------------------------------------------------ */
 
 const CONTAINER = 'mx-auto w-full max-w-6xl px-5 sm:px-8';
@@ -64,15 +72,17 @@ function SectionHeading({
   title,
   children,
   tone = 'light',
+  centered = false,
 }: {
   eyebrow: string;
   title: string;
   children?: React.ReactNode;
   tone?: 'light' | 'dark';
+  centered?: boolean;
 }) {
   const dark = tone === 'dark';
   return (
-    <div className="max-w-2xl">
+    <div className={`max-w-2xl ${centered ? 'mx-auto text-center' : ''}`}>
       <Eyebrow tone={tone}>{eyebrow}</Eyebrow>
       <h2
         className={`font-heading mt-4 text-3xl font-semibold tracking-tight text-balance sm:text-[2.5rem] sm:leading-[1.15] ${
@@ -115,7 +125,7 @@ function Header() {
           />
         </Link>
 
-        <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
+        <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
           {NAV_LINKS.map((link) => (
             <a
               key={link.href}
@@ -136,7 +146,7 @@ function Header() {
             Log in
           </Link>
           <Link href="/signup" className={`${BTN_PRIMARY} px-4`}>
-            Sign up
+            Sign up free
             <Icon name="arrow" className="hidden h-4 w-4 sm:block" />
           </Link>
         </div>
@@ -145,7 +155,7 @@ function Header() {
       {/* Mobile section links: a scrollable row instead of hiding navigation. */}
       <nav
         aria-label="Primary"
-        className="flex gap-1 overflow-x-auto border-t border-slate-100 px-3 py-2 [scrollbar-width:none] md:hidden [&::-webkit-scrollbar]:hidden"
+        className="flex gap-1 overflow-x-auto border-t border-slate-100 px-3 py-2 [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden"
       >
         {NAV_LINKS.map((link) => (
           <a
@@ -202,21 +212,25 @@ function Hero() {
         <div>
           <p className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-slate-700 shadow-sm">
             <span className="h-2 w-2 rounded-full bg-[#128807]" aria-hidden="true" />
-            Connect &middot; Collaborate &middot; Create
+            India Innovators Hub
           </p>
 
           <h1 className="font-heading mt-7 text-[2.5rem] font-semibold leading-[1.08] tracking-tight text-slate-900 text-balance sm:text-5xl lg:text-[3.5rem]">
-            One place for{' '}
+            Where India&rsquo;s next{' '}
             <span className="bg-gradient-to-r from-indigo-600 via-teal-600 to-emerald-600 bg-clip-text text-transparent">
-              India&rsquo;s innovators
+              innovators get discovered.
             </span>
-            , institutions and opportunities.
           </h1>
 
           <p className="mt-6 max-w-xl text-lg leading-8 text-slate-600">
-            I2HUB brings students, researchers, mentors, companies and
-            universities onto a single platform. Share your work, find the right
-            people and turn ideas into projects, jobs and ventures.
+            Publish your projects, thesis and startup ideas. Get them verified
+            and protected. Then connect with the mentors, institutions, labs,
+            employers and funders who can take them further.
+          </p>
+
+          <p className="mt-4 max-w-xl text-base font-medium leading-7 text-slate-800">
+            Simply put: a professional network, a project registry and a startup
+            accelerator, built for India&rsquo;s students.
           </p>
 
           <div className="mt-9 flex flex-col gap-3 sm:flex-row">
@@ -224,8 +238,8 @@ function Hero() {
               Create your account
               <Icon name="arrow" className="h-5 w-5" />
             </Link>
-            <Link href="#platform" className={`${BTN_OUTLINE} h-12 px-6 text-base`}>
-              See what&rsquo;s inside
+            <Link href="#ecosystem" className={`${BTN_OUTLINE} h-12 px-6 text-base`}>
+              Explore the ecosystem
             </Link>
           </div>
 
@@ -236,6 +250,16 @@ function Hero() {
               className={`rounded font-semibold text-indigo-700 underline decoration-indigo-200 underline-offset-4 transition-colors hover:decoration-indigo-600 ${FOCUS}`}
             >
               Log in
+            </Link>
+            <span className="mx-2 text-slate-300" aria-hidden="true">
+              |
+            </span>
+            Representing a company or college?{' '}
+            <Link
+              href="/org/signup"
+              className={`rounded font-semibold text-indigo-700 underline decoration-indigo-200 underline-offset-4 transition-colors hover:decoration-indigo-600 ${FOCUS}`}
+            >
+              Register your organisation
             </Link>
           </p>
 
@@ -337,133 +361,289 @@ function Hero() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Post-type ticker (decorative; the Posts section lists them for AT) */
+/* Why: one upload, then everything connects                           */
 /* ------------------------------------------------------------------ */
 
-const MARQUEE_CSS = `
-@keyframes iihub-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-.iihub-marquee { animation: iihub-marquee 55s linear infinite; }
-.iihub-ticker:hover .iihub-marquee { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) { .iihub-marquee { animation: none; } }
-`;
-
-function PostTypeTicker() {
-  const items = POST_DOMAINS.flatMap((d) => d.items);
-  const loop = [...items, ...items];
+function Why() {
   return (
-    <div
-      aria-hidden="true"
-      className={`iihub-ticker relative overflow-hidden border-y border-[#FF9933]/40 ${NAVY_SURFACE} py-4`}
-    >
-      <style dangerouslySetInnerHTML={{ __html: MARQUEE_CSS }} />
-      <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-gradient-to-r from-slate-900 to-transparent" />
-      <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-16 bg-gradient-to-l from-slate-900 to-transparent" />
-      <ul className="iihub-marquee flex w-max items-center">
-        {loop.map((item, i) => (
-          <li
-            key={`${item}-${i}`}
-            className="flex items-center gap-3 whitespace-nowrap px-6 text-sm font-medium text-slate-200"
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-[#FF9933]" />
-            {item}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Who it is for                                                       */
-/* ------------------------------------------------------------------ */
-
-function Who() {
-  return (
-    <section id="who" className="scroll-mt-28 bg-white py-20 sm:py-28">
+    <section id="why" className="scroll-mt-28 bg-white py-20 sm:py-28">
       <div className={CONTAINER}>
         <SectionHeading
-          eyebrow="Who it is for"
-          title="Built for people and for organisations"
+          eyebrow="Why this platform exists"
+          title="It starts with one upload. Then everything else connects to it."
         >
-          Individuals use one profile for everything they do. Organisations get
-          their own profile and dashboard.
+          Today a student&rsquo;s project sits in one place, the resume in
+          another, and opportunities in a dozen more. On IIHub, one verified
+          upload is what makes internships, funding, industry challenges and
+          shared labs reachable.
         </SectionHeading>
 
-        <div className="mt-14 grid gap-6 lg:grid-cols-2">
-          <div className="relative overflow-hidden rounded-3xl border border-slate-200 bg-white p-7 sm:p-9">
-            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-600 to-teal-500" aria-hidden="true" />
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-700 ring-1 ring-indigo-100">
-              <Icon name="user" />
-            </span>
-            <h3 className="font-heading mt-5 text-2xl font-semibold text-slate-900">
-              Individuals
-            </h3>
-            <p className="mt-2 text-slate-600">
-              One account, five personas. Switch context, not login.
-            </p>
-            <ul className="mt-7 divide-y divide-slate-100 border-t border-slate-100">
-              {PERSONAS.map((p, i) => (
-                <li
-                  key={p.name}
-                  className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3.5"
-                >
-                  <span className="flex items-baseline gap-3">
-                    <span className="w-5 text-xs font-semibold tabular-nums text-slate-400">
-                      {String(i + 1).padStart(2, '0')}
-                    </span>
-                    <span className="font-semibold text-slate-900">{p.name}</span>
-                  </span>
-                  <span className="pl-8 text-sm text-slate-600 sm:pl-0">{p.note}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+        <ol className="mt-14 grid gap-5 md:grid-cols-3">
+          {ONE_UPLOAD.map((step, i) => (
+            <li
+              key={step.title}
+              className="relative rounded-2xl border border-slate-200 bg-slate-50 p-6"
+            >
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-sm font-bold text-white">
+                {i + 1}
+              </span>
+              <h3 className="font-heading mt-4 text-lg font-semibold text-slate-900">
+                {step.title}
+              </h3>
+              <p className="mt-2 text-sm leading-6 text-slate-600">{step.body}</p>
+            </li>
+          ))}
+        </ol>
 
-          <div className="relative overflow-hidden rounded-3xl border border-slate-200 bg-slate-50 p-7 sm:p-9">
-            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#FF9933] to-amber-400" aria-hidden="true" />
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-teal-700 ring-1 ring-slate-200">
-              <Icon name="building" />
-            </span>
-            <h3 className="font-heading mt-5 text-2xl font-semibold text-slate-900">
-              Organisations
-            </h3>
-            <p className="mt-2 text-slate-600">
-              Verified profiles with a dashboard to manage people and posts.
-            </p>
-            <ul className="mt-7 space-y-3">
-              {ORGANISATIONS.map((o) => (
-                <li
-                  key={o.name}
-                  className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-4"
-                >
-                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#128807] text-white">
-                    <Icon name="check" className="h-3.5 w-3.5" />
-                  </span>
-                  <span>
-                    <span className="block font-semibold text-slate-900">{o.name}</span>
-                    <span className="mt-0.5 block text-sm leading-6 text-slate-600">
-                      {o.note}
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
+        <p className="font-heading mt-10 text-center text-lg font-semibold text-slate-900 sm:text-xl">
+          Your ideas.{' '}
+          <span className="text-indigo-700">Verified.</span>{' '}
+          <span className="text-teal-700">Connected.</span>{' '}
+          <span className="text-amber-700">Rewarded.</span>
+        </p>
       </div>
     </section>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* Posts                                                               */
+/* Ecosystem: the seven pillars                                        */
+/* ------------------------------------------------------------------ */
+
+const PILLAR_TONES = [
+  'bg-indigo-600',
+  'bg-violet-600',
+  'bg-emerald-600',
+  'bg-sky-600',
+  'bg-teal-600',
+  'bg-amber-500',
+  'bg-rose-500',
+] as const;
+
+function Ecosystem() {
+  return (
+    <section id="ecosystem" className="scroll-mt-28 bg-slate-50 py-20 sm:py-28">
+      <div className={CONTAINER}>
+        <SectionHeading
+          eyebrow="One platform, complete innovation ecosystem"
+          title="Seven pillars on a single network"
+          centered
+        >
+          Research, innovation, entrepreneurship, mentorship, infrastructure,
+          employment and funding all live in one place, so a person can move
+          from one to the next without starting over.
+        </SectionHeading>
+
+        <div
+          className={`relative isolate mt-14 overflow-hidden rounded-3xl ${NAVY_SURFACE} p-8 text-center sm:p-10`}
+        >
+          <div className={`absolute inset-x-0 top-0 h-1 ${TRICOLOR}`} aria-hidden="true" />
+          <p className="font-heading text-2xl font-semibold text-white sm:text-3xl">
+            Single Ecosystem Network
+          </p>
+          <p className="mt-2 text-sm font-semibold uppercase tracking-[0.18em] text-[#FFB866]">
+            Connect &middot; Collaborate &middot; Create
+          </p>
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-slate-300">
+            Endless possibilities, from the first project to a funded venture.
+          </p>
+        </div>
+
+        <ol className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {PILLARS.map((pillar, i) => (
+            <li
+              key={pillar.name}
+              className="flex flex-col rounded-2xl border border-slate-200 bg-white p-6"
+            >
+              <span
+                className={`flex h-9 w-9 items-center justify-center rounded-xl text-sm font-bold text-white ${PILLAR_TONES[i]}`}
+              >
+                {i + 1}
+              </span>
+              <h3 className="font-heading mt-4 text-lg font-semibold text-slate-900">
+                {pillar.name}
+              </h3>
+              <ul className="mt-3 space-y-2 border-t border-slate-100 pt-4">
+                {pillar.items.map((item) => (
+                  <li key={item} className="flex items-start gap-2 text-sm text-slate-700">
+                    <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-[#128807]" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Stakeholder value matrix                                            */
+/* ------------------------------------------------------------------ */
+
+function Stakeholders() {
+  return (
+    <section id="stakeholders" className="scroll-mt-28 bg-white py-20 sm:py-28">
+      <div className={CONTAINER}>
+        <SectionHeading
+          eyebrow="Who it is for"
+          title="Everyone in the innovation ecosystem has a reason to be here"
+        >
+          Eight groups, one network. Each one finds what it is looking for, and
+          each one is something the others are looking for.
+        </SectionHeading>
+
+        <ul className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {STAKEHOLDERS.map((s) => (
+            <li
+              key={s.name}
+              className="rounded-2xl border border-slate-200 bg-slate-50 p-6"
+            >
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200">
+                <Icon name={s.icon} />
+              </span>
+              <h3 className="font-heading mt-4 text-lg font-semibold text-slate-900">
+                {s.name}
+              </h3>
+              <p className="mt-1 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
+                Gets
+              </p>
+              <p className="mt-1 text-sm font-medium leading-6 text-slate-800">
+                {s.gets.join(' · ')}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 3E model and the student journey                                    */
+/* ------------------------------------------------------------------ */
+
+const E_TONES = [
+  { bar: 'bg-sky-500', chip: 'bg-sky-50 text-sky-700 ring-sky-100' },
+  { bar: 'bg-violet-500', chip: 'bg-violet-50 text-violet-700 ring-violet-100' },
+  { bar: 'bg-[#FF9933]', chip: 'bg-amber-50 text-amber-800 ring-amber-200' },
+] as const;
+
+function Growth() {
+  return (
+    <section
+      id="growth"
+      className={`relative isolate scroll-mt-28 overflow-hidden ${NAVY_SURFACE} py-20 sm:py-28`}
+    >
+      <div
+        aria-hidden="true"
+        className="absolute -right-24 top-1/3 -z-10 h-80 w-80 rounded-full bg-indigo-500/20 blur-3xl"
+      />
+      <div className={CONTAINER}>
+        <SectionHeading
+          eyebrow="How you grow"
+          title="People develop by learning, getting exposure and gaining experience"
+          tone="dark"
+        >
+          IIHub is built around the 70:20:10 model: a little formal learning,
+          more from other people, and most of it from doing real work.
+        </SectionHeading>
+
+        <div
+          className="mt-12 flex h-12 overflow-hidden rounded-2xl text-sm font-bold text-slate-950"
+          role="img"
+          aria-label="Learning mix: 10 percent education, 20 percent exposure, 70 percent experience"
+        >
+          {THREE_E.map((e, i) => (
+            <div
+              key={e.name}
+              style={{ width: `${e.share}%` }}
+              className={`flex items-center justify-center ${E_TONES[i].bar}`}
+            >
+              <span className="truncate px-1">{e.share}%</span>
+            </div>
+          ))}
+        </div>
+
+        <ul className="mt-6 grid gap-5 md:grid-cols-3">
+          {THREE_E.map((e, i) => (
+            <li
+              key={e.name}
+              className="rounded-2xl border border-white/10 bg-white/[0.06] p-6 text-slate-100"
+            >
+              <div className="flex items-center justify-between">
+                <span
+                  className={`rounded-full px-2.5 py-1 text-xs font-bold ring-1 ${E_TONES[i].chip}`}
+                >
+                  {e.number}. {e.name}
+                </span>
+                <span className="font-heading text-2xl font-semibold text-white">
+                  {e.share}%
+                </span>
+              </div>
+              <p className="mt-4 text-base font-semibold text-white">{e.line}</p>
+              <ul className="mt-3 space-y-2 text-sm text-slate-300">
+                {e.items.map((item) => (
+                  <li key={item} className="flex items-start gap-2">
+                    <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-[#FFB866]" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-4 border-t border-white/10 pt-4 text-sm font-medium text-[#FFB866]">
+                {e.result}
+              </p>
+            </li>
+          ))}
+        </ul>
+
+        <h3 className="font-heading mt-16 text-xl font-semibold text-white">
+          How the 3E model shows up on IIHub
+        </h3>
+        <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {THREE_E_IN_IIHUB.map((item) => (
+            <li
+              key={item.name}
+              className="rounded-xl border border-white/10 bg-white/[0.04] px-5 py-4"
+            >
+              <p className="text-sm font-semibold text-white">{item.name}</p>
+              <p className="mt-0.5 text-sm text-slate-300">{item.note}</p>
+            </li>
+          ))}
+        </ul>
+
+        <h3 className="font-heading mt-16 text-xl font-semibold text-white">
+          A student&rsquo;s journey
+        </h3>
+        <ol className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+          {JOURNEY.map((step, i) => (
+            <li
+              key={step}
+              className="flex items-center gap-3 rounded-xl bg-white/[0.06] px-4 py-3 text-sm font-medium text-slate-100 lg:flex-col lg:items-start lg:gap-2"
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#FF9933] text-xs font-bold text-slate-950">
+                {i + 1}
+              </span>
+              {step}
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Post types                                                          */
 /* ------------------------------------------------------------------ */
 
 const DOMAIN_TONES = [
-  { bar: 'bg-blue-600', chip: 'bg-blue-50 text-blue-700', check: 'text-blue-600' },
-  { bar: 'bg-emerald-600', chip: 'bg-emerald-50 text-emerald-700', check: 'text-emerald-600' },
-  { bar: 'bg-purple-600', chip: 'bg-purple-50 text-purple-700', check: 'text-purple-600' },
+  { bar: 'bg-indigo-500', chip: 'bg-indigo-50 text-indigo-700', check: 'text-indigo-600' },
+  { bar: 'bg-emerald-500', chip: 'bg-emerald-50 text-emerald-700', check: 'text-emerald-600' },
   { bar: 'bg-amber-500', chip: 'bg-amber-50 text-amber-800', check: 'text-amber-600' },
+  { bar: 'bg-sky-500', chip: 'bg-sky-50 text-sky-700', check: 'text-sky-600' },
 ] as const;
 
 function Posts() {
@@ -471,11 +651,12 @@ function Posts() {
     <section id="posts" className="scroll-mt-28 bg-slate-50 py-20 sm:py-28">
       <div className={CONTAINER}>
         <SectionHeading
-          eyebrow="What you can share"
-          title="15 post types, one common format"
+          eyebrow="What you can post"
+          title="15 kinds of post, one shared feed"
         >
-          Whatever you are working on, there is a post type for it, and every
-          type works with the same feed, search and application flow.
+          Whatever you are working on or looking for, there is a post type for
+          it. Every type shows up in the same feed and uses the same search and
+          application flow.
         </SectionHeading>
 
         <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -522,100 +703,56 @@ function Posts() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Platform                                                            */
+/* Organisations and institutions                                      */
 /* ------------------------------------------------------------------ */
 
-const FEATURE_TONES = [
-  'bg-indigo-50 text-indigo-700 ring-indigo-100',
-  'bg-blue-50 text-blue-700 ring-blue-100',
-  'bg-rose-50 text-rose-700 ring-rose-100',
-  'bg-emerald-50 text-emerald-700 ring-emerald-100',
-  'bg-teal-50 text-teal-700 ring-teal-100',
-  'bg-amber-50 text-amber-700 ring-amber-100',
-  'bg-purple-50 text-purple-700 ring-purple-100',
-  'bg-sky-50 text-sky-700 ring-sky-100',
-] as const;
-
-function Platform() {
+function Organisations() {
   return (
-    <section id="platform" className="scroll-mt-28 bg-white py-20 sm:py-28">
+    <section id="organisations" className="scroll-mt-28 bg-white py-20 sm:py-28">
       <div className={CONTAINER}>
         <SectionHeading
-          eyebrow="Platform"
-          title="Everything an innovation ecosystem needs"
+          eyebrow="For organisations and institutions"
+          title="Your own page, verified by your own domain"
         >
-          The tools around the posts: protection for your work, structured
-          hiring, shared resources and a clear record of who did what.
+          Companies and colleges register with a work email. Proving the domain
+          is what earns a verified page, so the organisations people see on
+          IIHub are the real ones.
         </SectionHeading>
 
-        <ul className="mt-14 grid overflow-hidden rounded-3xl border border-slate-200 bg-slate-200 sm:grid-cols-2 lg:grid-cols-4 [&>li]:bg-white gap-px">
-          {FEATURES.map((f, i) => (
-            <li key={f.title} className="p-7">
-              <span
-                className={`flex h-11 w-11 items-center justify-center rounded-xl ring-1 ${
-                  FEATURE_TONES[i % FEATURE_TONES.length]
-                }`}
-              >
-                <Icon name={f.icon} className="h-5 w-5" />
-              </span>
-              <h3 className="font-heading mt-5 text-base font-semibold text-slate-900">
-                {f.title}
-              </h3>
-              <p className="mt-2 text-sm leading-6 text-slate-600">{f.body}</p>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* How it works                                                        */
-/* ------------------------------------------------------------------ */
-
-const STEP_TONES = [
-  'bg-emerald-600',
-  'bg-blue-600',
-  'bg-purple-600',
-  'bg-[#FF9933] text-slate-950',
-] as const;
-
-function How() {
-  return (
-    <section id="how" className="scroll-mt-28 bg-slate-50 py-20 sm:py-28">
-      <div className={CONTAINER}>
-        <SectionHeading
-          eyebrow="How it works"
-          title="From sign-up to collaboration in four steps"
-        />
-        <ol className="relative mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          <span
-            aria-hidden="true"
-            className="absolute left-[12%] right-[12%] top-[2.6rem] hidden border-t-2 border-dashed border-slate-300 lg:block"
-          />
-          {STEPS.map((step, i) => (
-            <li
-              key={step.title}
-              className="relative rounded-2xl border border-slate-200 bg-white p-6"
+        <div className="mt-14 grid gap-5 md:grid-cols-2">
+          {FOR_ORGANISATIONS.map((card) => (
+            <div
+              key={card.title}
+              className="flex flex-col rounded-2xl border border-slate-200 bg-slate-50 p-7"
             >
-              <span
-                className={`font-heading relative flex h-10 w-10 items-center justify-center rounded-full text-base font-semibold text-white ring-4 ring-slate-50 ${
-                  STEP_TONES[i % STEP_TONES.length]
-                }`}
-              >
-                {i + 1}
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-900 text-white">
+                <Icon name="building" />
               </span>
-              <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400">
-                Step {String(i + 1).padStart(2, '0')}
-              </p>
-              <h3 className="font-heading mt-1 text-lg font-semibold text-slate-900">
-                {step.title}
+              <h3 className="font-heading mt-4 text-xl font-semibold text-slate-900">
+                {card.title}
               </h3>
-              <p className="mt-2 text-sm leading-6 text-slate-600">{step.body}</p>
-            </li>
+              <p className="mt-1 text-sm text-slate-600">{card.who}</p>
+              <ul className="mt-5 space-y-2.5 border-t border-slate-200 pt-5">
+                {card.points.map((point) => (
+                  <li key={point} className="flex items-start gap-2 text-sm text-slate-800">
+                    <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-[#128807]" />
+                    {point}
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
-        </ol>
+        </div>
+
+        <div className="mt-8 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+          <Link href="/org/signup" className={`${BTN_PRIMARY} h-12 px-6 text-base`}>
+            Register your organisation
+            <Icon name="arrow" className="h-5 w-5" />
+          </Link>
+          <Link href="/org/login" className={`${BTN_OUTLINE} h-12 px-6 text-base`}>
+            Organisation sign in
+          </Link>
+        </div>
       </div>
     </section>
   );
@@ -627,30 +764,25 @@ function How() {
 
 function Trust() {
   return (
-    <section className={`relative isolate overflow-hidden ${NAVY_SURFACE} py-20 sm:py-28`}>
-      <div
-        aria-hidden="true"
-        className="absolute -right-24 top-1/2 -z-10 h-80 w-80 -translate-y-1/2 rounded-full bg-indigo-500/20 blur-3xl"
-      />
+    <section className="bg-slate-50 py-20 sm:py-24">
       <div className={`${CONTAINER} grid items-center gap-12 lg:grid-cols-2`}>
         <div>
-          <span className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 text-[#FFB866] ring-1 ring-white/15">
+          <span className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 text-[#FFB866]">
             <Icon name="shield" />
           </span>
           <SectionHeading
             eyebrow="Trust and security"
             title="Your account and your work stay protected"
-            tone="dark"
           >
-            The server decides who you are and what you can do. Nothing sensitive
-            depends on what the browser claims.
+            The server decides who you are and what you can do. Nothing
+            sensitive depends on what the browser claims.
           </SectionHeading>
         </div>
         <ul className="grid gap-3 sm:grid-cols-2">
           {TRUST.map((item) => (
             <li
               key={item}
-              className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.06] p-5 text-sm font-medium leading-6 text-slate-100"
+              className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-5 text-sm font-medium leading-6 text-slate-800"
             >
               <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#128807] text-white">
                 <Icon name="check" className="h-3.5 w-3.5" />
@@ -680,10 +812,11 @@ function FinalCta() {
               className="absolute -bottom-24 -left-16 -z-10 h-72 w-72 rounded-full bg-[#FF9933]/20 blur-3xl"
             />
             <h2 className="font-heading text-3xl font-semibold leading-tight tracking-tight text-white text-balance sm:text-4xl">
-              Ready to put your work in front of the right people?
+              Upload one project. See who it reaches.
             </h2>
             <p className="mt-4 text-base text-slate-300">
-              Creating an account takes a couple of minutes.
+              Create an account in a couple of minutes, build your profile, and
+              share your first piece of work.
             </p>
             <p className="mt-10 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">
               Connect &middot; Collaborate &middot; Create
@@ -753,13 +886,19 @@ function Footer() {
       >
         <p>
           <span className="font-heading font-semibold text-slate-900">I2HUB</span>{' '}
-          &ndash; Indian Innovators Hub
+          &ndash; India Innovators Hub
         </p>
-        <nav aria-label="Footer" className="flex items-center gap-6">
-          <Link
-            href="/login"
-            className={`rounded font-medium hover:text-slate-900 ${FOCUS}`}
-          >
+        <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <Link href="/terms" className={`rounded font-medium hover:text-slate-900 ${FOCUS}`}>
+            Terms
+          </Link>
+          <Link href="/privacy" className={`rounded font-medium hover:text-slate-900 ${FOCUS}`}>
+            Privacy
+          </Link>
+          <Link href="/org/login" className={`rounded font-medium hover:text-slate-900 ${FOCUS}`}>
+            Organisation sign in
+          </Link>
+          <Link href="/login" className={`rounded font-medium hover:text-slate-900 ${FOCUS}`}>
             Log in
           </Link>
           <Link
@@ -786,11 +925,12 @@ export default function LandingPage() {
       <Header />
       <main id="main">
         <Hero />
-        <PostTypeTicker />
-        <Who />
+        <Why />
+        <Ecosystem />
+        <Stakeholders />
+        <Growth />
         <Posts />
-        <Platform />
-        <How />
+        <Organisations />
         <Trust />
         <FinalCta />
       </main>
