@@ -65,12 +65,12 @@ export default function CreatePostPage() {
   return (
     <AppShell>
       <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6">
-        <section aria-labelledby="create-heading" className="rounded-lg border border-slate-200 bg-white shadow-sm">
-          <header className="flex items-start justify-between gap-3 px-5 pt-5">
+        <section aria-labelledby="create-heading" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <header className="flex items-start justify-between gap-3 border-b border-slate-200 bg-gradient-to-r from-[#0F172A] via-[#1E1B4B] to-[#0F172A] px-5 py-4 text-white">
             <div className="flex items-center gap-3">
               <Avatar src={me?.avatarUrl} name={name} size={56} />
               <div ref={picker} className="relative">
-                <h1 id="create-heading" className="text-base font-semibold text-slate-900">
+                <h1 id="create-heading" className="text-base font-extrabold text-white">
                   {name ? `@${name}` : "Create a post"}
                 </h1>
                 <button
@@ -78,7 +78,7 @@ export default function CreatePostPage() {
                   aria-haspopup="listbox"
                   aria-expanded={open}
                   onClick={() => setOpen((v) => !v)}
-                  className="mt-1 inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-full border border-slate-400 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                  className="mt-1 inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-full border border-indigo-300 bg-indigo-50 px-3 text-xs font-bold text-indigo-700 hover:bg-indigo-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
                 >
                   {type || "Choose post type"}
                   <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor" aria-hidden="true">
@@ -114,7 +114,7 @@ export default function CreatePostPage() {
                 ) : null}
               </div>
             </div>
-            <Link href="/home" aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-full text-xl leading-none text-slate-500 hover:bg-slate-100">
+            <Link href="/home" aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-full text-xl leading-none text-slate-300 hover:bg-white/10">
               ×
             </Link>
           </header>
@@ -147,7 +147,7 @@ export default function CreatePostPage() {
             </div>
           </div>
 
-          <footer className="border-t border-slate-200 px-5 py-3">
+          <footer className="border-t border-slate-200 bg-slate-50 px-5 py-3">
             {error ? <p role="alert" className="mb-2 text-sm font-medium text-rose-600">{error}</p> : null}
             <div className="flex items-center justify-between gap-3">
               <p role="note" className="text-xs text-slate-500">
@@ -156,7 +156,7 @@ export default function CreatePostPage() {
               <button
                 type="button"
                 onClick={submit}
-                className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center rounded-full bg-indigo-700 px-6 text-sm font-semibold text-white transition hover:bg-indigo-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50"
+                className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center rounded-xl bg-gradient-to-r from-[#FF9933] to-amber-600 px-6 text-sm font-bold text-white shadow-md transition hover:brightness-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50"
               >
                 Save draft
               </button>
