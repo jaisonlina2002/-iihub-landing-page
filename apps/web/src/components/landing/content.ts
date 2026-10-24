@@ -10,11 +10,9 @@ import type { IconName } from './icons';
  */
 
 export const NAV_LINKS = [
-  { href: '#who', label: 'Who it is for' },
-  { href: '#why', label: 'How it starts' },
   { href: '#ecosystem', label: 'Ecosystem' },
+  { href: '#who', label: 'Who it is for' },
   { href: '#growth', label: 'How you grow' },
-  { href: '#posts', label: 'Post types' },
   { href: '#organisations', label: 'Organisations' },
 ] as const;
 
