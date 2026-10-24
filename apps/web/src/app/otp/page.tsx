@@ -10,10 +10,16 @@ function OtpScreen() {
   const searchParams = useSearchParams();
 
   const identifier = searchParams.get('identifier') ?? '';
+  // Organisations and institutes come here from /org/signup and finish on
+  // their own page; everyone else carries on to the welcome screen.
+  const isOrg = searchParams.get('kind') === 'org';
+  const sendFailed = searchParams.get('resend') === '1';
 
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
-  const [resendError, setResendError] = useState<string | null>(null);
+  const [resendError, setResendError] = useState<string | null>(
+    sendFailed ? 'We could not send your code. Tap Resend to get a new one.' : null
+  );
 
   // Declared before the handlers below so they can close over it.
   const otp = useOtpTimer();
@@ -35,6 +41,13 @@ function OtpScreen() {
       // the login notice that says an administrator must approve it first.
       const accountState =
         typeof result.accountState === 'string' ? result.accountState : '';
+
+      // An organisation or institute admin who has proved the work-email domain
+      // is approved and signed in: straight to their organisation page.
+      if (isOrg) {
+        router.push(accountState === 'active' ? '/org/landing' : '/org/login');
+        return;
+      }
 
       if (accountState === 'pending_approval') {
         router.push('/login?pending_approval=1');

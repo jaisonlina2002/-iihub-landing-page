@@ -124,13 +124,14 @@ describe('Organisation landing page', () => {
     expect(push).toHaveBeenCalledWith('/org/login');
   });
 
-  it('keeps the sign-up success message for someone with no session', async () => {
-    search = 'name=Priya';
+  it('asks someone with no session to sign in, and does not claim anything is verified', async () => {
     fetchMock.mockReturnValueOnce(reply(401, { message: 'Authentication required' }));
     render(<OrgLandingPage />);
 
-    expect(await screen.findByRole('heading', { name: 'Welcome, Priya' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Sign in to your organisation' })).toBeInTheDocument();
+    expect(screen.queryByText(/verified/i)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Continue to organisation sign in' })).toHaveAttribute('href', '/org/login');
+    expect(screen.getByRole('link', { name: 'Register your organisation' })).toHaveAttribute('href', '/org/signup');
   });
 
   it('has an account bar with a link to the visitor view and to the account page', async () => {
