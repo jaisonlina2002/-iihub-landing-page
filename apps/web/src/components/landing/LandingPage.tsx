@@ -1,11 +1,10 @@
-import Image from 'next/image';
 import Link from 'next/link';
 
 import AudienceTabs from './AudienceTabs';
 import EcosystemMap from './EcosystemMap';
+import LandingNav from './LandingNav';
 import {
   FOR_ORGANISATIONS,
-  NAV_LINKS,
   ONE_UPLOAD,
   PILLARS,
   POST_DOMAINS,
@@ -75,53 +74,6 @@ const MOTION_CSS = `
   .lp-node { opacity: 1; animation: none !important; }
 }
 `;
-
-/* ------------------------------------------------------------------ */
-/* Header                                                              */
-/* ------------------------------------------------------------------ */
-
-function Header() {
-  return (
-    <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
-      <div className={`${CONTAINER} flex h-16 items-center justify-between gap-4`}>
-        <Link href="/" className={`shrink-0 rounded ${FOCUS}`} aria-label="I2HUB home">
-          <Image
-            src="/iihub-logo.png"
-            alt="I2HUB - Indian Innovators Hub"
-            width={613}
-            height={267}
-            priority
-            className="h-9 w-auto sm:h-10"
-          />
-        </Link>
-
-        <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
-          {NAV_LINKS.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className={`cursor-pointer whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors duration-200 hover:text-slate-900 ${FOCUS}`}
-            >
-              {link.label}
-            </a>
-          ))}
-        </nav>
-
-        <div className="flex items-center gap-2">
-          <Link
-            href="/login"
-            className={`${BUTTON} ${FOCUS} min-h-[44px] px-3 text-slate-700 hover:text-slate-900 sm:px-4`}
-          >
-            Log in
-          </Link>
-          <Link href="/signup" className={`${BUTTON} ${FOCUS} min-h-[44px] bg-slate-900 px-4 text-white hover:bg-slate-800`}>
-            Sign up free
-          </Link>
-        </div>
-      </div>
-    </header>
-  );
-}
 
 /* ------------------------------------------------------------------ */
 /* Hero                                                                */
@@ -532,7 +484,8 @@ function Footer() {
 
 export default function LandingPage() {
   return (
-    <>
+    // The page has its own light background, so it never shows the app's dark-mode body colour behind the floating nav.
+    <div className="bg-slate-50">
       <style>{MOTION_CSS}</style>
       <a
         href="#main"
@@ -540,7 +493,7 @@ export default function LandingPage() {
       >
         Skip to content
       </a>
-      <Header />
+      <LandingNav />
       <main id="main">
         <Hero />
         <Ecosystem />
@@ -552,6 +505,6 @@ export default function LandingPage() {
         <FinalCta />
       </main>
       <Footer />
-    </>
+    </div>
   );
 }

@@ -9,6 +9,7 @@ import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ProfileStep1Dto } from './dto/profile-step-1.dto';
 import type { ProfileStep2Dto } from './dto/profile-step-2.dto';
+import type { ProfilePrivacyDto } from './dto/profile-privacy.dto';
 import type { ProfileStep3Dto } from './dto/profile-step-3.dto';
 import {
   PROFILE_LIMITS,
@@ -26,10 +27,6 @@ interface SetupRow {
   languages: unknown;
   socialLinks: unknown;
   portfolioUrl: string | null;
-  visibility: string;
-  visibilityAudience: string[];
-  visibilityPeople: string[];
-  hideContactInfo: boolean;
   educations: {
     id: string;
     institutionName: string;
@@ -63,10 +60,6 @@ const SETUP_SELECT = {
   languages: true,
   socialLinks: true,
   portfolioUrl: true,
-  visibility: true,
-  visibilityAudience: true,
-  visibilityPeople: true,
-  hideContactInfo: true,
   educations: {
     orderBy: { startYear: 'asc' as const },
     select: {
@@ -281,7 +274,7 @@ export class ProfileService {
     return this.getSetup(userId);
   }
 
-  /** Step 3: skills, languages, links and visibility. */
+  /** Step 3: skills, languages and links. */
   async saveStep3(userId: string, dto: ProfileStep3Dto) {
     await this.assertOwnAccount(userId);
 
@@ -290,10 +283,6 @@ export class ProfileService {
       languages?: { language: string; level: string }[];
       socialLinks?: Prisma.InputJsonValue | typeof Prisma.JsonNull;
       portfolioUrl?: string | null;
-      visibility?: string;
-      visibilityAudience?: string[];
-      visibilityPeople?: string[];
-      hideContactInfo?: boolean;
     } = {};
 
     if (dto.skills !== undefined) data.skills = dto.skills;
@@ -319,8 +308,6 @@ export class ProfileService {
         : Prisma.JsonNull;
     }
     if (dto.portfolio !== undefined) data.portfolioUrl = dto.portfolio;
-    if (dto.hideContactInfo !== undefined) data.hideContactInfo = dto.hideContactInfo;
-    Object.assign(data, await this.visibilityChanges(userId, dto));
 
     if (Object.keys(data).length > 0) {
       await this.prisma.user.update({ where: { id: userId }, data });
@@ -329,8 +316,47 @@ export class ProfileService {
     return this.getSetup(userId);
   }
 
+  /** The account page's privacy settings. */
+  async getPrivacy(userId: string) {
+    const row = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        visibility: true,
+        visibilityAudience: true,
+        visibilityPeople: true,
+        hideContactInfo: true,
+      },
+    });
+    if (!row) {
+      throw new HttpException(
+        { statusCode: HttpStatus.NOT_FOUND, message: 'Account not found' },
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    return row;
+  }
+
+  /** Saves any of the privacy settings and returns all of them. */
+  async savePrivacy(userId: string, dto: ProfilePrivacyDto) {
+    await this.assertOwnAccount(userId);
+
+    const data: {
+      visibility?: string;
+      visibilityAudience?: string[];
+      visibilityPeople?: string[];
+      hideContactInfo?: boolean;
+    } = {};
+    if (dto.hideContactInfo !== undefined) data.hideContactInfo = dto.hideContactInfo;
+    Object.assign(data, await this.visibilityChanges(userId, dto));
+
+    if (Object.keys(data).length > 0) {
+      await this.prisma.user.update({ where: { id: userId }, data });
+    }
+    return this.getPrivacy(userId);
+  }
+
   /**
-   * Works out the visibility columns for a step-3 save. The audience and the
+   * Works out the visibility columns for a privacy save. The audience and the
    * named people only mean something under `custom`; under public or private
    * they are cleared, so a stale choice never lingers. A custom profile has
    * to name at least one group or person, otherwise it would be private by
@@ -338,7 +364,7 @@ export class ProfileService {
    */
   private async visibilityChanges(
     userId: string,
-    dto: ProfileStep3Dto,
+    dto: ProfilePrivacyDto,
   ): Promise<{
     visibility?: string;
     visibilityAudience?: string[];
@@ -452,10 +478,6 @@ export class ProfileService {
       languages: asLanguageList(row.languages),
       linkedin: socialLinksLinkedin(row.socialLinks),
       portfolio: row.portfolioUrl,
-      visibility: row.visibility,
-      visibilityAudience: row.visibilityAudience,
-      visibilityPeople: row.visibilityPeople,
-      hideContactInfo: row.hideContactInfo,
     };
   }
 }

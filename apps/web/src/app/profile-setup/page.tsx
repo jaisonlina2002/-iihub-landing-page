@@ -11,8 +11,8 @@ import {
   emptyExperience,
   savableEducation,
   savableExperience,
-  summariseEducation,
-  summariseExperience,
+  previewEducation,
+  previewExperience,
   validateEducation,
   validateExperience,
 } from "@/lib/profile/entries";
@@ -63,7 +63,6 @@ const EMPTY_FORM: ProfileForm = {
   languages: [{ name: "", level: "Conversational" }],
   linkedin: "",
   portfolio: "",
-  visibility: "Public",
 };
 
 /** Sample answers for the development design preview (?preview=1&sample=1). */
@@ -133,7 +132,6 @@ function fromSetup(data: ProfileSetupData): ProfileForm {
         : [{ name: "", level: "Conversational" }],
     linkedin: data.linkedin,
     portfolio: data.portfolio,
-    visibility: data.visibility,
   };
 }
 
@@ -396,7 +394,6 @@ export default function ProfileSetupPage() {
       languages: form.languages.filter((language) => language.name.trim() !== ""),
       linkedin: form.linkedin.trim(),
       portfolio: form.portfolio.trim(),
-      visibility: form.visibility,
     };
   }
 
@@ -439,7 +436,6 @@ export default function ProfileSetupPage() {
           languages: fresh.languages,
           linkedin: fresh.linkedin,
           portfolio: fresh.portfolio,
-          visibility: fresh.visibility,
         };
       });
       return true;
@@ -588,8 +584,8 @@ export default function ProfileSetupPage() {
           location={form.location.trim()}
           about={form.about.trim()}
           personas={form.personas}
-          education={education.map(summariseEducation)}
-          experience={experience.map(summariseExperience)}
+          education={education.map(previewEducation)}
+          experience={experience.map(previewExperience)}
           skills={form.skills}
           languages={languageNames}
           hasLinkedin={form.linkedin.trim() !== ""}

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import Select from '@/components/ui/Select';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   OrgProfileError,
@@ -77,6 +78,11 @@ function toPayload(kind: OrgProfileView['kind'], draft: Draft) {
   }
   return payload;
 }
+
+const SIZE_OPTIONS = [
+  { value: '', label: 'Select size' },
+  ...SIZE_BANDS.map((band) => ({ value: band, label: `${band} people` })),
+];
 
 const inputClass =
   'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30';
@@ -280,12 +286,13 @@ export default function OrgProfileSetupPage() {
         {isOrg ? (
           <>
             <Field id="sizeBand" label="Company size">
-              <select id="sizeBand" className={inputClass} value={draft.sizeBand} onChange={(e) => set('sizeBand', e.target.value)}>
-                <option value="">Select size</option>
-                {SIZE_BANDS.map((band) => (
-                  <option key={band} value={band}>{band} people</option>
-                ))}
-              </select>
+              <Select
+                id="sizeBand"
+                value={draft.sizeBand}
+                onChange={(band) => set('sizeBand', band)}
+                placeholder="Select size"
+                options={SIZE_OPTIONS}
+              />
             </Field>
             <Field id="foundedYear" label="Founded in">
               <input id="foundedYear" inputMode="numeric" className={inputClass} value={draft.foundedYear} onChange={(e) => set('foundedYear', e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="YYYY" />

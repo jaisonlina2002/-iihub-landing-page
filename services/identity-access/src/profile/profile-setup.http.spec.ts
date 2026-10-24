@@ -127,6 +127,59 @@ describeStack('Profile setup (HTTP)', () => {
     await app.close();
   });
 
+  it('privacy: saved from the account page, with its own route and rules', async () => {
+    const fresh = await as(tokenB).get('/api/profile/privacy').expect(200);
+    expect(fresh.body).toEqual({
+      visibility: 'public',
+      visibilityAudience: [],
+      visibilityPeople: [],
+      hideContactInfo: true,
+    });
+
+    const custom = await as(tokenB)
+      .put('/api/profile/privacy', {
+        visibility: 'custom',
+        visibilityAudience: ['college', 'work', 'college'],
+        visibilityPeople: ['@Ravi.S', 'ravi.s'],
+        hideContactInfo: false,
+      })
+      .expect(200);
+    expect(custom.body).toEqual({
+      visibility: 'custom',
+      visibilityAudience: ['college', 'work'],
+      visibilityPeople: ['ravi.s'],
+      hideContactInfo: false,
+    });
+    expect((await as(tokenB).get('/api/profile/privacy').expect(200)).body).toEqual(custom.body);
+
+    // One control on its own leaves the rest alone.
+    const toggled = await as(tokenB).put('/api/profile/privacy', { hideContactInfo: true }).expect(200);
+    expect(toggled.body).toMatchObject({ visibility: 'custom', visibilityAudience: ['college', 'work'] });
+
+    // Going private clears the audience.
+    const priv = await as(tokenB).put('/api/profile/privacy', { visibility: 'private' }).expect(200);
+    expect(priv.body).toMatchObject({ visibility: 'private', visibilityAudience: [], visibilityPeople: [] });
+
+    // Rules.
+    for (const body of [
+      { visibility: 'friends' },
+      { visibility: 'college_only' },
+      { visibility: 'custom', visibilityAudience: ['neighbours'] },
+      { visibility: 'custom', visibilityAudience: [], visibilityPeople: [] },
+      { visibilityPeople: ['not a username!'] },
+      { hideContactInfo: 'yes' },
+    ]) {
+      await as(tokenB).put('/api/profile/privacy', body).expect(400);
+    }
+
+    // Step 3 no longer takes visibility.
+    await as(tokenB).put('/api/profile/setup/step-3', { visibility: 'public' }).expect(400);
+
+    // Only with a session.
+    await request(app.getHttpServer()).get('/api/profile/privacy').expect(401);
+    await request(app.getHttpServer()).put('/api/profile/privacy').send({}).expect(401);
+  });
+
   describe('resume (POST/GET/DELETE /api/profile/resume)', () => {
     const RESUME = [
       'Arjun Kumar',
@@ -236,7 +289,6 @@ Python`), 'cv-2.txt').expect(200);
       languages: [],
       linkedin: null,
       portfolio: null,
-      visibility: 'public',
     });
   });
 
@@ -466,7 +518,7 @@ Python`), 'cv-2.txt').expect(200);
       .expect(400);
   });
 
-  it('step 3 saves skills, languages, links and visibility, and clears links with an empty value', async () => {
+  it('step 3 saves skills, languages and links, and clears links with an empty value', async () => {
     const saved = await as(tokenA)
       .put('/api/profile/setup/step-3', {
         skills: ['React', 'react', ' TypeScript '],
@@ -476,10 +528,6 @@ Python`), 'cv-2.txt').expect(200);
         ],
         linkedin: 'https://www.linkedin.com/in/profile-spec',
         portfolio: 'https://example.com/portfolio',
-        visibility: 'custom',
-        visibilityAudience: ['college', 'work'],
-        visibilityPeople: ['@Ravi.S', 'ravi.s'],
-        hideContactInfo: false,
       })
       .expect(200);
 
@@ -490,17 +538,9 @@ Python`), 'cv-2.txt').expect(200);
     ]);
     expect(saved.body.linkedin).toBe('https://www.linkedin.com/in/profile-spec');
     expect(saved.body.portfolio).toBe('https://example.com/portfolio');
-    expect(saved.body).toMatchObject({
-      visibility: 'custom',
-      visibilityAudience: ['college', 'work'],
-      visibilityPeople: ['ravi.s'],
-      hideContactInfo: false,
-    });
 
     // Reload from the database.
     const reloaded = await as(tokenA).get('/api/profile/setup').expect(200);
-    expect(reloaded.body.visibility).toBe('custom');
-    expect(reloaded.body.visibilityAudience).toEqual(['college', 'work']);
     expect(reloaded.body.skills).toEqual(['react', 'typescript']);
 
     // An empty value clears the link; the row keeps everything else.
@@ -511,21 +551,6 @@ Python`), 'cv-2.txt').expect(200);
     expect(cleared.body.portfolio).toBe('https://example.com/portfolio');
 
     // Invalid values.
-    await as(tokenA)
-      .put('/api/profile/setup/step-3', { visibility: 'friends' })
-      .expect(400);
-    await as(tokenA)
-      .put('/api/profile/setup/step-3', { visibility: 'college_only' })
-      .expect(400);
-    await as(tokenA)
-      .put('/api/profile/setup/step-3', { visibility: 'custom', visibilityAudience: ['neighbours'] })
-      .expect(400);
-    await as(tokenA)
-      .put('/api/profile/setup/step-3', { visibility: 'custom', visibilityAudience: [], visibilityPeople: [] })
-      .expect(400);
-    await as(tokenA)
-      .put('/api/profile/setup/step-3', { visibilityPeople: ['not a username!'] })
-      .expect(400);
     await as(tokenA)
       .put('/api/profile/setup/step-3', { skills: Array.from({ length: 31 }, (_, i) => `skill-${i}`) })
       .expect(400);

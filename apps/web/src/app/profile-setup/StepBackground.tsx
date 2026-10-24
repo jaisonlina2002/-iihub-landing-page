@@ -1,5 +1,6 @@
 "use client";
 
+import Select from "@/components/ui/Select";
 import {
   EDUCATION_LEVELS,
   emptyEducation,
@@ -22,6 +23,11 @@ interface StepBackgroundProps {
   errors: FormErrors;
   clearError: (key: string) => void;
 }
+
+const LEVEL_OPTIONS = [
+  { value: "", label: "Select level" },
+  ...EDUCATION_LEVELS.map((level) => ({ value: level, label: level })),
+];
 
 const entryCard =
   "space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm";
@@ -160,22 +166,15 @@ export default function StepBackground({
                   <label htmlFor={`edu-${index}-level`} className={labelClass}>
                     Education level
                   </label>
-                  <select
+                  <Select
                     id={`edu-${index}-level`}
                     value={entry.level}
-                    onChange={(event) =>
-                      updateEducation(index, { level: event.target.value })
-                    }
+                    onChange={(level) => updateEducation(index, { level })}
+                    invalid={!!errors[key("level")]}
                     aria-invalid={!!errors[key("level")]}
-                    className={inputClass(errors[key("level")])}
-                  >
-                    <option value="">Select level</option>
-                    {EDUCATION_LEVELS.map((level) => (
-                      <option key={level} value={level}>
-                        {level}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="Select level"
+                    options={LEVEL_OPTIONS}
+                  />
                   <FieldError message={errors[key("level")]} />
                 </div>
 

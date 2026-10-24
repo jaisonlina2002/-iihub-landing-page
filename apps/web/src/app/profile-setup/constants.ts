@@ -17,7 +17,6 @@ export interface ProfileForm {
   languages: { name: string; level: string }[];
   linkedin: string;
   portfolio: string;
-  visibility: string;
 }
 
 export type PatchForm = (partial: Partial<ProfileForm>) => void;
@@ -34,22 +33,6 @@ export const PERSONAS = [
 ];
 
 export const LANGUAGE_LEVELS = ["Basic", "Conversational", "Fluent", "Native"];
-
-export const VISIBILITY_OPTIONS = [
-  {
-    value: "Public",
-    hint: "Anyone on the platform can see your profile.",
-  },
-  {
-    value: "College-only",
-    hint: "Only people from your college can see your profile.",
-  },
-  {
-    value: "Restricted",
-    hint: "Only people you approve can see your profile.",
-  },
-];
-
 export const PERSONA_ICONS: Record<string, string> = {
   Student:
     "M12 3 1 9l11 6 9-4.9V17h2V9L12 3zM5 13.2v3.5c0 1.7 3.1 3.3 7 3.3s7-1.6 7-3.3v-3.5l-7 3.8-7-3.8z",

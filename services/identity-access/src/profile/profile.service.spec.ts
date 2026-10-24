@@ -353,7 +353,6 @@ describe('ProfileService', () => {
         skills: ['react'],
         languages: [{ name: 'Tamil', level: 'native' }],
         linkedin: 'https://linkedin.com/in/asha',
-        visibility: 'public',
       });
 
       expect(userUpdate).toHaveBeenCalledWith({
@@ -362,14 +361,11 @@ describe('ProfileService', () => {
           skills: ['react'],
           languages: [{ language: 'Tamil', level: 'native' }],
           socialLinks: { linkedin: 'https://linkedin.com/in/asha' },
-          visibility: 'public',
-          visibilityAudience: [],
-          visibilityPeople: [],
         },
       });
     });
 
-    describe('visibility and contact privacy', () => {
+    describe('savePrivacy (visibility and contact privacy)', () => {
       const updated = () => {
         const call = userUpdate.mock.calls[0];
         return (call ? (call[0] as { data: Record<string, unknown> }).data : {});
@@ -380,7 +376,7 @@ describe('ProfileService', () => {
       });
 
       it('saves a custom audience of groups and named people', async () => {
-        await service.saveStep3(USER_ID, {
+        await service.savePrivacy(USER_ID, {
           visibility: 'custom',
           visibilityAudience: ['college', 'work'],
           visibilityPeople: ['ravi.s'],
@@ -395,7 +391,7 @@ describe('ProfileService', () => {
 
       it('refuses a custom profile that names nobody', async () => {
         await expect(
-          service.saveStep3(USER_ID, { visibility: 'custom', visibilityAudience: [] }),
+          service.savePrivacy(USER_ID, { visibility: 'custom', visibilityAudience: [] }),
         ).rejects.toMatchObject({ status: 400 });
         expect(userUpdate).not.toHaveBeenCalled();
       });
@@ -404,7 +400,7 @@ describe('ProfileService', () => {
         userFindUnique.mockResolvedValue(
           freshUser({ visibility: 'custom', visibilityAudience: ['college'], visibilityPeople: ['ravi.s'] }),
         );
-        await service.saveStep3(USER_ID, { visibility: 'private' });
+        await service.savePrivacy(USER_ID, { visibility: 'private' });
 
         expect(updated()).toMatchObject({
           visibility: 'private',
@@ -417,7 +413,7 @@ describe('ProfileService', () => {
         userFindUnique.mockResolvedValue(
           freshUser({ visibility: 'custom', visibilityAudience: ['school'], visibilityPeople: [] }),
         );
-        await service.saveStep3(USER_ID, { visibilityPeople: ['ravi.s'] });
+        await service.savePrivacy(USER_ID, { visibilityPeople: ['ravi.s'] });
 
         expect(updated()).toMatchObject({
           visibility: 'custom',
@@ -427,7 +423,7 @@ describe('ProfileService', () => {
       });
 
       it('saves the contact-details switch on its own', async () => {
-        await service.saveStep3(USER_ID, { hideContactInfo: false });
+        await service.savePrivacy(USER_ID, { hideContactInfo: false });
 
         expect(updated()).toEqual({ hideContactInfo: false });
       });
@@ -462,10 +458,6 @@ describe('ProfileService', () => {
         languages: [{ language: 'Tamil', level: 'native' }],
         socialLinks: { linkedin: 'https://linkedin.com/in/asha' },
         portfolioUrl: 'https://asha.dev',
-        visibility: 'public',
-        visibilityAudience: [],
-        visibilityPeople: [],
-        hideContactInfo: true,
         educations: [
           {
             id: 'e1',
@@ -516,10 +508,6 @@ describe('ProfileService', () => {
         languages: [{ name: 'Tamil', level: 'native' }],
         linkedin: 'https://linkedin.com/in/asha',
         portfolio: 'https://asha.dev',
-        visibility: 'public',
-        visibilityAudience: [],
-        visibilityPeople: [],
-        hideContactInfo: true,
       });
     });
 

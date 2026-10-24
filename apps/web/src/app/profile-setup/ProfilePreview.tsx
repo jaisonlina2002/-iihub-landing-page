@@ -3,6 +3,8 @@
  * card that fills in as the person types, with a strength panel at the bottom.
  */
 
+import type { PreviewEntry } from '@/lib/profile/entries';
+
 export interface ProfilePreviewProps {
   initials: string;
   photoUrl: string | null;
@@ -11,8 +13,8 @@ export interface ProfilePreviewProps {
   about: string;
   personas: string[];
   /** One short line per entry, for example "B.Tech · Anna University". */
-  education: string[];
-  experience: string[];
+  education: PreviewEntry[];
+  experience: PreviewEntry[];
   skills: string[];
   /** Language names only. */
   languages: string[];
@@ -36,31 +38,48 @@ function strengthLabel(percent: number): string {
 const SECTION_LABEL =
   'text-[11px] font-bold uppercase tracking-[0.14em] text-white/60';
 
+/** How many entries the preview lists before it says "+N more". */
+const PREVIEW_ENTRIES = 3;
+
 /**
- * One high-level line: the first entry, and how many more there are. The
- * preview is a glance, not a copy of the form.
+ * Education or work in the preview: each entry is its title with the years on
+ * the right, and the institution or company in smaller type underneath.
  */
-function SummaryRow({
+function EntryList({
   label,
   items,
   placeholder,
 }: {
   label: string;
-  items: string[];
+  items: PreviewEntry[];
   placeholder: string;
 }) {
+  const shown = items.slice(0, PREVIEW_ENTRIES);
+  const hidden = items.length - shown.length;
   return (
     <section>
       <p className={SECTION_LABEL}>{label}</p>
       {items.length > 0 ? (
-        <p className="mt-1 flex items-baseline gap-2 text-sm font-medium text-white/95">
-          <span className="min-w-0 truncate">{items[0]}</span>
-          {items.length > 1 ? (
-            <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-semibold text-white/85">
-              +{items.length - 1} more
-            </span>
+        <ul className="mt-1.5 space-y-2.5">
+          {shown.map((item, index) => (
+            <li key={index} className="min-w-0">
+              <p className="flex items-baseline justify-between gap-3 text-sm font-semibold text-white">
+                <span className="min-w-0 truncate">{item.title}</span>
+                {item.years ? (
+                  <span className="shrink-0 text-xs font-medium tabular-nums text-white/70">
+                    {item.years}
+                  </span>
+                ) : null}
+              </p>
+              {item.org ? (
+                <p className="mt-0.5 truncate text-[11px] leading-4 text-white/60">{item.org}</p>
+              ) : null}
+            </li>
+          ))}
+          {hidden > 0 ? (
+            <li className="text-[11px] font-semibold text-white/70">+{hidden} more</li>
           ) : null}
-        </p>
+        </ul>
       ) : (
         <p className="mt-1.5">
           <span className="rounded-lg border border-dashed border-white/30 px-2.5 py-1 text-xs text-white/60">
@@ -225,12 +244,12 @@ export default function ProfilePreview({
             </div>
           </section>
 
-          <SummaryRow
+          <EntryList
             label="Education"
             items={education}
             placeholder="Add your education"
           />
-          <SummaryRow
+          <EntryList
             label="Work"
             items={experience}
             placeholder="Add your work experience"

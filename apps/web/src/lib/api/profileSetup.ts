@@ -26,8 +26,6 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
 
 // ---------- Types used by the page ----------
 
-export type ProfileVisibility = "Public" | "College-only" | "Restricted";
-
 export type ProfileStep1Payload = {
   username?: string;
   location?: string;
@@ -49,7 +47,6 @@ export type ProfileStep3Payload = {
   languages: { name: string; level: string }[];
   linkedin?: string;
   portfolio?: string;
-  visibility: ProfileVisibility | string;
 };
 
 // The saved setup, in the same display format the form uses.
@@ -65,7 +62,6 @@ export type ProfileSetupData = {
   languages: { name: string; level: string }[];
   linkedin: string;
   portfolio: string;
-  visibility: string;
 };
 
 // ---------- Request helper ----------
@@ -136,10 +132,6 @@ const toApiPersona = (p: string) => p.trim().toLowerCase();
 
 const toApiLevel = levelToApi;
 
-// "College-only" -> "college_only"
-const toApiVisibility = (v: string) =>
-  v.trim().toLowerCase().replace(/[\s-]+/g, "_");
-
 function mapStep1(p: ProfileStep1Payload) {
   return {
     username: p.username,
@@ -187,7 +179,6 @@ function mapStep3(p: ProfileStep3Payload) {
     languages: p.languages,
     linkedin: p.linkedin,
     portfolio: p.portfolio,
-    visibility: toApiVisibility(p.visibility),
   };
 }
 
@@ -199,12 +190,6 @@ const capitalise = (s: string) =>
 const fromApiPersona = (p: string) => capitalise(String(p).toLowerCase());
 
 const fromApiLevel = levelFromApi;
-
-const VISIBILITY_LABELS: Record<string, string> = {
-  public: "Public",
-  college_only: "College-only",
-  restricted: "Restricted",
-};
 
 const str = (v: unknown) =>
   v === undefined || v === null ? "" : String(v);
@@ -255,8 +240,6 @@ function fromApi(response: any): ProfileSetupData {
       : [],
     linkedin: str(raw.linkedin),
     portfolio: str(raw.portfolio),
-    visibility:
-      VISIBILITY_LABELS[str(raw.visibility).toLowerCase()] ?? "Public",
   };
 }
 

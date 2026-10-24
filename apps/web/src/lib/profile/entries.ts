@@ -202,6 +202,43 @@ export const savableExperience = (entries: ExperienceFields[]) =>
 const clip = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 
+/** One entry in the preview card: a title with its years, and where it was. */
+export interface PreviewEntry {
+  title: string;
+  /** "2018 - 2022", "2021 - Present", or "" when no year was given. */
+  years: string;
+  /** The institution or company, shown small underneath. */
+  org: string;
+}
+
+/** "2018 - 2022", a single year when both match, "2021 - Present" when current. */
+export function yearRange(start: MonthYear, end: MonthYear, current: boolean): string {
+  const from = start.year.trim();
+  const to = end.year.trim();
+  if (!from && !to) return '';
+  if (current) return from ? `${from} – Present` : 'Present';
+  if (from && to) return from === to ? from : `${from} – ${to}`;
+  return from || to;
+}
+
+/** Education for the preview: the degree (or level), its years, and the institution. */
+export function previewEducation(e: EducationFields): PreviewEntry {
+  return {
+    title: clip(e.degree.trim() || e.level, 40),
+    years: yearRange(e.start, e.end, e.current),
+    org: clip(e.institution.trim(), 48),
+  };
+}
+
+/** Work for the preview: the job title, its years, and the company. */
+export function previewExperience(e: ExperienceFields): PreviewEntry {
+  return {
+    title: clip(e.jobTitle.trim(), 40),
+    years: yearRange(e.start, e.end, e.current),
+    org: clip(e.organisation.trim(), 48),
+  };
+}
+
 /** "B.Tech · Anna University": the degree if there is one, else the level. */
 export function summariseEducation(e: EducationFields): string {
   const what = e.degree.trim() || e.level;

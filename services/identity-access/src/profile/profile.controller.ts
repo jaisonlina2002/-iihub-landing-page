@@ -18,6 +18,7 @@ import { memoryStorage } from 'multer';
 
 import { CurrentSession } from '../auth/session/session.decorators';
 import type { SessionPrincipal } from '../auth/session/session.types';
+import { ProfilePrivacyDto } from './dto/profile-privacy.dto';
 import { ProfileStep1Dto } from './dto/profile-step-1.dto';
 import { ProfileStep2Dto } from './dto/profile-step-2.dto';
 import { ProfileStep3Dto } from './dto/profile-step-3.dto';
@@ -121,6 +122,21 @@ export class ProfileController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteResume(@CurrentSession() session: SessionPrincipal) {
     await this.resumeService.remove(session.userId);
+  }
+
+  /** Who can see the profile and whether contact details are hidden. Set on the account page. */
+  @Get('privacy')
+  privacy(@CurrentSession() session: SessionPrincipal) {
+    return this.profileService.getPrivacy(session.userId);
+  }
+
+  @Put('privacy')
+  @HttpCode(HttpStatus.OK)
+  savePrivacy(
+    @CurrentSession() session: SessionPrincipal,
+    @Body() dto: ProfilePrivacyDto,
+  ) {
+    return this.profileService.savePrivacy(session.userId, dto);
   }
 
   /** The live Available / Taken check on the step-1 username field. */
