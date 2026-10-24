@@ -69,8 +69,8 @@ export default function LandingNav() {
             <Image
               src="/iihub-logo.png"
               alt="I2HUB - Indian Innovators Hub"
-              width={613}
-              height={267}
+              width={900}
+              height={387}
               priority
               className="h-9 w-auto"
             />

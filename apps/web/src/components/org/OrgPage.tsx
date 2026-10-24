@@ -156,7 +156,7 @@ function TopBar({ page, manage }: { page: OrgPageData; manage?: OrgPageManage })
     <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
         <Link href="/" className={`shrink-0 rounded ${focus}`} aria-label="I2HUB home">
-          <Image src="/iihub-logo.png" alt="I2HUB" width={613} height={267} className="h-8 w-auto" />
+          <Image src="/iihub-logo.png" alt="I2HUB" width={900} height={387} className="h-8 w-auto" />
         </Link>
 
         {manage ? (
