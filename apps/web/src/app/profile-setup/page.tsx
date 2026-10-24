@@ -513,7 +513,7 @@ export default function ProfileSetupPage() {
 
   return (
     <main
-      className={`ps-root relative flex h-dvh w-full flex-col overflow-hidden ${MESH_BG} px-4 py-3 sm:px-6`}
+      className={`ps-root app-theme relative flex h-dvh w-full flex-col overflow-hidden ${MESH_BG} px-4 py-3 sm:px-6`}
     >
       <MeshOrbs />
       <style>{SLIDE_CSS}</style>

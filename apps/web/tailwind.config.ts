@@ -12,13 +12,16 @@ const config: Config = {
         background: "var(--background)",
         foreground: "var(--foreground)",
         // I2HUB brand colours, taken from the logo.
+        // Defaults are the original blue brand. Inside `.app-theme` (the screens
+        // after login) the same names resolve to the prototype palette instead:
+        // see globals.css. The channels are RGB so opacity utilities still work.
         brand: {
-          navy: "#14367e",
-          ink: "#102a63",
-          orange: "#ff7a1a",
-          rust: "#b9500a", // orange dark enough for small text on white (4.5:1)
-          green: "#1e6b3a",
-          mist: "#f4f6fb",
+          navy: "rgb(var(--brand-navy) / <alpha-value>)",
+          ink: "rgb(var(--brand-ink) / <alpha-value>)",
+          orange: "rgb(var(--brand-orange) / <alpha-value>)",
+          rust: "rgb(var(--brand-rust) / <alpha-value>)",
+          green: "rgb(var(--brand-green) / <alpha-value>)",
+          mist: "rgb(var(--brand-mist) / <alpha-value>)",
         },
       },
       // Inter is the UI typeface; Outfit stays reserved for headings

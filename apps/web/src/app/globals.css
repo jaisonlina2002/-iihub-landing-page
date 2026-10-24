@@ -7,6 +7,31 @@
   --foreground: #171717;
 }
 
+/* Brand colours as RGB channels (see tailwind.config.ts). These are the
+   original blue brand used by the sign-up and sign-in screens. */
+:root {
+  --brand-navy: 20 54 126; /* #14367e */
+  --brand-ink: 16 42 99; /* #102a63 */
+  --brand-orange: 255 122 26; /* #ff7a1a */
+  --brand-rust: 185 80 10; /* #b9500a */
+  --brand-green: 30 107 58; /* #1e6b3a */
+  --brand-mist: 244 246 251; /* #f4f6fb */
+}
+
+/* The screens after login follow the IIHub prototype: deep slate navy, indigo
+   and saffron on soft slate surfaces. Put `app-theme` on the screen's root and
+   every `brand-*` colour inside it changes, with no per-component edits. */
+.app-theme {
+  --brand-navy: 15 23 42; /* slate-900 */
+  --brand-ink: 30 41 59; /* slate-800 */
+  --brand-orange: 255 153 51; /* saffron #ff9933 */
+  --brand-rust: 180 95 6; /* saffron dark enough for small text */
+  --brand-green: 18 136 7; /* India green #128807 */
+  --brand-mist: 238 242 255; /* indigo-50 */
+  background: #f1f5f9; /* slate-100 */
+  color: #0f172a;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0a0a0a;

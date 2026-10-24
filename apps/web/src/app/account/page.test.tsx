@@ -1,6 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import AccountPage from './page';
 
+jest.mock('next/navigation', () => ({
+  usePathname: () => '/account',
+  useRouter: () => ({ push: jest.fn() }),
+}));
+
 const reply = (status: number, body: unknown) =>
   Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) } as Response);
 

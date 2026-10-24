@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import AppShell from "@/components/app/AppShell";
 import PrivacySection from "@/components/account/PrivacySection";
 import { PrivacyError, getPrivacy, savePrivacy } from "@/lib/api/privacy";
 import {
@@ -77,9 +78,9 @@ export default function AccountPage() {
   }
 
   const shell = (children: React.ReactNode) => (
-    <main className="min-h-screen w-full bg-slate-100">
-      <div className="mx-auto max-w-2xl px-4 py-10">{children}</div>
-    </main>
+    <AppShell>
+      <div className="mx-auto max-w-2xl px-4 py-8">{children}</div>
+    </AppShell>
   );
 
   if (loadError) {
