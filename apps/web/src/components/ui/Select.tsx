@@ -28,8 +28,12 @@ interface SelectProps {
   /** Names the control when there is no visible label. */
   "aria-label"?: string;
   "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
+  "aria-required"?: boolean;
   /** Red border and ring, as the text fields show on an error. */
   invalid?: boolean;
+  /** Called when focus leaves the control, for "touched" validation. */
+  onBlur?: () => void;
 }
 
 const PANEL_MAX_HEIGHT = 264;
@@ -53,6 +57,7 @@ export default function Select({
   placeholder = "Select",
   disabled,
   invalid,
+  onBlur,
   ...aria
 }: SelectProps) {
   const autoId = useId();
@@ -119,9 +124,13 @@ export default function Select({
       if (panelRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
       close(false);
     };
+    // The list is positioned from the control, so it closes when the page
+    // scrolls the control away - but not for scrolling that leaves it in place.
+    const startTop = triggerRef.current?.getBoundingClientRect().top ?? 0;
     const onScroll = (event: Event) => {
       if (panelRef.current?.contains(event.target as Node)) return;
-      close(false);
+      const top = triggerRef.current?.getBoundingClientRect().top ?? startTop;
+      if (Math.abs(top - startTop) > 1) close(false);
     };
     const onResize = () => close(false);
     document.addEventListener("mousedown", onPointerDown);
@@ -225,7 +234,10 @@ export default function Select({
         aria-controls={open ? listId : undefined}
         aria-label={aria["aria-label"]}
         aria-invalid={aria["aria-invalid"]}
+        aria-describedby={aria["aria-describedby"]}
+        aria-required={aria["aria-required"]}
         disabled={disabled}
+        onBlur={onBlur}
         onClick={() => (open ? close(false) : openList())}
         onKeyDown={onKeyDown}
         className={`flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border bg-white px-3.5 text-left text-sm shadow-sm outline-none transition focus-visible:ring-4 disabled:cursor-not-allowed disabled:opacity-60 ${tone}`}
