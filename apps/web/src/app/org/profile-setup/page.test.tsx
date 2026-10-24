@@ -1,6 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import OrgProfileSetupPage from './page';
 
+jest.mock('next/navigation', () => ({
+  usePathname: () => '/org/profile-setup',
+  useRouter: () => ({ push: jest.fn() }),
+}));
+
 const view = (overrides: Record<string, unknown> = {}) => ({
   kind: 'organization',
   id: 'org-1',

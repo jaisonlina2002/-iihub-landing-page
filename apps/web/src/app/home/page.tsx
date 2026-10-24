@@ -1,143 +1,90 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import AppShell from "@/components/app/AppShell";
-import { getProfileSetup, type ProfileSetupData } from "@/lib/api/profileSetup";
-import { loadDrafts } from "@/lib/posts/drafts";
+import Avatar from "@/components/app/Avatar";
+import FeedList from "@/components/app/FeedList";
+import { profileSteps, useMe } from "@/components/app/useMe";
 
 /**
- * Home: where a person lands after verifying their code or finishing profile
- * setup. A greeting, how complete the profile is, and the next things to do.
+ * Home: the feed, with a profile summary on the left and the next profile
+ * steps on the right. Three columns on desktop, one on a phone.
  */
 
-/** The nine parts of a profile, the same ones the profile-setup preview counts. */
-function profileSteps(data: ProfileSetupData) {
-  return [
-    { label: "Username", done: data.username.trim() !== "" },
-    { label: "Photo", done: data.avatarUrl !== "" },
-    { label: "Location", done: data.location.trim() !== "" },
-    { label: "About you", done: data.about.trim() !== "" },
-    { label: "Personas", done: data.personas.length > 0 },
-    { label: "Education", done: data.education.length > 0 },
-    { label: "Work", done: data.experience.length > 0 },
-    { label: "Skills", done: data.skills.length > 0 },
-    { label: "Languages", done: data.languages.some((l) => l.name.trim() !== "") },
-  ];
-}
-
-const card =
-  "group flex flex-col rounded-2xl p-5 ring-1 transition hover:-translate-y-0.5 hover:shadow-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50";
-
 export default function HomePage() {
-  const [data, setData] = useState<ProfileSetupData | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const [drafts, setDrafts] = useState(0);
+  const { me, error } = useMe();
 
-  useEffect(() => {
-    let cancelled = false;
-    setDrafts(loadDrafts().length);
-    getProfileSetup()
-      .then((d) => !cancelled && setData(d))
-      .catch((e: unknown) => {
-        if (!cancelled) setFailed(e instanceof Error ? e.message : "Something went wrong.");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const steps = data ? profileSteps(data) : [];
-  const done = steps.filter((s) => s.done).length;
-  const percent = steps.length ? Math.round((done / steps.length) * 100) : 0;
-  const next = steps.find((s) => !s.done);
+  const steps = me ? profileSteps(me) : [];
+  const percent = steps.length ? Math.round((steps.filter((s) => s.done).length / steps.length) * 100) : 0;
+  const todo = steps.filter((s) => !s.done);
+  const name = me?.username ?? "";
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
-        {failed ? (
-          <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm font-medium text-rose-700">
-            {failed.toLowerCase().includes("sign in") || failed.toLowerCase().includes("expired") ? (
-              <>
-                {failed} <Link href="/login" className="font-semibold underline">Log in</Link>
-              </>
-            ) : (
-              failed
-            )}
-          </p>
-        ) : null}
-
-        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-900 p-6 text-white shadow-xl shadow-slate-900/20 sm:p-8">
-          <div aria-hidden="true" className="absolute -right-16 -top-20 h-64 w-64 rounded-full bg-[#FF9933]/25 blur-3xl" />
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#FFB866]">Home</p>
-          <h1 className="font-heading mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">
-            {data?.username ? `Welcome back, @${data.username}` : "Welcome to IIHub"}
-          </h1>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">
-            Share your work, see what others are building and keep your profile
-            ready for the people who find you.
-          </p>
-          <div className="mt-5 flex flex-wrap gap-3">
-            <Link href="/create" className="inline-flex min-h-[44px] items-center rounded-xl bg-[#FF9933] px-5 text-sm font-bold text-slate-900 transition hover:bg-[#ffa94d]">
-              Create a post
-            </Link>
-            <Link href="/feed" className="inline-flex min-h-[44px] items-center rounded-xl border border-white/25 px-5 text-sm font-semibold text-white transition hover:bg-white/10">
-              Open the feed
+      <div className="mx-auto grid max-w-6xl gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[14.5rem_minmax(0,1fr)_17rem]">
+        <aside aria-label="Your profile" className="lg:sticky lg:top-[84px] lg:self-start">
+          <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+            <div className="h-14 bg-slate-800" aria-hidden="true" />
+            <div className="-mt-8 px-4 pb-4">
+              <Avatar src={me?.avatarUrl} name={name} size={64} className="ring-2 ring-white" />
+              <p className="mt-2 truncate text-base font-semibold text-slate-900">{name ? `@${name}` : "Your profile"}</p>
+              <p className="truncate text-xs text-slate-500">{me?.location || "Add your location"}</p>
+              <div className="mt-4 border-t border-slate-200 pt-3">
+                <div className="flex justify-between text-xs text-slate-600">
+                  <span>Profile strength</span>
+                  <span className="font-semibold text-slate-900">{me ? `${percent}%` : "…"}</span>
+                </div>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-label="Profile strength" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+                  <div className="h-full rounded-full bg-emerald-600 transition-all duration-700" style={{ width: `${percent}%` }} />
+                </div>
+              </div>
+            </div>
+            <Link href="/account" className="block border-t border-slate-200 px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              Privacy settings
             </Link>
           </div>
-        </section>
+        </aside>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Link href="/profile-setup" className={`${card} bg-emerald-50 ring-emerald-200 hover:shadow-emerald-900/10`}>
-            <span className="text-xs font-bold uppercase tracking-wide text-emerald-700">Your profile</span>
-            <span className="font-heading mt-2 text-4xl font-extrabold text-slate-900">{data ? `${percent}%` : "…"}</span>
-            <span className="mt-3 h-2 overflow-hidden rounded-full bg-emerald-100" role="progressbar" aria-label="Profile completeness" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-              <span className="block h-full rounded-full bg-emerald-500 transition-all duration-700" style={{ width: `${percent}%` }} />
-            </span>
-            <span className="mt-3 text-sm text-slate-600">
-              {data ? (next ? `Next: add your ${next.label.toLowerCase()}` : "Everything is filled in") : "Loading…"}
-            </span>
-          </Link>
+        <div className="min-w-0 space-y-3">
+          {error ? (
+            <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+              {error}{" "}
+              <Link href="/login" className="font-semibold underline">Log in</Link>
+            </p>
+          ) : null}
 
-          <Link href="/create" className={`${card} bg-amber-50 ring-amber-200 hover:shadow-amber-900/10`}>
-            <span className="text-xs font-bold uppercase tracking-wide text-amber-800">Create post</span>
-            <span className="font-heading mt-2 text-xl font-bold text-slate-900">Share a project, idea or opening</span>
-            <span className="mt-auto pt-3 text-sm text-slate-600">15 post types to choose from</span>
-          </Link>
+          <div className="rounded-lg border border-slate-200 bg-white p-4">
+            <div className="flex items-center gap-3">
+              <Avatar src={me?.avatarUrl} name={name} size={48} />
+              <Link href="/create" className="flex min-h-[48px] flex-1 items-center rounded-full border border-slate-400 px-5 text-sm font-semibold text-slate-500 transition hover:bg-slate-100">
+                Start a post
+              </Link>
+            </div>
+          </div>
 
-          <Link href="/feed" className={`${card} bg-indigo-50 ring-indigo-200 hover:shadow-indigo-900/10`}>
-            <span className="text-xs font-bold uppercase tracking-wide text-indigo-700">Feed</span>
-            <span className="font-heading mt-2 text-xl font-bold text-slate-900">See what is happening</span>
-            <span className="mt-auto pt-3 text-sm text-slate-600">
-              {drafts > 0 ? `${drafts} draft${drafts === 1 ? "" : "s"} saved on this device` : "Your drafts and updates"}
-            </span>
-          </Link>
-
-          <Link href="/account" className={`${card} bg-sky-50 ring-sky-200 hover:shadow-sky-900/10`}>
-            <span className="text-xs font-bold uppercase tracking-wide text-sky-700">Privacy</span>
-            <span className="font-heading mt-2 text-xl font-bold text-slate-900">Choose who sees your profile</span>
-            <span className="mt-auto pt-3 text-sm text-slate-600">Public, private or custom</span>
-          </Link>
+          <FeedList name={name} avatarUrl={me?.avatarUrl} />
         </div>
 
-        {data && steps.some((s) => !s.done) ? (
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="todo-heading">
-            <h2 id="todo-heading" className="font-heading text-lg font-bold text-slate-900">Finish your profile</h2>
-            <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {steps.map((s) => (
-                <li key={s.label} className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium ${s.done ? "bg-emerald-50 text-emerald-800" : "bg-slate-50 text-slate-700"}`}>
-                  <span aria-hidden="true" className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold ${s.done ? "bg-emerald-500 text-white" : "border-2 border-slate-300"}`}>
-                    {s.done ? "✓" : ""}
-                  </span>
-                  {s.label}
-                </li>
-              ))}
-            </ul>
-            <Link href="/profile-setup" className="mt-5 inline-flex min-h-[44px] items-center rounded-xl bg-brand-navy px-5 text-sm font-semibold text-white transition hover:bg-brand-ink">
-              Continue profile setup
-            </Link>
-          </section>
-        ) : null}
+        <aside aria-label="Next steps" className="lg:sticky lg:top-[84px] lg:self-start">
+          {me && todo.length > 0 ? (
+            <div className="rounded-lg border border-slate-200 bg-white p-4">
+              <h2 className="text-sm font-semibold text-slate-900">Finish your profile</h2>
+              <ul className="mt-3 space-y-2">
+                {todo.slice(0, 5).map((s) => (
+                  <li key={s.label}>
+                    <Link href="/profile-setup" className="flex items-center gap-2 text-sm text-slate-700 hover:text-indigo-700">
+                      <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-400 text-xs">+</span>
+                      Add your {s.label.toLowerCase()}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <Link href="/profile-setup" className="mt-4 inline-flex text-sm font-semibold text-indigo-700 hover:underline">
+                Continue profile setup
+              </Link>
+            </div>
+          ) : null}
+        </aside>
       </div>
     </AppShell>
   );

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import AppShell from '@/components/app/AppShell';
 import Select from '@/components/ui/Select';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
@@ -183,9 +184,9 @@ export default function OrgProfileSetupPage() {
   }
 
   const shell = (children: React.ReactNode) => (
-    <main className="min-h-screen w-full bg-slate-50">
-      <div className="mx-auto max-w-2xl px-4 py-10">{children}</div>
-    </main>
+    <AppShell variant="org">
+      <div className="mx-auto max-w-2xl px-4 py-6">{children}</div>
+    </AppShell>
   );
 
   if (loadError) {
@@ -215,9 +216,16 @@ export default function OrgProfileSetupPage() {
   return shell(
     <form
       onSubmit={onSubmit}
-      className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"
+      className="space-y-6 overflow-hidden rounded-lg border border-slate-200 bg-white pb-6 sm:pb-8 [&>*:not(.org-cover)]:mx-6 sm:[&>*:not(.org-cover)]:mx-8"
     >
-      <header className="space-y-2">
+      <div className="org-cover h-24 bg-slate-800" aria-hidden="true" />
+      <header className="-mt-14 space-y-2">
+        <span
+          aria-hidden="true"
+          className="flex h-20 w-20 items-center justify-center rounded-lg border-4 border-white bg-slate-200 text-3xl font-bold uppercase text-slate-600"
+        >
+          {view.name.trim().charAt(0)}
+        </span>
         <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
           {view.name}
         </h1>

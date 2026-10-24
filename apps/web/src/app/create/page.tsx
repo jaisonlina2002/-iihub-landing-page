@@ -2,124 +2,166 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AppShell from "@/components/app/AppShell";
+import Avatar from "@/components/app/Avatar";
+import { useMe } from "@/components/app/useMe";
 import { POST_DOMAINS } from "@/components/landing/content";
 import { addDraft, parseTags } from "@/lib/posts/drafts";
 
 /**
- * Create post: pick one of the 15 post types, then write it. Publishing needs
- * the posts service, which does not exist yet, so for now the post is saved as
- * a draft on this device and shows in the Feed. The page says so.
+ * Create post, laid out like a composer dialog: who is posting and what kind
+ * of post, a plain text area, tags, and one action. Publishing needs the posts
+ * service, which does not exist yet, so the button saves a draft on this
+ * device and the screen says so.
  */
 
-const TONES = [
-  { ring: "ring-indigo-200 bg-indigo-50", on: "bg-indigo-600 text-white ring-indigo-600", dot: "bg-indigo-500" },
-  { ring: "ring-emerald-200 bg-emerald-50", on: "bg-emerald-600 text-white ring-emerald-600", dot: "bg-emerald-500" },
-  { ring: "ring-amber-200 bg-amber-50", on: "bg-amber-500 text-slate-900 ring-amber-500", dot: "bg-amber-500" },
-  { ring: "ring-sky-200 bg-sky-50", on: "bg-sky-600 text-white ring-sky-600", dot: "bg-sky-500" },
-] as const;
+const TITLE_MAX = 80;
 
-const field =
-  "w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100";
+/** The first line of the post, shortened: it names the post in the feed. */
+function titleFrom(body: string) {
+  const first = body.trim().split("\n")[0];
+  return first.length > TITLE_MAX ? `${first.slice(0, TITLE_MAX - 1)}…` : first;
+}
 
 export default function CreatePostPage() {
   const router = useRouter();
+  const { me } = useMe();
   const [type, setType] = useState("");
-  const [title, setTitle] = useState("");
+  const [open, setOpen] = useState(false);
   const [body, setBody] = useState("");
   const [tags, setTags] = useState("");
-  const [errors, setErrors] = useState<{ type?: string; title?: string; body?: string; save?: string }>({});
+  const [error, setError] = useState<string | null>(null);
+  const picker = useRef<HTMLDivElement>(null);
+  const area = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => area.current?.focus(), []);
+
+  // Close the type list on an outside click or Escape.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!picker.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
 
   function submit() {
-    const next: typeof errors = {};
-    if (!type) next.type = "Choose what you are posting.";
-    if (title.trim().length < 3) next.title = "Give it a title of at least 3 characters.";
-    if (body.trim().length < 10) next.body = "Say a little more: at least 10 characters.";
-    setErrors(next);
-    if (Object.keys(next).length > 0) return;
-
-    const saved = addDraft({ type, title: title.trim(), body: body.trim(), tags: parseTags(tags) });
-    if (!saved) {
-      setErrors({ save: "This browser would not save the draft. Check that storage is allowed and try again." });
-      return;
-    }
-    router.push("/feed");
+    if (!type) return setError("Choose what you are posting.");
+    if (body.trim().length < 10) return setError("Write a little more: at least 10 characters.");
+    const saved = addDraft({ type, title: titleFrom(body), body: body.trim(), tags: parseTags(tags) });
+    if (!saved) return setError("This browser would not save the draft. Check that storage is allowed and try again.");
+    router.push("/home");
   }
+
+  const name = me?.username ?? "";
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6">
-        <header>
-          <h1 className="font-heading text-3xl font-extrabold tracking-tight text-slate-900">Create a post</h1>
-          <p className="mt-1 text-sm text-slate-600">Choose what you are sharing, then write it up.</p>
-        </header>
+      <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6">
+        <section aria-labelledby="create-heading" className="rounded-lg border border-slate-200 bg-white shadow-sm">
+          <header className="flex items-start justify-between gap-3 px-5 pt-5">
+            <div className="flex items-center gap-3">
+              <Avatar src={me?.avatarUrl} name={name} size={56} />
+              <div ref={picker} className="relative">
+                <h1 id="create-heading" className="text-base font-semibold text-slate-900">
+                  {name ? `@${name}` : "Create a post"}
+                </h1>
+                <button
+                  type="button"
+                  aria-haspopup="listbox"
+                  aria-expanded={open}
+                  onClick={() => setOpen((v) => !v)}
+                  className="mt-1 inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-full border border-slate-400 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                >
+                  {type || "Choose post type"}
+                  <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor" aria-hidden="true">
+                    <path d="M5.5 7.5 10 12l4.5-4.5-1.1-1.1L10 9.8 6.6 6.4z" />
+                  </svg>
+                </button>
 
-        <p role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          Publishing is coming soon. For now your post is saved as a draft on this device and appears in your{" "}
-          <Link href="/feed" className="font-semibold underline">feed</Link>.
-        </p>
-
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="type-heading">
-          <h2 id="type-heading" className="font-heading text-lg font-bold text-slate-900">1. What are you posting?</h2>
-          <div className="space-y-4">
-            {POST_DOMAINS.map((domain, i) => {
-              const tone = TONES[i % TONES.length];
-              return (
-                <fieldset key={domain.title}>
-                  <legend className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
-                    <span className={`h-2 w-2 rounded-full ${tone.dot}`} aria-hidden="true" />
-                    {domain.title}
-                  </legend>
-                  <div className="flex flex-wrap gap-2">
-                    {domain.items.map((item) => {
-                      const selected = type === item;
-                      return (
-                        <label key={item} className={`cursor-pointer rounded-full px-4 py-2 text-sm font-semibold ring-1 transition focus-within:ring-4 focus-within:ring-brand-orange/50 ${selected ? tone.on : `${tone.ring} text-slate-800 hover:brightness-95`}`}>
-                          <input type="radio" name="post-type" value={item} checked={selected} onChange={() => { setType(item); setErrors((e) => ({ ...e, type: undefined })); }} className="sr-only" />
-                          {item}
-                        </label>
-                      );
-                    })}
+                {open ? (
+                  <div role="listbox" aria-label="Post type" className="absolute left-0 top-full z-20 mt-2 max-h-72 w-72 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-xl">
+                    {POST_DOMAINS.map((domain) => (
+                      <div key={domain.title} role="group" aria-label={domain.title}>
+                        <p className="px-4 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{domain.title}</p>
+                        {domain.items.map((item) => (
+                          <button
+                            key={item}
+                            type="button"
+                            role="option"
+                            aria-selected={type === item}
+                            onClick={() => {
+                              setType(item);
+                              setOpen(false);
+                              setError(null);
+                            }}
+                            className={`flex w-full cursor-pointer items-center justify-between px-4 py-2 text-left text-sm hover:bg-slate-100 ${type === item ? "font-semibold text-slate-900" : "text-slate-700"}`}
+                          >
+                            {item}
+                            {type === item ? <span aria-hidden="true">✓</span> : null}
+                          </button>
+                        ))}
+                      </div>
+                    ))}
                   </div>
-                </fieldset>
-              );
-            })}
+                ) : null}
+              </div>
+            </div>
+            <Link href="/home" aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-full text-xl leading-none text-slate-500 hover:bg-slate-100">
+              ×
+            </Link>
+          </header>
+
+          <div className="px-5 pt-3">
+            <label htmlFor="post-body" className="sr-only">What do you want to talk about?</label>
+            <textarea
+              ref={area}
+              id="post-body"
+              rows={9}
+              value={body}
+              maxLength={5000}
+              onChange={(e) => {
+                setBody(e.target.value);
+                setError(null);
+              }}
+              placeholder="What do you want to talk about?"
+              className="w-full resize-none border-0 bg-transparent p-0 text-base leading-7 text-slate-900 outline-none placeholder:text-slate-500 focus:ring-0"
+            />
+            <div className="flex items-center gap-2 border-t border-slate-200 py-3">
+              <label htmlFor="post-tags" className="shrink-0 text-sm font-semibold text-slate-700">Tags</label>
+              <input
+                id="post-tags"
+                value={tags}
+                onChange={(e) => setTags(e.target.value)}
+                placeholder="robotics, iot, agriculture"
+                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:ring-0"
+              />
+              <span className="shrink-0 text-xs text-slate-500">{body.length}/5000</span>
+            </div>
           </div>
-          {errors.type ? <p role="alert" className="text-sm font-medium text-rose-600">{errors.type}</p> : null}
-        </section>
 
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="write-heading">
-          <h2 id="write-heading" className="font-heading text-lg font-bold text-slate-900">2. Write it</h2>
-
-          <div>
-            <label htmlFor="post-title" className="mb-1.5 block text-[13px] font-semibold text-slate-700">Title</label>
-            <input id="post-title" value={title} maxLength={120} onChange={(e) => { setTitle(e.target.value); setErrors((x) => ({ ...x, title: undefined })); }} placeholder="A short, clear title" aria-invalid={!!errors.title} className={field} />
-            {errors.title ? <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">{errors.title}</p> : null}
-          </div>
-
-          <div>
-            <label htmlFor="post-body" className="mb-1.5 block text-[13px] font-semibold text-slate-700">Details</label>
-            <textarea id="post-body" rows={6} value={body} maxLength={5000} onChange={(e) => { setBody(e.target.value); setErrors((x) => ({ ...x, body: undefined })); }} placeholder="What is it, who is it for, and what do you need?" aria-invalid={!!errors.body} className={`${field} resize-y`} />
-            <p className="mt-1 text-right text-xs text-slate-500">{body.length}/5000</p>
-            {errors.body ? <p role="alert" className="text-xs font-medium text-rose-600">{errors.body}</p> : null}
-          </div>
-
-          <div>
-            <label htmlFor="post-tags" className="mb-1.5 block text-[13px] font-semibold text-slate-700">
-              Tags <span className="font-normal text-slate-500">(optional, separated by commas)</span>
-            </label>
-            <input id="post-tags" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="robotics, iot, agriculture" className={field} />
-          </div>
-
-          {errors.save ? <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{errors.save}</p> : null}
-
-          <div className="flex justify-end gap-3 border-t border-slate-100 pt-5">
-            <Link href="/home" className="inline-flex min-h-[44px] items-center rounded-xl px-5 text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</Link>
-            <button type="button" onClick={submit} className="inline-flex min-h-[44px] items-center rounded-xl bg-brand-navy px-6 text-sm font-semibold text-white shadow-md shadow-brand-navy/25 transition hover:bg-brand-ink">
-              Save draft
-            </button>
-          </div>
+          <footer className="border-t border-slate-200 px-5 py-3">
+            {error ? <p role="alert" className="mb-2 text-sm font-medium text-rose-600">{error}</p> : null}
+            <div className="flex items-center justify-between gap-3">
+              <p role="note" className="text-xs text-slate-500">
+                Publishing is coming soon. This saves a draft on this device.
+              </p>
+              <button
+                type="button"
+                onClick={submit}
+                className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center rounded-full bg-indigo-700 px-6 text-sm font-semibold text-white transition hover:bg-indigo-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50"
+              >
+                Save draft
+              </button>
+            </div>
+          </footer>
         </section>
       </div>
     </AppShell>
