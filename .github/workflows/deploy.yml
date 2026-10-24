@@ -141,7 +141,11 @@ jobs:
           if [ -z "$API_URL" ]; then
             echo "::warning::Actions variable STAGING_API_URL is unset. The client bundle will carry an empty API URL."
           fi
-          docker build --target production \n            --build-arg NEXT_PUBLIC_API_URL="$API_URL" \n            --build-arg NEXT_PUBLIC_APP_ENV=staging \n            --build-arg NEXT_PUBLIC_TEST_EMAIL_DOMAINS="$TEST_EMAIL_DOMAINS" \n            -t "$IMAGE" .
+          docker build --target production \
+            --build-arg NEXT_PUBLIC_API_URL="$API_URL" \
+            --build-arg NEXT_PUBLIC_APP_ENV=staging \
+            --build-arg NEXT_PUBLIC_TEST_EMAIL_DOMAINS="$TEST_EMAIL_DOMAINS" \
+            -t "$IMAGE" .
           docker push "$IMAGE"
           echo "Pushed $IMAGE"
 
