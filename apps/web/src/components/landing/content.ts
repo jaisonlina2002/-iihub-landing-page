@@ -10,11 +10,76 @@ import type { IconName } from './icons';
  */
 
 export const NAV_LINKS = [
-  { href: '#why', label: 'Why IIHub' },
-  { href: '#ecosystem', label: 'The ecosystem' },
-  { href: '#stakeholders', label: 'Who it is for' },
+  { href: '#who', label: 'Who it is for' },
+  { href: '#why', label: 'How it starts' },
+  { href: '#ecosystem', label: 'Ecosystem' },
   { href: '#growth', label: 'How you grow' },
-  { href: '#posts', label: 'What you can post' },
+  { href: '#posts', label: 'Post types' },
+  { href: '#organisations', label: 'Organisations' },
+] as const;
+
+/** Facts about the product itself (FRD / Master doc), not usage statistics. */
+export const FACTS = [
+  { value: '7', label: 'ecosystem pillars' },
+  { value: '15', label: 'post types' },
+  { value: '5', label: 'personas, one account' },
+  { value: '3', label: 'IP states: Open, Ready to Patent, Patented' },
+] as const;
+
+/**
+ * FRD 2.2 - the four user classes and what each wants to do on the platform.
+ * `href` goes to the right sign-up: people join at /signup, organisations and
+ * institutions at /org/signup.
+ */
+export const AUDIENCES = [
+  {
+    id: 'students',
+    tab: 'Students and researchers',
+    who: 'UG and PG students, research scholars',
+    headline: 'Turn coursework into work people can verify.',
+    points: [
+      'Publish projects, thesis and papers with ownership on record',
+      'Apply for internships, jobs and freelance gigs',
+      'Find mentors, book lab resources, earn tokens and badges',
+    ],
+    cta: { label: 'Create your account', href: '/signup' },
+  },
+  {
+    id: 'mentors',
+    tab: 'Mentors and experts',
+    who: 'Faculty, industry experts, alumni mentors',
+    headline: 'Find the people who are ready for your guidance.',
+    points: [
+      'Discover mentees through the work they publish',
+      'Guide projects and review submissions',
+      'Post mentorship opportunities of your own',
+    ],
+    cta: { label: 'Create your account', href: '/signup' },
+  },
+  {
+    id: 'institutions',
+    tab: 'Institutions and labs',
+    who: 'Colleges, incubators, university admin',
+    headline: 'See and showcase everything your students build.',
+    points: [
+      'Manage students and projects department by department',
+      'Review and award work, and track placement and startup activity',
+      'List lab infrastructure so equipment does not sit idle',
+    ],
+    cta: { label: 'Register your institution', href: '/org/signup' },
+  },
+  {
+    id: 'sponsors',
+    tab: 'Sponsors and recruiters',
+    who: 'Companies, corporates, investors',
+    headline: 'Hire and fund from verified work, not just resumes.',
+    points: [
+      'Post internships, jobs, challenges and funding calls',
+      'Search verified talent by what they have built',
+      'Sponsor hackathons and track what comes out of them',
+    ],
+    cta: { label: 'Register your organisation', href: '/org/signup' },
+  },
 ] as const;
 
 /** FRD 2.2 / Master doc 4.2 - personas are profile contexts, not separate accounts. */
