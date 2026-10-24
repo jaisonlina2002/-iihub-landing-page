@@ -30,8 +30,6 @@ const config: Config = {
           "system-ui",
           "sans-serif",
         ],
-        // Landing page headlines and numerals.
-        display: ["var(--font-display)", "Georgia", "serif"],
       },
     },
   },

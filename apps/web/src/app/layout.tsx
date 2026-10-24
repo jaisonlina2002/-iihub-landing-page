@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Inter, Instrument_Serif, Outfit } from 'next/font/google';
+import { Inter, Outfit } from 'next/font/google';
 import './globals.css';
 
 /**
@@ -28,19 +28,6 @@ const outfit = Outfit({
   display: 'swap',
 });
 
-/**
- * Editorial display face for the public landing page only: large headlines and
- * numerals, via the `font-display` utility. Self-hosted at build time like the
- * others.
- */
-const instrumentSerif = Instrument_Serif({
-  subsets: ['latin'],
-  weight: '400',
-  style: ['normal', 'italic'],
-  variable: '--font-display',
-  display: 'swap',
-});
-
 export const metadata: Metadata = {
   title: 'I2HUB - Indian Innovators Hub',
   description:
@@ -54,9 +41,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body
-        className={`${inter.variable} ${outfit.variable} ${instrumentSerif.variable} antialiased`}
-      >
+      <body className={`${inter.variable} ${outfit.variable} antialiased`}>
         {children}
       </body>
     </html>

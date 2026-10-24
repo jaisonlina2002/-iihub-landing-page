@@ -13,9 +13,15 @@ const RING = 205;
 const NODE_W = 156;
 const NODE_H = 36;
 
-const INK = '#101318';
-const SAFFRON = '#B45F06';
-const COLOURS = [INK, INK, INK, INK, INK, INK, INK] as const;
+const COLOURS = [
+  '#4F46E5',
+  '#7C3AED',
+  '#059669',
+  '#0284C7',
+  '#0D9488',
+  '#D97706',
+  '#E11D48',
+] as const;
 
 const nodes = PILLARS.map((pillar, i) => {
   const angle = ((-90 + (360 / PILLARS.length) * i) * Math.PI) / 180;
@@ -40,27 +46,27 @@ export default function EcosystemMap() {
     >
       <defs>
         <radialGradient id="map-core" cx="50%" cy="40%" r="70%">
-          <stop offset="0%" stopColor="#262B35" />
-          <stop offset="100%" stopColor="#101318" />
+          <stop offset="0%" stopColor="#312E81" />
+          <stop offset="100%" stopColor="#0B1020" />
         </radialGradient>
       </defs>
 
       {/* Soft rings, one slowly turning (disabled for reduced motion). */}
-      <circle cx={CENTRE} cy={CENTRE} r={RING} fill="none" stroke="#101318" strokeOpacity="0.14" />
+      <circle cx={CENTRE} cy={CENTRE} r={RING} fill="none" stroke="#0B1020" strokeOpacity="0.08" />
       <g className="iihub-orbit">
         <circle
           cx={CENTRE}
           cy={CENTRE}
           r={RING - 38}
           fill="none"
-          stroke="#E07B16"
-          strokeOpacity="0.7"
+          stroke="#FF9933"
+          strokeOpacity="0.55"
           strokeWidth="1.5"
           strokeDasharray="3 9"
           strokeLinecap="round"
         />
       </g>
-      <circle cx={CENTRE} cy={CENTRE} r={112} fill="none" stroke="#101318" strokeOpacity="0.1" />
+      <circle cx={CENTRE} cy={CENTRE} r={112} fill="none" stroke="#0B1020" strokeOpacity="0.06" />
 
       {/* Spokes from the core to each pillar. */}
       {nodes.map((n) => (
@@ -71,13 +77,13 @@ export default function EcosystemMap() {
           x2={n.x}
           y2={n.y}
           stroke={n.colour}
-          strokeOpacity="0.22"
-          strokeWidth="1"
+          strokeOpacity="0.35"
+          strokeWidth="1.5"
         />
       ))}
 
       {/* Core. */}
-      <circle cx={CENTRE} cy={CENTRE} r={84} fill="#E07B16" fillOpacity="0.16" />
+      <circle cx={CENTRE} cy={CENTRE} r={84} fill="#FF9933" fillOpacity="0.18" />
       <circle cx={CENTRE} cy={CENTRE} r={70} fill="url(#map-core)" />
       <text
         x={CENTRE}
@@ -96,7 +102,7 @@ export default function EcosystemMap() {
         textAnchor="middle"
         fontSize="15"
         fontWeight="700"
-        fill="#F29A38"
+        fill="#FFB866"
         className="font-heading"
       >
         project
@@ -113,10 +119,9 @@ export default function EcosystemMap() {
             rx={NODE_H / 2}
             fill="#FFFFFF"
             stroke={n.colour}
-            strokeOpacity="0.35"
-            strokeWidth="1"
+            strokeWidth="1.5"
           />
-          <circle cx={n.x - NODE_W / 2 + 18} cy={n.y} r={11} fill={SAFFRON} />
+          <circle cx={n.x - NODE_W / 2 + 18} cy={n.y} r={11} fill={n.colour} />
           <text
             x={n.x - NODE_W / 2 + 18}
             y={n.y + 4}
@@ -132,7 +137,7 @@ export default function EcosystemMap() {
             y={n.y + 4.5}
             fontSize="13"
             fontWeight="600"
-            fill="#101318"
+            fill="#0B1020"
           >
             {n.name}
           </text>

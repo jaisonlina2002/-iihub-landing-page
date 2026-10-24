@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState, type KeyboardEvent } from 'react';
 
 import { AUDIENCES } from './content';
+import { Icon } from './icons';
 
 /**
  * "I am a..." switcher (FRD 2.2). One tab per user class; the panel shows what
@@ -31,7 +32,7 @@ export default function AudienceTabs() {
       <div
         role="tablist"
         aria-label="Choose who you are"
-        className="flex gap-8 overflow-x-auto border-b border-[#101318]/15 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {AUDIENCES.map((a, i) => (
           <button
@@ -44,10 +45,10 @@ export default function AudienceTabs() {
             tabIndex={active === i ? 0 : -1}
             onClick={() => setActive(i)}
             onKeyDown={(e) => onKeyDown(e, i)}
-            className={`-mb-px min-h-[44px] shrink-0 cursor-pointer whitespace-nowrap border-b-2 pb-3 pt-2 text-[15px] font-semibold transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#101318] ${
+            className={`min-h-[44px] shrink-0 cursor-pointer rounded-full border px-5 text-sm font-semibold transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
               active === i
-                ? 'border-[#101318] text-[#101318]'
-                : 'border-transparent text-[#5A6070] hover:text-[#101318]'
+                ? 'border-[#0B1020] bg-[#0B1020] text-white'
+                : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:bg-slate-50'
             }`}
           >
             {a.tab}
@@ -59,28 +60,33 @@ export default function AudienceTabs() {
         role="tabpanel"
         id={`audience-panel-${current.id}`}
         aria-labelledby={`audience-tab-${current.id}`}
-        className="grid gap-10 pt-12 lg:grid-cols-[1.1fr_1fr] lg:gap-16"
+        className="mt-6 grid gap-8 rounded-3xl border border-slate-200 bg-white p-7 shadow-[0_30px_60px_-40px_rgba(11,16,32,0.35)] sm:p-10 lg:grid-cols-[1.1fr_1fr]"
       >
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#5A6070]">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500">
             {current.who}
           </p>
-          <h3 className="font-display mt-4 text-4xl leading-[1.05] tracking-[-0.01em] text-[#101318] text-balance sm:text-5xl">
+          <h3 className="font-heading mt-3 text-2xl font-semibold leading-tight tracking-tight text-[#0B1020] text-balance sm:text-3xl">
             {current.headline}
           </h3>
           <Link
             href={current.cta.href}
-            className="mt-8 inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#101318] px-6 text-sm font-semibold text-white transition-colors duration-200 hover:bg-[#262B35] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#101318]"
+            className="mt-7 inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#0B1020] px-6 text-sm font-semibold text-white shadow-[0_12px_24px_-12px_rgba(11,16,32,0.7)] transition-colors duration-200 hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
           >
             {current.cta.label}
-            <span aria-hidden="true">&rarr;</span>
+            <Icon name="arrow" className="h-4 w-4" />
           </Link>
         </div>
 
-        <ul className="divide-y divide-[#101318]/12 border-y border-[#101318]/12">
+        <ul className="space-y-3">
           {current.points.map((point) => (
-            <li key={point} className="flex gap-4 py-5 text-base leading-7 text-[#101318]">
-              <span aria-hidden="true" className="mt-3 h-px w-5 shrink-0 bg-[#B45F06]" />
+            <li
+              key={point}
+              className="flex items-start gap-3 rounded-2xl bg-[#FAF7F2] px-5 py-4 text-sm font-medium leading-6 text-slate-800"
+            >
+              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#128807] text-white">
+                <Icon name="check" className="h-3.5 w-3.5" />
+              </span>
               {point}
             </li>
           ))}
