@@ -3,7 +3,18 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import AppShell from "@/components/app/AppShell";
+import {
+  AccountDetailsCard,
+  ComingSoonCard,
+  ProfileCard,
+  ResumeCard,
+  SecurityCard,
+  card,
+  SectionTitle,
+  useAccountDetails,
+} from "@/components/account/AccountSections";
 import PrivacySection from "@/components/account/PrivacySection";
+import { useMe } from "@/components/app/useMe";
 import { PrivacyError, getPrivacy, savePrivacy } from "@/lib/api/privacy";
 import {
   DEFAULT_PRIVACY,
@@ -12,10 +23,11 @@ import {
 } from "@/lib/profile/privacy";
 
 /**
- * My account. For now it holds the privacy settings: who can see the profile,
- * and whether contact details stay hidden. They live here rather than in
- * profile setup because they are about the account, not about the profile's
- * content, and a person comes back to change them.
+ * My account: who the account belongs to, the profile summary, privacy (who can
+ * see the profile and whether contact details stay hidden), password, the
+ * stored resume, and what is still to come. Privacy lives here rather than in
+ * profile setup because it is about the account, not the profile's content,
+ * and a person comes back to change it.
  */
 export default function AccountPage() {
   const [values, setValues] = useState<PrivacyValues>(DEFAULT_PRIVACY);
@@ -77,6 +89,10 @@ export default function AccountPage() {
     }
   }
 
+  // Declared after the privacy request so that one is always the first to go out.
+  const details = useAccountDetails();
+  const { me } = useMe();
+
   const shell = (children: React.ReactNode) => (
     <AppShell>
       <div className="mx-auto max-w-2xl px-4 py-8">{children}</div>
@@ -109,28 +125,22 @@ export default function AccountPage() {
 
   return shell(
     <div className="space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+      <header className={card}>
         <div>
-          <h1 className="font-heading text-3xl font-extrabold tracking-tight text-slate-900">
-            My account
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">Control who sees your profile and your contact details.</p>
+          <h1 className="text-lg font-extrabold text-[#0F172A]">My account</h1>
+          <p className="mt-1 text-xs text-slate-500">Your details, privacy, password and resume in one place.</p>
         </div>
-        <Link
-          href="/profile-setup"
-          className="text-sm font-semibold text-brand-navy underline-offset-4 hover:underline"
-        >
-          Edit my profile
-        </Link>
+        
       </header>
+
+      <AccountDetailsCard details={details} />
+      <ProfileCard me={me} />
 
       <section
         aria-labelledby="privacy-heading"
-        className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"
+        className={`${card} space-y-5`}
       >
-        <h2 id="privacy-heading" className="font-heading text-xl font-bold text-slate-900">
-          Privacy
-        </h2>
+        <SectionTitle id="privacy-heading" tone="text-sky-500">Privacy</SectionTitle>
 
         <PrivacySection values={values} onChange={change} error={fieldError} />
 
@@ -156,12 +166,16 @@ export default function AccountPage() {
             type="button"
             onClick={onSave}
             disabled={saving || !changed}
-            className="rounded-xl bg-brand-navy px-6 py-2.5 text-sm font-semibold text-white shadow-md shadow-brand-navy/25 transition hover:bg-brand-ink disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving ? "Saving…" : "Save changes"}
           </button>
         </div>
       </section>
+
+      <SecurityCard email={details?.email ?? null} />
+      <ResumeCard />
+      <ComingSoonCard />
     </div>,
   );
 }
