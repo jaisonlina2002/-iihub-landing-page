@@ -135,11 +135,13 @@ jobs:
           # this has to be a build arg - setting it on the running container
           # does nothing.
           API_URL: ${{ vars.STAGING_API_URL }}
+          # Staging only: the sign-up form lets these test mailbox domains through.
+          TEST_EMAIL_DOMAINS: ${{ vars.STAGING_TEST_EMAIL_DOMAINS || 'yopmail.com' }}
         run: |
           if [ -z "$API_URL" ]; then
             echo "::warning::Actions variable STAGING_API_URL is unset. The client bundle will carry an empty API URL."
           fi
-          docker build --target production --build-arg NEXT_PUBLIC_API_URL="$API_URL" -t "$IMAGE" .
+          docker build --target production \n            --build-arg NEXT_PUBLIC_API_URL="$API_URL" \n            --build-arg NEXT_PUBLIC_APP_ENV=staging \n            --build-arg NEXT_PUBLIC_TEST_EMAIL_DOMAINS="$TEST_EMAIL_DOMAINS" \n            -t "$IMAGE" .
           docker push "$IMAGE"
           echo "Pushed $IMAGE"
 

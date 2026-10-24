@@ -6,7 +6,10 @@ import {
   ORGANISATION_FORM_TYPES,
   emailDomain,
   isFreeMailDomain,
+  isTestEmailDomain,
+  organisationDomain,
   splitContactName,
+  testEmailDomains,
 } from './org-registration.constants';
 
 describe('organisation registration helpers (M2-4-06)', () => {
@@ -86,5 +89,44 @@ describe('organisation registration helpers (M2-4-06)', () => {
     for (const type of INSTITUTION_FORM_TYPES) {
       expect((ORGANISATION_FORM_TYPES as readonly string[]).includes(type)).toBe(false);
     }
+  });
+
+  describe('test mailbox domains (dev and staging only)', () => {
+    const dev = { TEST_EMAIL_DOMAINS: 'yopmail.com' } as NodeJS.ProcessEnv;
+
+    it('are off unless TEST_EMAIL_DOMAINS names them', () => {
+      expect(testEmailDomains({} as NodeJS.ProcessEnv)).toEqual([]);
+      expect(isFreeMailDomain('yopmail.com', {} as NodeJS.ProcessEnv)).toBe(true);
+    });
+
+    it('let a named domain through the work-email rule, exactly and only that domain', () => {
+      expect(isFreeMailDomain('yopmail.com', dev)).toBe(false);
+      expect(isFreeMailDomain('YopMail.com', dev)).toBe(false);
+      // Other throw-away and free mailboxes stay refused.
+      expect(isFreeMailDomain('mailinator.com', dev)).toBe(true);
+      expect(isFreeMailDomain('gmail.com', dev)).toBe(true);
+      // No sub-domain pass-through.
+      expect(isFreeMailDomain('evil.yopmail.com', dev)).toBe(true);
+    });
+
+    it('reads a comma separated list, ignoring spaces and case', () => {
+      const env = { TEST_EMAIL_DOMAINS: ' YopMail.com , mailinator.com ,, ' } as NodeJS.ProcessEnv;
+      expect(testEmailDomains(env)).toEqual(['yopmail.com', 'mailinator.com']);
+    });
+
+    it('are ignored outright when APP_ENV is production', () => {
+      const prod = { APP_ENV: 'production', TEST_EMAIL_DOMAINS: 'yopmail.com' } as NodeJS.ProcessEnv;
+      expect(testEmailDomains(prod)).toEqual([]);
+      expect(isFreeMailDomain('yopmail.com', prod)).toBe(true);
+      expect(isTestEmailDomain('yopmail.com', prod)).toBe(false);
+    });
+
+    it('register a test mailbox under its own domain, and a real address under its own', () => {
+      expect(organisationDomain('Acme.Labs@yopmail.com', dev)).toBe('acme-labs.yopmail.com');
+      expect(organisationDomain('first@yopmail.com', dev)).not.toBe(organisationDomain('second@yopmail.com', dev));
+      expect(organisationDomain('priya@acmeinnovations.in', dev)).toBe('acmeinnovations.in');
+      // With the switch off nothing is rewritten.
+      expect(organisationDomain('acme@yopmail.com', {} as NodeJS.ProcessEnv)).toBe('yopmail.com');
+    });
   });
 });

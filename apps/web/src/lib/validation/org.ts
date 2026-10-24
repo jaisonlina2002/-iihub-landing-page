@@ -225,10 +225,35 @@ export function extractEmailDomain(email: string): string {
 export function isFreeMailDomain(email: string): boolean {
   const domain = extractEmailDomain(email);
   if (!domain) return false;
+  if (isTestEmailDomain(domain)) return false;
 
   return FREE_MAIL_DOMAINS.some(
     (listed) => domain === listed || domain.endsWith(`.${listed}`)
   );
+}
+
+/**
+ * Mailbox domains the form lets through for TESTING ONLY, for example
+ * `yopmail.com`, so a tester can read the code in an open inbox.
+ *
+ * Set at build time (NEXT_PUBLIC_TEST_EMAIL_DOMAINS, comma separated) in the
+ * dev and staging builds and left empty in production, which also ignores it
+ * when NEXT_PUBLIC_APP_ENV=production. The API has the same setting and has
+ * the final say; this only stops the form refusing an address the server
+ * would accept. Exact domains only.
+ */
+export function testEmailDomains(): string[] {
+  if (process.env.NEXT_PUBLIC_APP_ENV?.trim().toLowerCase() === 'production') {
+    return [];
+  }
+  return (process.env.NEXT_PUBLIC_TEST_EMAIL_DOMAINS ?? '')
+    .split(',')
+    .map((domain) => domain.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+export function isTestEmailDomain(domain: string): boolean {
+  return testEmailDomains().includes(domain.trim().toLowerCase());
 }
 
 /**

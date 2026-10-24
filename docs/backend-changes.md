@@ -439,6 +439,34 @@ Web: `/company/[slug]` and `/institution/[slug]` (Home and About only) and
 component. Not built yet: finding pages (search or a directory), posts, Follow
 and the feed.
 
+### 6n. Test mailboxes in dev and staging (yopmail)
+
+Organisation sign-up refuses public mailboxes (Gmail, Yahoo, throw-away
+services such as yopmail). For testing, **dev and staging** can let named
+domains through so a tester can read the code in an open inbox:
+
+| Setting | Where | Value |
+|---|---|---|
+| `TEST_EMAIL_DOMAINS` (API) | local `.env`, staging compose | `yopmail.com` (comma separated, exact domains) |
+| `APP_ENV` (API) | local `development`, staging compose `staging` | production must be `production` |
+| `NEXT_PUBLIC_TEST_EMAIL_DOMAINS`, `NEXT_PUBLIC_APP_ENV` (web) | `apps/web/.env.local`; the staging web image build args | baked in at build |
+
+**Off by default and never in production:** with nothing set the list is empty,
+and the API ignores the setting whenever `APP_ENV=production`, so copying the
+staging settings to production changes nothing. Only the exact domain passes
+(`evil.yopmail.com` and other throw-away domains stay refused). The API has the
+final say; the web setting only stops the form refusing an address the server
+accepts.
+
+A test domain is shared by every tester, so each mailbox is registered under
+its own organisation domain: `acme@yopmail.com` becomes `acme.yopmail.com`.
+Without that, the second test organisation would be refused as a duplicate
+domain. The same mailbox cannot register twice (409).
+
+Staging: the compose default is `yopmail.com`; set `TEST_EMAIL_DOMAINS=` (empty)
+in the VM `.env` to switch it off. The deploy workflow builds the web image with
+`STAGING_TEST_EMAIL_DOMAINS` (default `yopmail.com`), so change both together.
+
 ---
 
 ## Known local-only issue (not blocking)

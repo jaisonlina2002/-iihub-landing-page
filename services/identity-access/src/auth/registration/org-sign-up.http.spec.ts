@@ -220,6 +220,44 @@ describeStack('Organisation sign-up and sign-in (HTTP)', () => {
       expect(await userByEmail(email.toLowerCase())).toBeNull();
     });
 
+    describe('test mailbox domains', () => {
+      const previous = { ...process.env };
+      afterEach(() => {
+        process.env.TEST_EMAIL_DOMAINS = previous.TEST_EMAIL_DOMAINS;
+        process.env.APP_ENV = previous.APP_ENV;
+        if (previous.TEST_EMAIL_DOMAINS === undefined) delete process.env.TEST_EMAIL_DOMAINS;
+        if (previous.APP_ENV === undefined) delete process.env.APP_ENV;
+      });
+
+      it('yopmail is refused by default', async () => {
+        delete process.env.TEST_EMAIL_DOMAINS;
+        const res = await orgSignUp({ email: `t-${randomUUID().slice(0, 8)}@yopmail.com` }).expect(400);
+        expect(res.body.message).toBe(ORG_MESSAGES.WORK_EMAIL);
+      });
+
+      it('is accepted when the environment allows it, one organisation per mailbox', async () => {
+        process.env.TEST_EMAIL_DOMAINS = 'yopmail.com';
+        delete process.env.APP_ENV;
+        const first = `first-${randomUUID().slice(0, 8)}@yopmail.com`;
+        const second = `second-${randomUUID().slice(0, 8)}@yopmail.com`;
+
+        await orgSignUp({ email: first }).expect(201);
+        await orgSignUp({ email: second }).expect(201);
+
+        const org = await orgByDomain(`${first.split('@')[0]}.yopmail.com`);
+        expect(org).not.toBeNull();
+        expect(await orgByDomain('yopmail.com')).toBeNull();
+        // The same mailbox cannot register twice.
+        await orgSignUp({ email: first }).expect(409);
+      });
+
+      it('stays refused in production even if the setting leaks in', async () => {
+        process.env.TEST_EMAIL_DOMAINS = 'yopmail.com';
+        process.env.APP_ENV = 'production';
+        await orgSignUp({ email: `t-${randomUUID().slice(0, 8)}@yopmail.com` }).expect(400);
+      });
+    });
+
     it('a domain that only looks like a free-mail name is accepted', async () => {
       const email = `a@notgmail-${randomUUID().slice(0, 8)}.com`;
       await orgSignUp({ email }).expect(201);

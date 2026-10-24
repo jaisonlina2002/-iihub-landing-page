@@ -17,6 +17,7 @@ import {
   ORG_STATUS,
   emailDomain,
   isFreeMailDomain,
+  organisationDomain,
   isInstitutionFormType,
   splitContactName,
 } from './org-registration.constants';
@@ -133,10 +134,13 @@ export class OrgRegistrationService {
     const isInstitution = isInstitutionFormType(dto.organisationType);
     const orgType = dto.organisationType;
 
-    const domain = emailDomain(dto.email);
-    if (!domain || isFreeMailDomain(domain)) {
+    const mailboxDomain = emailDomain(dto.email);
+    if (!mailboxDomain || isFreeMailDomain(mailboxDomain)) {
       throw new BadRequestException(ORG_MESSAGES.WORK_EMAIL);
     }
+    // The address's own domain, except a shared test mailbox domain, which
+    // is registered per mailbox (see organisationDomain).
+    const domain = organisationDomain(dto.email);
     if (await this.isDomainTaken(domain)) {
       throw new ConflictException(ORG_MESSAGES.DUPLICATE_DOMAIN);
     }

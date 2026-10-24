@@ -126,6 +126,12 @@ services:
       # This URI must be registered in the Google Cloud client character for character.
       GOOGLE_REDIRECT_URI: https://${API_HOST:?Set API_HOST in .env}/api/auth/callback
       WEB_APP_URL: https://${WEB_HOST:?Set WEB_HOST in .env}
+      # Staging lets testers use open mailboxes such as name@yopmail.com for
+      # organisation sign-up. Production must not: it sets APP_ENV=production
+      # and no TEST_EMAIL_DOMAINS. Set TEST_EMAIL_DOMAINS= (empty) in the VM
+      # .env to switch it off here too.
+      APP_ENV: staging
+      TEST_EMAIL_DOMAINS: ${TEST_EMAIL_DOMAINS-yopmail.com}
     depends_on:
       postgres:
         condition: service_healthy
