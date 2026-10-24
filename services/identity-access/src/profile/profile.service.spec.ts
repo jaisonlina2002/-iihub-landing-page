@@ -68,6 +68,9 @@ describe('ProfileService', () => {
     socialLinks: null,
     portfolioUrl: null,
     visibility: 'public',
+    visibilityAudience: [] as string[],
+    visibilityPeople: [] as string[],
+    hideContactInfo: true,
     educations: [] as unknown[],
     employment: [] as unknown[],
     ...overrides,
@@ -350,7 +353,7 @@ describe('ProfileService', () => {
         skills: ['react'],
         languages: [{ name: 'Tamil', level: 'native' }],
         linkedin: 'https://linkedin.com/in/asha',
-        visibility: 'college_only',
+        visibility: 'public',
       });
 
       expect(userUpdate).toHaveBeenCalledWith({
@@ -359,8 +362,74 @@ describe('ProfileService', () => {
           skills: ['react'],
           languages: [{ language: 'Tamil', level: 'native' }],
           socialLinks: { linkedin: 'https://linkedin.com/in/asha' },
-          visibility: 'college_only',
+          visibility: 'public',
+          visibilityAudience: [],
+          visibilityPeople: [],
         },
+      });
+    });
+
+    describe('visibility and contact privacy', () => {
+      const updated = () => {
+        const call = userUpdate.mock.calls[0];
+        return (call ? (call[0] as { data: Record<string, unknown> }).data : {});
+      };
+
+      beforeEach(() => {
+        userFindUnique.mockResolvedValue(freshUser());
+      });
+
+      it('saves a custom audience of groups and named people', async () => {
+        await service.saveStep3(USER_ID, {
+          visibility: 'custom',
+          visibilityAudience: ['college', 'work'],
+          visibilityPeople: ['ravi.s'],
+        });
+
+        expect(updated()).toMatchObject({
+          visibility: 'custom',
+          visibilityAudience: ['college', 'work'],
+          visibilityPeople: ['ravi.s'],
+        });
+      });
+
+      it('refuses a custom profile that names nobody', async () => {
+        await expect(
+          service.saveStep3(USER_ID, { visibility: 'custom', visibilityAudience: [] }),
+        ).rejects.toMatchObject({ status: 400 });
+        expect(userUpdate).not.toHaveBeenCalled();
+      });
+
+      it('clears the audience when the profile goes back to public or private', async () => {
+        userFindUnique.mockResolvedValue(
+          freshUser({ visibility: 'custom', visibilityAudience: ['college'], visibilityPeople: ['ravi.s'] }),
+        );
+        await service.saveStep3(USER_ID, { visibility: 'private' });
+
+        expect(updated()).toMatchObject({
+          visibility: 'private',
+          visibilityAudience: [],
+          visibilityPeople: [],
+        });
+      });
+
+      it('keeps the saved audience when only one part of a custom choice changes', async () => {
+        userFindUnique.mockResolvedValue(
+          freshUser({ visibility: 'custom', visibilityAudience: ['school'], visibilityPeople: [] }),
+        );
+        await service.saveStep3(USER_ID, { visibilityPeople: ['ravi.s'] });
+
+        expect(updated()).toMatchObject({
+          visibility: 'custom',
+          visibilityAudience: ['school'],
+          visibilityPeople: ['ravi.s'],
+        });
+      });
+
+      it('saves the contact-details switch on its own', async () => {
+        await service.saveStep3(USER_ID, { hideContactInfo: false });
+
+        expect(updated()).toEqual({ hideContactInfo: false });
       });
     });
 
@@ -394,6 +463,9 @@ describe('ProfileService', () => {
         socialLinks: { linkedin: 'https://linkedin.com/in/asha' },
         portfolioUrl: 'https://asha.dev',
         visibility: 'public',
+        visibilityAudience: [],
+        visibilityPeople: [],
+        hideContactInfo: true,
         educations: [
           {
             id: 'e1',
@@ -445,6 +517,9 @@ describe('ProfileService', () => {
         linkedin: 'https://linkedin.com/in/asha',
         portfolio: 'https://asha.dev',
         visibility: 'public',
+        visibilityAudience: [],
+        visibilityPeople: [],
+        hideContactInfo: true,
       });
     });
 

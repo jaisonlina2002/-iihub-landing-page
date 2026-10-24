@@ -27,6 +27,9 @@ interface SetupRow {
   socialLinks: unknown;
   portfolioUrl: string | null;
   visibility: string;
+  visibilityAudience: string[];
+  visibilityPeople: string[];
+  hideContactInfo: boolean;
   educations: {
     id: string;
     institutionName: string;
@@ -61,6 +64,9 @@ const SETUP_SELECT = {
   socialLinks: true,
   portfolioUrl: true,
   visibility: true,
+  visibilityAudience: true,
+  visibilityPeople: true,
+  hideContactInfo: true,
   educations: {
     orderBy: { startYear: 'asc' as const },
     select: {
@@ -285,6 +291,9 @@ export class ProfileService {
       socialLinks?: Prisma.InputJsonValue | typeof Prisma.JsonNull;
       portfolioUrl?: string | null;
       visibility?: string;
+      visibilityAudience?: string[];
+      visibilityPeople?: string[];
+      hideContactInfo?: boolean;
     } = {};
 
     if (dto.skills !== undefined) data.skills = dto.skills;
@@ -310,13 +319,56 @@ export class ProfileService {
         : Prisma.JsonNull;
     }
     if (dto.portfolio !== undefined) data.portfolioUrl = dto.portfolio;
-    if (dto.visibility !== undefined) data.visibility = dto.visibility;
+    if (dto.hideContactInfo !== undefined) data.hideContactInfo = dto.hideContactInfo;
+    Object.assign(data, await this.visibilityChanges(userId, dto));
 
     if (Object.keys(data).length > 0) {
       await this.prisma.user.update({ where: { id: userId }, data });
     }
 
     return this.getSetup(userId);
+  }
+
+  /**
+   * Works out the visibility columns for a step-3 save. The audience and the
+   * named people only mean something under `custom`; under public or private
+   * they are cleared, so a stale choice never lingers. A custom profile has
+   * to name at least one group or person, otherwise it would be private by
+   * accident.
+   */
+  private async visibilityChanges(
+    userId: string,
+    dto: ProfileStep3Dto,
+  ): Promise<{
+    visibility?: string;
+    visibilityAudience?: string[];
+    visibilityPeople?: string[];
+  }> {
+    const touched =
+      dto.visibility !== undefined ||
+      dto.visibilityAudience !== undefined ||
+      dto.visibilityPeople !== undefined;
+    if (!touched) return {};
+
+    const current = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { visibility: true, visibilityAudience: true, visibilityPeople: true },
+    });
+    const visibility = dto.visibility ?? current?.visibility ?? 'public';
+
+    if (visibility !== 'custom') {
+      return { visibility, visibilityAudience: [], visibilityPeople: [] };
+    }
+
+    const visibilityAudience = dto.visibilityAudience ?? current?.visibilityAudience ?? [];
+    const visibilityPeople = dto.visibilityPeople ?? current?.visibilityPeople ?? [];
+    if (visibilityAudience.length === 0 && visibilityPeople.length === 0) {
+      throw new HttpException(
+        { statusCode: HttpStatus.BAD_REQUEST, message: PROFILE_MESSAGES.CUSTOM_AUDIENCE_REQUIRED },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    return { visibility, visibilityAudience, visibilityPeople };
   }
 
   /**
@@ -401,6 +453,9 @@ export class ProfileService {
       linkedin: socialLinksLinkedin(row.socialLinks),
       portfolio: row.portfolioUrl,
       visibility: row.visibility,
+      visibilityAudience: row.visibilityAudience,
+      visibilityPeople: row.visibilityPeople,
+      hideContactInfo: row.hideContactInfo,
     };
   }
 }

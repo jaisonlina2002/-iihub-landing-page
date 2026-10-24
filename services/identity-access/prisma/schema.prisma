@@ -47,7 +47,10 @@ model User {
   socialLinks       Json?    @map("social_links")                    // { linkedin, ... } https URLs only (enforced in the app) - Step 3 of profile setup
   languages         Json     @default("[]")     // [{"language","level"}] up to 15 - shape validated in the app
   certifications    Json     @default("[]")     // [{"name","issuer","year","credential_url"}] - validated in the app
-  visibility        String   @default("public") @db.VarChar(15)      // public | college_only | restricted (CHECK in the migration)
+  visibility        String   @default("public") @db.VarChar(15)      // public | private | custom (CHECK in the migration)
+  visibilityAudience String[] @default([]) @map("visibility_audience") // custom only: college | work | school
+  visibilityPeople  String[] @default([]) @map("visibility_people")   // custom only: usernames, up to 25
+  hideContactInfo   Boolean  @default(true) @map("hide_contact_info") // keep email and mobile number off the profile
   phoneVerified     Boolean  @default(false) @map("phone_verified")
   termsVersion      String?  @map("terms_version") @db.VarChar(20)   // which T&C text was accepted at sign-up
   lastLoginAt       DateTime? @map("last_login_at") @db.Timestamptz

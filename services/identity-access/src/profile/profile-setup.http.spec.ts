@@ -476,7 +476,10 @@ Python`), 'cv-2.txt').expect(200);
         ],
         linkedin: 'https://www.linkedin.com/in/profile-spec',
         portfolio: 'https://example.com/portfolio',
-        visibility: 'college_only',
+        visibility: 'custom',
+        visibilityAudience: ['college', 'work'],
+        visibilityPeople: ['@Ravi.S', 'ravi.s'],
+        hideContactInfo: false,
       })
       .expect(200);
 
@@ -487,11 +490,17 @@ Python`), 'cv-2.txt').expect(200);
     ]);
     expect(saved.body.linkedin).toBe('https://www.linkedin.com/in/profile-spec');
     expect(saved.body.portfolio).toBe('https://example.com/portfolio');
-    expect(saved.body.visibility).toBe('college_only');
+    expect(saved.body).toMatchObject({
+      visibility: 'custom',
+      visibilityAudience: ['college', 'work'],
+      visibilityPeople: ['ravi.s'],
+      hideContactInfo: false,
+    });
 
     // Reload from the database.
     const reloaded = await as(tokenA).get('/api/profile/setup').expect(200);
-    expect(reloaded.body.visibility).toBe('college_only');
+    expect(reloaded.body.visibility).toBe('custom');
+    expect(reloaded.body.visibilityAudience).toEqual(['college', 'work']);
     expect(reloaded.body.skills).toEqual(['react', 'typescript']);
 
     // An empty value clears the link; the row keeps everything else.
@@ -503,7 +512,19 @@ Python`), 'cv-2.txt').expect(200);
 
     // Invalid values.
     await as(tokenA)
-      .put('/api/profile/setup/step-3', { visibility: 'private' })
+      .put('/api/profile/setup/step-3', { visibility: 'friends' })
+      .expect(400);
+    await as(tokenA)
+      .put('/api/profile/setup/step-3', { visibility: 'college_only' })
+      .expect(400);
+    await as(tokenA)
+      .put('/api/profile/setup/step-3', { visibility: 'custom', visibilityAudience: ['neighbours'] })
+      .expect(400);
+    await as(tokenA)
+      .put('/api/profile/setup/step-3', { visibility: 'custom', visibilityAudience: [], visibilityPeople: [] })
+      .expect(400);
+    await as(tokenA)
+      .put('/api/profile/setup/step-3', { visibilityPeople: ['not a username!'] })
       .expect(400);
     await as(tokenA)
       .put('/api/profile/setup/step-3', { skills: Array.from({ length: 31 }, (_, i) => `skill-${i}`) })

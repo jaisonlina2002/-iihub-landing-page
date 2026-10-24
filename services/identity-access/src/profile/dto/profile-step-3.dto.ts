@@ -3,11 +3,13 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUrl,
+  Matches,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
@@ -16,6 +18,8 @@ import {
   LANGUAGE_LEVEL_MAX,
   PROFILE_LIMITS,
   PROFILE_VISIBILITIES,
+  VISIBILITY_AUDIENCES,
+  VISIBILITY_PEOPLE_MAX,
 } from '../profile.constants';
 
 const trim = ({ value }: { value: unknown }) =>
@@ -108,4 +112,49 @@ export class ProfileStep3Dto {
     message: `Visibility must be one of: ${PROFILE_VISIBILITIES.join(', ')}`,
   })
   visibility?: string;
+
+  /** With `custom`: which of the person's own groups can see the profile. */
+  @Transform(({ value }) =>
+    Array.isArray(value)
+      ? [
+          ...new Set(
+            value
+              .filter((item): item is string => typeof item === 'string')
+              .map((item) => item.trim().toLowerCase()),
+          ),
+        ]
+      : value,
+  )
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(VISIBILITY_AUDIENCES.length)
+  @IsIn(VISIBILITY_AUDIENCES as unknown as string[], { each: true })
+  visibilityAudience?: string[];
+
+  /** With `custom`: usernames of the people it is shared with. A leading "@" is ignored. */
+  @Transform(({ value }) =>
+    Array.isArray(value)
+      ? [
+          ...new Set(
+            value
+              .filter((item): item is string => typeof item === 'string')
+              .map((item) => item.trim().replace(/^@/, '').toLowerCase())
+              .filter(Boolean),
+          ),
+        ]
+      : value,
+  )
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(VISIBILITY_PEOPLE_MAX)
+  @Matches(/^[a-z][a-z0-9._]{2,29}$/, {
+    each: true,
+    message: 'Each person must be a valid username',
+  })
+  visibilityPeople?: string[];
+
+  /** Keep the email address and mobile number off the profile. */
+  @IsOptional()
+  @IsBoolean()
+  hideContactInfo?: boolean;
 }

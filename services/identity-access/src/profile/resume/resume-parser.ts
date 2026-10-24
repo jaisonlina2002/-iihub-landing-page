@@ -49,6 +49,8 @@ export const RESUME_LIMITS = {
   SKILL_LENGTH_MAX: 50,
   LANGUAGES_MAX: 15,
   ABOUT_MAX: 3000,
+  /** A summary pulled from a resume is short; anything longer is almost certainly other sections. */
+  ABOUT_PARSED_MAX: 600,
   LOCATION_MAX: 150,
   DEGREE_MAX: 300,
   NAME_MAX: 200,
@@ -302,6 +304,15 @@ function headingKey(line: string): Exclude<SectionKey, 'header'> | null {
   return null;
 }
 
+/** A short, all-capitals line with no sentence punctuation reads as a heading. */
+function looksLikeUnknownHeading(line: string): boolean {
+  const cleaned = line.replace(/[:—–|_#*=•]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (cleaned.length < 3 || cleaned.length > 40) return false;
+  if (/\d|[.,;@]/.test(cleaned)) return false;
+  if (cleaned.split(' ').length > 5) return false;
+  return /[A-Z]/.test(cleaned) && cleaned === cleaned.toUpperCase();
+}
+
 function splitSections(lines: string[]): Record<SectionKey, string[]> {
   const sections: Record<SectionKey, string[]> = {
     header: [],
@@ -317,6 +328,13 @@ function splitSections(lines: string[]): Record<SectionKey, string[]> {
     const key = headingKey(line.trim());
     if (key) {
       current = key;
+      continue;
+    }
+    // Inside "About", a heading we do not know ("PROJECTS & ACHIEVEMENTS",
+    // "TECHNICAL TOOLS") still ends the summary. Without this the summary
+    // runs on and swallows every section after it.
+    if (current === 'about' && looksLikeUnknownHeading(line.trim())) {
+      current = 'other';
       continue;
     }
     sections[current].push(line);
@@ -535,9 +553,42 @@ function parseExperience(lines: string[]): ParsedExperience[] {
   return entries;
 }
 
+/** Lines that belong to the contact block or to a dated entry, never to a summary. */
+function isNotSummaryLine(line: string): boolean {
+  return (
+    RANGE.test(line) ||
+    /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.test(line) ||
+    /https?:\/\/|www\.|linkedin\.com|github\.com/i.test(line) ||
+    /(?:\+?\d[\d\s-]{8,}\d)/.test(line)
+  );
+}
+
+/**
+ * The summary: the first paragraph of the About section only, cut at a
+ * sentence end once it passes ABOUT_PARSED_MAX. A resume's summary is a few
+ * sentences; anything beyond that paragraph is another section.
+ */
 function parseAbout(lines: string[]): string | undefined {
-  const text = collapse(lines.map(stripBullet).join(' '));
-  return text ? text.slice(0, RESUME_LIMITS.ABOUT_MAX) : undefined;
+  const paragraph: string[] = [];
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) {
+      if (paragraph.length > 0) break;
+      continue;
+    }
+    if (isNotSummaryLine(line)) break;
+    paragraph.push(stripBullet(line));
+  }
+
+  const text = collapse(paragraph.join(' '));
+  if (!text) return undefined;
+  if (text.length <= RESUME_LIMITS.ABOUT_PARSED_MAX) return text;
+
+  const head = text.slice(0, RESUME_LIMITS.ABOUT_PARSED_MAX);
+  const lastStop = Math.max(head.lastIndexOf('. '), head.lastIndexOf('! '), head.lastIndexOf('? '));
+  if (lastStop >= 80) return head.slice(0, lastStop + 1);
+  // No sentence end in reach: cut at a word boundary instead.
+  return head.slice(0, head.lastIndexOf(' ')).trimEnd();
 }
 
 function parseLinks(text: string): { linkedin?: string; portfolio?: string } {
