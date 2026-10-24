@@ -68,7 +68,7 @@ export default function LegalPage({
         )}
       </nav>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-1 [scrollbar-width:thin]">
+      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-1">
         <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-center text-xs font-medium text-amber-800">
           Draft pending legal review. Final wording will replace this.
         </p>

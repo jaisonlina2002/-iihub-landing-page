@@ -646,7 +646,7 @@ export default function ProfileSetupPage() {
           </header>
 
           {/* Only this area scrolls, and only when a step is taller than the screen. */}
-          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-1 [scrollbar-width:thin]">
+          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-1">
             <div key={step} className={direction === "fwd" ? "ps-fwd" : "ps-back"}>
               {step === 1 && (
                 <StepAbout
