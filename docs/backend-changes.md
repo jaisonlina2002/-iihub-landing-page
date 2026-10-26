@@ -469,6 +469,19 @@ in the VM `.env` to switch it off. The deploy workflow builds the web image with
 
 ---
 
+## 7. Post attachments (M2-5-PST-03) — ✅ built (backend)
+
+`POST`/`GET /api/posts/:postId/attachments`,
+`GET /api/posts/:postId/attachments/:attachmentId/file` and
+`DELETE /api/posts/:postId/attachments/:attachmentId`. Multipart field `file`,
+PDF/DOCX/PPTX/XLSX/PNG/JPG/ZIP up to 50 MB (TC_POST_007). Every upload comes
+back with `scanStatus: "pending"` and its download answers `409` until a
+malware scanner exists, so the UI should show "awaiting security scan" rather
+than a download link. Full contract, errors and open decisions:
+[post-attachments.md](post-attachments.md).
+
+---
+
 ## Known local-only issue (not blocking)
 
 The Compose `identity-access` service passes `DATABASE_URL` through from the

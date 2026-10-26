@@ -1,0 +1,272 @@
+import { randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import type { Readable } from 'node:stream';
+
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+
+import { PrismaService } from '../../prisma/prisma.service';
+import { MALWARE_SCANNER, type MalwareScanner, type ScanVerdict } from '../../storage/malware-scanner';
+import {
+  OBJECT_STORAGE,
+  type ObjectStorage,
+  STORAGE_AREAS,
+  StorageObjectNotFoundError,
+} from '../../storage/object-storage';
+import { type IncomingFile, inspectUpload } from './attachment-policy';
+import { PostAccessService } from './post-access.service';
+
+export const ATTACHMENT_ERRORS = {
+  NOT_FOUND: 'Attachment not found.',
+  PENDING_SCAN:
+    'This file is waiting for a security scan and cannot be opened yet.',
+  INFECTED: 'This file failed the security scan and was not attached.',
+  FILE_MISSING: 'The file for this attachment is no longer available.',
+  STORAGE_UNAVAILABLE: 'File storage is unavailable. Please try again.',
+  SAVE_FAILED: 'The attachment could not be saved. Please try again.',
+} as const;
+
+/**
+ * pending  stored, waiting for a malware scan - cannot be downloaded
+ * clean    scanned clean - downloadable by the post's account
+ * missing  the record exists but its file does not (reported, never served)
+ */
+export type ScanStatus = 'pending' | 'clean' | 'missing';
+
+/** Safe display metadata - no storage key, path or URL. */
+export interface AttachmentView {
+  id: string;
+  postId: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedAt: Date;
+  scanStatus: ScanStatus;
+}
+
+export interface AttachmentDownload {
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  content: Readable;
+}
+
+interface AttachmentRow {
+  id: string;
+  postId: string;
+  storageRef: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  createdAt: Date;
+}
+
+const toView = (row: AttachmentRow, scanStatus: ScanStatus): AttachmentView => ({
+  id: row.id,
+  postId: row.postId,
+  fileName: row.fileName,
+  contentType: row.contentType,
+  sizeBytes: row.sizeBytes,
+  uploadedAt: row.createdAt,
+  scanStatus,
+});
+
+/**
+ * Post attachments (M2-5-PST-03). Files go to OBJECT_STORAGE under a
+ * server-generated key; post_attachments (PST-01) holds the reference and the
+ * display metadata. Every operation first checks that the caller's account
+ * owns the post.
+ */
+@Injectable()
+export class PostAttachmentsService {
+  private readonly logger = new Logger(PostAttachmentsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: PostAccessService,
+    @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+    @Inject(MALWARE_SCANNER) private readonly scanner: MalwareScanner,
+  ) {}
+
+  /**
+   * Validate -> store in quarantine -> scan -> record. The storage write and
+   * the database insert are not one transaction: if the insert fails, the
+   * stored object is deleted again (compensation); if the process dies in
+   * between, AttachmentCleanupService removes the unreferenced object later.
+   * The caller removes the temporary upload file (TempUploadCleanupInterceptor).
+   */
+  async upload(
+    userId: string,
+    postId: string,
+    file: IncomingFile | undefined,
+  ): Promise<AttachmentView> {
+    await this.access.findManageablePost(userId, postId);
+    const inspected = await inspectUpload(file);
+    const upload = file as IncomingFile;
+
+    // Opaque and unguessable; the user's file name never becomes a key or path.
+    const storageRef = randomUUID();
+    try {
+      await this.storage.put('quarantine', storageRef, createReadStream(upload.path));
+    } catch (error) {
+      this.logger.error(
+        `Storing an attachment for post ${postId} failed: ${(error as Error).message}`,
+      );
+      throw new ServiceUnavailableException(ATTACHMENT_ERRORS.STORAGE_UNAVAILABLE);
+    }
+
+    const verdict = await this.scan(storageRef);
+    if (verdict === 'infected') {
+      this.logger.warn(`Upload for post ${postId} was flagged by the malware scan`);
+      throw new UnprocessableEntityException(ATTACHMENT_ERRORS.INFECTED);
+    }
+
+    let row: AttachmentRow;
+    try {
+      row = await this.prisma.postAttachment.create({
+        data: {
+          postId,
+          storageRef,
+          fileName: inspected.fileName,
+          contentType: inspected.contentType,
+          sizeBytes: inspected.sizeBytes,
+          uploadedBy: userId,
+        },
+      });
+    } catch (error) {
+      this.logger.error(
+        `Saving the attachment record for post ${postId} failed: ${(error as Error).message}`,
+      );
+      await this.discardObject(storageRef);
+      throw new InternalServerErrorException(ATTACHMENT_ERRORS.SAVE_FAILED);
+    }
+
+    return toView(row, verdict === 'clean' ? 'clean' : 'pending');
+  }
+
+  async list(userId: string, postId: string): Promise<AttachmentView[]> {
+    await this.access.findManageablePost(userId, postId);
+    const rows = await this.prisma.postAttachment.findMany({
+      where: { postId },
+      orderBy: { createdAt: 'asc' },
+    });
+    return Promise.all(rows.map(async (row) => toView(row, await this.statusOf(row.storageRef))));
+  }
+
+  /**
+   * Only objects in the clean area are ever read. A pending file is refused
+   * with 409, whoever asks - owner access is not a substitute for scanning.
+   */
+  async download(
+    userId: string,
+    postId: string,
+    attachmentId: string,
+  ): Promise<AttachmentDownload> {
+    const row = await this.findAttachment(userId, postId, attachmentId);
+
+    const status = await this.statusOf(row.storageRef);
+    if (status === 'pending') throw new ConflictException(ATTACHMENT_ERRORS.PENDING_SCAN);
+    if (status === 'missing') return this.fileMissing(row);
+
+    try {
+      const content = await this.storage.read('clean', row.storageRef);
+      return {
+        fileName: row.fileName,
+        contentType: row.contentType,
+        sizeBytes: row.sizeBytes,
+        content,
+      };
+    } catch (error) {
+      if (error instanceof StorageObjectNotFoundError) return this.fileMissing(row);
+      this.logger.error(`Reading attachment ${row.id} failed: ${(error as Error).message}`);
+      throw new ServiceUnavailableException(ATTACHMENT_ERRORS.STORAGE_UNAVAILABLE);
+    }
+  }
+
+  /** Removes the record, then its file unless another record still points at it. */
+  async remove(userId: string, postId: string, attachmentId: string): Promise<void> {
+    const row = await this.findAttachment(userId, postId, attachmentId);
+    // deleteMany, not delete: when two requests delete the same attachment at
+    // once, the one that finds nothing left answers 404 instead of a 500.
+    const { count } = await this.prisma.postAttachment.deleteMany({
+      where: { id: row.id, postId },
+    });
+    if (count === 0) throw new NotFoundException(ATTACHMENT_ERRORS.NOT_FOUND);
+
+    const stillReferenced = await this.prisma.postAttachment.findFirst({
+      where: { storageRef: row.storageRef },
+      select: { id: true },
+    });
+    if (!stillReferenced) await this.discardObject(row.storageRef);
+  }
+
+  private async findAttachment(
+    userId: string,
+    postId: string,
+    attachmentId: string,
+  ): Promise<AttachmentRow> {
+    await this.access.findManageablePost(userId, postId);
+    // Scoped to the post the caller was authorised for: an attachment id from
+    // another post is "not found", however it was obtained.
+    const row = await this.prisma.postAttachment.findFirst({
+      where: { id: attachmentId, postId },
+    });
+    if (!row) throw new NotFoundException(ATTACHMENT_ERRORS.NOT_FOUND);
+    return row;
+  }
+
+  private async statusOf(storageRef: string): Promise<ScanStatus> {
+    if (await this.storage.exists('clean', storageRef)) return 'clean';
+    if (await this.storage.exists('quarantine', storageRef)) return 'pending';
+    return 'missing';
+  }
+
+  /**
+   * Runs the scanner over the quarantined object and moves it accordingly.
+   * Anything that goes wrong leaves the file in quarantine - unusable, never
+   * accidentally clean.
+   */
+  private async scan(storageRef: string): Promise<ScanVerdict> {
+    let verdict: ScanVerdict;
+    try {
+      verdict = await this.scanner.scan(await this.storage.read('quarantine', storageRef));
+    } catch (error) {
+      this.logger.warn(`Malware scan could not run: ${(error as Error).message}`);
+      return 'unavailable';
+    }
+
+    try {
+      if (verdict === 'clean') await this.storage.move(storageRef, 'quarantine', 'clean');
+      if (verdict === 'infected') await this.storage.move(storageRef, 'quarantine', 'infected');
+    } catch (error) {
+      this.logger.error(`Moving a scanned object failed: ${(error as Error).message}`);
+      if (verdict === 'clean') return 'unavailable';
+      await this.storage.remove('quarantine', storageRef).catch(() => undefined);
+    }
+    return verdict;
+  }
+
+  private async discardObject(storageRef: string): Promise<void> {
+    for (const area of STORAGE_AREAS) {
+      try {
+        await this.storage.remove(area, storageRef);
+      } catch (error) {
+        // Left for AttachmentCleanupService; never fails the request.
+        this.logger.error(`Removing stored object failed: ${(error as Error).message}`);
+      }
+    }
+  }
+
+  private fileMissing(row: AttachmentRow): never {
+    this.logger.error(`Attachment ${row.id} has a record but no stored file`);
+    throw new NotFoundException(ATTACHMENT_ERRORS.FILE_MISSING);
+  }
+}

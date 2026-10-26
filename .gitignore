@@ -18,6 +18,9 @@ playwright-report/
 # Docker volumes / local data
 *_data/
 
+# Post attachments stored on disk in development (M2-5-PST-03)
+services/identity-access/var/
+
 # Prisma generated client
 services/identity-access/src/generated/
 
