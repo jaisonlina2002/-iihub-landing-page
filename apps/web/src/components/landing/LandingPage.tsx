@@ -1,24 +1,28 @@
-import Image from 'next/image';
 import Link from 'next/link';
 
+import AudienceTabs from './AudienceTabs';
+import EcosystemMap from './EcosystemMap';
+import LandingNav from './LandingNav';
 import {
-  FEATURES,
-  NAV_LINKS,
-  ORGANISATIONS,
-  PERSONAS,
+  FOR_ORGANISATIONS,
+  ONE_UPLOAD,
+  PILLARS,
   POST_DOMAINS,
-  STEPS,
-  TRUST,
+  THREE_E,
 } from './content';
-import { Icon } from './icons';
 
 /* ------------------------------------------------------------------ */
-/* Design tokens                                                       */
-/* Palette follows the I2HUB prototype: navy (#0F172A) and indigo      */
-/* surfaces, saffron (#FF9933) and India green (#128807) accents.      */
-/* Only default Tailwind colours + arbitrary hex values are used, so   */
-/* no tailwind config change is needed. Headings use `font-heading`    */
-/* (Outfit); body text inherits Inter.                                 */
+/* Design                                                              */
+/*                                                                     */
+/* Follows the IIHub prototype's pitch page: a light slate page, navy  */
+/* text, indigo as the one accent with an indigo-to-teal gradient on   */
+/* the headline, a small saffron eyebrow, and the animated radial      */
+/* ecosystem network as the centrepiece. Fonts are the app's own:      */
+/* Outfit for headings (`font-heading`), Inter for everything else.    */
+/*                                                                     */
+/* Kept short on purpose: sections are separated by whitespace, not    */
+/* boxes. The motion is CSS only (see MOTION_CSS) and switches off for */
+/* anyone who prefers reduced motion.                                  */
 /* ------------------------------------------------------------------ */
 
 const CONTAINER = 'mx-auto w-full max-w-6xl px-5 sm:px-8';
@@ -27,592 +31,151 @@ const FOCUS =
 const FOCUS_ON_DARK =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
 
-const BTN_BASE =
-  'inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold transition-all duration-200';
-const BTN_PRIMARY = `${BTN_BASE} ${FOCUS} bg-slate-900 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_10px_24px_-12px_rgba(15,23,42,0.7)] hover:bg-slate-800`;
-const BTN_OUTLINE = `${BTN_BASE} ${FOCUS} border border-slate-200 bg-white text-slate-900 shadow-sm hover:border-slate-300 hover:bg-slate-50`;
+const BUTTON =
+  'inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl px-6 text-sm font-semibold transition-colors duration-200';
+const BTN_PRIMARY = `${BUTTON} ${FOCUS} bg-indigo-600 text-white shadow-lg shadow-indigo-600/25 hover:bg-indigo-700`;
+const BTN_OUTLINE = `${BUTTON} ${FOCUS} border border-slate-300 bg-white text-slate-800 hover:border-slate-400 hover:bg-slate-50`;
+const BTN_ON_DARK = `${BUTTON} ${FOCUS_ON_DARK} bg-white text-slate-900 hover:bg-slate-100`;
 
-const TRICOLOR = 'bg-gradient-to-r from-[#FF9933] via-white to-[#128807]';
-const NAVY_SURFACE = 'bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900';
+const HEADLINE_GRADIENT =
+  'linear-gradient(90deg, #4F46E5, #0D9488, #10B981, #4F46E5)';
 
-/* ------------------------------------------------------------------ */
-/* Shared pieces                                                       */
-/* ------------------------------------------------------------------ */
+const MOTION_CSS = `
+@keyframes lp-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes lp-hub-in { from { opacity: 0; transform: scale(0.7); } to { opacity: 1; transform: scale(1); } }
+@keyframes lp-node-in { from { opacity: 0; transform: translateY(12px) scale(0.95); } to { opacity: 1; transform: none; } }
+@keyframes lp-spin { to { transform: rotate(360deg); } }
+@keyframes lp-dash { from { stroke-dashoffset: 20; } to { stroke-dashoffset: 0; } }
+@keyframes lp-pulse-ring { 0% { transform: scale(0.9); opacity: 0.45; } 80%, 100% { transform: scale(1.9); opacity: 0; } }
+@keyframes lp-marquee { to { transform: translateX(-50%); } }
+@keyframes lp-sheen { to { background-position: 200% 50%; } }
+@keyframes lp-reveal { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+@keyframes lp-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
-function Eyebrow({
-  children,
-  tone = 'light',
-}: {
-  children: React.ReactNode;
-  tone?: 'light' | 'dark';
-}) {
-  const colours =
-    tone === 'dark'
-      ? 'border-[#FF9933]/30 bg-[#FF9933]/10 text-[#FFB866]'
-      : 'border-[#FF9933]/30 bg-[#FF9933]/10 text-amber-800';
-  return (
-    <p
-      className={`inline-flex items-center rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-[0.16em] ${colours}`}
-    >
-      {children}
-    </p>
-  );
+.lp-rise { animation: lp-rise 0.8s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.lp-swap { animation: lp-rise 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.lp-hub { transform-box: fill-box; transform-origin: center; animation: lp-hub-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.lp-node { transform-box: fill-box; transform-origin: center; opacity: 0; animation: lp-node-in 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.lp-orbit { transform-box: fill-box; transform-origin: center; animation: lp-spin 60s linear infinite; }
+.lp-flow { animation: lp-dash 1.4s linear infinite; }
+.lp-pulse { transform-box: fill-box; transform-origin: center; animation: lp-pulse-ring 3.2s ease-out infinite; }
+.lp-marquee { animation: lp-marquee 55s linear infinite; }
+.lp-ticker:hover .lp-marquee { animation-play-state: paused; }
+.lp-sheen { background-size: 200% 100%; animation: lp-sheen 7s linear infinite; }
+
+/* Scroll-driven entrances: browsers without support simply show the content. */
+@supports (animation-timeline: view()) {
+  .lp-reveal { animation: lp-reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
+  .lp-bar { transform-origin: left; animation: lp-grow linear both; animation-timeline: view(); animation-range: entry 10% entry 80%; }
 }
 
-function SectionHeading({
-  eyebrow,
-  title,
-  children,
-  tone = 'light',
-}: {
-  eyebrow: string;
-  title: string;
-  children?: React.ReactNode;
-  tone?: 'light' | 'dark';
-}) {
-  const dark = tone === 'dark';
-  return (
-    <div className="max-w-2xl">
-      <Eyebrow tone={tone}>{eyebrow}</Eyebrow>
-      <h2
-        className={`font-heading mt-4 text-3xl font-semibold tracking-tight text-balance sm:text-[2.5rem] sm:leading-[1.15] ${
-          dark ? 'text-white' : 'text-slate-900'
-        }`}
-      >
-        {title}
-      </h2>
-      {children ? (
-        <p
-          className={`mt-4 text-base leading-7 ${
-            dark ? 'text-slate-300' : 'text-slate-600'
-          }`}
-        >
-          {children}
-        </p>
-      ) : null}
-    </div>
-  );
+@media (prefers-reduced-motion: reduce) {
+  .lp-rise, .lp-swap, .lp-hub, .lp-orbit, .lp-flow, .lp-pulse, .lp-marquee, .lp-sheen, .lp-reveal, .lp-bar { animation: none !important; }
+  .lp-node { opacity: 1; animation: none !important; }
 }
-
-/* ------------------------------------------------------------------ */
-/* Header                                                              */
-/* ------------------------------------------------------------------ */
-
-function Header() {
-  return (
-    <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
-      <div className={`h-1 w-full ${TRICOLOR}`} aria-hidden="true" />
-
-      <div className={`${CONTAINER} flex h-16 items-center justify-between gap-4`}>
-        <Link href="/" className={`shrink-0 rounded ${FOCUS}`} aria-label="I2HUB home">
-          <Image
-            src="/iihub-logo.png"
-            alt="I2HUB - Indian Innovators Hub"
-            width={613}
-            height={267}
-            priority
-            className="h-9 w-auto sm:h-10"
-          />
-        </Link>
-
-        <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
-          {NAV_LINKS.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className={`cursor-pointer rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors duration-200 hover:bg-slate-100 hover:text-slate-900 ${FOCUS}`}
-            >
-              {link.label}
-            </a>
-          ))}
-        </nav>
-
-        <div className="flex items-center gap-2">
-          <Link
-            href="/login"
-            className={`${BTN_BASE} ${FOCUS} px-3 text-slate-700 hover:bg-slate-100 hover:text-slate-900 sm:px-4`}
-          >
-            <Icon name="login" className="hidden h-4 w-4 sm:block" />
-            Log in
-          </Link>
-          <Link href="/signup" className={`${BTN_PRIMARY} px-4`}>
-            Sign up
-            <Icon name="arrow" className="hidden h-4 w-4 sm:block" />
-          </Link>
-        </div>
-      </div>
-
-      {/* Mobile section links: a scrollable row instead of hiding navigation. */}
-      <nav
-        aria-label="Primary"
-        className="flex gap-1 overflow-x-auto border-t border-slate-100 px-3 py-2 [scrollbar-width:none] md:hidden [&::-webkit-scrollbar]:hidden"
-      >
-        {NAV_LINKS.map((link) => (
-          <a
-            key={link.href}
-            href={link.href}
-            className={`shrink-0 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 ${FOCUS}`}
-          >
-            {link.label}
-          </a>
-        ))}
-      </nav>
-    </header>
-  );
-}
+`;
 
 /* ------------------------------------------------------------------ */
 /* Hero                                                                */
 /* ------------------------------------------------------------------ */
 
-const TAG_STYLES: Record<string, string> = {
-  'Research & Projects': 'bg-indigo-50 text-indigo-700 ring-indigo-100',
-  'Ready to Patent': 'bg-amber-50 text-amber-800 ring-amber-200',
-  'NDA protected': 'bg-rose-50 text-rose-700 ring-rose-100',
-};
-
-function HeroBackdrop() {
-  return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-      <div
-        className="absolute inset-0"
-        style={{
-          backgroundImage:
-            'linear-gradient(to right, rgb(15 23 42 / 0.045) 1px, transparent 1px), linear-gradient(to bottom, rgb(15 23 42 / 0.045) 1px, transparent 1px)',
-          backgroundSize: '44px 44px',
-          maskImage:
-            'radial-gradient(ellipse 75% 65% at 50% 0%, #000 35%, transparent 100%)',
-          WebkitMaskImage:
-            'radial-gradient(ellipse 75% 65% at 50% 0%, #000 35%, transparent 100%)',
-        }}
-      />
-      <div className="absolute -right-32 -top-40 h-[30rem] w-[30rem] rounded-full bg-[#FF9933]/15 blur-3xl" />
-      <div className="absolute -left-40 top-40 h-[26rem] w-[26rem] rounded-full bg-teal-400/10 blur-3xl" />
-    </div>
-  );
-}
-
 function Hero() {
   return (
     <section className="relative isolate overflow-hidden bg-slate-50">
-      <HeroBackdrop />
       <div
-        className={`${CONTAINER} grid items-center gap-16 pb-24 pt-14 sm:pt-20 lg:grid-cols-[1.08fr_0.92fr] lg:pb-28 lg:pt-24`}
-      >
-        <div>
-          <p className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-slate-700 shadow-sm">
-            <span className="h-2 w-2 rounded-full bg-[#128807]" aria-hidden="true" />
-            Connect &middot; Collaborate &middot; Create
-          </p>
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-0 -z-10 h-[34rem] w-[60rem] -translate-x-1/2 rounded-full bg-indigo-200/40 blur-3xl"
+      />
 
-          <h1 className="font-heading mt-7 text-[2.5rem] font-semibold leading-[1.08] tracking-tight text-slate-900 text-balance sm:text-5xl lg:text-[3.5rem]">
-            One place for{' '}
-            <span className="bg-gradient-to-r from-indigo-600 via-teal-600 to-emerald-600 bg-clip-text text-transparent">
-              India&rsquo;s innovators
-            </span>
-            , institutions and opportunities.
-          </h1>
-
-          <p className="mt-6 max-w-xl text-lg leading-8 text-slate-600">
-            I2HUB brings students, researchers, mentors, companies and
-            universities onto a single platform. Share your work, find the right
-            people and turn ideas into projects, jobs and ventures.
-          </p>
-
-          <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-            <Link href="/signup" className={`${BTN_PRIMARY} h-12 px-6 text-base`}>
-              Create your account
-              <Icon name="arrow" className="h-5 w-5" />
-            </Link>
-            <Link href="#platform" className={`${BTN_OUTLINE} h-12 px-6 text-base`}>
-              See what&rsquo;s inside
-            </Link>
-          </div>
-
-          <p className="mt-5 text-sm text-slate-600">
-            Already have an account?{' '}
-            <Link
-              href="/login"
-              className={`rounded font-semibold text-indigo-700 underline decoration-indigo-200 underline-offset-4 transition-colors hover:decoration-indigo-600 ${FOCUS}`}
-            >
-              Log in
-            </Link>
-          </p>
-
-          <div className="mt-10 border-t border-slate-200 pt-6">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
-              One account, five personas
-            </p>
-            <ul className="mt-3 flex flex-wrap gap-2">
-              {PERSONAS.map((p) => (
-                <li
-                  key={p.name}
-                  className="rounded-full border border-slate-200 bg-white px-3 py-1 text-sm font-medium text-slate-700"
-                >
-                  {p.name}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-
-        {/* Illustrative example of a post - labelled as such, no fake metrics. */}
-        <div className="relative mx-auto w-full max-w-md lg:max-w-none">
-          <div
-            aria-hidden="true"
-            className={`absolute -inset-x-3 -bottom-5 top-6 -z-10 rotate-[2.5deg] overflow-hidden rounded-[28px] ${NAVY_SURFACE} shadow-2xl`}
-          >
-            <div className={`h-1 w-full ${TRICOLOR}`} />
-          </div>
-
-          <article className="relative rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_30px_60px_-30px_rgba(15,23,42,0.45)] sm:p-7">
-            <div className="flex items-center justify-between">
-              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500">
-                Example post
-              </p>
-              <span className="flex gap-1" aria-hidden="true">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#FF9933]" />
-                <span className="h-1.5 w-1.5 rounded-full bg-slate-200" />
-                <span className="h-1.5 w-1.5 rounded-full bg-[#128807]" />
-              </span>
-            </div>
-            <h2 className="font-heading mt-4 text-xl font-semibold leading-snug text-slate-900 sm:text-2xl">
-              Low-cost soil sensor network for small farms
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-slate-600">
-              A PG project with a working prototype, looking for a mentor and a
-              pilot partner.
-            </p>
-            <ul className="mt-5 flex flex-wrap gap-2" aria-label="Post details">
-              {['Research & Projects', 'Ready to Patent', 'NDA protected'].map(
-                (tag) => (
-                  <li
-                    key={tag}
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${TAG_STYLES[tag]}`}
-                  >
-                    {tag === 'NDA protected' ? (
-                      <Icon name="lock" className="h-3.5 w-3.5" />
-                    ) : null}
-                    {tag}
-                  </li>
-                )
-              )}
-            </ul>
-            <div className="mt-6 flex items-center gap-3 border-t border-slate-100 pt-5">
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 to-teal-600 text-white">
-                <Icon name="user" className="h-5 w-5" />
-              </span>
-              <div className="text-sm">
-                <p className="font-semibold text-slate-900">
-                  Student &middot; Researcher
-                </p>
-                <p className="flex items-center gap-1 text-slate-600">
-                  <Icon name="check" className="h-4 w-4 text-[#128807]" />
-                  Verified institution
-                </p>
-              </div>
-            </div>
-          </article>
-
-          {/* Decorative: the three IP states a project can carry. */}
-          <div
-            aria-hidden="true"
-            className="absolute -bottom-9 -left-5 hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-xl sm:block"
-          >
-            <p className="px-1 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
-              IP status
-            </p>
-            <div className="mt-2 flex gap-1 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
-              <span className="rounded-lg px-2.5 py-1 text-slate-500">Open</span>
-              <span className="rounded-lg bg-[#FF9933] px-2.5 py-1 text-slate-950 shadow-sm">
-                Ready to Patent
-              </span>
-              <span className="rounded-lg px-2.5 py-1 text-slate-500">Patented</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Post-type ticker (decorative; the Posts section lists them for AT) */
-/* ------------------------------------------------------------------ */
-
-const MARQUEE_CSS = `
-@keyframes iihub-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-.iihub-marquee { animation: iihub-marquee 55s linear infinite; }
-.iihub-ticker:hover .iihub-marquee { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) { .iihub-marquee { animation: none; } }
-`;
-
-function PostTypeTicker() {
-  const items = POST_DOMAINS.flatMap((d) => d.items);
-  const loop = [...items, ...items];
-  return (
-    <div
-      aria-hidden="true"
-      className={`iihub-ticker relative overflow-hidden border-y border-[#FF9933]/40 ${NAVY_SURFACE} py-4`}
-    >
-      <style dangerouslySetInnerHTML={{ __html: MARQUEE_CSS }} />
-      <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-gradient-to-r from-slate-900 to-transparent" />
-      <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-16 bg-gradient-to-l from-slate-900 to-transparent" />
-      <ul className="iihub-marquee flex w-max items-center">
-        {loop.map((item, i) => (
-          <li
-            key={`${item}-${i}`}
-            className="flex items-center gap-3 whitespace-nowrap px-6 text-sm font-medium text-slate-200"
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-[#FF9933]" />
-            {item}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Who it is for                                                       */
-/* ------------------------------------------------------------------ */
-
-function Who() {
-  return (
-    <section id="who" className="scroll-mt-28 bg-white py-20 sm:py-28">
-      <div className={CONTAINER}>
-        <SectionHeading
-          eyebrow="Who it is for"
-          title="Built for people and for organisations"
+      <div className={`${CONTAINER} pb-16 pt-16 text-center sm:pt-24`}>
+        <p
+          className="lp-rise inline-block rounded-full border border-[#FF9933]/40 bg-[#FF9933]/10 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.18em] text-amber-800"
         >
-          Individuals use one profile for everything they do. Organisations get
-          their own profile and dashboard.
-        </SectionHeading>
+          India Innovators Hub
+        </p>
 
-        <div className="mt-14 grid gap-6 lg:grid-cols-2">
-          <div className="relative overflow-hidden rounded-3xl border border-slate-200 bg-white p-7 sm:p-9">
-            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-600 to-teal-500" aria-hidden="true" />
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-700 ring-1 ring-indigo-100">
-              <Icon name="user" />
-            </span>
-            <h3 className="font-heading mt-5 text-2xl font-semibold text-slate-900">
-              Individuals
-            </h3>
-            <p className="mt-2 text-slate-600">
-              One account, five personas. Switch context, not login.
-            </p>
-            <ul className="mt-7 divide-y divide-slate-100 border-t border-slate-100">
-              {PERSONAS.map((p, i) => (
-                <li
-                  key={p.name}
-                  className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3.5"
-                >
-                  <span className="flex items-baseline gap-3">
-                    <span className="w-5 text-xs font-semibold tabular-nums text-slate-400">
-                      {String(i + 1).padStart(2, '0')}
-                    </span>
-                    <span className="font-semibold text-slate-900">{p.name}</span>
-                  </span>
-                  <span className="pl-8 text-sm text-slate-600 sm:pl-0">{p.note}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="relative overflow-hidden rounded-3xl border border-slate-200 bg-slate-50 p-7 sm:p-9">
-            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#FF9933] to-amber-400" aria-hidden="true" />
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-teal-700 ring-1 ring-slate-200">
-              <Icon name="building" />
-            </span>
-            <h3 className="font-heading mt-5 text-2xl font-semibold text-slate-900">
-              Organisations
-            </h3>
-            <p className="mt-2 text-slate-600">
-              Verified profiles with a dashboard to manage people and posts.
-            </p>
-            <ul className="mt-7 space-y-3">
-              {ORGANISATIONS.map((o) => (
-                <li
-                  key={o.name}
-                  className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-4"
-                >
-                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#128807] text-white">
-                    <Icon name="check" className="h-3.5 w-3.5" />
-                  </span>
-                  <span>
-                    <span className="block font-semibold text-slate-900">{o.name}</span>
-                    <span className="mt-0.5 block text-sm leading-6 text-slate-600">
-                      {o.note}
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Posts                                                               */
-/* ------------------------------------------------------------------ */
-
-const DOMAIN_TONES = [
-  { bar: 'bg-blue-600', chip: 'bg-blue-50 text-blue-700', check: 'text-blue-600' },
-  { bar: 'bg-emerald-600', chip: 'bg-emerald-50 text-emerald-700', check: 'text-emerald-600' },
-  { bar: 'bg-purple-600', chip: 'bg-purple-50 text-purple-700', check: 'text-purple-600' },
-  { bar: 'bg-amber-500', chip: 'bg-amber-50 text-amber-800', check: 'text-amber-600' },
-] as const;
-
-function Posts() {
-  return (
-    <section id="posts" className="scroll-mt-28 bg-slate-50 py-20 sm:py-28">
-      <div className={CONTAINER}>
-        <SectionHeading
-          eyebrow="What you can share"
-          title="15 post types, one common format"
+        <h1
+          className="lp-rise font-heading mx-auto mt-7 max-w-4xl text-[2.6rem] font-extrabold leading-[1.05] tracking-tight text-slate-900 text-balance sm:text-6xl lg:text-7xl"
+          style={{ animationDelay: '0.08s' }}
         >
-          Whatever you are working on, there is a post type for it, and every
-          type works with the same feed, search and application flow.
-        </SectionHeading>
-
-        <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {POST_DOMAINS.map((domain, i) => {
-            const tone = DOMAIN_TONES[i % DOMAIN_TONES.length];
-            return (
-              <div
-                key={domain.title}
-                className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white"
-              >
-                <div className={`h-1 ${tone.bar}`} aria-hidden="true" />
-                <div className="flex flex-1 flex-col p-6">
-                  <span
-                    className={`self-start rounded-full px-2.5 py-0.5 text-xs font-semibold ${tone.chip}`}
-                  >
-                    {domain.items.length} types
-                  </span>
-                  <h3 className="font-heading mt-4 text-lg font-semibold text-slate-900">
-                    {domain.title}
-                  </h3>
-                  <p className="mt-1 text-sm text-slate-600">{domain.blurb}</p>
-                  <ul className="mt-5 space-y-2.5 border-t border-slate-100 pt-5">
-                    {domain.items.map((item) => (
-                      <li
-                        key={item}
-                        className="flex items-start gap-2 text-sm font-medium text-slate-800"
-                      >
-                        <Icon
-                          name="check"
-                          className={`mt-0.5 h-4 w-4 shrink-0 ${tone.check}`}
-                        />
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Platform                                                            */
-/* ------------------------------------------------------------------ */
-
-const FEATURE_TONES = [
-  'bg-indigo-50 text-indigo-700 ring-indigo-100',
-  'bg-blue-50 text-blue-700 ring-blue-100',
-  'bg-rose-50 text-rose-700 ring-rose-100',
-  'bg-emerald-50 text-emerald-700 ring-emerald-100',
-  'bg-teal-50 text-teal-700 ring-teal-100',
-  'bg-amber-50 text-amber-700 ring-amber-100',
-  'bg-purple-50 text-purple-700 ring-purple-100',
-  'bg-sky-50 text-sky-700 ring-sky-100',
-] as const;
-
-function Platform() {
-  return (
-    <section id="platform" className="scroll-mt-28 bg-white py-20 sm:py-28">
-      <div className={CONTAINER}>
-        <SectionHeading
-          eyebrow="Platform"
-          title="Everything an innovation ecosystem needs"
-        >
-          The tools around the posts: protection for your work, structured
-          hiring, shared resources and a clear record of who did what.
-        </SectionHeading>
-
-        <ul className="mt-14 grid overflow-hidden rounded-3xl border border-slate-200 bg-slate-200 sm:grid-cols-2 lg:grid-cols-4 [&>li]:bg-white gap-px">
-          {FEATURES.map((f, i) => (
-            <li key={f.title} className="p-7">
-              <span
-                className={`flex h-11 w-11 items-center justify-center rounded-xl ring-1 ${
-                  FEATURE_TONES[i % FEATURE_TONES.length]
-                }`}
-              >
-                <Icon name={f.icon} className="h-5 w-5" />
-              </span>
-              <h3 className="font-heading mt-5 text-base font-semibold text-slate-900">
-                {f.title}
-              </h3>
-              <p className="mt-2 text-sm leading-6 text-slate-600">{f.body}</p>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* How it works                                                        */
-/* ------------------------------------------------------------------ */
-
-const STEP_TONES = [
-  'bg-emerald-600',
-  'bg-blue-600',
-  'bg-purple-600',
-  'bg-[#FF9933] text-slate-950',
-] as const;
-
-function How() {
-  return (
-    <section id="how" className="scroll-mt-28 bg-slate-50 py-20 sm:py-28">
-      <div className={CONTAINER}>
-        <SectionHeading
-          eyebrow="How it works"
-          title="From sign-up to collaboration in four steps"
-        />
-        <ol className="relative mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          Where India&rsquo;s Next Innovators{' '}
           <span
-            aria-hidden="true"
-            className="absolute left-[12%] right-[12%] top-[2.6rem] hidden border-t-2 border-dashed border-slate-300 lg:block"
-          />
-          {STEPS.map((step, i) => (
-            <li
-              key={step.title}
-              className="relative rounded-2xl border border-slate-200 bg-white p-6"
-            >
-              <span
-                className={`font-heading relative flex h-10 w-10 items-center justify-center rounded-full text-base font-semibold text-white ring-4 ring-slate-50 ${
-                  STEP_TONES[i % STEP_TONES.length]
-                }`}
-              >
+            className="lp-sheen bg-clip-text text-transparent"
+            style={{ backgroundImage: HEADLINE_GRADIENT }}
+          >
+            Get Discovered.
+          </span>
+        </h1>
+
+        <p
+          className="lp-rise mx-auto mt-6 max-w-2xl text-lg leading-8 text-slate-600"
+          style={{ animationDelay: '0.16s' }}
+        >
+          Publish your projects and ideas, get them verified and protected,
+          then connect with the mentors, institutions, employers and funders
+          who can take them further.
+        </p>
+
+        <div
+          className="lp-rise mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row"
+          style={{ animationDelay: '0.24s' }}
+        >
+          <Link href="/signup" className={`${BTN_PRIMARY} h-12 px-7 text-base`}>
+            Create your account
+            <span aria-hidden="true">&rarr;</span>
+          </Link>
+          <Link href="#ecosystem" className={`${BTN_OUTLINE} h-12 px-7 text-base`}>
+            Explore the ecosystem
+          </Link>
+        </div>
+
+        <p className="lp-rise mt-6 text-sm text-slate-600" style={{ animationDelay: '0.32s' }}>
+          Already a member?{' '}
+          <Link href="/login" className={`rounded font-semibold text-indigo-700 underline decoration-indigo-200 underline-offset-4 hover:decoration-indigo-600 ${FOCUS}`}>
+            Log in
+          </Link>
+          <span className="mx-3 text-slate-300" aria-hidden="true">
+            |
+          </span>
+          Company or college?{' '}
+          <Link href="/org/signup" className={`rounded font-semibold text-indigo-700 underline decoration-indigo-200 underline-offset-4 hover:decoration-indigo-600 ${FOCUS}`}>
+            Register your organisation
+          </Link>
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Ecosystem: the animated network (FRD FR-2.1)                        */
+/* ------------------------------------------------------------------ */
+
+function Ecosystem() {
+  return (
+    <section id="ecosystem" className="scroll-mt-16 bg-slate-50 pb-20 sm:pb-28">
+      <div className={CONTAINER}>
+        <div className="lp-reveal mx-auto max-w-2xl text-center">
+          <h2 className="font-heading text-3xl font-bold tracking-tight text-slate-900 text-balance sm:text-4xl">
+            One platform. Complete innovation ecosystem.
+          </h2>
+          <p className="mt-4 text-base leading-7 text-slate-600">
+            Seven pillars on a single network, from the first project to a
+            funded venture. Connect, collaborate, create.
+          </p>
+        </div>
+
+        {/* FR-2.4: the diagram from `sm` up, a plain numbered list below. */}
+        <div className="mx-auto mt-10 hidden max-w-[40rem] sm:block">
+          <EcosystemMap />
+        </div>
+        <ol className="mx-auto mt-8 grid max-w-sm grid-cols-2 gap-x-6 gap-y-3 sm:hidden">
+          {PILLARS.map((p, i) => (
+            <li key={p.name} className="flex items-center gap-2.5 text-sm font-semibold text-slate-800">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white">
                 {i + 1}
               </span>
-              <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400">
-                Step {String(i + 1).padStart(2, '0')}
-              </p>
-              <h3 className="font-heading mt-1 text-lg font-semibold text-slate-900">
-                {step.title}
-              </h3>
-              <p className="mt-2 text-sm leading-6 text-slate-600">{step.body}</p>
+              {p.name}
             </li>
           ))}
         </ol>
@@ -622,40 +185,143 @@ function How() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Trust                                                               */
+/* Post types: a ticker (the prototype's spotlight strip)              */
 /* ------------------------------------------------------------------ */
 
-function Trust() {
-  return (
-    <section className={`relative isolate overflow-hidden ${NAVY_SURFACE} py-20 sm:py-28`}>
-      <div
-        aria-hidden="true"
-        className="absolute -right-24 top-1/2 -z-10 h-80 w-80 -translate-y-1/2 rounded-full bg-indigo-500/20 blur-3xl"
-      />
-      <div className={`${CONTAINER} grid items-center gap-12 lg:grid-cols-2`}>
-        <div>
-          <span className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 text-[#FFB866] ring-1 ring-white/15">
-            <Icon name="shield" />
+const POST_TYPES = POST_DOMAINS.flatMap((domain) => domain.items);
+
+function Posts() {
+  const row = (hidden: boolean) => (
+    <ul
+      aria-hidden={hidden ? 'true' : undefined}
+      aria-label={hidden ? undefined : 'The 15 post types'}
+      className="flex shrink-0 items-center"
+    >
+      {POST_TYPES.map((type) => (
+        <li key={type} className="flex items-center whitespace-nowrap text-sm font-semibold text-white">
+          {type}
+          <span aria-hidden="true" className="mx-6 text-[#FF9933]">
+            &bull;
           </span>
-          <SectionHeading
-            eyebrow="Trust and security"
-            title="Your account and your work stay protected"
-            tone="dark"
-          >
-            The server decides who you are and what you can do. Nothing sensitive
-            depends on what the browser claims.
-          </SectionHeading>
+        </li>
+      ))}
+    </ul>
+  );
+
+  return (
+    <section id="posts" className="bg-slate-900 py-5" aria-label="What you can post">
+      <div className="lp-ticker flex items-center gap-8 overflow-hidden">
+        <p className="hidden shrink-0 pl-8 text-xs font-bold uppercase tracking-[0.18em] text-[#FFB866] md:block">
+          What you can post
+        </p>
+        <div className="flex overflow-hidden">
+          <div className="lp-marquee flex shrink-0">
+            {row(false)}
+            {row(true)}
+          </div>
         </div>
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {TRUST.map((item) => (
-            <li
-              key={item}
-              className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.06] p-5 text-sm font-medium leading-6 text-slate-100"
-            >
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#128807] text-white">
-                <Icon name="check" className="h-3.5 w-3.5" />
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* How it starts: one upload                                           */
+/* ------------------------------------------------------------------ */
+
+function Why() {
+  return (
+    <section id="why" className="scroll-mt-16 bg-white py-20 sm:py-28">
+      <div className={CONTAINER}>
+        <div className="lp-reveal mx-auto max-w-3xl text-center">
+          <h2 className="font-heading text-3xl font-bold tracking-tight text-slate-900 text-balance sm:text-5xl">
+            It starts with one upload. Then everything else connects to it.
+          </h2>
+          <p className="mt-5 text-base leading-7 text-slate-600">
+            Your ideas, verified, connected and rewarded.
+          </p>
+        </div>
+
+        <ol className="relative mt-14 grid gap-10 md:grid-cols-3 md:gap-8">
+          <span
+            aria-hidden="true"
+            className="absolute left-[16.6%] right-[16.6%] top-5 hidden h-px bg-gradient-to-r from-indigo-200 via-indigo-400 to-indigo-200 md:block"
+          />
+          {ONE_UPLOAD.map((step, i) => (
+            <li key={step.title} className="lp-reveal relative text-center">
+              <span className="relative mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-indigo-600 text-sm font-bold text-white shadow-lg shadow-indigo-600/30 ring-8 ring-white">
+                {i + 1}
               </span>
-              {item}
+              <h3 className="font-heading mt-5 text-xl font-semibold text-slate-900">{step.title}</h3>
+              <p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-slate-600">{step.body}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Who it is for                                                       */
+/* ------------------------------------------------------------------ */
+
+function Who() {
+  return (
+    <section id="who" className="scroll-mt-16 bg-slate-50 py-20 sm:py-28">
+      <div className={CONTAINER}>
+        <div className="lp-reveal max-w-2xl">
+          <h2 className="font-heading text-3xl font-bold tracking-tight text-slate-900 text-balance sm:text-5xl">
+            Pick who you are. See what you get.
+          </h2>
+        </div>
+        <div className="mt-10">
+          <AudienceTabs />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* How you grow: the 3E model                                          */
+/* ------------------------------------------------------------------ */
+
+const E_BARS = ['bg-sky-400', 'bg-indigo-400', 'bg-indigo-600'] as const;
+
+function Growth() {
+  return (
+    <section id="growth" className="scroll-mt-16 bg-white py-20 sm:py-28">
+      <div className={CONTAINER}>
+        <div className="lp-reveal mx-auto max-w-3xl text-center">
+          <h2 className="font-heading text-3xl font-bold tracking-tight text-slate-900 text-balance sm:text-5xl">
+            Learn. Get exposure. Gain experience.
+          </h2>
+          <p className="mt-5 text-base leading-7 text-slate-600">
+            IIHub follows the 70:20:10 model: a little formal learning, more
+            from other people, and most of it from doing real work.
+          </p>
+        </div>
+
+        <div
+          className="lp-bar mx-auto mt-12 flex h-3.5 max-w-4xl overflow-hidden rounded-full"
+          role="img"
+          aria-label="Learning mix: 10 percent education, 20 percent exposure, 70 percent experience"
+        >
+          {THREE_E.map((e, i) => (
+            <span key={e.name} style={{ width: `${e.share}%` }} className={E_BARS[i]} />
+          ))}
+        </div>
+
+        <ul className="mx-auto mt-8 grid max-w-4xl gap-8 md:grid-cols-[1fr_2fr_7fr] md:gap-6">
+          {THREE_E.map((e) => (
+            <li key={e.name} className="lp-reveal">
+              <p className="font-heading text-4xl font-extrabold text-slate-900">
+                {e.share}
+                <span className="text-xl text-indigo-600">%</span>
+              </p>
+              <p className="mt-1 text-sm font-bold text-slate-900">{e.name}</p>
+              <p className="mt-1 text-sm leading-6 text-slate-600">{e.line}</p>
             </li>
           ))}
         </ul>
@@ -665,107 +331,149 @@ function Trust() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Final call to action - the sign-up / log-in decision point          */
+/* Organisations and institutions                                      */
 /* ------------------------------------------------------------------ */
 
-function FinalCta() {
+/** A labelled example of the page an organisation gets. No real data. */
+function OrgPagePreview() {
   return (
-    <section className="bg-white py-20 sm:py-28">
-      <div className={CONTAINER}>
-        <div className="grid overflow-hidden rounded-[28px] border border-slate-200 shadow-[0_40px_80px_-40px_rgba(15,23,42,0.35)] lg:grid-cols-[1.1fr_1fr]">
-          <div className={`relative isolate overflow-hidden ${NAVY_SURFACE} p-8 sm:p-12`}>
-            <div className={`absolute inset-x-0 top-0 h-1 ${TRICOLOR}`} aria-hidden="true" />
-            <div
-              aria-hidden="true"
-              className="absolute -bottom-24 -left-16 -z-10 h-72 w-72 rounded-full bg-[#FF9933]/20 blur-3xl"
-            />
-            <h2 className="font-heading text-3xl font-semibold leading-tight tracking-tight text-white text-balance sm:text-4xl">
-              Ready to put your work in front of the right people?
-            </h2>
-            <p className="mt-4 text-base text-slate-300">
-              Creating an account takes a couple of minutes.
+    <figure className="lp-reveal w-full">
+      <div
+        role="img"
+        aria-label="Example of an organisation page on IIHub"
+        className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/10"
+      >
+        <div className="flex items-center gap-1.5 border-b border-slate-200 bg-slate-50 px-4 py-3" aria-hidden="true">
+          <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
+          <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
+          <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
+          <span className="ml-3 rounded bg-white px-3 py-1 text-[11px] text-slate-500">iihub / company / acme-labs</span>
+        </div>
+        <div aria-hidden="true">
+          <div className="h-24 bg-gradient-to-r from-indigo-700 via-indigo-600 to-sky-500" />
+          <div className="px-6 pb-0">
+            <span className="font-heading -mt-8 flex h-16 w-16 items-center justify-center rounded-xl border-4 border-white bg-slate-900 text-xl font-black text-white shadow-md">
+              AL
+            </span>
+            <p className="font-heading mt-3 text-xl font-extrabold text-slate-900">Acme Labs</p>
+            <p className="text-sm text-slate-600">Tools for builders</p>
+            <p className="text-sm text-slate-500">Startup &middot; Software &middot; Bengaluru</p>
+            <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+              Domain verified
             </p>
-            <p className="mt-10 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">
-              Connect &middot; Collaborate &middot; Create
-            </p>
-          </div>
-
-          <div className="flex flex-col justify-center gap-4 bg-white p-8 sm:p-12">
-            <Link
-              href="/signup"
-              className={`group flex items-center gap-4 rounded-2xl bg-slate-900 p-5 text-white shadow-lg transition-colors duration-200 hover:bg-slate-800 ${FOCUS}`}
-            >
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#FF9933] text-slate-950">
-                <Icon name="userPlus" />
-              </span>
-              <span className="flex-1">
-                <span className="block text-base font-semibold">
-                  Create your account
-                </span>
-                <span className="block text-sm text-slate-300">New to I2HUB</span>
-              </span>
-              <Icon
-                name="arrow"
-                className="h-5 w-5 transition-transform duration-200 group-hover:translate-x-1"
-              />
-            </Link>
-
-            <Link
-              href="/login"
-              className={`group flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 transition-colors duration-200 hover:border-slate-300 hover:bg-slate-50 ${FOCUS}`}
-            >
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
-                <Icon name="login" />
-              </span>
-              <span className="flex-1">
-                <span className="block text-base font-semibold">Log in</span>
-                <span className="block text-sm text-slate-600">
-                  Already have an account
-                </span>
-              </span>
-              <Icon
-                name="arrow"
-                className="h-5 w-5 text-slate-400 transition-transform duration-200 group-hover:translate-x-1 group-hover:text-slate-700"
-              />
-            </Link>
-
-            <p className="mt-2 flex items-center gap-2 text-sm text-slate-500">
-              <Icon name="lock" className="h-4 w-4 text-[#128807]" />
-              {TRUST[0]}
-            </p>
+            <div className="mt-4 flex gap-6 border-t border-slate-200 text-sm font-semibold">
+              <span className="border-b-2 border-indigo-600 py-3 text-indigo-700">Home</span>
+              <span className="py-3 text-slate-500">About</span>
+            </div>
           </div>
         </div>
+      </div>
+      <figcaption className="mt-3 text-center text-xs text-slate-500">
+        An example page. Every signed-in user can open yours.
+      </figcaption>
+    </figure>
+  );
+}
+
+function Organisations() {
+  return (
+    <section id="organisations" className="scroll-mt-16 bg-slate-50 py-20 sm:py-28">
+      <div className={`${CONTAINER} grid items-center gap-14 lg:grid-cols-2 lg:gap-20`}>
+        <div className="lp-reveal">
+          <h2 className="font-heading text-3xl font-bold tracking-tight text-slate-900 text-balance sm:text-5xl">
+            Your own page, verified by your own domain.
+          </h2>
+          <p className="mt-5 text-base leading-7 text-slate-600">
+            Companies and colleges register with a work email. Proving the
+            domain earns a verified page that everyone on IIHub can open.
+          </p>
+
+          <dl className="mt-8 space-y-5">
+            {FOR_ORGANISATIONS.map((card) => (
+              <div key={card.title}>
+                <dt className="text-sm font-bold text-slate-900">{card.title}</dt>
+                <dd className="mt-1 text-sm leading-6 text-slate-600">{card.who}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <div className="mt-9 flex flex-col gap-3 sm:flex-row">
+            <Link href="/org/signup" className={BTN_PRIMARY}>
+              Register your organisation
+              <span aria-hidden="true">&rarr;</span>
+            </Link>
+            <Link href="/org/login" className={BTN_OUTLINE}>
+              Organisation sign in
+            </Link>
+          </div>
+        </div>
+
+        <OrgPagePreview />
       </div>
     </section>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* Footer                                                              */
+/* Final call to action and footer                                     */
 /* ------------------------------------------------------------------ */
 
-function Footer() {
+function FinalCta() {
   return (
-    <footer className="bg-slate-50">
-      <div className={`h-px w-full ${TRICOLOR}`} aria-hidden="true" />
+    <section className="relative isolate overflow-hidden bg-slate-900 py-20 text-center sm:py-28">
       <div
-        className={`${CONTAINER} flex flex-col gap-4 py-8 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between`}
-      >
-        <p>
-          <span className="font-heading font-semibold text-slate-900">I2HUB</span>{' '}
-          &ndash; Indian Innovators Hub
+        aria-hidden="true"
+        className="absolute left-1/2 top-0 -z-10 h-80 w-[44rem] -translate-x-1/2 rounded-full bg-indigo-500/25 blur-3xl"
+      />
+      <div className={CONTAINER}>
+        <h2 className="lp-reveal font-heading mx-auto max-w-3xl text-3xl font-extrabold tracking-tight text-white text-balance sm:text-5xl">
+          Upload one project. See who it reaches.
+        </h2>
+        <p className="mx-auto mt-5 max-w-lg text-base leading-7 text-slate-300">
+          Create an account in a couple of minutes and share your first piece
+          of work.
         </p>
-        <nav aria-label="Footer" className="flex items-center gap-6">
+        <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <Link href="/signup" className={`${BTN_ON_DARK} h-12 px-7 text-base`}>
+            Create your account
+            <span aria-hidden="true">&rarr;</span>
+          </Link>
           <Link
             href="/login"
-            className={`rounded font-medium hover:text-slate-900 ${FOCUS}`}
+            className={`${BUTTON} ${FOCUS_ON_DARK} h-12 border border-white/25 px-7 text-base text-white hover:bg-white/10`}
           >
             Log in
           </Link>
-          <Link
-            href="/signup"
-            className={`rounded font-semibold text-indigo-700 hover:text-indigo-900 ${FOCUS}`}
-          >
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Footer() {
+  return (
+    <footer className="bg-slate-900">
+      <div aria-hidden="true" className="h-px w-full bg-gradient-to-r from-[#FF9933] via-white/60 to-[#128807]" />
+      <div
+        className={`${CONTAINER} flex flex-col gap-5 py-8 text-sm text-slate-400 sm:flex-row sm:items-center sm:justify-between`}
+      >
+        <p>
+          <span className="font-heading font-bold text-white">I2HUB</span> &ndash; India Innovators Hub
+        </p>
+        <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <Link href="/terms" className={`rounded hover:text-white ${FOCUS_ON_DARK}`}>
+            Terms
+          </Link>
+          <Link href="/privacy" className={`rounded hover:text-white ${FOCUS_ON_DARK}`}>
+            Privacy
+          </Link>
+          <Link href="/org/login" className={`rounded hover:text-white ${FOCUS_ON_DARK}`}>
+            Organisation sign in
+          </Link>
+          <Link href="/login" className={`rounded hover:text-white ${FOCUS_ON_DARK}`}>
+            Log in
+          </Link>
+          <Link href="/signup" className={`rounded font-semibold text-white ${FOCUS_ON_DARK}`}>
             Sign up
           </Link>
         </nav>
@@ -776,25 +484,27 @@ function Footer() {
 
 export default function LandingPage() {
   return (
-    <>
+    // The page has its own light background, so it never shows the app's dark-mode body colour behind the floating nav.
+    <div className="bg-slate-50">
+      <style>{MOTION_CSS}</style>
       <a
         href="#main"
         className={`sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-slate-900 focus:shadow-lg ${FOCUS_ON_DARK}`}
       >
         Skip to content
       </a>
-      <Header />
+      <LandingNav />
       <main id="main">
         <Hero />
-        <PostTypeTicker />
-        <Who />
+        <Ecosystem />
         <Posts />
-        <Platform />
-        <How />
-        <Trust />
+        <Why />
+        <Who />
+        <Growth />
+        <Organisations />
         <FinalCta />
       </main>
       <Footer />
-    </>
+    </div>
   );
 }

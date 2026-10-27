@@ -3,7 +3,6 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
-  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -15,7 +14,6 @@ import {
 import {
   LANGUAGE_LEVEL_MAX,
   PROFILE_LIMITS,
-  PROFILE_VISIBILITIES,
 } from '../profile.constants';
 
 const trim = ({ value }: { value: unknown }) =>
@@ -56,7 +54,7 @@ export class LanguageEntryDto {
 /**
  * M2-4-05 step 3 (Show your work). Skills are normalised to lower-case and
  * de-duplicated before the limits run, matching canAddSkill() in the web
- * client. Visibility defaults at the database when omitted.
+ * client.
  */
 export class ProfileStep3Dto {
   @Transform(({ value }) =>
@@ -99,13 +97,4 @@ export class ProfileStep3Dto {
     message: 'Please enter a valid portfolio URL',
   })
   portfolio?: string | null;
-
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim().toLowerCase() : value,
-  )
-  @IsOptional()
-  @IsIn(PROFILE_VISIBILITIES as unknown as string[], {
-    message: `Visibility must be one of: ${PROFILE_VISIBILITIES.join(', ')}`,
-  })
-  visibility?: string;
 }

@@ -365,6 +365,108 @@ The other routes act on the session's own resume only (no id in the path):
 404 when none), `DELETE /api/profile/resume` -> 204. Migration
 `20261023120000_user_resumes`.
 
+### 6k. Organisation / institute profile: `GET` and `PUT /api/org/profile`
+
+Session required, and the account must be an active organisation or
+institution (RbacGuard, `account-types:institution+organization`). There is no id
+in the path: the target is the caller's own active admin membership, so one
+admin can never read or write another organisation.
+
+`GET` returns `{ kind, id, name, domain, status, verified, statusReason,
+profile: { about, city, website, linkedinUrl, contactEmail, tagline, industry,
+sizeBand, foundedYear, address, state, establishedYear, accreditation },
+completeness: { percent, missing: [] } }`. Fields of the other kind come back
+`null`. `PUT` takes any subset: an omitted field is left alone, an empty string
+clears it. Company-only fields (`tagline`, `industry`, `sizeBand`, `foundedYear`,
+`address`) and institute-only fields (`state`, `establishedYear`,
+`accreditation`) are refused with 400 for the wrong kind. `website` and
+`linkedinUrl` must be absolute http(s) URLs, `sizeBand` is one of `1-10`,
+`11-50`, `51-200`, `201-500`, `501-1000`, `1000+`, and years run from 1800 to
+this year. "Complete" means about, city, website, industry and size for a
+company, and about, city, state and website for an institute. The logo is not
+part of this (`logo_url` is a 500-character URL column; file upload is a later
+step). Web screen: `/org/profile-setup`, where org sign-in now lands.
+
+### 6l. Platform admin: sign-in and review, `/api/platform/*`
+
+Platform admins are rows in `platform_admins`, not users. Their credential is a
+token with audience `platform_admin`, in the `i2hub_pa` cookie or a Bearer
+header; a user session never works here and the reverse. Seed or create the
+admin row first (there is no sign-up).
+
+| Route | What it does |
+|---|---|
+| `POST /api/platform/login` | `{ email, password }`. 200 sets the cookie and returns the token; 401 with one fixed message for a wrong password, unknown email or suspended admin. Shares the login rate limit; writes a `login` audit row. |
+| `POST /api/platform/logout` | Clears the cookie (204). |
+| `GET /api/platform/organisations` | Companies and institutes together, newest first. Query: `status` (`pending_approval`, `approved`, `rejected`, `suspended`), `kind` (`organization`, `institution`), `q` (name or domain), `page`, `pageSize` (max 100). |
+| `POST /api/platform/organisations/:kind/:id/decision` | `{ action, reason? }` with action `approve`, `reject`, `suspend` or `reinstate`. |
+
+Allowed moves: pending or rejected can be approved; pending can be rejected;
+approved can be suspended; suspended can only be reinstated. Anything else is
+409. `reject` and `suspend` need a `reason` (400 without one); it is stored in
+`rejection_reason` and shown to the organisation on its profile page. Approve and
+reinstate clear it. Every decision writes an `audit_log` row (action `approve`,
+`reject` or `suspend`, actor type `admin`, the old and new status) in the same
+transaction as the status change. Not built yet: the email to the organisation
+about a decision (only OTP emails exist today) and an admin screen; the review is
+API-only for now. Organisations approve themselves through the work-email code, so
+this queue is for rejecting, suspending and reconsidering.
+
+### 6m. Organisation and institution pages are visible to every signed-in user
+
+Product decision: the page of an approved organisation or institution is open
+to **all signed-in platform users** (individuals, organisations and
+institutions alike). Only the **Dashboard and the account controls** (Edit page,
+Sign out, completeness, status) belong to the page's own admin.
+
+| Route | Who | What |
+|---|---|---|
+| `GET /api/pages/:kind/:slug` | any session | `kind` is `organization` or `institution`. Returns `{ kind, id, slug, name, type, domain, verified, profile, canManage }`. 404 for an unknown slug, a wrong kind, or a page that is not `approved` (pending, rejected, suspended and deleted pages are hidden, so a suspension takes the page down at once). No session is 401. |
+| `GET /api/org/profile` | the page's own admin | Unchanged, plus `slug`. Still has the status, reason and completeness. |
+
+The public response has no status, reason or completeness. `canManage` is true
+only for the page's own admin, so the web page can point them at their dashboard.
+
+Every page has a link: `/company/<slug>` for organisations and
+`/institution/<slug>` for institutions. New sign-ups get the slug at
+registration (the name in lower case with hyphens; a taken name becomes
+`name-2`, `name-3`, ...). Migration `20261024100000_page_slugs` fills the slug of
+older rows with the name plus the first six characters of the id. Letting an
+admin choose or change the slug is not built.
+
+Web: `/company/[slug]` and `/institution/[slug]` (Home and About only) and
+`/org/landing` (the owner's own page plus the Dashboard tab) share one
+component. Not built yet: finding pages (search or a directory), posts, Follow
+and the feed.
+
+### 6n. Test mailboxes in dev and staging (yopmail)
+
+Organisation sign-up refuses public mailboxes (Gmail, Yahoo, throw-away
+services such as yopmail). For testing, **dev and staging** can let named
+domains through so a tester can read the code in an open inbox:
+
+| Setting | Where | Value |
+|---|---|---|
+| `TEST_EMAIL_DOMAINS` (API) | local `.env`, staging compose | `yopmail.com` (comma separated, exact domains) |
+| `APP_ENV` (API) | local `development`, staging compose `staging` | production must be `production` |
+| `NEXT_PUBLIC_TEST_EMAIL_DOMAINS`, `NEXT_PUBLIC_APP_ENV` (web) | `apps/web/.env.local`; the staging web image build args | baked in at build |
+
+**Off by default and never in production:** with nothing set the list is empty,
+and the API ignores the setting whenever `APP_ENV=production`, so copying the
+staging settings to production changes nothing. Only the exact domain passes
+(`evil.yopmail.com` and other throw-away domains stay refused). The API has the
+final say; the web setting only stops the form refusing an address the server
+accepts.
+
+A test domain is shared by every tester, so each mailbox is registered under
+its own organisation domain: `acme@yopmail.com` becomes `acme.yopmail.com`.
+Without that, the second test organisation would be refused as a duplicate
+domain. The same mailbox cannot register twice (409).
+
+Staging: the compose default is `yopmail.com`; set `TEST_EMAIL_DOMAINS=` (empty)
+in the VM `.env` to switch it off. The deploy workflow builds the web image with
+`STAGING_TEST_EMAIL_DOMAINS` (default `yopmail.com`), so change both together.
+
 ---
 
 ## Known local-only issue (not blocking)

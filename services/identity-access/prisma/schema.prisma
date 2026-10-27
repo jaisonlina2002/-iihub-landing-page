@@ -47,7 +47,10 @@ model User {
   socialLinks       Json?    @map("social_links")                    // { linkedin, ... } https URLs only (enforced in the app) - Step 3 of profile setup
   languages         Json     @default("[]")     // [{"language","level"}] up to 15 - shape validated in the app
   certifications    Json     @default("[]")     // [{"name","issuer","year","credential_url"}] - validated in the app
-  visibility        String   @default("public") @db.VarChar(15)      // public | college_only | restricted (CHECK in the migration)
+  visibility        String   @default("public") @db.VarChar(15)      // public | private | custom (CHECK in the migration)
+  visibilityAudience String[] @default([]) @map("visibility_audience") // custom only: college | work | school
+  visibilityPeople  String[] @default([]) @map("visibility_people")   // custom only: usernames, up to 25
+  hideContactInfo   Boolean  @default(true) @map("hide_contact_info") // keep email and mobile number off the profile
   phoneVerified     Boolean  @default(false) @map("phone_verified")
   termsVersion      String?  @map("terms_version") @db.VarChar(20)   // which T&C text was accepted at sign-up
   lastLoginAt       DateTime? @map("last_login_at") @db.Timestamptz
@@ -60,6 +63,8 @@ model User {
   educations UserEducation[]
   resume     UserResume?
   employment UserEmployment[]
+  posts           Post[]
+  postAttachments PostAttachment[]
   @@map("users")
 }
 
@@ -312,4 +317,81 @@ model UserResume {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@map("user_resumes")
+}
+
+// ---------------------------------------------------------------------------
+// Post module (Sprint 5, M2-5-PST-01). Migration 20261026100000_post_module.
+// ---------------------------------------------------------------------------
+
+// One table for all 15 post types. Type-specific fields live in `details`
+// (jsonb) and are described by the post-type catalog (PST-02), so a new field
+// never needs a migration. The post belongs to an ACCOUNT (individual user,
+// organisation or institution): accountType + accountId. That pair points into
+// three tables, so it is not a foreign key; the server takes it from the
+// session and never from the request.
+// CHECKs in the migration: account_type, post_type (15 codes), status,
+// a published post has a title and published_at, details is a json object.
+model Post {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountType String    @map("account_type") @db.VarChar(20) // individual | organization | institution
+  accountId   String    @map("account_id") @db.Uuid
+  authorId    String    @map("author_id") @db.Uuid
+  postType    String    @map("post_type") @db.VarChar(40)    // ug_stem_project ... lab_resource
+  status      String    @default("draft") @db.VarChar(10)    // draft | published
+  title       String?   @db.VarChar(255)
+  body        String?   @db.Text
+  details     Json      @default("{}")
+  publishedAt DateTime? @map("published_at") @db.Timestamptz
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  author      User             @relation(fields: [authorId], references: [id])
+  attachments PostAttachment[]
+  ledger      CreditLedger[]
+
+  @@index([accountType, accountId, status])
+  @@index([authorId])
+  @@map("posts")
+}
+
+// A file attached to a post. Only the reference and metadata are kept here;
+// the file itself lives in the file/media storage (PST-03).
+model PostAttachment {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId      String   @map("post_id") @db.Uuid
+  storageRef  String   @map("storage_ref") @db.VarChar(500)
+  fileName    String   @map("file_name") @db.VarChar(255)
+  contentType String   @map("content_type") @db.VarChar(100)
+  sizeBytes   Int      @map("size_bytes")
+  uploadedBy  String   @map("uploaded_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  post     Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  uploader User @relation(fields: [uploadedBy], references: [id])
+
+  @@unique([postId, storageRef])
+  @@map("post_attachments")
+}
+
+// Append-only credit ledger (a DB trigger rejects UPDATE and DELETE, like
+// audit_log). The balance of an account is the sum of its rows; see the
+// credit_balances view, which Prisma does not model. A publish writes exactly
+// one row of amount -1 for its post; the DB allows only one such row per post,
+// only for a published post, and only on the post's own account.
+model CreditLedger {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountType String   @map("account_type") @db.VarChar(20)
+  accountId   String   @map("account_id") @db.Uuid
+  amount      Int
+  reason      String   @db.VarChar(20) // publish | top_up | dev_seed | refund | adjustment
+  postId      String?  @map("post_id") @db.Uuid
+  createdBy   String?  @map("created_by") @db.Uuid // user or platform admin; not a foreign key
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  post Post? @relation(fields: [postId], references: [id])
+
+  @@index([accountType, accountId, createdAt])
+  @@index([postId])
+  @@map("credit_ledger")
 }

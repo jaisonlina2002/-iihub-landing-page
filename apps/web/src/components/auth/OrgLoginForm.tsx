@@ -38,11 +38,12 @@ export interface OrgLoginFormProps {
  */
 export default function OrgLoginForm({
   onSubmit,
-  forgotPasswordHref = '/forgot-password',
+  forgotPasswordHref = '/forgot-password?portal=org',
   memberLoginHref = '/login',
 }: OrgLoginFormProps) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [touched, setTouched] = useState({ identifier: false, password: false });
   const [showErrors, setShowErrors] = useState(false);
@@ -114,6 +115,7 @@ export default function OrgLoginForm({
           autoComplete="current-password"
           placeholder="Enter your password"
           value={password}
+          reveal={{ shown: showPassword, onToggle: () => setShowPassword((v) => !v) }}
           error={fieldError('password')}
           required
           onChange={(value) => {

@@ -1,7 +1,13 @@
 "use client";
 
+import Select from "@/components/ui/Select";
 import { MONTHS, type MonthYear } from "@/lib/profile/entries";
 import { FieldError, inputClass, labelClass } from "./ui";
+
+const MONTH_OPTIONS = [
+  { value: "", label: "MMM" },
+  ...MONTHS.map((month, index) => ({ value: String(index + 1), label: month })),
+];
 
 interface MonthYearFieldProps {
   id: string;
@@ -46,22 +52,15 @@ export default function MonthYearField({
           aria-labelledby={`${id}-label`}
           className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2"
         >
-          <select
+          <Select
             id={`${id}-month`}
             aria-label={`${label} month`}
             value={value.month}
-            onChange={(event) =>
-              onChange({ ...value, month: event.target.value })
-            }
-            className={inputClass(error)}
-          >
-            <option value="">MMM</option>
-            {MONTHS.map((month, index) => (
-              <option key={month} value={String(index + 1)}>
-                {month}
-              </option>
-            ))}
-          </select>
+            onChange={(month) => onChange({ ...value, month })}
+            invalid={!!error}
+            placeholder="MMM"
+            options={MONTH_OPTIONS}
+          />
 
           <input
             id={`${id}-year`}

@@ -5,6 +5,8 @@ import {
   formatMonthYear,
   isEducationBlank,
   isExperienceBlank,
+  previewEducation,
+  previewExperience,
   savableEducation,
   savableExperience,
   summariseEducation,
@@ -12,6 +14,7 @@ import {
   validateEducation,
   validateExperience,
   validateMonthYear,
+  yearRange,
 } from './entries';
 
 const my = (month: string, year: string) => ({ month, year });
@@ -174,5 +177,56 @@ describe('preview summaries are short and high level', () => {
     });
     expect(line.length).toBeLessThanOrEqual(48);
     expect(line.endsWith('…')).toBe(true);
+  });
+});
+
+describe('the preview entries: title and years, with the place underneath', () => {
+  it('writes an education entry as degree, years and institution', () => {
+    expect(
+      previewEducation({
+        ...emptyEducation(),
+        degree: 'B.Tech Electronics',
+        level: 'Bachelor',
+        institution: 'Anna University',
+        start: my('8', '2018'),
+        end: my('5', '2022'),
+      }),
+    ).toEqual({ title: 'B.Tech Electronics', years: '2018 – 2022', org: 'Anna University' });
+  });
+
+  it('uses the level when there is no degree text', () => {
+    expect(previewEducation({ ...emptyEducation(), level: 'Master', institution: 'IISc' }).title).toBe('Master');
+  });
+
+  it('writes a work entry as job title, years and company', () => {
+    expect(
+      previewExperience({
+        ...emptyExperience(),
+        jobTitle: 'Robotics Engineer',
+        organisation: 'Acme Labs',
+        start: my('6', '2021'),
+        current: true,
+      }),
+    ).toEqual({ title: 'Robotics Engineer', years: '2021 – Present', org: 'Acme Labs' });
+  });
+
+  it('keeps long titles and names short', () => {
+    const entry = previewExperience({
+      ...emptyExperience(),
+      jobTitle: 'Senior Principal Staff Distinguished Engineer of Everything',
+      organisation: 'A Very Long Company Name Private Limited Of The Southern Region',
+    });
+    expect(entry.title.length).toBeLessThanOrEqual(40);
+    expect(entry.org.length).toBeLessThanOrEqual(48);
+  });
+});
+
+describe('yearRange', () => {
+  it('handles a range, one year, a current role and nothing', () => {
+    expect(yearRange(my('', '2018'), my('', '2022'), false)).toBe('2018 – 2022');
+    expect(yearRange(my('', '2020'), my('', '2020'), false)).toBe('2020');
+    expect(yearRange(my('', '2020'), my('', ''), false)).toBe('2020');
+    expect(yearRange(my('', '2021'), my('', ''), true)).toBe('2021 – Present');
+    expect(yearRange(my('', ''), my('', ''), false)).toBe('');
   });
 });

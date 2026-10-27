@@ -25,7 +25,7 @@ describe('OrgLoginForm (same layout as the member sign-in)', () => {
     expect(screen.getByLabelText(/remember me/i)).not.toBeChecked();
     expect(screen.getByRole('link', { name: /forgot password/i })).toHaveAttribute(
       'href',
-      '/forgot-password',
+      '/forgot-password?portal=org',
     );
     expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument();
   });

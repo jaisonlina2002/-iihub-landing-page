@@ -1,17 +1,19 @@
 "use client";
 
 import { useState } from "react";
+import Select from "@/components/ui/Select";
 import {
   LANGUAGE_LEVELS,
   LANGUAGE_SUGGESTIONS,
   SKILL_SUGGESTIONS,
-  VISIBILITY_OPTIONS,
   type FormErrors,
   type PatchForm,
   type ProfileForm,
 } from "./constants";
 import { FieldError, inputClass, labelClass, sectionCard } from "./ui";
 import { canAddSkill, MAX_LANGUAGES, MAX_SKILLS } from "@/lib/validation/profileSetup";
+
+const LEVEL_OPTIONS = LANGUAGE_LEVELS.map((level) => ({ value: level, label: level }));
 
 interface StepSkillsProps {
   form: ProfileForm;
@@ -210,16 +212,12 @@ export default function StepSkills({
                 placeholder="Language name"
                 className={inputClass()}
               />
-              <select
+              <Select
                 aria-label={`Language level ${index + 1}`}
                 value={language.level}
-                onChange={(event) => updateLanguage(index, "level", event.target.value)}
-                className={inputClass()}
-              >
-                {LANGUAGE_LEVELS.map((level) => (
-                  <option key={level}>{level}</option>
-                ))}
-              </select>
+                onChange={(level) => updateLanguage(index, "level", level)}
+                options={LEVEL_OPTIONS}
+              />
               <button
                 type="button"
                 onClick={() => removeLanguage(index)}
@@ -295,34 +293,6 @@ export default function StepSkills({
         </div>
       </section>
 
-      <fieldset>
-        <legend className={labelClass}>Profile visibility</legend>
-        <div className="grid gap-2 sm:grid-cols-3">
-          {VISIBILITY_OPTIONS.map((option) => (
-            <label
-              key={option.value}
-              className={`flex cursor-pointer items-start gap-2.5 rounded-xl border-2 p-3 text-sm transition focus-within:ring-4 focus-within:ring-brand-orange/40 ${
-                form.visibility === option.value
-                  ? "border-brand-navy bg-brand-mist"
-                  : "border-slate-200 hover:bg-slate-50"
-              }`}
-            >
-              <input
-                type="radio"
-                name="visibility"
-                value={option.value}
-                checked={form.visibility === option.value}
-                onChange={(event) => patch({ visibility: event.target.value })}
-                className="mt-0.5 accent-brand-navy"
-              />
-              <span>
-                <span className="block font-semibold text-slate-900">{option.value}</span>
-                <span className="block text-xs text-slate-500">{option.hint}</span>
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
     </div>
   );
 }

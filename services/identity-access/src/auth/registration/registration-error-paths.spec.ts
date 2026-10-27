@@ -77,9 +77,10 @@ describe('OrgRegistrationService error paths (M2-4-06)', () => {
         institution: {
           create: jest.fn<Fn>().mockResolvedValue({ institutionId: 'i-1' }),
           findFirst: jest.fn<Fn>().mockResolvedValue(null),
+          findUnique: jest.fn<Fn>().mockResolvedValue(null), // the slug is free
         },
         institutionMember: { create: jest.fn<Fn>() },
-        organization: { create: jest.fn<Fn>(), findFirst: jest.fn<Fn>() },
+        organization: { create: jest.fn<Fn>(), findFirst: jest.fn<Fn>(), findUnique: jest.fn<Fn>().mockResolvedValue(null) },
         orgMember: { create: jest.fn<Fn>() },
       };
       created.user.create.mockResolvedValue({ id: 'u-1' });
@@ -122,6 +123,7 @@ describe('OrgRegistrationService error paths (M2-4-06)', () => {
       institution: {
         create: jest.fn<Fn>().mockResolvedValue({ institutionId: 'i-2' }),
         findFirst: jest.fn<Fn>().mockResolvedValue({ institutionId: 'i-1' }),
+        findUnique: jest.fn<Fn>().mockResolvedValue(null), // the slug is free
       },
       institutionMember: { create: jest.fn<Fn>() },
     };

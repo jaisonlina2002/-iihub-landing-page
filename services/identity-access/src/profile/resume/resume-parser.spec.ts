@@ -252,4 +252,50 @@ describe('parseResumeText: what it must not do', () => {
   it('keeps the first of a repeated skill, case-insensitively', () => {
     expect(parseResumeText('SKILLS\nPython, python, PYTHON, Go').skills).toEqual(['Python', 'Go']);
   });
+
+  describe('the about text stays a short summary', () => {
+    it('ends at a heading it does not know, instead of swallowing what follows', () => {
+      const parsed = parseResumeText(
+        [
+          'Priya Nair',
+          'SUMMARY',
+          'Robotics researcher building low-cost sensors for smart agriculture.',
+          'PROJECTS & ACHIEVEMENTS',
+          'Built a soil moisture sensing prototype that won a state hackathon.',
+          'TECHNICAL TOOLS',
+          'ROS, Altium, MATLAB',
+        ].join('\n'),
+      );
+      expect(parsed.about).toBe('Robotics researcher building low-cost sensors for smart agriculture.');
+    });
+
+    it('keeps only the first paragraph', () => {
+      const parsed = parseResumeText(
+        'SUMMARY\nFirst paragraph is the real summary.\n\nSecond paragraph is something else entirely.',
+      );
+      expect(parsed.about).toBe('First paragraph is the real summary.');
+    });
+
+    it('stops at a line that is contact details or a dated entry', () => {
+      const parsed = parseResumeText(
+        'PROFILE\nBackend developer with five years of experience.\nAcme Labs, Jun 2020 - Present\nBuilt the billing service.',
+      );
+      expect(parsed.about).toBe('Backend developer with five years of experience.');
+
+      const withEmail = parseResumeText('ABOUT ME\nMechanical engineer.\npriya@example.in');
+      expect(withEmail.about).toBe('Mechanical engineer.');
+    });
+
+    it('cuts a very long paragraph at a sentence end, well under the profile limit', () => {
+      const sentence = 'I enjoy building reliable software for farms and factories. ';
+      const parsed = parseResumeText(`SUMMARY\n${sentence.repeat(40)}`);
+      expect(parsed.about?.length).toBeLessThanOrEqual(RESUME_LIMITS.ABOUT_PARSED_MAX);
+      expect(parsed.about?.endsWith('.')).toBe(true);
+    });
+
+    it('does not mistake a normal summary line for a heading', () => {
+      const parsed = parseResumeText('SUMMARY\nMentor and researcher.\nLoves teaching.');
+      expect(parsed.about).toBe('Mentor and researcher. Loves teaching.');
+    });
+  });
 });

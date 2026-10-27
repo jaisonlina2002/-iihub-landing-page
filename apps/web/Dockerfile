@@ -27,6 +27,12 @@ WORKDIR /app
 # staging URL reaches the browser correctly.
 ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+# Test mailbox domains the sign-up form lets through (staging only; empty here
+# means none). NEXT_PUBLIC_APP_ENV=production switches them off regardless.
+ARG NEXT_PUBLIC_TEST_EMAIL_DOMAINS=""
+ENV NEXT_PUBLIC_TEST_EMAIL_DOMAINS=${NEXT_PUBLIC_TEST_EMAIL_DOMAINS}
+ARG NEXT_PUBLIC_APP_ENV=""
+ENV NEXT_PUBLIC_APP_ENV=${NEXT_PUBLIC_APP_ENV}
 ENV NEXT_TELEMETRY_DISABLED=1
 
 COPY package*.json ./

@@ -40,7 +40,13 @@ export const EDUCATION_LEVELS = [
 ] as const;
 
 /** The DB CHECK on users.visibility. */
-export const PROFILE_VISIBILITIES = ['public', 'college_only', 'restricted'] as const;
+export const PROFILE_VISIBILITIES = ['public', 'private', 'custom'] as const;
+
+/** With `custom`: which of the person's own groups can see the profile. */
+export const VISIBILITY_AUDIENCES = ['college', 'work', 'school'] as const;
+
+/** With `custom`: the most named people a profile can be shared with. */
+export const VISIBILITY_PEOPLE_MAX = 25;
 
 /**
  * Language level is a free label ("Conversational", "Native", ...) - the plan
@@ -55,6 +61,8 @@ export const PROFILE_MESSAGES = {
   USERNAME_TAKEN: 'This username is taken',
   USERNAME_COOLDOWN:
     'You can change your username once every 30 days',
+  CUSTOM_AUDIENCE_REQUIRED:
+    'Choose at least one group or person who can see your profile.',
   ABOUT_MAX: `About me must be at most ${PROFILE_LIMITS.ABOUT_MAX} characters`,
   AVATAR_FORMAT:
     'Profile picture must be a small PNG, JPEG or WebP image, or an https link',

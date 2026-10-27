@@ -23,8 +23,7 @@ export default function OrgLoginPage() {
   async function handleSubmit(identifier: string, password: string) {
     await loginOrganisation({ email: identifier, password });
 
-    // The organisation home is the minimal landing view for now; it grows
-    // into the full dashboard in a later milestone.
+    // The organisation page (with its dashboard tab) is the home screen.
     router.push('/org/landing');
   }
 

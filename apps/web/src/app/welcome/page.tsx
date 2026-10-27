@@ -7,7 +7,6 @@ import AuthAnimation from '@/components/auth/AuthAnimation';
 import AuthHeading, { ICONS } from '@/components/auth/AuthHeading';
 import SignupShell from '@/components/auth/SignupShell';
 import WelcomeHero from '@/components/auth/WelcomeHero';
-import { goToPrototypeDashboard } from '@/lib/post-auth';
 
 /**
  * Pre-profile onboarding card (Step 3 of the flow).
@@ -19,7 +18,7 @@ import { goToPrototypeDashboard } from '@/lib/post-auth';
  * later.
  *
  * "Maybe Later" is not a failure path - it is a legitimate choice, so it
- * goes straight to the prototype home page with no nagging.
+ * goes straight to Home with no nagging.
  */
 export default function WelcomePage() {
   const router = useRouter();
@@ -31,7 +30,7 @@ export default function WelcomePage() {
 
   function maybeLater() {
     setLeaving(true);
-    goToPrototypeDashboard();
+    router.push('/home');
   }
 
   return (
@@ -77,8 +76,12 @@ export default function WelcomePage() {
         </div>
 
         <p className="text-center text-sm text-slate-500 [@media(max-height:700px)]:hidden">
-          It takes about 3 minutes. You can always finish it later from your
-          account settings.
+          It takes about 3 minutes. You can always finish it later, and
+          manage who sees it from{" "}
+          <Link href="/account" className="font-semibold text-brand-navy underline-offset-2 hover:underline">
+            your account
+          </Link>
+          .
         </p>
 
         {/* Action 1 - primary CTA */}

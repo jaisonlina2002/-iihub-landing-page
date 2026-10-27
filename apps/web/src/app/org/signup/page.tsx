@@ -14,8 +14,8 @@ import type { OrgSignupValues } from '@/lib/validation/org';
  * organisation name, type and domain, and refuses public mailboxes, none of
  * which apply to a person joining on their own behalf.
  *
- * On success the administrator is routed to `/org/landing`, which is the
- * minimal post-verification view the task calls for.
+ * On success the administrator is routed to `/otp` to enter the code sent to
+ * their work email; once it is verified they land on `/org/landing`.
  */
 
 export default function OrgSignupPage() {
@@ -38,18 +38,20 @@ export default function OrgSignupPage() {
       acceptTerms: values.terms,
     });
 
-    // Carry the name forward so the landing view can greet them without
-    // another round trip.
-    const params = new URLSearchParams({ verified: '1' });
-    const name = values.organisationName.trim();
-    if (name) params.set('name', name);
+    // The organisation is only approved once the admin proves they own the
+    // work-email domain: the code sent to that address is entered on /otp,
+    // which then signs them in and opens the organisation page.
+    const params = new URLSearchParams({
+      identifier: values.workEmail.trim(),
+      kind: 'org',
+    });
 
     // The endpoint reports `verification: 'sent' | 'failed'`, same as the
-    // member track. A failed send does not stop the flow - the person can
-    // request another code from the landing view.
+    // member track. A failed send does not stop the flow - the code screen
+    // says so and offers Resend.
     if (response.verification === 'failed') params.set('resend', '1');
 
-    router.push(`/org/landing?${params.toString()}`);
+    router.push(`/otp?${params.toString()}`);
   }
 
   return (

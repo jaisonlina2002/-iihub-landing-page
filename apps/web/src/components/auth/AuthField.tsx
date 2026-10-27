@@ -1,3 +1,4 @@
+import Select from '@/components/ui/Select';
 import { passwordStrength } from '@/lib/validation/signup';
 
 /**
@@ -29,6 +30,26 @@ export interface FieldProps {
   reveal?: { shown: boolean; onToggle: () => void };
   onChange: (value: string) => void;
   onBlur?: () => void;
+}
+
+/** An eye, or a crossed eye while the password is visible. */
+function EyeIcon({ off }: { off: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+      {off ? <path d="M4 4l16 16" /> : null}
+    </svg>
+  );
 }
 
 export function Field({
@@ -111,9 +132,10 @@ export function Field({
             onClick={reveal.onToggle}
             aria-pressed={reveal.shown}
             aria-label={`${reveal.shown ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md px-1.5 py-1 text-xs font-semibold text-slate-500 transition-colors hover:text-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-orange"
+            title={`${reveal.shown ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
+            className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 transition-colors hover:text-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-orange"
           >
-            {reveal.shown ? 'Hide' : 'Show'}
+            <EyeIcon off={reveal.shown} />
           </button>
         ) : null}
       </div>
@@ -150,12 +172,12 @@ export function Field({
  * The same label / control / error treatment as `Field`, for a dropdown.
  *
  * Lifted here rather than re-styled in the organisation form so the
- * `<select>` cannot drift from the `<input>`s around it - one visual
+ * dropdown cannot drift from the `<input>`s around it - one visual
  * language across both sign-up tracks.
  *
- * `placeholder` is rendered as a disabled first option, which is how the
- * untouched initial state is expressed: an empty `<select>` would otherwise
- * post `''` and look like a valid choice of "none".
+ * `placeholder` is what shows until a choice is made, so the untouched initial
+ * state is never mistaken for a valid choice of "none". The control is the
+ * app's own dropdown (`components/ui/Select`), not the browser's `<select>`.
  */
 export interface SelectOption {
   value: string;
@@ -201,53 +223,18 @@ export function SelectField({
         {label}
       </label>
 
-      <div className="relative">
-        <select
-          id={id}
-          name={id}
-          value={value}
-          required={required}
-          aria-required={required ? true : undefined}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy}
-          onChange={(event) => onChange(event.target.value)}
-          onBlur={onBlur}
-          className={[
-            'w-full appearance-none rounded-xl border bg-white px-3.5 py-2.5 text-base text-slate-900 sm:text-sm',
-            'transition-colors',
-            'focus:outline-none focus:border-brand-navy focus:ring-4 focus:ring-brand-navy/10',
-            error
-              ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/10'
-              : 'border-slate-300 hover:border-slate-400',
-          ]
-            .filter(Boolean)
-            .join(' ')}
-        >
-          <option value="" disabled>
-            {placeholder}
-          </option>
-
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-
-        {/* Chevron, so the control reads as a menu rather than a text box. */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 20 20"
-          fill="currentColor"
-          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-        >
-          <path
-            fillRule="evenodd"
-            d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.06l3.71-3.83a.75.75 0 1 1 1.08 1.04l-4.25 4.39a.75.75 0 0 1-1.08 0L5.21 8.27a.75.75 0 0 1 .02-1.06Z"
-            clipRule="evenodd"
-          />
-        </svg>
-      </div>
+      <Select
+        id={id}
+        value={value}
+        onChange={onChange}
+        onBlur={onBlur}
+        options={options}
+        placeholder={placeholder}
+        invalid={!!error}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy}
+        aria-required={required ? true : undefined}
+      />
 
       {error ? (
         <p id={errorId} className="text-xs font-medium text-rose-600">

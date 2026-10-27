@@ -7,6 +7,9 @@ import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 
 import { AppController } from '../app.controller';
 import { HealthController } from '../health/health.controller';
+import { OrganisationProfileController } from '../organisation/organisation-profile.controller';
+import { PagesController } from '../organisation/pages.controller';
+import { PlatformController } from '../platform/platform.controller';
 import { ProfileController } from '../profile/profile.controller';
 import { AuthController } from './auth.controller';
 import { GoogleAuthController } from './google/google-auth.controller';
@@ -104,6 +107,9 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'google-auth.controller.ts', controller: GoogleAuthController },
   { file: 'org-auth.controller.ts', controller: OrgAuthController },
   { file: 'profile.controller.ts', controller: ProfileController },
+  { file: 'organisation-profile.controller.ts', controller: OrganisationProfileController },
+  { file: 'platform.controller.ts', controller: PlatformController },
+  { file: 'pages.controller.ts', controller: PagesController },
 ];
 
 /**
@@ -120,6 +126,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/auth/me': 'session',
   'DELETE /api/profile/resume': 'session',
   'GET /api/profile/resume': 'session',
+  'GET /api/profile/privacy': 'session',
   'GET /api/profile/resume/file': 'session',
   'GET /api/profile/setup': 'session',
   'GET /api/profile/username-available': 'session',
@@ -136,9 +143,17 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/auth/register': 'public',
   'POST /api/auth/reset-password': 'public',
   'POST /api/profile/resume': 'session',
+  'PUT /api/profile/privacy': 'session',
   'PUT /api/profile/setup/step-1': 'session',
   'PUT /api/profile/setup/step-2': 'session',
   'PUT /api/profile/setup/step-3': 'session',
+  'GET /api/org/profile/': 'account-types:institution+organization',
+  'GET /api/pages/:kind/:slug': 'session',
+  'GET /api/platform/organisations': 'platform-admin',
+  'POST /api/platform/login': 'public',
+  'POST /api/platform/logout': 'platform-admin',
+  'POST /api/platform/organisations/:kind/:id/decision': 'platform-admin',
+  'PUT /api/org/profile/': 'account-types:institution+organization',
 };
 
 const allRoutes = (): RouteInfo[] =>

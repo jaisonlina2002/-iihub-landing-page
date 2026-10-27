@@ -119,10 +119,62 @@ export function emailDomain(email: string): string {
     .replace(/^www\./, '');
 }
 
-export function isFreeMailDomain(domain: string): boolean {
+/**
+ * Mailbox domains that are let through the work-email rule for TESTING ONLY,
+ * for example `yopmail.com` so a tester can read the verification code in a
+ * public inbox.
+ *
+ * Off by default: the list comes from TEST_EMAIL_DOMAINS (comma separated),
+ * which only the dev and staging environments set. It is also ignored
+ * outright when APP_ENV is "production", so a copied setting can never open
+ * the door there. Exact domains only, no sub-domains.
+ */
+export function testEmailDomains(env: NodeJS.ProcessEnv = process.env): string[] {
+  if ((env.APP_ENV ?? '').trim().toLowerCase() === 'production') return [];
+  return (env.TEST_EMAIL_DOMAINS ?? '')
+    .split(',')
+    .map((domain) => domain.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+export function isTestEmailDomain(
+  domain: string,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return testEmailDomains(env).includes(domain.trim().toLowerCase());
+}
+
+export function isFreeMailDomain(
+  domain: string,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
   const d = domain.trim().toLowerCase();
   if (!d) return false;
+  if (isTestEmailDomain(d, env)) return false;
   return FREE_MAIL_DOMAINS.some((listed) => d === listed || d.endsWith(`.${listed}`));
+}
+
+/**
+ * The domain an organisation is registered under. For a real work address it
+ * is the address's own domain. A test mailbox domain is shared by every
+ * tester, so each mailbox gets its own ("acme@yopmail.com" becomes
+ * "acme.yopmail.com"); otherwise the second test organisation would be
+ * refused as a duplicate.
+ */
+export function organisationDomain(
+  email: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const domain = emailDomain(email);
+  if (!isTestEmailDomain(domain, env)) return domain;
+
+  const local = email
+    .slice(0, email.lastIndexOf('@'))
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return local ? `${local}.${domain}` : domain;
 }
 
 /** "Asha Rao" -> { firstName: 'Asha', lastName: 'Rao' }; one word -> no last name. */

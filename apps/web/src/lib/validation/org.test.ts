@@ -456,3 +456,36 @@ function emptySignup(): OrgSignupValues {
     terms: false,
   };
 }
+
+describe('test mailbox domains (dev and staging builds only)', () => {
+  const original = { ...process.env };
+  afterEach(() => {
+    for (const key of ['NEXT_PUBLIC_TEST_EMAIL_DOMAINS', 'NEXT_PUBLIC_APP_ENV'] as const) {
+      if (original[key] === undefined) delete process.env[key];
+      else process.env[key] = original[key];
+    }
+  });
+
+  it('refuses yopmail when nothing is configured, as in production builds', () => {
+    delete process.env.NEXT_PUBLIC_TEST_EMAIL_DOMAINS;
+    expect(isFreeMailDomain('tester@yopmail.com')).toBe(true);
+    expect(validateWorkEmail('tester@yopmail.com')).toBe(WORK_EMAIL_MESSAGE);
+  });
+
+  it('lets a configured test domain through, and nothing else', () => {
+    process.env.NEXT_PUBLIC_TEST_EMAIL_DOMAINS = ' YopMail.com , ';
+    delete process.env.NEXT_PUBLIC_APP_ENV;
+
+    expect(isFreeMailDomain('tester@yopmail.com')).toBe(false);
+    expect(validateWorkEmail('tester@yopmail.com')).toBeUndefined();
+    expect(isFreeMailDomain('tester@mailinator.com')).toBe(true);
+    expect(isFreeMailDomain('tester@gmail.com')).toBe(true);
+    expect(isFreeMailDomain('tester@evil.yopmail.com')).toBe(true);
+  });
+
+  it('is ignored when the build says production', () => {
+    process.env.NEXT_PUBLIC_TEST_EMAIL_DOMAINS = 'yopmail.com';
+    process.env.NEXT_PUBLIC_APP_ENV = 'production';
+    expect(isFreeMailDomain('tester@yopmail.com')).toBe(true);
+  });
+});

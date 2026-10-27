@@ -7,6 +7,31 @@
   --foreground: #171717;
 }
 
+/* Brand colours as RGB channels (see tailwind.config.ts). These are the
+   original blue brand used by the sign-up and sign-in screens. */
+:root {
+  --brand-navy: 20 54 126; /* #14367e */
+  --brand-ink: 16 42 99; /* #102a63 */
+  --brand-orange: 255 122 26; /* #ff7a1a */
+  --brand-rust: 185 80 10; /* #b9500a */
+  --brand-green: 30 107 58; /* #1e6b3a */
+  --brand-mist: 244 246 251; /* #f4f6fb */
+}
+
+/* The screens after login follow the IIHub prototype: deep slate navy, indigo
+   and saffron on soft slate surfaces. Put `app-theme` on the screen's root and
+   every `brand-*` colour inside it changes, with no per-component edits. */
+.app-theme {
+  --brand-navy: 15 23 42; /* slate-900 */
+  --brand-ink: 30 41 59; /* slate-800 */
+  --brand-orange: 255 153 51; /* saffron #ff9933 */
+  --brand-rust: 180 95 6; /* saffron dark enough for small text */
+  --brand-green: 18 136 7; /* India green #128807 */
+  --brand-mist: 238 242 255; /* indigo-50 */
+  background: #f8fafc; /* slate-100 */
+  color: #0f172a;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0a0a0a;
@@ -33,5 +58,81 @@ body {
    */
   .font-heading {
     font-family: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
+  }
+}
+
+/*
+ * Scrollbars: slim, rounded and quiet instead of the browser default. The
+ * thumb is a translucent slate that turns indigo on hover and while dragged,
+ * on a transparent track, so it sits well on light and dark surfaces.
+ *
+ * Chrome, Edge and Safari take the ::-webkit-scrollbar rules. Firefox has no
+ * such pseudo-element, so it gets the standard properties instead (Chrome
+ * ignores the ::-webkit rules once the standard ones are set, which is why
+ * the two are kept apart). Elements that hide or thin their own scrollbar
+ * with a utility class (for example `[scrollbar-width:none]`) still win.
+ */
+@supports selector(::-webkit-scrollbar) {
+  *::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  html::-webkit-scrollbar-track {
+    background: rgb(15 23 42 / 0.04);
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: rgb(100 116 139 / 0.45);
+    /* A transparent border plus content-box clipping makes a slim pill with room around it. */
+    border: 3px solid transparent;
+    background-clip: content-box;
+    border-radius: 9999px;
+    transition: background-color 0.2s ease;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(79 70 229 / 0.75);
+  }
+
+  *::-webkit-scrollbar-thumb:active {
+    background-color: rgb(67 56 202 / 0.95);
+  }
+
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(100 116 139 / 0.55) transparent;
+  }
+}
+
+/* A short entrance for blocks that appear when a page loads. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.anim-rise {
+  animation: rise-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-rise {
+    animation: none;
   }
 }

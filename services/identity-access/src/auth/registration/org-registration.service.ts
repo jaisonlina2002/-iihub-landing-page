@@ -1,3 +1,4 @@
+import { uniqueSlug } from '../../organisation/slug';
 import {
   BadRequestException,
   ConflictException,
@@ -16,6 +17,7 @@ import {
   ORG_STATUS,
   emailDomain,
   isFreeMailDomain,
+  organisationDomain,
   isInstitutionFormType,
   splitContactName,
 } from './org-registration.constants';
@@ -132,10 +134,13 @@ export class OrgRegistrationService {
     const isInstitution = isInstitutionFormType(dto.organisationType);
     const orgType = dto.organisationType;
 
-    const domain = emailDomain(dto.email);
-    if (!domain || isFreeMailDomain(domain)) {
+    const mailboxDomain = emailDomain(dto.email);
+    if (!mailboxDomain || isFreeMailDomain(mailboxDomain)) {
       throw new BadRequestException(ORG_MESSAGES.WORK_EMAIL);
     }
+    // The address's own domain, except a shared test mailbox domain, which
+    // is registered per mailbox (see organisationDomain).
+    const domain = organisationDomain(dto.email);
     if (await this.isDomainTaken(domain)) {
       throw new ConflictException(ORG_MESSAGES.DUPLICATE_DOMAIN);
     }
@@ -275,9 +280,15 @@ export class OrgRegistrationService {
     orgType: string,
     userId: string,
   ): Promise<{ id: string }> {
+    const slug = await uniqueSlug(
+      dto.organisationName,
+      async (candidate) =>
+        (await tx.organization.findUnique({ where: { slug: candidate }, select: { id: true } })) !== null,
+    );
     const org = await tx.organization.create({
       data: {
         legalName: dto.organisationName,
+        slug,
         domain,
         website: dto.website ?? null,
         orgType,
@@ -305,9 +316,18 @@ export class OrgRegistrationService {
     domain: string,
     userId: string,
   ): Promise<{ id: string }> {
+    const slug = await uniqueSlug(
+      dto.organisationName,
+      async (candidate) =>
+        (await tx.institution.findUnique({
+          where: { slug: candidate },
+          select: { institutionId: true },
+        })) !== null,
+    );
     const institution = await tx.institution.create({
       data: {
         name: dto.organisationName,
+        slug,
         type: dto.organisationType,
         status: ORG_STATUS.PENDING_APPROVAL,
         domain,
