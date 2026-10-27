@@ -8,3 +8,5 @@ src/generated
 !.env.example
 .git
 .gitignore
+# Uploaded files (local attachment storage) never go into an image
+var
