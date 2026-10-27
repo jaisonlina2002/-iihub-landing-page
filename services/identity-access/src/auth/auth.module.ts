@@ -50,6 +50,12 @@ import { RbacService } from './rbac/rbac.service';
     PlatformAdminAuthService,
     { provide: APP_GUARD, useClass: RbacGuard },
   ],
-  exports: [SessionService, PlatformAdminAuthService],
+  exports: [
+    SessionService,
+    PlatformAdminAuthService,
+    // M2-5-PST-02: PostsModule reads the same membership rows to decide which
+    // organisation or institution a signed-in account administers.
+    RbacService,
+  ],
 })
 export class AuthModule {}

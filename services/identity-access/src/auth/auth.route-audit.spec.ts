@@ -10,6 +10,7 @@ import { HealthController } from '../health/health.controller';
 import { OrganisationProfileController } from '../organisation/organisation-profile.controller';
 import { PagesController } from '../organisation/pages.controller';
 import { PlatformController } from '../platform/platform.controller';
+import { PostsController } from '../posts/posts.controller';
 import { ProfileController } from '../profile/profile.controller';
 import { AuthController } from './auth.controller';
 import { GoogleAuthController } from './google/google-auth.controller';
@@ -110,6 +111,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'organisation-profile.controller.ts', controller: OrganisationProfileController },
   { file: 'platform.controller.ts', controller: PlatformController },
   { file: 'pages.controller.ts', controller: PagesController },
+  { file: 'posts.controller.ts', controller: PostsController },
 ];
 
 /**
@@ -130,6 +132,9 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/profile/resume/file': 'session',
   'GET /api/profile/setup': 'session',
   'GET /api/profile/username-available': 'session',
+  'GET /api/posts/types': 'public',
+  'GET /api/posts/credits/pre-flight':
+    'account-types:individual+institution+organization',
   'GET /api/auth/org/domain-status': 'public',
   'POST /api/auth/org/login': 'public',
   'POST /api/auth/org/register': 'public',
