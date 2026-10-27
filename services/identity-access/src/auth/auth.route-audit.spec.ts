@@ -9,6 +9,7 @@ import { AppController } from '../app.controller';
 import { HealthController } from '../health/health.controller';
 import { OrganisationProfileController } from '../organisation/organisation-profile.controller';
 import { PagesController } from '../organisation/pages.controller';
+import { PostAttachmentsController } from '../post/attachments/post-attachments.controller';
 import { PlatformController } from '../platform/platform.controller';
 import { ProfileController } from '../profile/profile.controller';
 import { AuthController } from './auth.controller';
@@ -110,6 +111,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'organisation-profile.controller.ts', controller: OrganisationProfileController },
   { file: 'platform.controller.ts', controller: PlatformController },
   { file: 'pages.controller.ts', controller: PagesController },
+  { file: 'post-attachments.controller.ts', controller: PostAttachmentsController },
 ];
 
 /**
@@ -154,6 +156,12 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/platform/logout': 'platform-admin',
   'POST /api/platform/organisations/:kind/:id/decision': 'platform-admin',
   'PUT /api/org/profile/': 'account-types:institution+organization',
+  // M2-5-PST-03: signed-in only here; the service then requires the account
+  // that owns the post (individual owner, or the org/institution's active admin).
+  'POST /api/posts/:postId/attachments/': 'session',
+  'GET /api/posts/:postId/attachments/': 'session',
+  'GET /api/posts/:postId/attachments/:attachmentId/file': 'session',
+  'DELETE /api/posts/:postId/attachments/:attachmentId': 'session',
 };
 
 const allRoutes = (): RouteInfo[] =>

@@ -1,0 +1,190 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
+
+import {
+  EXE,
+  JPG,
+  MIME,
+  officeFile,
+  PDF,
+  plainZip,
+  PNG,
+  SHELL_SCRIPT,
+} from '../../../test/support/attachment-fixtures';
+import {
+  ATTACHMENT_MESSAGES,
+  ATTACHMENT_UPLOAD,
+  contentMatches,
+  extensionOf,
+  type IncomingFile,
+  inspectUpload,
+  kindForExtension,
+  safeDisplayName,
+} from './attachment-policy';
+
+describe('attachment policy', () => {
+  let dir: string;
+
+  beforeAll(async () => {
+    dir = await mkdtemp(path.join(tmpdir(), 'iihub-policy-'));
+  });
+
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  /** Writes the bytes to disk as multer would, and describes them like multer. */
+  let counter = 0;
+  const upload = async (
+    originalname: string,
+    mimetype: string,
+    content: Buffer,
+    size = content.length,
+  ): Promise<IncomingFile> => {
+    const filePath = path.join(dir, `upload-${++counter}`);
+    await writeFile(filePath, content);
+    return { originalname, mimetype, size, path: filePath };
+  };
+
+  const rejected = async (file: IncomingFile | undefined, message: string) => {
+    const attempt = inspectUpload(file);
+    await expect(attempt).rejects.toBeInstanceOf(BadRequestException);
+    await expect(attempt).rejects.toThrow(message);
+  };
+
+  describe('TC_POST_007: accepted types', () => {
+    it.each([
+      ['report.pdf', MIME.pdf, () => PDF, 'application/pdf'],
+      ['photo.png', MIME.png, () => PNG, 'image/png'],
+      ['photo.jpg', MIME.jpg, () => JPG, 'image/jpeg'],
+      ['photo.JPEG', MIME.jpg, () => JPG, 'image/jpeg'],
+      ['notes.docx', MIME.docx, () => officeFile('word'), MIME.docx],
+      ['deck.pptx', MIME.pptx, () => officeFile('ppt'), MIME.pptx],
+      ['sheet.xlsx', MIME.xlsx, () => officeFile('xl'), MIME.xlsx],
+      ['bundle.zip', MIME.zip, () => plainZip(), 'application/zip'],
+      ['bundle.zip', 'application/x-zip-compressed', () => plainZip(), 'application/zip'],
+    ])('%s (%s)', async (name, declared, make, storedAs) => {
+      const content = await make();
+      await expect(inspectUpload(await upload(name, declared, content))).resolves.toEqual({
+        kind: expect.any(String),
+        fileName: name,
+        contentType: storedAs,
+        sizeBytes: content.length,
+      });
+    });
+
+    it('stores the canonical type, not the parameters the client added', async () => {
+      const inspected = await inspectUpload(
+        await upload('report.pdf', 'Application/PDF; charset=binary', PDF),
+      );
+      expect(inspected.contentType).toBe('application/pdf');
+    });
+  });
+
+  describe('refused files', () => {
+    it('no file at all', async () => {
+      await rejected(undefined, ATTACHMENT_MESSAGES.MISSING);
+    });
+
+    it('an empty file', async () => {
+      await rejected(await upload('report.pdf', MIME.pdf, Buffer.alloc(0)), ATTACHMENT_MESSAGES.EMPTY);
+    });
+
+    it('a file over 50 MB -> 413', async () => {
+      const file = await upload('big.pdf', MIME.pdf, PDF, ATTACHMENT_UPLOAD.MAX_BYTES + 1);
+      const attempt = inspectUpload(file);
+      await expect(attempt).rejects.toBeInstanceOf(PayloadTooLargeException);
+      await expect(attempt).rejects.toThrow(ATTACHMENT_MESSAGES.TOO_LARGE);
+    });
+
+    it.each([
+      ['an executable', 'setup.exe', 'application/x-msdownload', EXE],
+      ['a shell script', 'script.sh', 'application/x-sh', SHELL_SCRIPT],
+      ['a batch file', 'run.bat', 'application/x-msdos-program', SHELL_SCRIPT],
+      ['a double extension ending in .exe', 'report.pdf.exe', MIME.pdf, PDF],
+      ['no extension', 'report', MIME.pdf, PDF],
+      ['a legacy .doc', 'old.doc', 'application/msword', PDF],
+    ])('%s (unsupported extension)', async (_label, name, declared, content) => {
+      await rejected(await upload(name, declared, content), ATTACHMENT_MESSAGES.UNSUPPORTED);
+    });
+
+    it.each([
+      ['an executable type on a .pdf', 'report.pdf', 'application/x-msdownload'],
+      ['octet-stream on a .pdf', 'report.pdf', 'application/octet-stream'],
+      ['an image type on a .pdf', 'report.pdf', 'image/png'],
+    ])('%s (declared type does not match)', async (_label, name, declared) => {
+      await rejected(await upload(name, declared, PDF), ATTACHMENT_MESSAGES.UNSUPPORTED);
+    });
+
+    it.each([
+      ['an .exe renamed to .pdf', 'report.pdf', MIME.pdf, () => EXE],
+      ['a script renamed to .png', 'photo.png', MIME.png, () => SHELL_SCRIPT],
+      ['a PNG named .jpg', 'photo.jpg', MIME.jpg, () => PNG],
+      ['a spreadsheet named .docx', 'notes.docx', MIME.docx, () => officeFile('xl')],
+      ['a plain zip named .pptx', 'deck.pptx', MIME.pptx, () => plainZip()],
+      ['a PDF named .zip', 'bundle.zip', MIME.zip, () => PDF],
+    ])('%s (content does not match)', async (_label, name, declared, make) => {
+      await rejected(await upload(name, declared, await make()), ATTACHMENT_MESSAGES.CONTENT_MISMATCH);
+    });
+
+    it.each(['', '   ', '.', '..', '../', 'a/b/..'])('the file name %p', async (name) => {
+      await rejected(await upload(name, MIME.pdf, PDF), ATTACHMENT_MESSAGES.BAD_NAME);
+    });
+  });
+
+  describe('safeDisplayName', () => {
+    it.each([
+      ['../../etc/passwd.pdf', 'passwd.pdf'],
+      ['..\\..\\Windows\\evil.pdf', 'evil.pdf'],
+      ['C:\\Users\\me\\Desktop\\report.pdf', 'report.pdf'],
+      ['/var/www/report.pdf', 'report.pdf'],
+      ['re\u0000po\u001frt\u007f.pdf', 'report.pdf'],
+      ['  spaced name.pdf  ', 'spaced name.pdf'],
+      ['résumé (final).pdf', 'résumé (final).pdf'],
+    ])('%p -> %p', (input, expected) => {
+      expect(safeDisplayName(input)).toBe(expected);
+    });
+
+    it('caps long names at 255 characters and keeps the extension', () => {
+      const name = safeDisplayName(`${'a'.repeat(400)}.pdf`)!;
+      expect(name).toHaveLength(255);
+      expect(name.endsWith('.pdf')).toBe(true);
+    });
+
+    it('caps a name whose "extension" is itself huge', () => {
+      expect(safeDisplayName(`x.${'b'.repeat(400)}`)).toHaveLength(255);
+    });
+  });
+
+  describe('helpers', () => {
+    it.each([
+      ['report.PDF', 'pdf'],
+      ['archive.tar.gz', 'gz'],
+      ['.pdf', ''],
+      ['noext', ''],
+    ])('extensionOf(%p) = %p', (name, ext) => {
+      expect(extensionOf(name)).toBe(ext);
+    });
+
+    it('maps both jpg and jpeg to one kind, and unknown extensions to null', () => {
+      expect(kindForExtension('jpeg')).toBe('jpg');
+      expect(kindForExtension('jpg')).toBe('jpg');
+      expect(kindForExtension('exe')).toBeNull();
+    });
+
+    it('treats an empty ZIP archive as a ZIP but not as an Office file', () => {
+      const empty = Buffer.from([0x50, 0x4b, 0x05, 0x06, ...Array(18).fill(0)]);
+      expect(contentMatches('zip', empty, empty)).toBe(true);
+      expect(contentMatches('docx', empty, empty)).toBe(false);
+    });
+
+    it('does not crash on a file shorter than a signature', () => {
+      const tiny = Buffer.from([0x89]);
+      expect(contentMatches('png', tiny, tiny)).toBe(false);
+      expect(contentMatches('jpg', tiny, tiny)).toBe(false);
+    });
+  });
+});

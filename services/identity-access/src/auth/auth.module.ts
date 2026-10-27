@@ -50,6 +50,6 @@ import { RbacService } from './rbac/rbac.service';
     PlatformAdminAuthService,
     { provide: APP_GUARD, useClass: RbacGuard },
   ],
-  exports: [SessionService, PlatformAdminAuthService],
+  exports: [SessionService, PlatformAdminAuthService, RbacService],
 })
 export class AuthModule {}
