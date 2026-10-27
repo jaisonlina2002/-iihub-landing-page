@@ -20,7 +20,7 @@ import { addDraft, parseTags } from "@/lib/posts/drafts";
 const TITLE_MAX = 80;
 
 /** The credit line in the footer: quiet when balance is fine, a heads-up at zero. */
-export function CreditNote({ state }: { state: ReturnType<typeof creditUi> }) {
+function CreditNote({ state }: { state: ReturnType<typeof creditUi> }) {
   if (!state.show) return null;
   if (!state.blocked) {
     return (
