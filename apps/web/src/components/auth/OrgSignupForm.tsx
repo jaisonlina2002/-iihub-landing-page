@@ -395,6 +395,9 @@ export default function OrgSignupForm({
                   I agree to the{' '}
                   <Link
                     href={termsHref}
+                    target="_blank"
+                    rel="opener"
+                    title="Opens in a new tab"
                     className="font-semibold text-orange-700 hover:underline"
                   >
                     Terms &amp; Conditions
@@ -402,6 +405,9 @@ export default function OrgSignupForm({
                   and the{' '}
                   <Link
                     href={privacyHref}
+                    target="_blank"
+                    rel="opener"
+                    title="Opens in a new tab"
                     className="font-semibold text-orange-700 hover:underline"
                   >
                     Privacy Policy

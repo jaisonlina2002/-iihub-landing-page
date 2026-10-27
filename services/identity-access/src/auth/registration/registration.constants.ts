@@ -61,7 +61,7 @@ export const PASSWORD_PATTERN =
  * Which T&C text the person accepted, stored on users.terms_version (TC_AUTH_001
  * / DPDP). Override with TERMS_VERSION when the wording changes.
  */
-export const TERMS_VERSION = process.env.TERMS_VERSION?.trim() || '2026-09-01';
+export const TERMS_VERSION = process.env.TERMS_VERSION?.trim() || '2026-10-11';
 
 /** Validation messages, worded as the test cases expect them. */
 export const REGISTRATION_MESSAGES = {
