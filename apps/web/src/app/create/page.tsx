@@ -7,6 +7,7 @@ import AppShell from "@/components/app/AppShell";
 import Avatar from "@/components/app/Avatar";
 import { useMe } from "@/components/app/useMe";
 import { POST_DOMAINS } from "@/components/landing/content";
+import { creditUi, fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
 import { addDraft, parseTags } from "@/lib/posts/drafts";
 
 /**
@@ -17,6 +18,43 @@ import { addDraft, parseTags } from "@/lib/posts/drafts";
  */
 
 const TITLE_MAX = 80;
+
+/** The credit line in the footer: quiet when balance is fine, a heads-up at zero. */
+export function CreditNote({ state }: { state: ReturnType<typeof creditUi> }) {
+  if (!state.show) return null;
+  if (!state.blocked) {
+    return (
+      <p role="note" className="mb-2 text-xs font-medium text-slate-600">
+        {state.note}
+      </p>
+    );
+  }
+  const route = topUpRoute();
+  return (
+    <div
+      role="note"
+      aria-label="Credits"
+      className="mb-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-[#92400E]"
+    >
+      <p className="font-semibold">{state.zero ? 'You are out of credits' : 'Publishing is closed for now'}</p>
+      <p>
+        {state.zero
+          ? `Looking through post types and saving drafts is free. Publishing needs a credit — top up to publish.`
+          : state.note}
+      </p>
+      {route ? (
+        <Link
+          href={route}
+          className="mt-1 inline-flex min-h-[28px] items-center rounded-lg border border-amber-400 bg-white px-2.5 font-semibold text-[#92400E] hover:bg-amber-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+        >
+          Top up credits
+        </Link>
+      ) : (
+        <p className="mt-1 font-medium">Top up is coming soon.</p>
+      )}
+    </div>
+  );
+}
 
 /** The first line of the post, shortened: it names the post in the feed. */
 function titleFrom(body: string) {
@@ -32,11 +70,21 @@ export default function CreatePostPage() {
   const [body, setBody] = useState("");
   const [tags, setTags] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [creditState, setCreditState] = useState<CreditState>({ status: 'unknown' });
   const picker = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => area.current?.focus(), []);
 
+  // One pre-flight ask: the balance and whether publishing is open. The API
+  // does not exist yet, so this stays quiet until the posts service answers.
+  useEffect(() => {
+    let mounted = true;
+    fetchCreditState().then((s) => mounted && setCreditState(s));
+    return () => {
+      mounted = false;
+    };
+  }, []);
   // Close the type list on an outside click or Escape.
   useEffect(() => {
     if (!open) return;
@@ -149,6 +197,7 @@ export default function CreatePostPage() {
 
           <footer className="border-t border-slate-200 bg-slate-50 px-5 py-3">
             {error ? <p role="alert" className="mb-2 text-sm font-medium text-rose-600">{error}</p> : null}
+            <CreditNote state={creditUi(creditState)} />
             <div className="flex items-center justify-between gap-3">
               <p role="note" className="text-xs text-slate-500">
                 Publishing is coming soon. This saves a draft on this device.
