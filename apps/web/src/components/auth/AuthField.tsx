@@ -32,6 +32,26 @@ export interface FieldProps {
   onBlur?: () => void;
 }
 
+/** An eye, or a crossed eye while the password is visible. */
+function EyeIcon({ off }: { off: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+      {off ? <path d="M4 4l16 16" /> : null}
+    </svg>
+  );
+}
+
 export function Field({
   id,
   label,
@@ -112,9 +132,10 @@ export function Field({
             onClick={reveal.onToggle}
             aria-pressed={reveal.shown}
             aria-label={`${reveal.shown ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md px-1.5 py-1 text-xs font-semibold text-slate-500 transition-colors hover:text-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-orange"
+            title={`${reveal.shown ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
+            className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 transition-colors hover:text-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-orange"
           >
-            {reveal.shown ? 'Hide' : 'Show'}
+            <EyeIcon off={reveal.shown} />
           </button>
         ) : null}
       </div>

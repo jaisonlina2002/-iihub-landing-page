@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import ForgotPasswordForm from '@/components/auth/ForgotPasswordForm';
+import { Suspense } from 'react';
+import { ForgotPasswordScreen } from '@/components/auth/ForgotPasswordForm';
 
 export const metadata: Metadata = {
   title: 'Forgot your password',
@@ -10,9 +11,13 @@ export const metadata: Metadata = {
 /**
  * Password recovery request (M2-4-09).
  *
- * Server component: the form owns all of the state, so the page only has to
- * render it and contribute the document title.
+ * The screen reads the query string (which sign-in the person came from), so
+ * it sits inside a Suspense boundary; the form itself owns all the state.
  */
 export default function ForgotPasswordPage() {
-  return <ForgotPasswordForm />;
+  return (
+    <Suspense fallback={null}>
+      <ForgotPasswordScreen />
+    </Suspense>
+  );
 }

@@ -271,6 +271,8 @@ export function ResetPasswordScreen() {
   const params = useSearchParams();
   const identifier = params.get('identifier')?.trim() ?? '';
   const otp = params.get('code')?.trim() ?? '';
+  // Set by the organisation sign-in, so recovery returns to its own door.
+  const org = params.get('portal') === 'org';
 
   if (!identifier || !otp) {
     return (
@@ -280,7 +282,7 @@ export function ResetPasswordScreen() {
         subtitle="We could not tell which account this reset is for."
         footerPrompt="Start again"
         footerLinkLabel="Request a code"
-        footerLinkHref="/forgot-password"
+        footerLinkHref={org ? '/forgot-password?portal=org' : '/forgot-password'}
       >
         <p className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-600">
           Enter your verification code on the previous page, or request a new
@@ -290,5 +292,12 @@ export function ResetPasswordScreen() {
     );
   }
 
-  return <ResetPasswordForm identifier={identifier} otp={otp} />;
+  return (
+    <ResetPasswordForm
+      identifier={identifier}
+      otp={otp}
+      loginHref={org ? '/org/login' : '/login'}
+      forgotHref={org ? '/forgot-password?portal=org' : '/forgot-password'}
+    />
+  );
 }

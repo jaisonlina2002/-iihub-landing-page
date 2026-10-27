@@ -29,6 +29,22 @@ describe('LoginView (redesigned sign-in)', () => {
       expect(screen.getByRole('button', { name: /continue with google/i })).toBeInTheDocument();
     });
 
+    it('lets the person show and hide the password with an eye button', async () => {
+      const user = userEvent.setup();
+      render(<LoginView />);
+
+      const field = screen.getByLabelText(/^password/i);
+      await user.type(field, PASSWORD);
+      expect(field).toHaveAttribute('type', 'password');
+
+      await user.click(screen.getByRole('button', { name: /show password/i }));
+      expect(field).toHaveAttribute('type', 'text');
+      expect(field).toHaveValue(PASSWORD);
+
+      await user.click(screen.getByRole('button', { name: /hide password/i }));
+      expect(field).toHaveAttribute('type', 'password');
+    });
+
     it('shows the brand panel headline and the account-type badges, with no feature chips', () => {
       render(<LoginView />);
 

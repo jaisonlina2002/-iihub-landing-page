@@ -292,6 +292,9 @@ describe('sanitizeResetError', () => {
     expect(sanitizeResetError(httpError(410))).toBe(RESET_MESSAGES.expired);
     expect(sanitizeResetError(httpError(400))).toBe(RESET_MESSAGES.incorrect);
     expect(sanitizeResetError(httpError(422))).toBe(RESET_MESSAGES.incorrect);
+    // A wrong code is answered with 401 by the server; it must not fall
+    // through to "Something went wrong".
+    expect(sanitizeResetError(httpError(401))).toBe(RESET_MESSAGES.incorrect);
     expect(sanitizeResetError(httpError(429))).toBe(
       RESET_MESSAGES.tooManyRequests
     );
