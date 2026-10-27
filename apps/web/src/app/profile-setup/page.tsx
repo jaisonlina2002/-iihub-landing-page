@@ -44,6 +44,18 @@ const SLIDE_CSS = `
 @media (prefers-reduced-motion: reduce) { .ps-fwd, .ps-back { animation: none; } }
 `;
 
+/** Where this browser last left off, so coming back resumes on that step. */
+const STEP_KEY = "i2hub.profileSetup.step";
+
+function rememberStep(step: number | null) {
+  try {
+    if (step === null) window.localStorage.removeItem(STEP_KEY);
+    else window.localStorage.setItem(STEP_KEY, String(step));
+  } catch {
+    // Storage blocked: the saved answers still load, from step 1.
+  }
+}
+
 const STEP_TITLES = ["About you", "Background", "Show your work"];
 const STEP_DESCRIPTIONS = [
   "Tell us who you are and what you want to connect about.",
@@ -142,6 +154,7 @@ export default function ProfileSetupPage() {
   const [direction, setDirection] = useState<"fwd" | "back">("fwd");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [savedNote, setSavedNote] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [form, setForm] = useState<ProfileForm>(EMPTY_FORM);
 
@@ -208,6 +221,12 @@ export default function ProfileSetupPage() {
         if (cancelled) return;
         setForm(fromSetup(data));
         setSavedUsername(data.username);
+        try {
+          const last = Number(window.localStorage.getItem(STEP_KEY));
+          if (last >= 1 && last <= 3) setStep(last);
+        } catch {
+          // Storage blocked: stay on step 1.
+        }
       } catch {
         // First visit or not signed in yet: start with an empty form.
       }
@@ -404,6 +423,7 @@ export default function ProfileSetupPage() {
     if (previewMode.current) return true; // design preview: nothing is saved
     setSaving(true);
     setSaveError(null);
+    setSavedNote(false);
     try {
       const payload = buildPayload(currentStep);
       const saved = await saveProfileStep(currentStep as 1 | 2 | 3, payload);
@@ -454,6 +474,21 @@ export default function ProfileSetupPage() {
   function moveTo(next: number) {
     setDirection(next > step ? "fwd" : "back");
     setStep(next);
+    setSavedNote(false);
+    rememberStep(next);
+  }
+
+  // Save what is on this step and stay here; the person can close the tab and
+  // pick up from this step later.
+  async function saveAndStay() {
+    if (step === 1 && !validateStep1()) return;
+    if (step === 2 && !validateStep2()) return;
+    if (step === 3 && !validateStep3()) return;
+
+    const saved = await saveStep(step);
+    if (!saved) return;
+    rememberStep(step);
+    setSavedNote(true);
   }
 
   async function goNext() {
@@ -476,6 +511,7 @@ export default function ProfileSetupPage() {
   async function skipSetup() {
     const saved = await saveStep(step);
     if (!saved || previewMode.current) return;
+    rememberStep(null);
     router.push("/home");
   }
 
@@ -484,6 +520,7 @@ export default function ProfileSetupPage() {
 
     const saved = await saveStep(3);
     if (!saved || previewMode.current) return;
+    rememberStep(null);
     router.push("/home");
   }
 
@@ -513,7 +550,7 @@ export default function ProfileSetupPage() {
 
   return (
     <main
-      className={`ps-root app-theme relative flex h-dvh w-full flex-col overflow-hidden ${MESH_BG} px-4 py-3 sm:px-6`}
+      className={`ps-root app-theme relative flex h-dvh w-full flex-col overflow-hidden ${MESH_BG} px-4 py-4 sm:px-8 sm:py-5`}
     >
       <MeshOrbs />
       <style>{SLIDE_CSS}</style>
@@ -576,7 +613,7 @@ export default function ProfileSetupPage() {
         </ol>
       </div>
 
-      <div className="relative mt-3 grid min-h-0 flex-1 gap-5 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)]">
+      <div className="relative mt-4 grid min-h-0 flex-1 gap-6 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)]">
         <ProfilePreview
           initials={initials}
           photoUrl={form.avatarUrl || null}
@@ -593,9 +630,9 @@ export default function ProfileSetupPage() {
           checklist={checklist}
         />
 
-        <section className="mx-auto flex min-h-0 w-full max-w-3xl flex-col rounded-3xl bg-gradient-to-b from-white via-white to-brand-mist p-5 shadow-[0_30px_70px_-25px_rgba(16,42,99,0.45)] ring-1 ring-slate-900/5 sm:p-6 lg:max-w-none">
+        <section className="mx-auto flex min-h-0 w-full max-w-3xl flex-col rounded-3xl bg-gradient-to-b from-white via-white to-brand-mist p-5 shadow-[0_30px_70px_-25px_rgba(16,42,99,0.45)] ring-1 ring-slate-900/5 sm:px-8 sm:py-7 lg:max-w-none">
           {/* Header */}
-          <header className="mb-4 flex shrink-0 items-center gap-4">
+          <header className="mb-5 flex shrink-0 items-center gap-4">
             {/* A small ring: how far through the three steps you are. */}
             <svg
               viewBox="0 0 56 56"
@@ -642,7 +679,7 @@ export default function ProfileSetupPage() {
           </header>
 
           {/* Only this area scrolls, and only when a step is taller than the screen. */}
-          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-1">
+          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-2 pr-3">
             <div key={step} className={direction === "fwd" ? "ps-fwd" : "ps-back"}>
               {step === 1 && (
                 <StepAbout
@@ -695,7 +732,7 @@ export default function ProfileSetupPage() {
           </div>
 
           {/* Footer buttons: always visible, outside the scrolling area */}
-          <div className="mt-4 flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 pt-4">
+          <div className="mt-4 flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 pt-5">
             <button
               type="button"
               onClick={skipSetup}
@@ -705,7 +742,23 @@ export default function ProfileSetupPage() {
               Skip for now
             </button>
 
-            <div className="flex gap-3">
+            <div className="flex items-center gap-3">
+              {savedNote && (
+                <span
+                  role="status"
+                  className="hidden text-xs font-semibold text-emerald-700 sm:inline"
+                >
+                  Saved. You can continue later.
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={saveAndStay}
+                disabled={saving}
+                className="h-11 rounded-xl border border-brand-navy/30 bg-white px-5 text-sm font-semibold text-brand-navy transition duration-200 hover:bg-brand-mist focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 disabled:opacity-50"
+              >
+                {saving ? "Saving..." : "Save"}
+              </button>
               {step > 1 && (
                 <button
                   type="button"
