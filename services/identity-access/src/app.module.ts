@@ -10,6 +10,7 @@ import { HealthService } from './health/health.service';
 import { AuthModule } from './auth/auth.module';
 import { OrganisationModule } from './organisation/organisation.module';
 import { PlatformModule } from './platform/platform.module';
+import { PostModule } from './post/post.module';
 import { ProfileModule } from './profile/profile.module';
 import { PostsModule } from './posts/posts.module';
 import { RedisModule } from './redis/redis.module';
@@ -52,6 +53,7 @@ const observeModule = observeEnabled
     PostsModule,
     OrganisationModule,
     PlatformModule,
+    PostModule,
     RedisModule,
     RateLimitModule,
   ],

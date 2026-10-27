@@ -1,0 +1,138 @@
+import { randomUUID } from 'node:crypto';
+import { createWriteStream } from 'node:fs';
+import { lstat, mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises';
+import path from 'node:path';
+import type { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+
+import {
+  InvalidStorageKeyError,
+  type ObjectStorage,
+  STORAGE_AREAS,
+  STORAGE_KEY_PATTERN,
+  type StorageArea,
+  StorageObjectNotFoundError,
+  type StoredObjectInfo,
+} from './object-storage';
+
+const isNotFound = (error: unknown) =>
+  (error as NodeJS.ErrnoException)?.code === 'ENOENT';
+
+/**
+ * Development storage: one directory per area under a root that is never
+ * served by the web server (main.ts registers no static assets). Objects are
+ * only ever reached through the attachment service's authorization checks.
+ */
+export class LocalObjectStorage implements ObjectStorage {
+  private readonly rootDir: string;
+
+  constructor(rootDir: string) {
+    this.rootDir = path.resolve(rootDir);
+  }
+
+  /** Owner-only directories (ignored on Windows, which has no POSIX modes). */
+  async ensureLayout(): Promise<void> {
+    for (const area of STORAGE_AREAS) {
+      await mkdir(path.join(this.rootDir, area), { recursive: true, mode: 0o700 });
+    }
+  }
+
+  /**
+   * The only way a key becomes a path. The key must be a server-generated
+   * UUID (no separators, no dots), and the result must sit directly inside the
+   * area's directory - so "../" or an absolute path can never escape the root.
+   */
+  private pathFor(area: StorageArea, key: string): string {
+    if (!STORAGE_AREAS.includes(area) || !STORAGE_KEY_PATTERN.test(key)) {
+      throw new InvalidStorageKeyError();
+    }
+    const areaDir = path.join(this.rootDir, area);
+    const fullPath = path.resolve(areaDir, key);
+    if (path.dirname(fullPath) !== areaDir) throw new InvalidStorageKeyError();
+    return fullPath;
+  }
+
+  async put(area: StorageArea, key: string, source: Readable): Promise<void> {
+    const target = this.pathFor(area, key);
+    // Written under a temporary name, then renamed: a reader never sees a
+    // half-written object, and an interrupted write leaves no object behind.
+    const partial = `${target}.partial-${randomUUID()}`;
+    await mkdir(path.dirname(target), { recursive: true });
+    try {
+      await pipeline(source, createWriteStream(partial, { flags: 'wx', mode: 0o600 }));
+      await rename(partial, target);
+    } catch (error) {
+      await rm(partial, { force: true });
+      throw error;
+    }
+  }
+
+  async move(key: string, from: StorageArea, to: StorageArea): Promise<void> {
+    const source = this.pathFor(from, key);
+    const target = this.pathFor(to, key);
+    await mkdir(path.dirname(target), { recursive: true });
+    try {
+      await rename(source, target);
+    } catch (error) {
+      if (isNotFound(error)) throw new StorageObjectNotFoundError(from, key);
+      throw error;
+    }
+  }
+
+  /**
+   * lstat, not stat: a symlink planted under a valid key is not an object, so
+   * it can never make another file on the disk look stored (or clean).
+   */
+  async exists(area: StorageArea, key: string): Promise<boolean> {
+    try {
+      return (await lstat(this.pathFor(area, key))).isFile();
+    } catch (error) {
+      if (isNotFound(error)) return false;
+      throw error;
+    }
+  }
+
+  async read(area: StorageArea, key: string): Promise<Readable> {
+    const filePath = this.pathFor(area, key);
+    try {
+      // A symlink is refused like a missing object (see exists()).
+      if (!(await lstat(filePath)).isFile()) throw new StorageObjectNotFoundError(area, key);
+      // Opening first turns a missing object into an error here, instead of
+      // an 'error' event after response headers have been sent.
+      const handle = await open(filePath, 'r');
+      return handle.createReadStream();
+    } catch (error) {
+      if (error instanceof StorageObjectNotFoundError) throw error;
+      if (isNotFound(error)) throw new StorageObjectNotFoundError(area, key);
+      throw error;
+    }
+  }
+
+  async remove(area: StorageArea, key: string): Promise<void> {
+    await rm(this.pathFor(area, key), { force: true });
+  }
+
+  async list(area: StorageArea): Promise<StoredObjectInfo[]> {
+    const areaDir = path.join(this.rootDir, area);
+    let entries;
+    try {
+      entries = await readdir(areaDir, { withFileTypes: true });
+    } catch (error) {
+      if (isNotFound(error)) return [];
+      throw error;
+    }
+
+    const objects: StoredObjectInfo[] = [];
+    for (const entry of entries) {
+      // Skips in-flight ".partial-" files and anything not created by put().
+      if (!entry.isFile() || !STORAGE_KEY_PATTERN.test(entry.name)) continue;
+      try {
+        const info = await stat(path.join(areaDir, entry.name));
+        objects.push({ key: entry.name, modifiedAt: info.mtime });
+      } catch (error) {
+        if (!isNotFound(error)) throw error; // removed meanwhile: skip
+      }
+    }
+    return objects;
+  }
+}
