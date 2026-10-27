@@ -1,0 +1,52 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+
+import { Module } from '@nestjs/common';
+import { MulterModule } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+
+import { AuthModule } from '../auth/auth.module';
+import { STORAGE_CONFIG, type StorageConfig, StorageModule } from '../storage/storage.module';
+import { AttachmentCleanupService } from './attachments/attachment-cleanup.service';
+import { ATTACHMENT_UPLOAD } from './attachments/attachment-policy';
+import { PostAccessService } from './attachments/post-access.service';
+import { PostAttachmentsController } from './attachments/post-attachments.controller';
+import { PostAttachmentsService } from './attachments/post-attachments.service';
+
+/**
+ * Post Module. M2-5-PST-03 adds attachments; drafts and publishing (PST-05)
+ * belong here too.
+ */
+@Module({
+  imports: [
+    AuthModule, // RbacService for account ownership
+    StorageModule,
+    // Uploads stream to disk, not memory (50 MB each). Names are random so
+    // the client's file name never reaches the filesystem. One part only.
+    MulterModule.registerAsync({
+      imports: [StorageModule],
+      inject: [STORAGE_CONFIG],
+      useFactory: async ({ incomingDir }: StorageConfig) => {
+        await mkdir(incomingDir, { recursive: true });
+        return {
+          storage: diskStorage({
+            destination: incomingDir,
+            filename: (_request, _file, done) => done(null, randomUUID()),
+          }),
+          // Browsers send UTF-8 file names; busboy's default (latin1) turns
+          // "résumé.pdf" into "rÃ©sumÃ©.pdf".
+          defParamCharset: 'utf8',
+          limits: {
+            fileSize: ATTACHMENT_UPLOAD.MAX_BYTES,
+            files: 1,
+            fields: 0,
+            parts: 1,
+          },
+        };
+      },
+    }),
+  ],
+  controllers: [PostAttachmentsController],
+  providers: [PostAccessService, PostAttachmentsService, AttachmentCleanupService],
+})
+export class PostModule {}
