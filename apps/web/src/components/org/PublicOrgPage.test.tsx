@@ -47,6 +47,23 @@ describe('Public organisation page', () => {
     expect(screen.queryByRole('link', { name: 'Edit page' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
     expect(screen.queryByText(/% complete/)).not.toBeInTheDocument();
+    // The review status is for the owner only.
+    expect(screen.queryByText('Approved')).not.toBeInTheDocument();
+    // So are the admin view and the disabled post box.
+    expect(screen.queryByText(/This is your page/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Organisation Console')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Admin tools' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /start a post/i })).not.toBeInTheDocument();
+  });
+
+  it('shows the size and the founded year in the header facts', async () => {
+    fetchMock.mockReturnValueOnce(reply(200, page()));
+    render(<PublicOrgPage kind="organization" slug="acme-labs" />);
+    await screen.findByRole('heading', { name: 'Acme Labs' });
+
+    const facts = screen.getByRole('list', { name: 'Page facts' });
+    expect(facts).toHaveTextContent('11-50 people');
+    expect(facts).toHaveTextContent('Founded 2019');
   });
 
   it('shows the details on the About tab', async () => {
@@ -55,8 +72,8 @@ describe('Public organisation page', () => {
     await screen.findByRole('heading', { name: 'Acme Labs' });
 
     fireEvent.click(screen.getByRole('tab', { name: 'About' }));
-    // The same facts also sit in the "At a glance" sidebar, so they appear twice.
-    expect(screen.getAllByText('11-50 people')).toHaveLength(2);
+    // The size also sits in the header facts and the "At a glance" sidebar; the email in both the details and the sidebar.
+    expect(screen.getAllByText('11-50 people')).toHaveLength(3);
     expect(screen.getAllByText('hello@acme.example')).toHaveLength(2);
   });
 

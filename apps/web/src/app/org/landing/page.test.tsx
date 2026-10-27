@@ -57,6 +57,30 @@ describe('Organisation landing page', () => {
     expect(screen.queryByText(/% complete/)).not.toBeInTheDocument();
   });
 
+  it('gives the admin an admin view: console label, post box, admin tools, read more', async () => {
+    fetchMock.mockReturnValueOnce(reply(200, view()));
+    render(<OrgLandingPage />);
+    await screen.findByRole('heading', { name: 'Acme Labs' });
+
+    expect(screen.getByText('This is your page. Only you see the admin tools.')).toBeInTheDocument();
+    expect(screen.getByText('Organisation Console')).toBeInTheDocument();
+    expect(screen.getByText('Admin')).toBeInTheDocument();
+
+    // Posting is not built, so the box is disabled and says so.
+    expect(screen.getByRole('button', { name: /start a post as acme labs/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /post an opening/i })).toBeDisabled();
+
+    const tools = screen.getByRole('region', { name: 'Admin tools' });
+    expect(tools).toHaveTextContent('Edit page details');
+    expect(tools).toHaveTextContent('Invite your team');
+    fireEvent.click(screen.getByRole('button', { name: 'Open the dashboard' }));
+    expect(screen.getByRole('tab', { name: 'Dashboard' })).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Home' }));
+    fireEvent.click(screen.getByRole('button', { name: /read more on about tab/i }));
+    expect(screen.getByRole('tab', { name: 'About' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('switches between Home, About and Dashboard', async () => {
     fetchMock.mockReturnValueOnce(reply(200, view()));
     render(<OrgLandingPage />);
@@ -64,12 +88,13 @@ describe('Organisation landing page', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'About' }));
     expect(screen.getByRole('tab', { name: 'About' })).toHaveAttribute('aria-selected', 'true');
-    // The same facts also sit in the "At a glance" sidebar, so they appear twice.
-    expect(screen.getAllByText('11-50 people')).toHaveLength(2);
+    // The size also sits in the header facts and the "At a glance" sidebar; the email in both the details and the sidebar.
+    expect(screen.getAllByText('11-50 people')).toHaveLength(3);
     expect(screen.getAllByText('hello@acme.example')).toHaveLength(2);
 
     fireEvent.click(screen.getByRole('tab', { name: 'Dashboard' }));
-    expect(screen.getByText('Approved')).toBeInTheDocument();
+    // The owner's header shows the status chip and the Dashboard tile shows it too.
+    expect(screen.getAllByText('Approved')).toHaveLength(2);
     // The page-strength ring in the sidebar and the Dashboard tile both show it.
     expect(screen.getAllByText('100%')).toHaveLength(2);
     // Said by the Dashboard checklist and by the sidebar's page-strength card.
