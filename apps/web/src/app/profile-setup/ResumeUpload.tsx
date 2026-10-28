@@ -128,7 +128,7 @@ export default function ResumeUpload({
           </svg>
         </span>
 
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[10rem] flex-[1_1_12rem]">
           <p className="font-heading text-sm font-bold text-slate-900">
             Fill your profile from your resume
           </p>

@@ -72,6 +72,7 @@ export default function LoginView({
 }: LoginViewProps) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [touched, setTouched] = useState({
     identifier: false,
@@ -222,6 +223,7 @@ export default function LoginView({
                 autoComplete="current-password"
                 placeholder="Enter your password"
                 value={password}
+                reveal={{ shown: showPassword, onToggle: () => setShowPassword((v) => !v) }}
                 error={fieldError('password')}
                 required
                 onChange={(value) => {
@@ -310,13 +312,13 @@ export default function LoginView({
   );
 }
 
-/** The I2H badge used in the page header. */
+/** The I2HUB badge used in the page header. */
 export function LogoMark() {
   return (
     <span className="flex items-center justify-center rounded-xl bg-brand-ink px-2.5 py-2 text-sm font-black shadow-md shadow-brand-navy/30 ring-1 ring-white/10">
       <span className="text-[#FF9933]">I</span>
       <span className="text-white">2</span>
-      <span className="text-[#34c46a]">H</span>
+      <span className="text-[#34c46a]">HUB</span>
     </span>
   );
 }

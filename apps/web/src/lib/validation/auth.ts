@@ -375,7 +375,7 @@ export function sanitizeRecoveryError(error: unknown): string {
 export const RESET_MESSAGES = {
   /** `410 Gone` - the code aged out. */
   expired: 'That code has expired. Please request a new one.',
-  /** `400` / `422` - wrong digits. */
+  /** `400` / `401` / `422` - wrong digits (the server answers a wrong code with 401). */
   incorrect: 'That code is not correct. Please check it and try again.',
   /** `429` - throttled. */
   tooManyRequests:
@@ -394,7 +394,7 @@ export function sanitizeResetError(error: unknown): string {
   if (status === 410) return RESET_MESSAGES.expired;
   if (status === 423) return RESET_MESSAGES.locked;
   if (status === 429) return RESET_MESSAGES.tooManyRequests;
-  if (status === 400 || status === 422) return RESET_MESSAGES.incorrect;
+  if (status === 400 || status === 401 || status === 422) return RESET_MESSAGES.incorrect;
 
   return RESET_MESSAGES.generic;
 }

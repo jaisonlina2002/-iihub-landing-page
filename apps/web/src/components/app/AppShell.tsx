@@ -26,6 +26,7 @@ const PERSON_NAV = [
 /** Organisations and institutes manage a page instead. */
 const ORG_NAV = [
   { href: '/org/landing', label: 'My page', icon: HOME_ICON, tone: 'text-indigo-500' },
+  { href: '/org/dashboard', label: 'Dashboard', icon: 'M4 13h6V4H4v9zm0 7h6v-5H4v5zm10 0h6V11h-6v9zm0-16v5h6V4h-6z', tone: 'text-emerald-500' },
   { href: '/org/profile-setup', label: 'Edit page', icon: 'M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4', tone: 'text-amber-500' },
 ] as const;
 

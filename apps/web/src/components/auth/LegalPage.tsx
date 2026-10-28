@@ -2,17 +2,21 @@
 
 import Link from 'next/link';
 import AuthHeading, { ICONS } from './AuthHeading';
+import LegalBack from './LegalBack';
 import SignupShell from './SignupShell';
 
 export interface LegalSection {
   heading: string;
-  body: string;
+  /** One paragraph, or several shown one under another. */
+  body: string | readonly string[];
 }
 
 interface LegalPageProps {
   current: 'privacy' | 'terms';
   title: string;
   subtitle: string;
+  /** Version and date of this text, shown under the draft notice. */
+  version?: string;
   sections: readonly LegalSection[];
 }
 
@@ -33,6 +37,7 @@ export default function LegalPage({
   current,
   title,
   subtitle,
+  version,
   sections,
 }: LegalPageProps) {
   return (
@@ -52,7 +57,7 @@ export default function LegalPage({
             <span
               key={tab.key}
               aria-current="page"
-              className="rounded-lg bg-white px-3 py-2 text-center text-sm font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/5"
+              className="whitespace-nowrap rounded-lg bg-white px-2 py-2 text-center text-xs font-semibold text-slate-900 sm:px-3 sm:text-sm shadow-sm ring-1 ring-slate-900/5"
             >
               {tab.label}
             </span>
@@ -60,7 +65,7 @@ export default function LegalPage({
             <Link
               key={tab.key}
               href={tab.href}
-              className="rounded-lg px-3 py-2 text-center text-sm font-semibold text-slate-500 transition-colors hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
+              className="whitespace-nowrap rounded-lg px-2 py-2 text-center text-xs font-semibold text-slate-500 sm:px-3 sm:text-sm transition-colors hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
             >
               {tab.label}
             </Link>
@@ -72,40 +77,45 @@ export default function LegalPage({
         <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-center text-xs font-medium text-amber-800">
           Draft pending legal review. Final wording will replace this.
         </p>
+        {version ? (
+          <p className="mb-3 text-center text-xs font-medium text-slate-500">{version}</p>
+        ) : null}
 
-        <div className="grid gap-3 sm:grid-cols-2">
-        {sections.map((section, index) => (
-          <section
-            key={section.heading}
-            className="flex gap-3 rounded-2xl border border-slate-100 bg-brand-mist/70 p-4 shadow-sm"
-          >
-            <span
-              aria-hidden="true"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-navy text-xs font-bold text-white"
+        <div className="grid gap-2 sm:grid-cols-2">
+          {sections.map((section, index) => (
+            <section
+              key={section.heading}
+              className="flex gap-2.5 rounded-xl border border-slate-100 bg-brand-mist/70 p-3 shadow-sm"
             >
-              {index + 1}
-            </span>
-            <div className="min-w-0">
-              <h2 className="font-heading text-sm font-bold text-slate-900">
-                {section.heading}
-              </h2>
-              <p className="mt-1 text-sm leading-relaxed text-slate-600">
-                {section.body}
-              </p>
-            </div>
-          </section>
-        ))}
+              <span
+                aria-hidden="true"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-navy text-[11px] font-bold text-white"
+              >
+                {index + 1}
+              </span>
+              <div className="min-w-0">
+                <h2 className="font-heading text-[13px] font-bold text-slate-900">
+                  {section.heading}
+                </h2>
+                {(typeof section.body === 'string' ? [section.body] : section.body).map(
+                  (paragraph) => (
+                    <p
+                      key={paragraph}
+                      className="mt-1 text-xs leading-relaxed text-slate-600"
+                    >
+                      {paragraph}
+                    </p>
+                  ),
+                )}
+              </div>
+            </section>
+          ))}
         </div>
       </div>
 
-      <p className="mt-4 shrink-0 border-t border-slate-100 pt-3 text-center text-sm">
-        <Link
-          href="/signup"
-          className="rounded font-semibold text-orange-700 underline-offset-4 hover:text-orange-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
-        >
-          &larr; Back to sign up
-        </Link>
-      </p>
+      <div className="mt-4 shrink-0 border-t border-slate-100 pt-3 text-center text-sm">
+        <LegalBack />
+      </div>
     </SignupShell>
   );
 }

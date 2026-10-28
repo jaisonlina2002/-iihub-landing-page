@@ -155,9 +155,21 @@ function TopBar({ page, manage }: { page: OrgPageData; manage?: OrgPageManage })
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-        <Link href="/" className={`shrink-0 rounded ${focus}`} aria-label="I2HUB home">
-          <Image src="/iihub-logo.png" alt="I2HUB" width={900} height={387} className="h-8 w-auto" />
-        </Link>
+        <div className="flex min-w-0 items-center gap-3">
+          <Link href="/" className={`shrink-0 rounded ${focus}`} aria-label="I2HUB home">
+            <Image src="/iihub-logo.png" alt="I2HUB" width={900} height={387} className="h-8 w-auto" />
+          </Link>
+          {manage ? (
+            <>
+              <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-indigo-700">
+                Admin
+              </span>
+              <span className="hidden border-l border-slate-200 pl-3 text-sm font-semibold text-slate-500 md:inline">
+                Organisation Console
+              </span>
+            </>
+          ) : null}
+        </div>
 
         {manage ? (
           <nav aria-label="Account" className="flex items-center gap-1 text-sm font-semibold">
@@ -365,12 +377,125 @@ function CopyLink({ page }: { page: OrgPageData }) {
   );
 }
 
-function Dashboard({ page, manage }: { page: OrgPageData; manage: OrgPageManage }) {
-  const status = STATUS_STYLE[manage.status] ?? {
-    label: manage.status,
+const statusStyle = (status: string) =>
+  STATUS_STYLE[status] ?? {
+    label: status,
     tone: 'bg-slate-50 text-slate-700 ring-slate-200',
     dot: 'bg-slate-400',
   };
+
+/** The review status, shown to the page's own admin next to the verified badge. */
+function StatusChip({ status }: { status: string }) {
+  const s = statusStyle(status);
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset ${s.tone}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${s.dot}`} aria-hidden="true" />
+      {s.label}
+    </span>
+  );
+}
+
+const comingSoon =
+  'rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-slate-500';
+
+/**
+ * "Start a post" box at the top of the owner's Home tab, as on a company page
+ * elsewhere. Posting for organisations is not built yet, so it is disabled and
+ * says so.
+ */
+function PostComposer({ page }: { page: OrgPageData }) {
+  return (
+    <div className={`${card} p-4 sm:p-5`} aria-labelledby="composer-heading">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="composer-heading" className="sr-only">
+          Start a post
+        </h2>
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="font-heading flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-slate-800 to-indigo-900 text-sm font-black text-white"
+          >
+            {initials(page.name)}
+          </span>
+          <button
+            type="button"
+            disabled
+            className="min-h-[44px] min-w-0 flex-1 cursor-not-allowed truncate rounded-xl border border-slate-200 bg-slate-50 px-4 text-left text-sm font-semibold text-slate-400"
+          >
+            Start a post as {page.name}
+          </button>
+        </div>
+        <span className={comingSoon}>Coming soon</span>
+      </div>
+      <p className="mt-3 text-xs text-slate-500">
+        Openings, challenges and updates you post will show on this page.
+      </p>
+    </div>
+  );
+}
+
+/** What the page will list once posting opens. Empty today, and says why. */
+function OpenPositions({ manage }: { manage: boolean }) {
+  return (
+    <div className={`${card} p-5 sm:p-7`}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-heading text-lg font-bold text-slate-900">Open positions and challenges</h2>
+        <span className={comingSoon}>Coming soon</span>
+      </div>
+      <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 py-8 text-center">
+        <p className="text-sm font-bold text-slate-900">No openings yet</p>
+        <p className="mx-auto mt-1 max-w-sm text-sm text-slate-600">
+          {manage
+            ? 'Internships, jobs and challenges you post will appear here.'
+            : 'This organisation has not posted any openings or challenges yet.'}
+        </p>
+        {manage ? (
+          <button
+            type="button"
+            disabled
+            className="mt-4 min-h-[40px] cursor-not-allowed rounded-xl bg-slate-200 px-5 text-sm font-semibold text-slate-500"
+          >
+            Post an opening (Coming soon)
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** The owner's shortcuts, at the top of the sidebar. */
+function AdminTools({ onDashboard }: { onDashboard: () => void }) {
+  const row = `flex min-h-[44px] w-full items-center justify-between gap-3 rounded-lg px-3 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50 ${focus}`;
+  return (
+    <section className={`${card} p-3`} aria-labelledby="admin-tools-heading">
+      <h2 id="admin-tools-heading" className="px-3 pb-1 pt-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+        Admin tools
+      </h2>
+      <ul>
+        <li>
+          <Link href="/org/profile-setup" className={row}>
+            Edit page details
+            <Icon name="external" className="h-4 w-4 text-slate-400" />
+          </Link>
+        </li>
+        <li>
+          <button type="button" onClick={onDashboard} className={row}>
+            Open the dashboard
+          </button>
+        </li>
+        <li>
+          <span className={`${row} cursor-not-allowed text-slate-400`} aria-disabled="true">
+            Invite your team
+            <span className={comingSoon}>Soon</span>
+          </span>
+        </li>
+      </ul>
+    </section>
+  );
+}
+
+function Dashboard({ page, manage }: { page: OrgPageData; manage: OrgPageManage }) {
+  const status = statusStyle(manage.status);
   const { percent, missing } = manage.completeness;
   return (
     <div className="space-y-5">
@@ -502,7 +627,13 @@ export default function OrgPage({
       <TopBar page={page} manage={manage} />
 
       <main className="mx-auto max-w-6xl px-4 pb-16 pt-5 sm:px-6">
-        {banner ? <div className="anim-rise mb-4">{banner}</div> : null}
+        {banner ? (
+          <div className="anim-rise mb-4">{banner}</div>
+        ) : manage ? (
+          <p className="anim-rise mb-4 rounded-xl bg-indigo-50 px-4 py-2.5 text-sm font-medium text-indigo-900">
+            This is your page. Only you see the admin tools.
+          </p>
+        ) : null}
 
         <header className={`${card} anim-rise overflow-hidden`}>
           <div className="relative h-36 overflow-hidden bg-gradient-to-br from-indigo-700 via-indigo-600 to-sky-500 sm:h-48" aria-hidden="true">
@@ -547,10 +678,13 @@ export default function OrgPage({
                 <Meta icon="building">{f.type}</Meta>
                 <Meta icon="tag">{f.focus}</Meta>
                 <Meta icon="pin">{f.location}</Meta>
+                <Meta icon="users">{f.size}</Meta>
+                <Meta icon="calendar">{f.year ? `${f.yearLabel} ${f.year}` : null}</Meta>
               </ul>
 
               <div className="mt-4 flex flex-wrap items-center gap-3">
                 {page.verified ? <VerifiedBadge domain={page.domain} /> : null}
+                {manage ? <StatusChip status={manage.status} /> : null}
                 {manage && p.website ? (
                   <a href={p.website} target="_blank" rel="noopener noreferrer" className={`inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-700 hover:underline ${focus}`}>
                     Visit website
@@ -567,6 +701,7 @@ export default function OrgPage({
                   id={`tab-${t.id}`}
                   type="button"
                   role="tab"
+                  aria-label={t.label}
                   aria-selected={tab === t.id}
                   aria-controls={`panel-${t.id}`}
                   onClick={() => setTab(t.id)}
@@ -577,6 +712,11 @@ export default function OrgPage({
                   }`}
                 >
                   {t.label}
+                  {t.id === 'dashboard' ? (
+                    <span className="ml-2 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-indigo-700">
+                      Owner
+                    </span>
+                  ) : null}
                 </button>
               ))}
             </nav>
@@ -591,11 +731,23 @@ export default function OrgPage({
             className="anim-rise space-y-5"
             style={{ animationDelay: '0.08s' }}
           >
+            {tab === 'home' && manage ? <PostComposer page={page} /> : null}
+
             {tab === 'home' ? (
               <div className={`${card} p-5 sm:p-7`}>
                 <h2 className="font-heading text-lg font-bold text-slate-900">Overview</h2>
                 {p.about ? (
-                  <p className="mt-3 whitespace-pre-line text-[15px] leading-7 text-slate-700">{p.about}</p>
+                  <>
+                    <p className="mt-3 line-clamp-4 whitespace-pre-line text-[15px] leading-7 text-slate-700">{p.about}</p>
+                    <button
+                      type="button"
+                      onClick={() => setTab('about')}
+                      className={`mt-4 inline-flex min-h-[40px] cursor-pointer items-center gap-1 text-sm font-semibold text-indigo-700 hover:underline ${focus}`}
+                    >
+                      Read more on About tab
+                      <span aria-hidden="true">&rsaquo;</span>
+                    </button>
+                  </>
                 ) : manage ? (
                   <p className="mt-3 text-sm text-slate-500">
                     No overview yet.{' '}
@@ -609,6 +761,8 @@ export default function OrgPage({
                 )}
               </div>
             ) : null}
+
+            {tab === 'home' ? <OpenPositions manage={!!manage} /> : null}
 
             {tab === 'about' ? (
               <div className={`${card} p-5 sm:p-7`}>
@@ -625,6 +779,7 @@ export default function OrgPage({
           </section>
 
           <aside className="anim-rise space-y-5" style={{ animationDelay: '0.14s' }} aria-label="Page summary">
+            {manage ? <AdminTools onDashboard={() => setTab('dashboard')} /> : null}
             {manage ? <StrengthCard manage={manage} /> : null}
             <AtAGlance page={page} />
           </aside>

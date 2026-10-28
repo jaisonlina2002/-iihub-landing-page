@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { Field } from './AuthField';
 import OtpInput from './OtpInput';
@@ -20,6 +20,10 @@ export interface ForgotPasswordFormProps {
   loginHref?: string;
   /** Where a verified code hands over to the password fields. */
   resetHref?: string;
+  /** Fills the box, for a link that already knows the account (My account). */
+  initialIdentifier?: string;
+  /** Opens on the code step, when the code was already asked for. */
+  startAtCode?: boolean;
 }
 
 const REQUEST_SUBTITLE =
@@ -73,15 +77,17 @@ function Spinner() {
 export default function ForgotPasswordForm({
   loginHref = '/login',
   resetHref = '/reset-password',
+  initialIdentifier = '',
+  startAtCode = false,
 }: ForgotPasswordFormProps) {
   const router = useRouter();
 
-  const [identifier, setIdentifier] = useState('');
+  const [identifier, setIdentifier] = useState(initialIdentifier);
   const [touched, setTouched] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   /** Once a code has been asked for, the same card collects it. */
-  const [requested, setRequested] = useState(false);
+  const [requested, setRequested] = useState(startAtCode && initialIdentifier !== '');
 
   const [code, setCode] = useState('');
   const [codeTouched, setCodeTouched] = useState(false);
@@ -152,7 +158,7 @@ export default function ForgotPasswordForm({
     // The code is handed over unspent: `/reset-password` verifies it in the
     // same transaction that sets the new password.
     router.push(
-      `${resetHref}?identifier=${encodeURIComponent(identifier.trim())}&code=${encodeURIComponent(code)}`
+      `${resetHref}${resetHref.includes('?') ? '&' : '?'}identifier=${encodeURIComponent(identifier.trim())}&code=${encodeURIComponent(code)}`
     );
   }
 
@@ -326,5 +332,26 @@ export default function ForgotPasswordForm({
         </form>
       )}
     </SignupShell>
+  );
+}
+
+/**
+ * The /forgot-password page body. Reads `?portal=org` (set by the organisation
+ * sign-in) so that "Sign in" and the reset hand-over lead back to the
+ * organisation door, and `?identifier=` / `?step=code` (set by My account)
+ * so a person who already asked for a code lands on the code step.
+ */
+export function ForgotPasswordScreen() {
+  const params = useSearchParams();
+  const org = params.get('portal') === 'org';
+  const identifier = params.get('identifier')?.trim() ?? '';
+
+  return (
+    <ForgotPasswordForm
+      loginHref={org ? '/org/login' : '/login'}
+      resetHref={org ? '/reset-password?portal=org' : '/reset-password'}
+      initialIdentifier={identifier}
+      startAtCode={params.get('step') === 'code'}
+    />
   );
 }
