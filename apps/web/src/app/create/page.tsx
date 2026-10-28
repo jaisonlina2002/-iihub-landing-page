@@ -175,7 +175,7 @@ export default function CreatePostPage() {
     if (fresh.status === 'expired') return setError("Your session has ended. Sign in again and try again.");
     if (fresh.status === 'unreachable') return setError("Publishing is coming soon. (Could not verify credits: the API cannot be reached.)");
     if (fresh.status === 'error') return setError(`Publishing is coming soon. (The server said: ${fresh.message})`);
-    if (fresh.status === 'ready' && !fresh.summary.canProceed) {
+    if (fresh.status === 'ready' && !fresh.summary.publishable) {
       return setError(
         fresh.summary.balance === 0
           ? "No credits left to publish — the server shows an empty balance. Your text is safe; top up and try again."

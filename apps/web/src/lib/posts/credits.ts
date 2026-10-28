@@ -6,13 +6,13 @@ import { ApiError, apiClient } from '@/lib/api/client';
  * module and nothing else, so that swapping the resource when the posts
  * service lands is a one-line change in one file.
  *
- * CONTRACT (M2-5-PST-02, proposed — confirm the shape when the backend lands):
- *   GET /api/posts/preflight          (session cookie identifies the account
+ * CONTRACT (M2-5-PST-02, confirmed against the backend: takes NO query parameters, any returns 400):
+ *   GET /api/posts/credits/pre-flight          (session cookie identifies the account
  *                                     AND the ownership side it is acting on)
  *   200 {
- *     "accountType":  "individual" | "organization",
+ *     "accountType":  "individual" | "organization" | "institution",
  *     "balance":      3,   // credit balance for THAT side, never another one
- *     "canProceed":   true // server's own decision, never computed here
+ *     "publishable":   true // server's own decision, never computed here
  *   }
  *
  * The server is the only authority on the balance (M2-5-PST-04B): this module
@@ -26,9 +26,9 @@ function realEndpointEnabled(): boolean {
   return process.env.NEXT_PUBLIC_USE_REAL_PREFLIGHT === '1';
 }
 
-export const POSTS_PREFLIGHT_ROUTE = '/api/posts/preflight';
+export const POSTS_PREFLIGHT_ROUTE = '/api/posts/credits/pre-flight';
 
-export type AccountType = 'individual' | 'organization';
+export type AccountType = 'individual' | 'organization' | 'institution';
 
 /**
  * The pre-flight answer, exactly as the contract spells it. `accountType` is
@@ -39,7 +39,7 @@ export interface CreditSummary {
   accountType: AccountType;
   balance: number;
   /** The server's own decision — mirror it, never re-derive it. */
-  canProceed: boolean;
+  publishable: boolean;
 }
 
 /**
@@ -67,7 +67,7 @@ async function mockedPreflight(): Promise<CreditState> {
   const summary: CreditSummary = {
     accountType: 'individual',
     balance: Number.isInteger(balance) && balance >= 0 ? balance : 0,
-    canProceed: Number.isInteger(balance) && balance > 0,
+    publishable: Number.isInteger(balance) && balance > 0,
   };
   // A short delay keeps the loading state real in dev; tests are instant.
   const delay = process.env.NODE_ENV === 'development' ? 200 : 0;
@@ -118,7 +118,7 @@ export function parseCreditSummary(data: unknown): CreditSummary | null {
   if (typeof data !== 'object' || data === null) return null;
   const raw = data as Record<string, unknown>;
   const accountType = raw['accountType'];
-  if (accountType !== 'individual' && accountType !== 'organization') return null;
+  if (accountType !== 'individual' && accountType !== 'organization' && accountType !== 'institution') return null;
   const balance =
     typeof raw['balance'] === 'number' &&
     Number.isInteger(raw['balance']) &&
@@ -126,9 +126,9 @@ export function parseCreditSummary(data: unknown): CreditSummary | null {
       ? raw['balance']
       : null;
   if (balance === null) return null;
-  const canProceed = raw['canProceed'];
-  if (typeof canProceed !== 'boolean') return null;
-  return { accountType, balance, canProceed };
+  const publishable = raw['publishable'];
+  if (typeof publishable !== 'boolean') return null;
+  return { accountType, balance, publishable };
 }
 
 /**
@@ -143,7 +143,9 @@ export function topUpRoute(): string | null {
 
 /** Side the balance belongs to, in words for the screen. */
 export function accountTypeName(summary: CreditSummary): string {
-  return summary.accountType === 'organization' ? 'Organization' : 'Individual';
+  if (summary.accountType === 'organization') return 'Organization';
+  if (summary.accountType === 'institution') return 'Institution';
+  return 'Individual';
 }
 
 /** Choice for the composer footer, derived from the server's answer only. */
@@ -161,9 +163,9 @@ export function creditUi(state: CreditState): {
   if (state.status !== 'ready') {
     return { show: false, blocked: false, zero: false, note: '', accountType: null };
   }
-  const { balance, canProceed } = state.summary;
+  const { balance, publishable } = state.summary;
   const side = accountTypeName(state.summary);
-  if (!canProceed) {
+  if (!publishable) {
     return {
       show: true,
       blocked: true,
