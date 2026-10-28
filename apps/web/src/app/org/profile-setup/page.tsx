@@ -114,9 +114,9 @@ const SLIDE_CSS = `
 const inputClass =
   'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30';
 const ghostButton =
-  'h-11 rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 transition duration-200 hover:bg-slate-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 disabled:opacity-50';
+  'h-10 rounded-xl border border-slate-300 bg-white px-4 sm:h-11 sm:px-5 text-sm font-semibold text-slate-700 transition duration-200 hover:bg-slate-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 disabled:opacity-50';
 const primaryButton =
-  'flex h-11 items-center gap-2 rounded-xl bg-indigo-600 px-6 text-sm font-semibold text-white shadow-md shadow-indigo-600/25 transition duration-200 hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/40 disabled:opacity-60';
+  'flex h-10 items-center gap-2 rounded-xl bg-indigo-600 px-5 sm:h-11 sm:px-6 text-sm font-semibold text-white shadow-md shadow-indigo-600/25 transition duration-200 hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/40 disabled:opacity-60';
 
 function rememberStep(step: number | null) {
   try {
@@ -343,7 +343,7 @@ export default function OrgProfileSetupPage() {
 
   const page = (children: React.ReactNode) => (
     <main
-      className={`os-root relative flex h-dvh w-full flex-col overflow-hidden ${MESH_BG} px-4 py-4 sm:px-8 sm:py-5`}
+      className={`os-root relative flex min-h-dvh w-full flex-col overflow-x-hidden lg:h-dvh lg:overflow-hidden ${MESH_BG} px-4 py-4 sm:px-8 sm:py-5`}
     >
       <MeshOrbs />
       <style>{SLIDE_CSS}</style>
@@ -452,7 +452,7 @@ export default function OrgProfileSetupPage() {
         </ol>
       </div>
 
-      <div className="relative mt-4 grid min-h-0 flex-1 gap-6 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)]">
+      <div className="relative mt-4 grid min-w-0 flex-1 grid-cols-1 gap-4 sm:gap-6 lg:min-h-0 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)]">
         {/* The organisation page as visitors will see it. */}
         <aside
           aria-label="Page preview"
@@ -535,9 +535,9 @@ export default function OrgProfileSetupPage() {
           </div>
         </aside>
 
-        <section className="mx-auto flex min-h-0 w-full max-w-3xl flex-col rounded-3xl bg-gradient-to-b from-white via-white to-indigo-50/60 p-5 shadow-[0_30px_70px_-25px_rgba(16,42,99,0.45)] ring-1 ring-slate-900/5 sm:px-8 sm:py-7 lg:max-w-none">
-          <header className="mb-5 flex shrink-0 items-center gap-4">
-            <svg viewBox="0 0 56 56" className="h-14 w-14 shrink-0" role="img" aria-label={`Step ${step} of 3`}>
+        <section className="mx-auto flex w-full min-w-0 max-w-3xl flex-col rounded-3xl lg:min-h-0 bg-gradient-to-b from-white via-white to-indigo-50/60 p-5 shadow-[0_30px_70px_-25px_rgba(16,42,99,0.45)] ring-1 ring-slate-900/5 sm:px-8 sm:py-7 lg:max-w-none">
+          <header className="mb-4 flex shrink-0 items-center gap-3 sm:mb-5 sm:gap-4">
+            <svg viewBox="0 0 56 56" className="h-12 w-12 shrink-0 sm:h-14 sm:w-14" role="img" aria-label={`Step ${step} of 3`}>
               <circle cx="28" cy="28" r="23" fill="none" stroke="#e0e7ff" strokeWidth="5" />
               <circle
                 cx="28"
@@ -557,7 +557,7 @@ export default function OrgProfileSetupPage() {
               </text>
             </svg>
             <div className="min-w-0">
-              <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
+              <h1 className="font-heading text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
                 {view.name}
               </h1>
               <p className="text-sm text-slate-500">
@@ -567,7 +567,7 @@ export default function OrgProfileSetupPage() {
             </div>
           </header>
 
-          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-2 pr-3">
+          <div className="min-w-0 pb-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overflow-x-hidden lg:pr-3">
             {note ? (
               <p role="status" className={`mb-4 rounded-xl border px-3.5 py-2.5 text-sm font-medium ${note.tone}`}>
                 {note.text}
@@ -675,10 +675,10 @@ export default function OrgProfileSetupPage() {
             ) : null}
           </div>
 
-          <div className="mt-4 flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 pt-5">
+          <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-slate-100 pt-4 sm:pt-5">
             <Link
               href="/org/landing"
-              className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               Skip for now
             </Link>

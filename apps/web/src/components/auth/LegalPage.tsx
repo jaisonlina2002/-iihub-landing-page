@@ -57,7 +57,7 @@ export default function LegalPage({
             <span
               key={tab.key}
               aria-current="page"
-              className="rounded-lg bg-white px-3 py-2 text-center text-sm font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/5"
+              className="whitespace-nowrap rounded-lg bg-white px-2 py-2 text-center text-xs font-semibold text-slate-900 sm:px-3 sm:text-sm shadow-sm ring-1 ring-slate-900/5"
             >
               {tab.label}
             </span>
@@ -65,7 +65,7 @@ export default function LegalPage({
             <Link
               key={tab.key}
               href={tab.href}
-              className="rounded-lg px-3 py-2 text-center text-sm font-semibold text-slate-500 transition-colors hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
+              className="whitespace-nowrap rounded-lg px-2 py-2 text-center text-xs font-semibold text-slate-500 sm:px-3 sm:text-sm transition-colors hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
             >
               {tab.label}
             </Link>
