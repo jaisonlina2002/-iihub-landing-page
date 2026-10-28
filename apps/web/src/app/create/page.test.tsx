@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { loadDrafts } from '@/lib/posts/drafts';
 import CreatePostPage from './page';
@@ -18,17 +18,64 @@ jest.mock('@/lib/posts/credits', () => ({
   topUpRoute: jest.fn(),
 }));
 
+// The catalog comes from PST-02, never a hardcoded list, so the tests feed
+// the page the agreed 15 types and 4 domains.
+jest.mock('@/lib/api/posts', () => ({
+  fetchPostCatalog: jest.fn(),
+}));
+
 // The real page fetch calls land here; tests choose the credit answer per case.
 const fetchState = jest.requireMock('@/lib/posts/credits').fetchCreditState as jest.Mock;
 const maybeRoute = jest.requireMock('@/lib/posts/credits').topUpRoute as jest.Mock;
+const fetchCatalog = jest.requireMock('@/lib/api/posts').fetchPostCatalog as jest.Mock;
 
-/** A choose-a-type + write step shared by several cases; values must survive it. */
+const CATALOG = {
+  types: [
+    { id: 'ug_stem_project', label: 'UG STEM Project', domain: 'academic_research' },
+    { id: 'pg_project', label: 'PG Project', domain: 'academic_research' },
+    { id: 'thesis', label: 'Thesis', domain: 'academic_research' },
+    { id: 'research_paper', label: 'Research Paper', domain: 'academic_research' },
+    { id: 'startup_idea', label: 'Startup Idea', domain: 'ventures_innovation' },
+    { id: 'startup_venture', label: 'Startup Venture', domain: 'ventures_innovation' },
+    { id: 'internship_opening', label: 'Internship Opening', domain: 'talent_opportunities' },
+    { id: 'job_opening', label: 'Job Opening', domain: 'talent_opportunities' },
+    { id: 'freelance_gig', label: 'Freelance Gig', domain: 'talent_opportunities' },
+    { id: 'problem_statement', label: 'Problem Statement/Corporate Bounty', domain: 'ecosystem_enablement' },
+    { id: 'hackathon', label: 'Hackathon', domain: 'ecosystem_enablement' },
+    { id: 'challenge_competition', label: 'Challenge/Competition', domain: 'ecosystem_enablement' },
+    { id: 'funding_opportunity', label: 'Funding Opportunity', domain: 'ecosystem_enablement' },
+    { id: 'lab_resource', label: 'Lab Resource', domain: 'ecosystem_enablement' },
+    { id: 'mentor_opportunity', label: 'Mentor Opportunity', domain: 'ecosystem_enablement' },
+  ],
+  domains: [
+    { id: 'academic_research', label: 'Academic and Research', blurb: '' },
+    { id: 'ventures_innovation', label: 'Ventures & Innovation', blurb: '' },
+    { id: 'talent_opportunities', label: 'Talent & Opportunities', blurb: '' },
+    { id: 'ecosystem_enablement', label: 'Ecosystem Enablement', blurb: '' },
+  ],
+};
+
+/**
+ * The catalog tiles live in the listbox; waiting for it also waits for the
+ * fetch. The category <select> renders its own options earlier, so queries
+ * must be scoped or they resolve against the wrong widget.
+ */
+async function typeTiles() {
+  const listbox = await screen.findByRole('listbox', { name: 'Post type' });
+  return within(listbox).getAllByRole('option');
+}
+
+/** Pick the first catalog tile, then fill the fields several cases share. */
 async function chooseTypeAndWrite() {
-  fireEvent.click(screen.getByRole('button', { name: /choose post type/i }));
-  fireEvent.click(screen.getAllByRole('option')[0]);
-  await waitFor(() => fireEvent.change(screen.getByLabelText('What do you want to talk about?'), {
-    target: { value: 'My project\nA long enough description.' },
-  }));
+  fireEvent.click((await typeTiles())[0]);
+  fireEvent.change(screen.getByLabelText('PROJECT TITLE'), {
+    target: { value: 'My project' },
+  });
+  await waitFor(() =>
+    fireEvent.change(screen.getByLabelText('DESCRIPTION'), {
+      target: { value: 'My project\nA long enough description.' },
+    }),
+  );
   fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'AI, ai, iot' } });
 }
 
@@ -40,26 +87,26 @@ describe('Create post', () => {
     fetchState.mockResolvedValue({ status: 'unknown' });
     maybeRoute.mockReset();
     maybeRoute.mockReturnValue(null);
+    fetchCatalog.mockReset();
+    fetchCatalog.mockResolvedValue(CATALOG);
   });
 
-  it('asks for a post type, then for some text, before saving', () => {
+  it('asks for a post type, then for some text, before saving', async () => {
     render(<CreatePostPage />);
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Choose what you are posting.');
 
-    fireEvent.click(screen.getByRole('button', { name: /choose post type/i }));
-    fireEvent.click(screen.getAllByRole('option')[0]);
+    fireEvent.click((await typeTiles())[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(screen.getByRole('alert')).toHaveTextContent(/at least 10/);
     expect(push).not.toHaveBeenCalled();
     expect(loadDrafts()).toHaveLength(0);
   });
 
-  it('saves a draft and goes back to Home', () => {
+  it('saves a draft and goes back to Home', async () => {
     render(<CreatePostPage />);
-    fireEvent.click(screen.getByRole('button', { name: /choose post type/i }));
-    fireEvent.click(screen.getAllByRole('option')[0]);
-    fireEvent.change(screen.getByLabelText('What do you want to talk about?'), {
+    fireEvent.click((await typeTiles())[0]);
+    fireEvent.change(screen.getByLabelText('DESCRIPTION'), {
       target: { value: 'My project\nA long enough description.' },
     });
     fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'AI, ai, iot' } });
@@ -119,8 +166,7 @@ describe('Create post', () => {
     });
     render(<CreatePostPage />);
 
-    fireEvent.click(screen.getByRole('button', { name: /choose post type/i }));
-    expect(screen.getAllByRole('option').length).toBeGreaterThan(10);
+    expect((await typeTiles()).length).toBeGreaterThan(10);
 
     await waitFor(() => expect(screen.getByLabelText('Credits')).toBeInTheDocument());
     expect(screen.getByText('You are out of credits')).toBeInTheDocument();
@@ -173,7 +219,7 @@ describe('Create post', () => {
       ),
     );
     // Nothing the person typed was discarded.
-    expect(screen.getByLabelText('What do you want to talk about?')).toHaveValue(
+    expect(screen.getByLabelText('DESCRIPTION')).toHaveValue(
       'My project\nA long enough description.',
     );
     expect(screen.getByLabelText('Tags')).toHaveValue('AI, ai, iot');
@@ -190,7 +236,7 @@ describe('Create post', () => {
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(/Your session has ended\./i),
     );
-    expect(screen.getByLabelText('What do you want to talk about?')).toHaveValue(
+    expect(screen.getByLabelText('DESCRIPTION')).toHaveValue(
       'My project\nA long enough description.',
     );
   });
@@ -208,7 +254,7 @@ describe('Create post', () => {
         /Could not verify credits: the API cannot be reached/,
       ),
     );
-    expect(screen.getByLabelText('What do you want to talk about?')).toHaveValue(
+    expect(screen.getByLabelText('DESCRIPTION')).toHaveValue(
       'My project\nA long enough description.',
     );
   });
@@ -256,5 +302,56 @@ describe('Create post', () => {
     expect(
       await screen.findByText('Could not check credits: API responded with 500 Server stopped'),
     ).toBeInTheDocument();
+  });
+
+  it('shows the catalog failure with a reason, then loads the types on retry', async () => {
+    fetchCatalog.mockRejectedValueOnce(new Error('API responded with 500 Internal Server Error'));
+    render(<CreatePostPage />);
+
+    expect(
+      await screen.findByText(/Could not load the post types: API responded with 500/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect((await typeTiles()).length).toBeGreaterThan(10);
+  });
+
+  it('flags the title inline when publishing without one, before asking the server anything', async () => {
+    fetchState.mockResolvedValue({
+      status: 'ready',
+      summary: { accountType: 'individual', balance: 5, canProceed: true },
+    });
+    render(<CreatePostPage />);
+    fireEvent.click((await typeTiles())[0]);
+    fireEvent.change(screen.getByLabelText('DESCRIPTION'), {
+      target: { value: 'A long enough description here.' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+    // The banner and the inline field message carry the same text.
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Add a project title before publishing.',
+    );
+    expect(screen.getByLabelText('PROJECT TITLE')).toHaveAttribute('aria-invalid', 'true');
+    // Invalid fields never reach the credit re-check.
+    expect(fetchState).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks attachment files against the PST-007 rules before anything uploads', async () => {
+    render(<CreatePostPage />);
+    await typeTiles();
+
+    const input = screen.getByLabelText('Choose files');
+    const good = new File(['x'], 'report.pdf', { type: 'application/pdf' });
+    const bad = new File(['x'], 'setup.exe', { type: 'application/x-msdownload' });
+    fireEvent.change(input, { target: { files: [good, bad] } });
+
+    expect(screen.getByText('report.pdf')).toBeInTheDocument();
+    expect(screen.getByText('Ready to upload')).toBeInTheDocument();
+    expect(screen.getByText('setup.exe')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/That file type is not allowed/);
   });
 });
