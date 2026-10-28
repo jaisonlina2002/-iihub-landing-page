@@ -60,7 +60,6 @@ describeStack('Post catalog and credit pre-flight over HTTP (M2-5-PST-02)', () =
 
   const userIds: string[] = [];
   const orgIds: string[] = [];
-  const ledgerIds: string[] = [];
 
   // An individual who has never been credited or charged: no ledger rows at all.
   let virgin: Fixture;
@@ -130,11 +129,15 @@ describeStack('Post catalog and credit pre-flight over HTTP (M2-5-PST-02)', () =
       amount: number,
       reason: 'dev_seed' | 'refund',
     ) => {
-      const row = await prisma.creditLedger.create({
+      // credit_ledger is append-only (the database trigger rejects UPDATE and
+      // DELETE), so these rows can never be cleaned up. They key on this run's
+      // unique uuid suffix, name accounts that stop existing, and the balance
+      // view only ever sums per account - so a row is dead weight, not data
+      // that can bleed into another suite.
+      await prisma.creditLedger.create({
         data: { accountType, accountId, amount, reason },
         select: { id: true },
       });
-      ledgerIds.push(row.id);
     };
 
     virgin = await createUser('virgin', 'individual');
@@ -172,7 +175,9 @@ describeStack('Post catalog and credit pre-flight over HTTP (M2-5-PST-02)', () =
   }, 60000);
 
   afterAll(async () => {
-    await prisma.creditLedger.deleteMany({ where: { id: { in: ledgerIds } } });
+    // credit_ledger rows deliberately stay: append-only, keyed to this run's
+    // uniquely-named accounts which are deleted below, so they cannot affect
+    // any other suite.
     await prisma.orgMember.deleteMany({ where: { orgId: { in: orgIds } } });
     await prisma.organization.deleteMany({ where: { id: { in: orgIds } } });
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
