@@ -30,7 +30,7 @@ const LEVEL_OPTIONS = [
 ];
 
 const entryCard =
-  "space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm";
+  "space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm max-sm:rounded-none max-sm:border-0 max-sm:border-b max-sm:bg-transparent max-sm:px-0 max-sm:shadow-none";
 
 function AddButton({
   label,
