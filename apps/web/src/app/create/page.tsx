@@ -19,12 +19,45 @@ import { addDraft, parseTags } from "@/lib/posts/drafts";
 
 const TITLE_MAX = 80;
 
+/** One quiet line per pre-flight failure and wait, never blocking the composer. */
+function PreflightNote({ status, message }: { status: CreditState["status"]; message?: string }) {
+  if (status === "loading") {
+    return (
+      <p role="note" aria-label="Credits" className="mb-2 text-xs font-medium text-slate-600">
+        Checking your credit balance…
+      </p>
+    );
+  }
+  if (status === "expired") {
+    return (
+      <p role="note" aria-label="Credits" className="mb-2 text-xs font-medium text-slate-600">
+        Your session has ended. Sign in again to see your credit balance.
+      </p>
+    );
+  }
+  if (status === "unreachable") {
+    return (
+      <p role="note" aria-label="Credits" className="mb-2 text-xs font-medium text-slate-500">
+        Could not check credits — the API cannot be reached right now.
+      </p>
+    );
+  }
+  if (status === "error") {
+    return (
+      <p role="note" aria-label="Credits" className="mb-2 text-xs font-medium text-slate-500">
+        {message ? `Could not check credits: ${message}` : "Could not check credits."}
+      </p>
+    );
+  }
+  return null;
+}
+
 /** The credit line in the footer: quiet when balance is fine, a heads-up at zero. */
 function CreditNote({ state }: { state: ReturnType<typeof creditUi> }) {
   if (!state.show) return null;
   if (!state.blocked) {
     return (
-      <p role="note" className="mb-2 text-xs font-medium text-slate-600">
+      <p role="note" aria-label="Credits" className="mb-2 text-xs font-medium text-slate-600">
         {state.note}
       </p>
     );
@@ -39,7 +72,7 @@ function CreditNote({ state }: { state: ReturnType<typeof creditUi> }) {
       <p className="font-semibold">{state.zero ? 'You are out of credits' : 'Publishing is closed for now'}</p>
       <p>
         {state.zero
-          ? `Looking through post types and saving drafts is free. Publishing needs a credit — top up to publish.`
+          ? `Looking through post types and saving drafts is free. Publishing needs a credit — top up to publish. (${state.note})`
           : state.note}
       </p>
       {route ? (
@@ -70,14 +103,23 @@ export default function CreatePostPage() {
   const [body, setBody] = useState("");
   const [tags, setTags] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [creditState, setCreditState] = useState<CreditState>({ status: 'unknown' });
+  const [creditState, setCreditState] = useState<CreditState>({ status: 'loading' });
+  const [submitting, setSubmitting] = useState(false);
   const picker = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => area.current?.focus(), []);
 
-  // One pre-flight ask: the balance and whether publishing is open. The API
-  // does not exist yet, so this stays quiet until the posts service answers.
+  // One pre-flight ask: the balance and whether the credit action is open. The
+  // API does not exist yet, so this stays quiet until the posts service answers.
   useEffect(() => {
     let mounted = true;
     fetchCreditState().then((s) => mounted && setCreditState(s));
@@ -106,6 +148,41 @@ export default function CreatePostPage() {
     const saved = addDraft({ type, title: titleFrom(body), body: body.trim(), tags: parseTags(tags) });
     if (!saved) return setError("This browser would not save the draft. Check that storage is allowed and try again.");
     router.push("/home");
+  }
+
+  const credit = creditUi(creditState);
+  // The server is the only authority at publish time too: the credit action
+  // re-asks pre-flight instead of trusting the balance seen a moment ago, so a
+  // stale balance is caught by the server's answer, never by client maths.
+  const publishBlocked = credit.blocked;
+  const publishReason = publishBlocked
+    ? credit.zero
+      ? "You are out of credits — publishing needs a credit."
+      : credit.note
+    : "Publishing is coming soon.";
+
+  async function attemptPublish() {
+    if (publishBlocked) {
+      setError("No credits available: publishing needs a credit, and your balance is empty.");
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    const fresh = await fetchCreditState();
+    if (!mounted) return;
+    setCreditState(fresh);
+    setSubmitting(false);
+    if (fresh.status === 'expired') return setError("Your session has ended. Sign in again and try again.");
+    if (fresh.status === 'unreachable') return setError("Publishing is coming soon. (Could not verify credits: the API cannot be reached.)");
+    if (fresh.status === 'error') return setError(`Publishing is coming soon. (The server said: ${fresh.message})`);
+    if (fresh.status === 'ready' && !fresh.summary.canProceed) {
+      return setError(
+        fresh.summary.balance === 0
+          ? "No credits left to publish — the server shows an empty balance. Your text is safe; top up and try again."
+          : `The server is not allowing publishing right now (balance: ${fresh.summary.balance}). Your text is safe.`,
+      );
+    }
+    setError("Publishing is coming soon. Your text is kept below so nothing is lost.");
   }
 
   const name = me?.username ?? "";
@@ -197,18 +274,31 @@ export default function CreatePostPage() {
 
           <footer className="border-t border-slate-200 bg-slate-50 px-5 py-3">
             {error ? <p role="alert" className="mb-2 text-sm font-medium text-rose-600">{error}</p> : null}
-            <CreditNote state={creditUi(creditState)} />
+            <PreflightNote status={creditState.status} message={'message' in creditState ? creditState.message : undefined} />
+            <CreditNote state={credit} />
             <div className="flex items-center justify-between gap-3">
-              <p role="note" className="text-xs text-slate-500">
-                Publishing is coming soon. This saves a draft on this device.
+              <p role="note" className="text-xs text-slate-500" id="publish-reason">
+                {publishReason}
               </p>
-              <button
-                type="button"
-                onClick={submit}
-                className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center rounded-xl bg-gradient-to-r from-[#FF9933] to-amber-600 px-6 text-sm font-bold text-white shadow-md transition hover:brightness-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50"
-              >
-                Save draft
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  id="publish-button"
+                  aria-disabled={publishBlocked || submitting}
+                  aria-describedby="publish-reason"
+                  onClick={attemptPublish}
+                  className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-bold text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white"
+                >
+                  {submitting ? 'Checking…' : 'Publish'}
+                </button>
+                <button
+                  type="button"
+                  onClick={submit}
+                  className="inline-flex min-h-[40px] cursor-pointer items-center rounded-xl bg-gradient-to-r from-[#FF9933] to-amber-600 px-6 text-sm font-bold text-white shadow-md transition hover:brightness-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50"
+                >
+                  Save draft
+                </button>
+              </div>
             </div>
           </footer>
         </section>
