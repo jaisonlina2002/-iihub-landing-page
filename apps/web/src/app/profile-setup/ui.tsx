@@ -15,7 +15,7 @@ export const labelClass = "mb-1.5 block text-[13px] font-semibold text-slate-700
 
 /** A soft grouped panel inside a step. */
 export const sectionCard =
-  "rounded-2xl border border-slate-100 bg-slate-50/60 p-4";
+  "rounded-2xl border border-slate-100 bg-slate-50/60 p-4 max-sm:rounded-none max-sm:border-0 max-sm:border-b max-sm:bg-transparent max-sm:px-0 max-sm:shadow-none";
 
 export function FieldError({ message }: { message?: string }) {
   if (!message) return null;
