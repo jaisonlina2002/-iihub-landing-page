@@ -550,7 +550,7 @@ export default function ProfileSetupPage() {
 
   return (
     <main
-      className={`ps-root app-theme relative flex h-dvh w-full flex-col overflow-hidden ${MESH_BG} px-4 py-4 sm:px-8 sm:py-5`}
+      className={`ps-root app-theme relative flex min-h-dvh w-full flex-col overflow-x-hidden lg:h-dvh lg:overflow-hidden ${MESH_BG} px-4 py-4 sm:px-8 sm:py-5`}
     >
       <MeshOrbs />
       <style>{SLIDE_CSS}</style>
@@ -613,7 +613,7 @@ export default function ProfileSetupPage() {
         </ol>
       </div>
 
-      <div className="relative mt-4 grid min-h-0 flex-1 gap-6 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)]">
+      <div className="relative mt-4 grid min-w-0 flex-1 grid-cols-1 gap-4 sm:gap-6 lg:min-h-0 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)]">
         <ProfilePreview
           initials={initials}
           photoUrl={form.avatarUrl || null}
@@ -630,13 +630,13 @@ export default function ProfileSetupPage() {
           checklist={checklist}
         />
 
-        <section className="mx-auto flex min-h-0 w-full max-w-3xl flex-col rounded-3xl bg-gradient-to-b from-white via-white to-brand-mist p-5 shadow-[0_30px_70px_-25px_rgba(16,42,99,0.45)] ring-1 ring-slate-900/5 sm:px-8 sm:py-7 lg:max-w-none">
+        <section className="mx-auto flex w-full min-w-0 max-w-3xl flex-col rounded-3xl lg:min-h-0 bg-gradient-to-b from-white via-white to-brand-mist p-5 shadow-[0_30px_70px_-25px_rgba(16,42,99,0.45)] ring-1 ring-slate-900/5 sm:px-8 sm:py-7 lg:max-w-none">
           {/* Header */}
-          <header className="mb-5 flex shrink-0 items-center gap-4">
+          <header className="mb-4 flex shrink-0 items-center gap-3 sm:mb-5 sm:gap-4">
             {/* A small ring: how far through the three steps you are. */}
             <svg
               viewBox="0 0 56 56"
-              className="h-14 w-14 shrink-0"
+              className="h-12 w-12 shrink-0 sm:h-14 sm:w-14"
               role="img"
               aria-label={`Step ${step} of 3`}
             >
@@ -666,7 +666,7 @@ export default function ProfileSetupPage() {
             </svg>
 
             <div className="min-w-0">
-              <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">
+              <h1 className="font-heading text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
                 {STEP_TITLES[step - 1]}
               </h1>
               <p className="text-sm text-slate-500">
@@ -679,7 +679,7 @@ export default function ProfileSetupPage() {
           </header>
 
           {/* Only this area scrolls, and only when a step is taller than the screen. */}
-          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-2 pr-3">
+          <div className="min-w-0 pb-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overflow-x-hidden lg:pr-3">
             <div key={step} className={direction === "fwd" ? "ps-fwd" : "ps-back"}>
               {step === 1 && (
                 <StepAbout
@@ -732,12 +732,12 @@ export default function ProfileSetupPage() {
           </div>
 
           {/* Footer buttons: always visible, outside the scrolling area */}
-          <div className="mt-4 flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 pt-5">
+          <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-slate-100 pt-4 sm:pt-5">
             <button
               type="button"
               onClick={skipSetup}
               disabled={saving}
-              className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition-colors duration-200 hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange disabled:opacity-50"
+              className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition-colors duration-200 hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange disabled:opacity-50"
             >
               Skip for now
             </button>
@@ -764,7 +764,7 @@ export default function ProfileSetupPage() {
                   type="button"
                   onClick={goBack}
                   disabled={saving}
-                  className="h-11 rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 transition duration-200 hover:bg-slate-50 disabled:opacity-50"
+                  className="h-10 rounded-xl border border-slate-300 bg-white px-4 sm:h-11 sm:px-5 text-sm font-semibold text-slate-700 transition duration-200 hover:bg-slate-50 disabled:opacity-50"
                 >
                   Back
                 </button>
@@ -775,7 +775,7 @@ export default function ProfileSetupPage() {
                   type="button"
                   onClick={goNext}
                   disabled={saving}
-                  className="flex h-11 items-center gap-2 rounded-xl bg-brand-navy px-6 text-sm font-semibold text-white shadow-md shadow-brand-navy/25 transition duration-200 hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 disabled:opacity-60"
+                  className="flex h-10 items-center gap-2 rounded-xl bg-brand-navy px-5 sm:h-11 sm:px-6 text-sm font-semibold text-white shadow-md shadow-brand-navy/25 transition duration-200 hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 disabled:opacity-60"
                 >
                   {saving ? "Saving..." : "Continue"}
                   {!saving && (
@@ -789,7 +789,7 @@ export default function ProfileSetupPage() {
                   type="button"
                   onClick={finishSetup}
                   disabled={saving}
-                  className="h-11 rounded-xl bg-brand-navy px-6 text-sm font-semibold text-white shadow-md shadow-brand-navy/25 transition hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 disabled:opacity-60"
+                  className="h-10 rounded-xl bg-brand-navy px-5 sm:h-11 sm:px-6 text-sm font-semibold text-white shadow-md shadow-brand-navy/25 transition hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 disabled:opacity-60"
                 >
                   {saving ? "Saving..." : "Finish"}
                 </button>
