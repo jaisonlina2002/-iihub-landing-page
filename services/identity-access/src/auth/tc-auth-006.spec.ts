@@ -218,6 +218,8 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       accountRole: ['student'],
       accountState: 'active',
       emailVerified: true,
+      // Sign-up only verifies the email; the mobile number starts unverified.
+      phoneVerified: false,
       accountType: 'individual',
       createdAt: expect.any(String),
     });
