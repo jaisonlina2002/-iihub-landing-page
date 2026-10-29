@@ -11,6 +11,7 @@ send an account id or a balance.
 | GET | `/api/posts/drafts?limit=20&offset=0` | The account's own drafts, newest edit first (`limit` max 50). |
 | GET | `/api/posts/:postId` | One post of the account (resume a draft). |
 | PATCH | `/api/posts/:postId` | Edit a draft. `expectedVersion` is required. |
+| DELETE | `/api/posts/:postId` | Throw a draft away (204). Only a draft can go; a published post answers 409. |
 | POST | `/api/posts/:postId/publish` | Publish and spend exactly one credit. |
 
 `postType` is one of the 15 codes: `ug_stem_project`, `pg_project`, `thesis`,
@@ -46,7 +47,7 @@ same post with `"charged": false` and no second debit.
 | 402 | `{ code: "insufficient_credits", balance }` | Zero-credit state and top-up; the draft stays a draft. |
 | 422 | `{ message, missing: ["title" \| "body"] }` | Which fields to complete. |
 | 404 | Not found, or not this account's post | Treat as missing. |
-| 409 | Edit conflict, or edit after publish | Reload. |
+| 409 | Edit conflict, edit after publish, or deleting a published post | Reload. |
 
 Saving, editing and resuming a draft never touch credits. Publish writes the
 status change and the ledger row (`amount -1`, `reason publish`) in one
