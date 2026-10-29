@@ -7,11 +7,11 @@ import type { IconName } from '@/components/landing/icons';
  * approved design grid; any type the API adds beyond it keeps API order
  * after the known codes, so nothing is ever dropped or reordered silently.
  *
- * The per-type field sets mirror the reference composer on
- * indianinnovatorshub.in, captured field by field for all 15 types: every
- * type shows a titled first field, its own middle row of details, and the
- * shared Description box. Required rules stay the documented server rules —
- * only a type, and a title for publishing — so no required field is invented.
+ * The per-type field sets are milestone-2's dynamic groups (their EXTRA
+ * design, adapted to the catalog's ids): a titled first field, the type's
+ * own middle row of details, and the shared Description box. Required rules
+ * stay the documented server rules — only a type, and a title for publishing
+ * — so no required field is invented.
  */
 
 /** Approved grid order, row by row (design rows 1-5). */
@@ -74,7 +74,7 @@ export function configFor(typeId: string): PostTypeConfig {
 }
 
 /* ------------------------------------------------------------------ *
- * Per-type fields, as the reference composer shows them.
+ * Per-type fields, as milestone-2's dynamic field groups show them.
  * ------------------------------------------------------------------ */
 
 /** One middle-row field under the title. */
@@ -97,19 +97,27 @@ export interface PostTypeFormConfig {
   fields: readonly ComposerFieldDef[];
 }
 
-/** Engagement select of the reference's opening types (verbatim options). */
+/** Payment select of milestone-2's opening group (verbatim options). */
 const ENGAGEMENT = ['Paid', 'Fee', 'Free'] as const;
-/** Venture-stage select of the reference's startup types (verbatim options). */
+/** Venture-stage select of milestone-2's startup group (verbatim options). */
 const VENTURE_STAGE = [
   'Idea Stage',
   'MVP / Prototype',
   'Seed Funded',
   'Growth Stage',
 ] as const;
+/** Milestone-2's domain topics for the academic group (verbatim options). */
+const DOMAIN_TOPICS = [
+  'Agriculture & Drone Systems',
+  'EV Cells & Thermal Hardware',
+  'Medical AI / BioTech',
+  'Business & Management',
+  'Computer Applications',
+] as const;
 
-/** Academic types: category from the catalog + the mentor line. */
+/** Academic types: domain topics + the mentor line (milestone-2's group). */
 const ACADEMIC_FIELDS: readonly ComposerFieldDef[] = [
-  { key: 'domain', kind: 'select', options: 'domains', ariaLabel: 'Category' },
+  { key: 'domain', kind: 'select', options: DOMAIN_TOPICS, ariaLabel: 'Domain' },
   {
     key: 'mentor',
     kind: 'text',
@@ -118,13 +126,13 @@ const ACADEMIC_FIELDS: readonly ComposerFieldDef[] = [
   },
 ];
 
-/** Startup types: stage + location. */
+/** Startup types: stage + location (milestone-2's group). */
 const STARTUP_FIELDS: readonly ComposerFieldDef[] = [
   {
     key: 'stage',
     kind: 'select',
     options: VENTURE_STAGE,
-    ariaLabel: 'Venture stage',
+    ariaLabel: 'Stage',
   },
   {
     key: 'location',
@@ -134,7 +142,7 @@ const STARTUP_FIELDS: readonly ComposerFieldDef[] = [
   },
 ];
 
-/** Opening types: company, paid type, stipend, location. */
+/** Opening types: company, payment, rate, location (milestone-2's group). */
 const OPENING_FIELDS: readonly ComposerFieldDef[] = [
   {
     key: 'company',
@@ -143,13 +151,13 @@ const OPENING_FIELDS: readonly ComposerFieldDef[] = [
     ariaLabel: 'Company / Organization',
   },
   {
-    key: 'engagement',
+    key: 'payment',
     kind: 'select',
     options: ENGAGEMENT,
-    ariaLabel: 'Paid type',
+    ariaLabel: 'Payment',
   },
   {
-    key: 'stipend',
+    key: 'rate',
     kind: 'text',
     placeholder: 'Stipend / Salary...',
     ariaLabel: 'Stipend / Salary',
@@ -191,8 +199,8 @@ const PROVIDER_FIELDS: readonly ComposerFieldDef[] = [
 
 /**
  * The field set per type, keyed by the frozen catalog code. Titles and
- * placeholders are the reference composer's, so every type reads the way the
- * team approved it.
+ * placeholders are milestone-2's (they match the approved reference
+ * composer), so every type reads the way the team approved it.
  */
 export const POST_TYPE_FORMS: Readonly<Record<string, PostTypeFormConfig>> = {
   ug_stem_project: {

@@ -31,13 +31,15 @@ import {
 
 /**
  * Create post: milestone-2's dialog chrome (fixed overlay, compact composer
- * footer) around the approved content — the PST-02 catalog as a three-column
- * grid with one icon per type (iconForType), and the reference's per-type
- * fields as the modal shows them: a titled first field, the type's own middle
- * row, the shared Description box, and no Tags row (the API has no tags
- * column). Drafts and publishing talk to the real PST-05 routes — create,
- * edit with the loaded version, publish spending one credit — so nothing
- * lives only in browser storage and nothing is stubbed.
+ * footer) with their split of the composer — the post-type pills and the
+ * per-type dynamic fields are milestone-2's design, while everything below
+ * stays as our task built it: the shared Description box, the attachments
+ * uploader, no Tags row, and separate Save draft / Publish actions with the
+ * credit pre-flight strip. The pills pick from the PST-02 catalog (never a
+ * second hardcoded list) with one icon per type (iconForType). Drafts and
+ * publishing talk to the real PST-05 routes — create, edit with the loaded
+ * version, publish spending one credit — so nothing lives only in browser
+ * storage and nothing is stubbed.
  *
  * Fonts follow the team convention: Inter everywhere by default, Outfit only
  * via the `font-heading` class on headings — no font-family in styles here.
@@ -161,12 +163,20 @@ export default function CreatePostPage() {
 
   // The catalog is public (PST-02) and always fetched, never duplicated in
   // the UI; a failure shows the reason with a retry instead of a stale list.
+  // Milestone-2's modal opens with a type already chosen, so the first tile
+  // of the sorted catalog is selected as soon as it arrives — the fields are
+  // on screen at once, and a type error raised while loading is resolved.
   useEffect(() => {
     let alive = true;
     setCatalogState({ status: "loading" });
     fetchPostCatalog()
       .then((catalog) => {
-        if (alive) setCatalogState({ status: "ready", catalog });
+        if (!alive) return;
+        setCatalogState({ status: "ready", catalog });
+        setTypeId((current) => current || sortCatalogTypes(catalog.types)[0]?.id || "");
+        setFieldErrors((previous) =>
+          previous.type ? { ...previous, type: undefined } : previous,
+        );
       })
       .catch((err: unknown) => {
         if (alive) setCatalogState({ status: "error", message: getErrorMessage(err) });
@@ -179,10 +189,6 @@ export default function CreatePostPage() {
   const ready = catalogState.status === "ready" ? catalogState.catalog : null;
   const sortedTypes = ready ? sortCatalogTypes(ready.types) : [];
   const selectedType = sortedTypes.find((t) => t.id === typeId) ?? null;
-  const domainLabel =
-    selectedType && ready
-      ? ready.domains.find((d) => d.id === selectedType.domain)?.label ?? ""
-      : "";
   const domains = ready?.domains ?? [];
   const formCfg = formForType(typeId);
   const values = valuesByType[typeId] ?? {};
@@ -381,6 +387,10 @@ export default function CreatePostPage() {
 
   const compactField =
     "w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40";
+  // The title is milestone-2's own input: same compact sizing, plain white,
+  // while their extra fields below sit on slate-50.
+  const titleInput =
+    "w-full rounded-lg border border-slate-200 p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40";
   const labelCls = "block text-[10px] font-bold uppercase text-slate-500";
 
   return (
@@ -445,12 +455,14 @@ export default function CreatePostPage() {
                 </button>
               </div>
             ) : (
-              /* The approved reference is three columns at every width. */
+              /* Milestone-2's pill tiles (radiogroup of small bold tiles),
+                 kept in the approved three-column grid at every width and
+                 with our own one-icon-per-type set (iconForType). */
               <div
-                role="listbox"
+                role="radiogroup"
                 aria-label="Post type"
                 aria-describedby={fieldErrors.type ? "type-error" : undefined}
-                className="grid grid-cols-3 gap-2"
+                className="grid grid-cols-3 gap-1.5"
               >
                 {sortedTypes.map((t) => {
                   const selected = typeId === t.id;
@@ -458,32 +470,26 @@ export default function CreatePostPage() {
                     <button
                       key={t.id}
                       type="button"
-                      role="option"
-                      aria-selected={selected}
+                      role="radio"
+                      aria-checked={selected}
                       onClick={() => selectType(t.id)}
-                      className={`flex min-h-[48px] w-full cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-2 text-left text-xs font-semibold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 sm:gap-2 sm:text-sm ${
+                      className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-2 text-left text-[10px] font-bold focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 ${
                         selected
-                          ? "border-transparent bg-[#1E293B] text-white shadow-md"
-                          : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
+                          ? "border-slate-900 bg-slate-900 text-white"
+                          : "border-slate-200 bg-white text-slate-600 hover:text-slate-800"
                       }`}
                     >
                       <Icon
                         name={iconForType(t.id)}
-                        className={`h-4 w-4 shrink-0 sm:h-5 sm:w-5 ${selected ? "text-white" : "text-slate-400"}`}
+                        className="h-3.5 w-3.5 shrink-0"
                       />
-                      <span className="min-w-0 flex-1">{t.label}</span>
+                      {t.label}
                     </button>
                   );
                 })}
               </div>
             )}
 
-            {selectedType ? (
-              <p className="text-xs text-slate-500">
-                {selectedType.label}
-                {domainLabel ? ` · ${domainLabel}` : ""}
-              </p>
-            ) : null}
             {fieldErrors.type ? (
               <p id="type-error" className="text-xs font-medium text-rose-600">
                 {fieldErrors.type}
@@ -512,7 +518,7 @@ export default function CreatePostPage() {
                     setValue("title", e.target.value);
                     clearField("title");
                   }}
-                  className={`mt-1 ${compactField}`}
+                  className={`mt-1 ${titleInput}`}
                 />
                 {fieldErrors.title ? (
                   <p id="title-error" className="mt-1 text-xs font-medium text-rose-600">
@@ -563,13 +569,15 @@ export default function CreatePostPage() {
                 </div>
               ) : null}
 
+              {/* Our task's Description box below the fields: bigger canvas,
+                  our label styling, inline message and the typed text kept. */}
               <div>
-                <label htmlFor="post-body" className={labelCls}>
+                <label htmlFor="post-body" className="block text-xs font-bold uppercase tracking-wide text-slate-600">
                   Description
                 </label>
                 <textarea
                   id="post-body"
-                  rows={4}
+                  rows={7}
                   value={body}
                   maxLength={5000}
                   placeholder="Describe the details, requirements, or breakthroughs..."
@@ -579,7 +587,7 @@ export default function CreatePostPage() {
                     setValue("body", e.target.value);
                     clearField("description");
                   }}
-                  className={`mt-1 resize-none ${compactField}`}
+                  className="mt-1 w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
                 />
                 {fieldErrors.description ? (
                   <p id="description-error" className="mt-1 text-xs font-medium text-rose-600">
@@ -588,51 +596,50 @@ export default function CreatePostPage() {
                 ) : null}
               </div>
             </div>
-          ) : (
-            <p className="rounded-xl border border-dashed border-slate-300 px-4 py-4 text-center text-sm text-slate-500">
-              Choose a post type above to see its fields.
-            </p>
-          )}
+          ) : null}
 
           {/* PST-03 uploads take the real server post id from the PST-05 draft
               response; files picked before the first save start on it. */}
           <AttachmentUploader postId={draft?.id ?? null} />
 
-          <div className="flex items-center justify-end">
-            <span className="text-[10px] text-slate-500">{body.length}/5000</span>
+          <div className="flex items-center justify-end border-t border-slate-200 py-3">
+            <span className="text-xs text-slate-500">{body.length}/5000</span>
           </div>
 
-          <div className="space-y-2">
-            {error ? <p role="alert" className="text-xs font-medium text-rose-600">{error}</p> : null}
+          {/* Our task's footer: the pre-flight strip first, then the visible
+              reason and two separate actions — Publish (outlined, and
+              aria-disabled with its reason whenever publishing is closed) and
+              Save draft — wired to the real PST-05 routes. */}
+          <footer className="border-t border-slate-200 bg-slate-50 px-5 py-3">
+            {error ? <p role="alert" className="mb-2 text-sm font-medium text-rose-600">{error}</p> : null}
             <PreflightNote status={creditState.status} message={'message' in creditState ? creditState.message : undefined} />
             <CreditNote state={credit} />
-            <button
-              type="button"
-              id="publish-button"
-              aria-disabled={publishBlocked || publishing || saving}
-              aria-describedby="publish-reason"
-              onClick={attemptPublish}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2.5 text-xs font-bold text-white shadow transition-all hover:bg-indigo-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-indigo-600"
-            >
-              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />
-              </svg>
-              {publishing ? 'Publishing…' : 'Publish'}
-            </button>
             <div className="flex items-center justify-between gap-3">
-              <p role="note" className="text-[11px] text-slate-500" id="publish-reason">
+              <p role="note" className="text-xs text-slate-500" id="publish-reason">
                 {publishReason}
               </p>
-              <button
-                type="button"
-                aria-disabled={saving || publishing}
-                onClick={submit}
-                className="shrink-0 cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
-              >
-                {saving ? 'Saving…' : 'Save draft'}
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  id="publish-button"
+                  aria-disabled={publishBlocked || publishing || saving}
+                  aria-describedby="publish-reason"
+                  onClick={attemptPublish}
+                  className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-bold text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white"
+                >
+                  {publishing ? 'Publishing…' : 'Publish'}
+                </button>
+                <button
+                  type="button"
+                  aria-disabled={saving || publishing}
+                  onClick={submit}
+                  className="inline-flex min-h-[40px] cursor-pointer items-center rounded-xl bg-gradient-to-r from-[#FF9933] to-amber-600 px-6 text-sm font-bold text-white shadow-md transition hover:brightness-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+                >
+                  {saving ? 'Saving…' : 'Save draft'}
+                </button>
+              </div>
             </div>
-          </div>
+          </footer>
         </section>
       </div>
     </AppShell>

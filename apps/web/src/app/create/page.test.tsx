@@ -90,13 +90,14 @@ const SERVER_POST = {
 };
 
 /**
- * The catalog tiles live in the listbox; waiting for it also waits for the
- * fetch. Once a type is chosen its Category <select> renders options too, so
- * tile queries must stay scoped or they resolve against the wrong widget.
+ * The catalog tiles live in milestone-2's radiogroup; waiting for it also
+ * waits for the fetch (and the preselect). The type's own <select> fields
+ * carry options too, so tile queries must stay scoped or they resolve
+ * against the wrong widget.
  */
 async function typeTiles() {
-  const listbox = await screen.findByRole('listbox', { name: 'Post type' });
-  return within(listbox).getAllByRole('option');
+  const group = await screen.findByRole('radiogroup', { name: 'Post type' });
+  return within(group).getAllByRole('radio');
 }
 
 /** Pick the first catalog tile, then fill the fields several cases share. */
@@ -164,7 +165,7 @@ describe('Create post', () => {
       postType: 'ug_stem_project',
       title: '',
       body: 'My project\nA long enough description.',
-      details: { domain: 'academic_research', mentor: '' },
+      details: { domain: 'Agriculture & Drone Systems', mentor: '' },
     });
     // localStorage no longer holds drafts: the server copy is the only one.
     expect(window.localStorage.getItem('iihub.postDrafts.v1')).toBeNull();
@@ -235,10 +236,12 @@ describe('Create post', () => {
     expect(screen.getByText('Top up is coming soon.'));
 
     // The credit action is disabled and explained; drafting itself still works.
+    // The first type is preselected like milestone-2's modal, so Save draft
+    // runs and stops on the description rule instead of on the type.
     expect(screen.getByRole('button', { name: 'Publish' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText('You are out of credits — publishing needs a credit.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Choose what you are posting.');
+    expect(screen.getByRole('alert')).toHaveTextContent(/at least 10/);
     expect(createDraft).not.toHaveBeenCalled();
   });
 
@@ -377,7 +380,7 @@ describe('Create post', () => {
       await screen.findByText(/Could not load the post types: API responded with 500/),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect((await typeTiles()).length).toBeGreaterThan(10);
@@ -478,7 +481,7 @@ describe('PST-05 drafts and publish (the real routes)', () => {
       postType: 'ug_stem_project',
       title: 'My project',
       body: 'My project\nA long enough description, edited.',
-      details: { domain: 'academic_research', mentor: '' },
+      details: { domain: 'Agriculture & Drone Systems', mentor: '' },
     });
     expect(createDraft).toHaveBeenCalledTimes(1);
   });
@@ -531,14 +534,14 @@ describe('PST-05 drafts and publish (the real routes)', () => {
 });
 
 /**
- * The reference composer (indianinnovatorshub.in) shows a different field set
- * per post type. These tests pin each of the five field groups captured from
- * it: academic, startup, opening, sponsored, and provider types.
+ * Milestone-2's dynamic fields show a different field set per post type.
+ * These tests pin each of the five field groups as their composer builds
+ * them: academic, startup, opening, sponsored, and provider types.
  */
 describe('Per-type fields, as the reference shows them', () => {
   beforeEach(resetMocks);
 
-  it('shows the academic fields for UG STEM: titled title, category from the catalog, mentor', async () => {
+  it('shows the academic fields for UG STEM: titled title, milestone-2’s domain topics, mentor', async () => {
     render(<CreatePostPage />);
     fireEvent.click((await typeTiles())[0]);
 
@@ -546,15 +549,16 @@ describe('Per-type fields, as the reference shows them', () => {
       'placeholder',
       'e.g., Low-Cost LoRa Sensor Nodes...',
     );
-    // The category <select> reads the PST-02 domains, never a second list.
-    const category = screen.getByLabelText('Category');
+    // The Domain <select> carries milestone-2's topics, verbatim.
+    const domain = screen.getByLabelText('Domain');
     expect(
-      within(category).getAllByRole('option').map((option) => option.textContent),
+      within(domain).getAllByRole('option').map((option) => option.textContent),
     ).toEqual([
-      'Academic and Research',
-      'Ventures & Innovation',
-      'Talent & Opportunities',
-      'Ecosystem Enablement',
+      'Agriculture & Drone Systems',
+      'EV Cells & Thermal Hardware',
+      'Medical AI / BioTech',
+      'Business & Management',
+      'Computer Applications',
     ]);
     expect(screen.getByLabelText('Mentor / Guide Name (Optional)')).toBeInTheDocument();
     expect(screen.getByLabelText('Description')).toBeInTheDocument();
@@ -566,7 +570,7 @@ describe('Per-type fields, as the reference shows them', () => {
 
     expect(screen.getByLabelText('Startup Idea Title')).toBeInTheDocument();
     expect(
-      within(screen.getByLabelText('Venture stage'))
+      within(screen.getByLabelText('Stage'))
         .getAllByRole('option')
         .map((option) => option.textContent),
     ).toEqual(['Idea Stage', 'MVP / Prototype', 'Seed Funded', 'Growth Stage']);
@@ -575,7 +579,7 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(screen.queryByLabelText('Mentor / Guide Name (Optional)')).toBeNull();
   });
 
-  it('shows the opening fields for Internship Opening: company, paid type, stipend, location', async () => {
+  it('shows the opening fields for Internship Opening: company, payment, rate, location', async () => {
     render(<CreatePostPage />);
     fireEvent.click((await typeTiles())[6]);
 
@@ -585,7 +589,7 @@ describe('Per-type fields, as the reference shows them', () => {
     );
     expect(screen.getByLabelText('Company / Organization')).toBeInTheDocument();
     expect(
-      within(screen.getByLabelText('Paid type'))
+      within(screen.getByLabelText('Payment'))
         .getAllByRole('option')
         .map((option) => option.textContent),
     ).toEqual(['Paid', 'Fee', 'Free']);
@@ -658,8 +662,8 @@ describe('Per-type fields, as the reference shows them', () => {
         postType: 'job_opening',
         details: {
           company: 'IIT Patna',
-          engagement: 'Paid',
-          stipend: '',
+          payment: 'Paid',
+          rate: '',
           location: '',
         },
       }),
