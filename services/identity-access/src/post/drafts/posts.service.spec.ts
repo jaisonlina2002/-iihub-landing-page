@@ -1,0 +1,346 @@
+/// <reference types="jest" />
+
+// Loaded first so the DATABASE_URL check below sees real values locally.
+import 'dotenv/config';
+
+import { randomUUID } from 'node:crypto';
+
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+
+import { RbacService } from '../../auth/rbac/rbac.service';
+import { PrismaModule } from '../../prisma/prisma.module';
+import { PrismaService } from '../../prisma/prisma.service';
+import { PostAccessService } from '../attachments/post-access.service';
+import { InsufficientCreditsException, PostsService } from './posts.service';
+
+const databaseUrl = process.env.DATABASE_URL;
+const isCi =
+  process.env.CI === 'true' ||
+  process.env.GITHUB_ACTIONS === 'true' ||
+  process.env.VERCEL === '1';
+
+// "Fail in CI, skip local", like post-schema.spec: skipping these in CI would
+// falsely mark the draft and publish rules as proven.
+if (!databaseUrl && isCi) {
+  throw new Error(
+    'post draft/publish tests require DATABASE_URL (M2-5-PST-05); skipping ' +
+      'them in CI would falsely mark the task as finished.',
+  );
+}
+if (!databaseUrl) {
+  // eslint-disable-next-line no-console
+  console.warn('[posts.service.spec] DATABASE_URL not set - DB-backed tests are SKIPPED locally.');
+}
+const describeDb = databaseUrl ? describe : describe.skip;
+
+/**
+ * Drafts and atomic publish (M2-5-PST-05, TC_POST_008 to TC_POST_010). They
+ * run on the real constraints and triggers: the credit rules live partly in
+ * the database, and a mock would prove nothing about them. Every test uses a
+ * fresh user, so no test shares a balance with another. Published posts and
+ * their ledger rows stay (the ledger is append-only) and go with the test DB.
+ */
+describeDb('PostsService drafts and publish (M2-5-PST-05)', () => {
+  let module: TestingModule;
+  let prisma: PrismaService;
+  let posts: PostsService;
+  const draftIds: string[] = [];
+
+  const newUser = async () => {
+    const tag = randomUUID().slice(0, 8);
+    const user = await prisma.user.create({
+      data: {
+        fullName: 'Draft Tester',
+        firstName: 'Draft',
+        lastName: 'Tester',
+        username: `dt${tag}`,
+        email: `draft-${tag}@iihub.test`,
+        consentAt: new Date(),
+        accountState: 'active',
+      },
+    });
+    return user.id;
+  };
+
+  const withCredits = async (userId: string, amount: number) => {
+    if (amount > 0) {
+      await prisma.creditLedger.create({
+        data: { accountType: 'individual', accountId: userId, amount, reason: 'dev_seed' },
+      });
+    }
+  };
+
+  const balance = async (userId: string) => {
+    const rows = await prisma.$queryRaw<{ balance: number }[]>`
+      SELECT balance FROM credit_balances
+      WHERE account_type = 'individual' AND account_id = ${userId}::uuid`;
+    return rows.length === 0 ? 0 : rows[0].balance;
+  };
+
+  const debits = (userId: string) =>
+    prisma.creditLedger.count({
+      where: { accountType: 'individual', accountId: userId, reason: 'publish' },
+    });
+
+  const ready = async (userId: string) => {
+    const { id } = await posts.createDraft(userId, {
+      postType: 'hackathon',
+      title: 'Smart Mobility Challenge',
+      body: 'A description that is long enough.',
+    });
+    draftIds.push(id);
+    return id;
+  };
+
+  beforeAll(async () => {
+    module = await Test.createTestingModule({
+      imports: [PrismaModule],
+      providers: [PostsService, PostAccessService, RbacService],
+    }).compile();
+    prisma = module.get(PrismaService);
+    posts = module.get(PostsService);
+  }, 60000);
+
+  afterAll(async () => {
+    if (prisma) {
+      // Only drafts without a ledger row can go; see the note above.
+      await prisma.post.deleteMany({ where: { id: { in: draftIds }, status: 'draft' } });
+      await module.close();
+    }
+  });
+
+  describe('drafts', () => {
+    it('saves an incomplete draft on the session account and never debits', async () => {
+      const user = await newUser();
+      await withCredits(user, 3);
+
+      const { id, status, version, accountType } = await posts.createDraft(user, {
+        postType: 'thesis',
+      });
+      draftIds.push(id);
+
+      expect({ status, version, accountType }).toEqual({
+        status: 'draft',
+        version: 1,
+        accountType: 'individual',
+      });
+      const row = await prisma.post.findUniqueOrThrow({ where: { id } });
+      expect(row.accountId).toBe(user);
+      expect(row.authorId).toBe(user);
+      expect(await balance(user)).toBe(3);
+      expect(await debits(user)).toBe(0);
+    });
+
+    it('edits and resumes a draft without touching credits', async () => {
+      const user = await newUser();
+      await withCredits(user, 2);
+      const id = await ready(user);
+
+      const edited = await posts.updateDraft(user, id, {
+        expectedVersion: 1,
+        title: 'New title',
+        details: { stage: 'idea' },
+      });
+      expect(edited).toMatchObject({ title: 'New title', details: { stage: 'idea' }, version: 2 });
+
+      const resumed = await posts.getPost(user, id);
+      expect(resumed).toMatchObject({ title: 'New title', version: 2, status: 'draft' });
+      expect(await balance(user)).toBe(2);
+      expect(await debits(user)).toBe(0);
+    });
+
+    it('refuses a stale edit instead of overwriting newer work', async () => {
+      const user = await newUser();
+      const id = await ready(user);
+      await posts.updateDraft(user, id, { expectedVersion: 1, title: 'Tab one' });
+
+      await expect(
+        posts.updateDraft(user, id, { expectedVersion: 1, title: 'Tab two' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect((await posts.getPost(user, id)).title).toBe('Tab one');
+    });
+
+    it('lists only the account own drafts', async () => {
+      const mine = await newUser();
+      const theirs = await newUser();
+      const a = await ready(mine);
+      await ready(theirs);
+
+      const { drafts, total } = await posts.listDrafts(mine);
+      expect(total).toBe(1);
+      expect(drafts.map((d) => d.id)).toEqual([a]);
+    });
+
+    it("hides another account's draft: read, edit and publish all look like not found", async () => {
+      const owner = await newUser();
+      const stranger = await newUser();
+      await withCredits(stranger, 5);
+      const id = await ready(owner);
+
+      await expect(posts.getPost(stranger, id)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(
+        posts.updateDraft(stranger, id, { expectedVersion: 1, title: 'Mine now' }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(posts.publish(stranger, id)).rejects.toBeInstanceOf(NotFoundException);
+      expect(await debits(stranger)).toBe(0);
+      expect(await debits(owner)).toBe(0);
+    });
+
+    it('does not let a deleted user create a post', async () => {
+      const user = await newUser();
+      await prisma.user.update({ where: { id: user }, data: { deletedAt: new Date() } });
+      await expect(posts.createDraft(user, { postType: 'thesis' })).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+    });
+  });
+
+  describe('publish', () => {
+    it('publishes and spends exactly one credit, with one ledger row for the post', async () => {
+      const user = await newUser();
+      await withCredits(user, 3);
+      const id = await ready(user);
+
+      const result = await posts.publish(user, id);
+
+      expect(result.charged).toBe(true);
+      expect(result.post).toMatchObject({ id, status: 'published' });
+      expect(result.post.publishedAt).toBeInstanceOf(Date);
+      expect(await balance(user)).toBe(2);
+      const rows = await prisma.creditLedger.findMany({ where: { postId: id } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        accountType: 'individual',
+        accountId: user,
+        amount: -1,
+        reason: 'publish',
+        createdBy: user,
+      });
+    });
+
+    it('a repeated publish returns the same post and charges nothing more', async () => {
+      const user = await newUser();
+      await withCredits(user, 3);
+      const id = await ready(user);
+
+      const first = await posts.publish(user, id);
+      const second = await posts.publish(user, id);
+
+      expect(first.charged).toBe(true);
+      expect(second.charged).toBe(false);
+      expect(second.post.id).toBe(id);
+      expect(await debits(user)).toBe(1);
+      expect(await balance(user)).toBe(2);
+    });
+
+    it('simultaneous publishes of one post charge once', async () => {
+      const user = await newUser();
+      await withCredits(user, 5);
+      const id = await ready(user);
+
+      const results = await Promise.all(Array.from({ length: 5 }, () => posts.publish(user, id)));
+
+      expect(results.filter((r) => r.charged)).toHaveLength(1);
+      expect(await debits(user)).toBe(1);
+      expect(await balance(user)).toBe(4);
+    });
+
+    it('simultaneous publishes of different posts cannot spend the last credit twice', async () => {
+      const user = await newUser();
+      await withCredits(user, 1);
+      const a = await ready(user);
+      const b = await ready(user);
+
+      const outcomes = await Promise.allSettled([posts.publish(user, a), posts.publish(user, b)]);
+
+      expect(outcomes.filter((o) => o.status === 'fulfilled')).toHaveLength(1);
+      const failed = outcomes.find((o) => o.status === 'rejected') as PromiseRejectedResult;
+      expect(failed.reason).toBeInstanceOf(InsufficientCreditsException);
+      expect(await balance(user)).toBe(0);
+      expect(await debits(user)).toBe(1);
+    });
+
+    it('with no credits it answers 402 with the balance and leaves the draft a draft', async () => {
+      const user = await newUser();
+      const id = await ready(user);
+
+      const attempt = posts.publish(user, id);
+      await expect(attempt).rejects.toBeInstanceOf(InsufficientCreditsException);
+      await expect(attempt).rejects.toMatchObject({
+        status: 402,
+        response: { code: 'insufficient_credits', balance: 0 },
+      });
+      expect((await posts.getPost(user, id)).status).toBe('draft');
+      expect(await debits(user)).toBe(0);
+    });
+
+    it('an incomplete post is refused, names what is missing, and costs nothing', async () => {
+      const user = await newUser();
+      await withCredits(user, 2);
+      const { id } = await posts.createDraft(user, { postType: 'thesis', title: 'Only a title' });
+      draftIds.push(id);
+
+      const attempt = posts.publish(user, id);
+      await expect(attempt).rejects.toBeInstanceOf(UnprocessableEntityException);
+      await expect(attempt).rejects.toMatchObject({ response: { missing: ['body'] } });
+      expect((await posts.getPost(user, id)).status).toBe('draft');
+      expect(await balance(user)).toBe(2);
+      expect(await debits(user)).toBe(0);
+    });
+
+    it('a failure after the post update rolls the status change back too', async () => {
+      const user = await newUser();
+      await withCredits(user, 2);
+      const id = await ready(user);
+
+      // Make the ledger insert fail inside the transaction, after the post
+      // has already been marked published, with a trigger on this post only.
+      await prisma.$executeRawUnsafe(
+        `CREATE OR REPLACE FUNCTION pst05_fail() RETURNS trigger AS $$
+         BEGIN RAISE EXCEPTION 'forced ledger failure'; END; $$ LANGUAGE plpgsql`,
+      );
+      await prisma.$executeRawUnsafe(
+        `CREATE TRIGGER pst05_fail_${id.replace(/-/g, '')} BEFORE INSERT ON credit_ledger
+         FOR EACH ROW WHEN (NEW.post_id = '${id}'::uuid) EXECUTE FUNCTION pst05_fail()`,
+      );
+      try {
+        await expect(posts.publish(user, id)).rejects.toThrow();
+      } finally {
+        await prisma.$executeRawUnsafe(
+          `DROP TRIGGER pst05_fail_${id.replace(/-/g, '')} ON credit_ledger`,
+        );
+      }
+
+      expect((await posts.getPost(user, id)).status).toBe('draft');
+      expect(await debits(user)).toBe(0);
+      expect(await balance(user)).toBe(2);
+    });
+
+    it("never spends another account's credits", async () => {
+      const rich = await newUser();
+      const poor = await newUser();
+      await withCredits(rich, 10);
+      const id = await ready(poor);
+
+      await expect(posts.publish(poor, id)).rejects.toBeInstanceOf(InsufficientCreditsException);
+      expect(await balance(rich)).toBe(10);
+    });
+
+    it('an edit after publish is refused', async () => {
+      const user = await newUser();
+      await withCredits(user, 1);
+      const id = await ready(user);
+      const { post } = await posts.publish(user, id);
+
+      await expect(
+        posts.updateDraft(user, id, { expectedVersion: post.version, title: 'Sneaky' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+  });
+});

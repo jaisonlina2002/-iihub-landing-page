@@ -10,12 +10,14 @@ import { STORAGE_CONFIG, type StorageConfig, StorageModule } from '../storage/st
 import { AttachmentCleanupService } from './attachments/attachment-cleanup.service';
 import { ATTACHMENT_UPLOAD } from './attachments/attachment-policy';
 import { PostAccessService } from './attachments/post-access.service';
+import { PostsController } from './drafts/posts.controller';
+import { PostsService } from './drafts/posts.service';
 import { PostAttachmentsController } from './attachments/post-attachments.controller';
 import { PostAttachmentsService } from './attachments/post-attachments.service';
 
 /**
- * Post Module. M2-5-PST-03 adds attachments; drafts and publishing (PST-05)
- * belong here too.
+ * Post Module. M2-5-PST-03 adds attachments; PST-05 adds drafts and atomic
+ * publish (drafts/).
  */
 @Module({
   imports: [
@@ -46,7 +48,7 @@ import { PostAttachmentsService } from './attachments/post-attachments.service';
       },
     }),
   ],
-  controllers: [PostAttachmentsController],
-  providers: [PostAccessService, PostAttachmentsService, AttachmentCleanupService],
+  controllers: [PostsController, PostAttachmentsController],
+  providers: [PostsService, PostAccessService, PostAttachmentsService, AttachmentCleanupService],
 })
 export class PostModule {}
