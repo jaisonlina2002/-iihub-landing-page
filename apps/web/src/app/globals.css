@@ -30,6 +30,17 @@
   --brand-mist: 238 242 255; /* indigo-50 */
   background: #f8fafc; /* slate-100 */
   color: #0f172a;
+  /* Prototype typeface. Headings use the same family here, and `font-mono`
+     (small labels, figures) is JetBrains Mono, as in the prototype. */
+  font-family: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+.app-theme .font-heading {
+  font-family: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+.app-theme .font-mono {
+  font-family: var(--font-jetbrains), ui-monospace, monospace;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -136,3 +147,8 @@ body {
     animation: none;
   }
 }
+
+/* The profile side panel slides in from the left, as in the prototype. */
+@keyframes app-drawer-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+.app-drawer-in { animation: app-drawer-in 0.3s ease-in-out; }
+@media (prefers-reduced-motion: reduce) { .app-drawer-in { animation: none; } }
