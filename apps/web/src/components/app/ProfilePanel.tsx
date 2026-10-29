@@ -8,6 +8,7 @@ import { creditUi, fetchCreditState, type CreditState } from "@/lib/posts/credit
 import { previewEducation, previewExperience, type PreviewEntry } from "@/lib/profile/entries";
 
 import Avatar from "./Avatar";
+import { editProfileSection, type ProfileSection } from "./profileEvents";
 import { useMe } from "./useMe";
 
 /**
@@ -22,6 +23,23 @@ type TimelineItem = PreviewEntry & { sortYear: number };
 const startYear = (years: string) => Number(years.match(/\d{4}/)?.[0] ?? 0);
 
 const DOT_TONES = ["bg-indigo-600", "bg-slate-400", "bg-slate-300"] as const;
+
+/** The small pencil and "Edit" button each section carries; it opens that section's editor. */
+function EditButton({ section, label }: { section: ProfileSection; label: string }) {
+  return (
+    <button
+      type="button"
+      onClick={() => editProfileSection(section)}
+      aria-label={label}
+      className="inline-flex cursor-pointer items-center gap-1 text-[10px] font-bold text-indigo-600 hover:text-indigo-800"
+    >
+      <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4" />
+      </svg>
+      Edit
+    </button>
+  );
+}
 
 export default function ProfilePanel() {
   const { me, error } = useMe();
@@ -62,6 +80,9 @@ export default function ProfilePanel() {
 
       <section aria-label="Profile" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="relative h-20 bg-gradient-to-r from-indigo-500 via-[#0D9488] to-emerald-500">
+          <span className="absolute right-3 top-3 rounded-full bg-white/90 px-2 py-1">
+            <EditButton section="about" label="Edit profile details" />
+          </span>
           <div className="absolute -bottom-7 left-4">
             <Avatar src={me?.avatarUrl} name={username} size={64} className="border-2 border-white shadow-md" />
           </div>
@@ -83,13 +104,16 @@ export default function ProfilePanel() {
           </div>
 
           <div className="rounded-xl border border-slate-100 bg-slate-50 p-2.5">
-            <h4 className="mb-1 block font-mono text-[10px] font-bold uppercase text-indigo-600">About Me</h4>
+            <div className="mb-1 flex items-center justify-between">
+              <h4 className="font-mono text-[10px] font-bold uppercase text-indigo-600">About Me</h4>
+              <EditButton section="about" label="Edit about me" />
+            </div>
             {me?.about ? (
               <p className="whitespace-pre-line p-1.5 text-[11px] leading-relaxed text-slate-600">{me.about}</p>
             ) : (
               <p className="p-1.5 text-[11px] text-slate-500">
                 Tell people who you are and what you build.{" "}
-                <Link href="/profile-setup" className="font-bold text-indigo-600 hover:underline">Add an introduction</Link>
+                <button type="button" onClick={() => editProfileSection("about")} className="cursor-pointer font-bold text-indigo-600 hover:underline">Add an introduction</button>
               </p>
             )}
           </div>
@@ -101,7 +125,7 @@ export default function ProfilePanel() {
           <h3 id="panel-timeline" className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0F172A]">
             <span aria-hidden="true" className="text-indigo-600">⛓</span> Career Timeline
           </h3>
-          <Link href="/profile-setup" className="text-[10px] font-bold text-indigo-600 hover:text-indigo-800">Edit</Link>
+          <EditButton section="timeline" label="Edit career timeline" />
         </div>
         {timeline.length > 0 ? (
           <ol className="relative space-y-4 border-l border-slate-200 pl-4">
@@ -117,7 +141,44 @@ export default function ProfilePanel() {
         ) : (
           <p className="text-[11px] text-slate-500">
             Nothing here yet.{" "}
-            <Link href="/profile-setup" className="font-bold text-indigo-600 hover:underline">Add education or work</Link>
+            <button type="button" onClick={() => editProfileSection("timeline")} className="cursor-pointer font-bold text-indigo-600 hover:underline">Add education or work</button>
+          </p>
+        )}
+      </section>
+
+      <section aria-labelledby="panel-skills" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+          <h3 id="panel-skills" className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0F172A]">
+            <span aria-hidden="true" className="text-indigo-600">✦</span> Skills &amp; Links
+          </h3>
+          <EditButton section="skills" label="Edit skills and links" />
+        </div>
+        {me && (me.skills.length > 0 || me.languages.some((l) => l.name) || me.linkedin || me.portfolio) ? (
+          <div className="space-y-2.5">
+            {me.skills.length > 0 ? (
+              <ul aria-label="Skills" className="flex flex-wrap gap-1.5">
+                {me.skills.map((skill) => (
+                  <li key={skill} className="rounded-lg border border-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-700">{skill}</li>
+                ))}
+              </ul>
+            ) : null}
+            {me.languages.some((l) => l.name) ? (
+              <p className="text-[11px] text-slate-600">
+                <span className="font-bold text-slate-700">Languages: </span>
+                {me.languages.filter((l) => l.name).map((l) => l.name).join(", ")}
+              </p>
+            ) : null}
+            {me.linkedin || me.portfolio ? (
+              <p className="flex flex-wrap gap-x-3 text-[11px] font-bold">
+                {me.linkedin ? <a href={me.linkedin} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">LinkedIn</a> : null}
+                {me.portfolio ? <a href={me.portfolio} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">Portfolio</a> : null}
+              </p>
+            ) : null}
+          </div>
+        ) : (
+          <p className="text-[11px] text-slate-500">
+            Nothing here yet.{" "}
+            <button type="button" onClick={() => editProfileSection("skills")} className="cursor-pointer font-bold text-indigo-600 hover:underline">Add skills</button>
           </p>
         )}
       </section>

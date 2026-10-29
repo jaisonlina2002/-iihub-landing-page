@@ -25,9 +25,9 @@ import {
   deleteStoredResume,
   type StoredResume,
   saveProfileStep,
-  type ProfileSetupData,
 } from "@/lib/api/profileSetup";
 import { isValidUrl, usernameRegex } from "@/lib/validation/profileSetup";
+import { fromSetup } from "./fromSetup";
 import ProfilePreview from "./ProfilePreview";
 import StepAbout, { type UsernameStatus } from "./StepAbout";
 import StepBackground from "./StepBackground";
@@ -125,27 +125,6 @@ const SAMPLE_FORM: Partial<ProfileForm> = {
   ],
   linkedin: "https://linkedin.com/in/priya-nair",
 };
-
-/** Puts a saved setup (from the server) into the form shape. */
-function fromSetup(data: ProfileSetupData): ProfileForm {
-  return {
-    username: data.username,
-    location: data.location,
-    about: data.about,
-    avatarUrl: data.avatarUrl,
-    personas: data.personas,
-    education: data.education.length > 0 ? data.education : [emptyEducation()],
-    experience:
-      data.experience.length > 0 ? data.experience : [emptyExperience()],
-    skills: data.skills,
-    languages:
-      data.languages.length > 0
-        ? data.languages
-        : [{ name: "", level: "Conversational" }],
-    linkedin: data.linkedin,
-    portfolio: data.portfolio,
-  };
-}
 
 export default function ProfileSetupPage() {
   const router = useRouter();
