@@ -1,0 +1,255 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import type { Post } from '../../generated/prisma/client';
+
+import { RbacService } from '../../auth/rbac/rbac.service';
+import { PrismaService } from '../../prisma/prisma.service';
+import { PostAccessService, POST_NOT_FOUND } from '../attachments/post-access.service';
+import { publishRequiredFields } from '../post-types';
+import type { CreateDraftDto, UpdateDraftDto } from './dto/draft.dto';
+
+export const POST_ERRORS = {
+  NO_ACCOUNT: 'This account cannot create posts.',
+  STALE: 'This draft was changed somewhere else. Reload it and try again.',
+  PUBLISHED_LOCKED: 'A published post can no longer be edited as a draft.',
+  DETAILS_TOO_LARGE: 'The post details are too large.',
+  NO_CREDITS: 'No credits left to publish. Top up and try again.',
+} as const;
+
+/** 402 Payment Required: the standard "needs a credit" answer, with the balance. */
+export class InsufficientCreditsException extends HttpException {
+  constructor(balance: number) {
+    super(
+      {
+        statusCode: 402,
+        error: 'Payment Required',
+        code: 'insufficient_credits',
+        message: POST_ERRORS.NO_CREDITS,
+        balance,
+      },
+      402,
+    );
+  }
+}
+
+const DETAILS_MAX_BYTES = 50_000;
+const LIST_MAX = 50;
+
+/** What the UI may see of a post: no storage keys, no author id. */
+export interface PostView {
+  id: string;
+  accountType: string;
+  postType: string;
+  status: string;
+  title: string | null;
+  body: string | null;
+  details: unknown;
+  version: number;
+  publishedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface PublishResult {
+  post: PostView;
+  /** True only on the call that actually spent the credit. A repeat is false. */
+  charged: boolean;
+}
+
+interface PostingAccount {
+  accountType: 'individual' | 'organization' | 'institution';
+  accountId: string;
+}
+
+function toView(post: Post): PostView {
+  return {
+    id: post.id,
+    accountType: post.accountType,
+    postType: post.postType,
+    status: post.status,
+    title: post.title,
+    body: post.body,
+    details: post.details,
+    version: post.version,
+    publishedAt: post.publishedAt,
+    createdAt: post.createdAt,
+    updatedAt: post.updatedAt,
+  };
+}
+
+/**
+ * Drafts and publishing (M2-5-PST-05).
+ *
+ * - The posting account always comes from the session, never from a request.
+ * - Saving or editing a draft never touches the ledger.
+ * - Publish spends exactly one credit, in the same transaction as the status
+ *   change. A failure rolls both back; a repeat finds the post already
+ *   published and spends nothing.
+ */
+@Injectable()
+export class PostsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly rbac: RbacService,
+    private readonly access: PostAccessService,
+  ) {}
+
+  async createDraft(userId: string, dto: CreateDraftDto): Promise<PostView> {
+    const account = await this.resolveAccount(userId);
+    this.checkDetails(dto.details);
+    const post = await this.prisma.post.create({
+      data: {
+        accountType: account.accountType,
+        accountId: account.accountId,
+        authorId: userId,
+        postType: dto.postType,
+        title: dto.title || null,
+        body: dto.body || null,
+        details: (dto.details ?? {}) as object,
+      },
+    });
+    return toView(post);
+  }
+
+  async updateDraft(userId: string, postId: string, dto: UpdateDraftDto): Promise<PostView> {
+    await this.access.findManageablePost(userId, postId);
+    this.checkDetails(dto.details);
+
+    const data: Record<string, unknown> = {};
+    if (dto.postType !== undefined) data.postType = dto.postType;
+    if (dto.title !== undefined) data.title = dto.title || null;
+    if (dto.body !== undefined) data.body = dto.body || null;
+    if (dto.details !== undefined) data.details = dto.details;
+
+    // One statement decides: only a draft at the version the editor saw may
+    // change. A second tab, or a retry after a publish, matches no row.
+    const changed = await this.prisma.post.updateMany({
+      where: { id: postId, deletedAt: null, status: 'draft', version: dto.expectedVersion },
+      data,
+    });
+    const current = await this.prisma.post.findFirst({ where: { id: postId, deletedAt: null } });
+    if (!current) throw new NotFoundException(POST_NOT_FOUND);
+    if (changed.count === 0) {
+      throw new ConflictException(
+        current.status === 'published' ? POST_ERRORS.PUBLISHED_LOCKED : POST_ERRORS.STALE,
+      );
+    }
+    return toView(current);
+  }
+
+  async getPost(userId: string, postId: string): Promise<PostView> {
+    await this.access.findManageablePost(userId, postId);
+    const post = await this.prisma.post.findFirst({ where: { id: postId, deletedAt: null } });
+    if (!post) throw new NotFoundException(POST_NOT_FOUND);
+    return toView(post);
+  }
+
+  /** The caller's own account's drafts, most recently edited first. */
+  async listDrafts(
+    userId: string,
+    options: { limit?: number; offset?: number } = {},
+  ): Promise<{ drafts: PostView[]; total: number }> {
+    const account = await this.resolveAccount(userId);
+    const where = {
+      accountType: account.accountType,
+      accountId: account.accountId,
+      status: 'draft',
+      deletedAt: null,
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.post.findMany({
+        where,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        take: Math.min(Math.max(options.limit ?? 20, 1), LIST_MAX),
+        skip: Math.max(options.offset ?? 0, 0),
+      }),
+      this.prisma.post.count({ where }),
+    ]);
+    return { drafts: rows.map(toView), total };
+  }
+
+  async publish(userId: string, postId: string): Promise<PublishResult> {
+    const target = await this.access.findManageablePost(userId, postId);
+
+    return this.prisma.$transaction(async (tx) => {
+      // Lock the post row: two publishes of the same post run one after the
+      // other, and the second sees the first one's result.
+      await tx.$queryRaw`SELECT id FROM posts WHERE id = ${postId}::uuid FOR UPDATE`;
+      const post = await tx.post.findFirst({ where: { id: postId, deletedAt: null } });
+      if (!post) throw new NotFoundException(POST_NOT_FOUND);
+
+      if (post.status === 'published') return { post: toView(post), charged: false };
+
+      const missing = publishRequiredFields(post.postType).filter((field) => !post[field]?.trim());
+      if (missing.length > 0) {
+        throw new UnprocessableEntityException({
+          message: 'This post is not complete enough to publish.',
+          missing,
+        });
+      }
+
+      // Lock the account's balance: two different posts of one account cannot
+      // both spend the last credit.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${target.accountType}:${target.accountId}`}))`;
+      const rows = await tx.$queryRaw<{ balance: number }[]>`
+        SELECT balance FROM credit_balances
+        WHERE account_type = ${target.accountType} AND account_id = ${target.accountId}::uuid`;
+      const balance = rows.length === 0 ? 0 : rows[0].balance;
+      if (balance < 1) throw new InsufficientCreditsException(balance);
+
+      await tx.post.update({
+        where: { id: postId },
+        data: { status: 'published', publishedAt: new Date() },
+      });
+      await tx.creditLedger.create({
+        data: {
+          accountType: target.accountType,
+          accountId: target.accountId,
+          amount: -1,
+          reason: 'publish',
+          postId,
+          createdBy: userId,
+        },
+      });
+
+      const published = await tx.post.findUniqueOrThrow({ where: { id: postId } });
+      return { post: toView(published), charged: true };
+    });
+  }
+
+  /**
+   * The account a new post belongs to, from the session user alone. An
+   * organisation or institution needs an active account and an active admin
+   * membership; an individual posts as themselves.
+   */
+  private async resolveAccount(userId: string): Promise<PostingAccount> {
+    const account = await this.rbac.loadAccount(userId);
+    if (!account) throw new ForbiddenException(POST_ERRORS.NO_ACCOUNT);
+
+    if (account.accountType === 'individual') {
+      return { accountType: 'individual', accountId: userId };
+    }
+    if (account.accountState !== 'active') throw new ForbiddenException(POST_ERRORS.NO_ACCOUNT);
+    if (account.accountType === 'organization') {
+      const org = await this.rbac.findActiveOrgAdmin(userId);
+      if (org) return { accountType: 'organization', accountId: org.orgId };
+    }
+    if (account.accountType === 'institution') {
+      const institution = await this.rbac.findActiveInstitutionAdmin(userId);
+      if (institution) return { accountType: 'institution', accountId: institution.institutionId };
+    }
+    throw new ForbiddenException(POST_ERRORS.NO_ACCOUNT);
+  }
+
+  private checkDetails(details: Record<string, unknown> | undefined) {
+    if (details && Buffer.byteLength(JSON.stringify(details)) > DETAILS_MAX_BYTES) {
+      throw new UnprocessableEntityException(POST_ERRORS.DETAILS_TOO_LARGE);
+    }
+  }
+}
