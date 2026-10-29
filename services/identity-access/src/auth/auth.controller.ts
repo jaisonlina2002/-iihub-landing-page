@@ -575,6 +575,7 @@ export class AuthController {
       accountRole: profile.accountRole,
       accountState: profile.accountState,
       emailVerified: profile.emailVerified,
+      phoneVerified: profile.phoneVerified,
       accountType: profile.accountType,
       createdAt: profile.createdAt,
     };
