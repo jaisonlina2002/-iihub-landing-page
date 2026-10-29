@@ -10,7 +10,7 @@ import { editProfileSection, openProfilePanel, type ProfileSection } from "@/com
 import { profileSteps, useMe } from "@/components/app/useMe";
 import { POST_DOMAINS } from "@/components/landing/content";
 import { creditUi, fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
-import { loadDrafts } from "@/lib/posts/drafts";
+import { useDrafts } from "@/lib/posts/useDrafts";
 
 /**
  * Home, built like the prototype's signed-in feed: a profile and shortcuts
@@ -64,10 +64,9 @@ function AddProfileItem({ label }: { label: string }) {
 export default function HomePage() {
   const { me, error } = useMe();
   const [credit, setCredit] = useState<CreditState>({ status: "loading" });
-  const [draftCount, setDraftCount] = useState(0);
+  const { drafts, total: draftCount, error: draftsError, remove: removeDraft } = useDrafts();
 
   useEffect(() => {
-    setDraftCount(loadDrafts().length);
     let cancelled = false;
     fetchCreditState().then((s) => !cancelled && setCredit(s));
     return () => {
@@ -158,7 +157,7 @@ export default function HomePage() {
             <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-[#0F172A]">
               <span aria-hidden="true" className="text-amber-500">⚡</span> All activity
             </h2>
-            <FeedList name={name} avatarUrl={me?.avatarUrl} />
+            <FeedList name={name} avatarUrl={me?.avatarUrl} drafts={drafts} error={draftsError} onRemove={removeDraft} />
           </div>
         </div>
 

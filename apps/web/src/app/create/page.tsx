@@ -1,17 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
 import AppShell from "@/components/app/AppShell";
 import { creditUi, fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
-import { addDraft, parseTags } from "@/lib/posts/drafts";
+import { PostsError, createDraft, getPost, publishPost, updateDraft, type PostRecord } from "@/lib/posts/api";
+import { parseTags } from "@/lib/posts/drafts";
+import { postTypeCode, postTypeLabel } from "@/lib/posts/types";
 
 /**
  * Create a Post, laid out like the prototype dialog: a grid of post-type pills,
  * a title, the few fields that type needs, a description, and one Publish
- * action. Publishing needs the posts service, which does not exist yet, so
- * Save draft keeps the post on this device and the screen says so.
+ * action. Save draft and Publish both go to the posts service: a draft is saved
+ * (and can be resumed with `?draft=<id>`), and Publish saves it and then spends
+ * one credit in a single server-side step, so the server is the only authority
+ * on credits and nothing is charged twice.
  */
 
 const TITLE_MAX = 120;
@@ -144,8 +148,9 @@ function CreditNote({ state }: { state: ReturnType<typeof creditUi> }) {
   );
 }
 
-export default function CreatePostPage() {
+function CreatePostForm() {
   const router = useRouter();
+  const draftParam = useSearchParams()?.get("draft") ?? null;
   const [type, setType] = useState(KINDS[0].label);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -154,6 +159,9 @@ export default function CreatePostPage() {
   const [error, setError] = useState<string | null>(null);
   const [creditState, setCreditState] = useState<CreditState>({ status: 'loading' });
   const [submitting, setSubmitting] = useState(false);
+  // The saved draft being edited, once there is one: its id, and the version to send back.
+  const [draft, setDraft] = useState<{ id: string; version: number } | null>(null);
+  const [loadingDraft, setLoadingDraft] = useState(Boolean(draftParam));
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -173,56 +181,133 @@ export default function CreatePostPage() {
     };
   }, []);
 
+  // Resume: ?draft=<id> loads the saved draft into the form.
+  useEffect(() => {
+    if (!draftParam) return;
+    let alive = true;
+    getPost(draftParam)
+      .then((post) => {
+        if (!alive) return;
+        if (post.status !== "draft") return setError("That post is already published.");
+        setType(postTypeLabel(post.postType));
+        setTitle(post.title ?? "");
+        setBody(post.body ?? "");
+        setTags((post.details.tags ?? []).join(", "));
+        setExtra(post.details.fields ?? {});
+        setDraft({ id: post.id, version: post.version });
+      })
+      .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : "Could not open that draft."))
+      .finally(() => alive && setLoadingDraft(false));
+    return () => {
+      alive = false;
+    };
+  }, [draftParam]);
+
   const kind = KINDS.find((k) => k.label === type);
 
-  function submit() {
-    if (!type) return setError("Choose what you are posting.");
-    if (!title.trim()) return setError("Add a title before saving.");
-    if (body.trim().length < 10) return setError("Write a little more: at least 10 characters.");
-    // The type-specific fields ride along as plain lines under the description
-    // until the posts service stores them as structured details.
-    const details = (kind ? EXTRA[kind.group] : [])
-      .map((f) => (extra[f.key]?.trim() ? `${f.label.replace(/ \(.*\)$/, "")}: ${extra[f.key].trim()}` : ""))
-      .filter(Boolean);
-    const text = [body.trim(), ...details].join("\n\n");
-    const saved = addDraft({ type, title: title.trim(), body: text, tags: parseTags(tags) });
-    if (!saved) return setError("This browser would not save the draft. Check that storage is allowed and try again.");
-    router.push("/home");
+  /** Title and description are needed before either action; returns the message, or null when fine. */
+  function problem(): string | null {
+    if (!type) return "Choose what you are posting.";
+    if (!title.trim()) return "Add a title before saving.";
+    if (body.trim().length < 10) return "Write a little more: at least 10 characters.";
+    return null;
+  }
+
+  /** Saves the form as a draft on the server: a new one the first time, then edits to the same one. */
+  async function persist(): Promise<PostRecord> {
+    const code = postTypeCode(type);
+    if (!code) throw new PostsError("Choose what you are posting.");
+    const fields = Object.fromEntries(
+      (kind ? EXTRA[kind.group] : [])
+        .map((f) => [f.key, extra[f.key]?.trim() ?? ""] as const)
+        .filter(([, value]) => value !== ""),
+    );
+    const input = {
+      postType: code,
+      title: title.trim(),
+      body: body.trim(),
+      details: { tags: parseTags(tags), fields },
+    };
+    const saved = draft ? await updateDraft(draft.id, draft.version, input) : await createDraft(input);
+    if (mounted.current) setDraft({ id: saved.id, version: saved.version });
+    return saved;
+  }
+
+  async function submit() {
+    const message = problem();
+    if (message) return setError(message);
+    setSubmitting(true);
+    setError(null);
+    try {
+      await persist();
+      router.push("/home");
+    } catch (e) {
+      if (mounted.current) setError(e instanceof Error ? e.message : "Could not save the draft.");
+    } finally {
+      if (mounted.current) setSubmitting(false);
+    }
   }
 
   const credit = creditUi(creditState);
   // The server is the only authority at publish time too: the credit action
-  // re-asks pre-flight instead of trusting the balance seen a moment ago, so a
-  // stale balance is caught by the server's answer, never by client maths.
+  // re-asks pre-flight instead of trusting the balance seen a moment ago, and
+  // the publish call itself is checked again by the server, so a stale balance
+  // is caught by the server's answer, never by client maths.
   const publishBlocked = credit.blocked;
   const publishReason = publishBlocked
     ? credit.zero
       ? "You are out of credits — publishing needs a credit."
       : credit.note
-    : "Publishing is coming soon.";
+    : "Publishing uses one credit.";
 
   async function attemptPublish() {
+    if (submitting) return;
     if (publishBlocked) {
       setError("No credits available: publishing needs a credit, and your balance is empty.");
       return;
     }
+    const message = problem();
+    if (message) return setError(message.replace("before saving", "before publishing"));
+
     setSubmitting(true);
     setError(null);
     const fresh = await fetchCreditState();
     if (!mounted.current) return;
     setCreditState(fresh);
-    setSubmitting(false);
-    if (fresh.status === 'expired') return setError("Your session has ended. Sign in again and try again.");
-    if (fresh.status === 'unreachable') return setError("Publishing is coming soon. (Could not verify credits: the API cannot be reached.)");
-    if (fresh.status === 'error') return setError(`Publishing is coming soon. (The server said: ${fresh.message})`);
-    if (fresh.status === 'ready' && !fresh.summary.publishable) {
+    if (fresh.status === "expired") {
+      setSubmitting(false);
+      return setError("Your session has ended. Sign in again and try again.");
+    }
+    if (fresh.status === "ready" && !fresh.summary.publishable) {
+      setSubmitting(false);
       return setError(
         fresh.summary.balance === 0
           ? "No credits left to publish — the server shows an empty balance. Your text is safe; top up and try again."
           : `The server is not allowing publishing right now (balance: ${fresh.summary.balance}). Your text is safe.`,
       );
     }
-    setError("Publishing is coming soon. Your text is kept below so nothing is lost.");
+
+    // Anything else (including a pre-flight that could not be read) goes on to the
+    // server, which decides at publish time.
+    try {
+      const saved = await persist();
+      await publishPost(saved.id);
+      router.push("/home");
+    } catch (e) {
+      if (!mounted.current) return;
+      if (e instanceof PostsError && e.status === 402) {
+        setCreditState({ status: "ready", summary: { accountType: "individual", balance: e.balance ?? 0, publishable: false } });
+        setError("No credits left to publish. Your post is saved as a draft; top up and publish it from there.");
+      } else if (e instanceof PostsError && e.status === 422) {
+        setError(`Complete the ${(e.missing ?? ["post"]).join(" and ")} before publishing. Your text is saved as a draft.`);
+      } else if (e instanceof PostsError && e.status === 409) {
+        setError("This draft was changed somewhere else, so nothing was published. Reload the page to see the latest version.");
+      } else {
+        setError(e instanceof Error ? e.message : "Could not publish. Your text is kept below.");
+      }
+    } finally {
+      if (mounted.current) setSubmitting(false);
+    }
   }
 
   const labelCls = "text-[10px] font-bold uppercase text-slate-500";
@@ -245,7 +330,9 @@ export default function CreatePostPage() {
               </svg>
             </Link>
           </div>
-          <p className="text-xs leading-relaxed text-slate-500">Choose what you&apos;d like to publish to the ecosystem.</p>
+          <p className="text-xs leading-relaxed text-slate-500">
+            {loadingDraft ? "Opening your draft…" : draft ? "Editing your saved draft." : "Choose what you'd like to publish to the ecosystem."}
+          </p>
 
           <div role="radiogroup" aria-label="Post type" className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
             {KINDS.map((k) => {
@@ -358,7 +445,7 @@ export default function CreatePostPage() {
               <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />
               </svg>
-              {submitting ? 'Checking…' : 'Publish Post'}
+              {submitting ? 'Publishing…' : 'Publish Post'}
             </button>
             <div className="mt-2 flex items-center justify-between gap-3">
               <p role="note" className="text-[11px] text-slate-500" id="publish-reason">
@@ -367,6 +454,7 @@ export default function CreatePostPage() {
               <button
                 type="button"
                 onClick={submit}
+                disabled={submitting}
                 className="shrink-0 cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50"
               >
                 Save draft
@@ -376,5 +464,14 @@ export default function CreatePostPage() {
         </section>
       </div>
     </AppShell>
+  );
+}
+
+/** `useSearchParams` (for `?draft=`) needs a Suspense boundary above it to build. */
+export default function CreatePostPage() {
+  return (
+    <Suspense fallback={null}>
+      <CreatePostForm />
+    </Suspense>
   );
 }
