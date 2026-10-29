@@ -24,10 +24,10 @@ const maybeRoute = jest.requireMock('@/lib/posts/credits').topUpRoute as jest.Mo
 
 /** A choose-a-type + write step shared by several cases; values must survive it. */
 async function chooseTypeAndWrite() {
-  fireEvent.click(screen.getByRole('button', { name: /choose post type/i }));
-  fireEvent.click(screen.getAllByRole('option')[0]);
-  await waitFor(() => fireEvent.change(screen.getByLabelText('What do you want to talk about?'), {
-    target: { value: 'My project\nA long enough description.' },
+  fireEvent.click(screen.getAllByRole('radio')[0]);
+  fireEvent.change(screen.getByLabelText('Project Title'), { target: { value: 'My project' } });
+  await waitFor(() => fireEvent.change(screen.getByLabelText('Description'), {
+    target: { value: 'A long enough description.' },
   }));
   fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'AI, ai, iot' } });
 }
@@ -42,13 +42,12 @@ describe('Create post', () => {
     maybeRoute.mockReturnValue(null);
   });
 
-  it('asks for a post type, then for some text, before saving', () => {
+  it('starts on the first post type, then asks for a title and some text, before saving', () => {
     render(<CreatePostPage />);
+    expect(screen.getAllByRole('radio')[0]).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Choose what you are posting.');
-
-    fireEvent.click(screen.getByRole('button', { name: /choose post type/i }));
-    fireEvent.click(screen.getAllByRole('option')[0]);
+    expect(screen.getByRole('alert')).toHaveTextContent('Add a title');
+    fireEvent.change(screen.getByLabelText('Project Title'), { target: { value: 'My project' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(screen.getByRole('alert')).toHaveTextContent(/at least 10/);
     expect(push).not.toHaveBeenCalled();
@@ -57,10 +56,10 @@ describe('Create post', () => {
 
   it('saves a draft and goes back to Home', () => {
     render(<CreatePostPage />);
-    fireEvent.click(screen.getByRole('button', { name: /choose post type/i }));
-    fireEvent.click(screen.getAllByRole('option')[0]);
-    fireEvent.change(screen.getByLabelText('What do you want to talk about?'), {
-      target: { value: 'My project\nA long enough description.' },
+    fireEvent.click(screen.getAllByRole('radio')[0]);
+    fireEvent.change(screen.getByLabelText('Project Title'), { target: { value: 'My project' } });
+    fireEvent.change(screen.getByLabelText('Description'), {
+      target: { value: 'A long enough description.' },
     });
     fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'AI, ai, iot' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
@@ -95,7 +94,7 @@ describe('Create post', () => {
       expect(screen.getByText('Individual balance: 5 credits.')).toBeInTheDocument(),
     );
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Publish' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Publish Post' })).toHaveAttribute(
       'aria-disabled',
       'false',
     );
@@ -119,8 +118,7 @@ describe('Create post', () => {
     });
     render(<CreatePostPage />);
 
-    fireEvent.click(screen.getByRole('button', { name: /choose post type/i }));
-    expect(screen.getAllByRole('option').length).toBeGreaterThan(10);
+    expect(screen.getAllByRole('radio')).toHaveLength(15);
 
     await waitFor(() => expect(screen.getByLabelText('Credits')).toBeInTheDocument());
     expect(screen.getByText('You are out of credits')).toBeInTheDocument();
@@ -128,10 +126,10 @@ describe('Create post', () => {
     expect(screen.getByText('Top up is coming soon.'));
 
     // The credit action is disabled and explained; drafting itself still works.
-    expect(screen.getByRole('button', { name: 'Publish' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Publish Post' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText('You are out of credits — publishing needs a credit.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Choose what you are posting.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Add a title');
   });
 
   it('reaches the approved top-up route only when one is approved (TC_POST_007 CTA href)', async () => {
@@ -165,7 +163,7 @@ describe('Create post', () => {
     await chooseTypeAndWrite();
     await waitFor(() => expect(screen.getByText('Individual balance: 2 credits.')).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish Post' }));
 
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(
@@ -173,8 +171,8 @@ describe('Create post', () => {
       ),
     );
     // Nothing the person typed was discarded.
-    expect(screen.getByLabelText('What do you want to talk about?')).toHaveValue(
-      'My project\nA long enough description.',
+    expect(screen.getByLabelText('Description')).toHaveValue(
+      'A long enough description.',
     );
     expect(screen.getByLabelText('Tags')).toHaveValue('AI, ai, iot');
   });
@@ -186,12 +184,12 @@ describe('Create post', () => {
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish Post' }));
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(/Your session has ended\./i),
     );
-    expect(screen.getByLabelText('What do you want to talk about?')).toHaveValue(
-      'My project\nA long enough description.',
+    expect(screen.getByLabelText('Description')).toHaveValue(
+      'A long enough description.',
     );
   });
 
@@ -202,14 +200,14 @@ describe('Create post', () => {
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish Post' }));
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(
         /Could not verify credits: the API cannot be reached/,
       ),
     );
-    expect(screen.getByLabelText('What do you want to talk about?')).toHaveValue(
-      'My project\nA long enough description.',
+    expect(screen.getByLabelText('Description')).toHaveValue(
+      'A long enough description.',
     );
   });
 
@@ -220,7 +218,7 @@ describe('Create post', () => {
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish Post' }));
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(/the server said: API responded with 500/i),
     );
