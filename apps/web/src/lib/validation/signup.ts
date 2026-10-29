@@ -99,12 +99,17 @@ export function validateFullName(fullName: string): string | undefined {
   return undefined;
 }
 
+/** Shortest accepted value for each half of the name. */
+const MIN_LENGTH = { 'First name': 2, 'Last name': 1 } as const;
+
 /**
  * Validates ONE half of the name on the Personal Information step.
  *
  * Returns a message tagged with the box it belongs to, so each field can
- * show its own error. A letter is required, no digits, at least two
- * characters, and at most `NAME_PART_MAX_LENGTH`.
+ * show its own error. A letter is required, no digits, and at most
+ * `NAME_PART_MAX_LENGTH`. A first name needs at least two characters; a last
+ * name may be a single letter (an initial, as in "Arjun S"), because the last
+ * name is optional and the server accepts one letter.
  */
 export function validateNamePart(
   value: string,
@@ -113,7 +118,7 @@ export function validateNamePart(
   const trimmed = value.trim();
 
   if (!trimmed) return `${label} is required.`;
-  if (trimmed.length < 2) return `${label} looks too short.`;
+  if (trimmed.length < MIN_LENGTH[label]) return `${label} looks too short.`;
   if (trimmed.length > NAME_PART_MAX_LENGTH) {
     return `${label} can be at most ${NAME_PART_MAX_LENGTH} characters.`;
   }
