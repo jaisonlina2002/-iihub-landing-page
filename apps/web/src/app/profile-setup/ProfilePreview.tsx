@@ -37,7 +37,7 @@ function strengthLabel(percent: number): string {
   return 'Just getting started';
 }
 
-const SECTION_LABEL = 'font-mono text-[10px] font-bold uppercase tracking-widest text-indigo-500';
+const SECTION_LABEL = 'font-mono text-[11px] font-bold uppercase tracking-widest text-indigo-600';
 
 const PLACEHOLDER =
   'rounded-lg border border-dashed border-slate-300 px-2.5 py-1 text-xs text-slate-500';
@@ -163,14 +163,14 @@ export default function ProfilePreview({
         {/* ------------------------------------------------ identity */}
         <div className="shrink-0">
           <p className="truncate font-heading text-lg font-black leading-tight tracking-tight text-[#0F172A]">
-            {username ? `@${username}` : <span className="text-slate-400">@your.username</span>}
+            {username ? `@${username}` : <span className="text-slate-500">@your.username</span>}
           </p>
           <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
             <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-slate-400" fill="currentColor" aria-hidden="true">
               <path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" />
             </svg>
             <span className="truncate">
-              {location || <span className="text-slate-400">Add your location</span>}
+              {location || <span className="text-slate-500">Add your location</span>}
             </span>
           </p>
           <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-emerald-700">

@@ -77,13 +77,13 @@ export default function ProfilePanel() {
               ) : null}
             </div>
             {headline ? <p className="text-[11px] font-medium text-slate-500">{headline}</p> : null}
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-slate-500">
               {[username ? `@${username}` : "", me?.location].filter(Boolean).join(" · ")}
             </p>
           </div>
 
           <div className="rounded-xl border border-slate-100 bg-slate-50 p-2.5">
-            <h4 className="mb-1 block font-mono text-[9px] font-bold uppercase text-indigo-500">About Me</h4>
+            <h4 className="mb-1 block font-mono text-[10px] font-bold uppercase text-indigo-600">About Me</h4>
             {me?.about ? (
               <p className="whitespace-pre-line p-1.5 text-[11px] leading-relaxed text-slate-600">{me.about}</p>
             ) : (
@@ -129,13 +129,13 @@ export default function ProfilePanel() {
         <div className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 p-2 text-[10px]">
           <div>
             <span className="font-bold text-slate-800">Credit balance</span>
-            {ui.show ? <p className="font-mono text-[8px] text-slate-400">{ui.accountType}</p> : null}
+            {ui.show ? <p className="font-mono text-[10px] text-slate-500">{ui.accountType}</p> : null}
           </div>
-          <span className="font-mono text-[9px] font-extrabold text-emerald-600">
+          <span className="font-mono text-[11px] font-extrabold text-emerald-700">
             {balance === null ? "—" : `${balance} credit${balance === 1 ? "" : "s"}`}
           </span>
         </div>
-        <p className="text-[10px] text-slate-400">A full history of credits added and spent is coming soon.</p>
+        <p className="text-[11px] text-slate-500">A full history of credits added and spent is coming soon.</p>
       </section>
     </div>
   );
