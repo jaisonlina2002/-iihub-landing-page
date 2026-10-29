@@ -81,6 +81,44 @@ export class OtpService {
     this.logger.log(`Email OTP issued to ${identifier}`);
   }
 
+  /**
+   * A code for flows other than sign-up (changing or verifying an email or
+   * mobile number). The code lives under `key`, which is NOT the address it is
+   * sent to, so it can never collide with a sign-up code for that address.
+   * `deliver` sends it; verify it later with `verify(key, code)`.
+   */
+  async issueKeyed(
+    key: string,
+    deliver: (code: string) => Promise<void>,
+  ): Promise<void> {
+    const code = this.generateCode();
+
+    await this.redis.set(this.codeKey(key), code, 'EX', OTP_POLICY.EXPIRY_SECONDS);
+    await this.redis.del(this.attemptsKey(key));
+    await this.redis.set(
+      this.cooldownKey(key),
+      '1',
+      'EX',
+      OTP_POLICY.RESEND_COOLDOWN_SECONDS,
+    );
+
+    await deliver(code);
+    // never log the code itself - only that it went out
+    this.logger.log(`Keyed OTP issued (${key.split(':')[0]})`);
+  }
+
+  /** `issueKeyed`, delivered by email. */
+  issueEmailCode(key: string, to: string, name?: string): Promise<void> {
+    return this.issueKeyed(key, (code) =>
+      name ? this.provider.sendEmail(to, code, name) : this.provider.sendEmail(to, code),
+    );
+  }
+
+  /** `issueKeyed`, delivered by SMS (silently skipped while CPASS_SMS_ENABLED is off). */
+  issueSmsCode(key: string, to: string): Promise<void> {
+    return this.issueKeyed(key, (code) => this.provider.sendSms(to, code));
+  }
+
   async verify(identifier: string, code: string): Promise<OtpVerifyResult> {
     const locked = await this.isLocked(identifier);
     if (locked) {

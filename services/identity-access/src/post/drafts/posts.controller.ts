@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -25,6 +26,7 @@ import { PostsService } from './posts.service';
  *   GET    /api/posts/drafts           the account's own drafts
  *   GET    /api/posts/:postId          one post of the account
  *   PATCH  /api/posts/:postId          edit a draft (needs expectedVersion)
+ *   DELETE /api/posts/:postId          throw a draft away (a published post stays)
  *   POST   /api/posts/:postId/publish  publish, spending exactly one credit
  */
 @Controller('api/posts')
@@ -61,6 +63,15 @@ export class PostsController {
     @Body() dto: UpdateDraftDto,
   ) {
     return { post: await this.posts.updateDraft(session.userId, postId, dto) };
+  }
+
+  @Delete(':postId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async discardDraft(
+    @CurrentSession() session: SessionPrincipal,
+    @Param('postId', ParseUUIDPipe) postId: string,
+  ): Promise<void> {
+    await this.posts.discardDraft(session.userId, postId);
   }
 
   /** Repeating this call is safe: the second answer is the same post, `charged: false`. */

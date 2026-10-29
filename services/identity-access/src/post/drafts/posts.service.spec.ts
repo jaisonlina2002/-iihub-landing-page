@@ -166,6 +166,36 @@ describeDb('PostsService drafts and publish (M2-5-PST-05)', () => {
       expect((await posts.getPost(user, id)).title).toBe('Tab one');
     });
 
+    it('throws a draft away: it leaves the list, and cannot be opened or published', async () => {
+      const user = await newUser();
+      await withCredits(user, 2);
+      const keep = await ready(user);
+      const drop = await ready(user);
+
+      await posts.discardDraft(user, drop);
+
+      const { drafts, total } = await posts.listDrafts(user);
+      expect(total).toBe(1);
+      expect(drafts.map((d) => d.id)).toEqual([keep]);
+      await expect(posts.getPost(user, drop)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(posts.publish(user, drop)).rejects.toBeInstanceOf(NotFoundException);
+      expect(await debits(user)).toBe(0);
+    });
+
+    it("will not throw away another account's draft, or a published post", async () => {
+      const owner = await newUser();
+      const stranger = await newUser();
+      await withCredits(owner, 1);
+      const id = await ready(owner);
+
+      await expect(posts.discardDraft(stranger, id)).rejects.toBeInstanceOf(NotFoundException);
+      expect((await posts.getPost(owner, id)).status).toBe('draft');
+
+      await posts.publish(owner, id);
+      await expect(posts.discardDraft(owner, id)).rejects.toBeInstanceOf(ConflictException);
+      expect((await posts.getPost(owner, id)).status).toBe('published');
+    });
+
     it('lists only the account own drafts', async () => {
       const mine = await newUser();
       const theirs = await newUser();
