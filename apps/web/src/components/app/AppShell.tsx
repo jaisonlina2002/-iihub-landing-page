@@ -8,6 +8,8 @@ import { signOutOrg } from '@/lib/api/orgProfile';
 
 import Glyph from './Glyph';
 import ProfileDrawer from './ProfileDrawer';
+import ProfileEditor from './ProfileEditor';
+import { OPEN_PROFILE_EVENT } from './profileEvents';
 
 /**
  * The layout every screen after login shares, built like the Indian Innovators
@@ -15,9 +17,6 @@ import ProfileDrawer from './ProfileDrawer';
  * then a strip of tabs with coloured icons, and a bottom bar on phones.
  * Everything inside `.app-theme` picks up the prototype palette (globals.css).
  */
-
-/** Any screen can ask the shell to open the profile panel with this window event. */
-export const OPEN_PROFILE_EVENT = 'iihub:open-profile';
 
 interface NavItem {
   href: string;
@@ -179,6 +178,7 @@ export default function AppShell({
       <main id="app-main">{children}</main>
 
       {profileOpen ? <ProfileDrawer onClose={() => setProfileOpen(false)} /> : null}
+      {isOrg ? null : <ProfileEditor />}
 
       <nav
         aria-label="Main (phone)"

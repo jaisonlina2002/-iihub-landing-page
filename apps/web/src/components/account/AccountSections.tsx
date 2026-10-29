@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { getAccountDetails, type AccountDetails } from "@/lib/api/account";
+import { editProfileSection } from "@/components/app/profileEvents";
 import { forgotPassword } from "@/lib/api/auth";
 import {
   RESUME_DOWNLOAD_URL,
@@ -80,9 +81,9 @@ export function ProfileCard({ me }: { me: ProfileSetupData | null }) {
         <Row label="Location">{me.location || "Not set"}</Row>
         <Row label="Skills">{me.skills.length > 0 ? `${me.skills.length} added` : "None yet"}</Row>
       </dl>
-      <Link href="/profile-setup" className="mt-3 inline-flex min-h-[40px] items-center rounded-xl bg-indigo-600 px-4 text-xs font-bold text-white hover:bg-indigo-700">
+      <button type="button" onClick={() => editProfileSection("about")} className="mt-3 inline-flex min-h-[40px] cursor-pointer items-center rounded-xl bg-indigo-600 px-4 text-xs font-bold text-white hover:bg-indigo-700">
         Edit my profile
-      </Link>
+      </button>
     </section>
   );
 }
