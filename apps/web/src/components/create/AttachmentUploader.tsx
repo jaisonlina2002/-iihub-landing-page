@@ -108,7 +108,7 @@ export default function AttachmentUploader({ postId }: { postId: string | null }
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
         <h2
           id="attachments-heading"
-          className="text-xs font-bold uppercase tracking-wide text-slate-600"
+          className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600"
         >
           Attachments
         </h2>

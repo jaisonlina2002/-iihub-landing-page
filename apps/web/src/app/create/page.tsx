@@ -11,6 +11,9 @@ import type { PostCatalog } from "@/lib/api/posts.types";
 import { creditUi, fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
 import { addDraft, parseTags } from "@/lib/posts/drafts";
 import {
+  defaultOptionFor,
+  formForType,
+  optionsFor,
   sortCatalogTypes,
   validateDraft,
   validatePublish,
@@ -19,11 +22,14 @@ import {
 } from "@/lib/posts/post-form";
 
 /**
- * Create post, laid out like the approved composer modal: header, the PST-02
- * catalog as a selectable grid, one config-driven field set shared by all 15
- * types, description, attachments, tags, and the PST-04 credit note with the
- * two actions. Draft saving and publishing stay separate; publishing re-asks
+ * Create post, laid out like the approved composer: header, the PST-02
+ * catalog as a selectable grid, and the reference's per-type fields — a
+ * titled first field, the type's own middle row, then the shared Description
+ * box. Draft saving and publishing stay separate; publishing re-asks
  * pre-flight and, until PST-05 ships, says so without losing typed text.
+ *
+ * Fonts follow the team convention: Inter everywhere by default, Outfit only
+ * via the `font-heading` class on headings — no font-family in styles here.
  */
 
 const TITLE_MAX = 80;
@@ -112,10 +118,11 @@ type CatalogState =
 export default function CreatePostPage() {
   const router = useRouter();
   const [typeId, setTypeId] = useState("");
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
+  // Values are kept per type: switching types swaps the visible fields, and
+  // every type keeps whatever was typed into it — nothing is discarded and
+  // nothing leaks from one type into another.
+  const [valuesByType, setValuesByType] = useState<Record<string, Record<string, string>>>({});
   const [tags, setTags] = useState("");
-  const [mentor, setMentor] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [creditState, setCreditState] = useState<CreditState>({ status: 'loading' });
@@ -165,6 +172,18 @@ export default function CreatePostPage() {
     selectedType && ready
       ? ready.domains.find((d) => d.id === selectedType.domain)?.label ?? ""
       : "";
+  const domains = ready?.domains ?? [];
+  const formCfg = formForType(typeId);
+  const values = valuesByType[typeId] ?? {};
+  const title = values.title ?? "";
+  const body = values.body ?? "";
+
+  function setValue(key: string, value: string) {
+    setValuesByType((previous) => ({
+      ...previous,
+      [typeId]: { ...previous[typeId], [key]: value },
+    }));
+  }
 
   function clearField(field: ComposerField) {
     setError(null);
@@ -173,12 +192,6 @@ export default function CreatePostPage() {
     );
   }
 
-  /**
-   * The approved design keeps one shared field set for all 15 types, so
-   * switching type never discards typed text; and because the payload is
-   * rebuilt from the current state at submit time, a switched type can never
-   * ship the previous type's stale selection into a save.
-   */
   function selectType(id: string) {
     setTypeId(id);
     setError(null);
@@ -196,7 +209,15 @@ export default function CreatePostPage() {
       title: title.trim() || titleFrom(body),
       body: body.trim(),
       tags: parseTags(tags),
-      mentor,
+      mentor: (values.mentor ?? "").trim(),
+      fields: Object.fromEntries(
+        formCfg.fields.map((field) => [
+          field.key,
+          field.kind === "select"
+            ? values[field.key] ?? defaultOptionFor(field, domains)
+            : (values[field.key] ?? "").trim(),
+        ]),
+      ),
     });
     if (!saved) return setError("This browser would not save the draft. Check that storage is allowed and try again.");
     router.push("/home");
@@ -254,7 +275,7 @@ export default function CreatePostPage() {
                 +
               </span>
               <div>
-                <h1 id="create-heading" className="text-lg font-extrabold text-slate-900">
+                <h1 id="create-heading" className="font-heading text-lg font-extrabold text-slate-900">
                   Create a Post
                 </h1>
                 <p className="mt-0.5 text-sm text-slate-500">
@@ -273,7 +294,7 @@ export default function CreatePostPage() {
 
           <div className="space-y-5 px-5 py-4">
             <section aria-labelledby="post-type-heading" className="space-y-2">
-              <h2 id="post-type-heading" className="text-xs font-bold uppercase tracking-wide text-slate-600">
+              <h2 id="post-type-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
                 Post type
               </h2>
 
@@ -293,11 +314,12 @@ export default function CreatePostPage() {
                   </button>
                 </div>
               ) : (
+                /* The approved reference is three columns at every width. */
                 <div
                   role="listbox"
                   aria-label="Post type"
                   aria-describedby={fieldErrors.type ? "type-error" : undefined}
-                  className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
+                  className="grid grid-cols-3 gap-2"
                 >
                   {sortedTypes.map((t) => {
                     const selected = typeId === t.id;
@@ -308,7 +330,7 @@ export default function CreatePostPage() {
                         role="option"
                         aria-selected={selected}
                         onClick={() => selectType(t.id)}
-                        className={`flex min-h-[52px] w-full cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-sm font-semibold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 ${
+                        className={`flex min-h-[48px] w-full cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-2 text-left text-xs font-semibold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 sm:gap-2 sm:text-sm ${
                           selected
                             ? "border-transparent bg-[#1E293B] text-white shadow-md"
                             : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
@@ -319,7 +341,7 @@ export default function CreatePostPage() {
                           fill="none"
                           stroke="currentColor"
                           strokeWidth={1.5}
-                          className={`h-5 w-5 shrink-0 ${selected ? "text-white" : "text-slate-400"}`}
+                          className={`h-4 w-4 shrink-0 ${selected ? "text-white" : "text-slate-400"}`}
                           aria-hidden="true"
                         >
                           <path
@@ -349,74 +371,107 @@ export default function CreatePostPage() {
               ) : null}
             </section>
 
-            {/* One renderer for every type; the agreed rules differ only
-                through configFor() at validation time, never in markup. */}
-            <div className="space-y-4">
-              <div>
-                <label htmlFor="post-title" className="block text-xs font-bold uppercase tracking-wide text-slate-600">
-                  PROJECT TITLE
-                </label>
-                <input
-                  id="post-title"
-                  type="text"
-                  value={title}
-                  maxLength={80}
-                  placeholder="e.g., Low-Cost LoRa Sensor Nodes..."
-                  aria-invalid={fieldErrors.title ? true : undefined}
-                  aria-describedby={fieldErrors.title ? "title-error" : undefined}
-                  onChange={(e) => {
-                    setTitle(e.target.value);
-                    clearField("title");
-                  }}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
-                />
-                {fieldErrors.title ? (
-                  <p id="title-error" className="mt-1 text-xs font-medium text-rose-600">
-                    {fieldErrors.title}
-                  </p>
-                ) : null}
-              </div>
+            {/* The reference composer's per-type fields: one renderer fed by
+                POST_TYPE_FORMS, so no type ever grows bespoke markup. */}
+            {selectedType ? (
+              <div className="space-y-4">
+                <div>
+                  <label htmlFor="post-title" className="block text-xs font-bold uppercase tracking-wide text-slate-600">
+                    {formCfg.titleLabel}
+                  </label>
+                  <input
+                    id="post-title"
+                    type="text"
+                    value={title}
+                    maxLength={80}
+                    placeholder={formCfg.titlePlaceholder}
+                    aria-invalid={fieldErrors.title ? true : undefined}
+                    aria-describedby={fieldErrors.title ? "title-error" : undefined}
+                    onChange={(e) => {
+                      setValue("title", e.target.value);
+                      clearField("title");
+                    }}
+                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                  />
+                  {fieldErrors.title ? (
+                    <p id="title-error" className="mt-1 text-xs font-medium text-rose-600">
+                      {fieldErrors.title}
+                    </p>
+                  ) : null}
+                </div>
 
-              <div>
-                <label htmlFor="post-mentor" className="block text-xs font-bold uppercase tracking-wide text-slate-600">
-                  Mentor / Guide Name (Optional)
-                </label>
-                <input
-                  id="post-mentor"
-                  type="text"
-                  value={mentor}
-                  maxLength={80}
-                  placeholder="Mentor / Guide Name (Optional)..."
-                  onChange={(e) => setMentor(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="post-body" className="block text-xs font-bold uppercase tracking-wide text-slate-600">
-                  DESCRIPTION
-                </label>
-                <textarea
-                  id="post-body"
-                  rows={7}
-                  value={body}
-                  maxLength={5000}
-                  placeholder="Describe the details, requirements, or breakthroughs..."
-                  aria-invalid={fieldErrors.description ? true : undefined}
-                  aria-describedby={fieldErrors.description ? "description-error" : undefined}
-                  onChange={(e) => {
-                    setBody(e.target.value);
-                    clearField("description");
-                  }}
-                  className="mt-1 w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
-                />
-                {fieldErrors.description ? (
-                  <p id="description-error" className="mt-1 text-xs font-medium text-rose-600">
-                    {fieldErrors.description}
-                  </p>
+                {formCfg.fields.length > 0 ? (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {formCfg.fields.map((field) => {
+                      if (field.kind === "select") {
+                        const options = optionsFor(field, domains);
+                        return (
+                          <select
+                            key={field.key}
+                            aria-label={field.ariaLabel}
+                            value={values[field.key] ?? defaultOptionFor(field, domains)}
+                            onChange={(e) => {
+                              setValue(field.key, e.target.value);
+                              setError(null);
+                            }}
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                          >
+                            {options.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        );
+                      }
+                      return (
+                        <input
+                          key={field.key}
+                          type="text"
+                          aria-label={field.ariaLabel}
+                          placeholder={field.placeholder}
+                          value={values[field.key] ?? ""}
+                          onChange={(e) => {
+                            setValue(field.key, e.target.value);
+                            setError(null);
+                          }}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                        />
+                      );
+                    })}
+                  </div>
                 ) : null}
+
+                <div>
+                  <label htmlFor="post-body" className="block text-xs font-bold uppercase tracking-wide text-slate-600">
+                    Description
+                  </label>
+                  <textarea
+                    id="post-body"
+                    rows={7}
+                    value={body}
+                    maxLength={5000}
+                    placeholder="Describe the details, requirements, or breakthroughs..."
+                    aria-invalid={fieldErrors.description ? true : undefined}
+                    aria-describedby={fieldErrors.description ? "description-error" : undefined}
+                    onChange={(e) => {
+                      setValue("body", e.target.value);
+                      clearField("description");
+                    }}
+                    className="mt-1 w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                  />
+                  {fieldErrors.description ? (
+                    <p id="description-error" className="mt-1 text-xs font-medium text-rose-600">
+                      {fieldErrors.description}
+                    </p>
+                  ) : null}
+                </div>
               </div>
-            </div>
+            ) : (
+              <p className="rounded-xl border border-dashed border-slate-300 px-4 py-4 text-center text-sm text-slate-500">
+                Choose a post type above to see its fields.
+              </p>
+            )}
 
             {/* PST-03 uploads need the server's post id, which PST-05 will
                 create; until then files validate and queue here. */}

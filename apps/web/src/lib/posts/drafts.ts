@@ -16,6 +16,12 @@ export interface PostDraft {
   createdAt: string;
   /** Mentor/guide name typed on the create screen; optional. */
   mentor?: string;
+  /**
+   * The per-type middle-row values, keyed by the field keys in
+   * `post-form.ts` (company, sponsor, stage, ...). Optional so drafts saved
+   * before the per-type fields existed still load.
+   */
+  fields?: Record<string, string>;
 }
 
 const KEY = 'iihub.postDrafts.v1';

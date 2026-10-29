@@ -5,6 +5,12 @@ import type { PostType } from '@/lib/api/posts.types';
  * per-type pages and no second hardcoded list. The tile order follows the
  * approved design grid; any type the API adds beyond it keeps API order
  * after the known codes, so nothing is ever dropped or reordered silently.
+ *
+ * The per-type field sets mirror the reference composer on
+ * indianinnovatorshub.in, captured field by field for all 15 types: every
+ * type shows a titled first field, its own middle row of details, and the
+ * shared Description box. Required rules stay the documented server rules —
+ * only a type, and a title for publishing — so no required field is invented.
  */
 
 /** Approved grid order, row by row (design rows 1-5). */
@@ -64,6 +70,238 @@ export const POST_TYPE_CONFIG: Record<string, PostTypeConfig> =
 /** The config for a selected type id; unknown/future ids get the agreed rules. */
 export function configFor(typeId: string): PostTypeConfig {
   return POST_TYPE_CONFIG[typeId] ?? AGREED_RULES;
+}
+
+/* ------------------------------------------------------------------ *
+ * Per-type fields, as the reference composer shows them.
+ * ------------------------------------------------------------------ */
+
+/** One middle-row field under the title. */
+export interface ComposerFieldDef {
+  /** Stable machine key; stored in the draft and, later, the payload. */
+  key: string;
+  kind: 'text' | 'select';
+  /** Visible hint text; text fields carry their name here (placeholder-only). */
+  placeholder?: string;
+  /** Fixed option list, or 'domains' to resolve from the PST-02 catalog. */
+  options?: readonly string[] | 'domains';
+  /** Accessible name; selects show no placeholder text, so they need one. */
+  ariaLabel: string;
+}
+
+/** The field set one type shows: titled first field, middle row, Description. */
+export interface PostTypeFormConfig {
+  titleLabel: string;
+  titlePlaceholder: string;
+  fields: readonly ComposerFieldDef[];
+}
+
+/** Engagement select of the reference's opening types (verbatim options). */
+const ENGAGEMENT = ['Paid', 'Fee', 'Free'] as const;
+/** Venture-stage select of the reference's startup types (verbatim options). */
+const VENTURE_STAGE = [
+  'Idea Stage',
+  'MVP / Prototype',
+  'Seed Funded',
+  'Growth Stage',
+] as const;
+
+/** Academic types: category from the catalog + the mentor line. */
+const ACADEMIC_FIELDS: readonly ComposerFieldDef[] = [
+  { key: 'domain', kind: 'select', options: 'domains', ariaLabel: 'Category' },
+  {
+    key: 'mentor',
+    kind: 'text',
+    placeholder: 'Mentor / Guide Name (Optional)...',
+    ariaLabel: 'Mentor / Guide Name (Optional)',
+  },
+];
+
+/** Startup types: stage + location. */
+const STARTUP_FIELDS: readonly ComposerFieldDef[] = [
+  {
+    key: 'stage',
+    kind: 'select',
+    options: VENTURE_STAGE,
+    ariaLabel: 'Venture stage',
+  },
+  {
+    key: 'location',
+    kind: 'text',
+    placeholder: 'Location (e.g., Bengaluru)...',
+    ariaLabel: 'Location (e.g., Bengaluru)',
+  },
+];
+
+/** Opening types: company, paid type, stipend, location. */
+const OPENING_FIELDS: readonly ComposerFieldDef[] = [
+  {
+    key: 'company',
+    kind: 'text',
+    placeholder: 'Company / Organization...',
+    ariaLabel: 'Company / Organization',
+  },
+  {
+    key: 'engagement',
+    kind: 'select',
+    options: ENGAGEMENT,
+    ariaLabel: 'Paid type',
+  },
+  {
+    key: 'stipend',
+    kind: 'text',
+    placeholder: 'Stipend / Salary...',
+    ariaLabel: 'Stipend / Salary',
+  },
+  { key: 'location', kind: 'text', placeholder: 'Location...', ariaLabel: 'Location' },
+];
+
+/** Sponsored types: sponsor body + reward. */
+const SPONSOR_FIELDS: readonly ComposerFieldDef[] = [
+  {
+    key: 'sponsor',
+    kind: 'text',
+    placeholder: 'Sponsoring Company / Body...',
+    ariaLabel: 'Sponsoring Company / Body',
+  },
+  {
+    key: 'reward',
+    kind: 'text',
+    placeholder: 'Reward / Stipend...',
+    ariaLabel: 'Reward / Stipend',
+  },
+];
+
+/** Ecosystem enablement types: provider + the amount/location/availability line. */
+const PROVIDER_FIELDS: readonly ComposerFieldDef[] = [
+  {
+    key: 'provider',
+    kind: 'text',
+    placeholder: 'Provider / Organization Name...',
+    ariaLabel: 'Provider / Organization Name',
+  },
+  {
+    key: 'detail',
+    kind: 'text',
+    placeholder: 'Amount / Location / Availability...',
+    ariaLabel: 'Amount / Location / Availability',
+  },
+];
+
+/**
+ * The field set per type, keyed by the frozen catalog code. Titles and
+ * placeholders are the reference composer's, so every type reads the way the
+ * team approved it.
+ */
+export const POST_TYPE_FORMS: Readonly<Record<string, PostTypeFormConfig>> = {
+  ug_stem_project: {
+    titleLabel: 'Project Title',
+    titlePlaceholder: 'e.g., Low-Cost LoRa Sensor Nodes...',
+    fields: ACADEMIC_FIELDS,
+  },
+  pg_project: {
+    titleLabel: 'Project Title',
+    titlePlaceholder: 'e.g., Adaptive Battery Management System...',
+    fields: ACADEMIC_FIELDS,
+  },
+  thesis: {
+    titleLabel: 'Thesis Title',
+    titlePlaceholder: 'e.g., A Study on Thin-Film Solar Efficiency...',
+    fields: ACADEMIC_FIELDS,
+  },
+  research_paper: {
+    titleLabel: 'Paper Title',
+    titlePlaceholder: 'e.g., Multispectral Crop Health Detection...',
+    fields: ACADEMIC_FIELDS,
+  },
+  startup_idea: {
+    titleLabel: 'Startup Idea Title',
+    titlePlaceholder: 'e.g., AgroSense Robotics',
+    fields: STARTUP_FIELDS,
+  },
+  startup_venture: {
+    titleLabel: 'Venture Name',
+    titlePlaceholder: 'e.g., AgroSense Robotics Pvt. Ltd.',
+    fields: STARTUP_FIELDS,
+  },
+  problem_statement: {
+    titleLabel: 'Problem Statement Title',
+    titlePlaceholder: 'e.g., Low-Cost Water Quality Sensing...',
+    fields: SPONSOR_FIELDS,
+  },
+  internship_opening: {
+    titleLabel: 'Internship Role',
+    titlePlaceholder: 'e.g., EV Battery Management Intern',
+    fields: OPENING_FIELDS,
+  },
+  job_opening: {
+    titleLabel: 'Job Title',
+    titlePlaceholder: 'e.g., Junior Robotics Engineer',
+    fields: OPENING_FIELDS,
+  },
+  freelance_gig: {
+    titleLabel: 'Freelance Gig Title',
+    titlePlaceholder: 'e.g., Drone Telemetry Dashboard (Freelance)',
+    fields: OPENING_FIELDS,
+  },
+  mentor_opportunity: {
+    titleLabel: 'Mentorship Title',
+    titlePlaceholder: 'e.g., Robotics Career Mentorship',
+    fields: PROVIDER_FIELDS,
+  },
+  hackathon: {
+    titleLabel: 'Hackathon Title',
+    titlePlaceholder: 'e.g., National AgriTech Hackathon 2026',
+    fields: SPONSOR_FIELDS,
+  },
+  challenge_competition: {
+    titleLabel: 'Competition Title',
+    titlePlaceholder: 'e.g., Smart Mobility Design Challenge',
+    fields: SPONSOR_FIELDS,
+  },
+  funding_opportunity: {
+    titleLabel: 'Funding Program Title',
+    titlePlaceholder: 'e.g., Atal New India Challenge',
+    fields: PROVIDER_FIELDS,
+  },
+  lab_resource: {
+    titleLabel: 'Lab / Resource Name',
+    titlePlaceholder: 'e.g., PCB Prototyping Lab',
+    fields: PROVIDER_FIELDS,
+  },
+};
+
+/** Unknown or future ids get the shared title + Description, never invented fields. */
+const GENERIC_FORM: PostTypeFormConfig = {
+  titleLabel: 'Project Title',
+  titlePlaceholder: 'e.g., Low-Cost LoRa Sensor Nodes...',
+  fields: [],
+};
+
+export function formForType(typeId: string): PostTypeFormConfig {
+  return POST_TYPE_FORMS[typeId] ?? GENERIC_FORM;
+}
+
+/** A select's options as value/label pairs; 'domains' reads the catalog. */
+export function optionsFor(
+  field: ComposerFieldDef,
+  domains: readonly { id: string; label: string }[],
+): { value: string; label: string }[] {
+  if (field.options === 'domains') {
+    return domains.map((domain) => ({ value: domain.id, label: domain.label }));
+  }
+  return (field.options ?? []).map((option) => ({
+    value: option,
+    label: option,
+  }));
+}
+
+/** The value a select starts on: its first option, like the reference. */
+export function defaultOptionFor(
+  field: ComposerFieldDef,
+  domains: readonly { id: string; label: string }[],
+): string {
+  return optionsFor(field, domains)[0]?.value ?? '';
 }
 
 export interface ComposerValues {
