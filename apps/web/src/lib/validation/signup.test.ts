@@ -62,13 +62,30 @@ describe('validateNamePart', () => {
 
   it('rejects empty, short, numeric and over-long values', () => {
     expect(validateNamePart('  ', 'First name')).toBe('First name is required.');
-    expect(validateNamePart('A', 'Last name')).toBe('Last name looks too short.');
+    expect(validateNamePart('A', 'First name')).toBe('First name looks too short.');
     expect(validateNamePart('Aa1', 'First name')).toBe(
       'First name cannot contain numbers.'
     );
     expect(validateNamePart('a'.repeat(61), 'First name')).toMatch(
       /at most 60 characters/
     );
+  });
+});
+
+describe('validateNamePart: last name', () => {
+  it('accepts a single letter, such as an initial', () => {
+    expect(validateNamePart('S', 'Last name')).toBeUndefined();
+    expect(validateNamePart(' s ', 'Last name')).toBeUndefined();
+  });
+
+  it('still rejects a single character that is not a letter, or a number', () => {
+    expect(validateNamePart('1', 'Last name')).toBe('Last name must contain at least one letter.');
+    expect(validateNamePart('S1', 'Last name')).toBe('Last name cannot contain numbers.');
+    expect(validateNamePart('-', 'Last name')).toBe('Last name must contain at least one letter.');
+  });
+
+  it('is accepted as a whole sign-up form with a one-letter last name', () => {
+    expect(validateSignup({ ...valid, lastName: 'S' })).toEqual({});
   });
 });
 
