@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getErrorMessage } from "@/lib/api/client";
 import {
   uploadPostAttachment,
@@ -11,9 +11,10 @@ import {
  * PST-03 attachment uploader: picks files, checks them against the
  * TC_POST_007 rules (allowlist + 50 MB) before a byte leaves the browser,
  * and shows one of queued / uploading (progress) / uploaded / failed per
- * file. Uploads target a post that already exists on the server, which
- * PST-05 (draft/publish) will create — until then the page passes null and
- * files wait here; nothing pretends to be stored.
+ * file. Uploads target a post that already exists on the server — the page
+ * passes the id from the PST-05 draft response. Files picked before the
+ * first save wait as "queued" and start uploading the moment that id
+ * arrives; nothing pretends to be stored.
  */
 
 /** Mirror of attachment-policy.ts (the server stays the authority). */
@@ -54,12 +55,26 @@ let seq = 0;
 export default function AttachmentUploader({ postId }: { postId: string | null }) {
   const [items, setItems] = useState<Item[]>([]);
   const input = useRef<HTMLInputElement>(null);
+  // Every queued item is started at most once, against the first id it sees.
+  const flushed = useRef<Set<string>>(new Set());
 
   function update(id: string, patch: Partial<Item>) {
     setItems((list) =>
       list.map((item) => (item.id === id ? { ...item, ...patch } : item)),
     );
   }
+
+  // Files picked while the composer had no draft yet are checked but queued;
+  // as soon as PST-05 hands back the post id (after Save draft), they go up.
+  useEffect(() => {
+    if (!postId) return;
+    for (const item of items) {
+      if (item.status === "queued" && !flushed.current.has(item.id)) {
+        flushed.current.add(item.id);
+        void upload(item, postId);
+      }
+    }
+  });
 
   async function upload(item: Item, post: string) {
     update(item.id, { status: "uploading", progress: 0, message: undefined });
@@ -135,7 +150,7 @@ export default function AttachmentUploader({ postId }: { postId: string | null }
       <p role="note" className="text-[11px] text-slate-500">
         {postId
           ? "Files upload to this post as you add them."
-          : "Files are checked here and upload with the draft once PST-05 saves it on the server."}
+          : "Files are checked here and start uploading as soon as the draft is saved on the server."}
       </p>
 
       {items.length === 0 ? null : (

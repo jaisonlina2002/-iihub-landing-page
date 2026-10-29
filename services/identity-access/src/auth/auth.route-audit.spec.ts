@@ -10,8 +10,9 @@ import { HealthController } from '../health/health.controller';
 import { OrganisationProfileController } from '../organisation/organisation-profile.controller';
 import { PagesController } from '../organisation/pages.controller';
 import { PostAttachmentsController } from '../post/attachments/post-attachments.controller';
+import { PostsController as DraftPostsController } from '../post/drafts/posts.controller';
 import { PlatformController } from '../platform/platform.controller';
-import { PostsController } from '../posts/posts.controller';
+import { PostsController as CatalogPostsController } from '../posts/posts.controller';
 import { ProfileController } from '../profile/profile.controller';
 import { AuthController } from './auth.controller';
 import { GoogleAuthController } from './google/google-auth.controller';
@@ -112,8 +113,11 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'organisation-profile.controller.ts', controller: OrganisationProfileController },
   { file: 'platform.controller.ts', controller: PlatformController },
   { file: 'pages.controller.ts', controller: PagesController },
-  { file: 'posts.controller.ts', controller: PostsController },
+  // Two controllers share this basename on disk (src/post/drafts and
+  // src/posts), so both are audited under the same file name.
+  { file: 'posts.controller.ts', controller: DraftPostsController },
   { file: 'post-attachments.controller.ts', controller: PostAttachmentsController },
+  { file: 'posts.controller.ts', controller: CatalogPostsController },
 ];
 
 /**
@@ -167,6 +171,13 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/posts/:postId/attachments/': 'session',
   'GET /api/posts/:postId/attachments/:attachmentId/file': 'session',
   'DELETE /api/posts/:postId/attachments/:attachmentId': 'session',
+  // M2-5-PST-05: drafts and publish. Signed-in only here; the service resolves the
+  // posting account from the session and answers 404 for another account's post.
+  'POST /api/posts/drafts': 'session',
+  'GET /api/posts/drafts': 'session',
+  'GET /api/posts/:postId': 'session',
+  'PATCH /api/posts/:postId': 'session',
+  'POST /api/posts/:postId/publish': 'session',
 };
 
 const allRoutes = (): RouteInfo[] =>

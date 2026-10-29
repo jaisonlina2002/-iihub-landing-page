@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
-import { loadDrafts } from '@/lib/posts/drafts';
+import { ApiError } from '@/lib/api/client';
 import CreatePostPage from './page';
 
 const push = jest.fn();
@@ -24,10 +24,29 @@ jest.mock('@/lib/api/posts', () => ({
   fetchPostCatalog: jest.fn(),
 }));
 
+// Drafts and publishing go through the real PST-05 routes; the tests answer
+// with a server-shaped post and assert what the page sent.
+jest.mock('@/lib/api/drafts', () => ({
+  ...jest.requireActual('@/lib/api/drafts'),
+  createDraft: jest.fn(),
+  updateDraft: jest.fn(),
+  publishDraft: jest.fn(),
+}));
+
+// Attachment bytes never leave the test runner; only the wiring is checked.
+jest.mock('@/lib/api/post-attachments', () => ({
+  uploadPostAttachment: jest.fn(),
+}));
+
 // The real page fetch calls land here; tests choose the credit answer per case.
 const fetchState = jest.requireMock('@/lib/posts/credits').fetchCreditState as jest.Mock;
 const maybeRoute = jest.requireMock('@/lib/posts/credits').topUpRoute as jest.Mock;
 const fetchCatalog = jest.requireMock('@/lib/api/posts').fetchPostCatalog as jest.Mock;
+const createDraft = jest.requireMock('@/lib/api/drafts').createDraft as jest.Mock;
+const updateDraft = jest.requireMock('@/lib/api/drafts').updateDraft as jest.Mock;
+const publishDraft = jest.requireMock('@/lib/api/drafts').publishDraft as jest.Mock;
+const uploadPostAttachment = jest.requireMock('@/lib/api/post-attachments')
+  .uploadPostAttachment as jest.Mock;
 
 const CATALOG = {
   types: [
@@ -55,6 +74,21 @@ const CATALOG = {
   ],
 };
 
+/** What PST-05 answers back (docs/post-drafts-publish.md "post shape"). */
+const SERVER_POST = {
+  id: 'post-1',
+  accountType: 'individual',
+  postType: 'ug_stem_project',
+  status: 'draft',
+  title: '',
+  body: '',
+  details: {},
+  version: 1,
+  publishedAt: null,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+};
+
 /**
  * The catalog tiles live in the listbox; waiting for it also waits for the
  * fetch. Once a type is chosen its Category <select> renders options too, so
@@ -78,17 +112,28 @@ async function chooseTypeAndWrite() {
   );
 }
 
+/** Every mock answers the way the merged stack does before each case. */
+function resetMocks() {
+  window.localStorage.clear();
+  push.mockReset();
+  fetchState.mockReset();
+  fetchState.mockResolvedValue({ status: 'unknown' });
+  maybeRoute.mockReset();
+  maybeRoute.mockReturnValue(null);
+  fetchCatalog.mockReset();
+  fetchCatalog.mockResolvedValue(CATALOG);
+  createDraft.mockReset();
+  createDraft.mockResolvedValue(SERVER_POST);
+  updateDraft.mockReset();
+  updateDraft.mockResolvedValue({ ...SERVER_POST, version: 2 });
+  publishDraft.mockReset();
+  publishDraft.mockResolvedValue({ post: { ...SERVER_POST, status: 'published' }, charged: true });
+  uploadPostAttachment.mockReset();
+  uploadPostAttachment.mockResolvedValue({ id: 'att-1', scanStatus: 'pending' });
+}
+
 describe('Create post', () => {
-  beforeEach(() => {
-    window.localStorage.clear();
-    push.mockReset();
-    fetchState.mockReset();
-    fetchState.mockResolvedValue({ status: 'unknown' });
-    maybeRoute.mockReset();
-    maybeRoute.mockReturnValue(null);
-    fetchCatalog.mockReset();
-    fetchCatalog.mockResolvedValue(CATALOG);
-  });
+  beforeEach(resetMocks);
 
   it('asks for a post type, then for some text, before saving', async () => {
     render(<CreatePostPage />);
@@ -99,10 +144,13 @@ describe('Create post', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(screen.getByRole('alert')).toHaveTextContent(/at least 10/);
     expect(push).not.toHaveBeenCalled();
-    expect(loadDrafts()).toHaveLength(0);
+    // Validation stops the request, and nothing is written to browser storage.
+    expect(createDraft).not.toHaveBeenCalled();
+    expect(updateDraft).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem('iihub.postDrafts.v1')).toBeNull();
   });
 
-  it('saves a draft and goes back to Home', async () => {
+  it('saves the draft on the server and goes back to Home', async () => {
     render(<CreatePostPage />);
     fireEvent.click((await typeTiles())[0]);
     fireEvent.change(screen.getByLabelText('Description'), {
@@ -110,10 +158,23 @@ describe('Create post', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
-    expect(push).toHaveBeenCalledWith('/home');
-    // The composer no longer asks for tags; the draft keeps an empty list for
-    // FeedList compatibility.
-    expect(loadDrafts()[0]).toMatchObject({ title: 'My project', tags: [] });
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/home'));
+    expect(createDraft).toHaveBeenCalledTimes(1);
+    expect(createDraft).toHaveBeenCalledWith({
+      postType: 'ug_stem_project',
+      title: '',
+      body: 'My project\nA long enough description.',
+      details: { domain: 'academic_research', mentor: '' },
+    });
+    // localStorage no longer holds drafts: the server copy is the only one.
+    expect(window.localStorage.getItem('iihub.postDrafts.v1')).toBeNull();
+  });
+
+  it('opens as milestone-2\'s dialog: heading, Close link to Home, the full catalog', async () => {
+    render(<CreatePostPage />);
+    expect(screen.getByRole('heading', { name: 'Create a Post' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Close' })).toHaveAttribute('href', '/home');
+    expect(await typeTiles()).toHaveLength(15);
   });
 
   it('shows the checking state first, and stays out of credit things while the API is silent', async () => {
@@ -135,7 +196,7 @@ describe('Create post', () => {
   it('shows the balance quietly when credits are fine (TC_POST_007 positive balance is never blocked)', async () => {
     fetchState.mockResolvedValue({
       status: 'ready',
-      summary: { accountType: 'individual', balance: 5, canProceed: true },
+      summary: { accountType: 'individual', balance: 5, publishable: true },
     });
     render(<CreatePostPage />);
     await waitFor(() =>
@@ -151,7 +212,7 @@ describe('Create post', () => {
   it('names the account side so the two balances never mix (TC_POST_007 per-side balance)', async () => {
     fetchState.mockResolvedValue({
       status: 'ready',
-      summary: { accountType: 'organization', balance: 2, canProceed: true },
+      summary: { accountType: 'organization', balance: 2, publishable: true },
     });
     render(<CreatePostPage />);
     await waitFor(() =>
@@ -162,7 +223,7 @@ describe('Create post', () => {
   it('shows all post types at zero credits and keeps drafting free (TC_POST_007 zero balance)', async () => {
     fetchState.mockResolvedValue({
       status: 'ready',
-      summary: { accountType: 'individual', balance: 0, canProceed: false },
+      summary: { accountType: 'individual', balance: 0, publishable: false },
     });
     render(<CreatePostPage />);
 
@@ -178,12 +239,13 @@ describe('Create post', () => {
     expect(screen.getByText('You are out of credits — publishing needs a credit.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Choose what you are posting.');
+    expect(createDraft).not.toHaveBeenCalled();
   });
 
   it('reaches the approved top-up route only when one is approved (TC_POST_007 CTA href)', async () => {
     fetchState.mockResolvedValue({
       status: 'ready',
-      summary: { accountType: 'individual', balance: 0, canProceed: false },
+      summary: { accountType: 'individual', balance: 0, publishable: false },
     });
     maybeRoute.mockReturnValue('/credits/top-up');
     render(<CreatePostPage />);
@@ -194,7 +256,7 @@ describe('Create post', () => {
   it('shows no link and no href when the top-up route is unset (TC_POST_007 unset route)', async () => {
     fetchState.mockResolvedValue({
       status: 'ready',
-      summary: { accountType: 'individual', balance: 0, canProceed: false },
+      summary: { accountType: 'individual', balance: 0, publishable: false },
     });
     maybeRoute.mockReturnValue(null);
     render(<CreatePostPage />);
@@ -205,8 +267,8 @@ describe('Create post', () => {
 
   it('re-checks with the server on publish and keeps the typing when the balance is stale (TC_POST_007 stale balance)', async () => {
     fetchState
-      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, canProceed: true } })
-      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 0, canProceed: false } });
+      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, publishable: true } })
+      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 0, publishable: false } });
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
     await waitFor(() => expect(screen.getByText('Individual balance: 2 credits.')).toBeInTheDocument());
@@ -218,15 +280,16 @@ describe('Create post', () => {
         /No credits left to publish.*Your text is safe;/i,
       ),
     );
-    // Nothing the person typed was discarded.
+    // Nothing the person typed was discarded, and no publish call went out.
     expect(screen.getByLabelText('Description')).toHaveValue(
       'My project\nA long enough description.',
     );
+    expect(publishDraft).not.toHaveBeenCalled();
   });
 
   it('reports a session expiry from the publish re-check and keeps the typing', async () => {
     fetchState
-      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, canProceed: true } })
+      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, publishable: true } })
       .mockResolvedValueOnce({ status: 'expired' });
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
@@ -238,11 +301,12 @@ describe('Create post', () => {
     expect(screen.getByLabelText('Description')).toHaveValue(
       'My project\nA long enough description.',
     );
+    expect(publishDraft).not.toHaveBeenCalled();
   });
 
   it('names the network failure on the publish re-check without losing the text', async () => {
     fetchState
-      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, canProceed: true } })
+      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, publishable: true } })
       .mockResolvedValueOnce({ status: 'unreachable', message: 'Cannot reach the API' });
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
@@ -256,11 +320,12 @@ describe('Create post', () => {
     expect(screen.getByLabelText('Description')).toHaveValue(
       'My project\nA long enough description.',
     );
+    expect(publishDraft).not.toHaveBeenCalled();
   });
 
   it('shows the server message when the publish re-check fails outright', async () => {
     fetchState
-      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, canProceed: true } })
+      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, publishable: true } })
       .mockResolvedValueOnce({ status: 'error', message: 'API responded with 500 Server stopped' });
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
@@ -269,6 +334,7 @@ describe('Create post', () => {
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(/the server said: API responded with 500/i),
     );
+    expect(publishDraft).not.toHaveBeenCalled();
   });
 
   it('names a session-expired pre-flight without blocking the composer', async () => {
@@ -320,7 +386,7 @@ describe('Create post', () => {
   it('flags the title inline when publishing without one, before asking the server anything', async () => {
     fetchState.mockResolvedValue({
       status: 'ready',
-      summary: { accountType: 'individual', balance: 5, canProceed: true },
+      summary: { accountType: 'individual', balance: 5, publishable: true },
     });
     render(<CreatePostPage />);
     fireEvent.click((await typeTiles())[0]);
@@ -335,8 +401,10 @@ describe('Create post', () => {
       'Add a project title before publishing.',
     );
     expect(screen.getByLabelText('Project Title')).toHaveAttribute('aria-invalid', 'true');
-    // Invalid fields never reach the credit re-check.
+    // Invalid fields never reach the credit re-check or any PST-05 route.
     expect(fetchState).toHaveBeenCalledTimes(1);
+    expect(createDraft).not.toHaveBeenCalled();
+    expect(publishDraft).not.toHaveBeenCalled();
   });
 
   it('checks attachment files against the PST-007 rules before anything uploads', async () => {
@@ -352,6 +420,7 @@ describe('Create post', () => {
     expect(screen.getByText('Ready to upload')).toBeInTheDocument();
     expect(screen.getByText('setup.exe')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(/That file type is not allowed/);
+    expect(uploadPostAttachment).not.toHaveBeenCalled();
   });
 
   it('offers no tags input — the API has no tags column, so the composer does not promise one', async () => {
@@ -363,21 +432,111 @@ describe('Create post', () => {
 });
 
 /**
+ * PST-05 is live: drafts are created and edited through the API with the
+ * version the editor loaded, publishing spends a credit on the server, and
+ * files start uploading once the draft response has handed back the id.
+ */
+describe('PST-05 drafts and publish (the real routes)', () => {
+  beforeEach(resetMocks);
+
+  it('hands the saved draft id to the attachments, so queued files start uploading', async () => {
+    render(<CreatePostPage />);
+    const input = screen.getByLabelText('Choose files');
+    const file = new File(['x'], 'notes.pdf', { type: 'application/pdf' });
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(screen.getByText('Ready to upload')).toBeInTheDocument();
+
+    fireEvent.click((await typeTiles())[0]);
+    fireEvent.change(screen.getByLabelText('Description'), {
+      target: { value: 'A description for the draft with files.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    await waitFor(() => expect(uploadPostAttachment).toHaveBeenCalledTimes(1));
+    expect(uploadPostAttachment).toHaveBeenCalledWith('post-1', expect.any(File), expect.any(Function));
+    expect(
+      await screen.findByText('Files upload to this post as you add them.'),
+    ).toBeInTheDocument();
+  });
+
+  it('edits the same draft on a second save, carrying the loaded version', async () => {
+    render(<CreatePostPage />);
+    await chooseTypeAndWrite();
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/home'));
+    push.mockReset();
+    expect(createDraft).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(screen.getByLabelText('Description'), {
+      target: { value: 'My project\nA long enough description, edited.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/home'));
+
+    expect(updateDraft).toHaveBeenCalledWith('post-1', {
+      expectedVersion: 1,
+      postType: 'ug_stem_project',
+      title: 'My project',
+      body: 'My project\nA long enough description, edited.',
+      details: { domain: 'academic_research', mentor: '' },
+    });
+    expect(createDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it('publishes for real: pre-flight, save the current text, then the publish route', async () => {
+    fetchState.mockResolvedValue({
+      status: 'ready',
+      summary: { accountType: 'individual', balance: 5, publishable: true },
+    });
+    render(<CreatePostPage />);
+    await chooseTypeAndWrite();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/home'));
+
+    expect(createDraft).toHaveBeenCalledTimes(1);
+    expect(publishDraft).toHaveBeenCalledWith('post-1');
+    // The draft exists before the publish call goes out.
+    expect(publishDraft.mock.invocationCallOrder[0]).toBeGreaterThan(
+      createDraft.mock.invocationCallOrder[0],
+    );
+    expect(updateDraft).not.toHaveBeenCalled();
+  });
+
+  it('stops at the server\'s 402, keeps the draft, and keeps the text', async () => {
+    fetchState.mockResolvedValue({
+      status: 'ready',
+      summary: { accountType: 'individual', balance: 5, publishable: true },
+    });
+    publishDraft.mockRejectedValue(
+      new ApiError('No credits left to publish. Top up and try again.', {
+        status: 402,
+        code: 'insufficient_credits',
+      }),
+    );
+    render(<CreatePostPage />);
+    await chooseTypeAndWrite();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/No credits left to publish/);
+    expect(screen.getByLabelText('Description')).toHaveValue(
+      'My project\nA long enough description.',
+    );
+    expect(publishDraft).toHaveBeenCalledTimes(1);
+    // The draft row still exists server-side; nothing navigated away.
+    expect(createDraft).toHaveBeenCalledTimes(1);
+    expect(push).not.toHaveBeenCalled();
+  });
+});
+
+/**
  * The reference composer (indianinnovatorshub.in) shows a different field set
  * per post type. These tests pin each of the five field groups captured from
  * it: academic, startup, opening, sponsored, and provider types.
  */
 describe('Per-type fields, as the reference shows them', () => {
-  beforeEach(() => {
-    window.localStorage.clear();
-    push.mockReset();
-    fetchState.mockReset();
-    fetchState.mockResolvedValue({ status: 'unknown' });
-    maybeRoute.mockReset();
-    maybeRoute.mockReturnValue(null);
-    fetchCatalog.mockReset();
-    fetchCatalog.mockResolvedValue(CATALOG);
-  });
+  beforeEach(resetMocks);
 
   it('shows the academic fields for UG STEM: titled title, category from the catalog, mentor', async () => {
     render(<CreatePostPage />);
@@ -482,7 +641,7 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(screen.getByLabelText('Hackathon Title')).toHaveValue('');
   });
 
-  it('keeps every per-type field in the saved draft', async () => {
+  it('keeps every per-type field in the draft the server receives', async () => {
     render(<CreatePostPage />);
     fireEvent.click((await typeTiles())[7]); // Job Opening
     fireEvent.change(screen.getByLabelText('Company / Organization'), {
@@ -493,10 +652,17 @@ describe('Per-type fields, as the reference shows them', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
-    expect(push).toHaveBeenCalledWith('/home');
-    expect(loadDrafts()[0]).toMatchObject({
-      type: 'Job Opening',
-      fields: { company: 'IIT Patna', engagement: 'Paid' },
-    });
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/home'));
+    expect(createDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        postType: 'job_opening',
+        details: {
+          company: 'IIT Patna',
+          engagement: 'Paid',
+          stipend: '',
+          location: '',
+        },
+      }),
+    );
   });
 });
