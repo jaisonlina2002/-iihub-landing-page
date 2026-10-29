@@ -14,8 +14,6 @@ export interface PostDraft {
   body: string;
   tags: string[];
   createdAt: string;
-  /** Category/domain id chosen on the create screen; optional. */
-  category?: string;
   /** Mentor/guide name typed on the create screen; optional. */
   mentor?: string;
 }

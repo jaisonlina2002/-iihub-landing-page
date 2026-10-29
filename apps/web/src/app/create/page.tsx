@@ -115,7 +115,6 @@ export default function CreatePostPage() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [tags, setTags] = useState("");
-  const [category, setCategory] = useState("");
   const [mentor, setMentor] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -197,7 +196,6 @@ export default function CreatePostPage() {
       title: title.trim() || titleFrom(body),
       body: body.trim(),
       tags: parseTags(tags),
-      category,
       mentor,
     });
     if (!saved) return setError("This browser would not save the draft. Check that storage is allowed and try again.");
@@ -379,39 +377,19 @@ export default function CreatePostPage() {
                 ) : null}
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="post-category" className="block text-xs font-bold uppercase tracking-wide text-slate-600">
-                    Category / Domain
-                  </label>
-                  <select
-                    id="post-category"
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
-                  >
-                    <option value="">Select a category</option>
-                    {(ready?.domains ?? []).map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="post-mentor" className="block text-xs font-bold uppercase tracking-wide text-slate-600">
-                    Mentor / Guide Name (Optional)
-                  </label>
-                  <input
-                    id="post-mentor"
-                    type="text"
-                    value={mentor}
-                    maxLength={80}
-                    placeholder="Mentor / Guide Name (Optional)..."
-                    onChange={(e) => setMentor(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
-                  />
-                </div>
+              <div>
+                <label htmlFor="post-mentor" className="block text-xs font-bold uppercase tracking-wide text-slate-600">
+                  Mentor / Guide Name (Optional)
+                </label>
+                <input
+                  id="post-mentor"
+                  type="text"
+                  value={mentor}
+                  maxLength={80}
+                  placeholder="Mentor / Guide Name (Optional)..."
+                  onChange={(e) => setMentor(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                />
               </div>
 
               <div>
