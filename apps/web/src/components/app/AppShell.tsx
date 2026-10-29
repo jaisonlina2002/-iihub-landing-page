@@ -6,7 +6,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import { signOutOrg } from '@/lib/api/orgProfile';
 
-import ProfilePanel from './ProfilePanel';
+import Glyph from './Glyph';
+import ProfileDrawer from './ProfileDrawer';
 
 /**
  * The layout every screen after login shares, built like the Indian Innovators
@@ -35,7 +36,7 @@ const PERSON_NAV: readonly NavItem[] = [
   { href: '/create', label: 'Create post', icon: 'M12 5v14M5 12h14', tone: 'text-amber-500' },
   // Not a page: it opens the profile side panel, as in the prototype.
   { href: '/profile', label: 'My profile', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1', tone: 'text-emerald-500', panel: true },
-]; 
+];
 
 /** Organisations and institutes manage a page instead. */
 const ORG_NAV: readonly NavItem[] = [
@@ -43,14 +44,6 @@ const ORG_NAV: readonly NavItem[] = [
   { href: '/org/dashboard', label: 'Dashboard', icon: 'M4 13h6V4H4v9zm0 7h6v-5H4v5zm10 0h6V11h-6v9zm0-16v5h6V4h-6z', tone: 'text-emerald-500' },
   { href: '/org/profile-setup', label: 'Edit page', icon: 'M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4', tone: 'text-amber-500' },
 ];
-
-function Glyph({ d, className = 'h-5 w-5' }: { d: string; className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={d} />
-    </svg>
-  );
-}
 
 const focus =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF9933]';
@@ -91,6 +84,25 @@ export default function AppShell({
 
   const isActive = (item: NavItem) =>
     item.panel ? profileOpen : pathname === item.href || pathname.startsWith(`${item.href}/`);
+
+  /** One tab or bottom-bar entry: a link, or the button that opens the profile panel. */
+  const navEntry = (item: NavItem, className: string, iconClass: string) => {
+    const body = (
+      <>
+        <Glyph d={item.icon} className={iconClass} />
+        {item.label}
+      </>
+    );
+    return item.panel ? (
+      <button key={item.href} type="button" onClick={() => setProfileOpen(true)} aria-haspopup="dialog" aria-expanded={profileOpen} className={`cursor-pointer ${className}`}>
+        {body}
+      </button>
+    ) : (
+      <Link key={item.href} href={item.href} aria-current={isActive(item) ? 'page' : undefined} className={className}>
+        {body}
+      </Link>
+    );
+  };
 
   return (
     <div className="app-theme min-h-screen pb-20 md:pb-0">
@@ -154,86 +166,28 @@ export default function AppShell({
 
         <nav aria-label="Main" className="hidden border-b border-slate-200 bg-white shadow-sm md:block">
           <div className="mx-auto flex max-w-6xl items-center gap-1 px-4 py-1.5 sm:px-6">
-            {NAV.map((item) => {
-              const cls = `flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold transition-colors ${focus} ${
+            {NAV.map((item) =>
+              navEntry(item, `flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold transition-colors ${focus} ${
                 isActive(item) ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-              }`;
-              const body = (
-                <>
-                  <Glyph d={item.icon} className={`h-4 w-4 ${item.tone}`} />
-                  {item.label}
-                </>
-              );
-              return item.panel ? (
-                <button key={item.href} type="button" onClick={() => setProfileOpen(true)} aria-haspopup="dialog" aria-expanded={profileOpen} className={`cursor-pointer ${cls}`}>
-                  {body}
-                </button>
-              ) : (
-                <Link key={item.href} href={item.href} aria-current={isActive(item) ? 'page' : undefined} className={cls}>
-                  {body}
-                </Link>
-              );
-            })}
+              }`, `h-4 w-4 ${item.tone}`),
+            )}
           </div>
         </nav>
       </div>
 
       <main id="app-main">{children}</main>
 
-      {/* The prototype's profile side panel: opens from the header, closes on Esc, the X or a click outside. */}
-      {profileOpen ? (
-        <>
-          <div aria-hidden="true" onClick={() => setProfileOpen(false)} className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-sm" />
-          <aside
-            role="dialog"
-            aria-label="My Profile"
-            className="app-drawer-in fixed left-0 top-0 z-[70] flex h-full w-80 max-w-[85vw] flex-col gap-4 overflow-y-auto bg-slate-50 p-4 shadow-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            <div className="flex items-center justify-between pb-1">
-              <span className="flex items-center gap-1.5 text-sm font-black text-[#0F172A]">
-                <svg viewBox="0 0 24 24" className="h-4 w-4 text-indigo-600" fill="currentColor" aria-hidden="true">
-                  <path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm6 4a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zm-4 9h8v-.5A3.5 3.5 0 0 0 12.5 12h-1A3.5 3.5 0 0 0 8 15.5V16z" />
-                </svg>
-                My Profile
-              </span>
-              <button
-                type="button"
-                onClick={() => setProfileOpen(false)}
-                aria-label="Close profile panel"
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-all hover:bg-slate-200 hover:text-slate-600"
-              >
-                <Glyph d="M6 6l12 12M18 6L6 18" className="h-4 w-4" />
-              </button>
-            </div>
-            <ProfilePanel />
-          </aside>
-        </>
-      ) : null}
+      {profileOpen ? <ProfileDrawer onClose={() => setProfileOpen(false)} /> : null}
 
       <nav
         aria-label="Main (phone)"
         className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
       >
-        {NAV.map((item) => {
-          const cls = `flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-bold ${
+        {NAV.map((item) =>
+          navEntry(item, `flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-bold ${
             isActive(item) ? 'text-indigo-700' : 'text-slate-500'
-          }`;
-          const body = (
-            <>
-              <Glyph d={item.icon} className={`h-5 w-5 ${isActive(item) ? 'text-indigo-600' : item.tone}`} />
-              {item.label}
-            </>
-          );
-          return item.panel ? (
-            <button key={item.href} type="button" onClick={() => setProfileOpen(true)} aria-haspopup="dialog" className={`cursor-pointer ${cls}`}>
-              {body}
-            </button>
-          ) : (
-            <Link key={item.href} href={item.href} aria-current={isActive(item) ? 'page' : undefined} className={cls}>
-              {body}
-            </Link>
-          );
-        })}
+          }`, `h-5 w-5 ${isActive(item) ? 'text-indigo-600' : item.tone}`),
+        )}
       </nav>
     </div>
   );

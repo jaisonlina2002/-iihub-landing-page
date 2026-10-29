@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import AppShell, { OPEN_PROFILE_EVENT } from "@/components/app/AppShell";
 import Avatar from "@/components/app/Avatar";
+import Glyph from "@/components/app/Glyph";
 import FeedList from "@/components/app/FeedList";
 import { profileSteps, useMe } from "@/components/app/useMe";
 import { POST_DOMAINS } from "@/components/landing/content";
@@ -35,14 +36,6 @@ const DOMAIN_TONES = [
   { box: "bg-emerald-50 border-emerald-100", label: "text-emerald-700" },
   { box: "bg-violet-50 border-violet-100", label: "text-violet-700" },
 ] as const;
-
-function Glyph({ d, className = "h-4 w-4" }: { d: string; className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={d} />
-    </svg>
-  );
-}
 
 export default function HomePage() {
   const { me, error } = useMe();
