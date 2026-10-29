@@ -10,6 +10,7 @@ import { HealthController } from '../health/health.controller';
 import { OrganisationProfileController } from '../organisation/organisation-profile.controller';
 import { PagesController } from '../organisation/pages.controller';
 import { PostAttachmentsController } from '../post/attachments/post-attachments.controller';
+import { PostsController } from '../post/drafts/posts.controller';
 import { PlatformController } from '../platform/platform.controller';
 import { ProfileController } from '../profile/profile.controller';
 import { AuthController } from './auth.controller';
@@ -112,6 +113,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'platform.controller.ts', controller: PlatformController },
   { file: 'pages.controller.ts', controller: PagesController },
   { file: 'post-attachments.controller.ts', controller: PostAttachmentsController },
+  { file: 'posts.controller.ts', controller: PostsController },
 ];
 
 /**
@@ -162,6 +164,13 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/posts/:postId/attachments/': 'session',
   'GET /api/posts/:postId/attachments/:attachmentId/file': 'session',
   'DELETE /api/posts/:postId/attachments/:attachmentId': 'session',
+  // M2-5-PST-05: drafts and publish. Signed-in only here; the service resolves the
+  // posting account from the session and answers 404 for another account's post.
+  'POST /api/posts/drafts': 'session',
+  'GET /api/posts/drafts': 'session',
+  'GET /api/posts/:postId': 'session',
+  'PATCH /api/posts/:postId': 'session',
+  'POST /api/posts/:postId/publish': 'session',
 };
 
 const allRoutes = (): RouteInfo[] =>
