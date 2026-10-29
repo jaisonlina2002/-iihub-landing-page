@@ -47,7 +47,7 @@ describe('Settings page', () => {
     expect(nav).toHaveTextContent('Notifications & Alerts');
     expect(screen.getAllByText('Soon').length).toBeGreaterThanOrEqual(3);
     // A switched-off control is disabled, not a fake working toggle.
-    expect(screen.getByRole('checkbox', { name: /Patent & research inquiries \(coming soon\)/ })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: /Patent & research inquiries \(coming soon\)/ })).toBeDisabled();
     expect((await screen.findAllByText('2 credits')).length).toBeGreaterThan(0);
   });
 
