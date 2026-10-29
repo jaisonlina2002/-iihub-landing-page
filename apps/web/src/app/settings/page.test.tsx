@@ -67,4 +67,32 @@ describe('Settings page', () => {
       expect(JSON.parse(put?.[1].body).visibility).toBe('private');
     });
   });
+
+  it('will not save a custom profile that names nobody', async () => {
+    render(<SettingsPage />);
+    await screen.findByRole('button', { name: 'Save privacy rules' });
+
+    fireEvent.click(await screen.findByRole('radio', { name: /Custom/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save privacy rules' }));
+
+    expect(await screen.findByText(/Choose at least one group or person/)).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
+  });
+
+  it('shows the server message when a save is refused', async () => {
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (/\/api\/profile\/privacy$/.test(url)) {
+        return init?.method === 'PUT'
+          ? reply(400, { message: ['Each person must be a valid username'] })
+          : reply(200, { visibility: 'public', visibilityAudience: [], visibilityPeople: [], hideContactInfo: true });
+      }
+      return reply(404, {});
+    });
+    render(<SettingsPage />);
+    await screen.findByRole('button', { name: 'Save privacy rules' });
+
+    fireEvent.click(await screen.findByRole('switch', { name: 'Hide my contact details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save privacy rules' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Each person must be a valid username');
+  });
 });

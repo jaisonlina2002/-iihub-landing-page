@@ -7,6 +7,7 @@ import PrivacySection from "@/components/account/PrivacySection";
 import AppShell from "@/components/app/AppShell";
 import Avatar from "@/components/app/Avatar";
 import Glyph from "@/components/app/Glyph";
+import { ICON } from "@/components/app/icons";
 import { useMe } from "@/components/app/useMe";
 import { fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
 import { usePrivacySettings } from "@/lib/profile/usePrivacySettings";
@@ -19,29 +20,6 @@ import { usePrivacySettings } from "@/lib/profile/usePrivacySettings";
  * deletion have no service behind them yet, so they are shown switched off and
  * marked "Coming soon" rather than pretending to save.
  */
-
-/** Outline icon paths (24px grid), drawn by <Glyph>. */
-const ICON = {
-  eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
-  bell: "M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0",
-  lock: "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4",
-  sliders: "M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M7 10v4M17 16v4",
-  database: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6",
-  trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
-  flask: "M9 3h6M10 3v6L4 19a2 2 0 0 0 1.7 3h12.6A2 2 0 0 0 20 19l-6-10V3",
-  chat: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
-  clock: "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
-  coins: "M12 6c-4 0-7 1-7 2.5S8 11 12 11s7-1 7-2.5S16 6 12 6zM5 8.5v4C5 14 8 15 12 15s7-1 7-2.5v-4M5 12.5v4C5 18 8 19 12 19s7-1 7-2.5v-4",
-  download: "M12 3v12M7 10l5 5 5-5M5 21h14",
-  device: "M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2",
-  shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
-  mail: "M3 5h18v14H3zM3 7l9 6 9-6",
-  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1",
-  arrow: "M5 12h14M13 6l6 6-6 6",
-  check: "M5 12l5 5 9-10",
-  sparkle: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z",
-  warn: "M12 9v4M12 17h.01M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
-} as const;
 
 const card = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6";
 const soonPill =

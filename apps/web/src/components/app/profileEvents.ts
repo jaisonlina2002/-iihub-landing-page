@@ -7,6 +7,7 @@
 export const OPEN_PROFILE_EVENT = 'iihub:open-profile';
 export const EDIT_PROFILE_EVENT = 'iihub:edit-profile';
 export const PROFILE_UPDATED_EVENT = 'iihub:profile-updated';
+export const ACCOUNT_UPDATED_EVENT = 'iihub:account-updated';
 
 /** The parts of the profile that can be edited after setup. */
 export type ProfileSection = 'about' | 'timeline' | 'skills';
@@ -17,3 +18,6 @@ export const editProfileSection = (section: ProfileSection) =>
   window.dispatchEvent(new CustomEvent<ProfileSection>(EDIT_PROFILE_EVENT, { detail: section }));
 
 export const announceProfileUpdated = () => window.dispatchEvent(new Event(PROFILE_UPDATED_EVENT));
+
+/** The name, email or mobile changed or was verified: reload the account details. */
+export const announceAccountUpdated = () => window.dispatchEvent(new Event(ACCOUNT_UPDATED_EVENT));
