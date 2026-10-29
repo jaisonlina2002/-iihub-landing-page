@@ -165,7 +165,7 @@ describe('Create post', () => {
       postType: 'ug_stem_project',
       title: '',
       body: 'My project\nA long enough description.',
-      details: { domain: 'Agriculture & Drone Systems', mentor: '' },
+      details: { domain: 'Agriculture & Drone Systems', mentor: '', tags: '' },
     });
     // localStorage no longer holds drafts: the server copy is the only one.
     expect(window.localStorage.getItem('iihub.postDrafts.v1')).toBeNull();
@@ -426,11 +426,32 @@ describe('Create post', () => {
     expect(uploadPostAttachment).not.toHaveBeenCalled();
   });
 
-  it('offers no tags input — the API has no tags column, so the composer does not promise one', async () => {
+  it('keeps the Tags box below the attachments and carries the tags into details', async () => {
     render(<CreatePostPage />);
     await typeTiles();
-    expect(screen.queryByLabelText('Tags')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Post tags')).not.toBeInTheDocument();
+    const input = screen.getByLabelText('Tags');
+    expect(input).toHaveAttribute('placeholder', 'robotics, iot, agriculture');
+
+    // Milestone-2's box sits below the attachments box, in the agreed order.
+    const attachments = screen.getByRole('heading', { name: 'Attachments' });
+    expect(
+      input.compareDocumentPosition(attachments) & Node.DOCUMENT_POSITION_PRECEDING,
+    ).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+
+    fireEvent.change(input, { target: { value: 'Robotics, IoT, robotics' } });
+    fireEvent.change(screen.getByLabelText('Description'), {
+      target: { value: 'A long enough description.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/home'));
+    // Parsed the way the old box parsed them — trimmed, lower case, unique —
+    // and kept inside details, where the server can store them today.
+    expect(createDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        details: expect.objectContaining({ tags: 'robotics, iot' }),
+      }),
+    );
   });
 });
 
@@ -481,7 +502,7 @@ describe('PST-05 drafts and publish (the real routes)', () => {
       postType: 'ug_stem_project',
       title: 'My project',
       body: 'My project\nA long enough description, edited.',
-      details: { domain: 'Agriculture & Drone Systems', mentor: '' },
+      details: { domain: 'Agriculture & Drone Systems', mentor: '', tags: '' },
     });
     expect(createDraft).toHaveBeenCalledTimes(1);
   });
@@ -665,6 +686,7 @@ describe('Per-type fields, as the reference shows them', () => {
           payment: 'Paid',
           rate: '',
           location: '',
+          tags: '',
         },
       }),
     );

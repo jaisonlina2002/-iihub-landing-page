@@ -17,6 +17,7 @@ import {
 import { fetchPostCatalog } from "@/lib/api/posts";
 import type { PostCatalog } from "@/lib/api/posts.types";
 import { creditUi, fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
+import { parseTags } from "@/lib/posts/drafts";
 import {
   defaultOptionFor,
   formForType,
@@ -33,13 +34,15 @@ import {
  * Create post: milestone-2's dialog chrome (fixed overlay, compact composer
  * footer) with their split of the composer — the post-type pills and the
  * per-type dynamic fields are milestone-2's design, while everything below
- * stays as our task built it: the shared Description box, the attachments
- * uploader, no Tags row, and separate Save draft / Publish actions with the
- * credit pre-flight strip. The pills pick from the PST-02 catalog (never a
- * second hardcoded list) with one icon per type (iconForType). Drafts and
- * publishing talk to the real PST-05 routes — create, edit with the loaded
- * version, publish spending one credit — so nothing lives only in browser
- * storage and nothing is stubbed.
+ * stays as our task built it: the shared Description box (with its count),
+ * the attachments uploader, milestone-2's Tags box below the attachments
+ * (the tags ride inside `details` since the API has no tags column), and
+ * separate Save draft / Publish actions with the credit pre-flight strip.
+ * The pills pick from the PST-02 catalog (never a second hardcoded list)
+ * with one icon per type (iconForType). Drafts and publishing talk to the
+ * real PST-05 routes — create, edit with the loaded version, publish
+ * spending one credit — so nothing lives only in browser storage and
+ * nothing is stubbed.
  *
  * Fonts follow the team convention: Inter everywhere by default, Outfit only
  * via the `font-heading` class on headings — no font-family in styles here.
@@ -135,6 +138,9 @@ export default function CreatePostPage() {
   // every type keeps whatever was typed into it — nothing is discarded and
   // nothing leaks from one type into another.
   const [valuesByType, setValuesByType] = useState<Record<string, Record<string, string>>>({});
+  // Tags belong to the post, not to one type, so they live outside the
+  // per-type values and follow the draft into `details.tags`.
+  const [tags, setTags] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [creditState, setCreditState] = useState<CreditState>({ status: 'loading' });
@@ -219,14 +225,19 @@ export default function CreatePostPage() {
 
   /** The middle-row values as the draft's `details` object, keys per post-form. */
   function detailsFor(): Record<string, string> {
-    return Object.fromEntries(
-      formCfg.fields.map((field) => [
-        field.key,
-        field.kind === "select"
-          ? values[field.key] ?? defaultOptionFor(field, domains)
-          : (values[field.key] ?? "").trim(),
-      ]),
-    );
+    return {
+      ...Object.fromEntries(
+        formCfg.fields.map((field) => [
+          field.key,
+          field.kind === "select"
+            ? values[field.key] ?? defaultOptionFor(field, domains)
+            : (values[field.key] ?? "").trim(),
+        ]),
+      ),
+      // The API has no tags column; the parsed tags ride inside details so
+      // nothing typed here is dropped on the way to the server.
+      tags: parseTags(tags).join(', '),
+    };
   }
 
   /** Create the server draft, or edit the one already loaded (its version). */
@@ -594,6 +605,9 @@ export default function CreatePostPage() {
                     {fieldErrors.description}
                   </p>
                 ) : null}
+                {/* The character count belongs to the Description box, not to
+                    a row of its own — the old Tags row is gone for good. */}
+                <p className="mt-1 text-right text-xs text-slate-500">{body.length}/5000</p>
               </div>
             </div>
           ) : null}
@@ -602,8 +616,24 @@ export default function CreatePostPage() {
               response; files picked before the first save start on it. */}
           <AttachmentUploader postId={draft?.id ?? null} />
 
-          <div className="flex items-center justify-end border-t border-slate-200 py-3">
-            <span className="text-xs text-slate-500">{body.length}/5000</span>
+          {/* Milestone-2's Tags box, back below the attachments. PST-05 has no
+              tags column, so the tags ride inside the draft's `details`
+              (comma-joined, parsed the way the old box parsed them) instead
+              of being collected and dropped. */}
+          <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2">
+            <label htmlFor="post-tags" className="shrink-0 text-[10px] font-bold uppercase text-slate-500">
+              Tags
+            </label>
+            <input
+              id="post-tags"
+              value={tags}
+              onChange={(e) => {
+                setTags(e.target.value);
+                setError(null);
+              }}
+              placeholder="robotics, iot, agriculture"
+              className="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs text-slate-900 outline-none placeholder:text-slate-400 focus:ring-0"
+            />
           </div>
 
           {/* Our task's footer: the pre-flight strip first, then the visible
