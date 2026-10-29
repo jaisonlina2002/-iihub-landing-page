@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import AppShell from "@/components/app/AppShell";
 import {
   AccountDetailsCard,
@@ -15,12 +14,7 @@ import {
 } from "@/components/account/AccountSections";
 import PrivacySection from "@/components/account/PrivacySection";
 import { useMe } from "@/components/app/useMe";
-import { PrivacyError, getPrivacy, savePrivacy } from "@/lib/api/privacy";
-import {
-  DEFAULT_PRIVACY,
-  validatePrivacy,
-  type PrivacyValues,
-} from "@/lib/profile/privacy";
+import { usePrivacySettings } from "@/lib/profile/usePrivacySettings";
 
 /**
  * My account: who the account belongs to, the profile summary, privacy (who can
@@ -30,64 +24,8 @@ import {
  * and a person comes back to change it.
  */
 export default function AccountPage() {
-  const [values, setValues] = useState<PrivacyValues>(DEFAULT_PRIVACY);
-  const [saved, setSaved] = useState<PrivacyValues | null>(null);
-  const [loadError, setLoadError] = useState<PrivacyError | null>(null);
-  const [fieldError, setFieldError] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [justSaved, setJustSaved] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    getPrivacy()
-      .then((data) => {
-        if (cancelled) return;
-        setValues(data);
-        setSaved(data);
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          setLoadError(
-            error instanceof PrivacyError
-              ? error
-              : new PrivacyError("Something went wrong. Please try again."),
-          );
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  function change(partial: Partial<PrivacyValues>) {
-    setValues((current) => ({ ...current, ...partial }));
-    setFieldError(null);
-    setSaveError(null);
-    setJustSaved(false);
-  }
-
-  async function onSave() {
-    const problem = validatePrivacy(values);
-    if (problem) {
-      setFieldError(problem);
-      return;
-    }
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const next = await savePrivacy(values);
-      setValues(next);
-      setSaved(next);
-      setJustSaved(true);
-    } catch (error) {
-      setSaveError(
-        error instanceof Error ? error.message : "Something went wrong. Please try again.",
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
+  const { values, saved, loadError, fieldError, saveError, saving, justSaved, changed, change, save: onSave } =
+    usePrivacySettings();
 
   // Declared after the privacy request so that one is always the first to go out.
   const details = useAccountDetails();
@@ -120,8 +58,6 @@ export default function AccountPage() {
   if (!saved) {
     return shell(<p className="text-center text-sm text-slate-500">Loading…</p>);
   }
-
-  const changed = JSON.stringify(values) !== JSON.stringify(saved);
 
   return shell(
     <div className="space-y-5">
