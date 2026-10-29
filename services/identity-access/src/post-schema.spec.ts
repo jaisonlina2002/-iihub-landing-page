@@ -154,6 +154,21 @@ describeDb('post and credit ledger schema (M2-5-PST-01)', () => {
       expect(POST_TYPES).toHaveLength(15);
     });
 
+    it('bumps the version on every update so a stale write can be detected', async () => {
+      const post = await draft('individual', randomUUID());
+      expect(post.version).toBe(1);
+      const first = await prisma.post.update({
+        where: { id: post.id },
+        data: { title: 'First edit' },
+      });
+      expect(first.version).toBe(2);
+      const stale = await prisma.post.updateMany({
+        where: { id: post.id, version: 1 },
+        data: { title: 'Lost update' },
+      });
+      expect(stale.count).toBe(0);
+    });
+
     it('rejects a post type that is not one of the 15', async () => {
       await expect(
         draft('individual', randomUUID(), 'event'),

@@ -29,4 +29,13 @@ export const RATE_LIMITS = {
     maxAttempts: 5,
     windowSeconds: 15 * 60,
   },
+  // The global floor for every route that has no bucket of its own
+  // (platform, profile, health, and the posts/media routes Sprint 5 adds).
+  // Generous enough that a heavy-handed human never sees it; a script does.
+  // Switched off in test runs (NODE_ENV === 'test') so jest suites that
+  // hammer one IP keep working; on everywhere else, including staging.
+  GLOBAL: {
+    maxAttempts: 120,
+    windowSeconds: 60,
+  },
 } as const;

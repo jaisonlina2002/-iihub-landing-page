@@ -15,7 +15,9 @@ export class HealthService {
   async checkPostgres(): Promise<HealthCheckResult> {
     const start = Date.now();
     try {
-      await this.prisma.$queryRawUnsafe('SELECT 1');
+      // Tagged template, not $queryRawUnsafe: same constant SQL, but it keeps
+      // the Unsafe-string escape hatch out of production code by construction.
+      await this.prisma.$queryRaw`SELECT 1`;
       return { status: 'up', latencyMs: Date.now() - start };
     } catch (e) {
       return {

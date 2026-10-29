@@ -345,6 +345,7 @@ model Post {
   deletedAt   DateTime? @map("deleted_at") @db.Timestamptz
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  version     Int       @default(1) // bumped by a DB trigger on every update; see post_version migration
 
   author      User             @relation(fields: [authorId], references: [id])
   attachments PostAttachment[]

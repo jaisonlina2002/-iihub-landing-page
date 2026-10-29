@@ -82,4 +82,13 @@ export class RateLimitService {
       RATE_LIMITS.FAILED_LOGIN.windowSeconds,
     );
   }
+
+  /** The per-IP ceiling that catches sweeping probes against any route. */
+  async checkGlobal(ip: string) {
+    return this.checkLimit(
+      `rate:global:${ip}`,
+      RATE_LIMITS.GLOBAL.maxAttempts,
+      RATE_LIMITS.GLOBAL.windowSeconds,
+    );
+  }
 }

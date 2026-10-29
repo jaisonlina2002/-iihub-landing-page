@@ -1,6 +1,8 @@
 /**
- * The live "member card" on the left of the profile setup page. A rich navy
- * card that fills in as the person types, with a strength panel at the bottom.
+ * The live "member card" on the left of the profile setup page. A white card
+ * like the prototype's profile panel: a gradient cover with the photo on it,
+ * then the details in dark text, and a strength panel at the bottom. It fills
+ * in as the person types.
  */
 
 import type { PreviewEntry } from '@/lib/profile/entries';
@@ -35,8 +37,10 @@ function strengthLabel(percent: number): string {
   return 'Just getting started';
 }
 
-const SECTION_LABEL =
-  'text-[11px] font-bold uppercase tracking-[0.14em] text-white/60';
+const SECTION_LABEL = 'font-mono text-[11px] font-bold uppercase tracking-widest text-indigo-600';
+
+const PLACEHOLDER =
+  'rounded-lg border border-dashed border-slate-300 px-2.5 py-1 text-xs text-slate-500';
 
 /** How many entries the preview lists before it says "+N more". */
 const PREVIEW_ENTRIES = 3;
@@ -63,28 +67,26 @@ function EntryList({
         <ul className="mt-1.5 space-y-2.5">
           {shown.map((item, index) => (
             <li key={index} className="min-w-0">
-              <p className="flex items-baseline justify-between gap-3 text-sm font-semibold text-white">
+              <p className="flex items-baseline justify-between gap-3 text-sm font-semibold text-[#0F172A]">
                 <span className="min-w-0 truncate">{item.title}</span>
                 {item.years ? (
-                  <span className="shrink-0 text-xs font-medium tabular-nums text-white/70">
+                  <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums text-slate-500">
                     {item.years}
                   </span>
                 ) : null}
               </p>
               {item.org ? (
-                <p className="mt-0.5 truncate text-[11px] leading-4 text-white/60">{item.org}</p>
+                <p className="mt-0.5 truncate text-[11px] leading-4 text-slate-500">{item.org}</p>
               ) : null}
             </li>
           ))}
           {hidden > 0 ? (
-            <li className="text-[11px] font-semibold text-white/70">+{hidden} more</li>
+            <li className="text-[11px] font-semibold text-slate-500">+{hidden} more</li>
           ) : null}
         </ul>
       ) : (
         <p className="mt-1.5">
-          <span className="rounded-lg border border-dashed border-white/30 px-2.5 py-1 text-xs text-white/60">
-            {placeholder}
-          </span>
+          <span className={PLACEHOLDER}>{placeholder}</span>
         </p>
       )}
     </section>
@@ -113,31 +115,19 @@ export default function ProfilePreview({
   return (
     <aside
       aria-label="Profile preview"
-      className="relative hidden min-h-0 flex-col overflow-hidden rounded-3xl bg-[linear-gradient(160deg,#2f6fe4_0%,#2259c9_50%,#1b4cb0_100%)] text-white shadow-[0_30px_70px_-25px_rgba(27,76,176,0.6)] ring-1 ring-white/15 lg:flex"
+      className="relative hidden min-h-0 flex-col overflow-hidden rounded-3xl bg-white shadow-[0_30px_70px_-30px_rgba(15,23,42,0.35)] ring-1 ring-slate-200 lg:flex"
     >
       <style>{`
-        @keyframes pp-glow { 0%, 100% { opacity: 0.55; transform: scale(1); } 50% { opacity: 0.95; transform: scale(1.08); } }
         @keyframes pp-pop { 0% { transform: scale(0.6); opacity: 0; } 70% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
-        .pp-glow { animation: pp-glow 7s ease-in-out infinite; }
         .pp-pop { animation: pp-pop 0.45s cubic-bezier(.3,1.4,.5,1) both; }
-        @media (prefers-reduced-motion: reduce) { .pp-glow, .pp-pop { animation: none; } }
+        @media (prefers-reduced-motion: reduce) { .pp-pop { animation: none; } }
       `}</style>
 
-      {/* decoration: a warm glow and a light glow */}
-      <div
-        aria-hidden="true"
-        className="pp-glow pointer-events-none absolute -right-12 -top-16 h-56 w-56 rounded-full bg-[radial-gradient(closest-side,rgba(255,122,26,0.55),transparent)]"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-[radial-gradient(closest-side,rgba(147,197,253,0.45),transparent)]"
-      />
-
-      <div className="relative flex min-h-0 flex-1 flex-col p-5">
-        {/* ------------------------------------------------ top row */}
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-white/80">
-            <span className="flex items-center rounded-md bg-white/15 px-1.5 py-0.5 text-[10px] font-black ring-1 ring-white/20">
+      {/* ------------------------------------------------ cover */}
+      <div className="relative h-24 shrink-0 bg-gradient-to-r from-indigo-500 via-[#0D9488] to-emerald-500">
+        <div className="flex items-center justify-between p-4">
+          <span className="flex items-center gap-2 rounded-full bg-white/90 py-1 pl-1.5 pr-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#0F172A]">
+            <span className="flex items-center rounded-md bg-[#0F172A] px-1.5 py-0.5 text-[10px] font-black">
               <span className="text-[#FF9933]">I</span>
               <span className="text-white">2</span>
               <span className="text-[#34c46a]">H</span>
@@ -146,80 +136,63 @@ export default function ProfilePreview({
           </span>
           <span
             className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-              complete
-                ? 'bg-emerald-400 text-emerald-950'
-                : 'bg-white/15 text-white ring-1 ring-white/25'
+              complete ? 'bg-emerald-950 text-emerald-100' : 'bg-white/90 text-[#0F172A]'
             }`}
           >
             {complete ? 'Profile complete' : 'New member'}
           </span>
         </div>
 
-        {/* ------------------------------------------------ identity */}
-        <div className="mt-5 flex items-center gap-4">
-          <span className="relative inline-flex shrink-0">
-            <span
-              role="img"
-              aria-label="Profile picture"
-              className="flex h-[5.5rem] w-[5.5rem] items-center justify-center overflow-hidden rounded-3xl bg-gradient-to-br from-[#6a9bf5] to-[#2259c9] text-3xl font-bold text-white shadow-xl shadow-black/30 ring-4 ring-white/20"
-            >
-              {photoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={photoUrl} alt="" className="h-full w-full object-cover" />
-              ) : (
-                initials
-              )}
-            </span>
-            <span
-              aria-hidden="true"
-              title="Email verified"
-              className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-400 text-emerald-950 ring-4 ring-[#2259c9]"
-            >
-              <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="currentColor">
-                <path d="M8.2 13.4 4.8 10l1.2-1.2 2.2 2.2 5.8-5.8L15.2 6.4l-7 7z" />
-              </svg>
-            </span>
+        <span className="absolute -bottom-8 left-5 inline-flex">
+          <span
+            role="img"
+            aria-label="Profile picture"
+            className="flex h-[4.5rem] w-[4.5rem] items-center justify-center overflow-hidden rounded-full border-2 border-white bg-gradient-to-br from-indigo-400 to-indigo-600 text-2xl font-bold text-white shadow-md"
+          >
+            {photoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={photoUrl} alt="" className="h-full w-full object-cover" />
+            ) : (
+              initials
+            )}
           </span>
+        </span>
+      </div>
 
-          <div className="min-w-0">
-            <p className="truncate font-heading text-xl font-extrabold leading-tight tracking-tight">
-              {username ? (
-                `@${username}`
-              ) : (
-                <span className="text-white/45">@your.username</span>
-              )}
-            </p>
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-white/80">
-              <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-white/60" fill="currentColor" aria-hidden="true">
-                <path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" />
-              </svg>
-              <span className="truncate">
-                {location || <span className="text-white/45">Add your location</span>}
-              </span>
-            </p>
-            <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
-              <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0" fill="currentColor" aria-hidden="true">
-                <path fillRule="evenodd" clipRule="evenodd" d="M10 1.5 3 4.2v4.6c0 4.2 2.9 7.9 7 9.2 4.1-1.3 7-5 7-9.2V4.2l-7-2.7zm3.3 6.2a.75.75 0 0 1 0 1.06l-3.5 3.5a.75.75 0 0 1-1.06 0L7 10.5a.75.75 0 1 1 1.06-1.06l1.2 1.2 2.97-2.94a.75.75 0 0 1 1.07 0z" />
-              </svg>
-              Email verified
-            </p>
-          </div>
+      <div className="flex min-h-0 flex-1 flex-col px-5 pb-5 pt-10">
+        {/* ------------------------------------------------ identity */}
+        <div className="shrink-0">
+          <p className="truncate font-heading text-lg font-black leading-tight tracking-tight text-[#0F172A]">
+            {username ? `@${username}` : <span className="text-slate-500">@your.username</span>}
+          </p>
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
+            <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-slate-400" fill="currentColor" aria-hidden="true">
+              <path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" />
+            </svg>
+            <span className="truncate">
+              {location || <span className="text-slate-500">Add your location</span>}
+            </span>
+          </p>
+          <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+            <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0" fill="currentColor" aria-hidden="true">
+              <path fillRule="evenodd" clipRule="evenodd" d="M10 1.5 3 4.2v4.6c0 4.2 2.9 7.9 7 9.2 4.1-1.3 7-5 7-9.2V4.2l-7-2.7zm3.3 6.2a.75.75 0 0 1 0 1.06l-3.5 3.5a.75.75 0 0 1-1.06 0L7 10.5a.75.75 0 1 1 1.06-1.06l1.2 1.2 2.97-2.94a.75.75 0 0 1 1.07 0z" />
+            </svg>
+            Email verified
+          </p>
         </div>
 
         {/* ------------------------------------------------ details */}
-        <div className="mt-5 min-h-0 flex-1 space-y-4 overflow-y-auto pr-1 [scrollbar-width:none]">
-          <section className="rounded-2xl bg-white/[0.08] p-3.5 ring-1 ring-white/10">
-            <p className={SECTION_LABEL}>About</p>
+        <div className="mt-4 min-h-0 flex-1 space-y-4 overflow-y-auto pr-1 [scrollbar-width:none]">
+          <section className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+            <p className={SECTION_LABEL}>About me</p>
             {about ? (
-              <p className="mt-1.5 line-clamp-4 text-sm leading-relaxed text-white/90">
-                {about}
-              </p>
+              <p className="mt-1.5 line-clamp-4 text-[13px] leading-relaxed text-slate-600">{about}</p>
             ) : (
               /* a skeleton, so an empty card still looks designed */
               <div className="mt-2.5 space-y-2" aria-label="Your introduction will appear here">
-                <span className="block h-2 w-full rounded-full bg-white/15" />
-                <span className="block h-2 w-5/6 rounded-full bg-white/15" />
-                <span className="block h-2 w-2/3 rounded-full bg-white/15" />
+                <span className="block h-2 w-full rounded-full bg-slate-200" />
+                <span className="block h-2 w-5/6 rounded-full bg-slate-200" />
+                <span className="block h-2 w-2/3 rounded-full bg-slate-200" />
               </div>
             )}
           </section>
@@ -231,29 +204,19 @@ export default function ProfilePreview({
                 personas.map((persona) => (
                   <span
                     key={persona}
-                    className="rounded-lg bg-white/15 px-2.5 py-1 text-xs font-semibold text-white ring-1 ring-white/20"
+                    className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700"
                   >
                     {persona}
                   </span>
                 ))
               ) : (
-                <span className="rounded-lg border border-dashed border-white/30 px-2.5 py-1 text-xs text-white/60">
-                  Pick your personas
-                </span>
+                <span className={PLACEHOLDER}>Pick your personas</span>
               )}
             </div>
           </section>
 
-          <EntryList
-            label="Education"
-            items={education}
-            placeholder="Add your education"
-          />
-          <EntryList
-            label="Work"
-            items={experience}
-            placeholder="Add your work experience"
-          />
+          <EntryList label="Education" items={education} placeholder="Add your education" />
+          <EntryList label="Work" items={experience} placeholder="Add your work experience" />
 
           <section>
             <p className={SECTION_LABEL}>Skills</p>
@@ -263,21 +226,19 @@ export default function ProfilePreview({
                   {skills.slice(0, 5).map((skill) => (
                     <span
                       key={skill}
-                      className="rounded-lg border border-white/25 px-2.5 py-1 text-xs font-medium text-white/90"
+                      className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700"
                     >
                       {skill}
                     </span>
                   ))}
                   {skills.length > 5 ? (
-                    <span className="px-1 py-1 text-xs font-medium text-white/70">
+                    <span className="px-1 py-1 text-xs font-medium text-slate-500">
                       +{skills.length - 5} more
                     </span>
                   ) : null}
                 </>
               ) : (
-                <span className="rounded-lg border border-dashed border-white/30 px-2.5 py-1 text-xs text-white/60">
-                  Add your skills
-                </span>
+                <span className={PLACEHOLDER}>Add your skills</span>
               )}
             </div>
           </section>
@@ -285,9 +246,9 @@ export default function ProfilePreview({
           {languages.length > 0 ? (
             <section>
               <p className={SECTION_LABEL}>Languages</p>
-              <p className="mt-1 text-sm font-medium text-white/95">
-                {languages.slice(0, 3).join(", ")}
-                {languages.length > 3 ? ` +${languages.length - 3}` : ""}
+              <p className="mt-1 text-sm font-medium text-slate-700">
+                {languages.slice(0, 3).join(', ')}
+                {languages.length > 3 ? ` +${languages.length - 3}` : ''}
               </p>
             </section>
           ) : null}
@@ -297,12 +258,12 @@ export default function ProfilePreview({
               <p className={SECTION_LABEL}>Links</p>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {hasLinkedin ? (
-                  <span className="rounded-lg bg-white/15 px-2.5 py-1 text-xs font-semibold text-white ring-1 ring-white/20">
+                  <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">
                     LinkedIn
                   </span>
                 ) : null}
                 {hasPortfolio ? (
-                  <span className="rounded-lg bg-white/15 px-2.5 py-1 text-xs font-semibold text-white ring-1 ring-white/20">
+                  <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">
                     Portfolio
                   </span>
                 ) : null}
@@ -312,21 +273,21 @@ export default function ProfilePreview({
         </div>
 
         {/* ------------------------------------------------ strength */}
-        <div className="mt-4 shrink-0 rounded-2xl bg-white/10 p-3.5 ring-1 ring-white/15 backdrop-blur">
+        <div className="mt-4 shrink-0 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
           <div className="flex items-center gap-3.5">
             <svg
               viewBox="0 0 64 64"
-              className={`h-14 w-14 shrink-0 ${complete ? 'pp-pop drop-shadow-[0_0_10px_rgba(52,211,153,0.6)]' : ''}`}
+              className={`h-14 w-14 shrink-0 ${complete ? 'pp-pop drop-shadow-[0_0_8px_rgba(16,185,129,0.5)]' : ''}`}
               role="img"
               aria-label={`Profile ${percent}% complete`}
             >
-              <circle cx="32" cy="32" r={RING_RADIUS} fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="7" />
+              <circle cx="32" cy="32" r={RING_RADIUS} fill="none" stroke="#e2e8f0" strokeWidth="7" />
               <circle
                 cx="32"
                 cy="32"
                 r={RING_RADIUS}
                 fill="none"
-                stroke={complete ? '#34d399' : 'url(#pp-grad)'}
+                stroke={complete ? '#10b981' : 'url(#pp-grad)'}
                 strokeWidth="7"
                 strokeLinecap="round"
                 strokeDasharray={RING_CIRCUMFERENCE}
@@ -334,20 +295,20 @@ export default function ProfilePreview({
                 transform="rotate(-90 32 32)"
                 style={{ transition: 'stroke-dashoffset 0.5s ease' }}
               />
-              <text x="32" y="36" textAnchor="middle" className="fill-white text-[14px] font-bold">
+              <text x="32" y="36" textAnchor="middle" className="fill-[#0F172A] text-[14px] font-bold">
                 {percent}%
               </text>
               <defs>
                 <linearGradient id="pp-grad" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0" stopColor="#ffb066" />
-                  <stop offset="1" stopColor="#ff7a1a" />
+                  <stop offset="0" stopColor="#FFB866" />
+                  <stop offset="1" stopColor="#FF9933" />
                 </linearGradient>
               </defs>
             </svg>
 
             <div className="min-w-0">
-              <p className="text-sm font-bold">{strengthLabel(percent)}</p>
-              <p className="text-xs text-white/75">
+              <p className="text-sm font-bold text-[#0F172A]">{strengthLabel(percent)}</p>
+              <p className="text-xs text-slate-500">
                 {done} of {checklist.length} sections done
               </p>
             </div>
@@ -360,8 +321,8 @@ export default function ProfilePreview({
                 key={item.label}
                 className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
                   item.done
-                    ? 'bg-emerald-400/20 text-emerald-200 ring-1 ring-emerald-300/40'
-                    : 'bg-white/5 text-white/65 ring-1 ring-white/15'
+                    ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                    : 'bg-white text-slate-500 ring-1 ring-slate-200'
                 }`}
               >
                 {item.done ? (
@@ -369,7 +330,7 @@ export default function ProfilePreview({
                     <path d="M8.2 13.4 4.8 10l1.2-1.2 2.2 2.2 5.8-5.8L15.2 6.4l-7 7z" />
                   </svg>
                 ) : (
-                  <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-white/40" />
+                  <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-slate-300" />
                 )}
                 {item.label}
                 <span className="sr-only">{item.done ? '(done)' : '(to do)'}</span>

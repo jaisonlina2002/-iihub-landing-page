@@ -4,27 +4,115 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import AppShell from "@/components/app/AppShell";
-import Avatar from "@/components/app/Avatar";
-import { useMe } from "@/components/app/useMe";
-import { POST_DOMAINS } from "@/components/landing/content";
 import { creditUi, fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
 import { addDraft, parseTags } from "@/lib/posts/drafts";
 
 /**
- * Create post, laid out like a composer dialog: who is posting and what kind
- * of post, a plain text area, tags, and one action. Publishing needs the posts
- * service, which does not exist yet, so the button saves a draft on this
- * device and the screen says so.
+ * Create a Post, laid out like the prototype dialog: a grid of post-type pills,
+ * a title, the few fields that type needs, a description, and one Publish
+ * action. Publishing needs the posts service, which does not exist yet, so
+ * Save draft keeps the post on this device and the screen says so.
  */
 
-const TITLE_MAX = 80;
+const TITLE_MAX = 120;
+
+type Group = "academic" | "startup" | "opportunity" | "challenge" | "other";
+
+interface PostKind {
+  label: string;
+  icon: string; // stroked SVG path data, 24x24
+  group: Group;
+  titleLabel: string;
+  placeholder: string;
+}
+
+/** The 15 post types, in the prototype's order. Labels match the landing page. */
+const KINDS: readonly PostKind[] = [
+  { label: "UG STEM Project", icon: "M2 9l10-5 10 5-10 5z M6 11v5c3 2 9 2 12 0v-5", group: "academic", titleLabel: "Project Title", placeholder: "e.g., Low-Cost LoRa Sensor Nodes..." },
+  { label: "PG Project", icon: "M12 2 2 7l10 5 10-5z M2 17l10 5 10-5 M2 12l10 5 10-5", group: "academic", titleLabel: "Project Title", placeholder: "e.g., Adaptive Battery Management System..." },
+  { label: "Thesis", icon: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z", group: "academic", titleLabel: "Thesis Title", placeholder: "e.g., A Study on Thin-Film Solar Efficiency..." },
+  { label: "Research Paper", icon: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8", group: "academic", titleLabel: "Paper Title", placeholder: "e.g., Multispectral Crop Health Detection..." },
+  { label: "Startup Idea", icon: "M9 18h6 M10 21h4 M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z", group: "startup", titleLabel: "Startup Idea Title", placeholder: "e.g., AgroSense Robotics" },
+  { label: "Startup Venture", icon: "M5 15c-1 1-2 4-2 6 2 0 5-1 6-2 M14 4c3-1 6-1 6-1s0 3-1 6l-7 7-5-5z", group: "startup", titleLabel: "Venture Name", placeholder: "e.g., AgroSense Robotics Pvt. Ltd." },
+  { label: "Internship Opening", icon: "M4 7h16v13H4z M9 7V4h6v3", group: "opportunity", titleLabel: "Internship Role", placeholder: "e.g., EV Battery Management Intern" },
+  { label: "Job Opening", icon: "M4 21V3h10v18 M14 9h6v12 M8 7h2 M8 11h2 M8 15h2", group: "opportunity", titleLabel: "Job Title", placeholder: "e.g., Junior Robotics Engineer" },
+  { label: "Freelance Gig", icon: "M3 5h18v11H3z M2 20h20", group: "opportunity", titleLabel: "Freelance Gig Title", placeholder: "e.g., Drone Telemetry Dashboard (Freelance)" },
+  { label: "Problem Statement", icon: "M12 3 2 20h20z M12 10v5 M12 18h.01", group: "challenge", titleLabel: "Problem Statement Title", placeholder: "e.g., Low-Cost Water Quality Sensing..." },
+  { label: "Hackathon", icon: "M5 21V4 M5 4h12l-2 4 2 4H5", group: "challenge", titleLabel: "Hackathon Title", placeholder: "e.g., National AgriTech Hackathon 2026" },
+  { label: "Challenge/Competition", icon: "M8 4h8v6a4 4 0 0 1-8 0z M8 6H4v2a3 3 0 0 0 4 3 M16 6h4v2a3 3 0 0 1-4 3 M12 14v4 M9 21h6", group: "challenge", titleLabel: "Competition Title", placeholder: "e.g., Smart Mobility Design Challenge" },
+  { label: "Funding Opportunity", icon: "M12 2v20 M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6", group: "other", titleLabel: "Funding Program Title", placeholder: "e.g., Atal New India Challenge" },
+  { label: "Lab Resource", icon: "M9 3h6 M10 3v6L4 20h16l-6-11V3", group: "other", titleLabel: "Lab / Resource Name", placeholder: "e.g., PCB Prototyping Lab" },
+  { label: "Mentor Opportunity", icon: "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2", group: "other", titleLabel: "Mentorship Title", placeholder: "e.g., Robotics Career Mentorship" },
+];
+
+const FIELD =
+  "w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500";
+
+/** The prototype's two-column rows of extra fields, per group of types. */
+const EXTRA: Record<Group, ReadonlyArray<{ key: string; label: string; options?: readonly string[] }>> = {
+  academic: [
+    { key: "domain", label: "Domain", options: ["Agriculture & Drone Systems", "EV Cells & Thermal Hardware", "Medical AI / BioTech", "Business & Management", "Computer Applications"] },
+    { key: "mentor", label: "Mentor / Guide Name (Optional)" },
+  ],
+  startup: [
+    { key: "stage", label: "Stage", options: ["Idea Stage", "MVP / Prototype", "Seed Funded", "Growth Stage"] },
+    { key: "location", label: "Location (e.g., Bengaluru)" },
+  ],
+  opportunity: [
+    { key: "company", label: "Company / Organization" },
+    { key: "payment", label: "Payment", options: ["Paid", "Fee", "Free"] },
+    { key: "rate", label: "Stipend / Salary" },
+    { key: "location", label: "Location" },
+  ],
+  challenge: [
+    { key: "sponsor", label: "Sponsoring Company / Body" },
+    { key: "reward", label: "Reward / Stipend" },
+  ],
+  other: [
+    { key: "provider", label: "Provider / Organization Name" },
+    { key: "detail", label: "Amount / Location / Availability" },
+  ],
+};
+
+/** One quiet line per pre-flight failure and wait, never blocking the composer. */
+function PreflightNote({ status, message }: { status: CreditState["status"]; message?: string }) {
+  if (status === "loading") {
+    return (
+      <p role="note" aria-label="Credits" className="mb-2 text-xs font-medium text-slate-600">
+        Checking your credit balance…
+      </p>
+    );
+  }
+  if (status === "expired") {
+    return (
+      <p role="note" aria-label="Credits" className="mb-2 text-xs font-medium text-slate-600">
+        Your session has ended. Sign in again to see your credit balance.
+      </p>
+    );
+  }
+  if (status === "unreachable") {
+    return (
+      <p role="note" aria-label="Credits" className="mb-2 text-xs font-medium text-slate-500">
+        Could not check credits — the API cannot be reached right now.
+      </p>
+    );
+  }
+  if (status === "error") {
+    return (
+      <p role="note" aria-label="Credits" className="mb-2 text-xs font-medium text-slate-500">
+        {message ? `Could not check credits: ${message}` : "Could not check credits."}
+      </p>
+    );
+  }
+  return null;
+}
 
 /** The credit line in the footer: quiet when balance is fine, a heads-up at zero. */
 function CreditNote({ state }: { state: ReturnType<typeof creditUi> }) {
   if (!state.show) return null;
   if (!state.blocked) {
     return (
-      <p role="note" className="mb-2 text-xs font-medium text-slate-600">
+      <p role="note" aria-label="Credits" className="mb-2 text-xs font-medium text-slate-600">
         {state.note}
       </p>
     );
@@ -39,7 +127,7 @@ function CreditNote({ state }: { state: ReturnType<typeof creditUi> }) {
       <p className="font-semibold">{state.zero ? 'You are out of credits' : 'Publishing is closed for now'}</p>
       <p>
         {state.zero
-          ? `Looking through post types and saving drafts is free. Publishing needs a credit — top up to publish.`
+          ? `Looking through post types and saving drafts is free. Publishing needs a credit — top up to publish. (${state.note})`
           : state.note}
       </p>
       {route ? (
@@ -56,161 +144,235 @@ function CreditNote({ state }: { state: ReturnType<typeof creditUi> }) {
   );
 }
 
-/** The first line of the post, shortened: it names the post in the feed. */
-function titleFrom(body: string) {
-  const first = body.trim().split("\n")[0];
-  return first.length > TITLE_MAX ? `${first.slice(0, TITLE_MAX - 1)}…` : first;
-}
-
 export default function CreatePostPage() {
   const router = useRouter();
-  const { me } = useMe();
-  const [type, setType] = useState("");
-  const [open, setOpen] = useState(false);
+  const [type, setType] = useState(KINDS[0].label);
+  const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [tags, setTags] = useState("");
+  const [extra, setExtra] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
-  const [creditState, setCreditState] = useState<CreditState>({ status: 'unknown' });
-  const picker = useRef<HTMLDivElement>(null);
-  const area = useRef<HTMLTextAreaElement>(null);
+  const [creditState, setCreditState] = useState<CreditState>({ status: 'loading' });
+  const [submitting, setSubmitting] = useState(false);
+  const mounted = useRef(true);
 
-  useEffect(() => area.current?.focus(), []);
-
-  // One pre-flight ask: the balance and whether publishing is open. The API
-  // does not exist yet, so this stays quiet until the posts service answers.
   useEffect(() => {
-    let mounted = true;
-    fetchCreditState().then((s) => mounted && setCreditState(s));
+    mounted.current = true;
     return () => {
-      mounted = false;
+      mounted.current = false;
     };
   }, []);
-  // Close the type list on an outside click or Escape.
+
+  // One pre-flight ask: the balance and whether the credit action is open. The
+  // API does not exist yet, so this stays quiet until the posts service answers.
   useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (!picker.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
+    let alive = true;
+    fetchCreditState().then((s) => alive && setCreditState(s));
     return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
+      alive = false;
     };
-  }, [open]);
+  }, []);
+
+  const kind = KINDS.find((k) => k.label === type);
 
   function submit() {
     if (!type) return setError("Choose what you are posting.");
+    if (!title.trim()) return setError("Add a title before saving.");
     if (body.trim().length < 10) return setError("Write a little more: at least 10 characters.");
-    const saved = addDraft({ type, title: titleFrom(body), body: body.trim(), tags: parseTags(tags) });
+    // The type-specific fields ride along as plain lines under the description
+    // until the posts service stores them as structured details.
+    const details = (kind ? EXTRA[kind.group] : [])
+      .map((f) => (extra[f.key]?.trim() ? `${f.label.replace(/ \(.*\)$/, "")}: ${extra[f.key].trim()}` : ""))
+      .filter(Boolean);
+    const text = [body.trim(), ...details].join("\n\n");
+    const saved = addDraft({ type, title: title.trim(), body: text, tags: parseTags(tags) });
     if (!saved) return setError("This browser would not save the draft. Check that storage is allowed and try again.");
     router.push("/home");
   }
 
-  const name = me?.username ?? "";
+  const credit = creditUi(creditState);
+  // The server is the only authority at publish time too: the credit action
+  // re-asks pre-flight instead of trusting the balance seen a moment ago, so a
+  // stale balance is caught by the server's answer, never by client maths.
+  const publishBlocked = credit.blocked;
+  const publishReason = publishBlocked
+    ? credit.zero
+      ? "You are out of credits — publishing needs a credit."
+      : credit.note
+    : "Publishing is coming soon.";
+
+  async function attemptPublish() {
+    if (publishBlocked) {
+      setError("No credits available: publishing needs a credit, and your balance is empty.");
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    const fresh = await fetchCreditState();
+    if (!mounted.current) return;
+    setCreditState(fresh);
+    setSubmitting(false);
+    if (fresh.status === 'expired') return setError("Your session has ended. Sign in again and try again.");
+    if (fresh.status === 'unreachable') return setError("Publishing is coming soon. (Could not verify credits: the API cannot be reached.)");
+    if (fresh.status === 'error') return setError(`Publishing is coming soon. (The server said: ${fresh.message})`);
+    if (fresh.status === 'ready' && !fresh.summary.publishable) {
+      return setError(
+        fresh.summary.balance === 0
+          ? "No credits left to publish — the server shows an empty balance. Your text is safe; top up and try again."
+          : `The server is not allowing publishing right now (balance: ${fresh.summary.balance}). Your text is safe.`,
+      );
+    }
+    setError("Publishing is coming soon. Your text is kept below so nothing is lost.");
+  }
+
+  const labelCls = "text-[10px] font-bold uppercase text-slate-500";
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6">
-        <section aria-labelledby="create-heading" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <header className="flex items-start justify-between gap-3 border-b border-slate-200 bg-gradient-to-r from-[#0F172A] via-[#1E1B4B] to-[#0F172A] px-5 py-4 text-white">
-            <div className="flex items-center gap-3">
-              <Avatar src={me?.avatarUrl} name={name} size={56} />
-              <div ref={picker} className="relative">
-                <h1 id="create-heading" className="text-base font-extrabold text-white">
-                  {name ? `@${name}` : "Create a post"}
-                </h1>
-                <button
-                  type="button"
-                  aria-haspopup="listbox"
-                  aria-expanded={open}
-                  onClick={() => setOpen((v) => !v)}
-                  className="mt-1 inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-full border border-indigo-300 bg-indigo-50 px-3 text-xs font-bold text-indigo-700 hover:bg-indigo-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
-                >
-                  {type || "Choose post type"}
-                  <svg viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor" aria-hidden="true">
-                    <path d="M5.5 7.5 10 12l4.5-4.5-1.1-1.1L10 9.8 6.6 6.4z" />
-                  </svg>
-                </button>
-
-                {open ? (
-                  <div role="listbox" aria-label="Post type" className="absolute left-0 top-full z-20 mt-2 max-h-72 w-72 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-xl">
-                    {POST_DOMAINS.map((domain) => (
-                      <div key={domain.title} role="group" aria-label={domain.title}>
-                        <p className="px-4 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{domain.title}</p>
-                        {domain.items.map((item) => (
-                          <button
-                            key={item}
-                            type="button"
-                            role="option"
-                            aria-selected={type === item}
-                            onClick={() => {
-                              setType(item);
-                              setOpen(false);
-                              setError(null);
-                            }}
-                            className={`flex w-full cursor-pointer items-center justify-between px-4 py-2 text-left text-sm hover:bg-slate-100 ${type === item ? "font-semibold text-slate-900" : "text-slate-700"}`}
-                          >
-                            {item}
-                            {type === item ? <span aria-hidden="true">✓</span> : null}
-                          </button>
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+        <section aria-labelledby="create-heading" className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+          <div className="flex items-start justify-between">
+            <div className="flex items-center gap-2">
+              <svg viewBox="0 0 24 24" className="h-5 w-5 text-[#FF9933]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="3" />
+                <path d="M12 8v8M8 12h8" />
+              </svg>
+              <h1 id="create-heading" className="text-sm font-extrabold text-[#0F172A]">Create a Post</h1>
             </div>
-            <Link href="/home" aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-full text-xl leading-none text-slate-300 hover:bg-white/10">
-              ×
+            <Link href="/home" aria-label="Close" className="text-slate-400 hover:text-slate-600">
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6 6 18" />
+              </svg>
             </Link>
-          </header>
+          </div>
+          <p className="text-xs leading-relaxed text-slate-500">Choose what you&apos;d like to publish to the ecosystem.</p>
 
-          <div className="px-5 pt-3">
-            <label htmlFor="post-body" className="sr-only">What do you want to talk about?</label>
+          <div role="radiogroup" aria-label="Post type" className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+            {KINDS.map((k) => {
+              const on = type === k.label;
+              return (
+                <button
+                  key={k.label}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => {
+                    setType(k.label);
+                    setError(null);
+                  }}
+                  className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-2 text-left text-[10px] font-bold focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 ${on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:text-slate-800"}`}
+                >
+                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d={k.icon} />
+                  </svg>
+                  {k.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="post-title" className={labelCls}>{kind?.titleLabel ?? "Title"}</label>
+            <input
+              id="post-title"
+              value={title}
+              maxLength={TITLE_MAX}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setError(null);
+              }}
+              placeholder={kind?.placeholder ?? "e.g., Low-Cost LoRa Sensor Nodes..."}
+              className="w-full rounded-lg border border-slate-200 p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+
+          {kind ? (
+            <div className="grid grid-cols-2 gap-2">
+              {EXTRA[kind.group].map((f) =>
+                f.options ? (
+                  <select
+                    key={f.key}
+                    aria-label={f.label}
+                    value={extra[f.key] ?? f.options[0]}
+                    onChange={(e) => setExtra((v) => ({ ...v, [f.key]: e.target.value }))}
+                    className={FIELD}
+                  >
+                    {f.options.map((o) => (
+                      <option key={o} value={o}>{o}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    key={f.key}
+                    aria-label={f.label}
+                    value={extra[f.key] ?? ""}
+                    onChange={(e) => setExtra((v) => ({ ...v, [f.key]: e.target.value }))}
+                    placeholder={`${f.label}...`}
+                    className={FIELD}
+                  />
+                ),
+              )}
+            </div>
+          ) : null}
+
+          <div className="space-y-1">
+            <label htmlFor="post-body" className={labelCls}>Description</label>
             <textarea
-              ref={area}
               id="post-body"
-              rows={9}
+              rows={4}
               value={body}
               maxLength={5000}
               onChange={(e) => {
                 setBody(e.target.value);
                 setError(null);
               }}
-              placeholder="What do you want to talk about?"
-              className="w-full resize-none border-0 bg-transparent p-0 text-base leading-7 text-slate-900 outline-none placeholder:text-slate-500 focus:ring-0"
+              placeholder="Describe the details, requirements, or breakthroughs..."
+              className={FIELD}
             />
-            <div className="flex items-center gap-2 border-t border-slate-200 py-3">
-              <label htmlFor="post-tags" className="shrink-0 text-sm font-semibold text-slate-700">Tags</label>
-              <input
-                id="post-tags"
-                value={tags}
-                onChange={(e) => setTags(e.target.value)}
-                placeholder="robotics, iot, agriculture"
-                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:ring-0"
-              />
-              <span className="shrink-0 text-xs text-slate-500">{body.length}/5000</span>
-            </div>
           </div>
 
-          <footer className="border-t border-slate-200 bg-slate-50 px-5 py-3">
-            {error ? <p role="alert" className="mb-2 text-sm font-medium text-rose-600">{error}</p> : null}
-            <CreditNote state={creditUi(creditState)} />
-            <div className="flex items-center justify-between gap-3">
-              <p role="note" className="text-xs text-slate-500">
-                Publishing is coming soon. This saves a draft on this device.
+          <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2">
+            <label htmlFor="post-tags" className={`shrink-0 ${labelCls}`}>Tags</label>
+            <input
+              id="post-tags"
+              value={tags}
+              onChange={(e) => setTags(e.target.value)}
+              placeholder="robotics, iot, agriculture"
+              className="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs text-slate-900 outline-none placeholder:text-slate-400 focus:ring-0"
+            />
+            <span className="shrink-0 text-[10px] text-slate-500">{body.length}/5000</span>
+          </div>
+
+          <div>
+            {error ? <p role="alert" className="mb-2 text-xs font-medium text-rose-600">{error}</p> : null}
+            <PreflightNote status={creditState.status} message={'message' in creditState ? creditState.message : undefined} />
+            <CreditNote state={credit} />
+            <button
+              type="button"
+              id="publish-button"
+              aria-disabled={publishBlocked || submitting}
+              aria-describedby="publish-reason"
+              onClick={attemptPublish}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2.5 text-xs font-bold text-white shadow transition-all hover:bg-indigo-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-indigo-600"
+            >
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />
+              </svg>
+              {submitting ? 'Checking…' : 'Publish Post'}
+            </button>
+            <div className="mt-2 flex items-center justify-between gap-3">
+              <p role="note" className="text-[11px] text-slate-500" id="publish-reason">
+                {publishReason}
               </p>
               <button
                 type="button"
                 onClick={submit}
-                className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center rounded-xl bg-gradient-to-r from-[#FF9933] to-amber-600 px-6 text-sm font-bold text-white shadow-md transition hover:brightness-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50"
+                className="shrink-0 cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50"
               >
                 Save draft
               </button>
             </div>
-          </footer>
+          </div>
         </section>
       </div>
     </AppShell>
