@@ -150,6 +150,19 @@ export class PostsService {
     return toView(post);
   }
 
+  /**
+   * Throws a draft away (it is kept out of every list, not erased). Only a
+   * draft can go: a published post has spent a credit and stays.
+   */
+  async discardDraft(userId: string, postId: string): Promise<void> {
+    await this.access.findManageablePost(userId, postId);
+    const changed = await this.prisma.post.updateMany({
+      where: { id: postId, deletedAt: null, status: 'draft' },
+      data: { deletedAt: new Date() },
+    });
+    if (changed.count === 0) throw new ConflictException(POST_ERRORS.PUBLISHED_LOCKED);
+  }
+
   /** The caller's own account's drafts, most recently edited first. */
   async listDrafts(
     userId: string,

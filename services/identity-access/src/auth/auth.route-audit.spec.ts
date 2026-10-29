@@ -170,6 +170,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/posts/drafts': 'session',
   'GET /api/posts/:postId': 'session',
   'PATCH /api/posts/:postId': 'session',
+  'DELETE /api/posts/:postId': 'session',
   'POST /api/posts/:postId/publish': 'session',
 };
 
