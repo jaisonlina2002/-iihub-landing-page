@@ -50,7 +50,7 @@ for accounts with no credits.
     },
     {
       "id": "problem_statement",
-      "label": "Problem Statement/Corporate Bounty",
+      "label": "Problem Statement",
       "domain": "ventures_innovation"
     }
   ],
@@ -88,8 +88,9 @@ hackathon           challenge_competition  funding_opportunity  lab_resource
 ```
 
 > **Key by `id`, never by `label`.** The previous UI hardcoded this list and its
-> labels had already drifted from the approved ones (`Problem Statement` vs
-> `Problem Statement/Corporate Bounty`). The `id` is enforced by a database
+> labels drift over time (the `problem_statement` label was
+> `Problem Statement/Corporate Bounty` before the team shortened it to
+> `Problem Statement`). The `id` is enforced by a database
 > `CHECK` constraint and will not change.
 
 ---

@@ -40,7 +40,7 @@ const CATALOG = {
     { id: 'internship_opening', label: 'Internship Opening', domain: 'talent_opportunities' },
     { id: 'job_opening', label: 'Job Opening', domain: 'talent_opportunities' },
     { id: 'freelance_gig', label: 'Freelance Gig', domain: 'talent_opportunities' },
-    { id: 'problem_statement', label: 'Problem Statement/Corporate Bounty', domain: 'ecosystem_enablement' },
+    { id: 'problem_statement', label: 'Problem Statement', domain: 'ecosystem_enablement' },
     { id: 'hackathon', label: 'Hackathon', domain: 'ecosystem_enablement' },
     { id: 'challenge_competition', label: 'Challenge/Competition', domain: 'ecosystem_enablement' },
     { id: 'funding_opportunity', label: 'Funding Opportunity', domain: 'ecosystem_enablement' },

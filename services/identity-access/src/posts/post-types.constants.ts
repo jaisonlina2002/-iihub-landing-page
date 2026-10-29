@@ -96,7 +96,7 @@ export const POST_TYPES: readonly PostType[] = [
   { id: 'startup_venture', label: 'Startup Venture', domain: 'ventures_innovation' },
   {
     id: 'problem_statement',
-    label: 'Problem Statement/Corporate Bounty',
+    label: 'Problem Statement',
     domain: 'ventures_innovation',
   },
 
