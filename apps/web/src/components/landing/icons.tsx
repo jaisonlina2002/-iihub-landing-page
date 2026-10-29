@@ -1,8 +1,9 @@
 import type { ReactElement } from 'react';
 
 /**
- * Small stroke icon set (24x24 grid) for the landing page. Decorative only:
- * every icon sits next to visible text, so they are hidden from assistive tech.
+ * Small stroke icon set (24x24 grid) for the landing page and the post-type
+ * picker. Decorative only: every icon sits next to visible text, so they are
+ * hidden from assistive tech.
  */
 const PATHS = {
   user: (
@@ -63,6 +64,76 @@ const PATHS = {
     <>
       <rect x="5" y="11" width="14" height="10" rx="2" />
       <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </>
+  ),
+  // Post-type icons (create-post picker), matching the reference site's choice:
+  graduationCap: (
+    <>
+      <path d="M12 4 2 9l10 5 10-5-10-5Z" />
+      <path d="M6 11.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5" />
+      <path d="M22 9v5" />
+    </>
+  ),
+  userGraduate: (
+    <>
+      <path d="M12 2.5 5 5.5l7 3 7-3-7-3Z" />
+      <circle cx="12" cy="10.5" r="3" />
+      <path d="M6 21v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1" />
+      <path d="M19 5.5v3" />
+    </>
+  ),
+  book: (
+    <>
+      <path d="M12 6.5C10 5 7 4.5 4 4.5v13c3 0 6 .5 8 2 2-1.5 5-2 8-2v-13c-3 0-6 .5-8 2Z" />
+      <path d="M12 6.5v13" />
+    </>
+  ),
+  lightbulb: (
+    <>
+      <path d="M9.5 18h5M10.5 21.5h3" />
+      <path d="M12 2.5a6.5 6.5 0 0 0-4 11.7c.7.6 1.1 1.4 1.1 2.3V18h5.8v-1.5c0-.9.4-1.7 1.1-2.3A6.5 6.5 0 0 0 12 2.5Z" />
+    </>
+  ),
+  rocket: (
+    <>
+      <path d="M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2 0-2.8-.8-.7-2.2-.7-3 .8Z" />
+      <path d="M12 15l-3-3c.5-3.5 2.5-7 6-9 2.5-1.5 6-2 6-2s-.5 3.5-2 6c-2 3.5-5.5 5.5-9 6" />
+      <path d="M9 12H4l2-2-1-3 4 1" />
+    </>
+  ),
+  laptopCode: (
+    <>
+      <rect x="4" y="5" width="16" height="11" rx="1.5" />
+      <path d="M2 19.5h20" />
+      <path d="M9.8 8.8 8.5 10.2l1.3 1.4M14.2 8.8l1.3 1.4-1.3 1.4M12.4 8.4l-1 3.6" />
+    </>
+  ),
+  alertTriangle: (
+    <>
+      <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+      <path d="M12 9v4M12 17h.01" />
+    </>
+  ),
+  flagCheckered: (
+    <>
+      <path d="M5 21.5V3.5" />
+      <path d="M5 4.5h14v11H5z" />
+      <path d="M12 4.5v11M5 10h14" />
+    </>
+  ),
+  trophy: (
+    <>
+      <path d="M7.5 4h9v4.5a4.5 4.5 0 0 1-9 0V4Z" />
+      <path d="M7.5 6H4.5a3.5 3.5 0 0 0 3 4.5M16.5 6h3a3.5 3.5 0 0 1-3 4.5" />
+      <path d="M12 13v3.5" />
+      <path d="M9.5 16.5h5l1 4.5h-7Z" />
+    </>
+  ),
+  userTie: (
+    <>
+      <circle cx="12" cy="6.5" r="3.5" />
+      <path d="M5 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1" />
+      <path d="M11.3 12h1.4l.6 1.8-1.3 1.7 1.4 4.5h-2.2l1.4-4.5-1.3-1.7.6-1.8Z" />
     </>
   ),
   arrow: <path d="M5 12h14M13 6l6 6-6 6" />,

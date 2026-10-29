@@ -5,14 +5,16 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import AppShell from "@/components/app/AppShell";
 import AttachmentUploader from "@/components/create/AttachmentUploader";
+import { Icon } from "@/components/landing/icons";
 import { getErrorMessage } from "@/lib/api/client";
 import { fetchPostCatalog } from "@/lib/api/posts";
 import type { PostCatalog } from "@/lib/api/posts.types";
 import { creditUi, fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
-import { addDraft, parseTags } from "@/lib/posts/drafts";
+import { addDraft } from "@/lib/posts/drafts";
 import {
   defaultOptionFor,
   formForType,
+  iconForType,
   optionsFor,
   sortCatalogTypes,
   validateDraft,
@@ -23,10 +25,11 @@ import {
 
 /**
  * Create post, laid out like the approved composer: header, the PST-02
- * catalog as a selectable grid, and the reference's per-type fields — a
- * titled first field, the type's own middle row, then the shared Description
- * box. Draft saving and publishing stay separate; publishing re-asks
- * pre-flight and, until PST-05 ships, says so without losing typed text.
+ * catalog as a selectable grid with one icon per type, and the reference's
+ * per-type fields — a titled first field, the type's own middle row, then the
+ * shared Description box. Draft saving and publishing stay separate;
+ * publishing re-asks pre-flight and, until PST-05 ships, says so without
+ * losing typed text.
  *
  * Fonts follow the team convention: Inter everywhere by default, Outfit only
  * via the `font-heading` class on headings — no font-family in styles here.
@@ -122,7 +125,6 @@ export default function CreatePostPage() {
   // every type keeps whatever was typed into it — nothing is discarded and
   // nothing leaks from one type into another.
   const [valuesByType, setValuesByType] = useState<Record<string, Record<string, string>>>({});
-  const [tags, setTags] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [creditState, setCreditState] = useState<CreditState>({ status: 'loading' });
@@ -204,11 +206,14 @@ export default function CreatePostPage() {
     const result = validateDraft({ typeId, title, description: body });
     setFieldErrors(result.errors);
     if (result.first) return setError(result.first);
+    // Tags stay in the draft shape for FeedList compatibility, but the
+    // composer no longer asks for them: the API has no tags column, so an
+    // input here would promise data that publishing could never keep.
     const saved = addDraft({
       type: selectedType?.label ?? typeId,
       title: title.trim() || titleFrom(body),
       body: body.trim(),
-      tags: parseTags(tags),
+      tags: [],
       mentor: (values.mentor ?? "").trim(),
       fields: Object.fromEntries(
         formCfg.fields.map((field) => [
@@ -336,21 +341,10 @@ export default function CreatePostPage() {
                             : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
                         }`}
                       >
-                        <svg
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth={1.5}
-                          className={`h-4 w-4 shrink-0 ${selected ? "text-white" : "text-slate-400"}`}
-                          aria-hidden="true"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="M4 5.5A1.5 1.5 0 0 1 5.5 4h9L20 9.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13Z"
-                          />
-                          <path strokeLinecap="round" d="M14 4v6h6" />
-                        </svg>
+                        <Icon
+                          name={iconForType(t.id)}
+                          className={`h-4 w-4 shrink-0 sm:h-5 sm:w-5 ${selected ? "text-white" : "text-slate-400"}`}
+                        />
                         <span className="min-w-0 flex-1">{t.label}</span>
                       </button>
                     );
@@ -477,16 +471,8 @@ export default function CreatePostPage() {
                 create; until then files validate and queue here. */}
             <AttachmentUploader postId={null} />
 
-            <div className="flex items-center gap-2 border-t border-slate-200 py-3">
-              <label htmlFor="post-tags" className="shrink-0 text-sm font-semibold text-slate-700">Tags</label>
-              <input
-                id="post-tags"
-                value={tags}
-                onChange={(e) => setTags(e.target.value)}
-                placeholder="robotics, iot, agriculture"
-                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:ring-0"
-              />
-              <span className="shrink-0 text-xs text-slate-500">{body.length}/5000</span>
+            <div className="flex items-center justify-end border-t border-slate-200 py-3">
+              <span className="text-xs text-slate-500">{body.length}/5000</span>
             </div>
           </div>
 

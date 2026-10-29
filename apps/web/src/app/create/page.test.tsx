@@ -76,7 +76,6 @@ async function chooseTypeAndWrite() {
       target: { value: 'My project\nA long enough description.' },
     }),
   );
-  fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'AI, ai, iot' } });
 }
 
 describe('Create post', () => {
@@ -109,11 +108,12 @@ describe('Create post', () => {
     fireEvent.change(screen.getByLabelText('Description'), {
       target: { value: 'My project\nA long enough description.' },
     });
-    fireEvent.change(screen.getByLabelText('Tags'), { target: { value: 'AI, ai, iot' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
     expect(push).toHaveBeenCalledWith('/home');
-    expect(loadDrafts()[0]).toMatchObject({ title: 'My project', tags: ['ai', 'iot'] });
+    // The composer no longer asks for tags; the draft keeps an empty list for
+    // FeedList compatibility.
+    expect(loadDrafts()[0]).toMatchObject({ title: 'My project', tags: [] });
   });
 
   it('shows the checking state first, and stays out of credit things while the API is silent', async () => {
@@ -222,7 +222,6 @@ describe('Create post', () => {
     expect(screen.getByLabelText('Description')).toHaveValue(
       'My project\nA long enough description.',
     );
-    expect(screen.getByLabelText('Tags')).toHaveValue('AI, ai, iot');
   });
 
   it('reports a session expiry from the publish re-check and keeps the typing', async () => {
@@ -353,6 +352,13 @@ describe('Create post', () => {
     expect(screen.getByText('Ready to upload')).toBeInTheDocument();
     expect(screen.getByText('setup.exe')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(/That file type is not allowed/);
+  });
+
+  it('offers no tags input — the API has no tags column, so the composer does not promise one', async () => {
+    render(<CreatePostPage />);
+    await typeTiles();
+    expect(screen.queryByLabelText('Tags')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Post tags')).not.toBeInTheDocument();
   });
 });
 

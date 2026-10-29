@@ -1,4 +1,5 @@
 import type { PostType } from '@/lib/api/posts.types';
+import type { IconName } from '@/components/landing/icons';
 
 /**
  * The create-post form's configuration: one renderer, 15 catalog types, no
@@ -342,4 +343,32 @@ export function validatePublish(values: ComposerValues): ValidationResult {
     errors,
     first: errors.type ?? errors.title ?? errors.description ?? null,
   };
+}
+
+/**
+ * One icon per type, echoing the reference site's choice (graduation cap for
+ * UG STEM, trophy for Challenge/Competition, ...) drawn from our own stroke
+ * set, so the picker keeps a single visual language. Keyed by id, never label.
+ */
+export const POST_TYPE_ICONS: Readonly<Record<string, IconName>> = {
+  ug_stem_project: 'graduationCap',
+  pg_project: 'userGraduate',
+  thesis: 'book',
+  research_paper: 'file',
+  startup_idea: 'lightbulb',
+  startup_venture: 'rocket',
+  internship_opening: 'briefcase',
+  job_opening: 'building',
+  freelance_gig: 'laptopCode',
+  problem_statement: 'alertTriangle',
+  hackathon: 'flagCheckered',
+  challenge_competition: 'trophy',
+  funding_opportunity: 'wallet',
+  lab_resource: 'flask',
+  mentor_opportunity: 'userTie',
+};
+
+/** Unknown or future types keep the plain file glyph — never a wrong picture. */
+export function iconForType(typeId: string): IconName {
+  return POST_TYPE_ICONS[typeId] ?? 'file';
 }
