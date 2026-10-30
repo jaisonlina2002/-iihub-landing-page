@@ -1,4 +1,4 @@
-﻿import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { ApiError } from '@/lib/api/client';
 import CreatePostPage from './page';
@@ -171,7 +171,7 @@ describe('Create post', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/home'));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
     expect(createDraft).toHaveBeenCalledTimes(1);
     expect(createDraft).toHaveBeenCalledWith({
       postType: 'ug_stem_project',
@@ -186,7 +186,7 @@ describe('Create post', () => {
   it('opens as milestone-2\'s dialog: heading, Close link to Home, the full catalog', async () => {
     render(<CreatePostPage />);
     expect(screen.getByRole('heading', { name: 'Create a Post' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Close' })).toHaveAttribute('href', '/home');
+    expect(screen.getByRole('link', { name: 'Close' })).toHaveAttribute('href', '/feed');
     expect(await typeTiles()).toHaveLength(15);
   });
 
@@ -456,7 +456,7 @@ describe('Create post', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/home'));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
     // Parsed the way the old box parsed them — trimmed, lower case, unique —
     // and kept inside details, where the server can store them today.
     expect(createDraft).toHaveBeenCalledWith(
@@ -499,7 +499,7 @@ describe('PST-05 drafts and publish (the real routes)', () => {
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/home'));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
     push.mockReset();
     expect(createDraft).toHaveBeenCalledTimes(1);
 
@@ -507,7 +507,7 @@ describe('PST-05 drafts and publish (the real routes)', () => {
       target: { value: 'My project\nA long enough description, edited.' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/home'));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
 
     expect(updateDraft).toHaveBeenCalledWith('post-1', {
       expectedVersion: 1,
@@ -528,7 +528,7 @@ describe('PST-05 drafts and publish (the real routes)', () => {
     await chooseTypeAndWrite();
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/home'));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
 
     expect(createDraft).toHaveBeenCalledTimes(1);
     expect(publishDraft).toHaveBeenCalledWith('post-1');
@@ -700,7 +700,7 @@ describe('Per-type fields, as the reference shows them', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/home'));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
     expect(createDraft).toHaveBeenCalledWith(
       expect.objectContaining({
         postType: 'job_opening',
@@ -742,7 +742,7 @@ describe('Per-type fields, as the reference shows them', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/home'));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
     expect(getPost).toHaveBeenCalledWith('post-1');
     expect(updateDraft).toHaveBeenCalledWith(
       'post-1',

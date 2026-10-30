@@ -68,7 +68,7 @@ function OtpScreen() {
         // A returning member: the OTP screen gives them the app, never the
         // sign-up-only welcome/profile screens. The callback they were
         // heading for wins when it is a safe internal path.
-        router.push(resolvePostAuthPath(callbackUrl, '/home'));
+        router.push(resolvePostAuthPath(callbackUrl, '/feed'));
         return;
       }
 

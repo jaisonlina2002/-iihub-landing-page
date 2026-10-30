@@ -4,7 +4,7 @@ import AppShell from './AppShell';
 import ProfilePanel from './ProfilePanel';
 
 jest.mock('next/navigation', () => ({
-  usePathname: () => '/home',
+  usePathname: () => '/feed',
   useRouter: () => ({ push: jest.fn() }),
 }));
 
