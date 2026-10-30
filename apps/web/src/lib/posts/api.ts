@@ -1,0 +1,113 @@
+/**
+ * Client for the posts service's drafts and publish routes (`/api/posts`, see
+ * docs/post-drafts-publish.md). The account is taken from the session on the
+ * server, so nothing here ever sends an account id or a balance.
+ */
+
+import { API_BASE_URL } from '@/lib/api/client';
+
+export interface PostRecord {
+  id: string;
+  accountType: string;
+  /** One of the codes in `types.ts`. */
+  postType: string;
+  status: 'draft' | 'published' | string;
+  title: string | null;
+  body: string | null;
+  /** What the screen keeps beyond title and description: tags and the type's extra fields. */
+  details: PostDetails;
+  /** Sent back as `expectedVersion` when editing, so a stale save is refused. */
+  version: number;
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PostDetails {
+  tags?: string[];
+  fields?: Record<string, string>;
+}
+
+export interface DraftInput {
+  postType: string;
+  title: string;
+  body: string;
+  details: PostDetails;
+}
+
+/** An error from the posts service, with the parts the screens act on. */
+export class PostsError extends Error {
+  readonly status?: number;
+  /** "insufficient_credits" on a 402. */
+  readonly code?: string;
+  /** The balance the server saw, on a 402. */
+  readonly balance?: number;
+  /** The fields that stopped a publish, on a 422. */
+  readonly missing?: string[];
+
+  constructor(message: string, status?: number, extra: { code?: string; balance?: number; missing?: string[] } = {}) {
+    super(message);
+    this.name = 'PostsError';
+    this.status = status;
+    this.code = extra.code;
+    this.balance = extra.balance;
+    this.missing = extra.missing;
+  }
+}
+
+async function call<T>(method: string, path: string, body?: object): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      credentials: 'include',
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new PostsError('Cannot reach the server. Check your connection.');
+  }
+
+  let data: Record<string, unknown> | null = null;
+  try {
+    data = (await response.json()) as Record<string, unknown>;
+  } catch {
+    // 204 and empty bodies
+  }
+
+  if (!response.ok) {
+    const raw = data?.message;
+    const message = Array.isArray(raw) ? raw.join(', ') : typeof raw === 'string' ? raw : undefined;
+    throw new PostsError(
+      response.status === 401
+        ? 'Your session has ended. Sign in again.'
+        : (message ?? 'Something went wrong. Please try again.'),
+      response.status,
+      {
+        code: typeof data?.code === 'string' ? data.code : undefined,
+        balance: typeof data?.balance === 'number' ? data.balance : undefined,
+        missing: Array.isArray(data?.missing) ? (data.missing as string[]) : undefined,
+      },
+    );
+  }
+  return data as T;
+}
+
+export const createDraft = async (input: DraftInput) =>
+  (await call<{ post: PostRecord }>('POST', '/api/posts/drafts', input)).post;
+
+export const updateDraft = async (id: string, expectedVersion: number, input: DraftInput) =>
+  (await call<{ post: PostRecord }>('PATCH', `/api/posts/${id}`, { expectedVersion, ...input })).post;
+
+export const getPost = async (id: string) => (await call<{ post: PostRecord }>('GET', `/api/posts/${id}`)).post;
+
+export const listDrafts = (limit = 20) =>
+  call<{ drafts: PostRecord[]; total: number }>('GET', `/api/posts/drafts?limit=${limit}`);
+
+export const discardDraft = async (id: string) => {
+  await call<null>('DELETE', `/api/posts/${id}`);
+};
+
+/** Publishes and spends one credit. A repeat answers the same post with `charged: false`. */
+export const publishPost = (id: string) =>
+  call<{ post: PostRecord; charged: boolean }>('POST', `/api/posts/${id}/publish`);

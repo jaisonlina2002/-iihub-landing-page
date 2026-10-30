@@ -42,6 +42,12 @@ export const USER_ACTIONS = [
   'otp_resend',
   'refresh',
   'password_reset',
+  // Signed-in management of the person's own sign-in details.
+  'password_change',
+  'contact_code_sent',
+  'contact_verify',
+  'contact_change',
+  'name_change',
   // M2-4-06: an organisation and its one admin sign up together.
   'org_register',
 ] as const;

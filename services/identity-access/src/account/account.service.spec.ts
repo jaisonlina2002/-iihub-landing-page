@@ -1,0 +1,323 @@
+import { describe, expect, it, jest } from '@jest/globals';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  GoneException,
+  HttpException,
+} from '@nestjs/common';
+import * as bcrypt from 'bcryptjs';
+
+import { OtpService } from '../otp/otp.service';
+import { AccountService, maskEmail, maskPhone, normalisePhone } from './account.service';
+
+/** The few Redis commands the service and OtpService use, held in memory. */
+class FakeRedis {
+  private store = new Map<string, string>();
+  async get(key: string) {
+    return this.store.get(key) ?? null;
+  }
+  async set(key: string, value: string) {
+    this.store.set(key, value);
+    return 'OK';
+  }
+  async del(key: string) {
+    return this.store.delete(key) ? 1 : 0;
+  }
+  async incr(key: string) {
+    const next = Number(this.store.get(key) ?? 0) + 1;
+    this.store.set(key, String(next));
+    return next;
+  }
+  async expire() {
+    return 1;
+  }
+  async ttl(key: string) {
+    return this.store.has(key) ? 30 : -2;
+  }
+  clearCooldowns() {
+    for (const key of [...this.store.keys()]) if (key.startsWith('otp:cooldown:')) this.store.delete(key);
+  }
+}
+
+interface FakeUser {
+  id: string;
+  firstName: string;
+  lastName: string | null;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  emailVerified: boolean;
+  phoneVerified: boolean;
+  passwordHash: string | null;
+}
+
+const PASSWORD = 'Current@12345';
+const ctx = { sessionId: 's1', ipAddress: '127.0.0.1', userAgent: 'jest' };
+
+function setup(overrides: Partial<FakeUser> = {}) {
+  const users: FakeUser[] = [
+    {
+      id: 'u1',
+      firstName: 'Asha',
+      lastName: 'Rao',
+      fullName: 'Asha Rao',
+      email: 'asha@example.in',
+      phone: '+919876543210',
+      emailVerified: true,
+      phoneVerified: false,
+      passwordHash: bcrypt.hashSync(PASSWORD, 4),
+      ...overrides,
+    },
+    {
+      id: 'u2',
+      firstName: 'Ravi',
+      lastName: null,
+      fullName: 'Ravi',
+      email: 'ravi@example.in',
+      phone: '+919000000001',
+      emailVerified: true,
+      phoneVerified: true,
+      passwordHash: null,
+    },
+  ];
+
+  const prisma = {
+    user: {
+      findUnique: jest.fn(async ({ where }: { where: { id: string } }) => users.find((u) => u.id === where.id) ?? null),
+      findFirst: jest.fn(async ({ where }: { where: { email?: string; phone?: string } }) =>
+        users.find((u) => (where.email ? u.email === where.email : u.phone === where.phone)) ?? null,
+      ),
+      update: jest.fn(async ({ where, data }: { where: { id: string }; data: Partial<FakeUser> }) => {
+        const user = users.find((u) => u.id === where.id)!;
+        Object.assign(user, data);
+        return user;
+      }),
+    },
+  };
+
+  const sent: { channel: 'email' | 'sms'; to: string; code: string }[] = [];
+  const provider = {
+    name: 'fake',
+    sendEmail: jest.fn(async (to: string, code: string) => void sent.push({ channel: 'email', to, code })),
+    sendSms: jest.fn(async (to: string, code: string) => void sent.push({ channel: 'sms', to, code })),
+  };
+
+  const redis = new FakeRedis();
+  const otp = new OtpService(redis as never, provider);
+  const sessions = {
+    listSessionIds: jest.fn(async () => ['s1', 's2', 's3']),
+    revoke: jest.fn(async (_userId: string, _sessionId: string): Promise<void> => undefined),
+  };
+  const audit = { logAction: jest.fn(async (_input: unknown): Promise<void> => undefined) };
+
+  const service = new AccountService(prisma as never, otp, sessions as never, audit as never, redis as never);
+  return { service, users, prisma, sent, redis, sessions, audit };
+}
+
+describe('AccountService', () => {
+  describe('changePassword', () => {
+    it('changes it, keeps this session and signs the others out', async () => {
+      const { service, users, sessions, audit } = setup();
+
+      await service.changePassword('u1', { currentPassword: PASSWORD, newPassword: 'Brand@New12345' }, ctx);
+
+      expect(await bcrypt.compare('Brand@New12345', users[0].passwordHash!)).toBe(true);
+      expect(sessions.revoke).toHaveBeenCalledTimes(2);
+      expect(sessions.revoke).toHaveBeenCalledWith('u1', 's2');
+      expect(sessions.revoke).toHaveBeenCalledWith('u1', 's3');
+      expect(sessions.revoke).not.toHaveBeenCalledWith('u1', 's1');
+      expect(audit.logAction).toHaveBeenCalledWith(expect.objectContaining({ action: 'password_change', actorId: 'u1' }));
+    });
+
+    it('refuses a wrong current password and leaves the hash alone', async () => {
+      const { service, users } = setup();
+      const before = users[0].passwordHash;
+
+      await expect(
+        service.changePassword('u1', { currentPassword: 'Wrong@12345', newPassword: 'Brand@New12345' }, ctx),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(users[0].passwordHash).toBe(before);
+    });
+
+    it('pauses after five wrong passwords, even for the right one', async () => {
+      const { service } = setup();
+      for (let i = 0; i < 5; i += 1) {
+        await expect(
+          service.changePassword('u1', { currentPassword: 'Wrong@12345', newPassword: 'Brand@New12345' }, ctx),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+      }
+      const attempt = service.changePassword('u1', { currentPassword: PASSWORD, newPassword: 'Brand@New12345' }, ctx);
+      await expect(attempt).rejects.toBeInstanceOf(HttpException);
+      await expect(attempt).rejects.toMatchObject({ status: 429 });
+    });
+
+    it('refuses the same password again', async () => {
+      const { service } = setup();
+      await expect(
+        service.changePassword('u1', { currentPassword: PASSWORD, newPassword: PASSWORD }, ctx),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('explains that a Google-only account has no password to change', async () => {
+      const { service } = setup({ passwordHash: null });
+      await expect(
+        service.changePassword('u1', { currentPassword: 'x', newPassword: 'Brand@New12345' }, ctx),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('verifying the current mobile number', () => {
+    it('sends a code by SMS to the saved number and marks it verified when entered', async () => {
+      const { service, users, sent, audit } = setup();
+
+      const reply = await service.sendContactCode('u1', { channel: 'phone' }, ctx);
+      expect(reply).toMatchObject({ mode: 'verify', sentTo: '+91 ••••••3210' });
+      expect(sent).toEqual([{ channel: 'sms', to: '+919876543210', code: expect.stringMatching(/^\d{6}$/) }]);
+
+      const done = await service.verifyContact('u1', { channel: 'phone', otp: sent[0].code }, ctx);
+      expect(done).toMatchObject({ phoneVerified: true, phone: '+919876543210' });
+      expect(users[0].phoneVerified).toBe(true);
+      expect(audit.logAction).toHaveBeenCalledWith(expect.objectContaining({ action: 'contact_verify' }));
+    });
+
+    it('does not verify on a wrong code', async () => {
+      const { service, users } = setup();
+      await service.sendContactCode('u1', { channel: 'phone' }, ctx);
+
+      await expect(service.verifyContact('u1', { channel: 'phone', otp: '000000' }, ctx)).rejects.toMatchObject({
+        status: 401,
+      });
+      expect(users[0].phoneVerified).toBe(false);
+    });
+
+    it('says so when it is already verified', async () => {
+      const { service } = setup({ phoneVerified: true });
+      await expect(service.sendContactCode('u1', { channel: 'phone' }, ctx)).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('asks for a number first when there is none', async () => {
+      const { service } = setup({ phone: null });
+      await expect(service.sendContactCode('u1', { channel: 'phone' }, ctx)).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('changing the email', () => {
+    it('needs the password, sends the code to the NEW address, and changes only once it is entered', async () => {
+      const { service, users, sent } = setup();
+
+      await expect(
+        service.sendContactCode('u1', { channel: 'email', value: 'new@example.in' }, ctx),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        service.sendContactCode('u1', { channel: 'email', value: 'new@example.in', password: 'Wrong@12345' }, ctx),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(sent).toHaveLength(0);
+
+      const reply = await service.sendContactCode(
+        'u1',
+        { channel: 'email', value: ' New@Example.in ', password: PASSWORD },
+        ctx,
+      );
+      expect(reply).toMatchObject({ mode: 'change', sentTo: 'n***@example.in' });
+      expect(sent).toEqual([{ channel: 'email', to: 'new@example.in', code: expect.any(String) }]);
+      expect(users[0].email).toBe('asha@example.in'); // nothing changes yet
+
+      const done = await service.verifyContact('u1', { channel: 'email', otp: sent[0].code }, ctx);
+      expect(done).toMatchObject({ email: 'new@example.in', emailVerified: true });
+      expect(users[0].email).toBe('new@example.in');
+    });
+
+    it('refuses an email another account already uses', async () => {
+      const { service, sent } = setup();
+      await expect(
+        service.sendContactCode('u1', { channel: 'email', value: 'ravi@example.in', password: PASSWORD }, ctx),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(sent).toHaveLength(0);
+    });
+
+    it('refuses an invalid address and the one already on the account', async () => {
+      const { service } = setup();
+      await expect(
+        service.sendContactCode('u1', { channel: 'email', value: 'not-an-email', password: PASSWORD }, ctx),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        service.sendContactCode('u1', { channel: 'email', value: 'asha@example.in', password: PASSWORD }, ctx),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('is not allowed for an account that signs in with Google', async () => {
+      const { service } = setup({ passwordHash: null });
+      await expect(
+        service.sendContactCode('u1', { channel: 'email', value: 'new@example.in' }, ctx),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+  });
+
+  describe('changing the mobile number', () => {
+    it('accepts any common way of typing it, and verifies the new number', async () => {
+      const { service, users, sent } = setup({ phoneVerified: true });
+
+      await service.sendContactCode('u1', { channel: 'phone', value: '+91 98765 11111', password: PASSWORD }, ctx);
+      expect(sent[0]).toMatchObject({ channel: 'sms', to: '+919876511111' });
+
+      await service.verifyContact('u1', { channel: 'phone', otp: sent[0].code }, ctx);
+      expect(users[0]).toMatchObject({ phone: '+919876511111', phoneVerified: true });
+    });
+
+    it('rejects something that is not a mobile number', async () => {
+      const { service } = setup();
+      await expect(
+        service.sendContactCode('u1', { channel: 'phone', value: '12345', password: PASSWORD }, ctx),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('refuses a number another account already uses', async () => {
+      const { service } = setup();
+      await expect(
+        service.sendContactCode('u1', { channel: 'phone', value: '9000000001', password: PASSWORD }, ctx),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+  });
+
+  describe('verifyContact without a request', () => {
+    it('answers 410 when no code was asked for, or it has expired', async () => {
+      const { service } = setup();
+      await expect(service.verifyContact('u1', { channel: 'email', otp: '123456' }, ctx)).rejects.toBeInstanceOf(
+        GoneException,
+      );
+    });
+  });
+
+  describe('updateName', () => {
+    it('saves the first and last name and the full name together', async () => {
+      const { service, users, audit } = setup();
+      const result = await service.updateName('u1', { firstName: 'Asha', lastName: 'Rao Iyer' }, ctx);
+
+      expect(result).toMatchObject({ fullName: 'Asha Rao Iyer' });
+      expect(users[0]).toMatchObject({ firstName: 'Asha', lastName: 'Rao Iyer', fullName: 'Asha Rao Iyer' });
+      expect(audit.logAction).toHaveBeenCalledWith(expect.objectContaining({ action: 'name_change' }));
+    });
+
+    it('allows a single-word name', async () => {
+      const { service, users } = setup();
+      await service.updateName('u1', { firstName: 'Asha' }, ctx);
+      expect(users[0]).toMatchObject({ fullName: 'Asha', lastName: null });
+    });
+  });
+});
+
+describe('contact helpers', () => {
+  it('normalises Indian mobile numbers', () => {
+    expect(normalisePhone('9876543210')).toBe('+919876543210');
+    expect(normalisePhone('+91 98765 43210')).toBe('+919876543210');
+    expect(normalisePhone('919876543210')).toBe('+919876543210');
+    expect(normalisePhone('5876543210')).toBeNull();
+    expect(normalisePhone('98765')).toBeNull();
+  });
+
+  it('masks what is shown back', () => {
+    expect(maskEmail('asha@example.in')).toBe('a***@example.in');
+    expect(maskPhone('+919876543210')).toBe('+91 ••••••3210');
+  });
+});

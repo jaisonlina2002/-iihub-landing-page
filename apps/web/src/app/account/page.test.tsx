@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import AccountPage from './page';
 
+jest.mock('@/components/app/useMe', () => ({
+  useMe: () => ({ me: { username: 'asha', location: '', avatarUrl: '' }, error: null }),
+}));
 jest.mock('next/navigation', () => ({
   usePathname: () => '/account',
   useRouter: () => ({ push: jest.fn() }),
@@ -23,6 +26,7 @@ const me = {
   phone: '+919876543210',
   accountType: 'individual',
   emailVerified: true,
+  phoneVerified: false,
   createdAt: '2026-01-05T00:00:00.000Z',
 };
 
@@ -40,6 +44,7 @@ describe('My account page', () => {
         return init?.method === 'PUT' ? (routes.save ?? reply(500, {})) : routes.privacy;
       }
       if (/\/api\/auth\/me$/.test(url) && routes.account) return reply(200, routes.account);
+      if (/\/api\/account\//.test(url)) return reply(200, { message: 'ok', fullName: 'Asha Iyer' });
       return reply(404, {});
     });
   }
@@ -49,15 +54,19 @@ describe('My account page', () => {
     global.fetch = fetchMock as unknown as typeof fetch;
   });
 
-  it('loads and shows the saved privacy settings', async () => {
-    serve({ privacy: reply(200, settings({ visibility: 'private', hideContactInfo: false })) });
+  it('shows a read-only privacy summary and sends changes to Settings', async () => {
+    serve({ privacy: reply(200, settings({ visibility: 'private', hideContactInfo: false })), account: me });
     render(<AccountPage />);
 
     expect(await screen.findByRole('heading', { name: 'My account' })).toBeInTheDocument();
     expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/profile\/privacy$/);
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ credentials: 'include' });
-    expect(screen.getByRole('radio', { name: /Private/ })).toBeChecked();
-    expect(screen.getByRole('switch', { name: 'Hide my contact details' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText('Only you')).toBeInTheDocument();
+    expect(screen.getByText('Shown on your profile')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Change in Settings/ })).toHaveAttribute('href', '/settings#privacy-visibility');
+    // Nothing here can be edited: the privacy controls live in Settings.
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
   });
 
   it('shows who the account belongs to, and how to change the password', async () => {
@@ -65,11 +74,23 @@ describe('My account page', () => {
     render(<AccountPage />);
 
     expect((await screen.findAllByText('asha@example.in')).length).toBeGreaterThan(0);
-    expect(screen.getByText('Verified')).toBeInTheDocument();
+    expect(screen.getAllByText('Verified').length).toBeGreaterThan(0);
     expect(screen.getByText('+919876543210')).toBeInTheDocument();
-    expect(screen.getByText('Individual')).toBeInTheDocument();
+    expect(screen.getAllByText('Individual').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Email me a code' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /coming soon/i })).toBeInTheDocument();
+  });
+
+  it('opens the profile editor instead of the setup wizard', async () => {
+    serve({ privacy: reply(200, settings()), account: me });
+    const heard: string[] = [];
+    const listen = (e: Event) => heard.push((e as CustomEvent<string>).detail);
+    window.addEventListener('iihub:edit-profile', listen);
+    render(<AccountPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Edit profile/ }));
+    expect(heard).toEqual(['about']);
+    expect(screen.queryByRole('link', { name: /profile-setup|setting up/i })).toBeNull();
+    window.removeEventListener('iihub:edit-profile', listen);
   });
 
   it('keeps the page working when the account details cannot be read', async () => {
@@ -80,66 +101,81 @@ describe('My account page', () => {
     expect(screen.queryByRole('heading', { name: /account details/i })).not.toBeInTheDocument();
   });
 
-  it('only enables Save once something changed, then saves in API names', async () => {
-    serve({
-      privacy: reply(200, settings()),
-      save: reply(200, settings({ visibility: 'custom', visibilityAudience: ['college'], visibilityPeople: ['ravi.s'] })),
-    });
-    render(<AccountPage />);
-    const save = await screen.findByRole('button', { name: 'Save changes' });
-    expect(save).toBeDisabled();
-
-    fireEvent.click(screen.getByRole('radio', { name: /Custom/ }));
-    fireEvent.click(screen.getByRole('checkbox', { name: /College/ }));
-    const box = screen.getByLabelText('Specific people');
-    fireEvent.change(box, { target: { value: '@Ravi.S' } });
-    fireEvent.keyDown(box, { key: 'Enter' });
-    expect(save).toBeEnabled();
-
-    fireEvent.click(save);
-    expect(await screen.findByText('Saved.')).toBeInTheDocument();
-
-    const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
-    expect(put?.[0]).toMatch(/\/api\/profile\/privacy$/);
-    expect(JSON.parse(put?.[1].body)).toEqual({
-      visibility: 'custom',
-      visibilityAudience: ['college'],
-      visibilityPeople: ['ravi.s'],
-      hideContactInfo: true,
-    });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled());
-  });
-
-  it('will not save a custom profile that names nobody', async () => {
-    serve({ privacy: reply(200, settings()) });
-    render(<AccountPage />);
-    await screen.findByRole('heading', { name: 'My account' });
-
-    fireEvent.click(screen.getByRole('radio', { name: /Custom/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Choose at least one group or person');
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
-  });
-
-  it('shows the server message when a save is refused', async () => {
-    serve({
-      privacy: reply(200, settings()),
-      save: reply(400, { message: ['Each person must be a valid username'] }),
-    });
-    render(<AccountPage />);
-    await screen.findByRole('heading', { name: 'My account' });
-
-    fireEvent.click(screen.getByRole('switch', { name: 'Hide my contact details' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Each person must be a valid username');
-  });
-
   it('asks a signed-out visitor to log in', async () => {
     serve({ privacy: reply(401, { message: 'Authentication required' }) });
     render(<AccountPage />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/log in/i);
     expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login');
+  });
+
+  it('shows verified or not for the email and the mobile, with Verify only where it is needed', async () => {
+    serve({ privacy: reply(200, settings()), account: me });
+    render(<AccountPage />);
+
+    await screen.findAllByText('asha@example.in');
+    const row = (label: string) => screen.getByText(label, { selector: 'dt' }).closest('dl')!.parentElement!;
+    expect(row('Email')).toHaveTextContent('Verified');
+    expect(row('Email')).not.toHaveTextContent('Not verified');
+    expect(row('Mobile')).toHaveTextContent('Not verified');
+
+    // Sign-up only verifies the email, so only the mobile offers "Verify".
+    expect(screen.getAllByRole('button', { name: 'Verify' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Change' })).toHaveLength(2);
+  });
+
+  it('opens the change dialog for the mobile number', async () => {
+    serve({ privacy: reply(200, settings()), account: me });
+    render(<AccountPage />);
+    await screen.findAllByText('asha@example.in');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Change' })[1]);
+    expect(screen.getByRole('dialog', { name: 'Change mobile number' })).toBeInTheDocument();
+  });
+
+  it('calls the card "Verified user" and lets the name be edited', async () => {
+    serve({ privacy: reply(200, settings()), account: me });
+    render(<AccountPage />);
+
+    expect(await screen.findByText('Verified user')).toBeInTheDocument();
+    expect(screen.queryByText('Email verified')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit name' }));
+    fireEvent.change(screen.getByLabelText('Last name'), { target: { value: 'Iyer' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
+
+    await waitFor(() => {
+      const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
+      expect(patch?.[0]).toMatch(/\/api\/account\/name$/);
+      expect(JSON.parse(patch?.[1].body)).toEqual({ firstName: 'Asha', lastName: 'Iyer' });
+    });
+  });
+
+  it('checks the new password before asking the server, then changes it', async () => {
+    serve({ privacy: reply(200, settings()), account: me });
+    render(<AccountPage />);
+    await screen.findByLabelText('Current password');
+
+    fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'Current@12345' } });
+    fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'Brand@New12345' } });
+    fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'Different@12345' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
+    expect(await screen.findByText('Passwords do not match.')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => /\/api\/account\/password$/.test(url))).toBe(false);
+
+    fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'Brand@New12345' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find(([url]) => /\/api\/account\/password$/.test(url));
+      expect(JSON.parse(post?.[1].body)).toEqual({ currentPassword: 'Current@12345', newPassword: 'Brand@New12345' });
+    });
+    expect(await screen.findByRole('status')).toBeInTheDocument();
+  });
+
+  it('keeps the forgot-password code flow for someone who does not know the current one', async () => {
+    serve({ privacy: reply(200, settings()), account: me });
+    render(<AccountPage />);
+    expect(await screen.findByText('Forgot your current password?')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Email me a code' })).toBeInTheDocument();
   });
 });

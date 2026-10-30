@@ -4,9 +4,11 @@ import { ApiError } from '@/lib/api/client';
 import CreatePostPage from './page';
 
 const push = jest.fn();
+let search = '';
 jest.mock('next/navigation', () => ({
   usePathname: () => '/create',
   useRouter: () => ({ push }),
+  useSearchParams: () => new URLSearchParams(search),
 }));
 jest.mock('@/components/app/useMe', () => ({
   useMe: () => ({ me: { username: 'asha', avatarUrl: '' }, error: null }),
@@ -33,6 +35,12 @@ jest.mock('@/lib/api/drafts', () => ({
   publishDraft: jest.fn(),
 }));
 
+// The resume path (?draft=<id>) reads the draft through the S5-frontend
+// client; only getPost is used by this screen.
+jest.mock('@/lib/posts/api', () => ({
+  getPost: jest.fn(),
+}));
+
 // Attachment bytes never leave the test runner; only the wiring is checked.
 jest.mock('@/lib/api/post-attachments', () => ({
   uploadPostAttachment: jest.fn(),
@@ -45,6 +53,7 @@ const fetchCatalog = jest.requireMock('@/lib/api/posts').fetchPostCatalog as jes
 const createDraft = jest.requireMock('@/lib/api/drafts').createDraft as jest.Mock;
 const updateDraft = jest.requireMock('@/lib/api/drafts').updateDraft as jest.Mock;
 const publishDraft = jest.requireMock('@/lib/api/drafts').publishDraft as jest.Mock;
+const getPost = jest.requireMock('@/lib/posts/api').getPost as jest.Mock;
 const uploadPostAttachment = jest.requireMock('@/lib/api/post-attachments')
   .uploadPostAttachment as jest.Mock;
 
@@ -129,6 +138,9 @@ function resetMocks() {
   updateDraft.mockResolvedValue({ ...SERVER_POST, version: 2 });
   publishDraft.mockReset();
   publishDraft.mockResolvedValue({ post: { ...SERVER_POST, status: 'published' }, charged: true });
+  getPost.mockReset();
+  getPost.mockResolvedValue(SERVER_POST);
+  search = '';
   uploadPostAttachment.mockReset();
   uploadPostAttachment.mockResolvedValue({ id: 'att-1', scanStatus: 'pending' });
 }
@@ -690,5 +702,52 @@ describe('Per-type fields, as the reference shows them', () => {
         },
       }),
     );
+  });
+
+  it('resumes a saved draft from ?draft= and saves edits to the same draft with its version', async () => {
+    search = '?draft=post-1';
+    getPost.mockResolvedValue({
+      ...SERVER_POST,
+      title: 'Saved title',
+      body: 'Saved body, long enough to keep.',
+      details: {
+        domain: 'Agriculture & Drone Systems',
+        mentor: '',
+        tags: 'robotics, iot',
+      },
+    });
+    render(<CreatePostPage />);
+
+    // The draft arrives and fills the form; the subtitle says which state we are in.
+    expect(await screen.findByLabelText('Project Title')).toHaveValue('Saved title');
+    expect(screen.getByLabelText('Description')).toHaveValue('Saved body, long enough to keep.');
+    expect(screen.getByLabelText('Tags')).toHaveValue('robotics, iot');
+    expect(screen.getByLabelText('Domain')).toHaveValue('Agriculture & Drone Systems');
+    expect(screen.getByText('Editing your saved draft.')).toBeInTheDocument();
+
+    // An edit goes to the SAME draft, carrying the loaded version.
+    fireEvent.change(screen.getByLabelText('Project Title'), {
+      target: { value: 'Edited title' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/home'));
+    expect(getPost).toHaveBeenCalledWith('post-1');
+    expect(updateDraft).toHaveBeenCalledWith(
+      'post-1',
+      expect.objectContaining({ expectedVersion: 1, title: 'Edited title' }),
+    );
+    expect(createDraft).not.toHaveBeenCalled();
+  });
+
+  it('refuses to open a post that is already published', async () => {
+    search = '?draft=post-1';
+    getPost.mockResolvedValue({ ...SERVER_POST, status: 'published' });
+    render(<CreatePostPage />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('That post is already published.');
+    // The form stays empty — nothing of a published post is put back on screen.
+    expect(screen.getByLabelText('Project Title')).toHaveValue('');
+    expect(getPost).toHaveBeenCalledWith('post-1');
   });
 });

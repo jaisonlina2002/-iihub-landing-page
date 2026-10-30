@@ -43,13 +43,17 @@ jest.mock('@/lib/posts/credits', () => ({
 }));
 
 describe('Profile panel', () => {
-  it('shows the name, headline, about text and the editor link', () => {
+  it('shows the name, headline, about text and an Edit button on each section', () => {
     render(<ProfilePanel />);
     expect(screen.getByRole('heading', { name: /Abhishek Patel/ })).toBeInTheDocument();
     expect(screen.getByLabelText('Verified')).toBeInTheDocument();
     expect(screen.getByText('Robotics Intern · IIT Patna Agritech Lab')).toBeInTheDocument();
     expect(screen.getByText(/lightweight electronic telemetry/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/profile-setup');
+    // Every section carries its own Edit button, and none goes to the setup wizard.
+    for (const name of ['Edit about me', 'Edit career timeline', 'Edit skills and links']) {
+      expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole('link', { name: /edit/i })).toBeNull();
   });
 
   it('lists work and study together, newest first', () => {
@@ -65,6 +69,22 @@ describe('Profile panel', () => {
   it('shows the real credit balance in the ledger section', async () => {
     render(<ProfilePanel />);
     expect(await screen.findByText('3 credits')).toBeInTheDocument();
+  });
+});
+
+describe('Edit buttons', () => {
+  it('ask the editor for the right section', () => {
+    const heard: string[] = [];
+    const listen = (e: Event) => heard.push((e as CustomEvent<string>).detail);
+    window.addEventListener('iihub:edit-profile', listen);
+    render(<ProfilePanel />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit about me' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit career timeline' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit skills and links' }));
+
+    expect(heard).toEqual(['about', 'timeline', 'skills']);
+    window.removeEventListener('iihub:edit-profile', listen);
   });
 });
 

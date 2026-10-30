@@ -88,6 +88,7 @@ export class AuthService {
         accountRole: true,
         accountState: true,
         emailVerified: true,
+        phoneVerified: true,
         accountType: true,
         createdAt: true,
       },

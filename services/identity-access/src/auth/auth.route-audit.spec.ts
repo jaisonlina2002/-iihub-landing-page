@@ -5,6 +5,7 @@ import { describe, expect, it } from '@jest/globals';
 import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 
+import { AccountController } from '../account/account.controller';
 import { AppController } from '../app.controller';
 import { HealthController } from '../health/health.controller';
 import { OrganisationProfileController } from '../organisation/organisation-profile.controller';
@@ -113,6 +114,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'organisation-profile.controller.ts', controller: OrganisationProfileController },
   { file: 'platform.controller.ts', controller: PlatformController },
   { file: 'pages.controller.ts', controller: PagesController },
+  { file: 'account.controller.ts', controller: AccountController },
   // Two controllers share this basename on disk (src/post/drafts and
   // src/posts), so both are audited under the same file name.
   { file: 'posts.controller.ts', controller: DraftPostsController },
@@ -177,7 +179,14 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/posts/drafts': 'session',
   'GET /api/posts/:postId': 'session',
   'PATCH /api/posts/:postId': 'session',
+  'DELETE /api/posts/:postId': 'session',
   'POST /api/posts/:postId/publish': 'session',
+  // Own sign-in details: signed-in only; each route acts on the session's own user,
+  // and changes need the current password or a code sent to the new address.
+  'PATCH /api/account/name': 'session',
+  'POST /api/account/password': 'session',
+  'POST /api/account/contact/send-code': 'session',
+  'POST /api/account/contact/verify': 'session',
 };
 
 const allRoutes = (): RouteInfo[] =>

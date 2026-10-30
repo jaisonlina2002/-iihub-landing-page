@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
 import AppShell from "@/components/app/AppShell";
 import AttachmentUploader from "@/components/create/AttachmentUploader";
 import { Icon } from "@/components/landing/icons";
@@ -16,6 +16,9 @@ import {
 } from "@/lib/api/drafts";
 import { fetchPostCatalog } from "@/lib/api/posts";
 import type { PostCatalog } from "@/lib/api/posts.types";
+// The resume path (?draft=<id>) reads the draft through the S5-frontend
+// client; our own save/publish calls stay in @/lib/api/posts.
+import { getPost } from "@/lib/posts/api";
 import { creditUi, fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
 import { parseTags } from "@/lib/posts/drafts";
 import {
@@ -131,9 +134,13 @@ interface DraftRef {
   version: number;
 }
 
-export default function CreatePostPage() {
+function CreatePostForm() {
   const router = useRouter();
+  const draftParam = useSearchParams()?.get("draft") ?? null;
   const [typeId, setTypeId] = useState("");
+  // True while `?draft=<id>` is being opened: the form is filled in one shot
+  // and neither action may run against a half-loaded draft.
+  const [loadingDraft, setLoadingDraft] = useState(Boolean(draftParam));
   // Values are kept per type: switching types swaps the visible fields, and
   // every type keeps whatever was typed into it — nothing is discarded and
   // nothing leaks from one type into another.
@@ -166,6 +173,65 @@ export default function CreatePostPage() {
       alive = false;
     };
   }, []);
+
+  // Resume: ?draft=<id> opens the saved draft into the form — its id and
+  // version feed the same draft the attachments uploader appends to. The
+  // details are read defensively: drafts saved here store a flat record
+  // (field keys plus a comma-joined `tags` string), while the S5-frontend
+  // client wrote `{ tags: string[], fields }` — both load.
+  useEffect(() => {
+    if (!draftParam) return;
+    let alive = true;
+    getPost(draftParam)
+      .then((post) => {
+        if (!alive) return;
+        if (post.status !== "draft") {
+          setError("That post is already published.");
+          return;
+        }
+        const details = (post.details ?? {}) as Record<string, unknown>;
+        const rawTags = details.tags;
+        setTags(
+          Array.isArray(rawTags)
+            ? rawTags.join(", ")
+            : typeof rawTags === "string"
+              ? rawTags
+              : "",
+        );
+        const { tags: _tags, fields: _fields, ...rest } = details;
+        const flat: Record<string, string> = {};
+        for (const [key, value] of Object.entries(rest)) {
+          if (typeof value === "string") flat[key] = value;
+        }
+        const nested =
+          details.fields && typeof details.fields === "object"
+            ? (details.fields as Record<string, string>)
+            : {};
+        setValuesByType((previous) => ({
+          ...previous,
+          [post.postType]: {
+            ...previous[post.postType],
+            ...flat,
+            ...nested,
+            title: post.title ?? "",
+            body: post.body ?? "",
+          },
+        }));
+        // The catalog effect keeps a type only when none is chosen yet, so
+        // the resumed type is never overwritten by the first-tile preselect.
+        setTypeId(post.postType);
+        setDraft({ id: post.id, version: post.version });
+      })
+      .catch((e: unknown) => {
+        if (alive) setError(getErrorMessage(e) || "Could not open that draft.");
+      })
+      .finally(() => {
+        if (alive) setLoadingDraft(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [draftParam]);
 
   // The catalog is public (PST-02) and always fetched, never duplicated in
   // the UI; a failure shows the reason with a retry instead of a stale list.
@@ -302,7 +368,7 @@ export default function CreatePostPage() {
   }
 
   async function submit() {
-    if (saving || publishing) return;
+    if (saving || publishing || loadingDraft) return;
     const result = validateDraft({ typeId, title, description: body });
     setFieldErrors(result.errors);
     if (result.first) return setError(result.first);
@@ -333,7 +399,7 @@ export default function CreatePostPage() {
     : "Publishing spends one credit; saving drafts is free.";
 
   async function attemptPublish() {
-    if (saving || publishing) return;
+    if (saving || publishing || loadingDraft) return;
     // Field validation first: the server never sees a half-empty publish.
     const result = validatePublish({ typeId, title, description: body });
     setFieldErrors(result.errors);
@@ -442,7 +508,11 @@ export default function CreatePostPage() {
             </Link>
           </div>
           <p className="text-xs leading-relaxed text-slate-500">
-            Choose what you&apos;d like to publish to the ecosystem.
+            {loadingDraft
+              ? "Opening your draft…"
+              : draft
+                ? "Editing your saved draft."
+                : "Choose what you'd like to publish to the ecosystem."}
           </p>
 
           <section aria-labelledby="post-type-heading" className="space-y-2">
@@ -673,5 +743,14 @@ export default function CreatePostPage() {
         </section>
       </div>
     </AppShell>
+  );
+}
+
+/** `useSearchParams` (for `?draft=`) needs a Suspense boundary above it to build. */
+export default function CreatePostPage() {
+  return (
+    <Suspense fallback={null}>
+      <CreatePostForm />
+    </Suspense>
   );
 }

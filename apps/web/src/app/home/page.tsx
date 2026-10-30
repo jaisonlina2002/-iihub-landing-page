@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import AppShell, { OPEN_PROFILE_EVENT } from "@/components/app/AppShell";
+import AppShell from "@/components/app/AppShell";
 import Avatar from "@/components/app/Avatar";
 import Glyph from "@/components/app/Glyph";
 import FeedList from "@/components/app/FeedList";
+import { editProfileSection, openProfilePanel, type ProfileSection } from "@/components/app/profileEvents";
 import { profileSteps, useMe } from "@/components/app/useMe";
 import { POST_DOMAINS } from "@/components/landing/content";
 import { creditUi, fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
-import { loadDrafts } from "@/lib/posts/drafts";
+import { useDrafts } from "@/lib/posts/useDrafts";
 
 /**
  * Home, built like the prototype's signed-in feed: a profile and shortcuts
@@ -37,13 +38,35 @@ const DOMAIN_TONES = [
   { box: "bg-violet-50 border-violet-100", label: "text-violet-700" },
 ] as const;
 
+/** Where each missing profile item is filled in. Username belongs to first-time setup only. */
+const ITEM_SECTION: Record<string, ProfileSection> = {
+  Photo: "about",
+  Location: "about",
+  "About you": "about",
+  Personas: "about",
+  Education: "timeline",
+  Work: "timeline",
+  Skills: "skills",
+  Languages: "skills",
+};
+
+function AddProfileItem({ label }: { label: string }) {
+  const section = ITEM_SECTION[label];
+  return section ? (
+    <button type="button" onClick={() => editProfileSection(section)} className="cursor-pointer text-[11px] font-bold text-indigo-600 hover:underline">
+      Add
+    </button>
+  ) : (
+    <Link href="/profile-setup" className="text-[11px] font-bold text-indigo-600 hover:underline">Add</Link>
+  );
+}
+
 export default function HomePage() {
   const { me, error } = useMe();
   const [credit, setCredit] = useState<CreditState>({ status: "loading" });
-  const [draftCount, setDraftCount] = useState(0);
+  const { drafts, total: draftCount, error: draftsError, remove: removeDraft } = useDrafts();
 
   useEffect(() => {
-    setDraftCount(loadDrafts().length);
     let cancelled = false;
     fetchCreditState().then((s) => !cancelled && setCredit(s));
     return () => {
@@ -79,14 +102,14 @@ export default function HomePage() {
                   <div className="h-full rounded-full bg-emerald-500 transition-all duration-700" style={{ width: `${percent}%` }} />
                 </div>
                 {percent < 100 ? (
-                  <Link href="/profile-setup" className="mt-2 block text-right text-[11px] font-bold text-emerald-700 hover:underline">
+                  <button type="button" onClick={openProfilePanel} className="mt-2 block w-full cursor-pointer text-right text-[11px] font-bold text-emerald-700 hover:underline">
                     Complete profile →
-                  </Link>
+                  </button>
                 ) : null}
               </div>
             </div>
             <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3 text-xs font-bold">
-              <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_PROFILE_EVENT))} className="cursor-pointer text-indigo-600 hover:underline">View full profile</button>
+              <button type="button" onClick={openProfilePanel} className="cursor-pointer text-indigo-600 hover:underline">View full profile</button>
               <Link href="/account" className="text-slate-600 hover:text-slate-900">Privacy</Link>
             </div>
           </div>
@@ -134,7 +157,7 @@ export default function HomePage() {
             <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-[#0F172A]">
               <span aria-hidden="true" className="text-amber-500">⚡</span> All activity
             </h2>
-            <FeedList name={name} avatarUrl={me?.avatarUrl} />
+            <FeedList name={name} avatarUrl={me?.avatarUrl} drafts={drafts} error={draftsError} onRemove={removeDraft} />
           </div>
         </div>
 
@@ -152,7 +175,7 @@ export default function HomePage() {
                 {todo.slice(0, 4).map((s) => (
                   <li key={s.label} className="flex items-center justify-between gap-2">
                     <span className="text-xs text-slate-700">Add your {s.label.toLowerCase()}</span>
-                    <Link href="/profile-setup" className="text-[11px] font-bold text-indigo-600 hover:underline">Add</Link>
+                    <AddProfileItem label={s.label} />
                   </li>
                 ))}
               </ul>
