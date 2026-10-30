@@ -13,7 +13,7 @@ jest.mock('@/lib/posts/credits', () => ({
   ...jest.requireActual('@/lib/posts/credits'),
   fetchCreditState: jest.fn().mockResolvedValue({
     status: 'ready',
-    summary: { accountType: 'individual', balance: 2, publishable: true },
+    summary: { accountType: 'individual', balance: 2, canPublish: true },
   }),
 }));
 

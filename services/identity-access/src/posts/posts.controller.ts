@@ -49,8 +49,8 @@ export class PostsController {
    * since a route with no RBAC metadata is skipped before the account is read.
    */
   @RequireAccountTypes('individual', 'organization', 'institution')
-  @Get('credits/pre-flight')
-  creditPreFlight(
+  @Get('credits/check')
+  creditCheck(
     @CurrentSession() session: SessionPrincipal,
     @Req() request: AuthorizedRequest,
     @Query() _query: NoParamsQueryDto,
@@ -63,6 +63,6 @@ export class PostsController {
       // no data.
       throw new ForbiddenException(FORBIDDEN_MESSAGE);
     }
-    return this.posts.creditPreFlight(session.userId, accountType);
+    return this.posts.creditCheck(session.userId, accountType);
   }
 }

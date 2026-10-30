@@ -1,4 +1,4 @@
-name: Deploy to Staging
+﻿name: Deploy to Staging
 
 # CI POLICY: this workflow NEVER runs on its own - workflow_dispatch only.
 # The staging credentials (STAGING_SSH_HOST, STAGING_SSH_USER, STAGING_SSH_KEY)
@@ -145,6 +145,8 @@ jobs:
             --build-arg NEXT_PUBLIC_API_URL="$API_URL" \
             --build-arg NEXT_PUBLIC_APP_ENV=staging \
             --build-arg NEXT_PUBLIC_TEST_EMAIL_DOMAINS="$TEST_EMAIL_DOMAINS" \
+            # Enables the real credit check endpoint on staging (PST-04B):
+            --build-arg NEXT_PUBLIC_USE_REAL_PREFLIGHT=1 \
             -t "$IMAGE" .
           docker push "$IMAGE"
           echo "Pushed $IMAGE"

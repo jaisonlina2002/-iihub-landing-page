@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+﻿import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { ApiError } from '@/lib/api/client';
 import CreatePostPage from './page';
@@ -209,7 +209,7 @@ describe('Create post', () => {
   it('shows the balance quietly when credits are fine (TC_POST_007 positive balance is never blocked)', async () => {
     fetchState.mockResolvedValue({
       status: 'ready',
-      summary: { accountType: 'individual', balance: 5, publishable: true },
+      summary: { accountType: 'individual', balance: 5, canPublish: true },
     });
     render(<CreatePostPage />);
     await waitFor(() =>
@@ -225,7 +225,7 @@ describe('Create post', () => {
   it('names the account side so the two balances never mix (TC_POST_007 per-side balance)', async () => {
     fetchState.mockResolvedValue({
       status: 'ready',
-      summary: { accountType: 'organization', balance: 2, publishable: true },
+      summary: { accountType: 'organization', balance: 2, canPublish: true },
     });
     render(<CreatePostPage />);
     await waitFor(() =>
@@ -236,7 +236,7 @@ describe('Create post', () => {
   it('shows all post types at zero credits and keeps drafting free (TC_POST_007 zero balance)', async () => {
     fetchState.mockResolvedValue({
       status: 'ready',
-      summary: { accountType: 'individual', balance: 0, publishable: false },
+      summary: { accountType: 'individual', balance: 0, canPublish: false },
     });
     render(<CreatePostPage />);
 
@@ -260,7 +260,7 @@ describe('Create post', () => {
   it('reaches the approved top-up route only when one is approved (TC_POST_007 CTA href)', async () => {
     fetchState.mockResolvedValue({
       status: 'ready',
-      summary: { accountType: 'individual', balance: 0, publishable: false },
+      summary: { accountType: 'individual', balance: 0, canPublish: false },
     });
     maybeRoute.mockReturnValue('/credits/top-up');
     render(<CreatePostPage />);
@@ -271,7 +271,7 @@ describe('Create post', () => {
   it('shows no link and no href when the top-up route is unset (TC_POST_007 unset route)', async () => {
     fetchState.mockResolvedValue({
       status: 'ready',
-      summary: { accountType: 'individual', balance: 0, publishable: false },
+      summary: { accountType: 'individual', balance: 0, canPublish: false },
     });
     maybeRoute.mockReturnValue(null);
     render(<CreatePostPage />);
@@ -282,8 +282,8 @@ describe('Create post', () => {
 
   it('re-checks with the server on publish and keeps the typing when the balance is stale (TC_POST_007 stale balance)', async () => {
     fetchState
-      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, publishable: true } })
-      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 0, publishable: false } });
+      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, canPublish: true } })
+      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 0, canPublish: false } });
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
     await waitFor(() => expect(screen.getByText('Individual balance: 2 credits.')).toBeInTheDocument());
@@ -304,7 +304,7 @@ describe('Create post', () => {
 
   it('reports a session expiry from the publish re-check and keeps the typing', async () => {
     fetchState
-      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, publishable: true } })
+      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, canPublish: true } })
       .mockResolvedValueOnce({ status: 'expired' });
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
@@ -321,7 +321,7 @@ describe('Create post', () => {
 
   it('names the network failure on the publish re-check without losing the text', async () => {
     fetchState
-      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, publishable: true } })
+      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, canPublish: true } })
       .mockResolvedValueOnce({ status: 'unreachable', message: 'Cannot reach the API' });
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
@@ -340,7 +340,7 @@ describe('Create post', () => {
 
   it('shows the server message when the publish re-check fails outright', async () => {
     fetchState
-      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, publishable: true } })
+      .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, canPublish: true } })
       .mockResolvedValueOnce({ status: 'error', message: 'API responded with 500 Server stopped' });
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
@@ -352,7 +352,7 @@ describe('Create post', () => {
     expect(publishDraft).not.toHaveBeenCalled();
   });
 
-  it('names a session-expired pre-flight without blocking the composer', async () => {
+  it('names a session-expired check without blocking the composer', async () => {
     fetchState.mockResolvedValue({ status: 'expired' });
     render(<CreatePostPage />);
     expect(
@@ -361,7 +361,7 @@ describe('Create post', () => {
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
   });
 
-  it('names a network-failure pre-flight without blocking the composer', async () => {
+  it('names a network-failure check without blocking the composer', async () => {
     fetchState.mockResolvedValue({
       status: 'unreachable',
       message: 'Cannot reach the API',
@@ -373,7 +373,7 @@ describe('Create post', () => {
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
   });
 
-  it('hands a server-error pre-flight to the screen with its message', async () => {
+  it('hands a server-error check to the screen with its message', async () => {
     fetchState.mockResolvedValue({
       status: 'error',
       message: 'API responded with 500 Server stopped',
@@ -401,7 +401,7 @@ describe('Create post', () => {
   it('flags the title inline when publishing without one, before asking the server anything', async () => {
     fetchState.mockResolvedValue({
       status: 'ready',
-      summary: { accountType: 'individual', balance: 5, publishable: true },
+      summary: { accountType: 'individual', balance: 5, canPublish: true },
     });
     render(<CreatePostPage />);
     fireEvent.click((await typeTiles())[0]);
@@ -519,10 +519,10 @@ describe('PST-05 drafts and publish (the real routes)', () => {
     expect(createDraft).toHaveBeenCalledTimes(1);
   });
 
-  it('publishes for real: pre-flight, save the current text, then the publish route', async () => {
+  it('publishes for real: check, save the current text, then the publish route', async () => {
     fetchState.mockResolvedValue({
       status: 'ready',
-      summary: { accountType: 'individual', balance: 5, publishable: true },
+      summary: { accountType: 'individual', balance: 5, canPublish: true },
     });
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
@@ -542,7 +542,7 @@ describe('PST-05 drafts and publish (the real routes)', () => {
   it('stops at the server\'s 402, keeps the draft, and keeps the text', async () => {
     fetchState.mockResolvedValue({
       status: 'ready',
-      summary: { accountType: 'individual', balance: 5, publishable: true },
+      summary: { accountType: 'individual', balance: 5, canPublish: true },
     });
     publishDraft.mockRejectedValue(
       new ApiError('No credits left to publish. Top up and try again.', {

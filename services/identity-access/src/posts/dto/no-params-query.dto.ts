@@ -1,7 +1,7 @@
-/**
+﻿/**
  * M2-5-PST-02: both post endpoints deliberately take no request parameters.
  *
- * The pre-flight decides what to return from the session alone, so an
+ * The check decides what to return from the session alone, so an
  * accountId, balance or accountType in the query string is not merely ignored -
  * naming one is refused. That is the visible half of "never trust a
  * client-supplied balance or account ID": the caller cannot even attempt to
