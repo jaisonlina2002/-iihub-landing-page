@@ -177,7 +177,7 @@ describe('Create post', () => {
       postType: 'ug_stem_project',
       title: '',
       body: 'My project\nA long enough description.',
-      details: { domain: 'Agriculture & Drone Systems', mentor: '', tags: '' },
+      details: { domain: '', mentor: '', tags: '' },
     });
     // localStorage no longer holds drafts: the server copy is the only one.
     expect(window.localStorage.getItem('iihub.postDrafts.v1')).toBeNull();
@@ -514,7 +514,7 @@ describe('PST-05 drafts and publish (the real routes)', () => {
       postType: 'ug_stem_project',
       title: 'My project',
       body: 'My project\nA long enough description, edited.',
-      details: { domain: 'Agriculture & Drone Systems', mentor: '', tags: '' },
+      details: { domain: '', mentor: '', tags: '' },
     });
     expect(createDraft).toHaveBeenCalledTimes(1);
   });
@@ -574,7 +574,7 @@ describe('PST-05 drafts and publish (the real routes)', () => {
 describe('Per-type fields, as the reference shows them', () => {
   beforeEach(resetMocks);
 
-  it('shows the academic fields for UG STEM: titled title, milestone-2’s domain topics, mentor', async () => {
+  it('shows the academic fields for UG STEM: titled title, a free-text domain, mentor', async () => {
     render(<CreatePostPage />);
     fireEvent.click((await typeTiles())[0]);
 
@@ -582,19 +582,30 @@ describe('Per-type fields, as the reference shows them', () => {
       'placeholder',
       'e.g., Low-Cost LoRa Sensor Nodes...',
     );
-    // The Domain <select> carries milestone-2's topics, verbatim.
+    // The Domain is typed, not picked: no list has been approved, so no list is
+    // shown and nothing is preselected or saved unless the person writes it.
     const domain = screen.getByLabelText('Domain');
-    expect(
-      within(domain).getAllByRole('option').map((option) => option.textContent),
-    ).toEqual([
-      'Agriculture & Drone Systems',
-      'EV Cells & Thermal Hardware',
-      'Medical AI / BioTech',
-      'Business & Management',
-      'Computer Applications',
-    ]);
+    expect(domain.tagName).toBe('INPUT');
+    expect(domain).toHaveValue('');
+    expect(domain).toHaveAttribute('placeholder', 'Domain / Subject Area...');
+    expect(within(document.body).queryByRole('option', { name: 'Agriculture & Drone Systems' })).toBeNull();
     expect(screen.getByLabelText('Mentor / Guide Name (Optional)')).toBeInTheDocument();
     expect(screen.getByLabelText('Description')).toBeInTheDocument();
+  });
+
+  it('saves exactly what was typed in Domain, and nothing when it is left empty', async () => {
+    render(<CreatePostPage />);
+    fireEvent.click((await typeTiles())[0]);
+    fireEvent.change(screen.getByLabelText('Description'), {
+      target: { value: 'My project\nA long enough description.' },
+    });
+    fireEvent.change(screen.getByLabelText('Domain'), { target: { value: '  Solid-state batteries ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    await waitFor(() => expect(createDraft).toHaveBeenCalledTimes(1));
+    expect(createDraft).toHaveBeenCalledWith(
+      expect.objectContaining({ details: expect.objectContaining({ domain: 'Solid-state batteries' }) }),
+    );
   });
 
   it('shows the startup fields for Startup Idea: stage select + location', async () => {

@@ -106,18 +106,18 @@ const VENTURE_STAGE = [
   'Seed Funded',
   'Growth Stage',
 ] as const;
-/** Milestone-2's domain topics for the academic group (verbatim options). */
-const DOMAIN_TOPICS = [
-  'Agriculture & Drone Systems',
-  'EV Cells & Thermal Hardware',
-  'Medical AI / BioTech',
-  'Business & Management',
-  'Computer Applications',
-] as const;
-
-/** Academic types: domain topics + the mentor line (milestone-2's group). */
+/**
+ * Academic types: a free-text domain + the mentor line. The domain is typed,
+ * not picked from a list, because nobody has decided the approved list (it is a
+ * Product decision); a list can replace this once there is one.
+ */
 const ACADEMIC_FIELDS: readonly ComposerFieldDef[] = [
-  { key: 'domain', kind: 'select', options: DOMAIN_TOPICS, ariaLabel: 'Domain' },
+  {
+    key: 'domain',
+    kind: 'text',
+    placeholder: 'Domain / Subject Area...',
+    ariaLabel: 'Domain',
+  },
   {
     key: 'mentor',
     kind: 'text',
