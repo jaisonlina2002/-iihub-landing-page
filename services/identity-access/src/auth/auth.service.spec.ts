@@ -114,12 +114,13 @@ describe('AuthService', () => {
     const activeUser = {
       id: 'u-1',
       email: 'user@iihub.test',
+      firstName: 'User',
       accountRole: ['student'],
       accountState: 'active',
       passwordHash: PASSWORD_HASH,
     };
 
-    it('returns the user for the right password (TC_AUTH_006)', async () => {
+    it('returns the user with the OTP greeting name for the right password (TC_AUTH_006)', async () => {
       mockPrisma.user.findUnique.mockResolvedValue(activeUser);
 
       await expect(
@@ -128,6 +129,7 @@ describe('AuthService', () => {
         userId: 'u-1',
         email: 'user@iihub.test',
         accountRole: ['student'],
+        firstName: 'User',
       });
       expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
         where: { email: 'user@iihub.test' },

@@ -5,14 +5,20 @@ import { Suspense, useState } from 'react';
 import OtpView from '@/components/auth/OtpView';
 import { useOtpTimer } from '@/hooks/useOtpTimer';
 import { resendOtp, verifyOtp } from '@/lib/api/auth';
+import { resolvePostAuthPath } from '@/lib/validation/auth';
 
 function OtpScreen() {
   const searchParams = useSearchParams();
 
   const identifier = searchParams.get('identifier') ?? '';
   // Organisations and institutes come here from /org/signup and finish on
-  // their own page; everyone else carries on to the welcome screen.
+  // their own page; a returning member signs in with `from=login` and goes
+  // straight into the app; everyone else (sign-up) carries on to the
+  // welcome screen.
   const isOrg = searchParams.get('kind') === 'org';
+  const isLogin = searchParams.get('from') === 'login';
+  // Where the member was heading before sign-in, validated before use.
+  const callbackUrl = searchParams.get('cb');
   const sendFailed = searchParams.get('resend') === '1';
 
   const [verifying, setVerifying] = useState(false);
@@ -27,7 +33,11 @@ function OtpScreen() {
 
   async function submitCode(code: string) {
     if (!identifier) {
-      setResendError('Missing account details. Please sign up again.');
+      setResendError(
+        isLogin
+          ? 'Missing account details. Please sign in again.'
+          : 'Missing account details. Please sign up again.'
+      );
       return;
     }
 
@@ -51,6 +61,14 @@ function OtpScreen() {
 
       if (accountState === 'pending_approval') {
         router.push('/login?pending_approval=1');
+        return;
+      }
+
+      if (isLogin) {
+        // A returning member: the OTP screen gives them the app, never the
+        // sign-up-only welcome/profile screens. The callback they were
+        // heading for wins when it is a safe internal path.
+        router.push(resolvePostAuthPath(callbackUrl, '/home'));
         return;
       }
 

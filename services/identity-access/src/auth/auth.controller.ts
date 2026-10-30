@@ -150,43 +150,27 @@ export class AuthController {
 
     await this.authService.clearFailedLogin(loginDto.loginIdentifier);
 
-    const tokens = await this.sessionService.createSession(user.userId);
+    // Two-step sign-in: the password proves identity, the emailed code proves
+    // the holder. No session is created here - POST /api/auth/otp/verify
+    // creates it exactly as it does at sign-up. The resend cooldown applies,
+    // so a correct password cannot be used to spam someone's inbox.
+    await this.otpService.assertResendCooldown(user.email);
+
+    const name = user.firstName ?? undefined;
+    await this.otpService.issue(user.email, name ? { name } : {});
 
     await this.audit.logAction({
       actorId: user.userId,
       actorType: 'user',
-      action: 'login',
+      action: 'login_otp_issued',
       entityType: 'user',
       entityId: user.userId,
-      sessionId: tokens.sessionId,
       ipAddress: request.ip,
       userAgent: request.headers['user-agent'],
     });
 
-    // Browser flow: mirror the tokens into httpOnly cookies so the next
-    // page load is already authenticated. The JSON body stays identical,
-    // so Bearer clients (Postman, tests) are unaffected.
-    response.append(
-      'Set-Cookie',
-      serializeCookie(ACCESS_TOKEN_COOKIE, tokens.accessToken, {
-        maxAgeSeconds: tokens.expiresIn,
-      }),
-    );
-    response.append(
-      'Set-Cookie',
-      serializeCookie(REFRESH_TOKEN_COOKIE, tokens.refreshToken, {
-        maxAgeSeconds: SESSION_ABSOLUTE_LIFETIME_SECONDS,
-        path: '/api/auth',
-      }),
-    );
-
-    // Explicit fields: sessionId/evictedSessionIds are server-side session
-    // bookkeeping, not part of the public login contract.
     return {
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
-      tokenType: tokens.tokenType,
-      expiresIn: tokens.expiresIn,
+      otpSent: true,
       user: {
         email: user.email,
         username: user.username,

@@ -3,7 +3,6 @@
 import { useRouter } from 'next/navigation';
 import LoginView, { type LoginValues } from './LoginView';
 import { loginUser } from '@/lib/api/auth';
-import { resolvePostAuthPath } from '@/lib/validation/auth';
 
 export interface LoginFormProps {
   /** Renders the `Session Expired` banner above the form. */
@@ -58,23 +57,20 @@ export default function LoginForm({
   async function handleSubmit(values: LoginValues) {
     // LoginView already validated the identifier + password shape.
 
-    // BACKEND GAP (see docs/backend-changes.md §1): the login DTO still
-    // names its field `email`, so a username is sent in that slot for now
-    // and the server answers 401 for one. Shipping the field under its real
-    // name keeps the request legal the moment the server learns to look
-    // users up by username as well — no frontend change will be needed then.
+    // Two-step sign-in: the server first checks the password (a wrong one
+    // throws here and LoginView shows the error), then sends a 6-digit code
+    // to the account's email. The OTP screen creates the session.
     await loginUser({
       email: values.identifier,
       password: values.password,
     });
 
-    // Tokens were set as httpOnly cookies by the API — nothing to persist
-    // in JS; the browser attaches them to every subsequent API call.
-    //
-    // M2-4-09: return the user to where they were heading. Falls back to
-    // `/welcome` when there is no callbackUrl, or when the one supplied is
-    // not a path inside this app.
-    router.push(resolvePostAuthPath(callbackUrl));
+    // The OTP screen finalises the round-trip. `from=login` tells it to send
+    // the person into the app (never /welcome or /profile-setup, which are
+    // sign-up-only screens) after the code is accepted; the callback they
+    // were originally heading for travels along, validated at that step.
+    const target = `/otp?identifier=${encodeURIComponent(values.identifier)}&from=login`;
+    router.push(callbackUrl ? `${target}&cb=${encodeURIComponent(callbackUrl)}` : target);
   }
 
   return (

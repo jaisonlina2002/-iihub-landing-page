@@ -1,4 +1,4 @@
-// Loaded first so REDIS_HOST and DATABASE_URL from a local .env are visible.
+﻿// Loaded first so REDIS_HOST and DATABASE_URL from a local .env are visible.
 import 'dotenv/config';
 
 import { jest } from '@jest/globals';
@@ -19,6 +19,8 @@ import { REDIS_CLIENT } from '../redis/redis.constants';
 import { RedisModule } from '../redis/redis.module';
 import { AuthModule } from './auth.module';
 import { sessionKey } from './session/session.constants';
+import { OTP_PROVIDER } from '../otp/otp.constants';
+import type { OtpProvider } from '../otp/otp-provider.interface';
 
 const describeRedis = describeWithRedis();
 
@@ -58,8 +60,38 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
   let redis: Redis;
   let prisma: PrismaService;
 
+  // Same stub as the sign-up HTTP suite: only the CPaaS delivery is replaced,
+  // so no real email goes out; the code is read from Redis via the helper.
+  const cpaas: OtpProvider = {
+    name: 'fake-cpaas-login',
+    sendEmail: jest.fn(async () => undefined),
+    sendSms: jest.fn(async () => undefined),
+  };
+
   const login = (body: Record<string, unknown>) =>
     request(app.getHttpServer()).post('/api/auth/login').send(body);
+
+  // Two-step sign-in: the password answer only issues an OTP. The verify
+  // endpoint answers with the session. The code is read straight from Redis
+  // under the live key the service wrote, so no provider network call runs.
+  const loginAndVerify = async (
+    body: Record<string, unknown>,
+    identifier: string,
+  ) => {
+    const first = await login(body);
+    expect(first.body).toEqual({
+      otpSent: true,
+      user: expect.anything(),
+    });
+    const code = await redis.get(`otp:code:${identifier.toLowerCase()}`);
+    expect(code).toEqual(expect.any(String));
+    const res = await request(app.getHttpServer())
+      .post('/api/auth/otp/verify')
+      .send({ identifier: identifier.toLowerCase(), otp: code })
+      // POST default (201) - same as the sign-up suite documents.
+      .expect(201);
+    return res;
+  };
 
   const me = (accessToken: string) =>
     request(app.getHttpServer())
@@ -70,6 +102,10 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
     const keys = [
       ...(await redis.keys('rate:login:*')),
       ...(await redis.keys('rate:failed-login:*')),
+      // The sign-in OTP cooldown would outlive a single test (60 s), so the
+      // later logins would trip the 429 instead of reaching the code.
+      ...(await redis.keys('otp:cooldown:*')),
+      ...(await redis.keys('otp:code:*')),
     ];
     if (keys.length) await redis.del(...keys);
   };
@@ -88,6 +124,8 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
     })
       .overrideProvider(AuditService)
       .useValue({ logAction: jest.fn(async () => undefined) })
+      .overrideProvider(OTP_PROVIDER)
+      .useValue(cpaas)
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -190,25 +228,27 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
     await app.close();
   });
 
-  it('valid credentials return tokens and the session works (Expected: successful login)', async () => {
-    const res = await login({ email: ACTIVE_EMAIL, password: PASSWORD }).expect(
-      200,
+  it('valid credentials flow through the OTP and the session works (Expected: successful login)', async () => {
+    const res = await loginAndVerify(
+      { email: ACTIVE_EMAIL, password: PASSWORD },
+      ACTIVE_EMAIL,
     );
 
     expect(res.body).toEqual({
+      message: 'Verification code verified',
+      accountState: 'active',
       accessToken: expect.any(String),
       refreshToken: expect.any(String),
       tokenType: 'Bearer',
       expiresIn: 1800,
       user: {
         email: ACTIVE_EMAIL,
-        username: 'tc.auth006',
         accountRole: ['student'],
       },
     });
 
     // The token is a real session: /me resolves it with the account profile.
-    const meRes = await me(res.body.accessToken).expect(200);
+    const meRes = await me(res.body.accessToken);
     expect(meRes.body).toEqual({
       userId: expect.any(String),
       sessionId: expect.any(String),
@@ -237,9 +277,10 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
     ).toBe(0);
   });
 
-  it('browser flow: login sets httpOnly cookies; /me and logout accept them without a header', async () => {
-    const res = await login({ email: ACTIVE_EMAIL, password: PASSWORD }).expect(
-      200,
+  it('browser flow: OTP verify sets httpOnly cookies; /me and logout accept them without a header', async () => {
+    const res = await loginAndVerify(
+      { email: ACTIVE_EMAIL, password: PASSWORD },
+      ACTIVE_EMAIL,
     );
 
     const setCookies = res.headers['set-cookie'] as unknown as string[];
@@ -280,23 +321,22 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
   });
 
   it('the email is case-insensitive: Mixed-Case address logs in (stored lower-case)', async () => {
-    const res = await login({
-      email: ACTIVE_EMAIL.toUpperCase(),
-      password: PASSWORD,
-    }).expect(200);
+    const res = await loginAndVerify(
+      { email: ACTIVE_EMAIL.toUpperCase(), password: PASSWORD },
+      ACTIVE_EMAIL,
+    );
 
     expect(res.body.user.email).toBe(ACTIVE_EMAIL);
   });
 
   it('signs in with the username as well as the email (TC_AUTH_006, M2-4-04)', async () => {
-    const res = await login({
-      identifier: 'tc.auth006',
-      password: PASSWORD,
-    }).expect(200);
+    const res = await loginAndVerify(
+      { identifier: 'tc.auth006', password: PASSWORD },
+      ACTIVE_EMAIL,
+    );
 
     expect(res.body.user).toEqual({
       email: ACTIVE_EMAIL,
-      username: 'tc.auth006',
       accountRole: ['student'],
     });
   });
