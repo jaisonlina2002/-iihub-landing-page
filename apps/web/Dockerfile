@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+﻿# syntax=docker/dockerfile:1
 
 # ---- dev --------------------------------------------------------------
 # Local `docker compose up`. Bind-mounts source and runs `npm run dev`.
@@ -33,6 +33,9 @@ ARG NEXT_PUBLIC_TEST_EMAIL_DOMAINS=""
 ENV NEXT_PUBLIC_TEST_EMAIL_DOMAINS=${NEXT_PUBLIC_TEST_EMAIL_DOMAINS}
 ARG NEXT_PUBLIC_APP_ENV=""
 ENV NEXT_PUBLIC_APP_ENV=${NEXT_PUBLIC_APP_ENV}
+# Real credit check switch (client-side). Off = mock/dev behaviour only.
+ARG NEXT_PUBLIC_USE_REAL_PREFLIGHT=""
+ENV NEXT_PUBLIC_USE_REAL_PREFLIGHT=${NEXT_PUBLIC_USE_REAL_PREFLIGHT}
 ENV NEXT_TELEMETRY_DISABLED=1
 
 COPY package*.json ./

@@ -34,7 +34,7 @@ export interface PostCatalog {
 
 export type AccountType = 'individual' | 'organization' | 'institution';
 
-export interface CreditPreFlight {
+export interface CreditCheckResponse {
   accountType: AccountType;
   balance: number;
   canPublish: boolean;

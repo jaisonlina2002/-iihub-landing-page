@@ -1,6 +1,6 @@
 import { apiClient } from './client';
 import { normalizeApiError } from './api-error';
-import type { CreditPreFlight, PostCatalog } from './posts.types';
+import type { CreditCheckResponse, PostCatalog } from './posts.types';
 
 /**
  * PST-02 endpoints (docs/M2-5-PST-02-api-contract.md).
@@ -19,10 +19,10 @@ export async function fetchPostCatalog(): Promise<PostCatalog> {
   }
 }
 
-export async function fetchCreditPreFlight(): Promise<CreditPreFlight> {
+export async function fetchCreditCheck(): Promise<CreditCheckResponse> {
   try {
-    const { data } = await apiClient.get<CreditPreFlight>(
-      '/api/posts/credits/pre-flight',
+    const { data } = await apiClient.get<CreditCheckResponse>(
+      '/api/posts/credits/check',
     );
     return data;
   } catch (error) {

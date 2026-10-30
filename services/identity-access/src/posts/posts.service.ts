@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
+﻿import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 
 import { FORBIDDEN_MESSAGE } from '../auth/rbac/rbac.constants';
 import { RbacService } from '../auth/rbac/rbac.service';
@@ -11,7 +11,7 @@ import { POST_DOMAINS, POST_TYPES } from './post-types.constants';
  * signed-in account may publish.
  *
  * The catalog is pure configuration - no query, no session - so a visitor or a
- * zero-credit account can always see what the platform accepts. The pre-flight
+ * zero-credit account can always see what the platform accepts. The check
  * is per account and reads only rows the session resolved, so one account can
  * never learn or spend another's balance.
  */
@@ -24,13 +24,13 @@ import { POST_DOMAINS, POST_TYPES } from './post-types.constants';
 export const PUBLISH_COST = 1;
 
 /** Why the account cannot publish. Null when it can. */
-export type PreFlightReason = 'INSUFFICIENT_CREDITS' | null;
+export type CheckReason = 'INSUFFICIENT_CREDITS' | null;
 
-export interface CreditPreFlight {
+export interface creditCheck {
   accountType: AccountType;
   balance: number;
   canPublish: boolean;
-  reason: PreFlightReason;
+  reason: CheckReason;
 }
 
 @Injectable()
@@ -52,10 +52,10 @@ export class PostsService {
    * the session's user id and the account type RbacGuard read fresh from the
    * row - never an identifier from the request.
    */
-  async creditPreFlight(
+  async creditCheck(
     userId: string,
     accountType: AccountType,
-  ): Promise<CreditPreFlight> {
+  ): Promise<creditCheck> {
     const accountId = await this.resolveAccountId(userId, accountType);
     const balance = await this.balanceOf(accountType, accountId);
     const canPublish = balance >= PUBLISH_COST;

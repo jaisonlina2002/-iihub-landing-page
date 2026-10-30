@@ -13,7 +13,7 @@ Two read-only endpoints back the create-post screen:
 | Endpoint | Answers |
 |---|---|
 | `GET /api/posts/types` | *What kinds of post can be created?* |
-| `GET /api/posts/credits/pre-flight` | *May the signed-in account publish right now?* |
+| `GET /api/posts/credits/check` | *May the signed-in account publish right now?* |
 
 Neither endpoint creates, edits or publishes anything. They are safe to call on
 page load and on every navigation.
@@ -95,7 +95,7 @@ hackathon           challenge_competition  funding_opportunity  lab_resource
 
 ---
 
-## 4. `GET /api/posts/credits/pre-flight`
+## 4. `GET /api/posts/credits/check`
 
 Requires a session. Answers for **whichever account the session resolves to** —
 you never pass an account id.
@@ -229,7 +229,7 @@ export async function fetchPostCatalog(): Promise<PostCatalog> {
 
 export async function fetchCreditPreFlight(): Promise<CreditPreFlight> {
   const { data } = await apiClient.get<CreditPreFlight>(
-    '/api/posts/credits/pre-flight',
+    '/api/posts/credits/check',
   );
   return data;
 }

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -40,7 +40,7 @@ import {
  * stays as our task built it: the shared Description box (with its count),
  * the attachments uploader, milestone-2's Tags box below the attachments
  * (the tags ride inside `details` since the API has no tags column), and
- * separate Save draft / Publish actions with the credit pre-flight strip.
+ * separate Save draft / Publish actions with the credit check strip.
  * The pills pick from the PST-02 catalog (never a second hardcoded list)
  * with one icon per type (iconForType). Drafts and publishing talk to the
  * real PST-05 routes — create, edit with the loaded version, publish
@@ -53,8 +53,8 @@ import {
 
 const TITLE_MAX = 120;
 
-/** One quiet line per pre-flight failure and wait, never blocking the composer. */
-function PreflightNote({ status, message }: { status: CreditState["status"]; message?: string }) {
+/** One quiet line per check failure and wait, never blocking the composer. */
+function CreditCheckNote({ status, message }: { status: CreditState["status"]; message?: string }) {
   if (status === "loading") {
     return (
       <p role="note" aria-label="Credits" className="mb-2 text-xs font-medium text-slate-600">
@@ -165,7 +165,7 @@ function CreatePostForm() {
     };
   }, []);
 
-  // One pre-flight ask: the balance and whether the credit action is open.
+  // One check ask: the balance and whether the credit action is open.
   useEffect(() => {
     let alive = true;
     fetchCreditState().then((s) => alive && setCreditState(s));
@@ -198,10 +198,12 @@ function CreatePostForm() {
               ? rawTags
               : "",
         );
-        const { tags: _tags, fields: _fields, ...rest } = details;
+        // Copy everything except the two fields handled separately below
+        // (tags goes to the tag-state, fields to `nested`).
         const flat: Record<string, string> = {};
-        for (const [key, value] of Object.entries(rest)) {
-          if (typeof value === "string") flat[key] = value;
+        for (const [key, value] of Object.entries(details)) {
+          if (key === 'tags' || key === 'fields') continue;
+          if (typeof value === 'string') flat[key] = value;
         }
         const nested =
           details.fields && typeof details.fields === "object"
@@ -347,7 +349,7 @@ function CreatePostForm() {
     const info = draftFailure(err);
     if (info.status === 401) return "Your session has ended. Sign in again and try again.";
     if (info.status === 402) {
-      // Re-read pre-flight so the credit row shows the server's balance again.
+      // Re-read check so the credit row shows the server's balance again.
       void fetchCreditState().then((s) => mounted.current && setCreditState(s));
       return `${info.message || 'The server would not spend a credit.'} Your draft stays a draft; nothing was lost.`;
     }
@@ -400,7 +402,7 @@ function CreatePostForm() {
 
   const credit = creditUi(creditState);
   // The server is the only authority at publish time too: the credit action
-  // re-asks pre-flight instead of trusting the balance seen a moment ago, so a
+  // re-asks check instead of trusting the balance seen a moment ago, so a
   // stale balance is caught by the server's answer, never by client maths.
   const publishBlocked = credit.blocked;
   const publishReason = publishBlocked
@@ -422,7 +424,7 @@ function CreatePostForm() {
     setPublishing(true);
     setError(null);
     try {
-      // 1) Fresh pre-flight: the balance and the decision come from the server.
+      // 1) Fresh check: the balance and the decision come from the server.
       const fresh = await fetchCreditState();
       if (!mounted.current) return;
       setCreditState(fresh);
@@ -442,7 +444,7 @@ function CreatePostForm() {
         setError("The credit check did not answer clearly, so nothing was published. Your text is kept below.");
         return;
       }
-      if (!fresh.summary.publishable) {
+      if (!fresh.summary.canPublish) {
         setError(
           fresh.summary.balance === 0
             ? "No credits left to publish — the server shows an empty balance. Your text is safe; top up and try again."
@@ -717,13 +719,13 @@ function CreatePostForm() {
             />
           </div>
 
-          {/* Our task's footer: the pre-flight strip first, then the visible
+          {/* Our task's footer: the check strip first, then the visible
               reason and two separate actions — Publish (outlined, and
               aria-disabled with its reason whenever publishing is closed) and
               Save draft — wired to the real PST-05 routes. */}
           <footer className="border-t border-slate-200 bg-slate-50 px-5 py-3">
             {error ? <p role="alert" className="mb-2 text-sm font-medium text-rose-600">{error}</p> : null}
-            <PreflightNote status={creditState.status} message={'message' in creditState ? creditState.message : undefined} />
+            <CreditCheckNote status={creditState.status} message={'message' in creditState ? creditState.message : undefined} />
             <CreditNote state={credit} />
             <div className="flex items-center justify-between gap-3">
               <p role="note" className="text-xs text-slate-500" id="publish-reason">

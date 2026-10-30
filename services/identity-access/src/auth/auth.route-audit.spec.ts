@@ -141,7 +141,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/profile/setup': 'session',
   'GET /api/profile/username-available': 'session',
   'GET /api/posts/types': 'public',
-  'GET /api/posts/credits/pre-flight':
+  'GET /api/posts/credits/check':
     'account-types:individual+institution+organization',
   'GET /api/auth/org/domain-status': 'public',
   'POST /api/auth/org/login': 'public',
