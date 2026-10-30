@@ -223,7 +223,18 @@ function CreatePostForm() {
         setDraft({ id: post.id, version: post.version });
       })
       .catch((e: unknown) => {
-        if (alive) setError(getErrorMessage(e) || "Could not open that draft.");
+        if (!alive) return;
+        // A 404 means gone-or-not-yours (the service never says which, so we
+        // do not either); every other failure keeps the server's own words.
+        const status =
+          typeof e === "object" && e !== null && "status" in e
+            ? (e as { status?: number }).status
+            : undefined;
+        setError(
+          status === 404
+            ? "That draft is no longer available — it may have been deleted."
+            : getErrorMessage(e) || "Could not open that draft.",
+        );
       })
       .finally(() => {
         if (alive) setLoadingDraft(false);

@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { getErrorMessage } from "@/lib/api/client";
 import {
+  listPostAttachments,
+  removePostAttachment,
   uploadPostAttachment,
   type PostAttachment,
 } from "@/lib/api/post-attachments";
@@ -15,6 +17,12 @@ import {
  * passes the id from the PST-05 draft response. Files picked before the
  * first save wait as "queued" and start uploading the moment that id
  * arrives; nothing pretends to be stored.
+ *
+ * Resuming a draft (`?draft=<id>`) hands the same id over, so the uploader
+ * also asks the server what that post already holds and shows those
+ * attachments first — a resumed draft carries its references, not just its
+ * text. Removing a stored row deletes it on the server; a local-only hide
+ * would lie about what exists.
  */
 
 /** Mirror of attachment-policy.ts (the server stays the authority). */
@@ -26,12 +34,14 @@ type ItemStatus = "queued" | "uploading" | "done" | "failed";
 
 interface Item {
   id: string;
-  file: File;
+  /** Picked files carry their bytes; rows restored from the server do not. */
+  file?: File;
   name: string;
   size: number;
   status: ItemStatus;
   progress: number;
   message?: string;
+  /** Set when the server holds this file (uploaded now or in an earlier visit). */
   attachment?: PostAttachment;
 }
 
@@ -57,6 +67,10 @@ export default function AttachmentUploader({ postId }: { postId: string | null }
   const input = useRef<HTMLInputElement>(null);
   // Every queued item is started at most once, against the first id it sees.
   const flushed = useRef<Set<string>>(new Set());
+  // A failed list of saved files can be asked again without re-picking anything.
+  const [attempt, setAttempt] = useState(0);
+  const [listError, setListError] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
 
   function update(id: string, patch: Partial<Item>) {
     setItems((list) =>
@@ -76,10 +90,49 @@ export default function AttachmentUploader({ postId }: { postId: string | null }
     }
   });
 
+  // The post id arriving (fresh save or a resumed ?draft=) also means "show
+  // what the server already holds". Seeded by attachment id, so a re-run can
+  // never duplicate a row; a failure keeps the form usable with a retry.
+  useEffect(() => {
+    if (!postId) return;
+    let alive = true;
+    setListError(null);
+    listPostAttachments(postId)
+      .then((saved) => {
+        if (!alive) return;
+        setItems((current) => {
+          const have = new Set(current.map((item) => item.id));
+          const restored: Item[] = saved
+            .filter((attachment) => !have.has(attachment.id))
+            .map((attachment) => ({
+              id: attachment.id,
+              name: attachment.fileName,
+              size: attachment.sizeBytes,
+              status: "done",
+              progress: 100,
+              attachment,
+            }));
+          return [...restored, ...current];
+        });
+      })
+      .catch((error: unknown) => {
+        if (alive) {
+          setListError(
+            getErrorMessage(error) || "Could not load this post's saved attachments.",
+          );
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [postId, attempt]);
+
   async function upload(item: Item, post: string) {
+    if (!item.file) return; // only picked files have bytes to send
+    const file = item.file;
     update(item.id, { status: "uploading", progress: 0, message: undefined });
     try {
-      const attachment = await uploadPostAttachment(post, item.file, (progress) =>
+      const attachment = await uploadPostAttachment(post, file, (progress) =>
         update(item.id, { progress }),
       );
       update(item.id, { status: "done", progress: 100, attachment });
@@ -114,7 +167,19 @@ export default function AttachmentUploader({ postId }: { postId: string | null }
     }
   }
 
-  function remove(id: string) {
+  /** Local rows drop at once; a stored file is deleted on the server first. */
+  async function remove(id: string) {
+    const target = items.find((item) => item.id === id);
+    if (!target) return;
+    setRemoveError(null);
+    if (target.attachment && postId) {
+      try {
+        await removePostAttachment(postId, target.attachment.id);
+      } catch (error) {
+        setRemoveError(getErrorMessage(error) || "Could not remove that attachment.");
+        return;
+      }
+    }
     setItems((list) => list.filter((item) => item.id !== id));
   }
 
@@ -143,7 +208,7 @@ export default function AttachmentUploader({ postId }: { postId: string | null }
       />
       <label
         htmlFor="post-files"
-        className="inline-flex min-h-[40px] cursor-pointer items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-100 peer-focus-visible:ring-4 peer-focus-visible:ring-brand-orange/50"
+        className="inline-flex min-h-[40px] cursor-pointer rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-100 peer-focus-visible:ring-4 peer-focus-visible:ring-brand-orange/50"
       >
         Choose files
       </label>
@@ -152,6 +217,28 @@ export default function AttachmentUploader({ postId }: { postId: string | null }
           ? "Files upload to this post as you add them."
           : "Files are checked here and start uploading as soon as the draft is saved on the server."}
       </p>
+
+      {listError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-medium text-rose-700"
+        >
+          <span>{listError}</span>
+          <button
+            type="button"
+            onClick={() => setAttempt((n) => n + 1)}
+            className="shrink-0 cursor-pointer rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-rose-300"
+          >
+            Try again
+          </button>
+        </div>
+      ) : null}
+
+      {removeError ? (
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-medium text-rose-700">
+          {removeError}
+        </p>
+      ) : null}
 
       {items.length === 0 ? null : (
         <ul className="space-y-2">
@@ -185,7 +272,7 @@ export default function AttachmentUploader({ postId }: { postId: string | null }
                   ) : null}
                   <button
                     type="button"
-                    onClick={() => remove(item.id)}
+                    onClick={() => void remove(item.id)}
                     aria-label={`Remove ${item.name}`}
                     className="flex h-7 w-7 items-center justify-center rounded-full text-lg leading-none text-slate-400 hover:bg-slate-200 hover:text-slate-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
                   >

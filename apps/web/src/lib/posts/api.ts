@@ -101,8 +101,15 @@ export const updateDraft = async (id: string, expectedVersion: number, input: Dr
 
 export const getPost = async (id: string) => (await call<{ post: PostRecord }>('GET', `/api/posts/${id}`)).post;
 
-export const listDrafts = (limit = 20) =>
-  call<{ drafts: PostRecord[]; total: number }>('GET', `/api/posts/drafts?limit=${limit}`);
+/**
+ * The account's own drafts, newest edit first. The service caps `limit` at 50
+ * and answers `total`, so screens page with `offset` (0, limit, 2·limit, …).
+ */
+export const listDrafts = (limit = 20, offset = 0) =>
+  call<{ drafts: PostRecord[]; total: number }>(
+    'GET',
+    `/api/posts/drafts?limit=${limit}&offset=${offset}`,
+  );
 
 export const discardDraft = async (id: string) => {
   await call<null>('DELETE', `/api/posts/${id}`);

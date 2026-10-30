@@ -44,6 +44,8 @@ jest.mock('@/lib/posts/api', () => ({
 // Attachment bytes never leave the test runner; only the wiring is checked.
 jest.mock('@/lib/api/post-attachments', () => ({
   uploadPostAttachment: jest.fn(),
+  listPostAttachments: jest.fn(),
+  removePostAttachment: jest.fn(),
 }));
 
 // The real page fetch calls land here; tests choose the credit answer per case.
@@ -56,6 +58,10 @@ const publishDraft = jest.requireMock('@/lib/api/drafts').publishDraft as jest.M
 const getPost = jest.requireMock('@/lib/posts/api').getPost as jest.Mock;
 const uploadPostAttachment = jest.requireMock('@/lib/api/post-attachments')
   .uploadPostAttachment as jest.Mock;
+const listPostAttachments = jest.requireMock('@/lib/api/post-attachments')
+  .listPostAttachments as jest.Mock;
+const removePostAttachment = jest.requireMock('@/lib/api/post-attachments')
+  .removePostAttachment as jest.Mock;
 
 const CATALOG = {
   types: [
@@ -143,6 +149,12 @@ function resetMocks() {
   search = '';
   uploadPostAttachment.mockReset();
   uploadPostAttachment.mockResolvedValue({ id: 'att-1', scanStatus: 'pending' });
+  // Resuming asks the server what the draft already holds; nothing holds
+  // files by default, and removals succeed unless a case says otherwise.
+  listPostAttachments.mockReset();
+  listPostAttachments.mockResolvedValue([]);
+  removePostAttachment.mockReset();
+  removePostAttachment.mockResolvedValue(undefined);
 }
 
 describe('Create post', () => {
@@ -749,5 +761,52 @@ describe('Per-type fields, as the reference shows them', () => {
     // The form stays empty — nothing of a published post is put back on screen.
     expect(screen.getByLabelText('Project Title')).toHaveValue('');
     expect(getPost).toHaveBeenCalledWith('post-1');
+  });
+
+  it('treats a missing draft as gone rather than showing a raw 404', async () => {
+    search = '?draft=post-1';
+    // The service answers 404 for "deleted" AND for "not yours" — we never
+    // learn which, and the message must not guess either.
+    getPost.mockRejectedValue(Object.assign(new Error('Post not found'), { status: 404 }));
+    render(<CreatePostPage />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'That draft is no longer available — it may have been deleted.',
+    );
+    // Not a dead end: the composer still accepts a brand-new post.
+    expect(screen.getByLabelText('Project Title')).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
+  });
+
+  it('restores the attachments the server holds for a resumed draft', async () => {
+    search = '?draft=post-1';
+    listPostAttachments.mockResolvedValue([
+      {
+        id: 'att-9',
+        postId: 'post-1',
+        fileName: 'diagram.pdf',
+        contentType: 'application/pdf',
+        sizeBytes: 2048,
+        uploadedAt: '2026-10-30T09:00:00.000Z',
+        scanStatus: 'clean',
+      },
+    ]);
+    render(<CreatePostPage />);
+
+    // The reference comes back with the form, without the bytes ever being picked.
+    expect(await screen.findByText('diagram.pdf')).toBeInTheDocument();
+    expect(listPostAttachments).toHaveBeenCalledWith('post-1');
+    expect(screen.getByText('Uploaded — scan: clean.')).toBeInTheDocument();
+
+    // A refused delete keeps the row on screen (with the server's reason)…
+    removePostAttachment.mockRejectedValueOnce(new Error('The server refused the delete.'));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove diagram.pdf' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The server refused the delete.');
+    expect(screen.getByText('diagram.pdf')).toBeInTheDocument();
+
+    // …and once the server agrees, the reference is gone for good.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove diagram.pdf' }));
+    await waitFor(() => expect(screen.queryByText('diagram.pdf')).not.toBeInTheDocument());
+    expect(removePostAttachment).toHaveBeenLastCalledWith('post-1', 'att-9');
   });
 });

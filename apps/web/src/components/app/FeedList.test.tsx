@@ -67,4 +67,52 @@ describe('FeedList', () => {
     render(<FeedList name="asha" drafts={[]} error="Your session has ended. Sign in again." onRemove={jest.fn()} />);
     expect(screen.getByRole('alert')).toHaveTextContent('Your session has ended');
   });
+
+  it('keeps loading and failure apart, and hands the error to a retry', () => {
+    const onRetry = jest.fn();
+    render(
+      <FeedList
+        name="asha"
+        drafts={null}
+        error="Cannot reach the server. Check your connection."
+        onRemove={jest.fn()}
+        onRetry={onRetry}
+      />,
+    );
+    // The alert says what happened; a Loading line would contradict it.
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Cannot reach the server');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers Load more while drafts remain, shows progress while loading, then hides', () => {
+    const onLoadMore = jest.fn();
+    const { rerender } = render(
+      <FeedList name="asha" drafts={[draft()]} total={3} onRemove={jest.fn()} onLoadMore={onLoadMore} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Load more (2 more)' }));
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <FeedList name="asha" drafts={[draft()]} total={3} loadingMore onRemove={jest.fn()} onLoadMore={onLoadMore} />,
+    );
+    expect(screen.getByRole('button', { name: 'Loading…' })).toBeDisabled();
+
+    rerender(
+      <FeedList name="asha" drafts={[draft()]} total={1} onRemove={jest.fn()} onLoadMore={onLoadMore} />,
+    );
+    expect(screen.queryByRole('button', { name: /Load more/ })).not.toBeInTheDocument();
+  });
+
+  it('shows the time of the last edit, not only the date', () => {
+    render(
+      <FeedList name="asha" drafts={[draft({ updatedAt: '2026-10-29T15:42:00.000Z' })]} onRemove={jest.fn()} />,
+    );
+    const time = document.querySelector('time');
+    expect(time).toHaveAttribute('dateTime', '2026-10-29T15:42:00.000Z');
+    // A clock time (HH:MM) next to the date — locale-agnostic assertion.
+    expect(time?.textContent).toMatch(/\d{1,2}[:.]\d{2}/);
+  });
 });
