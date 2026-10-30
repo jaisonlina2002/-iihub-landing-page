@@ -198,10 +198,12 @@ function CreatePostForm() {
               ? rawTags
               : "",
         );
-        const { tags: _tags, fields: _fields, ...rest } = details;
+        // Copy everything except the two fields handled separately below
+        // (tags goes to the tag-state, fields to `nested`).
         const flat: Record<string, string> = {};
-        for (const [key, value] of Object.entries(rest)) {
-          if (typeof value === "string") flat[key] = value;
+        for (const [key, value] of Object.entries(details)) {
+          if (key === 'tags' || key === 'fields') continue;
+          if (typeof value === 'string') flat[key] = value;
         }
         const nested =
           details.fields && typeof details.fields === "object"
