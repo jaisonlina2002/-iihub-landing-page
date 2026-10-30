@@ -241,7 +241,9 @@ export class OrgRegistrationService {
 
             return { userId: user.id, orgId: entity.id };
           },
-          { timeout: 15_000 },
+          // 60s: the same headroom as the individual sign-up — user + org +
+          // duplicate-name audit inside one transaction on a slow database.
+          { timeout: 60_000 },
         );
         break;
       } catch (error) {
