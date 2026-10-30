@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import AccountPage from './page';
 
 jest.mock('@/components/app/useMe', () => ({
@@ -74,9 +74,9 @@ describe('My account page', () => {
     render(<AccountPage />);
 
     expect((await screen.findAllByText('asha@example.in')).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Verified').length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('img', { name: 'Verified' }).length).toBeGreaterThan(0);
     expect(screen.getByText('+919876543210')).toBeInTheDocument();
-    expect(screen.getAllByText('Individual').length).toBeGreaterThan(0);
+    expect(screen.getByRole('img', { name: 'Individual' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Email me a code' })).toBeInTheDocument();
   });
 
@@ -115,9 +115,10 @@ describe('My account page', () => {
 
     await screen.findAllByText('asha@example.in');
     const row = (label: string) => screen.getByText(label, { selector: 'dt' }).closest('dl')!.parentElement!;
-    expect(row('Email')).toHaveTextContent('Verified');
-    expect(row('Email')).not.toHaveTextContent('Not verified');
-    expect(row('Mobile')).toHaveTextContent('Not verified');
+    // The status is an icon whose accessible name is the word.
+    expect(within(row('Email')).getByRole('img', { name: 'Verified' })).toBeInTheDocument();
+    expect(within(row('Email')).queryByRole('img', { name: 'Not verified' })).toBeNull();
+    expect(within(row('Mobile')).getByRole('img', { name: 'Not verified' })).toBeInTheDocument();
 
     // Sign-up only verifies the email, so only the mobile offers "Verify".
     expect(screen.getAllByRole('button', { name: 'Verify' })).toHaveLength(1);
@@ -137,7 +138,7 @@ describe('My account page', () => {
     serve({ privacy: reply(200, settings()), account: me });
     render(<AccountPage />);
 
-    expect(await screen.findByText('Verified user')).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: 'Verified user' })).toBeInTheDocument();
     expect(screen.queryByText('Email verified')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit name' }));
