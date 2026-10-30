@@ -1,4 +1,4 @@
-// Loaded first so a local DATABASE_URL / REDIS_HOST is visible to the gate.
+﻿// Loaded first so a local DATABASE_URL / REDIS_HOST is visible to the gate.
 import 'dotenv/config';
 
 import { randomUUID } from 'node:crypto';
@@ -27,7 +27,7 @@ import { SessionService } from '../auth/session/session.service';
 
 /**
  * M2-5-PST-02, acceptance checks over real HTTP: the catalog is reachable with
- * no credential at all, the pre-flight only ever answers for the account the
+ * no credential at all, the check only ever answers for the account the
  * session resolved, and naming another account is refused rather than honoured.
  *
  * Runs against Postgres and Redis because the guards, the session and the
@@ -35,7 +35,7 @@ import { SessionService } from '../auth/session/session.service';
  * nothing about them.
  */
 const describeStack = describeWithDatabaseAndRedis(
-  'Post catalog and credit pre-flight over HTTP (M2-5-PST-02)',
+  'Post catalog and credit check over HTTP (M2-5-PST-02)',
 );
 
 const noOpOtp: OtpProvider = {
@@ -49,7 +49,7 @@ interface Fixture {
   token: string;
 }
 
-describeStack('Post catalog and credit pre-flight over HTTP (M2-5-PST-02)', () => {
+describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
   let redis: Redis;
@@ -225,10 +225,10 @@ describeStack('Post catalog and credit pre-flight over HTTP (M2-5-PST-02)', () =
     });
   });
 
-  describe('pre-flight: 401 without a usable session', () => {
+  describe('credit check: 401 without a usable session', () => {
     it('refuses an anonymous caller', async () => {
       const { body } = await api()
-        .get('/api/posts/credits/pre-flight')
+        .get('/api/posts/credits/check')
         .expect(401);
 
       expect(body).toEqual({ message: SESSION_EXPIRED_MESSAGE });
@@ -236,16 +236,16 @@ describeStack('Post catalog and credit pre-flight over HTTP (M2-5-PST-02)', () =
 
     it('refuses a forged token', async () => {
       await api()
-        .get('/api/posts/credits/pre-flight')
+        .get('/api/posts/credits/check')
         .set(bearer('not-a-real-token'))
         .expect(401);
     });
   });
 
-  describe('pre-flight: the balance belongs to the caller', () => {
+  describe('credit check: the balance belongs to the caller', () => {
     it('reports 0 and an explicit zero-credit state for a brand-new account', async () => {
       const { body } = await api()
-        .get('/api/posts/credits/pre-flight')
+        .get('/api/posts/credits/check')
         .set(bearer(virgin.token))
         .expect(200);
 
@@ -259,7 +259,7 @@ describeStack('Post catalog and credit pre-flight over HTTP (M2-5-PST-02)', () =
 
     it('reports a funded account as able to publish', async () => {
       const { body } = await api()
-        .get('/api/posts/credits/pre-flight')
+        .get('/api/posts/credits/check')
         .set(bearer(funded.token))
         .expect(200);
 
@@ -270,7 +270,7 @@ describeStack('Post catalog and credit pre-flight over HTTP (M2-5-PST-02)', () =
 
     it('reports 0 for an account that has rows summing to zero', async () => {
       const { body } = await api()
-        .get('/api/posts/credits/pre-flight')
+        .get('/api/posts/credits/check')
         .set(bearer(spent.token))
         .expect(200);
 
@@ -283,12 +283,12 @@ describeStack('Post catalog and credit pre-flight over HTTP (M2-5-PST-02)', () =
 
     it('never leaks one individual balance to another', async () => {
       const fundedBody = (await api()
-        .get('/api/posts/credits/pre-flight')
+        .get('/api/posts/credits/check')
         .set(bearer(funded.token))
         .expect(200)).body;
 
       const virginBody = (await api()
-        .get('/api/posts/credits/pre-flight')
+        .get('/api/posts/credits/check')
         .set(bearer(virgin.token))
         .expect(200)).body;
 
@@ -298,10 +298,10 @@ describeStack('Post catalog and credit pre-flight over HTTP (M2-5-PST-02)', () =
     });
   });
 
-  describe('pre-flight: organisation balances stay separate', () => {
+  describe('credit check: organisation balances stay separate', () => {
     it('answers for the organisation the admin runs, not the person', async () => {
       const { body } = await api()
-        .get('/api/posts/credits/pre-flight')
+        .get('/api/posts/credits/check')
         .set(bearer(orgA.token))
         .expect(200);
 
@@ -313,7 +313,7 @@ describeStack('Post catalog and credit pre-flight over HTTP (M2-5-PST-02)', () =
 
     it('keeps a second organisation at zero', async () => {
       const { body } = await api()
-        .get('/api/posts/credits/pre-flight')
+        .get('/api/posts/credits/check')
         .set(bearer(orgB.token))
         .expect(200);
 
@@ -323,10 +323,10 @@ describeStack('Post catalog and credit pre-flight over HTTP (M2-5-PST-02)', () =
     });
   });
 
-  describe('pre-flight: a client-supplied account is refused', () => {
+  describe('credit check: a client-supplied account is refused', () => {
     it('rejects an attempt to name another account id', async () => {
       await api()
-        .get('/api/posts/credits/pre-flight')
+        .get('/api/posts/credits/check')
         .query({ accountId: funded.userId })
         .set(bearer(virgin.token))
         .expect(400);
@@ -334,7 +334,7 @@ describeStack('Post catalog and credit pre-flight over HTTP (M2-5-PST-02)', () =
 
     it('rejects an attempt to supply a balance', async () => {
       await api()
-        .get('/api/posts/credits/pre-flight')
+        .get('/api/posts/credits/check')
         .query({ balance: '999999' })
         .set(bearer(virgin.token))
         .expect(400);
@@ -342,7 +342,7 @@ describeStack('Post catalog and credit pre-flight over HTTP (M2-5-PST-02)', () =
 
     it('rejects an attempt to supply an account type', async () => {
       await api()
-        .get('/api/posts/credits/pre-flight')
+        .get('/api/posts/credits/check')
         .query({ accountType: 'organization' })
         .set(bearer(virgin.token))
         .expect(400);
@@ -350,7 +350,7 @@ describeStack('Post catalog and credit pre-flight over HTTP (M2-5-PST-02)', () =
 
     it('rejects any other unexpected query parameter', async () => {
       await api()
-        .get('/api/posts/credits/pre-flight')
+        .get('/api/posts/credits/check')
         .query({ utm_source: 'email' })
         .set(bearer(virgin.token))
         .expect(400);
