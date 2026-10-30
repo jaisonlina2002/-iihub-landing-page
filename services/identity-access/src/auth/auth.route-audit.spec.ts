@@ -11,8 +11,9 @@ import { HealthController } from '../health/health.controller';
 import { OrganisationProfileController } from '../organisation/organisation-profile.controller';
 import { PagesController } from '../organisation/pages.controller';
 import { PostAttachmentsController } from '../post/attachments/post-attachments.controller';
-import { PostsController } from '../post/drafts/posts.controller';
+import { PostsController as DraftPostsController } from '../post/drafts/posts.controller';
 import { PlatformController } from '../platform/platform.controller';
+import { PostsController as CatalogPostsController } from '../posts/posts.controller';
 import { ProfileController } from '../profile/profile.controller';
 import { AuthController } from './auth.controller';
 import { GoogleAuthController } from './google/google-auth.controller';
@@ -114,8 +115,11 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'platform.controller.ts', controller: PlatformController },
   { file: 'pages.controller.ts', controller: PagesController },
   { file: 'account.controller.ts', controller: AccountController },
+  // Two controllers share this basename on disk (src/post/drafts and
+  // src/posts), so both are audited under the same file name.
+  { file: 'posts.controller.ts', controller: DraftPostsController },
   { file: 'post-attachments.controller.ts', controller: PostAttachmentsController },
-  { file: 'posts.controller.ts', controller: PostsController },
+  { file: 'posts.controller.ts', controller: CatalogPostsController },
 ];
 
 /**
@@ -136,6 +140,9 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/profile/resume/file': 'session',
   'GET /api/profile/setup': 'session',
   'GET /api/profile/username-available': 'session',
+  'GET /api/posts/types': 'public',
+  'GET /api/posts/credits/pre-flight':
+    'account-types:individual+institution+organization',
   'GET /api/auth/org/domain-status': 'public',
   'POST /api/auth/org/login': 'public',
   'POST /api/auth/org/register': 'public',

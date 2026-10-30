@@ -4,79 +4,54 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import AppShell from "@/components/app/AppShell";
+import AttachmentUploader from "@/components/create/AttachmentUploader";
+import { Icon } from "@/components/landing/icons";
+import { getErrorMessage } from "@/lib/api/client";
+import {
+  createDraft,
+  draftFailure,
+  publishDraft,
+  updateDraft,
+  type ServerPost,
+} from "@/lib/api/drafts";
+import { fetchPostCatalog } from "@/lib/api/posts";
+import type { PostCatalog } from "@/lib/api/posts.types";
+// The resume path (?draft=<id>) reads the draft through the S5-frontend
+// client; our own save/publish calls stay in @/lib/api/posts.
+import { getPost } from "@/lib/posts/api";
 import { creditUi, fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
-import { PostsError, createDraft, getPost, publishPost, updateDraft, type PostRecord } from "@/lib/posts/api";
 import { parseTags } from "@/lib/posts/drafts";
-import { postTypeCode, postTypeLabel } from "@/lib/posts/types";
+import {
+  defaultOptionFor,
+  formForType,
+  iconForType,
+  optionsFor,
+  sortCatalogTypes,
+  validateDraft,
+  validatePublish,
+  type ComposerField,
+  type FieldErrors,
+} from "@/lib/posts/post-form";
 
 /**
- * Create a Post, laid out like the prototype dialog: a grid of post-type pills,
- * a title, the few fields that type needs, a description, and one Publish
- * action. Save draft and Publish both go to the posts service: a draft is saved
- * (and can be resumed with `?draft=<id>`), and Publish saves it and then spends
- * one credit in a single server-side step, so the server is the only authority
- * on credits and nothing is charged twice.
+ * Create post: milestone-2's dialog chrome (fixed overlay, compact composer
+ * footer) with their split of the composer — the post-type pills and the
+ * per-type dynamic fields are milestone-2's design, while everything below
+ * stays as our task built it: the shared Description box (with its count),
+ * the attachments uploader, milestone-2's Tags box below the attachments
+ * (the tags ride inside `details` since the API has no tags column), and
+ * separate Save draft / Publish actions with the credit pre-flight strip.
+ * The pills pick from the PST-02 catalog (never a second hardcoded list)
+ * with one icon per type (iconForType). Drafts and publishing talk to the
+ * real PST-05 routes — create, edit with the loaded version, publish
+ * spending one credit — so nothing lives only in browser storage and
+ * nothing is stubbed.
+ *
+ * Fonts follow the team convention: Inter everywhere by default, Outfit only
+ * via the `font-heading` class on headings — no font-family in styles here.
  */
 
 const TITLE_MAX = 120;
-
-type Group = "academic" | "startup" | "opportunity" | "challenge" | "other";
-
-interface PostKind {
-  label: string;
-  icon: string; // stroked SVG path data, 24x24
-  group: Group;
-  titleLabel: string;
-  placeholder: string;
-}
-
-/** The 15 post types, in the prototype's order. Labels match the landing page. */
-const KINDS: readonly PostKind[] = [
-  { label: "UG STEM Project", icon: "M2 9l10-5 10 5-10 5z M6 11v5c3 2 9 2 12 0v-5", group: "academic", titleLabel: "Project Title", placeholder: "e.g., Low-Cost LoRa Sensor Nodes..." },
-  { label: "PG Project", icon: "M12 2 2 7l10 5 10-5z M2 17l10 5 10-5 M2 12l10 5 10-5", group: "academic", titleLabel: "Project Title", placeholder: "e.g., Adaptive Battery Management System..." },
-  { label: "Thesis", icon: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z", group: "academic", titleLabel: "Thesis Title", placeholder: "e.g., A Study on Thin-Film Solar Efficiency..." },
-  { label: "Research Paper", icon: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8", group: "academic", titleLabel: "Paper Title", placeholder: "e.g., Multispectral Crop Health Detection..." },
-  { label: "Startup Idea", icon: "M9 18h6 M10 21h4 M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z", group: "startup", titleLabel: "Startup Idea Title", placeholder: "e.g., AgroSense Robotics" },
-  { label: "Startup Venture", icon: "M5 15c-1 1-2 4-2 6 2 0 5-1 6-2 M14 4c3-1 6-1 6-1s0 3-1 6l-7 7-5-5z", group: "startup", titleLabel: "Venture Name", placeholder: "e.g., AgroSense Robotics Pvt. Ltd." },
-  { label: "Internship Opening", icon: "M4 7h16v13H4z M9 7V4h6v3", group: "opportunity", titleLabel: "Internship Role", placeholder: "e.g., EV Battery Management Intern" },
-  { label: "Job Opening", icon: "M4 21V3h10v18 M14 9h6v12 M8 7h2 M8 11h2 M8 15h2", group: "opportunity", titleLabel: "Job Title", placeholder: "e.g., Junior Robotics Engineer" },
-  { label: "Freelance Gig", icon: "M3 5h18v11H3z M2 20h20", group: "opportunity", titleLabel: "Freelance Gig Title", placeholder: "e.g., Drone Telemetry Dashboard (Freelance)" },
-  { label: "Problem Statement", icon: "M12 3 2 20h20z M12 10v5 M12 18h.01", group: "challenge", titleLabel: "Problem Statement Title", placeholder: "e.g., Low-Cost Water Quality Sensing..." },
-  { label: "Hackathon", icon: "M5 21V4 M5 4h12l-2 4 2 4H5", group: "challenge", titleLabel: "Hackathon Title", placeholder: "e.g., National AgriTech Hackathon 2026" },
-  { label: "Challenge/Competition", icon: "M8 4h8v6a4 4 0 0 1-8 0z M8 6H4v2a3 3 0 0 0 4 3 M16 6h4v2a3 3 0 0 1-4 3 M12 14v4 M9 21h6", group: "challenge", titleLabel: "Competition Title", placeholder: "e.g., Smart Mobility Design Challenge" },
-  { label: "Funding Opportunity", icon: "M12 2v20 M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6", group: "other", titleLabel: "Funding Program Title", placeholder: "e.g., Atal New India Challenge" },
-  { label: "Lab Resource", icon: "M9 3h6 M10 3v6L4 20h16l-6-11V3", group: "other", titleLabel: "Lab / Resource Name", placeholder: "e.g., PCB Prototyping Lab" },
-  { label: "Mentor Opportunity", icon: "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2", group: "other", titleLabel: "Mentorship Title", placeholder: "e.g., Robotics Career Mentorship" },
-];
-
-const FIELD =
-  "w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500";
-
-/** The prototype's two-column rows of extra fields, per group of types. */
-const EXTRA: Record<Group, ReadonlyArray<{ key: string; label: string; options?: readonly string[] }>> = {
-  academic: [
-    { key: "domain", label: "Domain", options: ["Agriculture & Drone Systems", "EV Cells & Thermal Hardware", "Medical AI / BioTech", "Business & Management", "Computer Applications"] },
-    { key: "mentor", label: "Mentor / Guide Name (Optional)" },
-  ],
-  startup: [
-    { key: "stage", label: "Stage", options: ["Idea Stage", "MVP / Prototype", "Seed Funded", "Growth Stage"] },
-    { key: "location", label: "Location (e.g., Bengaluru)" },
-  ],
-  opportunity: [
-    { key: "company", label: "Company / Organization" },
-    { key: "payment", label: "Payment", options: ["Paid", "Fee", "Free"] },
-    { key: "rate", label: "Stipend / Salary" },
-    { key: "location", label: "Location" },
-  ],
-  challenge: [
-    { key: "sponsor", label: "Sponsoring Company / Body" },
-    { key: "reward", label: "Reward / Stipend" },
-  ],
-  other: [
-    { key: "provider", label: "Provider / Organization Name" },
-    { key: "detail", label: "Amount / Location / Availability" },
-  ],
-};
 
 /** One quiet line per pre-flight failure and wait, never blocking the composer. */
 function PreflightNote({ status, message }: { status: CreditState["status"]; message?: string }) {
@@ -148,20 +123,39 @@ function CreditNote({ state }: { state: ReturnType<typeof creditUi> }) {
   );
 }
 
+type CatalogState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "ready"; catalog: PostCatalog };
+
+/** The draft as the server knows it: its id picks the version for the next save. */
+interface DraftRef {
+  id: string;
+  version: number;
+}
+
 function CreatePostForm() {
   const router = useRouter();
   const draftParam = useSearchParams()?.get("draft") ?? null;
-  const [type, setType] = useState(KINDS[0].label);
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  const [tags, setTags] = useState("");
-  const [extra, setExtra] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
-  const [creditState, setCreditState] = useState<CreditState>({ status: 'loading' });
-  const [submitting, setSubmitting] = useState(false);
-  // The saved draft being edited, once there is one: its id, and the version to send back.
-  const [draft, setDraft] = useState<{ id: string; version: number } | null>(null);
+  const [typeId, setTypeId] = useState("");
+  // True while `?draft=<id>` is being opened: the form is filled in one shot
+  // and neither action may run against a half-loaded draft.
   const [loadingDraft, setLoadingDraft] = useState(Boolean(draftParam));
+  // Values are kept per type: switching types swaps the visible fields, and
+  // every type keeps whatever was typed into it — nothing is discarded and
+  // nothing leaks from one type into another.
+  const [valuesByType, setValuesByType] = useState<Record<string, Record<string, string>>>({});
+  // Tags belong to the post, not to one type, so they live outside the
+  // per-type values and follow the draft into `details.tags`.
+  const [tags, setTags] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [creditState, setCreditState] = useState<CreditState>({ status: 'loading' });
+  const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [draft, setDraft] = useState<DraftRef | null>(null);
+  const [catalogState, setCatalogState] = useState<CatalogState>({ status: "loading" });
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -171,8 +165,7 @@ function CreatePostForm() {
     };
   }, []);
 
-  // One pre-flight ask: the balance and whether the credit action is open. The
-  // API does not exist yet, so this stays quiet until the posts service answers.
+  // One pre-flight ask: the balance and whether the credit action is open.
   useEffect(() => {
     let alive = true;
     fetchCreditState().then((s) => alive && setCreditState(s));
@@ -181,286 +174,574 @@ function CreatePostForm() {
     };
   }, []);
 
-  // Resume: ?draft=<id> loads the saved draft into the form.
+  // Resume: ?draft=<id> opens the saved draft into the form — its id and
+  // version feed the same draft the attachments uploader appends to. The
+  // details are read defensively: drafts saved here store a flat record
+  // (field keys plus a comma-joined `tags` string), while the S5-frontend
+  // client wrote `{ tags: string[], fields }` — both load.
   useEffect(() => {
     if (!draftParam) return;
     let alive = true;
     getPost(draftParam)
       .then((post) => {
         if (!alive) return;
-        if (post.status !== "draft") return setError("That post is already published.");
-        setType(postTypeLabel(post.postType));
-        setTitle(post.title ?? "");
-        setBody(post.body ?? "");
-        setTags((post.details.tags ?? []).join(", "));
-        setExtra(post.details.fields ?? {});
+        if (post.status !== "draft") {
+          setError("That post is already published.");
+          return;
+        }
+        const details = (post.details ?? {}) as Record<string, unknown>;
+        const rawTags = details.tags;
+        setTags(
+          Array.isArray(rawTags)
+            ? rawTags.join(", ")
+            : typeof rawTags === "string"
+              ? rawTags
+              : "",
+        );
+        // Copy everything except the two fields handled separately below
+        // (tags goes to the tag-state, fields to `nested`).
+        const flat: Record<string, string> = {};
+        for (const [key, value] of Object.entries(details)) {
+          if (key === 'tags' || key === 'fields') continue;
+          if (typeof value === 'string') flat[key] = value;
+        }
+        const nested =
+          details.fields && typeof details.fields === "object"
+            ? (details.fields as Record<string, string>)
+            : {};
+        setValuesByType((previous) => ({
+          ...previous,
+          [post.postType]: {
+            ...previous[post.postType],
+            ...flat,
+            ...nested,
+            title: post.title ?? "",
+            body: post.body ?? "",
+          },
+        }));
+        // The catalog effect keeps a type only when none is chosen yet, so
+        // the resumed type is never overwritten by the first-tile preselect.
+        setTypeId(post.postType);
         setDraft({ id: post.id, version: post.version });
       })
-      .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : "Could not open that draft."))
-      .finally(() => alive && setLoadingDraft(false));
+      .catch((e: unknown) => {
+        if (alive) setError(getErrorMessage(e) || "Could not open that draft.");
+      })
+      .finally(() => {
+        if (alive) setLoadingDraft(false);
+      });
     return () => {
       alive = false;
     };
   }, [draftParam]);
 
-  const kind = KINDS.find((k) => k.label === type);
+  // The catalog is public (PST-02) and always fetched, never duplicated in
+  // the UI; a failure shows the reason with a retry instead of a stale list.
+  // Milestone-2's modal opens with a type already chosen, so the first tile
+  // of the sorted catalog is selected as soon as it arrives — the fields are
+  // on screen at once, and a type error raised while loading is resolved.
+  useEffect(() => {
+    let alive = true;
+    setCatalogState({ status: "loading" });
+    fetchPostCatalog()
+      .then((catalog) => {
+        if (!alive) return;
+        setCatalogState({ status: "ready", catalog });
+        setTypeId((current) => current || sortCatalogTypes(catalog.types)[0]?.id || "");
+        setFieldErrors((previous) =>
+          previous.type ? { ...previous, type: undefined } : previous,
+        );
+      })
+      .catch((err: unknown) => {
+        if (alive) setCatalogState({ status: "error", message: getErrorMessage(err) });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [catalogAttempt]);
 
-  /** Title and description are needed before either action; returns the message, or null when fine. */
-  function problem(): string | null {
-    if (!type) return "Choose what you are posting.";
-    if (!title.trim()) return "Add a title before saving.";
-    if (body.trim().length < 10) return "Write a little more: at least 10 characters.";
-    return null;
+  const ready = catalogState.status === "ready" ? catalogState.catalog : null;
+  const sortedTypes = ready ? sortCatalogTypes(ready.types) : [];
+  const selectedType = sortedTypes.find((t) => t.id === typeId) ?? null;
+  const domains = ready?.domains ?? [];
+  const formCfg = formForType(typeId);
+  const values = valuesByType[typeId] ?? {};
+  const title = values.title ?? "";
+  const body = values.body ?? "";
+
+  function setValue(key: string, value: string) {
+    setValuesByType((previous) => ({
+      ...previous,
+      [typeId]: { ...previous[typeId], [key]: value },
+    }));
   }
 
-  /** Saves the form as a draft on the server: a new one the first time, then edits to the same one. */
-  async function persist(): Promise<PostRecord> {
-    const code = postTypeCode(type);
-    if (!code) throw new PostsError("Choose what you are posting.");
-    const fields = Object.fromEntries(
-      (kind ? EXTRA[kind.group] : [])
-        .map((f) => [f.key, extra[f.key]?.trim() ?? ""] as const)
-        .filter(([, value]) => value !== ""),
+  function clearField(field: ComposerField) {
+    setError(null);
+    setFieldErrors((previous) =>
+      previous[field] ? { ...previous, [field]: undefined } : previous,
     );
+  }
+
+  function selectType(id: string) {
+    setTypeId(id);
+    setError(null);
+    setFieldErrors((previous) =>
+      previous.type ? { ...previous, type: undefined } : previous,
+    );
+  }
+
+  /** The middle-row values as the draft's `details` object, keys per post-form. */
+  function detailsFor(): Record<string, string> {
+    return {
+      ...Object.fromEntries(
+        formCfg.fields.map((field) => [
+          field.key,
+          field.kind === "select"
+            ? values[field.key] ?? defaultOptionFor(field, domains)
+            : (values[field.key] ?? "").trim(),
+        ]),
+      ),
+      // The API has no tags column; the parsed tags ride inside details so
+      // nothing typed here is dropped on the way to the server.
+      tags: parseTags(tags).join(', '),
+    };
+  }
+
+  /** Create the server draft, or edit the one already loaded (its version). */
+  function saveDraftOnServer(): Promise<ServerPost> {
     const input = {
-      postType: code,
+      postType: typeId,
       title: title.trim(),
       body: body.trim(),
-      details: { tags: parseTags(tags), fields },
+      details: detailsFor(),
     };
-    const saved = draft ? await updateDraft(draft.id, draft.version, input) : await createDraft(input);
-    if (mounted.current) setDraft({ id: saved.id, version: saved.version });
-    return saved;
+    return draft
+      ? updateDraft(draft.id, { ...input, expectedVersion: draft.version })
+      : createDraft(input);
+  }
+
+  /** What a failed save says; the typed text always stays on screen. */
+  function draftSaveError(err: unknown): string {
+    const info = draftFailure(err);
+    if (info.status === 401) {
+      return "Your session has ended. Sign in again, then save again — your text is kept below.";
+    }
+    if (info.status === undefined) {
+      return "Could not save the draft: the API cannot be reached. Your text is kept below.";
+    }
+    return `Could not save the draft: ${info.message}`;
+  }
+
+  /** What a failed publish says; the draft stays a draft and text is kept. */
+  function publishFailureMessage(err: unknown): string {
+    const info = draftFailure(err);
+    if (info.status === 401) return "Your session has ended. Sign in again and try again.";
+    if (info.status === 402) {
+      // Re-read pre-flight so the credit row shows the server's balance again.
+      void fetchCreditState().then((s) => mounted.current && setCreditState(s));
+      return `${info.message || 'The server would not spend a credit.'} Your draft stays a draft; nothing was lost.`;
+    }
+    if (info.status === 422) {
+      const missing = info.missing ?? [];
+      if (missing.length > 0) {
+        setFieldErrors((previous) => ({
+          ...previous,
+          title: missing.includes("title")
+            ? "The server needs a title before this can publish."
+            : previous.title,
+          description: missing.includes("body")
+            ? "The server needs a description before this can publish."
+            : previous.description,
+        }));
+        const labels = missing.map((m) => (m === "body" ? "description" : m));
+        return `Still needed to publish: ${labels.join(" and ")}. Your text is kept below.`;
+      }
+      return info.message;
+    }
+    if (info.status === 409) {
+      return "This draft was changed somewhere else (another tab) or was already published. Reload to pick it up — nothing typed here was lost.";
+    }
+    if (info.status === 404) {
+      setDraft(null);
+      return "That draft is no longer on the server. Save it again, then publish — your text is kept below.";
+    }
+    return info.message;
   }
 
   async function submit() {
-    const message = problem();
-    if (message) return setError(message);
-    setSubmitting(true);
+    if (saving || publishing || loadingDraft) return;
+    const result = validateDraft({ typeId, title, description: body });
+    setFieldErrors(result.errors);
+    if (result.first) return setError(result.first);
     setError(null);
+    setSaving(true);
     try {
-      await persist();
+      const post = await saveDraftOnServer();
+      if (!mounted.current) return;
+      setDraft({ id: post.id, version: post.version });
+      setSaving(false);
       router.push("/home");
-    } catch (e) {
-      if (mounted.current) setError(e instanceof Error ? e.message : "Could not save the draft.");
-    } finally {
-      if (mounted.current) setSubmitting(false);
+    } catch (err) {
+      if (!mounted.current) return;
+      setSaving(false);
+      setError(draftSaveError(err));
     }
   }
 
   const credit = creditUi(creditState);
   // The server is the only authority at publish time too: the credit action
-  // re-asks pre-flight instead of trusting the balance seen a moment ago, and
-  // the publish call itself is checked again by the server, so a stale balance
-  // is caught by the server's answer, never by client maths.
+  // re-asks pre-flight instead of trusting the balance seen a moment ago, so a
+  // stale balance is caught by the server's answer, never by client maths.
   const publishBlocked = credit.blocked;
   const publishReason = publishBlocked
     ? credit.zero
       ? "You are out of credits — publishing needs a credit."
       : credit.note
-    : "Publishing uses one credit.";
+    : "Publishing spends one credit; saving drafts is free.";
 
   async function attemptPublish() {
-    if (submitting) return;
+    if (saving || publishing || loadingDraft) return;
+    // Field validation first: the server never sees a half-empty publish.
+    const result = validatePublish({ typeId, title, description: body });
+    setFieldErrors(result.errors);
+    if (result.first) return setError(result.first);
     if (publishBlocked) {
       setError("No credits available: publishing needs a credit, and your balance is empty.");
       return;
     }
-    const message = problem();
-    if (message) return setError(message.replace("before saving", "before publishing"));
-
-    setSubmitting(true);
+    setPublishing(true);
     setError(null);
-    const fresh = await fetchCreditState();
-    if (!mounted.current) return;
-    setCreditState(fresh);
-    if (fresh.status === "expired") {
-      setSubmitting(false);
-      return setError("Your session has ended. Sign in again and try again.");
-    }
-    if (fresh.status === "ready" && !fresh.summary.publishable) {
-      setSubmitting(false);
-      return setError(
-        fresh.summary.balance === 0
-          ? "No credits left to publish — the server shows an empty balance. Your text is safe; top up and try again."
-          : `The server is not allowing publishing right now (balance: ${fresh.summary.balance}). Your text is safe.`,
-      );
-    }
-
-    // Anything else (including a pre-flight that could not be read) goes on to the
-    // server, which decides at publish time.
     try {
-      const saved = await persist();
-      await publishPost(saved.id);
-      router.push("/home");
-    } catch (e) {
+      // 1) Fresh pre-flight: the balance and the decision come from the server.
+      const fresh = await fetchCreditState();
       if (!mounted.current) return;
-      if (e instanceof PostsError && e.status === 402) {
-        setCreditState({ status: "ready", summary: { accountType: "individual", balance: e.balance ?? 0, publishable: false } });
-        setError("No credits left to publish. Your post is saved as a draft; top up and publish it from there.");
-      } else if (e instanceof PostsError && e.status === 422) {
-        setError(`Complete the ${(e.missing ?? ["post"]).join(" and ")} before publishing. Your text is saved as a draft.`);
-      } else if (e instanceof PostsError && e.status === 409) {
-        setError("This draft was changed somewhere else, so nothing was published. Reload the page to see the latest version.");
-      } else {
-        setError(e instanceof Error ? e.message : "Could not publish. Your text is kept below.");
+      setCreditState(fresh);
+      if (fresh.status === 'expired') {
+        setError("Your session has ended. Sign in again and try again.");
+        return;
+      }
+      if (fresh.status === 'unreachable') {
+        setError("Could not verify credits: the API cannot be reached. Your text is kept below so nothing is lost.");
+        return;
+      }
+      if (fresh.status === 'error') {
+        setError(`The server said: ${fresh.message}. Nothing was published; your text is kept below.`);
+        return;
+      }
+      if (fresh.status !== 'ready') {
+        setError("The credit check did not answer clearly, so nothing was published. Your text is kept below.");
+        return;
+      }
+      if (!fresh.summary.publishable) {
+        setError(
+          fresh.summary.balance === 0
+            ? "No credits left to publish — the server shows an empty balance. Your text is safe; top up and try again."
+            : `The server is not allowing publishing right now (balance: ${fresh.summary.balance}). Your text is safe.`,
+        );
+        return;
+      }
+
+      // 2) Make the server copy current (create, or edit with the loaded version),
+      //    then 3) publish it. Any failure lands in publishFailureMessage with
+      //    the draft still a draft and everything typed still on screen.
+      try {
+        const post = await saveDraftOnServer();
+        if (!mounted.current) return;
+        setDraft({ id: post.id, version: post.version });
+        try {
+          await publishDraft(post.id);
+          if (!mounted.current) return;
+          router.push("/home");
+        } catch (publishErr) {
+          if (mounted.current) setError(publishFailureMessage(publishErr));
+        }
+      } catch (saveErr) {
+        if (mounted.current) setError(draftSaveError(saveErr));
       }
     } finally {
-      if (mounted.current) setSubmitting(false);
+      if (mounted.current) setPublishing(false);
     }
   }
 
-  const labelCls = "text-[10px] font-bold uppercase text-slate-500";
+  const compactField =
+    "w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40";
+  // The title is milestone-2's own input: same compact sizing, plain white,
+  // while their extra fields below sit on slate-50.
+  const titleInput =
+    "w-full rounded-lg border border-slate-200 p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40";
+  const labelCls = "block text-[10px] font-bold uppercase text-slate-500";
 
   return (
     <AppShell>
+      {/* milestone-2's dialog chrome: the composer sits on a fixed overlay. */}
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-        <section aria-labelledby="create-heading" className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
-          <div className="flex items-start justify-between">
+        <section
+          aria-labelledby="create-heading"
+          className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2">
-              <svg viewBox="0 0 24 24" className="h-5 w-5 text-[#FF9933]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                className="h-5 w-5 shrink-0 text-[#FF9933]"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
                 <rect x="3" y="3" width="18" height="18" rx="3" />
                 <path d="M12 8v8M8 12h8" />
               </svg>
-              <h1 id="create-heading" className="text-sm font-extrabold text-[#0F172A]">Create a Post</h1>
+              <h1 id="create-heading" className="font-heading text-sm font-extrabold text-[#0F172A]">
+                Create a Post
+              </h1>
             </div>
-            <Link href="/home" aria-label="Close" className="text-slate-400 hover:text-slate-600">
+            <Link
+              href="/home"
+              aria-label="Close"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+            >
               <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
                 <path d="M6 6l12 12M18 6 6 18" />
               </svg>
             </Link>
           </div>
           <p className="text-xs leading-relaxed text-slate-500">
-            {loadingDraft ? "Opening your draft…" : draft ? "Editing your saved draft." : "Choose what you'd like to publish to the ecosystem."}
+            {loadingDraft
+              ? "Opening your draft…"
+              : draft
+                ? "Editing your saved draft."
+                : "Choose what you'd like to publish to the ecosystem."}
           </p>
 
-          <div role="radiogroup" aria-label="Post type" className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-            {KINDS.map((k) => {
-              const on = type === k.label;
-              return (
+          <section aria-labelledby="post-type-heading" className="space-y-2">
+            <h2 id="post-type-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
+              Post type
+            </h2>
+
+            {catalogState.status === "loading" ? (
+              <p role="status" className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
+                Loading post types…
+              </p>
+            ) : catalogState.status === "error" ? (
+              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-700">
+                <p>Could not load the post types: {catalogState.message}</p>
                 <button
-                  key={k.label}
                   type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => {
-                    setType(k.label);
-                    setError(null);
-                  }}
-                  className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-2 text-left text-[10px] font-bold focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 ${on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:text-slate-800"}`}
+                  onClick={() => setCatalogAttempt((n) => n + 1)}
+                  className="mt-2 inline-flex min-h-[32px] cursor-pointer items-center rounded-lg border border-rose-300 bg-white px-3 text-xs font-bold text-rose-700 hover:bg-rose-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
                 >
-                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d={k.icon} />
-                  </svg>
-                  {k.label}
+                  Try again
                 </button>
-              );
-            })}
-          </div>
+              </div>
+            ) : (
+              /* Milestone-2's pill tiles (radiogroup of small bold tiles),
+                 kept in the approved three-column grid at every width and
+                 with our own one-icon-per-type set (iconForType). */
+              <div
+                role="radiogroup"
+                aria-label="Post type"
+                aria-describedby={fieldErrors.type ? "type-error" : undefined}
+                className="grid grid-cols-3 gap-1.5"
+              >
+                {sortedTypes.map((t) => {
+                  const selected = typeId === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => selectType(t.id)}
+                      className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-2 text-left text-[10px] font-bold focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 ${
+                        selected
+                          ? "border-slate-900 bg-slate-900 text-white"
+                          : "border-slate-200 bg-white text-slate-600 hover:text-slate-800"
+                      }`}
+                    >
+                      <Icon
+                        name={iconForType(t.id)}
+                        className="h-3.5 w-3.5 shrink-0"
+                      />
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
-          <div className="space-y-1">
-            <label htmlFor="post-title" className={labelCls}>{kind?.titleLabel ?? "Title"}</label>
-            <input
-              id="post-title"
-              value={title}
-              maxLength={TITLE_MAX}
-              onChange={(e) => {
-                setTitle(e.target.value);
-                setError(null);
-              }}
-              placeholder={kind?.placeholder ?? "e.g., Low-Cost LoRa Sensor Nodes..."}
-              className="w-full rounded-lg border border-slate-200 p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
-          </div>
+            {fieldErrors.type ? (
+              <p id="type-error" className="text-xs font-medium text-rose-600">
+                {fieldErrors.type}
+              </p>
+            ) : null}
+          </section>
 
-          {kind ? (
-            <div className="grid grid-cols-2 gap-2">
-              {EXTRA[kind.group].map((f) =>
-                f.options ? (
-                  <select
-                    key={f.key}
-                    aria-label={f.label}
-                    value={extra[f.key] ?? f.options[0]}
-                    onChange={(e) => setExtra((v) => ({ ...v, [f.key]: e.target.value }))}
-                    className={FIELD}
-                  >
-                    {f.options.map((o) => (
-                      <option key={o} value={o}>{o}</option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    key={f.key}
-                    aria-label={f.label}
-                    value={extra[f.key] ?? ""}
-                    onChange={(e) => setExtra((v) => ({ ...v, [f.key]: e.target.value }))}
-                    placeholder={`${f.label}...`}
-                    className={FIELD}
-                  />
-                ),
-              )}
+          {/* The reference composer's per-type fields in the modal's compact
+              two-column rows: one renderer fed by POST_TYPE_FORMS, so no type
+              ever grows bespoke markup. */}
+          {selectedType ? (
+            <div className="space-y-3">
+              <div>
+                <label htmlFor="post-title" className={labelCls}>
+                  {formCfg.titleLabel}
+                </label>
+                <input
+                  id="post-title"
+                  type="text"
+                  value={title}
+                  maxLength={TITLE_MAX}
+                  placeholder={formCfg.titlePlaceholder}
+                  aria-invalid={fieldErrors.title ? true : undefined}
+                  aria-describedby={fieldErrors.title ? "title-error" : undefined}
+                  onChange={(e) => {
+                    setValue("title", e.target.value);
+                    clearField("title");
+                  }}
+                  className={`mt-1 ${titleInput}`}
+                />
+                {fieldErrors.title ? (
+                  <p id="title-error" className="mt-1 text-xs font-medium text-rose-600">
+                    {fieldErrors.title}
+                  </p>
+                ) : null}
+              </div>
+
+              {formCfg.fields.length > 0 ? (
+                <div className="grid grid-cols-2 gap-2">
+                  {formCfg.fields.map((field) => {
+                    if (field.kind === "select") {
+                      const options = optionsFor(field, domains);
+                      return (
+                        <select
+                          key={field.key}
+                          aria-label={field.ariaLabel}
+                          value={values[field.key] ?? defaultOptionFor(field, domains)}
+                          onChange={(e) => {
+                            setValue(field.key, e.target.value);
+                            setError(null);
+                          }}
+                          className={compactField}
+                        >
+                          {options.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      );
+                    }
+                    return (
+                      <input
+                        key={field.key}
+                        type="text"
+                        aria-label={field.ariaLabel}
+                        placeholder={field.placeholder}
+                        value={values[field.key] ?? ""}
+                        onChange={(e) => {
+                          setValue(field.key, e.target.value);
+                          setError(null);
+                        }}
+                        className={compactField}
+                      />
+                    );
+                  })}
+                </div>
+              ) : null}
+
+              {/* Our task's Description box below the fields: bigger canvas,
+                  our label styling, inline message and the typed text kept. */}
+              <div>
+                <label htmlFor="post-body" className="block text-xs font-bold uppercase tracking-wide text-slate-600">
+                  Description
+                </label>
+                <textarea
+                  id="post-body"
+                  rows={7}
+                  value={body}
+                  maxLength={5000}
+                  placeholder="Describe the details, requirements, or breakthroughs..."
+                  aria-invalid={fieldErrors.description ? true : undefined}
+                  aria-describedby={fieldErrors.description ? "description-error" : undefined}
+                  onChange={(e) => {
+                    setValue("body", e.target.value);
+                    clearField("description");
+                  }}
+                  className="mt-1 w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                />
+                {fieldErrors.description ? (
+                  <p id="description-error" className="mt-1 text-xs font-medium text-rose-600">
+                    {fieldErrors.description}
+                  </p>
+                ) : null}
+                {/* The character count belongs to the Description box, not to
+                    a row of its own — the old Tags row is gone for good. */}
+                <p className="mt-1 text-right text-xs text-slate-500">{body.length}/5000</p>
+              </div>
             </div>
           ) : null}
 
-          <div className="space-y-1">
-            <label htmlFor="post-body" className={labelCls}>Description</label>
-            <textarea
-              id="post-body"
-              rows={4}
-              value={body}
-              maxLength={5000}
-              onChange={(e) => {
-                setBody(e.target.value);
-                setError(null);
-              }}
-              placeholder="Describe the details, requirements, or breakthroughs..."
-              className={FIELD}
-            />
-          </div>
+          {/* PST-03 uploads take the real server post id from the PST-05 draft
+              response; files picked before the first save start on it. */}
+          <AttachmentUploader postId={draft?.id ?? null} />
 
+          {/* Milestone-2's Tags box, back below the attachments. PST-05 has no
+              tags column, so the tags ride inside the draft's `details`
+              (comma-joined, parsed the way the old box parsed them) instead
+              of being collected and dropped. */}
           <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2">
-            <label htmlFor="post-tags" className={`shrink-0 ${labelCls}`}>Tags</label>
+            <label htmlFor="post-tags" className="shrink-0 text-[10px] font-bold uppercase text-slate-500">
+              Tags
+            </label>
             <input
               id="post-tags"
               value={tags}
-              onChange={(e) => setTags(e.target.value)}
+              onChange={(e) => {
+                setTags(e.target.value);
+                setError(null);
+              }}
               placeholder="robotics, iot, agriculture"
               className="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs text-slate-900 outline-none placeholder:text-slate-400 focus:ring-0"
             />
-            <span className="shrink-0 text-[10px] text-slate-500">{body.length}/5000</span>
           </div>
 
-          <div>
-            {error ? <p role="alert" className="mb-2 text-xs font-medium text-rose-600">{error}</p> : null}
+          {/* Our task's footer: the pre-flight strip first, then the visible
+              reason and two separate actions — Publish (outlined, and
+              aria-disabled with its reason whenever publishing is closed) and
+              Save draft — wired to the real PST-05 routes. */}
+          <footer className="border-t border-slate-200 bg-slate-50 px-5 py-3">
+            {error ? <p role="alert" className="mb-2 text-sm font-medium text-rose-600">{error}</p> : null}
             <PreflightNote status={creditState.status} message={'message' in creditState ? creditState.message : undefined} />
             <CreditNote state={credit} />
-            <button
-              type="button"
-              id="publish-button"
-              aria-disabled={publishBlocked || submitting}
-              aria-describedby="publish-reason"
-              onClick={attemptPublish}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2.5 text-xs font-bold text-white shadow transition-all hover:bg-indigo-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-indigo-600"
-            >
-              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />
-              </svg>
-              {submitting ? 'Publishing…' : 'Publish Post'}
-            </button>
-            <div className="mt-2 flex items-center justify-between gap-3">
-              <p role="note" className="text-[11px] text-slate-500" id="publish-reason">
+            <div className="flex items-center justify-between gap-3">
+              <p role="note" className="text-xs text-slate-500" id="publish-reason">
                 {publishReason}
               </p>
-              <button
-                type="button"
-                onClick={submit}
-                disabled={submitting}
-                className="shrink-0 cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50"
-              >
-                Save draft
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  id="publish-button"
+                  aria-disabled={publishBlocked || publishing || saving}
+                  aria-describedby="publish-reason"
+                  onClick={attemptPublish}
+                  className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-bold text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white"
+                >
+                  {publishing ? 'Publishing…' : 'Publish'}
+                </button>
+                <button
+                  type="button"
+                  aria-disabled={saving || publishing}
+                  onClick={submit}
+                  className="inline-flex min-h-[40px] cursor-pointer items-center rounded-xl bg-gradient-to-r from-[#FF9933] to-amber-600 px-6 text-sm font-bold text-white shadow-md transition hover:brightness-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+                >
+                  {saving ? 'Saving…' : 'Save draft'}
+                </button>
+              </div>
             </div>
-          </div>
+          </footer>
         </section>
       </div>
     </AppShell>

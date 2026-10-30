@@ -266,7 +266,9 @@ export class GoogleAuthService {
             );
             return user.id;
           },
-          { timeout: 15_000 },
+          // 60s: Google sign-up runs username generation + user + audit in one
+          // transaction; a slow database must not make it fail with P2028.
+          { timeout: 60_000 },
         );
       } catch (error) {
         if (isUniqueViolation(error, 'phone')) {

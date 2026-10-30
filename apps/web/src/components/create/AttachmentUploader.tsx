@@ -1,0 +1,238 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { getErrorMessage } from "@/lib/api/client";
+import {
+  uploadPostAttachment,
+  type PostAttachment,
+} from "@/lib/api/post-attachments";
+
+/**
+ * PST-03 attachment uploader: picks files, checks them against the
+ * TC_POST_007 rules (allowlist + 50 MB) before a byte leaves the browser,
+ * and shows one of queued / uploading (progress) / uploaded / failed per
+ * file. Uploads target a post that already exists on the server — the page
+ * passes the id from the PST-05 draft response. Files picked before the
+ * first save wait as "queued" and start uploading the moment that id
+ * arrives; nothing pretends to be stored.
+ */
+
+/** Mirror of attachment-policy.ts (the server stays the authority). */
+const ALLOWED = [".pdf", ".docx", ".pptx", ".xlsx", ".png", ".jpg", ".jpeg", ".zip"];
+const MAX_BYTES = 50 * 1024 * 1024;
+const ACCEPT = ALLOWED.join(",");
+
+type ItemStatus = "queued" | "uploading" | "done" | "failed";
+
+interface Item {
+  id: string;
+  file: File;
+  name: string;
+  size: number;
+  status: ItemStatus;
+  progress: number;
+  message?: string;
+  attachment?: PostAttachment;
+}
+
+function checkFile(file: File): string | null {
+  const lower = file.name.toLowerCase();
+  if (!ALLOWED.some((ext) => lower.endsWith(ext))) {
+    return "That file type is not allowed. Use PDF, DOCX, PPTX, XLSX, PNG, JPG or ZIP.";
+  }
+  if (file.size === 0) return "That file is empty.";
+  if (file.size > MAX_BYTES) return "Files can be up to 50 MB.";
+  return null;
+}
+
+function formatSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+let seq = 0;
+
+export default function AttachmentUploader({ postId }: { postId: string | null }) {
+  const [items, setItems] = useState<Item[]>([]);
+  const input = useRef<HTMLInputElement>(null);
+  // Every queued item is started at most once, against the first id it sees.
+  const flushed = useRef<Set<string>>(new Set());
+
+  function update(id: string, patch: Partial<Item>) {
+    setItems((list) =>
+      list.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+    );
+  }
+
+  // Files picked while the composer had no draft yet are checked but queued;
+  // as soon as PST-05 hands back the post id (after Save draft), they go up.
+  useEffect(() => {
+    if (!postId) return;
+    for (const item of items) {
+      if (item.status === "queued" && !flushed.current.has(item.id)) {
+        flushed.current.add(item.id);
+        void upload(item, postId);
+      }
+    }
+  });
+
+  async function upload(item: Item, post: string) {
+    update(item.id, { status: "uploading", progress: 0, message: undefined });
+    try {
+      const attachment = await uploadPostAttachment(post, item.file, (progress) =>
+        update(item.id, { progress }),
+      );
+      update(item.id, { status: "done", progress: 100, attachment });
+    } catch (error) {
+      // The server's own message (via normalizeApiError) stays actionable.
+      update(item.id, { status: "failed", message: getErrorMessage(error) });
+    }
+  }
+
+  function onPick(list: FileList | null) {
+    if (!list) return;
+    const added: Item[] = [];
+    for (const file of Array.from(list)) {
+      const id = `f${++seq}`;
+      const problem = checkFile(file);
+      added.push({
+        id,
+        file,
+        name: file.name,
+        size: file.size,
+        status: problem ? "failed" : postId ? "uploading" : "queued",
+        progress: 0,
+        message: problem ?? undefined,
+      });
+    }
+    setItems((previous) => [...previous, ...added]);
+    if (input.current) input.current.value = "";
+    if (postId) {
+      for (const item of added) {
+        if (!item.message) void upload(item, postId);
+      }
+    }
+  }
+
+  function remove(id: string) {
+    setItems((list) => list.filter((item) => item.id !== id));
+  }
+
+  return (
+    <section aria-labelledby="attachments-heading" className="space-y-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+        <h2
+          id="attachments-heading"
+          className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600"
+        >
+          Attachments
+        </h2>
+        <span className="text-[11px] text-slate-500">
+          PDF, DOCX, PPTX, XLSX, PNG, JPG, ZIP · up to 50 MB
+        </span>
+      </div>
+
+      <input
+        ref={input}
+        id="post-files"
+        type="file"
+        multiple
+        accept={ACCEPT}
+        className="sr-only peer"
+        onChange={(event) => onPick(event.target.files)}
+      />
+      <label
+        htmlFor="post-files"
+        className="inline-flex min-h-[40px] cursor-pointer items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-100 peer-focus-visible:ring-4 peer-focus-visible:ring-brand-orange/50"
+      >
+        Choose files
+      </label>
+      <p role="note" className="text-[11px] text-slate-500">
+        {postId
+          ? "Files upload to this post as you add them."
+          : "Files are checked here and start uploading as soon as the draft is saved on the server."}
+      </p>
+
+      {items.length === 0 ? null : (
+        <ul className="space-y-2">
+          {items.map((item) => (
+            <li
+              key={item.id}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-slate-700">
+                    {item.name}
+                  </p>
+                  <p className="text-[11px] text-slate-500">{formatSize(item.size)}</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {item.status === "queued" ? (
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      Ready to upload
+                    </span>
+                  ) : null}
+                  {item.status === "uploading" ? (
+                    <span className="text-[11px] font-semibold text-slate-600">
+                      {item.progress}%
+                    </span>
+                  ) : null}
+                  {item.status === "failed" ? (
+                    <span className="text-[11px] font-semibold text-rose-600">
+                      Failed
+                    </span>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => remove(item.id)}
+                    aria-label={`Remove ${item.name}`}
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-lg leading-none text-slate-400 hover:bg-slate-200 hover:text-slate-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
+
+              {item.status === "uploading" ? (
+                <div
+                  role="progressbar"
+                  aria-label={`Upload progress for ${item.name}`}
+                  aria-valuenow={item.progress}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200"
+                >
+                  <div
+                    className="h-full rounded-full bg-[#FF9933] transition-all"
+                    style={{ width: `${item.progress}%` }}
+                  />
+                </div>
+              ) : null}
+
+              {item.status === "failed" && item.message ? (
+                <p role="alert" className="mt-1 text-xs font-medium text-rose-600">
+                  {item.message}
+                </p>
+              ) : null}
+
+              {item.status === "done" ? (
+                <p
+                  className={`mt-1 text-xs font-medium ${
+                    item.attachment?.scanStatus === "infected"
+                      ? "text-rose-600"
+                      : "text-emerald-600"
+                  }`}
+                >
+                  {item.attachment?.scanStatus === "infected"
+                    ? "Uploaded — the scanner flagged this file; remove it."
+                    : `Uploaded — scan: ${item.attachment?.scanStatus ?? "pending"}.`}
+                </p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
