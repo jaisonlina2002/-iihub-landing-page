@@ -13,6 +13,7 @@ import { PlatformModule } from './platform/platform.module';
 import { AccountModule } from './account/account.module';
 import { PostModule } from './post/post.module';
 import { ProfileModule } from './profile/profile.module';
+import { PostsModule } from './posts/posts.module';
 import { RedisModule } from './redis/redis.module';
 import { RateLimitModule } from './rate-limit/rate-limit.module';
 
@@ -50,6 +51,7 @@ const observeModule = observeEnabled
     ...observeModule,
     AuthModule,
     ProfileModule,
+    PostsModule,
     OrganisationModule,
     PlatformModule,
     PostModule,

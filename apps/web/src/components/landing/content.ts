@@ -232,7 +232,7 @@ export const FOR_ORGANISATIONS = [
 
 export const TRUST = [
   'Email and mobile verification at sign-up',
-  'Sessions that expire when you are idle',
+  'Sessions stay signed in for a week; login again only after that',
   'Organisation verification before posting rights',
   'An append-only audit trail for admin actions',
 ] as const;

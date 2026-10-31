@@ -213,7 +213,11 @@ describeStack('Sign-up provisioning (HTTP)', () => {
       const blocked = await signUp().expect(429);
 
       expect(blocked.headers['retry-after']).toBeDefined();
-    }, 30000);
+      // The budget is wall-clock only, never an assertion: six bcrypt
+      // cost-12 hashes take ~3 s on a fast box but far longer on a small
+      // dev machine, and timing out here orphans the in-flight signups and
+      // destabilises the next test (CI still finishes in seconds).
+    }, 120000);
 
     it('still creates the account when CPaaS fails, and says so', async () => {
       const email = newEmail();

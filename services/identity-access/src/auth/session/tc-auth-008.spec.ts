@@ -21,13 +21,16 @@ import { REDIS_CLIENT } from '../../redis/redis.constants';
 import { RedisModule } from '../../redis/redis.module';
 import { AuthModule } from '../auth.module';
 import { RegistrationService } from '../registration/registration.service';
-import { SESSION_EXPIRED_MESSAGE, sessionKey } from './session.constants';
+import { SESSION_EXPIRED_MESSAGE, SESSION_IDLE_TIMEOUT_SECONDS, sessionKey } from './session.constants';
 import { SessionService } from './session.service';
 
 const describeRedis = describeWithRedis();
 
 /** The whole body - nothing else may be in it. */
 const EXPIRED_BODY = { message: SESSION_EXPIRED_MESSAGE };
+
+/** One step past the live idle window - whatever it is set to. */
+const IDLE_OVER = SESSION_IDLE_TIMEOUT_SECONDS + 60;
 
 /**
  * TC_AUTH_008 (IIHUB_Test_Cases_v4.xlsx, Session & Security): "Verify session
@@ -36,8 +39,14 @@ const EXPIRED_BODY = { message: SESSION_EXPIRED_MESSAGE };
  * Login Again', token revoked. Drives the real HTTP stack (global
  * SessionGuard, controller, exception filter) so the exact status and body a
  * client sees are what is asserted.
+ *
+ * Product decision 30 Oct 2026 lengthened the idle window from 30 minutes to
+ * 7 days (users were being logged out mid-work). The shape of the policy is
+ * unchanged, so this suite still proves the TC_AUTH_008 behaviour - idle
+ * expiry, revocation on first call, refresh sliding the window, JWT expiry -
+ * against the window the constant now defines.
  */
-describeRedis('TC_AUTH_008 - Session expires after 30 minutes idle', () => {
+describeRedis('TC_AUTH_008 - the idle window expires the session', () => {
   let app: INestApplication<App>;
   let sessions: SessionService;
   let redis: Redis;
@@ -116,14 +125,16 @@ describeRedis('TC_AUTH_008 - Session expires after 30 minutes idle', () => {
     await me(accessToken).expect(200, { userId, sessionId });
   });
 
-  // Mirrors the TC_AUTH_008 row in IIHUB_Test_Cases_v4.xlsx step for step.
-  it('idle 31 minutes -> any API call is logged out with "Session Expired - Please Login Again" and the token is revoked', async () => {
+  // Mirrors the TC_AUTH_008 row in IIHUB_Test_Cases_v4.xlsx step for step
+  // ("leave the session idle past the limit"): the 31-minute figure of the
+  // original row is now the live window plus one minute.
+  it('idle past the window -> any API call is logged out with "Session Expired - Please Login Again" and the token is revoked', async () => {
     // Precondition: user is logged in.
     const { userId, sessionId, accessToken, refreshToken } = await login();
     await me(accessToken).expect(200);
 
-    // Step 1: leave the session idle for >30 minutes (test data: 31 minutes).
-    clock.advanceMinutes(31);
+    // Step 1: leave the session idle longer than the window.
+    clock.advanceSeconds(IDLE_OVER);
 
     // Step 2: attempt any API call.
     // Expected: logged out, prompted with the exact message.
@@ -138,10 +149,10 @@ describeRedis('TC_AUTH_008 - Session expires after 30 minutes idle', () => {
       .expect(401, EXPIRED_BODY);
   });
 
-  it('idle 31 minutes -> the refresh call is rejected the same way', async () => {
+  it('idle past the window -> the refresh call is rejected the same way', async () => {
     const { userId, sessionId, refreshToken } = await login();
 
-    clock.advanceMinutes(31);
+    clock.advanceSeconds(IDLE_OVER);
 
     await refresh(refreshToken).expect(401, EXPIRED_BODY);
     expect(await redis.hexists(sessionKey(userId), sessionId)).toBe(0);
@@ -150,7 +161,10 @@ describeRedis('TC_AUTH_008 - Session expires after 30 minutes idle', () => {
   it('an active user stays signed in by refreshing before the idle limit', async () => {
     const { userId, sessionId, refreshToken } = await login();
 
-    clock.advanceMinutes(29);
+    // 10 minutes after the refresh: the new access JWT (30 min) is still
+    // valid, and the whole run stays inside the 7-day absolute cap, which
+    // refreshes do NOT extend.
+    clock.advanceSeconds(SESSION_IDLE_TIMEOUT_SECONDS - 7200);
     const res = await refresh(refreshToken).expect(200);
 
     expect(res.body).toEqual({
@@ -159,7 +173,7 @@ describeRedis('TC_AUTH_008 - Session expires after 30 minutes idle', () => {
       tokenType: 'Bearer',
       expiresIn: 1800,
     });
-    clock.advanceMinutes(29);
+    clock.advanceSeconds(600);
     await me(res.body.accessToken).expect(200, { userId, sessionId });
   });
 

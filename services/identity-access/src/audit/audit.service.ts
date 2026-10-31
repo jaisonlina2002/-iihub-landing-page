@@ -37,6 +37,8 @@ export const USER_ACTIONS = [
   'register',
   'login',
   'login_failed',
+  // Two-step sign-in: the password cleared, the emailed code is on its way.
+  'login_otp_issued',
   'logout',
   'otp_verify',
   'otp_resend',

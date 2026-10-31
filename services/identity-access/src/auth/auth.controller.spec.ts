@@ -489,15 +489,7 @@ describe('AuthController', () => {
       expect(header).toHaveBeenCalledWith('Retry-After', '842');
     });
 
-    it('returns tokens + user, resets the counter and audits on success (TC_AUTH_006)', async () => {
-      const tokens = {
-        accessToken: 'a',
-        refreshToken: 'r',
-        tokenType: 'Bearer' as const,
-        expiresIn: 1800,
-        sessionId: 's-1',
-        evictedSessionIds: [],
-      };
+    it('issues a login OTP, resets the counter and audits on success (two-step sign-in)', async () => {
       jest
         .spyOn(authService, 'isLoginLocked')
         .mockResolvedValue({ locked: false, retryAfter: 0 });
@@ -509,45 +501,86 @@ describe('AuthController', () => {
           username: 'user',
           accountRole: ['student'],
           accountType: 'individual',
+          firstName: 'User',
         });
       const clear = jest
         .spyOn(authService, 'clearFailedLogin')
         .mockResolvedValue(undefined);
       const record = jest.spyOn(authService, 'recordFailedLogin');
-      mockSessions.createSession.mockResolvedValue(tokens);
+      const cooldown = jest
+        .spyOn(mockOtpService, 'assertResendCooldown')
+        .mockResolvedValue(undefined);
+      const issue = jest
+        .spyOn(mockOtpService, 'issue')
+        .mockResolvedValue(undefined);
       mockAudit.logAction.mockResolvedValue(undefined);
 
       const { append, response } = mockResponse();
       const result = await controller.login(dto, response, mockRequest());
 
+      // No session, no tokens: the code the person receives is the gate.
       expect(result).toEqual({
-        accessToken: 'a',
-        refreshToken: 'r',
-        tokenType: 'Bearer',
-        expiresIn: 1800,
+        otpSent: true,
         user: {
           email: 'user@iihub.test',
           username: 'user',
           accountRole: ['student'],
         },
       });
-      const cookies = append.mock.calls.map((call) => String(call[1]));
-      expect(cookies.some((c) => c.startsWith('i2hub_at=a;'))).toBe(true);
-      expect(cookies.some((c) => c.startsWith('i2hub_rt=r;'))).toBe(true);
-      expect(cookies.every((c) => c.includes('HttpOnly'))).toBe(true);
+      expect(append).not.toHaveBeenCalled();
+      expect(mockSessions.createSession).not.toHaveBeenCalled();
       expect(clear).toHaveBeenCalledWith(dto.identifier);
       expect(record).not.toHaveBeenCalled();
-      expect(mockSessions.createSession).toHaveBeenCalledWith('u-1');
+      expect(cooldown).toHaveBeenCalledWith('user@iihub.test');
+      expect(issue).toHaveBeenCalledWith('user@iihub.test', { name: 'User' });
       expect(mockAudit.logAction).toHaveBeenCalledWith({
         actorId: 'u-1',
         actorType: 'user',
-        action: 'login',
+        action: 'login_otp_issued',
         entityType: 'user',
         entityId: 'u-1',
-        sessionId: 's-1',
         ipAddress: '203.0.113.7',
         userAgent: 'jest',
       });
+    });
+
+    it('refuses a fresh OTP inside the resend cooldown with 429 + Retry-After', async () => {
+      jest
+        .spyOn(authService, 'isLoginLocked')
+        .mockResolvedValue({ locked: false, retryAfter: 0 });
+      jest
+        .spyOn(authService, 'validateCredentials')
+        .mockResolvedValue({
+          userId: 'u-1',
+          email: 'user@iihub.test',
+          username: 'user',
+          accountRole: ['student'],
+          accountType: 'individual',
+          firstName: null,
+        });
+      jest
+        .spyOn(authService, 'clearFailedLogin')
+        .mockResolvedValue(undefined);
+      jest
+        .spyOn(mockOtpService, 'assertResendCooldown')
+        .mockRejectedValueOnce(
+          new HttpException(
+            {
+              statusCode: 429,
+              message: 'Please wait before requesting a new code',
+              retryAfter: 42,
+            },
+            429,
+          ),
+        );
+      const issue = jest
+        .spyOn(mockOtpService, 'issue')
+        .mockResolvedValue(undefined);
+
+      const attempt = controller.login(dto, mockResponse().response, mockRequest());
+
+      await expect(attempt).rejects.toMatchObject({ status: 429 });
+      expect(issue).not.toHaveBeenCalled();
     });
   });
 

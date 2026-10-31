@@ -30,7 +30,7 @@ export default function WelcomePage() {
 
   function maybeLater() {
     setLeaving(true);
-    router.push('/home');
+    router.push('/feed');
   }
 
   return (

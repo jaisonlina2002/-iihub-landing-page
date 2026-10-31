@@ -37,10 +37,17 @@ describe('posts API client', () => {
   it('lists drafts and throws one away', async () => {
     fetchMock.mockReturnValueOnce(reply(200, { drafts: [], total: 0 })).mockReturnValueOnce(reply(204, null));
     expect(await listDrafts(5)).toEqual({ drafts: [], total: 0 });
-    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/posts\/drafts\?limit=5$/);
+    // First page starts at offset 0, so every later page can line up behind it.
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/posts\/drafts\?limit=5&offset=0$/);
 
     await expect(discardDraft('p1')).resolves.toBeUndefined();
     expect(fetchMock.mock.calls[1][1].method).toBe('DELETE');
+  });
+
+  it('asks for the next page with the offset of how many are already shown', async () => {
+    fetchMock.mockReturnValueOnce(reply(200, { drafts: [], total: 70 }));
+    await listDrafts(20, 20);
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/posts\/drafts\?limit=20&offset=20$/);
   });
 
   it('publishes and reports whether a credit was charged', async () => {

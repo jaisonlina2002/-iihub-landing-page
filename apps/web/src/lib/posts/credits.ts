@@ -1,18 +1,18 @@
 import { ApiError, apiClient } from '@/lib/api/client';
 
 /**
- * Credit pre-flight, read by the create-post screen before a person writes or
+ * Credit check, read by the create-post screen before a person writes or
  * publishes (M2-5-PST-04). All credit calls for the web app go through THIS
  * module and nothing else, so that swapping the resource when the posts
  * service lands is a one-line change in one file.
  *
  * CONTRACT (M2-5-PST-02, confirmed against the backend: takes NO query parameters, any returns 400):
- *   GET /api/posts/credits/pre-flight          (session cookie identifies the account
+ *   GET /api/posts/credits/check             (session cookie identifies the account
  *                                     AND the ownership side it is acting on)
  *   200 {
  *     "accountType":  "individual" | "organization" | "institution",
  *     "balance":      3,   // credit balance for THAT side, never another one
- *     "publishable":   true // server's own decision, never computed here
+ *     "canPublish":   true // server's own decision, never computed here
  *   }
  *
  * The server is the only authority on the balance (M2-5-PST-04B): this module
@@ -26,12 +26,12 @@ function realEndpointEnabled(): boolean {
   return process.env.NEXT_PUBLIC_USE_REAL_PREFLIGHT === '1';
 }
 
-export const POSTS_PREFLIGHT_ROUTE = '/api/posts/credits/pre-flight';
+export const POSTS_CREDIT_CHECK_ROUTE = '/api/posts/credits/check';
 
 export type AccountType = 'individual' | 'organization' | 'institution';
 
 /**
- * The pre-flight answer, exactly as the contract spells it. `accountType` is
+ * The credit check's answer, exactly as the contract spells it. `accountType` is
  * the server's view of whose balance this is, so an Individual writer and an
  * Organization poster each read their own figure and never mix them.
  */
@@ -39,7 +39,7 @@ export interface CreditSummary {
   accountType: AccountType;
   balance: number;
   /** The server's own decision — mirror it, never re-derive it. */
-  publishable: boolean;
+  canPublish: boolean;
 }
 
 /**
@@ -62,12 +62,12 @@ export type CreditState =
   | { status: 'unknown' };
 
 /** Dev-only stand-in so development and tests never need a live API. */
-async function mockedPreflight(): Promise<CreditState> {
+async function mockedCreditCheck(): Promise<CreditState> {
   const balance = Number(process.env.NEXT_PUBLIC_MOCK_CREDIT_BALANCE ?? 0);
   const summary: CreditSummary = {
     accountType: 'individual',
     balance: Number.isInteger(balance) && balance >= 0 ? balance : 0,
-    publishable: Number.isInteger(balance) && balance > 0,
+    canPublish: Number.isInteger(balance) && balance > 0,
   };
   // A short delay keeps the loading state real in dev; tests are instant.
   const delay = process.env.NODE_ENV === 'development' ? 200 : 0;
@@ -82,7 +82,7 @@ async function mockedPreflight(): Promise<CreditState> {
  * silently swallowed.
  */
 export async function fetchCreditState(
-  url: string = POSTS_PREFLIGHT_ROUTE,
+  url: string = POSTS_CREDIT_CHECK_ROUTE,
 ): Promise<CreditState> {
   // The mock exists only while building (dev and tests). In production the
   // switch is honest: no endpoint agreed yet means the screen gets `unknown`,
@@ -90,7 +90,7 @@ export async function fetchCreditState(
   if (!realEndpointEnabled()) {
     return process.env.NODE_ENV === 'production'
       ? { status: 'unknown' }
-      : mockedPreflight();
+      : mockedCreditCheck();
   }
   try {
     const response = await apiClient.get(url);
@@ -126,9 +126,9 @@ export function parseCreditSummary(data: unknown): CreditSummary | null {
       ? raw['balance']
       : null;
   if (balance === null) return null;
-  const publishable = raw['publishable'];
-  if (typeof publishable !== 'boolean') return null;
-  return { accountType, balance, publishable };
+  const canPublish = raw['canPublish'];
+  if (typeof canPublish !== 'boolean') return null;
+  return { accountType, balance, canPublish };
 }
 
 /**
@@ -163,9 +163,9 @@ export function creditUi(state: CreditState): {
   if (state.status !== 'ready') {
     return { show: false, blocked: false, zero: false, note: '', accountType: null };
   }
-  const { balance, publishable } = state.summary;
+  const { balance, canPublish } = state.summary;
   const side = accountTypeName(state.summary);
-  if (!publishable) {
+  if (!canPublish) {
     return {
       show: true,
       blocked: true,

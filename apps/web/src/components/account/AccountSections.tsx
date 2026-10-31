@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Glyph from "@/components/app/Glyph";
+import IconButton from "@/components/app/IconButton";
 import { ICON } from "@/components/app/icons";
 import { ACCOUNT_UPDATED_EVENT } from "@/components/app/profileEvents";
 import { AccountError, changePassword, getAccountDetails, type AccountDetails, type ContactChannel } from "@/lib/api/account";
@@ -26,7 +27,7 @@ import {
 
 export const card = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6";
 
-/** A card heading: an icon in a coloured tile, the title, and one line of help. */
+/** A card heading: an icon in a coloured tile and the title. The one line of help is the icon's tooltip. */
 export function SectionTitle({
   id,
   icon,
@@ -45,13 +46,10 @@ export function SectionTitle({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-3">
-        <span aria-hidden="true" className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tile}`}>
+        <span title={text} aria-hidden="true" className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tile}`}>
           <Glyph d={icon} className="h-5 w-5" />
         </span>
-        <div className="min-w-0">
-          <h2 id={id} className="text-base font-extrabold text-[#0F172A]">{title}</h2>
-          {text ? <p className="text-xs leading-5 text-slate-500">{text}</p> : null}
-        </div>
+        <h2 id={id} className="min-w-0 text-base font-extrabold text-[#0F172A]">{title}</h2>
       </div>
       {children}
     </div>
@@ -61,29 +59,31 @@ export function SectionTitle({
 function Row({ icon, label, children, actions }: { icon: string; label: string; children: ReactNode; actions?: ReactNode }) {
   return (
     <div className="flex items-center gap-3 border-b border-slate-100 py-3 last:border-0">
-      <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-500 ring-1 ring-slate-200">
+      <span title={label} aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-500 ring-1 ring-slate-200">
         <Glyph d={icon} className="h-4 w-4" />
       </span>
-      <dl className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-        <dt className="text-xs font-bold uppercase tracking-wide text-slate-500">{label}</dt>
-        <dd className="min-w-0 break-words text-sm font-semibold text-slate-800 sm:text-right">{children}</dd>
+      <dl className="flex min-w-0 flex-1 items-center">
+        <dt className="sr-only">{label}</dt>
+        <dd className="min-w-0 flex-1 break-words text-sm font-semibold text-slate-800">{children}</dd>
       </dl>
       {actions ? <div className="flex shrink-0 gap-1.5">{actions}</div> : null}
     </div>
   );
 }
 
-function StatusBadge({ verified }: { verified: boolean }) {
+export function StatusIcon({ verified, what }: { verified: boolean; what?: string }) {
+  const label = `${what ? what + " " : ""}${verified ? "verified" : "not verified"}`.replace(/^./, (c) => c.toUpperCase());
   return (
-    <span className={`ml-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${verified ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
+    <span
+      role="img"
+      aria-label={verified ? "Verified" : "Not verified"}
+      title={label}
+      className={`ml-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full align-middle ${verified ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}
+    >
       <Glyph d={verified ? ICON.check : ICON.warn} className="h-3 w-3" />
-      {verified ? "Verified" : "Not verified"}
     </span>
   );
 }
-
-const smallButton =
-  "inline-flex min-h-[32px] cursor-pointer items-center rounded-lg border px-2.5 text-[11px] font-bold transition-colors";
 
 export const ACCOUNT_TYPES: Record<string, string> = {
   individual: "Individual",
@@ -113,35 +113,29 @@ export function AccountDetailsCard({ details, username }: { details: AccountDeta
           label="Email"
           actions={
             <>
-              {details.emailVerified ? null : (
-                <button type="button" onClick={() => open("email", "verify")} className={`${smallButton} border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100`}>Verify</button>
-              )}
-              <button type="button" onClick={() => open("email", "change")} className={`${smallButton} border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}>Change</button>
+              {details.emailVerified ? null : <IconButton icon={ICON.shield} label="Verify" tone="warn" onClick={() => open("email", "verify")} />}
+              <IconButton icon={ICON.edit} label="Change" onClick={() => open("email", "change")} />
             </>
           }
         >
-          {details.email} <StatusBadge verified={details.emailVerified} />
+          {details.email} <StatusIcon verified={details.emailVerified} />
         </Row>
         <Row
           icon={ICON.phone}
           label="Mobile"
           actions={
             <>
-              {details.phone && !details.phoneVerified ? (
-                <button type="button" onClick={() => open("phone", "verify")} className={`${smallButton} border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100`}>Verify</button>
-              ) : null}
-              <button type="button" onClick={() => open("phone", "change")} className={`${smallButton} border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}>
-                {details.phone ? "Change" : "Add"}
-              </button>
+              {details.phone && !details.phoneVerified ? <IconButton icon={ICON.shield} label="Verify" tone="warn" onClick={() => open("phone", "verify")} /> : null}
+              <IconButton icon={details.phone ? ICON.edit : ICON.plus} label={details.phone ? "Change" : "Add"} onClick={() => open("phone", "change")} />
             </>
           }
         >
           {details.phone ? (
             <>
-              {details.phone} <StatusBadge verified={details.phoneVerified} />
+              {details.phone} <StatusIcon verified={details.phoneVerified} />
             </>
           ) : (
-            <span className="font-medium text-slate-500">Not added</span>
+            <span className="font-medium text-slate-400">&mdash;</span>
           )}
         </Row>
         {details.accountType ? <Row icon={ICON.shield} label="Account type">{ACCOUNT_TYPES[details.accountType] ?? details.accountType}</Row> : null}
@@ -248,16 +242,14 @@ export function SecurityCard({ email }: { email: string | null }) {
           </p>
         ) : null}
         <div className="sm:col-span-2">
-          <button type="submit" disabled={busy} className="inline-flex min-h-[40px] cursor-pointer items-center rounded-xl bg-indigo-600 px-5 text-sm font-bold text-white shadow-md shadow-indigo-600/20 hover:bg-indigo-700 disabled:opacity-60">
-            {busy ? "Changing…" : "Change password"}
-          </button>
+          <IconButton type="submit" icon={ICON.key} label={busy ? "Changing…" : "Change password"} tone="primary" size="md" disabled={busy} />
         </div>
       </form>
 
       <div className="mt-5 border-t border-slate-100 pt-4">
-        <p className="text-sm font-semibold text-slate-800">Forgot your current password?</p>
-        <p className="mt-0.5 text-xs text-slate-500">
-          We email a one-time code to <strong className="text-slate-700">{email}</strong>. Enter it to choose a new password.
+        <p className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+          <Glyph d={ICON.mail} className="h-4 w-4 text-slate-400" />
+          <span title={`We email a one-time code to ${email}. Enter it to choose a new password.`}>Forgot your current password?</span>
         </p>
         {codeState === "sent" ? (
           <p role="status" className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
@@ -270,15 +262,7 @@ export function SecurityCard({ email }: { email: string | null }) {
             </span>
           </p>
         ) : (
-          <button
-            type="button"
-            onClick={sendCode}
-            disabled={codeState === "sending"}
-            className="mt-3 inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 transition hover:bg-slate-50 disabled:opacity-60"
-          >
-            <Glyph d={ICON.mail} className="h-3.5 w-3.5" />
-            {codeState === "sending" ? "Sending…" : "Email me a code"}
-          </button>
+          <IconButton className="mt-3" icon={ICON.mail} label={codeState === "sending" ? "Sending…" : "Email me a code"} size="md" disabled={codeState === "sending"} onClick={sendCode} />
         )}
         {codeState === "failed" ? (
           <p role="alert" className="mt-2 text-xs font-medium text-rose-600">Could not reach the server. Try again.</p>
@@ -359,24 +343,21 @@ export function ResumeCard() {
             </p>
           </div>
           <div className="flex gap-2">
-            <a href={RESUME_DOWNLOAD_URL} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-bold text-white hover:bg-indigo-700">
-              <Glyph d={ICON.download} className="h-3.5 w-3.5" /> Download
-            </a>
-            <button type="button" onClick={remove} className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 text-xs font-bold text-rose-600 hover:bg-rose-50">
-              <Glyph d={ICON.trash} className="h-3.5 w-3.5" /> Remove
-            </button>
+            <IconButton href={RESUME_DOWNLOAD_URL} icon={ICON.download} label="Download" tone="primary" />
+            <IconButton icon={ICON.trash} label="Remove" tone="danger" onClick={remove} />
           </div>
         </div>
       ) : (
-        <p className="mt-3 text-sm text-slate-600">No resume stored yet.</p>
+        <p className="mt-3 flex items-center gap-2 text-sm text-slate-400"><Glyph d={ICON.file} className="h-4 w-4" /> &mdash;</p>
       )}
       <input ref={picker} type="file" accept=".pdf,.docx,.txt" id="resume-file" className="sr-only" onChange={(e) => upload(e.target.files?.[0])} />
       <label
         htmlFor="resume-file"
-        className={`mt-3 inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 transition hover:bg-slate-50 ${busy ? "pointer-events-none opacity-60" : ""}`}
+        title={busy ? "Uploading…" : file ? "Replace resume" : "Upload resume"}
+        className={`group relative mt-3 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-50 ${busy ? "pointer-events-none opacity-60" : ""}`}
       >
-        <Glyph d={ICON.upload} className="h-3.5 w-3.5" />
-        {busy ? "Uploading…" : file ? "Replace resume" : "Upload resume"}
+        <Glyph d={ICON.upload} className="h-5 w-5" />
+        <span className="sr-only">{busy ? "Uploading…" : file ? "Replace resume" : "Upload resume"}</span>
       </label>
       {error ? <p role="alert" className="mt-2 text-xs font-medium text-rose-600">{error}</p> : null}
     </section>

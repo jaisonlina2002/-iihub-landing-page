@@ -1,4 +1,4 @@
-name: Deploy to Staging
+﻿name: Deploy to Staging
 
 # CI POLICY: this workflow NEVER runs on its own - workflow_dispatch only.
 # The staging credentials (STAGING_SSH_HOST, STAGING_SSH_USER, STAGING_SSH_KEY)
@@ -138,6 +138,9 @@ jobs:
           # Staging only: the sign-up form lets these test mailbox domains through.
           TEST_EMAIL_DOMAINS: ${{ vars.STAGING_TEST_EMAIL_DOMAINS || 'yopmail.com' }}
         run: |
+          # PST-04B: build the real credit check switch into the client bundle.
+          # A comment must NOT sit inside the backslash chain below - it would
+          # eat the rest of the command and break the build.
           if [ -z "$API_URL" ]; then
             echo "::warning::Actions variable STAGING_API_URL is unset. The client bundle will carry an empty API URL."
           fi
@@ -145,6 +148,7 @@ jobs:
             --build-arg NEXT_PUBLIC_API_URL="$API_URL" \
             --build-arg NEXT_PUBLIC_APP_ENV=staging \
             --build-arg NEXT_PUBLIC_TEST_EMAIL_DOMAINS="$TEST_EMAIL_DOMAINS" \
+            --build-arg NEXT_PUBLIC_USE_REAL_PREFLIGHT=1 \
             -t "$IMAGE" .
           docker push "$IMAGE"
           echo "Pushed $IMAGE"

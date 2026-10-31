@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { signOutOrg } from '@/lib/api/orgProfile';
 
 import Glyph from './Glyph';
+import { ICON } from './icons';
 import ProfileDrawer from './ProfileDrawer';
 import ProfileEditor from './ProfileEditor';
 import { OPEN_PROFILE_EVENT } from './profileEvents';
@@ -31,7 +32,7 @@ const HOME_ICON = 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10';
 
 /** People get a feed and a personal profile. */
 const PERSON_NAV: readonly NavItem[] = [
-  { href: '/home', label: 'Home', icon: HOME_ICON, tone: 'text-indigo-500' },
+  { href: '/feed', label: 'Feed', icon: HOME_ICON, tone: 'text-indigo-500' },
   { href: '/create', label: 'Create post', icon: 'M12 5v14M5 12h14', tone: 'text-amber-500' },
   // Not a page: it opens the profile side panel, as in the prototype.
   { href: '/profile', label: 'My profile', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1', tone: 'text-emerald-500', panel: true },
@@ -110,14 +111,14 @@ export default function AppShell({
         {/* The prototype's saffron, white and green line. */}
         <div aria-hidden="true" className="h-[3px] bg-gradient-to-r from-[#FF9933] via-white to-[#128807]" />
         <header className="bg-gradient-to-r from-[#0F172A] via-[#1E1B4B] to-[#0F172A] text-white">
-          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-            <Link href={isOrg ? '/org/landing' : '/home'} aria-label="I2HUB home" className={`flex shrink-0 items-center gap-3 rounded-lg ${focus}`}>
+          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
+            <Link href={isOrg ? '/org/landing' : '/feed'} aria-label="I2HUB home" className={`flex shrink-0 items-center gap-3 rounded-lg ${focus}`}>
               {/* The orange I2HUB mark from the official logo (transparent, so it sits straight on the navy header). */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/iihub-wordmark.png" alt="I2HUB" className="h-8 w-auto" />
             </Link>
 
-            <div className="flex items-center gap-2 text-sm font-semibold">
+            <div className="flex min-w-0 items-center gap-1.5 text-sm font-semibold sm:gap-2">
               {isOrg || credits === null ? null : (
                 <span className="hidden items-center rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 font-mono text-[11px] text-slate-200 sm:flex">
                   Wallet: <span className="ml-1 font-bold text-[#FF9933]">{credits} credit{credits === 1 ? '' : 's'}</span>
@@ -135,19 +136,21 @@ export default function AppShell({
                 <Link
                   href="/account"
                   aria-current={pathname === '/account' || pathname.startsWith('/account/') ? 'page' : undefined}
-                  className={`flex min-h-[40px] items-center rounded-xl px-3 text-xs transition-colors ${focus} ${
+                  className={`flex min-h-[40px] min-w-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs transition-colors sm:px-3 ${focus} ${
                     pathname === '/account' || pathname.startsWith('/account/') ? 'bg-white/10 text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white'
                   }`}
                 >
-                  My account
+                  <Glyph d={ICON.user} className="h-4 w-4 sm:hidden" />
+                  <span className="sr-only sm:not-sr-only">My account</span>
                 </Link>
               )}
               <button
                 type="button"
                 onClick={signOut}
-                className={`flex min-h-[40px] cursor-pointer items-center rounded-xl border border-slate-700 bg-slate-800 px-3 text-xs text-slate-200 transition-colors hover:bg-slate-700 ${focus}`}
+                className={`flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-2.5 text-xs sm:px-3 text-slate-200 transition-colors hover:bg-slate-700 ${focus}`}
               >
-                Sign out
+                <Glyph d={ICON.logout} className="h-4 w-4 sm:hidden" />
+                <span className="sr-only sm:not-sr-only">Sign out</span>
               </button>
               {isOrg ? null : (
                 <button

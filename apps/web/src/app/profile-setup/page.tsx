@@ -486,12 +486,12 @@ export default function ProfileSetupPage() {
     moveTo(Math.max(1, step - 1));
   }
 
-  // Skip: save the current step first, then go to /home.
+  // Skip: save the current step first, then go to the feed (/feed).
   async function skipSetup() {
     const saved = await saveStep(step);
     if (!saved || previewMode.current) return;
     rememberStep(null);
-    router.push("/home");
+    router.push("/feed");
   }
 
   async function finishSetup() {
@@ -500,7 +500,7 @@ export default function ProfileSetupPage() {
     const saved = await saveStep(3);
     if (!saved || previewMode.current) return;
     rememberStep(null);
-    router.push("/home");
+    router.push("/feed");
   }
 
   /* ---------------------------------------------------------- preview */

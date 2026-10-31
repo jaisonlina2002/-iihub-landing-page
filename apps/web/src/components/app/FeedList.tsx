@@ -14,6 +14,10 @@ import Avatar from './Avatar';
  * the prototype's feed. Posts from other people need a feed service, which does
  * not exist yet; until then it lists the person's own saved drafts (from the
  * posts service) with Resume and Delete, and says so.
+ *
+ * States it owns: loading (null, no error), the empty list, a failed load
+ * with the server's words plus a retry, and a "Load more" seam whenever the
+ * server's `total` is larger than what is on screen.
  */
 
 const TONES = [
@@ -30,14 +34,25 @@ export default function FeedList({
   avatarUrl,
   drafts,
   error,
+  total,
+  loadingMore,
   onRemove,
+  onRetry,
+  onLoadMore,
 }: {
   name: string;
   avatarUrl?: string;
-  /** null while loading. */
+  /** null while loading (and after a failed first load — `error` says which). */
   drafts: PostRecord[] | null;
   error?: string | null;
+  /** The server's full count, when known — drives the Load more seam. */
+  total?: number;
+  loadingMore?: boolean;
   onRemove: (id: string) => void;
+  /** Repeats the ask that failed. */
+  onRetry?: () => void;
+  /** Fetches the next page behind the drafts already shown. */
+  onLoadMore?: () => void;
 }) {
   const [filter, setFilter] = useState('All');
 
@@ -48,6 +63,9 @@ export default function FeedList({
       ),
     [drafts, filter],
   );
+
+  const remaining =
+    drafts !== null && typeof total === 'number' ? total - drafts.length : 0;
 
   return (
     <section aria-label="Feed" className="space-y-3">
@@ -70,12 +88,24 @@ export default function FeedList({
       </div>
 
       {error ? (
-        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
-          {error}
-        </p>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700"
+        >
+          <span>{error}</span>
+          {onRetry ? (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="shrink-0 cursor-pointer rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-rose-300"
+            >
+              Try again
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
-      {drafts === null ? <p className="py-6 text-center text-xs text-slate-500">Loading…</p> : null}
+      {drafts === null && !error ? <p className="py-6 text-center text-xs text-slate-500">Loading…</p> : null}
 
       {drafts !== null && shown.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 py-9 text-center">
@@ -123,7 +153,15 @@ export default function FeedList({
                 <span className="flex min-w-0 items-center gap-1.5">
                   <Avatar src={avatarUrl} name={name} size={18} />
                   <span className="truncate">
-                    {name || 'You'} · <time dateTime={d.updatedAt}>{new Date(d.updatedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</time>
+                    {name || 'You'} ·{' '}
+                    <time dateTime={d.updatedAt}>
+                      {new Date(d.updatedAt).toLocaleString(undefined, {
+                        day: 'numeric',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </time>
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-3">
@@ -139,6 +177,19 @@ export default function FeedList({
           );
         })}
       </div>
+
+      {drafts !== null && onLoadMore && remaining > 0 ? (
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            onClick={onLoadMore}
+            disabled={loadingMore}
+            className="cursor-pointer rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-wait disabled:opacity-60 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+          >
+            {loadingMore ? 'Loading…' : `Load more (${remaining} more)`}
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -23,6 +23,8 @@ export interface VerifiedCredentials {
   accountRole: string[];
   /** individual | organization | institution - which door may let them in. */
   accountType: string;
+  /** For the OTP greeting on the two-step sign-in. */
+  firstName: string | null;
 }
 
 /** Emails contain "@", usernames cannot (M2-4-04) - one field, two shapes. */
@@ -70,6 +72,7 @@ export class AuthService {
       username: user.username,
       accountRole: user.accountRole,
       accountType: user.accountType,
+      firstName: user.firstName ?? null,
     };
   }
 

@@ -159,7 +159,9 @@ export class RegistrationService {
         return user.id;
         // Generous timeout: in CI the whole Jest suite shares one Postgres,
         // and a contended interactive transaction must not fail the sign-up.
-      }, { timeout: 15_000 });
+        // 60s, not 15s: bcrypt + audit inside the transaction can legitimately
+        // pass 15s when the database is slow (the suite budgets 120s per test).
+      }, { timeout: 60_000 });
         break;
       } catch (error) {
         // users.email and users.phone are both unique, so each pair gets its

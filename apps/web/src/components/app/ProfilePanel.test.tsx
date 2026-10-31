@@ -4,7 +4,7 @@ import AppShell from './AppShell';
 import ProfilePanel from './ProfilePanel';
 
 jest.mock('next/navigation', () => ({
-  usePathname: () => '/home',
+  usePathname: () => '/feed',
   useRouter: () => ({ push: jest.fn() }),
 }));
 
@@ -38,7 +38,7 @@ jest.mock('@/lib/posts/credits', () => ({
   ...jest.requireActual('@/lib/posts/credits'),
   fetchCreditState: jest.fn().mockResolvedValue({
     status: 'ready',
-    summary: { accountType: 'individual', balance: 3, publishable: true },
+    summary: { accountType: 'individual', balance: 3, canPublish: true },
   }),
 }));
 

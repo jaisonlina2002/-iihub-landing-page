@@ -219,7 +219,15 @@ export async function registerUser(
   return postJson('register', payload);
 }
 
-/** Signs in — `POST /api/auth/login` (AC-01.4). */
+/**
+ * Signs a person in — `POST /api/auth/login` (AC-01.4), in two steps.
+ *
+ * A correct password does NOT create the session: it issues a 6-digit code
+ * to the account's email and answers `{ otpSent: true }`. The POST
+ * /api/auth/otp/verify call with that code creates the session and sets the
+ * cookies, exactly as it does at sign-up. A wrong password never sends a
+ * code, so the inbox cannot be spammed by password guessing.
+ */
 export async function loginUser(payload: LoginPayload): Promise<AuthResponse> {
   return postJson('login', payload);
 }

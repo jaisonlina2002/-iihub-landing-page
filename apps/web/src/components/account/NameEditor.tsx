@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 
 import Glyph from "@/components/app/Glyph";
+import IconButton from "@/components/app/IconButton";
 import { ICON } from "@/components/app/icons";
 import { announceAccountUpdated } from "@/components/app/profileEvents";
 import { AccountError, updateName } from "@/lib/api/account";
@@ -76,12 +77,8 @@ export default function NameEditor({
       </div>
       {error ? <p role="alert" className="text-xs font-medium text-rose-600">{error}</p> : null}
       <div className="flex gap-2">
-        <button type="submit" disabled={saving} className="min-h-[34px] cursor-pointer rounded-lg bg-indigo-600 px-3 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-60">
-          {saving ? "Saving…" : "Save name"}
-        </button>
-        <button type="button" onClick={() => setEditing(false)} disabled={saving} className="min-h-[34px] cursor-pointer rounded-lg border border-slate-300 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50">
-          Cancel
-        </button>
+        <IconButton type="submit" icon={ICON.check} label={saving ? "Saving…" : "Save name"} tone="primary" disabled={saving} />
+        <IconButton icon={ICON.x} label="Cancel" disabled={saving} onClick={() => setEditing(false)} />
       </div>
     </form>
   );
