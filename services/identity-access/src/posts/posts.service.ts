@@ -23,6 +23,9 @@ import { POST_DOMAINS, POST_TYPES } from './post-types.constants';
  */
 export const PUBLISH_COST = 1;
 
+/** Most ledger rows one wallet request may return. */
+const HISTORY_MAX = 50;
+
 /** Why the account cannot publish. Null when it can. */
 export type CheckReason = 'INSUFFICIENT_CREDITS' | null;
 
@@ -65,6 +68,48 @@ export class PostsService {
       balance,
       canPublish,
       reason: canPublish ? null : 'INSUFFICIENT_CREDITS',
+    };
+  }
+
+  /**
+   * The signed-in account's wallet: balance plus its ledger, newest first.
+   * Read-only, and keyed the same way as the credit check - the account comes
+   * from the session, never from the request. createdBy is not returned.
+   */
+  async creditHistory(
+    userId: string,
+    accountType: AccountType,
+    options: { limit?: number; offset?: number } = {},
+  ) {
+    const accountId = await this.resolveAccountId(userId, accountType);
+    const where = { accountType, accountId };
+    const take = Math.min(Math.max(options.limit ?? 20, 1), HISTORY_MAX);
+    const skip = Math.max(options.offset ?? 0, 0);
+
+    const [rows, total, balance] = await Promise.all([
+      this.prisma.creditLedger.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take,
+        skip,
+        include: { post: { select: { title: true } } },
+      }),
+      this.prisma.creditLedger.count({ where }),
+      this.balanceOf(accountType, accountId),
+    ]);
+
+    return {
+      accountType,
+      balance,
+      total,
+      entries: rows.map((row) => ({
+        id: row.id,
+        amount: row.amount,
+        reason: row.reason,
+        postId: row.postId,
+        postTitle: row.post?.title ?? null,
+        createdAt: row.createdAt,
+      })),
     };
   }
 

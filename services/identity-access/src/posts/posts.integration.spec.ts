@@ -70,6 +70,12 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
   // Organisation admins; their balance is keyed to the organisation, not to them.
   let orgA: Fixture;
   let orgB: Fixture;
+  // 55 rows: enough to prove the response cap (50) and the offset window.
+  let pager: Fixture;
+  // The publish ledger row needs a real published post, and the post's author
+  // row cannot be deleted while the append-only ledger points at the post.
+  // This account owns that one quarantined post and is not deleted.
+  let wallpub: Fixture;
 
   beforeAll(async () => {
     process.env.JWT_SECRET ||= 'posts-integration-secret';
@@ -128,6 +134,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       accountId: string,
       amount: number,
       reason: 'dev_seed' | 'refund',
+      createdAt?: Date,
     ) => {
       // credit_ledger is append-only (the database trigger rejects UPDATE and
       // DELETE), so these rows can never be cleaned up. They key on this run's
@@ -135,7 +142,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       // view only ever sums per account - so a row is dead weight, not data
       // that can bleed into another suite.
       await prisma.creditLedger.create({
-        data: { accountType, accountId, amount, reason },
+        data: { accountType, accountId, amount, reason, createdAt },
         select: { id: true },
       });
     };
@@ -145,10 +152,66 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
     spent = await createUser('spent', 'individual');
     orgA = await createUser('orga', 'organization');
     orgB = await createUser('orgb', 'organization');
+    pager = await createUser('pager', 'individual');
 
-    await credit('individual', funded.userId, 3, 'dev_seed');
+    // funded's grant is stamped BEFORE its publish so the history test can say
+    // exactly which row is newest rather than trusting clock ordering.
+    await credit('individual', funded.userId, 3, 'dev_seed', new Date(Date.UTC(2026, 0, 1, 0, 0, 0)));
     await credit('individual', spent.userId, 1, 'dev_seed');
     await credit('individual', spent.userId, -1, 'refund');
+
+    // The wallet history orders rows newest first per createdAt; the default
+    // now() would put them all on the same millisecond, so each row carries
+    // an explicit staggered timestamp (a dev_seed grant never will, but the
+    // test says what the order must be rather than hoping arrival order
+    // matches clock resolution).
+    const pagedRows = 55;
+    for (let i = 0; i < pagedRows; i++) {
+      await prisma.creditLedger.create({
+        data: {
+          accountType: 'individual',
+          accountId: pager.userId,
+          amount: 1,
+          reason: 'dev_seed',
+          createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, i)),
+        },
+        select: { id: true },
+      });
+    }
+
+    // A publish row: the ledger only allows reason 'publish' with amount -1
+    // on the post's own account for a published post - so a real post row
+    // backs it, authored by a dedicated quarantine account (`wallpub`, see
+    // afterAll). This is the row the wallet renders as "-1 Published a post".
+    wallpub = await createUser('wallpub', 'individual');
+    const publishedPost = await prisma.post.create({
+      data: {
+        authorId: wallpub.userId,
+        postType: 'ug_stem_project',
+        status: 'published',
+        title: 'My project',
+        body: 'A long enough description.',
+        accountType: 'individual',
+        accountId: funded.userId,
+        publishedAt: new Date(Date.UTC(2026, 0, 2, 0, 0, 0)),
+      },
+      select: { id: true },
+    });
+    await prisma.creditLedger.create({
+      data: {
+        accountType: 'individual',
+        accountId: funded.userId,
+        amount: -1,
+        reason: 'publish',
+        postId: publishedPost.id,
+        createdAt: new Date(Date.UTC(2026, 0, 2, 0, 0, 0)),
+      },
+      select: { id: true },
+    });
+
+    // The org admin also holds a personal row: it must never appear in the
+    // organisation's history the admin is shown.
+    await credit('individual', orgA.userId, 9, 'dev_seed');
 
     const orgRow = async (key: string) => {
       const org = await prisma.organization.create({
@@ -176,11 +239,16 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
 
   afterAll(async () => {
     // credit_ledger rows deliberately stay: append-only, keyed to this run's
-    // uniquely-named accounts which are deleted below, so they cannot affect
-    // any other suite.
+    // uniquely-named accounts, so they cannot affect any other suite. The one
+    // published post backed by a ledger row (and `wallpub`, its author) also
+    // stays, because deleting the post would violate credit_ledger_post_id_fkey
+    // and the ledger rows that point at it cannot be removed (DB trigger).
+    // Everything deleteable is deleted below.
     await prisma.orgMember.deleteMany({ where: { orgId: { in: orgIds } } });
     await prisma.organization.deleteMany({ where: { id: { in: orgIds } } });
-    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await prisma.user.deleteMany({
+      where: { id: { in: userIds.filter((id) => id !== wallpub.userId) } },
+    });
     await redis.quit();
     await app.close();
   }, 60000);
@@ -263,7 +331,8 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
         .set(bearer(funded.token))
         .expect(200);
 
-      expect(body.balance).toBe(3);
+      // 3 granted, 1 spent publishing (the wallet fixture's publish row).
+      expect(body.balance).toBe(2);
       expect(body.canPublish).toBe(true);
       expect(body.reason).toBeNull();
     });
@@ -292,7 +361,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
         .set(bearer(virgin.token))
         .expect(200)).body;
 
-      expect(fundedBody.balance).toBe(3);
+      expect(fundedBody.balance).toBe(2);
       expect(virginBody.balance).toBe(0);
       expect(virginBody).not.toHaveProperty('userId');
     });
@@ -360,6 +429,143 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       await api()
         .get('/api/posts/types')
         .query({ accountId: funded.userId })
+        .expect(400);
+    });
+  });
+
+  describe('credit history: the wallet over HTTP', () => {
+    it('refuses an anonymous caller (same 401 body as the check)', async () => {
+      const { body } = await api()
+        .get('/api/posts/credits/history')
+        .expect(401);
+
+      expect(body).toEqual({ message: SESSION_EXPIRED_MESSAGE });
+    });
+
+    it('refuses a forged token', async () => {
+      await api()
+        .get('/api/posts/credits/history')
+        .set(bearer('not-a-real-token'))
+        .expect(401);
+    });
+
+    it('returns balance 0 and no entries for a brand-new account', async () => {
+      const { body } = await api()
+        .get('/api/posts/credits/history')
+        .set(bearer(virgin.token))
+        .expect(200);
+
+      expect(body).toEqual({
+        accountType: 'individual',
+        balance: 0,
+        total: 0,
+        entries: [],
+      });
+    });
+
+    it('returns the ledger newest first with balance and totals', async () => {
+      const { body } = await api()
+        .get('/api/posts/credits/history')
+        .set(bearer(funded.token))
+        .expect(200);
+
+      // dev_seed 3 (Oct 1) + publish -1 (Oct 2): the publish is the newest
+      // entry and carries its post title. createdBy is not exposed.
+      expect(body.balance).toBe(2); // 3 granted, 1 spent publishing
+      expect(body.total).toBe(2);
+      expect(body.entries).toHaveLength(2);
+      expect(body.entries[0]).toEqual({
+        id: expect.any(String),
+        amount: -1,
+        reason: 'publish',
+        postId: expect.any(String),
+        postTitle: 'My project',
+        createdAt: new Date(Date.UTC(2026, 0, 2, 0, 0, 0)).toISOString(),
+      });
+      expect(body.entries[1]).toEqual({
+        id: expect.any(String),
+        amount: 3,
+        reason: 'dev_seed',
+        postId: null,
+        postTitle: null,
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, 0)).toISOString(),
+      });
+      for (const entry of body.entries) {
+        expect(entry).not.toHaveProperty('createdBy');
+        expect(entry).not.toHaveProperty('accountId');
+      }
+    });
+
+    it('never returns another individual rows', async () => {
+      const { body } = await api()
+        .get('/api/posts/credits/history')
+        .set(bearer(funded.token))
+        .expect(200);
+
+      // spent's dev_seed/refund rows belong to a different account.
+      expect(body.entries.some((e: { reason: string }) => e.reason === 'refund')).toBe(false);
+      expect(body.total).toBe(2);
+    });
+
+    it('shows the organisation ledger to an org admin, not their own rows', async () => {
+      const { body } = await api()
+        .get('/api/posts/credits/history')
+        .set(bearer(orgA.token))
+        .expect(200);
+
+      expect(body.accountType).toBe('organization');
+      expect(body.entries.some((e: { reason: string }) => e.reason === 'dev_seed')).toBe(true);
+      // The admin's personal 9-credit grant is accountType 'individual' and
+      // may not surface here.
+      expect(
+        body.entries.some((e: { amount: number }) => e.amount === 9),
+      ).toBe(false);
+    });
+
+    it('pages with limit/offset and caps limit at 50', async () => {
+      const first = (await api()
+        .get('/api/posts/credits/history')
+        .query({ limit: 5, offset: 0 })
+        .set(bearer(pager.token))
+        .expect(200)).body;
+      expect(first.entries).toHaveLength(5);
+      // Newest first: the latest created (04:54) is first, not the earliest.
+      expect(first.entries[0].createdAt).toBe(
+        new Date(Date.UTC(2026, 0, 1, 0, 0, 54)).toISOString(),
+      );
+
+      const next = (await api()
+        .get('/api/posts/credits/history')
+        .query({ limit: 5, offset: 5 })
+        .set(bearer(pager.token))
+        .expect(200)).body;
+      expect(next.entries[0].createdAt).toBe(
+        new Date(Date.UTC(2026, 0, 1, 0, 0, 49)).toISOString(),
+      );
+
+      // A limit beyond the cap comes back as the capped amount, never an error.
+      const capped = (await api()
+        .get('/api/posts/credits/history')
+        .query({ limit: 500 })
+        .set(bearer(pager.token))
+        .expect(200)).body;
+      expect(capped.entries).toHaveLength(50);
+      expect(capped.total).toBe(55);
+
+      // Zero degrades to one row rather than an empty page or a Prisma error.
+      const zero = (await api()
+        .get('/api/posts/credits/history')
+        .query({ limit: 0 })
+        .set(bearer(pager.token))
+        .expect(200)).body;
+      expect(zero.entries).toHaveLength(1);
+    });
+
+    it('refuses a non-numeric limit with 400', async () => {
+      await api()
+        .get('/api/posts/credits/history')
+        .query({ limit: 'lots' })
+        .set(bearer(pager.token))
         .expect(400);
     });
   });
