@@ -31,7 +31,7 @@ const HOME_ICON = 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10';
 
 /** People get a feed and a personal profile. */
 const PERSON_NAV: readonly NavItem[] = [
-  { href: '/home', label: 'Home', icon: HOME_ICON, tone: 'text-indigo-500' },
+  { href: '/feed', label: 'Feed', icon: HOME_ICON, tone: 'text-indigo-500' },
   { href: '/create', label: 'Create post', icon: 'M12 5v14M5 12h14', tone: 'text-amber-500' },
   // Not a page: it opens the profile side panel, as in the prototype.
   { href: '/profile', label: 'My profile', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1', tone: 'text-emerald-500', panel: true },
@@ -111,7 +111,7 @@ export default function AppShell({
         <div aria-hidden="true" className="h-[3px] bg-gradient-to-r from-[#FF9933] via-white to-[#128807]" />
         <header className="bg-gradient-to-r from-[#0F172A] via-[#1E1B4B] to-[#0F172A] text-white">
           <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-            <Link href={isOrg ? '/org/landing' : '/home'} aria-label="I2HUB home" className={`flex shrink-0 items-center gap-3 rounded-lg ${focus}`}>
+            <Link href={isOrg ? '/org/landing' : '/feed'} aria-label="I2HUB home" className={`flex shrink-0 items-center gap-3 rounded-lg ${focus}`}>
               {/* The orange I2HUB mark from the official logo (transparent, so it sits straight on the navy header). */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/iihub-wordmark.png" alt="I2HUB" className="h-8 w-auto" />

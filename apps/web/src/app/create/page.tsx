@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -392,7 +392,7 @@ function CreatePostForm() {
       if (!mounted.current) return;
       setDraft({ id: post.id, version: post.version });
       setSaving(false);
-      router.push("/home");
+      router.push("/feed");
     } catch (err) {
       if (!mounted.current) return;
       setSaving(false);
@@ -463,7 +463,7 @@ function CreatePostForm() {
         try {
           await publishDraft(post.id);
           if (!mounted.current) return;
-          router.push("/home");
+          router.push("/feed");
         } catch (publishErr) {
           if (mounted.current) setError(publishFailureMessage(publishErr));
         }
@@ -511,7 +511,7 @@ function CreatePostForm() {
               </h1>
             </div>
             <Link
-              href="/home"
+              href="/feed"
               aria-label="Close"
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
             >

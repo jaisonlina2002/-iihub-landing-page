@@ -63,6 +63,25 @@ describeStack('Forgot / reset password (HTTP)', () => {
   const login = (body: Record<string, unknown>) =>
     request(app.getHttpServer()).post('/api/auth/login').send(body);
 
+  // Two-step sign-in: the password answer issues the OTP, the verify call
+  // ends with the session. The cooldown is cleared first so two logins in
+  // one test never hit the resend 429.
+  const loginVerified = async (
+    body: Record<string, unknown>,
+    identifier: string,
+  ) => {
+    await redis.del(`otp:cooldown:${identifier.toLowerCase()}`);
+    const first = await login(body).expect(200);
+    expect(first.body).toEqual({ otpSent: true, user: expect.anything() });
+    const code = await redis.get(`otp:code:${identifier.toLowerCase()}`);
+    expect(code).toEqual(expect.any(String));
+    const res = await request(app.getHttpServer())
+      .post('/api/auth/otp/verify')
+      .send({ identifier: identifier.toLowerCase(), otp: code })
+      .expect(201);
+    return res;
+  };
+
   const me = (accessToken: string) =>
     request(app.getHttpServer())
       .get('/api/auth/me')
@@ -186,7 +205,7 @@ describeStack('Forgot / reset password (HTTP)', () => {
     expect(res.body.attemptsRemaining).toBe(4);
 
     // The old password still works.
-    await login({ identifier: EMAIL, password: OLD_PASSWORD }).expect(200);
+    await loginVerified({ identifier: EMAIL, password: OLD_PASSWORD }, EMAIL);
   });
 
   it('locks after 5 wrong codes (TC_AUTH_016)', async () => {
@@ -230,14 +249,14 @@ describeStack('Forgot / reset password (HTTP)', () => {
 
   it('a verified code sets the new password, ends every session and audits (TC_AUTH_016)', async () => {
     // Two live sessions that must both die on reset.
-    const first = await login({
-      identifier: EMAIL,
-      password: OLD_PASSWORD,
-    }).expect(200);
-    const second = await login({
-      identifier: EMAIL,
-      password: OLD_PASSWORD,
-    }).expect(200);
+    const first = await loginVerified(
+      { identifier: EMAIL, password: OLD_PASSWORD },
+      EMAIL,
+    );
+    const second = await loginVerified(
+      { identifier: EMAIL, password: OLD_PASSWORD },
+      EMAIL,
+    );
     await me(first.body.accessToken).expect(200);
 
     const user = await prisma.user.findUnique({ where: { email: EMAIL } });
@@ -259,7 +278,7 @@ describeStack('Forgot / reset password (HTTP)', () => {
 
     // Old password is dead; the new one signs in.
     await login({ identifier: EMAIL, password: OLD_PASSWORD }).expect(401);
-    await login({ identifier: EMAIL, password: NEW_PASSWORD }).expect(200);
+    await loginVerified({ identifier: EMAIL, password: NEW_PASSWORD }, EMAIL);
 
     // The audit trail has the password_reset row.
     const rows = await app

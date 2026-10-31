@@ -13,7 +13,7 @@ import { REDIS_CLIENT } from '../../redis/redis.constants';
 import { RedisModule } from '../../redis/redis.module';
 import { jwtOptionsFromConfig } from './jwt.config';
 import { SessionExpiredException } from './session-expired.exception';
-import { sessionKey } from './session.constants';
+import { SESSION_IDLE_TIMEOUT_SECONDS, sessionKey } from './session.constants';
 import { SessionService } from './session.service';
 import { describeWithRedis, useTestClock } from '../../../test/support/session-test-support';
 
@@ -108,12 +108,15 @@ describeRedis('SessionService (Redis)', () => {
     });
   });
 
-  describe('idle timeout (1800 s)', () => {
-    it('rejects a session idle for 31 minutes and revokes it on the first API call', async () => {
+  describe('idle timeout (window from session.constants.ts)', () => {
+    const IDLE = SESSION_IDLE_TIMEOUT_SECONDS;
+    const idleOver = (over = 60) => clock.advanceSeconds(IDLE + over);
+
+    it('rejects a session idle past the window and revokes it on the first API call', async () => {
       const userId = newUser();
       const created = await sessions.createSession(userId);
 
-      clock.advanceMinutes(31);
+      idleOver();
 
       // One call only. Its JWT has expired too, yet the session is still revoked.
       await rejects(sessions.authenticate(created.accessToken));
@@ -121,19 +124,19 @@ describeRedis('SessionService (Redis)', () => {
       await rejects(sessions.refresh(created.refreshToken));
     });
 
-    it('rejects a refresh after 31 minutes idle and revokes the session', async () => {
+    it('rejects a refresh after the idle window and revokes the session', async () => {
       const userId = newUser();
       const created = await sessions.createSession(userId);
 
-      clock.advanceMinutes(31);
+      idleOver();
 
       await rejects(sessions.refresh(created.refreshToken));
       expect(await sessions.listSessionIds(userId)).toEqual([]);
     });
 
-    it('rejects at exactly 30 minutes idle', async () => {
+    it('rejects at exactly the idle limit', async () => {
       const created = await sessions.createSession(newUser());
-      clock.advanceMinutes(30);
+      clock.advanceSeconds(IDLE);
       await rejects(sessions.refresh(created.refreshToken));
     });
 
@@ -141,11 +144,13 @@ describeRedis('SessionService (Redis)', () => {
       const userId = newUser();
       const created = await sessions.createSession(userId);
 
-      clock.advanceMinutes(29);
+      // 20-minute hops: the access token (30 min) stays valid at the first
+      // authenticate, and everything is far inside the idle + absolute caps.
+      clock.advanceMinutes(20);
       await sessions.authenticate(created.accessToken);
-      clock.advanceMinutes(29); // 58 min since login, 29 since last request
+      clock.advanceMinutes(20); // 40 min since login, 20 since last request
       const refreshed = await sessions.refresh(created.refreshToken);
-      clock.advanceMinutes(29);
+      clock.advanceMinutes(20);
 
       await expect(sessions.authenticate(refreshed.accessToken)).resolves.toEqual(
         { userId, sessionId: created.sessionId },
@@ -175,7 +180,8 @@ describeRedis('SessionService (Redis)', () => {
       clock.advanceMinutes(31);
 
       await rejects(sessions.authenticate(forged));
-      // Still stored - it dies by idle timeout, but the forger did not delete it.
+      // The session record itself outlives the request - rejection without
+      // revocation; it dies later only by policy (idle/absolute).
       expect(await redis.hexists(sessionKey(userId), created.sessionId)).toBe(1);
     });
 
@@ -245,7 +251,9 @@ describeRedis('SessionService (Redis)', () => {
     it('does not let dead sessions use up the limit', async () => {
       const userId = newUser();
       for (let i = 0; i < 3; i++) await sessions.createSession(userId);
-      clock.advanceMinutes(31);
+      // One step past the window (which now equals the 7-day absolute cap:
+      // dead is dead by whichever limit lands first).
+      clock.advanceSeconds(SESSION_IDLE_TIMEOUT_SECONDS + 60);
 
       const fresh = await sessions.createSession(userId);
 
