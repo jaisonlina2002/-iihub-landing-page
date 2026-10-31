@@ -39,6 +39,22 @@ describe('FeedList', () => {
     expect(screen.getByRole('link', { name: 'Resume' })).toHaveAttribute('href', '/create?draft=d1');
   });
 
+  it('shows tags saved as the create page writes them (one comma-joined string) without crashing', () => {
+    render(<FeedList name="asha" drafts={[draft({ details: { tags: 'robotics, iot' } })]} onRemove={jest.fn()} />);
+
+    const tags = screen.getByRole('list', { name: 'Tags' });
+    expect(tags).toHaveTextContent('#robotics');
+    expect(tags).toHaveTextContent('#iot');
+  });
+
+  it('never breaks on a tags value it does not understand', () => {
+    const odd = { tags: { a: 1 } } as unknown as PostRecord['details'];
+    render(<FeedList name="asha" drafts={[draft({ details: odd }), draft({ id: 'd2', details: { tags: '' } })]} onRemove={jest.fn()} />);
+
+    expect(screen.queryByRole('list', { name: 'Tags' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Resume' })).toHaveLength(2);
+  });
+
   it('hands Delete to the caller, and calls an untitled draft that', () => {
     const onRemove = jest.fn();
     render(<FeedList name="asha" drafts={[draft({ title: null, body: null, details: {} })]} onRemove={onRemove} />);

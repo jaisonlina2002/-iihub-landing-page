@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import { POST_DOMAINS } from '@/components/landing/content';
-import type { PostRecord } from '@/lib/posts/api';
+import { tagsOf, type PostRecord } from '@/lib/posts/api';
 import { postTypeLabel } from '@/lib/posts/types';
 
 import Avatar from './Avatar';
@@ -126,7 +126,7 @@ export default function FeedList({
           const label = postTypeLabel(d.postType);
           const i = domainIndex(label);
           const tone = TONES[(i < 0 ? 0 : i) % TONES.length];
-          const tags = d.details.tags ?? [];
+          const tags = tagsOf(d.details);
           return (
             <article key={d.id} className="flex flex-col rounded-xl border border-slate-200 bg-white p-3.5 transition hover:border-indigo-200 hover:shadow-sm">
               <div className="flex items-center gap-2.5">

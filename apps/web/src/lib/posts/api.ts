@@ -24,7 +24,8 @@ export interface PostRecord {
 }
 
 export interface PostDetails {
-  tags?: string[];
+  /** A list from the older client, a comma-joined string from the create page; read it with tagsOf(). */
+  tags?: string[] | string;
   fields?: Record<string, string>;
 }
 
@@ -118,3 +119,17 @@ export const discardDraft = async (id: string) => {
 /** Publishes and spends one credit. A repeat answers the same post with `charged: false`. */
 export const publishPost = (id: string) =>
   call<{ post: PostRecord; charged: boolean }>('POST', `/api/posts/${id}/publish`);
+
+/**
+ * The tags of a post as a list, whichever form was saved: a list, or the
+ * comma-joined string the create page writes. Anything else is no tags, so a
+ * strange saved value can never break a screen.
+ */
+export function tagsOf(details: PostDetails | null | undefined): string[] {
+  const raw: unknown = details?.tags;
+  const parts = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : [];
+  return parts
+    .filter((t): t is string => typeof t === 'string')
+    .map((t) => t.trim())
+    .filter(Boolean);
+}
