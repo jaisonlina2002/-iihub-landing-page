@@ -2,6 +2,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  ParseIntPipe,
   Query,
   Req,
 } from '@nestjs/common';
@@ -64,5 +65,24 @@ export class PostsController {
       throw new ForbiddenException(FORBIDDEN_MESSAGE);
     }
     return this.posts.creditCheck(session.userId, accountType);
+  }
+
+  /**
+   * The wallet screen: the account's balance and its credit history, newest
+   * first. Read-only; the account is the session's own, as for the check.
+   */
+  @RequireAccountTypes('individual', 'organization', 'institution')
+  @Get('credits/history')
+  creditHistory(
+    @CurrentSession() session: SessionPrincipal,
+    @Req() request: AuthorizedRequest,
+    @Query('limit', new ParseIntPipe({ optional: true })) limit?: number,
+    @Query('offset', new ParseIntPipe({ optional: true })) offset?: number,
+  ) {
+    const accountType = request.rbac?.accountType;
+    if (!accountType) {
+      throw new ForbiddenException(FORBIDDEN_MESSAGE);
+    }
+    return this.posts.creditHistory(session.userId, accountType, { limit, offset });
   }
 }

@@ -120,9 +120,12 @@ export default function AppShell({
 
             <div className="flex min-w-0 items-center gap-1.5 text-sm font-semibold sm:gap-2">
               {isOrg || credits === null ? null : (
-                <span className="hidden items-center rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 font-mono text-[11px] text-slate-200 sm:flex">
+                <Link
+                  href="/wallet"
+                  className="hidden items-center rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 font-mono text-[11px] text-slate-200 transition-colors hover:bg-slate-700 sm:flex"
+                >
                   Wallet: <span className="ml-1 font-bold text-[#FF9933]">{credits} credit{credits === 1 ? '' : 's'}</span>
-                </span>
+                </Link>
               )}
               {isOrg ? null : (
                 <Link

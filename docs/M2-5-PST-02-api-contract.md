@@ -143,12 +143,88 @@ you never pass an account id.
 
 ---
 
+## 4b. `GET /api/posts/credits/history` (Wallet, M2-5-PST-04B)
+
+Requires a session. Read-only: the ledger for the account the session resolves
+to — a person sees their own rows; an organisation/institution admin sees the
+organisation's rows, never their personal ones. There is deliberately **no**
+endpoint that writes to the ledger; credits are added by hand by the team
+(until online payment lands).
+
+### Query
+
+| Param | Meaning |
+|---|---|
+| `limit` | Page size. `<= 0` serves 1 row; anything above **50** is capped at 50. Non-numeric → `400`. |
+| `offset` | Rows to skip. `0` for the first page. |
+
+### Response — `200 OK`
+
+```json
+{
+  "accountType": "individual",
+  "balance": 2,
+  "total": 12,
+  "entries": [
+    {
+      "id": "0b9f…",
+      "amount": -1,
+      "reason": "publish",
+      "postId": "7c31…",
+      "postTitle": "My project",
+      "createdAt": "2026-10-31T09:00:00.000Z"
+    },
+    {
+      "id": "44d2…",
+      "amount": 3,
+      "reason": "dev_seed",
+      "postId": null,
+      "postTitle": null,
+      "createdAt": "2026-10-30T18:00:00.000Z"
+    }
+  ]
+}
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| `accountType` | `'individual' \| 'organization' \| 'institution'` | The side the ledger belongs to. |
+| `balance` | `number` | Whole credits. |
+| `total` | `number` | Entries for this account **across all pages**; "load more" stops at it. |
+| `entries` | `object[]` | **Newest first.** |
+| `entries[].reason` | `string` | `publish \| top_up \| dev_seed \| refund \| adjustment`. |
+| `entries[].postTitle` | `string \| null` | Set only for `publish` rows. |
+
+`createdBy` (who granted the credits) is deliberately never returned — that is
+internal team information, not the wallet user's.
+
+### Suggested wording for the wallet screen
+
+`publish` → "Published a post" (+ post title when present), `top_up` /
+`dev_seed` → "Credits added", `refund` → "Refund", `adjustment` →
+"Adjustment". Amounts: negative is money spent, show `+` for gains.
+
+### Adding credits by hand (online top-up not integrated yet)
+
+With the account owner's email and the amount:
+
+```
+docker exec -i <postgres-container> psql -U <pg-user> -d <db> \
+  -v ON_ERROR_STOP=1 -v account_email=<email> -v amount=<n> \
+  -f - < scripts/grant-credits.sql
+```
+
+These grants land as `reason: 'dev_seed'` rows and show up in the wallet
+history as "Credits added".
+
+---
+
 ## 5. Error states
 
 | Status | When | Body |
 |---|---|---|
 | `401` | Pre-flight called with no session, or an expired/forged token. | `{ "message": "Session Expired - Please Login Again" }` |
-| `400` | **Any** query parameter was supplied to either endpoint. | `{ "statusCode": 400, "message": ["property accountId should not exist"], "error": "Bad Request" }` |
+| `400` | **Any** query parameter on `credits/check`, or a non-numeric `limit`/`offset` on `credits/history`. | `{ "statusCode": 400, "message": ["property accountId should not exist"], "error": "Bad Request" }` |
 | `403` | An organisation/institution account with no active membership. | `{ "statusCode": 403, "message": "You do not have permission to perform this action", "error": "Forbidden" }` |
 
 ### Why `400` on parameters
