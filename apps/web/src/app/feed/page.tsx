@@ -64,7 +64,15 @@ function AddProfileItem({ label }: { label: string }) {
 export default function HomePage() {
   const { me, error } = useMe();
   const [credit, setCredit] = useState<CreditState>({ status: "loading" });
-  const { drafts, total: draftCount, error: draftsError, remove: removeDraft } = useDrafts();
+  const {
+    drafts,
+    total: draftCount,
+    error: draftsError,
+    loadingMore: draftsLoadingMore,
+    remove: removeDraft,
+    retry: retryDrafts,
+    loadMore: loadMoreDrafts,
+  } = useDrafts();
 
   useEffect(() => {
     let cancelled = false;
@@ -157,7 +165,17 @@ export default function HomePage() {
             <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-[#0F172A]">
               <span aria-hidden="true" className="text-amber-500">⚡</span> All activity
             </h2>
-            <FeedList name={name} avatarUrl={me?.avatarUrl} drafts={drafts} error={draftsError} onRemove={removeDraft} />
+            <FeedList
+              name={name}
+              avatarUrl={me?.avatarUrl}
+              drafts={drafts}
+              total={draftCount}
+              error={draftsError}
+              loadingMore={draftsLoadingMore}
+              onRemove={removeDraft}
+              onRetry={retryDrafts}
+              onLoadMore={loadMoreDrafts}
+            />
           </div>
         </div>
 

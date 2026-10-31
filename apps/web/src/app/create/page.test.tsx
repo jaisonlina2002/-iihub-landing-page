@@ -44,6 +44,8 @@ jest.mock('@/lib/posts/api', () => ({
 // Attachment bytes never leave the test runner; only the wiring is checked.
 jest.mock('@/lib/api/post-attachments', () => ({
   uploadPostAttachment: jest.fn(),
+  listPostAttachments: jest.fn(),
+  removePostAttachment: jest.fn(),
 }));
 
 // The real page fetch calls land here; tests choose the credit answer per case.
@@ -56,6 +58,10 @@ const publishDraft = jest.requireMock('@/lib/api/drafts').publishDraft as jest.M
 const getPost = jest.requireMock('@/lib/posts/api').getPost as jest.Mock;
 const uploadPostAttachment = jest.requireMock('@/lib/api/post-attachments')
   .uploadPostAttachment as jest.Mock;
+const listPostAttachments = jest.requireMock('@/lib/api/post-attachments')
+  .listPostAttachments as jest.Mock;
+const removePostAttachment = jest.requireMock('@/lib/api/post-attachments')
+  .removePostAttachment as jest.Mock;
 
 const CATALOG = {
   types: [
@@ -109,6 +115,18 @@ async function typeTiles() {
   return within(group).getAllByRole('radio');
 }
 
+
+/** Choose a category card, then the type pill inside it (types are shown per category). */
+async function pickType(label: string) {
+  await typeTiles();
+  const type = CATALOG.types.find((t) => t.label === label)!;
+  const domain = CATALOG.domains.find((d) => d.id === type.domain)!;
+  const categories = screen.getByRole('radiogroup', { name: 'Post category' });
+  fireEvent.click(within(categories).getByRole('radio', { name: domain.label }));
+  const group = screen.getByRole('radiogroup', { name: 'Post type' });
+  fireEvent.click(within(group).getByRole('radio', { name: label }));
+}
+
 /** Pick the first catalog tile, then fill the fields several cases share. */
 async function chooseTypeAndWrite() {
   fireEvent.click((await typeTiles())[0]);
@@ -143,6 +161,12 @@ function resetMocks() {
   search = '';
   uploadPostAttachment.mockReset();
   uploadPostAttachment.mockResolvedValue({ id: 'att-1', scanStatus: 'pending' });
+  // Resuming asks the server what the draft already holds; nothing holds
+  // files by default, and removals succeed unless a case says otherwise.
+  listPostAttachments.mockReset();
+  listPostAttachments.mockResolvedValue([]);
+  removePostAttachment.mockReset();
+  removePostAttachment.mockResolvedValue(undefined);
 }
 
 describe('Create post', () => {
@@ -187,7 +211,10 @@ describe('Create post', () => {
     render(<CreatePostPage />);
     expect(screen.getByRole('heading', { name: 'Create a Post' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Close' })).toHaveAttribute('href', '/feed');
-    expect(await typeTiles()).toHaveLength(15);
+    expect(await typeTiles()).toHaveLength(4);
+    expect(
+      within(screen.getByRole('radiogroup', { name: 'Post category' })).getAllByRole('radio'),
+    ).toHaveLength(4);
   });
 
   it('shows the checking state first, and stays out of credit things while the API is silent', async () => {
@@ -240,7 +267,7 @@ describe('Create post', () => {
     });
     render(<CreatePostPage />);
 
-    expect((await typeTiles()).length).toBeGreaterThan(10);
+    expect((await typeTiles()).length).toBeGreaterThan(2);
 
     await waitFor(() => expect(screen.getByLabelText('Credits')).toBeInTheDocument());
     expect(screen.getByText('You are out of credits')).toBeInTheDocument();
@@ -395,7 +422,7 @@ describe('Create post', () => {
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect((await typeTiles()).length).toBeGreaterThan(10);
+    expect((await typeTiles()).length).toBeGreaterThan(2);
   });
 
   it('flags the title inline when publishing without one, before asking the server anything', async () => {
@@ -610,7 +637,7 @@ describe('Per-type fields, as the reference shows them', () => {
 
   it('shows the startup fields for Startup Idea: stage select + location', async () => {
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[4]);
+    await pickType('Startup Idea');
 
     expect(screen.getByLabelText('Startup Idea Title')).toBeInTheDocument();
     expect(
@@ -625,7 +652,7 @@ describe('Per-type fields, as the reference shows them', () => {
 
   it('shows the opening fields for Internship Opening: company, payment, rate, location', async () => {
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[6]);
+    await pickType('Internship Opening');
 
     expect(screen.getByLabelText('Internship Role')).toHaveAttribute(
       'placeholder',
@@ -643,7 +670,7 @@ describe('Per-type fields, as the reference shows them', () => {
 
   it('shows the sponsored fields for Hackathon: sponsor body + reward', async () => {
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[10]);
+    await pickType('Hackathon');
 
     expect(screen.getByLabelText('Hackathon Title')).toHaveAttribute(
       'placeholder',
@@ -655,7 +682,7 @@ describe('Per-type fields, as the reference shows them', () => {
 
   it('shows the provider fields for Funding Opportunity: provider + the availability line', async () => {
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[12]);
+    await pickType('Funding Opportunity');
 
     expect(screen.getByLabelText('Funding Program Title')).toBeInTheDocument();
     expect(screen.getByLabelText('Provider / Organization Name')).toBeInTheDocument();
@@ -664,9 +691,7 @@ describe('Per-type fields, as the reference shows them', () => {
 
   it('swaps the fields with the type and keeps each type’s text separate', async () => {
     render(<CreatePostPage />);
-    const tiles = await typeTiles();
-
-    fireEvent.click(tiles[0]);
+    await pickType('UG STEM Project');
     fireEvent.change(screen.getByLabelText('Project Title'), {
       target: { value: 'My LoRa title' },
     });
@@ -674,24 +699,24 @@ describe('Per-type fields, as the reference shows them', () => {
       target: { value: 'Dr. Rao' },
     });
 
-    fireEvent.click(tiles[10]); // Hackathon
+    await pickType('Hackathon');
     expect(screen.queryByLabelText('Project Title')).toBeNull();
     fireEvent.change(screen.getByLabelText('Sponsoring Company / Body'), {
       target: { value: 'ISRO' },
     });
 
-    fireEvent.click(tiles[0]); // back to UG STEM
+    await pickType('UG STEM Project');
     expect(screen.getByLabelText('Project Title')).toHaveValue('My LoRa title');
     expect(screen.getByLabelText('Mentor / Guide Name (Optional)')).toHaveValue('Dr. Rao');
 
-    fireEvent.click(tiles[10]); // back to Hackathon
+    await pickType('Hackathon');
     expect(screen.getByLabelText('Sponsoring Company / Body')).toHaveValue('ISRO');
     expect(screen.getByLabelText('Hackathon Title')).toHaveValue('');
   });
 
   it('keeps every per-type field in the draft the server receives', async () => {
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[7]); // Job Opening
+    await pickType('Job Opening');
     fireEvent.change(screen.getByLabelText('Company / Organization'), {
       target: { value: 'IIT Patna' },
     });
@@ -760,5 +785,52 @@ describe('Per-type fields, as the reference shows them', () => {
     // The form stays empty — nothing of a published post is put back on screen.
     expect(screen.getByLabelText('Project Title')).toHaveValue('');
     expect(getPost).toHaveBeenCalledWith('post-1');
+  });
+
+  it('treats a missing draft as gone rather than showing a raw 404', async () => {
+    search = '?draft=post-1';
+    // The service answers 404 for "deleted" AND for "not yours" — we never
+    // learn which, and the message must not guess either.
+    getPost.mockRejectedValue(Object.assign(new Error('Post not found'), { status: 404 }));
+    render(<CreatePostPage />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'That draft is no longer available — it may have been deleted.',
+    );
+    // Not a dead end: the composer still accepts a brand-new post.
+    expect(screen.getByLabelText('Project Title')).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
+  });
+
+  it('restores the attachments the server holds for a resumed draft', async () => {
+    search = '?draft=post-1';
+    listPostAttachments.mockResolvedValue([
+      {
+        id: 'att-9',
+        postId: 'post-1',
+        fileName: 'diagram.pdf',
+        contentType: 'application/pdf',
+        sizeBytes: 2048,
+        uploadedAt: '2026-10-30T09:00:00.000Z',
+        scanStatus: 'clean',
+      },
+    ]);
+    render(<CreatePostPage />);
+
+    // The reference comes back with the form, without the bytes ever being picked.
+    expect(await screen.findByText('diagram.pdf')).toBeInTheDocument();
+    expect(listPostAttachments).toHaveBeenCalledWith('post-1');
+    expect(screen.getByText('Uploaded — scan: clean.')).toBeInTheDocument();
+
+    // A refused delete keeps the row on screen (with the server's reason)…
+    removePostAttachment.mockRejectedValueOnce(new Error('The server refused the delete.'));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove diagram.pdf' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The server refused the delete.');
+    expect(screen.getByText('diagram.pdf')).toBeInTheDocument();
+
+    // …and once the server agrees, the reference is gone for good.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove diagram.pdf' }));
+    await waitFor(() => expect(screen.queryByText('diagram.pdf')).not.toBeInTheDocument());
+    expect(removePostAttachment).toHaveBeenLastCalledWith('post-1', 'att-9');
   });
 });

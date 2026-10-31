@@ -363,7 +363,7 @@ export const POST_TYPE_ICONS: Readonly<Record<string, IconName>> = {
   pg_project: 'userGraduate',
   thesis: 'book',
   research_paper: 'file',
-  startup_idea: 'lightbulb',
+  startup_idea: 'sparkles',
   startup_venture: 'rocket',
   internship_opening: 'briefcase',
   job_opening: 'building',

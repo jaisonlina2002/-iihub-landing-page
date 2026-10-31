@@ -19,6 +19,8 @@ import type { PostCatalog } from "@/lib/api/posts.types";
 // The resume path (?draft=<id>) reads the draft through the S5-frontend
 // client; our own save/publish calls stay in @/lib/api/posts.
 import { getPost } from "@/lib/posts/api";
+import Glyph from "@/components/app/Glyph";
+import { ICON } from "@/components/app/icons";
 import { creditUi, fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
 import { parseTags } from "@/lib/posts/drafts";
 import {
@@ -101,10 +103,10 @@ function CreditNote({ state }: { state: ReturnType<typeof creditUi> }) {
     <div
       role="note"
       aria-label="Credits"
-      className="mb-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-[#92400E]"
+      className="mb-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-[#92400E]"
     >
       <p className="font-semibold">{state.zero ? 'You are out of credits' : 'Publishing is closed for now'}</p>
-      <p>
+      <p className="hidden sm:block">
         {state.zero
           ? `Looking through post types and saving drafts is free. Publishing needs a credit — top up to publish. (${state.note})`
           : state.note}
@@ -122,6 +124,14 @@ function CreditNote({ state }: { state: ReturnType<typeof creditUi> }) {
     </div>
   );
 }
+
+/** One colour per post domain, matching the home page tiles. */
+const DOMAIN_TONE: Record<string, { box: string; ring: string; icon: string }> = {
+  academic_research: { box: "bg-indigo-50 text-indigo-700", ring: "border-indigo-500", icon: ICON.academic },
+  ventures_innovation: { box: "bg-emerald-50 text-emerald-700", ring: "border-emerald-500", icon: ICON.bulb },
+  talent_opportunities: { box: "bg-amber-50 text-amber-700", ring: "border-amber-500", icon: ICON.briefcase },
+  ecosystem_enablement: { box: "bg-violet-50 text-violet-700", ring: "border-violet-500", icon: ICON.network },
+};
 
 type CatalogState =
   | { status: "loading" }
@@ -225,7 +235,18 @@ function CreatePostForm() {
         setDraft({ id: post.id, version: post.version });
       })
       .catch((e: unknown) => {
-        if (alive) setError(getErrorMessage(e) || "Could not open that draft.");
+        if (!alive) return;
+        // A 404 means gone-or-not-yours (the service never says which, so we
+        // do not either); every other failure keeps the server's own words.
+        const status =
+          typeof e === "object" && e !== null && "status" in e
+            ? (e as { status?: number }).status
+            : undefined;
+        setError(
+          status === 404
+            ? "That draft is no longer available — it may have been deleted."
+            : getErrorMessage(e) || "Could not open that draft.",
+        );
       })
       .finally(() => {
         if (alive) setLoadingDraft(false);
@@ -264,6 +285,8 @@ function CreatePostForm() {
   const sortedTypes = ready ? sortCatalogTypes(ready.types) : [];
   const selectedType = sortedTypes.find((t) => t.id === typeId) ?? null;
   const domains = ready?.domains ?? [];
+  const activeDomain = selectedType?.domain ?? domains[0]?.id;
+  const activeDomainInfo = domains.find((d) => d.id === activeDomain);
   const formCfg = formForType(typeId);
   const values = valuesByType[typeId] ?? {};
   const title = values.title ?? "";
@@ -475,12 +498,12 @@ function CreatePostForm() {
   return (
     <AppShell>
       {/* milestone-2's dialog chrome: the composer sits on a fixed overlay. */}
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-white sm:bg-slate-900/60 sm:p-4 sm:backdrop-blur-sm">
         <section
           aria-labelledby="create-heading"
-          className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="flex h-full w-full min-w-0 max-w-lg flex-col overflow-hidden bg-white sm:h-auto sm:max-h-[92dvh] sm:rounded-2xl sm:border sm:border-slate-200 sm:shadow-2xl"
         >
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2.5 sm:items-start sm:border-0 sm:px-6 sm:pb-0 sm:pt-6">
             <div className="flex items-center gap-2">
               <svg
                 viewBox="0 0 24 24"
@@ -509,7 +532,8 @@ function CreatePostForm() {
               </svg>
             </Link>
           </div>
-          <p className="text-xs leading-relaxed text-slate-500">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-4 py-4 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
+          <p className={`text-xs leading-relaxed text-slate-500 ${loadingDraft || draft ? "" : "hidden sm:block"}`}>
             {loadingDraft
               ? "Opening your draft…"
               : draft
@@ -541,13 +565,39 @@ function CreatePostForm() {
               /* Milestone-2's pill tiles (radiogroup of small bold tiles),
                  kept in the approved three-column grid at every width and
                  with our own one-icon-per-type set (iconForType). */
+              <>
+              <div role="radiogroup" aria-label="Post category" className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4 [&>*]:min-w-0">
+                {domains.map((d) => {
+                  const on = d.id === activeDomain;
+                  const tone = DOMAIN_TONE[d.id];
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => {
+                        const first = sortedTypes.find((t) => t.domain === d.id);
+                        if (first) selectType(first.id);
+                      }}
+                      className={`flex min-h-[64px] cursor-pointer flex-col items-start justify-between gap-1.5 rounded-xl border-2 px-2.5 py-2.5 text-left text-[11px] font-extrabold leading-4 transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 ${tone.box} ${on ? tone.ring : "border-transparent"}`}
+                    >
+                      <Glyph d={tone.icon} className="h-5 w-5 shrink-0" />
+                      <span>{d.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {activeDomainInfo ? (
+                <p className="mb-3 text-xs leading-5 text-slate-600">{activeDomainInfo.blurb}</p>
+              ) : null}
               <div
                 role="radiogroup"
                 aria-label="Post type"
                 aria-describedby={fieldErrors.type ? "type-error" : undefined}
-                className="grid grid-cols-3 gap-1.5"
+                className="grid grid-cols-2 gap-2 sm:grid-cols-3 [&>*]:min-w-0"
               >
-                {sortedTypes.map((t) => {
+                {sortedTypes.filter((t) => t.domain === activeDomain).map((t) => {
                   const selected = typeId === t.id;
                   return (
                     <button
@@ -571,6 +621,7 @@ function CreatePostForm() {
                   );
                 })}
               </div>
+              </>
             )}
 
             {fieldErrors.type ? (
@@ -611,7 +662,7 @@ function CreatePostForm() {
               </div>
 
               {formCfg.fields.length > 0 ? (
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 [&>*]:min-w-0 [&_select]:w-full [&_select]:max-w-full [&_select]:text-ellipsis">
                   {formCfg.fields.map((field) => {
                     if (field.kind === "select") {
                       const options = optionsFor(field, domains);
@@ -708,19 +759,21 @@ function CreatePostForm() {
             />
           </div>
 
+          </div>
+
           {/* Our task's footer: the check strip first, then the visible
               reason and two separate actions — Publish (outlined, and
               aria-disabled with its reason whenever publishing is closed) and
               Save draft — wired to the real PST-05 routes. */}
-          <footer className="border-t border-slate-200 bg-slate-50 px-5 py-3">
+          <footer className="shrink-0 border-t border-slate-200 bg-slate-50 px-4 py-3 sm:px-6">
             {error ? <p role="alert" className="mb-2 text-sm font-medium text-rose-600">{error}</p> : null}
             <CreditCheckNote status={creditState.status} message={'message' in creditState ? creditState.message : undefined} />
             <CreditNote state={credit} />
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <p role="note" className="text-xs text-slate-500" id="publish-reason">
                 {publishReason}
               </p>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2 [&>*]:flex-1 [&>*]:justify-center sm:[&>*]:flex-none">
                 <button
                   type="button"
                   id="publish-button"
