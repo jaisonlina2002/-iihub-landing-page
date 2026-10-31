@@ -17,7 +17,8 @@ import { PostAttachmentsService } from './attachments/post-attachments.service';
 
 /**
  * Post Module. M2-5-PST-03 adds attachments; PST-05 adds drafts and atomic
- * publish (drafts/).
+ * publish (drafts/). PostAttachmentsService is exported so the feed module
+ * (M2-5-PST-09) reads published posts' files through the same scan gate.
  */
 @Module({
   imports: [
@@ -50,5 +51,6 @@ import { PostAttachmentsService } from './attachments/post-attachments.service';
   ],
   controllers: [PostsController, PostAttachmentsController],
   providers: [PostsService, PostAccessService, PostAttachmentsService, AttachmentCleanupService],
+  exports: [PostAttachmentsService],
 })
 export class PostModule {}

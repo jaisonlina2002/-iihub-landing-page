@@ -1,4 +1,4 @@
-# M2-5-PST-02 — Post catalog & credit pre-flight API
+# M2-5-PST-02 — Post catalog & credit check API
 
 **Task:** M2-5-PST-02 (Sprint 5, Post Module)
 **Audience:** the UI developer building the create-post screen
@@ -223,7 +223,7 @@ history as "Credits added".
 
 | Status | When | Body |
 |---|---|---|
-| `401` | Pre-flight called with no session, or an expired/forged token. | `{ "message": "Session Expired - Please Login Again" }` |
+| `401` | Credit check called with no session, or an expired/forged token. | `{ "message": "Session Expired - Please Login Again" }` |
 | `400` | **Any** query parameter on `credits/check`, or a non-numeric `limit`/`offset` on `credits/history`. | `{ "statusCode": 400, "message": ["property accountId should not exist"], "error": "Bad Request" }` |
 | `403` | An organisation/institution account with no active membership. | `{ "statusCode": 403, "message": "You do not have permission to perform this action", "error": "Forbidden" }` |
 
@@ -283,7 +283,7 @@ export interface PostCatalog {
 
 export type AccountType = 'individual' | 'organization' | 'institution';
 
-export interface CreditPreFlight {
+export interface CreditCheck {
   accountType: AccountType;
   balance: number;
   canPublish: boolean;
@@ -296,15 +296,15 @@ Suggested client wrapper:
 ```ts
 // apps/web/src/lib/api/posts.ts
 import { apiClient } from './client';
-import type { CreditPreFlight, PostCatalog } from './posts.types';
+import type { CreditCheck, PostCatalog } from './posts.types';
 
 export async function fetchPostCatalog(): Promise<PostCatalog> {
   const { data } = await apiClient.get<PostCatalog>('/api/posts/types');
   return data;
 }
 
-export async function fetchCreditPreFlight(): Promise<CreditPreFlight> {
-  const { data } = await apiClient.get<CreditPreFlight>(
+export async function fetchCreditCheck(): Promise<CreditCheck> {
+  const { data } = await apiClient.get<CreditCheck>(
     '/api/posts/credits/check',
   );
   return data;
@@ -333,3 +333,99 @@ Deliberately out of scope for PST-02, so nobody assumes otherwise:
   credit, enforced by the database.
 - **Top-ups** — Module 7 / Razorpay, not Sprint 5.
 - **Attachment upload** — PST-04; storage (MinIO/S3) is not provisioned yet.
+
+---
+
+## 9. Feed — published posts (M2-5-PST-09)
+
+Addition on top of the same catalog, implemented in Sprint 5. Every signed-in
+member can read **every published, not-deleted post of every account**; drafts
+of nobody. The visibility rule lives in exactly one function
+(`canViewPublished` in `src/posts/feed.service.ts`), so a future product
+decision on privacy changes it in one place and nowhere else.
+
+### Routes — all three need a live session
+
+| Endpoint | Answers |
+|---|---|
+| `GET /api/feed?limit=&offset=&domain=&type=` | The published-feed page |
+| `GET /api/feed/:postId` | One published post, full body + attachment metadata |
+| `GET /api/feed/:postId/attachments/:attachmentId/file` | The file itself, only after a clean scan |
+
+### Query parameters
+
+| Name | Rule |
+|---|---|
+| `limit` | Whole number; values outside `1..50` are clamped into `1..50` (`limit=0` serves one row, `limit=500` behaves as 50). |
+| `offset` | Whole number, default `0`; negative behaves as `0`. |
+| `domain` | Optional; must be a real catalog domain id (`academic_research`, `ventures_innovation`, `talent_opportunities`, `ecosystem_enablement`) or `400`. Filters the post types that belong to the domain. |
+| `type` | Optional; must be a real post type code or `400`. |
+
+Anything not declared above (`accountId`, `authorId`, …) is rejected `400` by
+the same forbid-non-whitelisted rule as credits/check.
+
+### Response of the page — `200 { posts: FeedItem[], total }`
+
+`total` is the count of published posts matching the filters, across all pages;
+"load more" stops at it. Posts are **newest first** (`published_at` desc, the
+existing `posts_type_published_idx` serves this directly).
+
+| FeedItem field | Shape |
+|---|---|
+| `id` | uuid |
+| `postType` | catalog type code |
+| `accountType` | `'individual' \| 'organization' \| 'institution'` |
+| `title`, `excerpt` | `string \| null`. `excerpt` is the body shortened to 280 characters (an ellipsis marks truncation); the full body only comes back per post. |
+| `tags` | `string[] \| string \| null` — **as saved**. The web reads it with `tagsOf()` (`apps/web/src/lib/posts/api.ts`), which already handles both a list and the comma-joined string the create page writes. |
+| `publishedAt` | ISO timestamp |
+| `author` | `{ displayName: string, avatarUrl: string \| null }` |
+
+### `author` resolution
+
+An **individual** post carries the person's full name and avatar. An
+**organisation** or **institution** post carries the body's display name
+(organisation legal name / institution name) and no avatar — never the name of
+the person who pressed publish.
+
+### Single post — `GET /api/feed/:postId`
+
+`200` with everything above plus `body` (the full text) and `attachments`
+(metadata only, same shape as the drafts attachment list, including
+`scanStatus`). `404` when the id is unknown, **is a draft** (even the owner's
+own draft — drafts are read through `GET /api/posts/:postId`), **or was
+deleted** — the same message in all three cases, so ids cannot be probed. A
+malformed uuid is `400`.
+
+### Attachment file — `GET /api/feed/:postId/attachments/:attachmentId/file`
+
+- `200` binary (StreamableFile, `nosniff`, `no-store`) — only when the file has
+  scanned **clean**.
+- `409` when the scan is still pending (with no real scanner wired, this is
+  always the answer for newly uploaded files — see the scanner note below).
+- `404` when the attachment belongs to another post, or the post is not
+  published.
+
+Metadata (names, sizes, scan statuses) is always listed in the single-post
+response; only the **file body** is gated on the scan.
+
+### Never returned
+
+Drafts and deleted rows; author email or phone; internal account ids
+(`accountId`, `authorId`, `createdBy`) — only the display name and avatar.
+
+### Signed out
+
+`401` on all three routes without a session, exactly like the other post
+routes. Anonymous visitors cannot read the feed (open product question below).
+
+### Open product questions (recorded, deliberately NOT guessed)
+
+1. **Everyone vs connections only** — today everyone signed in sees everything.
+2. **`profile_visibility`** — should account privacy settings hide posts?
+3. **Ranking** — anything beyond newest-first?
+4. **Hide / report / delete** — how readers (and moderators) can act on a post.
+5. **Organisation posts** — shown under the organisation's name: yes today; is
+   that the intent?
+6. **Anonymous visitors** — can someone not signed in read the feed? Today: no
+   session, no feed (401).
+

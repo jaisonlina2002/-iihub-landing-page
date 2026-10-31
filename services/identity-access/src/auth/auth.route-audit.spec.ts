@@ -10,6 +10,7 @@ import { AppController } from '../app.controller';
 import { HealthController } from '../health/health.controller';
 import { OrganisationProfileController } from '../organisation/organisation-profile.controller';
 import { PagesController } from '../organisation/pages.controller';
+import { FeedController } from '../posts/feed.controller';
 import { PostAttachmentsController } from '../post/attachments/post-attachments.controller';
 import { PostsController as DraftPostsController } from '../post/drafts/posts.controller';
 import { PlatformController } from '../platform/platform.controller';
@@ -120,6 +121,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'posts.controller.ts', controller: DraftPostsController },
   { file: 'post-attachments.controller.ts', controller: PostAttachmentsController },
   { file: 'posts.controller.ts', controller: CatalogPostsController },
+  { file: 'feed.controller.ts', controller: FeedController },
 ];
 
 /**
@@ -183,6 +185,11 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'PATCH /api/posts/:postId': 'session',
   'DELETE /api/posts/:postId': 'session',
   'POST /api/posts/:postId/publish': 'session',
+  // M2-5-PST-09 feed: signed-in members read published posts of everyone;
+  // drafts of nobody (the service's own rule, one visibility function).
+  'GET /api/feed/': 'session',
+  'GET /api/feed/:postId': 'session',
+  'GET /api/feed/:postId/attachments/:attachmentId/file': 'session',
   // Own sign-in details: signed-in only; each route acts on the session's own user,
   // and changes need the current password or a code sent to the new address.
   'PATCH /api/account/name': 'session',
