@@ -201,6 +201,31 @@ const PROVIDER_FIELDS: readonly ComposerFieldDef[] = [
  * The field set per type, keyed by the frozen catalog code. Titles and
  * placeholders are milestone-2's (they match the approved reference
  * composer), so every type reads the way the team approved it.
+ *
+ * Adding a field is a config edit, never a page edit: append one
+ * ComposerFieldDef to that type's `fields` and the single renderer picks it
+ * up — no new page, no special case in the markup. For example, to give
+ * `hackathon` an application deadline:
+ *
+ *   hackathon: {
+ *     titleLabel: 'Hackathon Title',
+ *     titlePlaceholder: 'e.g., National AgriTech Hackathon 2026',
+ *     fields: [
+ *       ...SPONSOR_FIELDS,
+ *       {
+ *         key: 'deadline',
+ *         kind: 'text',
+ *         placeholder: 'Applications close (e.g., 15 Nov 2026)...',
+ *         ariaLabel: 'Applications close',
+ *       },
+ *     ],
+ *   },
+ *
+ * A select is the same shape with `options: [...]` in place of the
+ * placeholder (`options: 'domains'` resolves against the PST-02 catalog).
+ * The value travels in the draft's `details.fields` map, so a plain field
+ * needs no API change — and it adds no required rule without a Product
+ * decision recorded in `PostTypeConfig` above.
  */
 export const POST_TYPE_FORMS: Readonly<Record<string, PostTypeFormConfig>> = {
   ug_stem_project: {
