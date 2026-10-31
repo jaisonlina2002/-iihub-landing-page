@@ -24,6 +24,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import { RedisModule } from '../redis/redis.module';
 import { AuthModule } from '../auth/auth.module';
+import { FORBIDDEN_MESSAGE } from '../auth/rbac/rbac.constants';
 import { SESSION_EXPIRED_MESSAGE } from '../auth/session/session.constants';
 import { SessionService } from '../auth/session/session.service';
 import { ATTACHMENT_UPLOAD } from '../post/attachments/attachment-policy';
@@ -91,6 +92,10 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
   /** The quarantine post's attachment, for the clean-scan download refusal. */
   let attachPostId: string;
   let attachAttachmentId: string;
+  // Signed in as an organisation/institution account that runs neither body:
+  // the contract's 403, because there is no balance that could be reported.
+  let orphanOrg: Fixture;
+  let orphanInstitution: Fixture;
 
   beforeAll(async () => {
     process.env.JWT_SECRET ||= 'posts-integration-secret';
@@ -168,6 +173,8 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
     orgA = await createUser('orga', 'organization');
     orgB = await createUser('orgb', 'organization');
     pager = await createUser('pager', 'individual');
+    orphanOrg = await createUser('orphanorg', 'organization');
+    orphanInstitution = await createUser('orphaninst', 'institution');
 
     // funded's grant is stamped BEFORE its publish so the history test can say
     // exactly which row is newest rather than trusting clock ordering.
@@ -510,6 +517,30 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       expect(body.balance).toBe(0);
       expect(body.canPublish).toBe(false);
     });
+  });
+
+  describe('credit check: 403 for an account side with no active membership', () => {
+    it.each(['organization', 'institution'] as const)(
+      'refuses a %s account that runs nothing',
+      async (accountType) => {
+        const orphan =
+          accountType === 'organization' ? orphanOrg : orphanInstitution;
+
+        const { body } = await api()
+          .get('/api/posts/credits/check')
+          .set(bearer(orphan.token))
+          .expect(403);
+
+        // The contract's exact refusal body (M2-5-PST-02 §5): the same
+        // message every other 403 uses, so the answer reveals nothing about
+        // what was missing - membership, approval, or anything else.
+        expect(body).toEqual({
+          statusCode: 403,
+          message: FORBIDDEN_MESSAGE,
+          error: 'Forbidden',
+        });
+      },
+    );
   });
 
   describe('credit check: a client-supplied account is refused', () => {
