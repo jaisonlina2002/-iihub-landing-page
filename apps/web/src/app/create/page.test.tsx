@@ -115,6 +115,18 @@ async function typeTiles() {
   return within(group).getAllByRole('radio');
 }
 
+
+/** Choose a category card, then the type pill inside it (types are shown per category). */
+async function pickType(label: string) {
+  await typeTiles();
+  const type = CATALOG.types.find((t) => t.label === label)!;
+  const domain = CATALOG.domains.find((d) => d.id === type.domain)!;
+  const categories = screen.getByRole('radiogroup', { name: 'Post category' });
+  fireEvent.click(within(categories).getByRole('radio', { name: domain.label }));
+  const group = screen.getByRole('radiogroup', { name: 'Post type' });
+  fireEvent.click(within(group).getByRole('radio', { name: label }));
+}
+
 /** Pick the first catalog tile, then fill the fields several cases share. */
 async function chooseTypeAndWrite() {
   fireEvent.click((await typeTiles())[0]);
@@ -199,7 +211,10 @@ describe('Create post', () => {
     render(<CreatePostPage />);
     expect(screen.getByRole('heading', { name: 'Create a Post' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Close' })).toHaveAttribute('href', '/feed');
-    expect(await typeTiles()).toHaveLength(15);
+    expect(await typeTiles()).toHaveLength(4);
+    expect(
+      within(screen.getByRole('radiogroup', { name: 'Post category' })).getAllByRole('radio'),
+    ).toHaveLength(4);
   });
 
   it('shows the checking state first, and stays out of credit things while the API is silent', async () => {
@@ -252,7 +267,7 @@ describe('Create post', () => {
     });
     render(<CreatePostPage />);
 
-    expect((await typeTiles()).length).toBeGreaterThan(10);
+    expect((await typeTiles()).length).toBeGreaterThan(2);
 
     await waitFor(() => expect(screen.getByLabelText('Credits')).toBeInTheDocument());
     expect(screen.getByText('You are out of credits')).toBeInTheDocument();
@@ -407,7 +422,7 @@ describe('Create post', () => {
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect((await typeTiles()).length).toBeGreaterThan(10);
+    expect((await typeTiles()).length).toBeGreaterThan(2);
   });
 
   it('flags the title inline when publishing without one, before asking the server anything', async () => {
@@ -622,7 +637,7 @@ describe('Per-type fields, as the reference shows them', () => {
 
   it('shows the startup fields for Startup Idea: stage select + location', async () => {
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[4]);
+    await pickType('Startup Idea');
 
     expect(screen.getByLabelText('Startup Idea Title')).toBeInTheDocument();
     expect(
@@ -637,7 +652,7 @@ describe('Per-type fields, as the reference shows them', () => {
 
   it('shows the opening fields for Internship Opening: company, payment, rate, location', async () => {
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[6]);
+    await pickType('Internship Opening');
 
     expect(screen.getByLabelText('Internship Role')).toHaveAttribute(
       'placeholder',
@@ -655,7 +670,7 @@ describe('Per-type fields, as the reference shows them', () => {
 
   it('shows the sponsored fields for Hackathon: sponsor body + reward', async () => {
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[10]);
+    await pickType('Hackathon');
 
     expect(screen.getByLabelText('Hackathon Title')).toHaveAttribute(
       'placeholder',
@@ -667,7 +682,7 @@ describe('Per-type fields, as the reference shows them', () => {
 
   it('shows the provider fields for Funding Opportunity: provider + the availability line', async () => {
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[12]);
+    await pickType('Funding Opportunity');
 
     expect(screen.getByLabelText('Funding Program Title')).toBeInTheDocument();
     expect(screen.getByLabelText('Provider / Organization Name')).toBeInTheDocument();
@@ -676,9 +691,7 @@ describe('Per-type fields, as the reference shows them', () => {
 
   it('swaps the fields with the type and keeps each type’s text separate', async () => {
     render(<CreatePostPage />);
-    const tiles = await typeTiles();
-
-    fireEvent.click(tiles[0]);
+    await pickType('UG STEM Project');
     fireEvent.change(screen.getByLabelText('Project Title'), {
       target: { value: 'My LoRa title' },
     });
@@ -686,24 +699,24 @@ describe('Per-type fields, as the reference shows them', () => {
       target: { value: 'Dr. Rao' },
     });
 
-    fireEvent.click(tiles[10]); // Hackathon
+    await pickType('Hackathon');
     expect(screen.queryByLabelText('Project Title')).toBeNull();
     fireEvent.change(screen.getByLabelText('Sponsoring Company / Body'), {
       target: { value: 'ISRO' },
     });
 
-    fireEvent.click(tiles[0]); // back to UG STEM
+    await pickType('UG STEM Project');
     expect(screen.getByLabelText('Project Title')).toHaveValue('My LoRa title');
     expect(screen.getByLabelText('Mentor / Guide Name (Optional)')).toHaveValue('Dr. Rao');
 
-    fireEvent.click(tiles[10]); // back to Hackathon
+    await pickType('Hackathon');
     expect(screen.getByLabelText('Sponsoring Company / Body')).toHaveValue('ISRO');
     expect(screen.getByLabelText('Hackathon Title')).toHaveValue('');
   });
 
   it('keeps every per-type field in the draft the server receives', async () => {
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[7]); // Job Opening
+    await pickType('Job Opening');
     fireEvent.change(screen.getByLabelText('Company / Organization'), {
       target: { value: 'IIT Patna' },
     });

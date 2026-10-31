@@ -123,6 +123,14 @@ function CreditNote({ state }: { state: ReturnType<typeof creditUi> }) {
   );
 }
 
+/** One colour per post domain, matching the home page tiles. */
+const DOMAIN_TONE: Record<string, { box: string; ring: string }> = {
+  academic_research: { box: "bg-indigo-50 text-indigo-700", ring: "border-indigo-500" },
+  ventures_innovation: { box: "bg-emerald-50 text-emerald-700", ring: "border-emerald-500" },
+  talent_opportunities: { box: "bg-amber-50 text-amber-700", ring: "border-amber-500" },
+  ecosystem_enablement: { box: "bg-violet-50 text-violet-700", ring: "border-violet-500" },
+};
+
 type CatalogState =
   | { status: "loading" }
   | { status: "error"; message: string }
@@ -275,6 +283,8 @@ function CreatePostForm() {
   const sortedTypes = ready ? sortCatalogTypes(ready.types) : [];
   const selectedType = sortedTypes.find((t) => t.id === typeId) ?? null;
   const domains = ready?.domains ?? [];
+  const activeDomain = selectedType?.domain ?? domains[0]?.id;
+  const activeDomainInfo = domains.find((d) => d.id === activeDomain);
   const formCfg = formForType(typeId);
   const values = valuesByType[typeId] ?? {};
   const title = values.title ?? "";
@@ -552,13 +562,38 @@ function CreatePostForm() {
               /* Milestone-2's pill tiles (radiogroup of small bold tiles),
                  kept in the approved three-column grid at every width and
                  with our own one-icon-per-type set (iconForType). */
+              <>
+              <div role="radiogroup" aria-label="Post category" className="mb-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                {domains.map((d) => {
+                  const on = d.id === activeDomain;
+                  const tone = DOMAIN_TONE[d.id];
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => {
+                        const first = sortedTypes.find((t) => t.domain === d.id);
+                        if (first) selectType(first.id);
+                      }}
+                      className={`cursor-pointer rounded-xl border-2 px-2.5 py-2 text-left text-[11px] font-extrabold focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 ${tone.box} ${on ? tone.ring : "border-transparent"}`}
+                    >
+                      {d.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {activeDomainInfo ? (
+                <p className="mb-2 text-[11px] leading-4 text-slate-600">{activeDomainInfo.blurb}</p>
+              ) : null}
               <div
                 role="radiogroup"
                 aria-label="Post type"
                 aria-describedby={fieldErrors.type ? "type-error" : undefined}
                 className="grid grid-cols-3 gap-1.5"
               >
-                {sortedTypes.map((t) => {
+                {sortedTypes.filter((t) => t.domain === activeDomain).map((t) => {
                   const selected = typeId === t.id;
                   return (
                     <button
@@ -582,6 +617,7 @@ function CreatePostForm() {
                   );
                 })}
               </div>
+              </>
             )}
 
             {fieldErrors.type ? (
