@@ -366,14 +366,14 @@ export const POST_TYPE_ICONS: Readonly<Record<string, IconName>> = {
   startup_idea: 'sparkles',
   startup_venture: 'rocket',
   internship_opening: 'briefcase',
-  job_opening: 'building',
-  freelance_gig: 'laptopCode',
-  problem_statement: 'alertTriangle',
-  hackathon: 'flagCheckered',
+  job_opening: 'building2',
+  freelance_gig: 'laptop',
+  problem_statement: 'helpCircle',
+  hackathon: 'codeXml',
   challenge_competition: 'trophy',
   funding_opportunity: 'wallet',
   lab_resource: 'flask',
-  mentor_opportunity: 'userTie',
+  mentor_opportunity: 'users',
 };
 
 /** Unknown or future types keep the plain file glyph — never a wrong picture. */
