@@ -171,7 +171,38 @@ export class PostAttachmentsService {
     attachmentId: string,
   ): Promise<AttachmentDownload> {
     const row = await this.findAttachment(userId, postId, attachmentId);
+    return this.readClean(row);
+  }
 
+  /**
+   * Metadata of one post's attachments for the feed reader (M2-5-PST-09),
+   * including the scan status. No owner check here: the feed service only
+   * calls it after finding a published post. A pending file is listed -
+   * metadata is safe - but downloadForFeed refuses it.
+   */
+  async listForFeed(postId: string): Promise<AttachmentView[]> {
+    const rows = await this.prisma.postAttachment.findMany({
+      where: { postId },
+      orderBy: { createdAt: 'asc' },
+    });
+    return Promise.all(rows.map(async (row) => toView(row, await this.statusOf(row.storageRef))));
+  }
+
+  /**
+   * A published post's attachment for a signed-in reader (M2-5-PST-09). Same
+   * rule as the owner route: only clean files are ever read, whoever asks.
+   */
+  async downloadForFeed(postId: string, attachmentId: string): Promise<AttachmentDownload> {
+    // Scoped to the post the caller was authorised for: an attachment id from
+    // another post is "not found", however it was obtained.
+    const row = await this.prisma.postAttachment.findFirst({
+      where: { id: attachmentId, postId },
+    });
+    if (!row) throw new NotFoundException(ATTACHMENT_ERRORS.NOT_FOUND);
+    return this.readClean(row);
+  }
+
+  private async readClean(row: AttachmentRow): Promise<AttachmentDownload> {
     const status = await this.statusOf(row.storageRef);
     if (status === 'pending') throw new ConflictException(ATTACHMENT_ERRORS.PENDING_SCAN);
     if (status === 'missing') return this.fileMissing(row);

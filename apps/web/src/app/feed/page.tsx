@@ -9,14 +9,20 @@ import FeedList from "@/components/app/FeedList";
 import { editProfileSection, openProfilePanel, type ProfileSection } from "@/components/app/profileEvents";
 import { profileSteps, useMe } from "@/components/app/useMe";
 import { POST_DOMAINS } from "@/components/landing/content";
+import { feedTags, FEED_DOMAIN_IDS, type FeedPost } from "@/lib/api/feed";
 import { creditUi, fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
+import { postTypeLabel } from "@/lib/posts/types";
 import { useDrafts } from "@/lib/posts/useDrafts";
+import { usePublishedFeed } from "@/lib/posts/usePublishedFeed";
 
 /**
  * Home, built like the prototype's signed-in feed: a profile and shortcuts
- * column, the composer and feed in the middle, and profile progress, post types
- * and the credit ledger on the right. Posts from other people need the posts
- * service, so the feed lists the person's own drafts until it opens.
+ * column, the feed in the middle, and profile progress, post types and the
+ * credit ledger on the right.
+ *
+ * The middle column has two tabs (M2-5-PST-09): "All posts" is the published
+ * feed of everyone on the platform, filtered by domain pills through the API
+ * itself; "My drafts" is the account's own drafts feed, exactly as before.
  */
 
 const card = "rounded-2xl border border-slate-200 bg-white shadow-sm";
@@ -61,6 +67,40 @@ function AddProfileItem({ label }: { label: string }) {
   );
 }
 
+/** A feed card: type chip, title, excerpt, tag pills, author and date. */
+function FeedCard({ post }: { post: FeedPost }) {
+  // Nothing rendered ever exceeds the 360px phones: truncation everywhere,
+  // every horizontal container is flex-wrap.
+  return (
+    <article data-testid="feed-post" className="rounded-xl border border-slate-200 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-slate-600">
+          {postTypeLabel(post.postType) ?? post.postType}
+        </span>
+        <span className="truncate text-[10px] text-slate-400">{post.accountType}</span>
+      </div>
+      {post.title ? <h3 className="mt-1 truncate text-sm font-extrabold text-[#0F172A]">{post.title}</h3> : null}
+      {post.excerpt ? <p className="mt-1 break-words text-xs leading-5 text-slate-600">{post.excerpt}</p> : null}
+      {feedTags(post).length ? (
+        <ul className="mt-2 flex flex-wrap gap-1.5">
+          {feedTags(post).map((t) => (
+            <li key={t} className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">{t}</li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-2">
+          <Avatar src={post.author.avatarUrl ?? undefined} name={post.author.displayName} size={22} />
+          <span className="truncate text-[11px] font-bold text-slate-700">{post.author.displayName}</span>
+        </span>
+        <span className="text-[10px] text-slate-400">
+          {new Date(post.publishedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+        </span>
+      </div>
+    </article>
+  );
+}
+
 export default function HomePage() {
   const { me, error } = useMe();
   const [credit, setCredit] = useState<CreditState>({ status: "loading" });
@@ -73,6 +113,8 @@ export default function HomePage() {
     retry: retryDrafts,
     loadMore: loadMoreDrafts,
   } = useDrafts();
+  const feed = usePublishedFeed();
+  const [tab, setTab] = useState<"all" | "drafts">("all");
 
   useEffect(() => {
     let cancelled = false;
@@ -89,6 +131,27 @@ export default function HomePage() {
   const ui = creditUi(credit);
   const balance = credit.status === "ready" ? credit.summary.balance : null;
   const topUp = topUpRoute();
+
+  // Signed out (the session has ended): a sign-in panel, not a half-rendered feed.
+  if (me === null && error) {
+    return (
+      <AppShell>
+        <div className="mx-auto max-w-md px-4 py-16 text-center" style={{ maxWidth: 360 + 48 }}>
+          <div className={`${card} p-8`}>
+            <h1 className="text-lg font-extrabold text-[#0F172A]">Your session has ended</h1>
+            <p className="mt-2 text-sm text-slate-600">{error}</p>
+            <p className="mt-1 text-xs text-slate-500">Log in again to see the feed.</p>
+            <Link
+              href="/login"
+              className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-gradient-to-r from-[#FF9933] to-amber-600 px-6 text-xs font-bold text-white hover:brightness-110"
+            >
+              Log in
+            </Link>
+          </div>
+        </div>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell credits={balance}>
@@ -126,15 +189,15 @@ export default function HomePage() {
             <Link href="/create" className="flex items-center justify-between px-4 py-3 hover:bg-slate-50">
               <span className="flex items-center gap-2"><Glyph d="M12 5v14M5 12h14" className="h-3.5 w-3.5 text-amber-500" /> Create post</span>
             </Link>
-            <Link href="/feed" className="flex items-center justify-between px-4 py-3 hover:bg-slate-50">
+            <button type="button" onClick={() => setTab("drafts")} className="flex w-full cursor-pointer items-center justify-between px-4 py-3 hover:bg-slate-50">
               <span className="flex items-center gap-2"><Glyph d="M6 3h12v18l-6-4-6 4z" className="h-3.5 w-3.5 text-slate-400" /> My drafts</span>
               <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700">{draftCount}</span>
-            </Link>
+            </button>
           </nav>
         </aside>
 
         <div className="min-w-0 space-y-5">
-          {error ? (
+          {error && me !== null ? (
             <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
               {error}{" "}
               <Link href="/login" className="font-semibold underline">Log in</Link>
@@ -162,20 +225,128 @@ export default function HomePage() {
           </div>
 
           <div className={`${card} p-4`}>
-            <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-[#0F172A]">
-              <span aria-hidden="true" className="text-amber-500">⚡</span> All activity
-            </h2>
-            <FeedList
-              name={name}
-              avatarUrl={me?.avatarUrl}
-              drafts={drafts}
-              total={draftCount}
-              error={draftsError}
-              loadingMore={draftsLoadingMore}
-              onRemove={removeDraft}
-              onRetry={retryDrafts}
-              onLoadMore={loadMoreDrafts}
-            />
+            <div role="tablist" aria-label="Feed" className="mb-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "all"}
+                onClick={() => setTab("all")}
+                className={`min-h-[36px] cursor-pointer rounded-full px-4 text-xs font-extrabold ${tab === "all" ? "bg-[#0F172A] text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+              >
+                All posts
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "drafts"}
+                onClick={() => setTab("drafts")}
+                className={`min-h-[36px] cursor-pointer rounded-full px-4 text-xs font-extrabold ${tab === "drafts" ? "bg-[#0F172A] text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+              >
+                My drafts{draftCount > 0 ? ` (${draftCount})` : ""}
+              </button>
+            </div>
+
+            {tab === "drafts" ? (
+              <>
+                <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-[#0F172A]">
+                  <span aria-hidden="true" className="text-amber-500">⚡</span> My drafts
+                </h2>
+                <FeedList
+                  name={name}
+                  avatarUrl={me?.avatarUrl}
+                  drafts={drafts}
+                  total={draftCount}
+                  error={draftsError}
+                  loadingMore={draftsLoadingMore}
+                  onRemove={removeDraft}
+                  onRetry={retryDrafts}
+                  onLoadMore={loadMoreDrafts}
+                />
+              </>
+            ) : (
+              <>
+                <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-[#0F172A]">
+                  <span aria-hidden="true" className="text-amber-500">⚡</span> All activity
+                </h2>
+
+                {/* Domain pills. Labels come from the landing content (the same
+                    names people already know), ids from the feed contract in the
+                    same order, so pill N sends domain id N to the API. */}
+                <div className="mb-3 flex flex-wrap gap-2" data-testid="domain-pills">
+                  <button
+                    type="button"
+                    onClick={() => feed.setDomain(undefined)}
+                    data-active={feed.domain === undefined}
+                    className={`min-h-[32px] cursor-pointer rounded-full border px-3 text-[11px] font-bold ${feed.domain === undefined ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}
+                  >
+                    All
+                  </button>
+                  {POST_DOMAINS.map((d, i) => {
+                    const id = FEED_DOMAIN_IDS[i];
+                    const active = feed.domain === id;
+                    return (
+                      <button
+                        key={d.title}
+                        type="button"
+                        onClick={() => feed.setDomain(active ? undefined : id)}
+                        data-active={active}
+                        className={`min-h-[32px] min-w-0 max-w-[360px] cursor-pointer rounded-full border px-3 text-[11px] font-bold ${active ? DOMAIN_TONES[i % 4].box + " " + DOMAIN_TONES[i % 4].label + " border-current" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}
+                      >
+                        {d.title}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* The feed's states, one per situation. */}
+                {feed.status === "expired" ? (
+                  <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                    <p className="font-bold">Your session has ended.</p>
+                    <Link href="/login" className="mt-1 inline-block font-semibold underline">Log in again</Link>
+                  </div>
+                ) : feed.status === "unknown" ? (
+                  <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+                    <p className="font-bold">The feed came back in a shape this screen does not understand.</p>
+                    <button type="button" onClick={feed.retry} className="mt-1 min-h-[36px] cursor-pointer font-semibold underline">Try again</button>
+                  </div>
+                ) : feed.status === "unreachable" || feed.status === "error" ? (
+                  <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
+                    <p className="font-bold">{feed.message || "Could not load the feed."}</p>
+                    <button type="button" onClick={feed.retry} className="mt-1 min-h-[36px] cursor-pointer font-semibold underline">Try again</button>
+                  </div>
+                ) : feed.posts === null ? (
+                  <div className="py-8 text-center text-sm text-slate-500" data-testid="feed-loading">Loading the feed…</div>
+                ) : feed.posts.length === 0 && feed.total === 0 ? (
+                  <div className="py-8 text-center text-sm text-slate-500" data-testid="feed-empty">
+                    <p className="font-bold text-slate-700">Nothing published here yet.</p>
+                    <p className="mt-1">
+                      {feed.domain ? "No published posts in this domain yet." : "No published posts on the platform yet. Be the first — create one."}
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="space-y-3" data-testid="feed-list">
+                      {feed.posts.map((p) => (
+                        <FeedCard key={p.id} post={p} />
+                      ))}
+                    </div>
+                    {feed.posts.length < feed.total ? (
+                      <div className="mt-3 text-center">
+                        <button
+                          type="button"
+                          onClick={feed.loadMore}
+                          disabled={feed.loadingMore}
+                          data-testid="feed-load-more"
+                          className="min-h-[40px] cursor-pointer rounded-xl border border-slate-200 px-5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-400"
+                        >
+                          {feed.loadingMore ? "Loading…" : `Load more (${feed.posts.length} of ${feed.total})`}
+                        </button>
+                      </div>
+                    ) : null}
+                  </>
+                )}
+              </>
+            )}
           </div>
         </div>
 
