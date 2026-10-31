@@ -208,7 +208,7 @@ export default function AttachmentUploader({ postId }: { postId: string | null }
       />
       <label
         htmlFor="post-files"
-        className="inline-flex min-h-[40px] cursor-pointer rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-100 peer-focus-visible:ring-4 peer-focus-visible:ring-brand-orange/50"
+        className="inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-100 peer-focus-visible:ring-4 peer-focus-visible:ring-brand-orange/50"
       >
         Choose files
       </label>
