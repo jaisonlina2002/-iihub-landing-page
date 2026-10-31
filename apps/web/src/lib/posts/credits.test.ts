@@ -70,7 +70,7 @@ describe('credit check (M2-5-PST-04)', () => {
 
     beforeEach(() => {
       (apiClient.get as jest.Mock).mockReset();
-      delete process.env.NEXT_PUBLIC_USE_REAL_PREFLIGHT;
+      delete process.env.NEXT_PUBLIC_USE_REAL_CREDIT_CHECK;
       (process.env as { NODE_ENV?: string }).NODE_ENV = 'test';
     });
 
@@ -91,7 +91,7 @@ describe('credit check (M2-5-PST-04)', () => {
     });
 
     it('goes to the real endpoint when the switch is set, whatever the environment', async () => {
-      process.env.NEXT_PUBLIC_USE_REAL_PREFLIGHT = '1';
+      process.env.NEXT_PUBLIC_USE_REAL_CREDIT_CHECK = '1';
       resolved(good);
       await expect(fetchCreditState()).resolves.toMatchObject({
         status: 'ready',
@@ -100,25 +100,25 @@ describe('credit check (M2-5-PST-04)', () => {
     });
 
     it('tells a contract mismatch from a working endpoint with unknown', async () => {
-      process.env.NEXT_PUBLIC_USE_REAL_PREFLIGHT = '1';
+      process.env.NEXT_PUBLIC_USE_REAL_CREDIT_CHECK = '1';
       resolved({ credits: 2 });
       await expect(fetchCreditState()).resolves.toEqual({ status: 'unknown' });
     });
 
     it('maps a 401 onto its own expired state', async () => {
-      process.env.NEXT_PUBLIC_USE_REAL_PREFLIGHT = '1';
+      process.env.NEXT_PUBLIC_USE_REAL_CREDIT_CHECK = '1';
       failed(401, 'API responded with 401 Unauthorized');
       await expect(fetchCreditState()).resolves.toEqual({ status: 'expired' });
     });
 
     it('keeps a 404 (endpoint not built yet) quiet', async () => {
-      process.env.NEXT_PUBLIC_USE_REAL_PREFLIGHT = '1';
+      process.env.NEXT_PUBLIC_USE_REAL_CREDIT_CHECK = '1';
       failed(404, 'API responded with 404 Not Found');
       await expect(fetchCreditState()).resolves.toEqual({ status: 'unknown' });
     });
 
     it('names a network failure its own state, with the client message', async () => {
-      process.env.NEXT_PUBLIC_USE_REAL_PREFLIGHT = '1';
+      process.env.NEXT_PUBLIC_USE_REAL_CREDIT_CHECK = '1';
       failed(undefined, 'Cannot reach the API. The server refused the connection.');
       await expect(fetchCreditState()).resolves.toMatchObject({
         status: 'unreachable',
@@ -127,7 +127,7 @@ describe('credit check (M2-5-PST-04)', () => {
     });
 
     it('hands other server failures to the screen with their message', async () => {
-      process.env.NEXT_PUBLIC_USE_REAL_PREFLIGHT = '1';
+      process.env.NEXT_PUBLIC_USE_REAL_CREDIT_CHECK = '1';
       failed(500, 'API responded with 500 Internal Server Error');
       await expect(fetchCreditState()).resolves.toMatchObject({
         status: 'error',
@@ -136,7 +136,7 @@ describe('credit check (M2-5-PST-04)', () => {
     });
 
     it('maps an unusual throw onto unreachable rather than crashing the screen', async () => {
-      process.env.NEXT_PUBLIC_USE_REAL_PREFLIGHT = '1';
+      process.env.NEXT_PUBLIC_USE_REAL_CREDIT_CHECK = '1';
       (apiClient.get as jest.Mock).mockRejectedValueOnce(new Error('odd'));
       await expect(fetchCreditState()).resolves.toMatchObject({ status: 'unreachable' });
     });
