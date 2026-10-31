@@ -1,0 +1,163 @@
+import { act, render, screen, waitFor } from '@testing-library/react';
+import WalletPage from './page';
+
+jest.mock('next/navigation', () => ({
+  usePathname: () => '/wallet',
+  useRouter: () => ({ push: jest.fn() }),
+}));
+
+jest.mock('@/lib/api/client', () => ({
+  ApiError: class extends Error {
+    readonly status?: number;
+    constructor(message: string, options: { status?: number } = {}) {
+      super(message);
+      this.status = options.status;
+    }
+  },
+  apiClient: { get: jest.fn() },
+}));
+
+import { apiClient, ApiError } from '@/lib/api/client';
+
+/**
+ * The wallet is read-only (M2-5-PST-04B): these tests prove what each state
+ * renders — balance card, history with worded labels, load more, empty,
+ * expired session, unreachable API — and that nothing on the page can change
+ * the balance. The client module behind the page has its own tests
+ * (src/lib/api/wallet.test.ts).
+ */
+
+const get = apiClient.get as jest.Mock;
+
+const entry = (overrides: Record<string, unknown> = {}) => ({
+  id: 'e1',
+  amount: -1,
+  reason: 'publish',
+  postId: 'p1',
+  postTitle: 'My project',
+  createdAt: '2026-01-02T00:00:00.000Z',
+  ...overrides,
+});
+
+/** One full first page: API caps at 50 rows; this screen asks for 20. */
+const page = (overrides: Record<string, unknown> = {}): Record<string, unknown> => {
+  const rows: Record<string, unknown>[] = [
+    entry(),
+    entry({ id: 'e2', amount: 3, reason: 'dev_seed', postId: null, postTitle: null, createdAt: '2026-01-01T00:00:00.000Z' }),
+  ];
+  for (let i = 0; i < 18; i++) {
+    rows.push({
+      id: `f${i}`,
+      amount: 1,
+      reason: 'dev_seed',
+      postId: null,
+      postTitle: null,
+      createdAt: new Date(Date.UTC(2025, 11, 1, 0, 0, 30 - i)).toISOString(),
+    });
+  }
+  return {
+    accountType: 'individual',
+    balance: 2,
+    total: 25,
+    entries: rows,
+    ...overrides,
+  };
+};
+
+describe('Wallet page', () => {
+  beforeEach(() => {
+    get.mockReset();
+  });
+
+  it('shows whose balance it is, the labels and the signed amounts', async () => {
+    get.mockResolvedValueOnce({ data: page() });
+    render(<WalletPage />);
+
+    expect(await screen.findByText('Individual balance')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Wallet' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Balance 2 credits')).toBeInTheDocument();
+    expect(screen.getByText('Published a post: My project')).toBeInTheDocument();
+    expect(screen.getAllByText('Credits added').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('-1').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('+3').length).toBeGreaterThan(0);
+
+    // Read-only: no control on the page can raise the balance.
+    expect(screen.queryByRole('button', { name: /add|top up|buy/i })).not.toBeInTheDocument();
+  });
+
+  it('says top-up is coming soon, with the ask-the-team route for test credits', async () => {
+    get.mockResolvedValueOnce({ data: page() });
+    render(<WalletPage />);
+
+    expect(
+      await screen.findByText(/Online top-up is coming soon\. To get credits for testing, ask your team/),
+    ).toBeInTheDocument();
+  });
+
+  it('loads more entries with an offset 20 call', async () => {
+    get.mockResolvedValueOnce({ data: page() });
+    render(<WalletPage />);
+
+    await screen.findByText('Published a post: My project');
+
+    get.mockResolvedValueOnce({
+      data: page({
+        entries: [
+          { id: 'g1', amount: 1, reason: 'dev_seed', postId: null, postTitle: null, createdAt: '2025-11-01T00:00:00.000Z' },
+        ],
+      }),
+    });
+    await act(async () => {
+      (screen.getByTestId('wallet-load-more') as HTMLButtonElement).click();
+    });
+    await waitFor(() => expect(get.mock.calls[1]?.[0]).toBe('/api/posts/credits/history?limit=20&offset=20'));
+    // The new page joins the list rather than replacing it: 20 rows + 1 new.
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(21));
+    expect(screen.getByText('Published a post: My project')).toBeInTheDocument();
+  });
+
+  it('hides load more once every entry is already listed', async () => {
+    get.mockResolvedValueOnce({ data: page({ total: 2 }) });
+    render(<WalletPage />);
+
+    await screen.findByText('Published a post: My project');
+    await waitFor(() => expect(screen.queryByTestId('wallet-load-more')).not.toBeInTheDocument());
+  });
+
+  it('shows an empty history for a brand-new account', async () => {
+    get.mockResolvedValueOnce({ data: { accountType: 'individual', balance: 0, total: 0, entries: [] } });
+    render(<WalletPage />);
+
+    await screen.findByTestId('wallet-empty');
+  });
+
+  it('refuses to show anything when the answer does not match the contract', async () => {
+    get.mockResolvedValueOnce({ data: { balance: -3 } });
+    render(<WalletPage />);
+
+    expect(await screen.findByText(/answered without the information it should carry/)).toBeInTheDocument();
+  });
+
+  it('asks to sign in again when the session has ended', async () => {
+    get.mockRejectedValueOnce(new ApiError('no session', { status: 401 }));
+    render(<WalletPage />);
+
+    await screen.findByText(/Your session has ended/);
+    expect(screen.getByRole('link', { name: 'Sign in again' })).toHaveAttribute('href', '/login');
+  });
+
+  it('says "unreachable" when the API cannot be reached and offers Try again', async () => {
+    get.mockRejectedValueOnce(new Error('Network Error'));
+    render(<WalletPage />);
+
+    expect(await screen.findByTestId('wallet-error')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('names the organisation side for an org account', async () => {
+    get.mockResolvedValueOnce({ data: page({ accountType: 'organization' }) });
+    render(<WalletPage />);
+
+    expect(await screen.findByText('Organization balance')).toBeInTheDocument();
+  });
+});
