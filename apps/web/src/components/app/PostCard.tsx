@@ -264,7 +264,7 @@ export default function PostCard({
           <span className="rounded-full bg-[#EEF2FF] text-[#3525cd] border border-[#C7D2FE] px-2.5 py-0.5 text-xs font-semibold">
             {typeName}
           </span>
-          {pillText && (isVerifiedAccount || f("ip")) ? (
+          {pillText && isVerifiedAccount ? (
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs ${TONE[look.pill.tone]} ${
                 look.pill.mono ? "font-mono font-semibold" : "font-semibold"

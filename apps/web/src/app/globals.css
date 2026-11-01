@@ -46,11 +46,11 @@
   color: #0f172a;
   /* Prototype typeface. Headings use the same family here, and `font-mono`
      (small labels, figures) is JetBrains Mono, as in the prototype. */
-  font-family: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
 .app-theme .font-heading {
-  font-family: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-outfit), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
 .app-theme .font-mono {

@@ -219,19 +219,73 @@ describe('feed page (M2-5-PST-09)', () => {
     await waitFor(() => expect(within(bare).getByRole('button', { name: 'Academic & Research' })).toBeInTheDocument());
   });
 
-  it('lists the most used tags of the posts on screen as Ecosystem Trends, and hides the card when there are none', () => {
+  it('sorts only the posts on screen, with two real orders and no pretend filter', () => {
+    const quiet = { ...feedPost, id: 'a', title: 'Quiet post', stats: { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false } };
+    const loved = { ...feedPost, id: 'b', title: 'Loved post', stats: { likes: 9, comments: 0, reshares: 0, liked: false, reshared: false } };
+    setState({ posts: [quiet, loved], total: 2, status: 'ready' });
+
+    const order = () => screen.getAllByTestId('feed-post').map((c) => (c.textContent?.includes('Loved post') ? 'loved' : 'quiet'));
+    expect(order()).toEqual(['quiet', 'loved']);
+    const select = screen.getByRole('combobox', { name: 'Sort by' });
+    expect(Array.from((select as HTMLSelectElement).options).map((o) => o.text)).toEqual(['Newest first', 'Most liked']);
+
+    fireEvent.change(select, { target: { value: 'liked' } });
+    expect(order()).toEqual(['loved', 'quiet']);
+
+    // The old "verified talent only" checkbox filtered nothing real, so it is gone.
+    expect(screen.queryByText(/Verified talent only/i)).toBeNull();
+  });
+
+  it('puts the feed ahead of the side cards on a phone, and keeps one side column on a laptop and three on a wide screen', () => {
+    setState({ posts: [feedPost], total: 1, status: 'ready' });
+    const main = screen.getByTestId('feed-list').closest('.order-1');
+    expect(main).not.toBeNull();
+    expect(main).toHaveClass('lg:col-start-1', 'xl:col-start-2');
+    expect(screen.getByRole('complementary', { name: 'Your profile' })).toHaveClass('order-2', 'xl:col-start-1');
+    expect(screen.getByRole('complementary', { name: 'Side panels' })).toHaveClass('order-3', 'xl:col-start-3');
+  });
+
+  it('says what is true about credits, and offers no recharge that does not exist', () => {
+    setState({ posts: [feedPost], total: 1, status: 'ready' });
+    const panels = screen.getByRole('complementary', { name: 'Side panels' });
+    expect(within(panels).getByText('Publishing spends one credit')).toBeInTheDocument();
+    expect(within(panels).getByRole('link', { name: 'View wallet' })).toHaveAttribute('href', '/wallet');
+    expect(within(panels).queryByText(/UPI|Recharge|Sovereign|Unlock Schematics/i)).toBeNull();
+  });
+
+  it('shows one clear message when the profile is complete', () => {
+    (setMe as unknown as jest.Mock)({
+      me: { username: 'asha', avatarUrl: 'x', location: 'Chennai', about: 'Hi', personas: ['student'], education: [{ institution: 'IIT Madras' }], experience: [{ organisation: 'Acme' }], skills: ['c'], languages: [{ name: 'English' }] },
+      error: null,
+    });
+    setState({ posts: [feedPost], total: 1, status: 'ready' });
+    const panels = screen.getByRole('complementary', { name: 'Side panels' });
+    expect(within(panels).getAllByText(/complete/i).length).toBeGreaterThan(0);
+    expect(within(panels).queryByText(/steps done/i)).toBeNull();
+  });
+
+  it('lists the most used tags as Ecosystem Trends, with "Trending" and "Hot" only where earned, and hides the card when there are none', () => {
     setState({
       posts: [
         { ...feedPost, id: 'a', tags: ['ev', 'ct'] },
-        { ...feedPost, id: 'b', tags: ['ev'] },
+        { ...feedPost, id: 'b', tags: ['ev', 'ct'] },
+        { ...feedPost, id: 'c', tags: ['ev', 'solo'] },
       ],
-      total: 2,
+      total: 3,
       status: 'ready',
     });
     const trends = screen.getByRole('region', { name: 'Ecosystem Trends' });
     expect(within(trends).getByText('#ev')).toBeInTheDocument();
-    expect(within(trends).getByText('2 posts using it')).toBeInTheDocument();
-    expect(within(trends).getByText('Trending')).toBeInTheDocument();
+    expect(within(trends).getByText('3 posts using it')).toBeInTheDocument();
+    expect(within(trends).getByText('Trending')).toBeInTheDocument();   // 3 posts
+    expect(within(trends).getByText('Hot')).toBeInTheDocument();         // #ct, 2 posts
+    // A tag used by one post is listed, but never called trending.
+    expect(within(trends).getByText('#solo')).toBeInTheDocument();
+    expect(within(trends).getAllByText(/Trending|Hot/)).toHaveLength(2);
+
+    // One post with a tag is not a trend at all.
+    setState({ posts: [{ ...feedPost, id: 'a', tags: ['ev'] }], total: 1, status: 'ready' });
+    expect(within(screen.getByRole('region', { name: 'Ecosystem Trends' })).queryByText(/Trending|Hot/)).toBeNull();
 
     setState({ posts: [{ ...feedPost, tags: [] }], total: 1, status: 'ready' });
     expect(screen.queryByRole('region', { name: 'Ecosystem Trends' })).toBeNull();
