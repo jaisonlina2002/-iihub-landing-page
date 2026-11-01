@@ -1,5 +1,6 @@
-import { ApiError, apiClient } from '@/lib/api/client';
+import { API_BASE_URL, ApiError, apiClient } from '@/lib/api/client';
 import { tagsOf, type PostDetails } from '@/lib/posts/api';
+import { parseStats, type PostStats } from '@/lib/api/engagement';
 
 /**
  * Feed of published posts (M2-5-PST-09). Every signed-in member sees every
@@ -10,7 +11,8 @@ import { tagsOf, type PostDetails } from '@/lib/posts/api';
  *   GET /api/feed?limit=&offset=&domain=&type=
  *   200 { "posts": [{ "id", "postType", "accountType", "title", "excerpt",
  *                     "tags", "publishedAt", "author": { "displayName",
- *                     "avatarUrl" } }], "total" }
+ *                     "avatarUrl" }, "details": { <text values> } }],
+ *                     "total" }
  *   401 when the session has ended. limit>50 is capped server-side; a bad
  *   domain or type is a 400 and this module only ever sends catalog ids.
  */
@@ -44,6 +46,23 @@ export interface FeedPost {
     displayName: string;
     avatarUrl: string | null;
   };
+  /**
+   * The type-specific fields the author filled in, as text. Which key means
+   * what comes from the post schema (lib/posts/post-schema.ts). Always an
+   * object: an older server that sends none gives an empty one.
+   */
+  details: Record<string, string>;
+  /** Likes, comments and reshares, and what this reader did. */
+  stats: PostStats;
+  /** How many files are attached (older servers send none). */
+  attachmentCount?: number;
+  /** The attachment to show as the card's picture (a clean PNG or JPG), or null. */
+  coverId?: string | null;
+}
+
+/** Where an attachment's file is served from (the session cookie is sent with it). */
+export function attachmentUrl(postId: string, attachmentId: string): string {
+  return `${API_BASE_URL}${FEED_ROUTE}/${postId}/attachments/${attachmentId}/file`;
 }
 
 export interface FeedPage {
@@ -67,7 +86,7 @@ export type FeedState =
 const ACCOUNT_TYPES = new Set<unknown>(['individual', 'organization', 'institution']);
 
 /** Validates one post; anything missing or mistyped rejects the whole page. */
-function parsePost(raw: unknown): FeedPost | null {
+export function parsePost(raw: unknown): FeedPost | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r['id'] !== 'string' || r['id'] === '') return null;
@@ -94,6 +113,13 @@ function parsePost(raw: unknown): FeedPost | null {
   const avatarUrl =
     a['avatarUrl'] === null ? null : typeof a['avatarUrl'] === 'string' ? a['avatarUrl'] : undefined;
   if (avatarUrl === undefined) return null;
+  // Only text values are kept; a missing, mistyped or odd `details` is no details.
+  const details: Record<string, string> = {};
+  if (typeof r['details'] === 'object' && r['details'] !== null && !Array.isArray(r['details'])) {
+    for (const [key, value] of Object.entries(r['details'] as Record<string, unknown>)) {
+      if (typeof value === 'string' && value.trim() !== '') details[key] = value;
+    }
+  }
   return {
     id: r['id'],
     postType: r['postType'],
@@ -103,6 +129,10 @@ function parsePost(raw: unknown): FeedPost | null {
     tags,
     publishedAt: r['publishedAt'],
     author: { displayName: a['displayName'], avatarUrl },
+    details,
+    stats: parseStats(r['stats']),
+    attachmentCount: typeof r['attachmentCount'] === 'number' && r['attachmentCount'] > 0 ? Math.floor(r['attachmentCount']) : 0,
+    coverId: typeof r['coverId'] === 'string' && r['coverId'] !== '' ? r['coverId'] : null,
   };
 }
 
@@ -156,4 +186,35 @@ export async function fetchPublishedFeed(
 /** The tags of one feed post, in words, through the one reader for both forms. */
 export function feedTags(post: Pick<FeedPost, 'tags'>): string[] {
   return tagsOf(post as unknown as Pick<PostDetails, 'tags'>);
+}
+
+/** How many published posts there are in total and in each domain (for the filter pills). */
+export interface FeedCounts {
+  total: number;
+  domains: Record<string, number>;
+}
+
+export function parseFeedCounts(raw: unknown): FeedCounts | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
+  const total = count(r['total']);
+  if (total === null || typeof r['domains'] !== 'object' || r['domains'] === null) return null;
+  const domains: Record<string, number> = {};
+  for (const [key, value] of Object.entries(r['domains'] as Record<string, unknown>)) {
+    const n = count(value);
+    if (n === null) return null;
+    domains[key] = n;
+  }
+  return { total, domains };
+}
+
+/** The real counts, or null when they cannot be read (the pills then show no number, never a made-up one). */
+export async function fetchFeedCounts(): Promise<FeedCounts | null> {
+  try {
+    const { data } = await apiClient.get(`${FEED_ROUTE}/counts`);
+    return parseFeedCounts(data);
+  } catch {
+    return null;
+  }
 }

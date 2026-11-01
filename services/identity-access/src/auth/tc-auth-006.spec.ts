@@ -99,13 +99,18 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       .set('Authorization', `Bearer ${accessToken}`);
 
   const clearRateKeys = async () => {
+    // Scoped to this suite's own addresses: other suites run in parallel on
+    // the same Redis, and wiping every otp:code:* / failed-login key made
+    // their codes and lockout counters vanish mid-test. The IP login bucket
+    // is shared, and clearing it only ever loosens a limit.
+    const own = [ACTIVE_EMAIL, PENDING_EMAIL, LOCK_EMAIL, ORG_EMAIL];
     const keys = [
       ...(await redis.keys('rate:login:*')),
-      ...(await redis.keys('rate:failed-login:*')),
+      ...own.map((email) => `rate:failed-login:${email}`),
       // The sign-in OTP cooldown would outlive a single test (60 s), so the
       // later logins would trip the 429 instead of reaching the code.
-      ...(await redis.keys('otp:cooldown:*')),
-      ...(await redis.keys('otp:code:*')),
+      ...own.map((email) => `otp:cooldown:${email}`),
+      ...own.map((email) => `otp:code:${email}`),
     ];
     if (keys.length) await redis.del(...keys);
   };

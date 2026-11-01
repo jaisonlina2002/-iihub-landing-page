@@ -19,6 +19,8 @@ function OtpScreen() {
   const isLogin = searchParams.get('from') === 'login';
   // Where the member was heading before sign-in, validated before use.
   const callbackUrl = searchParams.get('cb');
+  // Set by the sign-in form when "Remember this device" was ticked.
+  const rememberDevice = isLogin && searchParams.get('remember') === '1';
   const sendFailed = searchParams.get('resend') === '1';
 
   const [verifying, setVerifying] = useState(false);
@@ -43,7 +45,11 @@ function OtpScreen() {
 
     setVerifying(true);
     try {
-      const result = await verifyOtp({ identifier, otp: code });
+      const result = await verifyOtp({
+        identifier,
+        otp: code,
+        ...(rememberDevice ? { rememberMe: true } : {}),
+      });
 
       // An *_admin account is verified but NOT signed in: the backend rejects
       // sign-in for every non-active account state. Sending it to /welcome

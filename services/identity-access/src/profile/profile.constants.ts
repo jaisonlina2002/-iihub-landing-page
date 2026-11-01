@@ -19,6 +19,7 @@ export const PROFILE_LIMITS = {
   // A 256px JPEG data URL is ~20-40 KB. The cap keeps every request well under
   // the 100 KB default body limit and keeps users.avatar_url small.
   AVATAR_MAX_CHARS: 60_000,
+  COVER_MAX_CHARS: 250_000,
 } as const;
 
 /**
@@ -26,6 +27,14 @@ export const PROFILE_LIMITS = {
  * encoded itself (png / jpeg / webp data URL), or an https link such as the
  * Google profile photo stored at Google sign-in.
  */
+/**
+ * The cover across the profile card: one of the built-in presets ("preset:" and
+ * a short id) or a small image the browser has already resized, as a data URL.
+ * Never a link, so nothing is fetched from another site.
+ */
+export const COVER_PATTERN =
+  /^(preset:[a-z0-9-]{1,30}|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2})$/;
+
 export const AVATAR_PATTERN =
   /^(data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}|https:\/\/[^\s]+)$/;
 
@@ -66,4 +75,5 @@ export const PROFILE_MESSAGES = {
   ABOUT_MAX: `About me must be at most ${PROFILE_LIMITS.ABOUT_MAX} characters`,
   AVATAR_FORMAT:
     'Profile picture must be a small PNG, JPEG or WebP image, or an https link',
+  COVER_FORMAT: 'The cover must be one of the built-in covers or a small PNG, JPEG or WebP image',
 } as const;

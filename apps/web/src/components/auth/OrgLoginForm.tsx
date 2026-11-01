@@ -23,7 +23,7 @@ export interface OrgLoginFormProps {
  * Organisation sign-in (M2-4-12).
  *
  * Laid out exactly like the member sign-in (`LoginView`): the same field
- * group, the "Remember Me" / "Forgot Password?" row, the navy primary button
+ * group, the "Forgot Password?" row, the navy primary button
  * that stays disabled until the form is valid, and per-field errors that
  * appear once a field has been left. Only what is genuinely different stays
  * different: no Google button (organisations use email only), and the
@@ -44,7 +44,6 @@ export default function OrgLoginForm({
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
   const [touched, setTouched] = useState({ identifier: false, password: false });
   const [showErrors, setShowErrors] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -127,20 +126,7 @@ export default function OrgLoginForm({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <label
-          htmlFor="org-login-remember"
-          className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-600"
-        >
-          <input
-            id="org-login-remember"
-            name="remember"
-            type="checkbox"
-            checked={rememberMe}
-            onChange={(event) => setRememberMe(event.target.checked)}
-            className="h-4 w-4 cursor-pointer rounded border-slate-300 text-brand-navy focus:ring-brand-orange focus:ring-offset-1"
-          />
-          Remember Me
-        </label>
+        <span aria-hidden="true" />
         <Link
           href={forgotPasswordHref}
           className="rounded text-sm font-semibold text-brand-navy underline-offset-4 transition-colors hover:text-brand-orange hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"

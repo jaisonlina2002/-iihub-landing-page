@@ -55,6 +55,8 @@ export interface LoginPayload {
 export interface VerifyOtpPayload {
   identifier: string;
   otp: string;
+  /** "Remember this device" was ticked: a correct code then skips the code for 30 days on this browser. */
+  rememberMe?: boolean;
 }
 
 export interface ResendOtpPayload {

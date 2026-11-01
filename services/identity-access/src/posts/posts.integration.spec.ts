@@ -24,6 +24,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import { RedisModule } from '../redis/redis.module';
 import { AuthModule } from '../auth/auth.module';
+import { FORBIDDEN_MESSAGE } from '../auth/rbac/rbac.constants';
 import { SESSION_EXPIRED_MESSAGE } from '../auth/session/session.constants';
 import { SessionService } from '../auth/session/session.service';
 import { ATTACHMENT_UPLOAD } from '../post/attachments/attachment-policy';
@@ -91,6 +92,10 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
   /** The quarantine post's attachment, for the clean-scan download refusal. */
   let attachPostId: string;
   let attachAttachmentId: string;
+  // Signed in as an organisation/institution account that runs neither body:
+  // the contract's 403, because there is no balance that could be reported.
+  let orphanOrg: Fixture;
+  let orphanInstitution: Fixture;
 
   beforeAll(async () => {
     process.env.JWT_SECRET ||= 'posts-integration-secret';
@@ -168,6 +173,8 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
     orgA = await createUser('orga', 'organization');
     orgB = await createUser('orgb', 'organization');
     pager = await createUser('pager', 'individual');
+    orphanOrg = await createUser('orphanorg', 'organization');
+    orphanInstitution = await createUser('orphaninst', 'institution');
 
     // funded's grant is stamped BEFORE its publish so the history test can say
     // exactly which row is newest rather than trusting clock ordering.
@@ -278,7 +285,18 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       status: 'published',
       title: `Hack ${suffix}`,
       body: 'A'.repeat(400),
-      details: { tags: 'ev,ct' }, // comma-joined, as the create page saves it
+      // Comma-joined tags as the create page saves them, the type's own fields,
+      // and values the feed must never pass on (a number, an object, blank text).
+      details: {
+        tags: 'ev,ct',
+        mode: 'Hybrid',
+        prize: '5,00,000',
+        registerLink: 'https://hack.example/register',
+        headcount: 40,
+        nested: { a: 1 },
+        blank: '   ',
+        long: 'x'.repeat(500),
+      },
       publishedAt: new Date(Date.now() + 2 * 3600_000),
     });
     await feedPost({
@@ -512,6 +530,30 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
     });
   });
 
+  describe('credit check: 403 for an account side with no active membership', () => {
+    it.each(['organization', 'institution'] as const)(
+      'refuses a %s account that runs nothing',
+      async (accountType) => {
+        const orphan =
+          accountType === 'organization' ? orphanOrg : orphanInstitution;
+
+        const { body } = await api()
+          .get('/api/posts/credits/check')
+          .set(bearer(orphan.token))
+          .expect(403);
+
+        // The contract's exact refusal body (M2-5-PST-02 §5): the same
+        // message every other 403 uses, so the answer reveals nothing about
+        // what was missing - membership, approval, or anything else.
+        expect(body).toEqual({
+          statusCode: 403,
+          message: FORBIDDEN_MESSAGE,
+          error: 'Forbidden',
+        });
+      },
+    );
+  });
+
   describe('credit check: a client-supplied account is refused', () => {
     it('rejects an attempt to name another account id', async () => {
       await api()
@@ -708,9 +750,121 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
           tags: string | string[] | null;
           publishedAt: string;
           author: { displayName: string; avatarUrl: string | null };
+          details: Record<string, string>;
         }[];
         total: number;
       };
+
+    it('counts the published posts in total and per domain, and 401s with no session', async () => {
+      const r = await api().get('/api/feed/counts').set(bearer(feedUserB.token)).expect(200);
+      const fromFeed = await api().get('/api/feed').query({ limit: 1 }).set(bearer(feedUserB.token)).expect(200);
+      expect(r.body.total).toBe(fromFeed.body.total);
+      expect(Object.keys(r.body.domains).sort()).toEqual([
+        'academic_research',
+        'ecosystem_enablement',
+        'talent_opportunities',
+        'ventures_innovation',
+      ]);
+      const sum = (Object.values(r.body.domains) as number[]).reduce((a, b) => a + b, 0);
+      expect(sum).toBe(r.body.total);
+      // A domain's count matches what filtering the feed by it returns.
+      for (const [domain, count] of Object.entries(r.body.domains)) {
+        const filtered = await api().get('/api/feed').query({ domain, limit: 1 }).set(bearer(feedUserB.token)).expect(200);
+        expect(filtered.body.total).toBe(count);
+      }
+      await api().get('/api/feed/counts').expect(401);
+    });
+
+    describe('engagement: like, reshare, comment', () => {
+      const stats = async (token: string) => {
+        const r = await api().get(`/api/feed/${feedPostIds[0]}`).set(bearer(token)).expect(200);
+        return r.body.post.stats as {
+          likes: number; comments: number; reshares: number; liked: boolean; reshared: boolean;
+        };
+      };
+
+      it('likes once per person, however many times it is pressed, and unlikes', async () => {
+        const id = feedPostIds[0];
+        await api().post(`/api/feed/${id}/like`).set(bearer(feedUserB.token)).expect(200);
+        const again = await api().post(`/api/feed/${id}/like`).set(bearer(feedUserB.token)).expect(200);
+        expect(again.body.stats).toMatchObject({ likes: 1, liked: true });
+
+        // The other reader sees the count but not "liked".
+        expect(await stats(feedUserA.token)).toMatchObject({ likes: 1, liked: false });
+
+        const gone = await api().delete(`/api/feed/${id}/like`).set(bearer(feedUserB.token)).expect(200);
+        expect(gone.body.stats).toMatchObject({ likes: 0, liked: false });
+      });
+
+      it('reshares and un-reshares, counted for everyone', async () => {
+        const id = feedPostIds[0];
+        const on = await api().post(`/api/feed/${id}/reshare`).set(bearer(feedUserB.token)).expect(200);
+        expect(on.body.stats).toMatchObject({ reshares: 1, reshared: true });
+        const off = await api().delete(`/api/feed/${id}/reshare`).set(bearer(feedUserB.token)).expect(200);
+        expect(off.body.stats).toMatchObject({ reshares: 0, reshared: false });
+      });
+
+      it('adds, lists and counts comments; only the writer may delete one', async () => {
+        const id = feedPostIds[0];
+        const made = await api()
+          .post(`/api/feed/${id}/comments`)
+          .set(bearer(feedUserB.token))
+          .send({ body: '  Great work  ' })
+          .expect(201);
+        expect(made.body.comment).toMatchObject({ body: 'Great work', mine: true });
+
+        const asA = await api().get(`/api/feed/${id}/comments`).set(bearer(feedUserA.token)).expect(200);
+        expect(asA.body.comments).toHaveLength(1);
+        expect(asA.body.comments[0].mine).toBe(false);
+        expect((await stats(feedUserA.token)).comments).toBe(1);
+
+        await api()
+          .delete(`/api/feed/${id}/comments/${made.body.comment.id}`)
+          .set(bearer(feedUserA.token))
+          .expect(403);
+        await api()
+          .delete(`/api/feed/${id}/comments/${made.body.comment.id}`)
+          .set(bearer(feedUserB.token))
+          .expect(204);
+        expect((await stats(feedUserA.token)).comments).toBe(0);
+      });
+
+      it('refuses an empty or over-long comment', async () => {
+        const id = feedPostIds[0];
+        await api().post(`/api/feed/${id}/comments`).set(bearer(feedUserB.token)).send({ body: '   ' }).expect(400);
+        await api()
+          .post(`/api/feed/${id}/comments`)
+          .set(bearer(feedUserB.token))
+          .send({ body: 'x'.repeat(1001) })
+          .expect(400);
+      });
+
+      it("gives a person their own post, like and reshare totals for the profile card, and nobody else's", async () => {
+        const id = feedPostIds[0];
+        await api().post(`/api/feed/${id}/like`).set(bearer(feedUserB.token)).expect(200);
+        await api().post(`/api/feed/${id}/reshare`).set(bearer(feedUserB.token)).expect(200);
+
+        const mineA = await api().get('/api/me/post-stats').set(bearer(feedUserA.token)).expect(200);
+        expect(mineA.body.posts).toBeGreaterThan(0);
+        expect(mineA.body.likes).toBeGreaterThanOrEqual(1);
+        expect(mineA.body.reshares).toBeGreaterThanOrEqual(1);
+
+        // B wrote nothing, so B's own numbers are zero whatever A received.
+        const mineB = await api().get('/api/me/post-stats').set(bearer(feedUserB.token)).expect(200);
+        expect(mineB.body).toEqual({ posts: 0, likes: 0, reshares: 0 });
+
+        await api().get('/api/me/post-stats').expect(401);
+        await api().delete(`/api/feed/${id}/like`).set(bearer(feedUserB.token)).expect(200);
+        await api().delete(`/api/feed/${id}/reshare`).set(bearer(feedUserB.token)).expect(200);
+      });
+
+      it('answers 404 for a post that is not published, and 401 with no session', async () => {
+        const missing = '00000000-0000-4000-8000-000000000000';
+        await api().post(`/api/feed/${missing}/like`).set(bearer(feedUserB.token)).expect(404);
+        await api().get(`/api/feed/${missing}/comments`).set(bearer(feedUserB.token)).expect(404);
+        await api().post(`/api/feed/${feedPostIds[0]}/like`).expect(401);
+      });
+    });
 
     it('401s an anonymous caller on every feed route', async () => {
       const list = await api().get('/api/feed').expect(401);
@@ -733,6 +887,14 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       expect(hack?.tags).toBe('ev,ct');
       // 400 chars come back as a 280-char excerpt plus the ellipsis.
       expect(hack?.excerpt).toBe('A'.repeat(280) + '…');
+      // The author's own type-specific text comes through; tags, numbers,
+      // objects and blank values do not, and an oversized value is cut to 300.
+      expect(hack?.details).toEqual({
+        mode: 'Hybrid',
+        prize: '5,00,000',
+        registerLink: 'https://hack.example/register',
+        long: 'x'.repeat(300),
+      });
       expect(hack?.author).toEqual({
         displayName: 'Posts feda',
         avatarUrl: `https://cdn.iihub.test/feed-a-${suffix}.png`,
@@ -740,6 +902,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
 
       const paper = body.posts.find((p) => p.title === `Paper ${suffix}`);
       expect(paper?.tags).toEqual(['ai', 'ml']);
+      expect(paper?.details).toEqual({});
       expect(paper?.excerpt).toBe('A short published body.');
     });
 
@@ -782,11 +945,15 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       );
       expect(Object.keys(first as Record<string, unknown>).sort()).toEqual([
         'accountType',
+        'attachmentCount',
         'author',
+        'coverId',
+        'details',
         'excerpt',
         'id',
         'postType',
         'publishedAt',
+        'stats',
         'tags',
         'title',
       ]);

@@ -24,16 +24,16 @@ import { ICON } from "@/components/app/icons";
 import { creditUi, fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
 import { parseTags } from "@/lib/posts/drafts";
 import {
-  defaultOptionFor,
   formForType,
   iconForType,
-  optionsFor,
   sortCatalogTypes,
   validateDraft,
   validatePublish,
   type ComposerField,
   type FieldErrors,
 } from "@/lib/posts/post-form";
+import { detailErrors, detailsFromValues, type DetailErrors } from "@/lib/posts/post-schema";
+import TypeFields from "@/components/create/TypeFields";
 
 /**
  * Create post: milestone-2's dialog chrome (fixed overlay, compact composer
@@ -160,6 +160,8 @@ function CreatePostForm() {
   const [tags, setTags] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  // Required type-specific fields still empty at publish, by field key.
+  const [detailErrs, setDetailErrs] = useState<DetailErrors>({});
   const [creditState, setCreditState] = useState<CreditState>({ status: 'loading' });
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -297,6 +299,12 @@ function CreatePostForm() {
       ...previous,
       [typeId]: { ...previous[typeId], [key]: value },
     }));
+    setDetailErrs((previous) => {
+      if (!previous[key]) return previous;
+      const rest = { ...previous };
+      delete rest[key];
+      return rest;
+    });
   }
 
   function clearField(field: ComposerField) {
@@ -309,22 +317,16 @@ function CreatePostForm() {
   function selectType(id: string) {
     setTypeId(id);
     setError(null);
+    setDetailErrs({});
     setFieldErrors((previous) =>
       previous.type ? { ...previous, type: undefined } : previous,
     );
   }
 
-  /** The middle-row values as the draft's `details` object, keys per post-form. */
+  /** This type's own fields as the draft's `details`: only the ones filled in, plus the tags. */
   function detailsFor(): Record<string, string> {
     return {
-      ...Object.fromEntries(
-        formCfg.fields.map((field) => [
-          field.key,
-          field.kind === "select"
-            ? values[field.key] ?? defaultOptionFor(field, domains)
-            : (values[field.key] ?? "").trim(),
-        ]),
-      ),
+      ...detailsFromValues(typeId, values),
       // The API has no tags column; the parsed tags ride inside details so
       // nothing typed here is dropped on the way to the server.
       tags: parseTags(tags).join(', '),
@@ -429,6 +431,13 @@ function CreatePostForm() {
     const result = validatePublish({ typeId, title, description: body });
     setFieldErrors(result.errors);
     if (result.first) return setError(result.first);
+    // Then this type's own required fields (a draft never needs them).
+    const missing = detailErrors(typeId, values);
+    setDetailErrs(missing);
+    const missingLabels = formCfg.fields.filter((f) => missing[f.key]).map((f) => f.label);
+    if (missingLabels.length > 0) {
+      return setError(`Complete the required fields before publishing: ${missingLabels.join(", ")}.`);
+    }
     if (publishBlocked) {
       setError("No credits available: publishing needs a credit, and your balance is empty.");
       return;
@@ -487,8 +496,6 @@ function CreatePostForm() {
     }
   }
 
-  const compactField =
-    "w-full rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40";
   // The title is milestone-2's own input: same compact sizing, plain white,
   // while their extra fields below sit on slate-50.
   const titleInput =
@@ -496,7 +503,7 @@ function CreatePostForm() {
   const labelCls = "block text-[10px] font-bold uppercase text-slate-500";
 
   return (
-    <AppShell>
+    <AppShell credits={creditState.status === "ready" ? creditState.summary.balance : null}>
       {/* milestone-2's dialog chrome: the composer sits on a fixed overlay. */}
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-white sm:bg-slate-900/60 sm:p-4 sm:backdrop-blur-sm">
         <section
@@ -661,47 +668,7 @@ function CreatePostForm() {
                 ) : null}
               </div>
 
-              {formCfg.fields.length > 0 ? (
-                <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 [&>*]:min-w-0 [&_select]:w-full [&_select]:max-w-full [&_select]:text-ellipsis">
-                  {formCfg.fields.map((field) => {
-                    if (field.kind === "select") {
-                      const options = optionsFor(field, domains);
-                      return (
-                        <select
-                          key={field.key}
-                          aria-label={field.ariaLabel}
-                          value={values[field.key] ?? defaultOptionFor(field, domains)}
-                          onChange={(e) => {
-                            setValue(field.key, e.target.value);
-                            setError(null);
-                          }}
-                          className={compactField}
-                        >
-                          {options.map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      );
-                    }
-                    return (
-                      <input
-                        key={field.key}
-                        type="text"
-                        aria-label={field.ariaLabel}
-                        placeholder={field.placeholder}
-                        value={values[field.key] ?? ""}
-                        onChange={(e) => {
-                          setValue(field.key, e.target.value);
-                          setError(null);
-                        }}
-                        className={compactField}
-                      />
-                    );
-                  })}
-                </div>
-              ) : null}
+              <TypeFields typeId={typeId} values={values} errors={detailErrs} onChange={setValue} />
 
               {/* Our task's Description box below the fields: bigger canvas,
                   our label styling, inline message and the typed text kept. */}

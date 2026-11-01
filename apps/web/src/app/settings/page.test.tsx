@@ -41,7 +41,7 @@ describe('Settings page', () => {
 
   it('lists the sections and marks the ones without a service as coming soon', async () => {
     render(<SettingsPage />);
-    expect(screen.getByRole('heading', { name: 'Settings & Preferences' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Settings & privacy' })).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Settings' });
     expect(nav).toHaveTextContent('Privacy & Visibility');
     expect(nav).toHaveTextContent('Notifications & Alerts');

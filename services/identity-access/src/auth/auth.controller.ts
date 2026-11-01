@@ -31,14 +31,20 @@ import { ACCOUNT_STATES } from './registration/registration.constants';
 import {
   ACCESS_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
+  TRUSTED_DEVICE_COOKIE,
   clearCookie,
   parseCookies,
   serializeCookie,
 } from './session/cookie.util';
 import { CurrentSession, Public } from './session/session.decorators';
-import { SESSION_ABSOLUTE_LIFETIME_SECONDS } from './session/session.constants';
+import {
+  SESSION_ABSOLUTE_LIFETIME_SECONDS,
+  TRUSTED_DEVICE_LIFETIME_SECONDS,
+} from './session/session.constants';
 import { SessionExpiredException } from './session/session-expired.exception';
+import { sessionCookies } from './session/session-cookies';
 import { SessionService } from './session/session.service';
+import { TrustedDeviceService } from './session/trusted-device.service';
 import type { SessionPrincipal } from './session/session.types';
 
 /** TC_AUTH_006: identical body for every failed login - never says which half. */
@@ -69,6 +75,7 @@ export class AuthController {
     private readonly otpService: OtpService,
     private readonly registrationService: RegistrationService,
     private readonly sessionService: SessionService,
+    private readonly trustedDevices: TrustedDeviceService,
     private readonly audit: AuditService,
   ) {}
 
@@ -149,6 +156,45 @@ export class AuthController {
     }
 
     await this.authService.clearFailedLogin(loginDto.loginIdentifier);
+
+    // "Remember this device": the password was right, and this browser passed
+    // the emailed code for THIS account within the last 30 days, so the code
+    // is skipped. The password is never skipped, and a cookie issued to
+    // another account (or an expired, revoked or forged one) falls through to
+    // the code below.
+    const trustedCookie = parseCookies(request.headers.cookie)[TRUSTED_DEVICE_COOKIE];
+    if (await this.trustedDevices.isTrusted(user.userId, trustedCookie)) {
+      const tokens = await this.sessionService.createSession(user.userId);
+
+      await this.audit.logAction({
+        actorId: user.userId,
+        actorType: 'user',
+        action: 'login',
+        entityType: 'user',
+        entityId: user.userId,
+        sessionId: tokens.sessionId,
+        ipAddress: request.ip,
+        userAgent: request.headers['user-agent'],
+      });
+
+      for (const cookie of sessionCookies(tokens)) {
+        response.append('Set-Cookie', cookie);
+      }
+
+      return {
+        otpSent: false,
+        trustedDevice: true,
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+        tokenType: tokens.tokenType,
+        expiresIn: tokens.expiresIn,
+        user: {
+          email: user.email,
+          username: user.username,
+          accountRole: user.accountRole,
+        },
+      };
+    }
 
     // Two-step sign-in: the password proves identity, the emailed code proves
     // the holder. No session is created here - POST /api/auth/otp/verify
@@ -370,9 +416,27 @@ export class AuthController {
       }),
     );
 
+    // "Remember this device" was ticked and the code was correct: this browser
+    // may skip the code for the next 30 days (the password is still asked).
+    const deviceRemembered = verifyOtpDto.rememberMe === true;
+    if (deviceRemembered) {
+      const cookieValue = await this.trustedDevices.issue(
+        account.id,
+        request.headers['user-agent'],
+      );
+      response.append(
+        'Set-Cookie',
+        serializeCookie(TRUSTED_DEVICE_COOKIE, cookieValue, {
+          maxAgeSeconds: TRUSTED_DEVICE_LIFETIME_SECONDS,
+          path: '/api/auth',
+        }),
+      );
+    }
+
     return {
       message: 'Verification code verified',
       accountState: account.accountState,
+      ...(deviceRemembered ? { deviceRemembered: true } : {}),
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
       tokenType: tokens.tokenType,
@@ -532,6 +596,9 @@ export class AuthController {
     );
 
     await this.sessionService.revokeAll(account.id);
+    // A reset means the old password may have been known to someone else, so
+    // every remembered device must prove itself with the code again.
+    await this.trustedDevices.revokeAll(account.id);
     await this.authService.clearFailedLogin(resetPasswordDto.identifier);
 
     return {

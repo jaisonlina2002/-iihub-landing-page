@@ -2,9 +2,11 @@
 
 import { AuthModule } from '../auth/auth.module';
 import { PostModule } from '../post/post.module';
+import { EngagementService } from './engagement.service';
 import { FeedController } from './feed.controller';
 import { FeedService } from './feed.service';
 import { PostsController } from './posts.controller';
+import { ProfileStatsController } from './profile-stats.controller';
 import { PostsService } from './posts.service';
 
 /**
@@ -19,7 +21,7 @@ import { PostsService } from './posts.service';
  */
 @Module({
   imports: [AuthModule, PostModule],
-  controllers: [PostsController, FeedController],
-  providers: [PostsService, FeedService],
+  controllers: [PostsController, FeedController, ProfileStatsController],
+  providers: [PostsService, FeedService, EngagementService],
 })
 export class PostsModule {}

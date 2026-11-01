@@ -55,6 +55,8 @@ export type ProfileSetupData = {
   location: string;
   about: string;
   avatarUrl: string;
+  /** The profile card cover: "preset:<id>", a small image data URL, or "" for the default. */
+  coverUrl: string;
   personas: string[];
   education: EducationFields[];
   experience: ExperienceFields[];
@@ -210,6 +212,7 @@ function fromApi(response: any): ProfileSetupData {
     location: str(raw.location),
     about: str(raw.about),
     avatarUrl: str(raw.avatarUrl),
+    coverUrl: str(raw.coverUrl),
     personas: Array.isArray(raw.personas)
       ? raw.personas.map(fromApiPersona)
       : [],
@@ -270,6 +273,12 @@ export async function saveProfileStep(
     body
   );
   return fromApi(response);
+}
+
+// Sets the cover across the profile card ("" goes back to the default).
+export async function saveCover(cover: string): Promise<string> {
+  const response = await request<{ coverUrl: string | null }>("PUT", "/api/profile/cover", { cover });
+  return response.coverUrl ?? "";
 }
 
 export async function checkUsername(

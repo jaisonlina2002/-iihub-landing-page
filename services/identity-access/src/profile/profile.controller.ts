@@ -19,6 +19,7 @@ import { memoryStorage } from 'multer';
 import { CurrentSession } from '../auth/session/session.decorators';
 import type { SessionPrincipal } from '../auth/session/session.types';
 import { ProfilePrivacyDto } from './dto/profile-privacy.dto';
+import { ProfileCoverDto } from './dto/profile-cover.dto';
 import { ProfileStep1Dto } from './dto/profile-step-1.dto';
 import { ProfileStep2Dto } from './dto/profile-step-2.dto';
 import { ProfileStep3Dto } from './dto/profile-step-3.dto';
@@ -43,6 +44,13 @@ export class ProfileController {
   @Get('setup')
   setup(@CurrentSession() session: SessionPrincipal) {
     return this.profileService.getSetup(session.userId);
+  }
+
+  /** The picture across the top of the person's profile card. */
+  @Put('cover')
+  @HttpCode(HttpStatus.OK)
+  saveCover(@CurrentSession() session: SessionPrincipal, @Body() dto: ProfileCoverDto) {
+    return this.profileService.saveCover(session.userId, dto.cover);
   }
 
   @Put('setup/step-1')

@@ -22,6 +22,7 @@ interface SetupRow {
   location: string | null;
   bio: string | null;
   avatarUrl: string | null;
+  coverUrl: string | null;
   accountRole: string[];
   skills: string[];
   languages: unknown;
@@ -55,6 +56,7 @@ const SETUP_SELECT = {
   location: true,
   bio: true,
   avatarUrl: true,
+  coverUrl: true,
   accountRole: true,
   skills: true,
   languages: true,
@@ -449,12 +451,23 @@ export class ProfileService {
     }
   }
 
+  /** Sets (or clears, with null) the cover across the person's profile card. */
+  async saveCover(userId: string, cover: string | null | undefined): Promise<{ coverUrl: string | null }> {
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: { coverUrl: cover ?? null },
+      select: { coverUrl: true },
+    });
+    return { coverUrl: updated.coverUrl };
+  }
+
   private presentSetup(row: SetupRow) {
     return {
       username: row.username,
       location: row.location,
       about: row.bio,
       avatarUrl: row.avatarUrl,
+      coverUrl: row.coverUrl,
       personas: row.accountRole,
       education: row.educations.map((entry) => ({
         institution: entry.institutionName,
