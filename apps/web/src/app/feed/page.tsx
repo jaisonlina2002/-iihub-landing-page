@@ -75,11 +75,11 @@ const ITEM_SECTION: Record<string, ProfileSection> = {
 function AddProfileItem({ label }: { label: string }) {
   const section = ITEM_SECTION[label];
   return section ? (
-    <button type="button" onClick={() => editProfileSection(section)} className="cursor-pointer text-[11px] font-bold text-indigo-600 hover:underline">
+    <button type="button" onClick={() => editProfileSection(section)} className="cursor-pointer text-xs font-bold text-indigo-600 hover:underline">
       Add
     </button>
   ) : (
-    <Link href="/profile-setup" className="text-[11px] font-bold text-indigo-600 hover:underline">Add</Link>
+    <Link href="/profile-setup" className="text-xs font-bold text-indigo-600 hover:underline">Add</Link>
   );
 }
 
@@ -98,9 +98,7 @@ export default function HomePage() {
   } = useDrafts();
   const feed = usePublishedFeed();
   const [tab, setTab] = useState<"all" | "drafts">("all");
-  const [sortBy, setSortBy] = useState<"relevant" | "latest" | "endorsed">("relevant");
-  const [sortOpen, setSortOpen] = useState(false);
-  const [verifiedOnly, setVerifiedOnly] = useState(true);
+  const [sortBy, setSortBy] = useState<"newest" | "liked">("newest");
   // The post opened as a card over the feed, and the counts changed inside it
   // (so the card behind shows the same numbers when it closes).
   const [opened, setOpened] = useState<{ id: string; comment: boolean } | null>(null);
@@ -162,30 +160,16 @@ export default function HomePage() {
       .slice(0, 4);
   }, [feed.posts]);
 
+  // Sorting only reorders the posts already loaded; the feed itself arrives newest first.
   const displayedPosts = useMemo(() => {
     if (!feed.posts) return null;
-    let list = [...feed.posts];
-    if (verifiedOnly) {
-      const verifiedList = list.filter(
-        (p) =>
-          p.accountType === 'institution' ||
-          p.accountType === 'organization' ||
-          p.details?.ip_status === 'Patented' ||
-          p.details?.ip_status === 'Ready for Patent' ||
-          p.details?.verified === 'true' ||
-          Boolean(p.author?.displayName && !p.author.displayName.toLowerCase().includes('unverified')),
-      );
-      if (verifiedList.length > 0) {
-        list = verifiedList;
-      }
-    }
-    if (sortBy === 'latest') {
-      list.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
-    } else if (sortBy === 'endorsed') {
-      list.sort((a, b) => (b.stats?.likes ?? 0) + (fresh[b.id]?.likes ?? 0) - ((a.stats?.likes ?? 0) + (fresh[a.id]?.likes ?? 0)));
+    const list = [...feed.posts];
+    if (sortBy === "liked") {
+      const likes = (p: (typeof list)[number]) => fresh[p.id]?.likes ?? p.stats?.likes ?? 0;
+      list.sort((a, b) => likes(b) - likes(a));
     }
     return list;
-  }, [feed.posts, verifiedOnly, sortBy, fresh]);
+  }, [feed.posts, sortBy, fresh]);
 
   // Signed out (the session has ended): a sign-in panel, not a half-rendered feed.
   if (me === null && error) {
@@ -210,15 +194,12 @@ export default function HomePage() {
 
   return (
     <AppShell credits={balance}>
-      <div className="mx-auto grid max-w-[1240px] gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[17rem_minmax(0,1fr)_17.5rem]">
-        <aside aria-label="Your profile" className="space-y-5 lg:sticky lg:top-[88px] lg:self-start">
+      <div className="mx-auto grid max-w-[1240px] gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[17rem_minmax(0,1fr)_17.5rem]">
+        <aside aria-label="Your profile" className="order-2 space-y-5 lg:order-none lg:col-start-2 lg:row-start-1 xl:sticky xl:top-[88px] xl:col-start-1 xl:self-start">
           {/* The profile card, as in the design: cover with the photo on its edge, name, handle, place, school, roles, links */}
           <section aria-label="Your profile card" className="rounded-2xl border border-[#c3ceec] bg-white shadow-card">
-            <div className="relative h-24 rounded-t-2xl overflow-hidden" style={coverStyle(me?.coverUrl)}>
-              {/* Fallback gradient shown when there is no cover image */}
-              {!me?.coverUrl ? (
-                <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-br from-[#1E1B4B] via-[#312E81] to-[#3525cd] opacity-95" />
-              ) : null}
+            <div className="relative h-24">
+              <div aria-hidden="true" className="absolute inset-0 overflow-hidden rounded-t-2xl" style={coverStyle(me?.coverUrl)} />
               <CoverPicker current={me?.coverUrl ?? ""} />
               {me?.avatarUrl ? (
                 <Avatar src={me.avatarUrl} name={name} size={56} className="absolute -bottom-7 left-5 shadow-md ring-[3px] ring-white" />
@@ -261,7 +242,7 @@ export default function HomePage() {
                 ].map((item, index) => (
                   <div key={item.label} className={`py-3 ${index === 1 ? "border-x border-[#D5DEFF]" : ""}`}>
                     <dd className={`${HEADING} text-lg font-bold leading-6 ${index === 0 ? "text-[#3525cd]" : "text-[#0b1c30]"}`}>{item.value ?? "—"}</dd>
-                    <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#565e74]">{item.label}</dt>
+                    <dt className="text-xs font-semibold uppercase tracking-wider text-[#565e74]">{item.label}</dt>
                   </div>
                 ))}
               </dl>
@@ -303,11 +284,11 @@ export default function HomePage() {
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-medium text-[#0b1c30] group-hover:text-[#3525cd]">{page.name}</span>
                             {page.verified ? (
-                              <span className="flex items-center gap-1 text-[11px] text-[#128807]">
+                              <span className="flex items-center gap-1 text-xs text-[#128807]">
                                 <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#128807]" /> Verified
                               </span>
                             ) : (
-                              <span className="block truncate text-[11px] text-[#565e74]">{[page.city, page.kind === "institution" ? "Institute" : "Organisation"].filter(Boolean).join(" • ")}</span>
+                              <span className="block truncate text-xs text-[#565e74]">{[page.city, page.kind === "institution" ? "Institute" : "Organisation"].filter(Boolean).join(" • ")}</span>
                             )}
                           </span>
                         </span>
@@ -346,10 +327,10 @@ export default function HomePage() {
                       <p className="truncate text-sm font-semibold text-[#3525cd]">#{tag}</p>
                       <p className="text-xs text-[#565e74]">{count} {count === 1 ? "post" : "posts"} using it</p>
                     </div>
-                    {index === 0 ? (
-                      <span className="shrink-0 rounded-md bg-[#ffdad6] px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-[#93000a]">Trending</span>
-                    ) : index === 1 ? (
-                      <span className="shrink-0 rounded-md bg-[#fef3c7] px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-[#92400e]">Hot</span>
+                    {index === 0 && count >= 3 ? (
+                      <span className="shrink-0 rounded-md bg-[#ffdad6] px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-[#93000a]">Trending</span>
+                    ) : index <= 1 && count >= 2 ? (
+                      <span className="shrink-0 rounded-md bg-[#fef3c7] px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-[#92400e]">Hot</span>
                     ) : null}
                   </li>
                 ))}
@@ -358,7 +339,7 @@ export default function HomePage() {
           ) : null}
         </aside>
 
-        <div className="min-w-0 space-y-5">
+        <div className="order-1 min-w-0 space-y-5 lg:order-none lg:col-start-1 lg:row-span-2 lg:row-start-1 xl:col-start-2 xl:row-span-1">
           {error && me !== null ? (
             <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
               {error}{" "}
@@ -367,7 +348,7 @@ export default function HomePage() {
           ) : null}
 
           {/* Composer, as in the design */}
-          <section aria-label="Create a post" className="flex flex-col gap-3.5 rounded-2xl border border-[#c3ceec] bg-white p-4 shadow-card sm:p-5 border-l-[3px] border-l-[#4f46e5]">
+          <section aria-label="Create a post" className="flex flex-col gap-3.5 rounded-2xl border border-[#c3ceec] bg-white p-4 shadow-card sm:p-5">
             <h1 className="sr-only">Home</h1>
             <div className="flex items-center gap-3">
               {me?.avatarUrl ? (
@@ -460,7 +441,7 @@ export default function HomePage() {
 
                 {/* Feed Filter Ribbon (matches Stitch screen 93d35ba9662a461abec11089f1d95c54) */}
                 <div className="flex flex-col gap-2.5">
-                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden" data-testid="domain-pills">
+                  <div className="flex flex-wrap items-center gap-2" data-testid="domain-pills">
                     <button
                       type="button"
                       onClick={() => feed.setDomain(undefined)}
@@ -490,7 +471,7 @@ export default function HomePage() {
                           <span>{d.title}</span>
                           {counts ? (
                             <span
-                              className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold ${active ? "bg-white/20 text-white" : d.badge}`}
+                              className={`rounded-full px-1.5 py-0.5 text-xs font-bold ${active ? "bg-white/20 text-white" : d.badge}`}
                             >
                               {counts.domains[d.id] ?? 0}
                             </span>
@@ -500,80 +481,18 @@ export default function HomePage() {
                     })}
                   </div>
 
-                  {/* Secondary Sorting & Filter Status */}
-                  <div className="flex items-center justify-between px-2 text-xs font-medium text-[#565e74]">
-                    <div className="relative flex items-center gap-1.5">
-                      <span>Sort by:</span>
-                      <button
-                        type="button"
-                        onClick={() => setSortOpen((o) => !o)}
-                        className="flex cursor-pointer items-center gap-0.5 font-semibold text-[#0b1c30] transition hover:text-[#3525cd]"
-                      >
-                        <span>
-                          {sortBy === "relevant"
-                            ? "Relevant first"
-                            : sortBy === "latest"
-                            ? "Latest first"
-                            : "Most endorsed"}
-                        </span>
-                        <Glyph d="M7 10l5 5 5-5z" className="h-4 w-4" />
-                      </button>
-                      {sortOpen && (
-                        <div className="absolute left-10 top-full z-20 mt-1 w-36 rounded-xl border border-[#d5def0] bg-white p-1 shadow-lg">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSortBy("relevant");
-                              setSortOpen(false);
-                            }}
-                            className={`w-full cursor-pointer rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${
-                              sortBy === "relevant"
-                                ? "bg-[#eff4ff] font-semibold text-[#3525cd]"
-                                : "text-[#464555] hover:bg-[#F8FAFC]"
-                            }`}
-                          >
-                            Relevant first
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSortBy("latest");
-                              setSortOpen(false);
-                            }}
-                            className={`w-full cursor-pointer rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${
-                              sortBy === "latest"
-                                ? "bg-[#eff4ff] font-semibold text-[#3525cd]"
-                                : "text-[#464555] hover:bg-[#F8FAFC]"
-                            }`}
-                          >
-                            Latest first
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSortBy("endorsed");
-                              setSortOpen(false);
-                            }}
-                            className={`w-full cursor-pointer rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${
-                              sortBy === "endorsed"
-                                ? "bg-[#eff4ff] font-semibold text-[#3525cd]"
-                                : "text-[#464555] hover:bg-[#F8FAFC]"
-                            }`}
-                          >
-                            Most endorsed
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                    <label className="flex cursor-pointer select-none items-center gap-2">
-                      <span className="font-medium text-[#0b1c30]">Verified talent only</span>
-                      <input
-                        type="checkbox"
-                        checked={verifiedOnly}
-                        onChange={(e) => setVerifiedOnly(e.target.checked)}
-                        className="h-4 w-4 cursor-pointer rounded accent-[#4f46e5]"
-                      />
-                    </label>
+                  {/* Sorting: two real orders of the posts on screen */}
+                  <div className="flex items-center justify-end gap-2 px-1 text-xs font-medium text-[#565e74]">
+                    <label htmlFor="feed-sort">Sort by</label>
+                    <select
+                      id="feed-sort"
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value as "newest" | "liked")}
+                      className="min-h-[36px] cursor-pointer rounded-lg border border-[#c3ceec] bg-white px-2.5 text-xs font-semibold text-[#0b1c30] outline-none transition-colors hover:border-[#c3c0ff] focus-visible:ring-2 focus-visible:ring-[#4f46e5]"
+                    >
+                      <option value="newest">Newest first</option>
+                      <option value="liked">Most liked</option>
+                    </select>
                   </div>
                 </div>
 
@@ -670,21 +589,18 @@ export default function HomePage() {
           </div>
         </div>
 
-        <aside aria-label="Side panels" className="flex flex-col gap-5 lg:sticky lg:top-[88px] lg:self-start">
+        <aside aria-label="Side panels" className="order-3 flex flex-col gap-5 lg:order-none lg:col-start-2 lg:row-start-2 xl:sticky xl:top-[88px] xl:col-start-3 xl:row-start-1 xl:self-start">
           {/* Strengthen Profile: the one place profile strength is shown */}
           <div className="flex flex-col gap-3 rounded-2xl border border-[#c3ceec] bg-white p-5 shadow-card">
             <div className="flex items-center justify-between">
-              <span className={`${HEADING} flex items-center gap-2 text-[15px] font-bold text-[#0b1c30]`}>
-              {me && percent < 100 ? <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-[#FF9933] shadow-[0_0_6px_rgba(255,153,51,0.7)]" /> : null}
-              Strengthen Profile
-            </span>
+              <span className={`${HEADING} text-[15px] font-bold text-[#0b1c30]`}>Strengthen Profile</span>
               <span className="text-xs font-bold tracking-[0.025em] text-[#128807]">{me ? `${percent}% Complete` : "…"}</span>
             </div>
             <div className="h-2 w-full overflow-hidden rounded-full bg-[#e5eeff]" role="progressbar" aria-label="Profile strength" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-              <div className="h-full rounded-full bg-gradient-to-r from-[#4f46e5] via-[#3525cd] to-[#128807] transition-all duration-700" style={{ width: `${percent}%` }} />
+              <div className="h-full rounded-full bg-[#128807] transition-all duration-700" style={{ width: `${percent}%` }} />
             </div>
             <div className="mt-1 flex flex-col gap-2">
-              {me && steps.some((s) => s.done) ? (
+              {me && percent < 100 && steps.some((s) => s.done) ? (
                 <div className="flex items-center gap-2 text-[13px] font-medium text-[#128807]">
                   <Glyph d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.5l2.7 2.7L16 9.5" className="h-[18px] w-[18px] shrink-0" />
                   <span className="truncate">{steps.filter((s) => s.done).length} of {steps.length} profile steps done</span>
@@ -701,7 +617,10 @@ export default function HomePage() {
                     </div>
                   ))
                 : me ? (
-                    <p className="text-[13px] text-[#464555]">Your profile is complete.</p>
+                    <p className="flex items-center gap-2 text-[13px] font-medium text-[#128807]">
+                      <Glyph d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.5l2.7 2.7L16 9.5" className="h-[18px] w-[18px] shrink-0" />
+                      Your profile is complete.
+                    </p>
                   ) : null}
             </div>
             {me && percent < 100 ? (
@@ -726,39 +645,35 @@ export default function HomePage() {
                       <Glyph d={tile.icon} className="h-4 w-4 shrink-0" />
                       {d.title}
                     </span>
-                    <span className={`mt-0.5 text-[11px] ${tile.text}`}>{d.items.slice(0, 3).join(", ")}</span>
+                    <span className={`mt-0.5 text-xs ${tile.text}`}>{d.items.slice(0, 3).join(", ")}</span>
                   </div>
                 );
               })}
             </div>
           </div>
 
-          {/* Credit ledger (the design's ledger card, with this platform's own words) */}
-          <div className="flex flex-col gap-3 rounded-2xl bg-gradient-to-br from-[#0F172A] via-[#1E1B4B] to-[#0F172A] p-5 text-white shadow-md border border-[#312E81]">
+          {/* Credit ledger */}
+          <div className="flex flex-col gap-3 rounded-2xl border border-[#312E81] bg-gradient-to-br from-[#0F172A] via-[#1E1B4B] to-[#0F172A] p-5 text-white shadow-md">
             <div className="flex items-center gap-2">
-              <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-[#128807] shadow-[0_0_8px_#128807]" />
-              <span className="font-mono text-xs font-bold uppercase tracking-wider text-[#A5B4FC]">Sovereign Talent Ledger</span>
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#128807]" />
+              <span className="font-mono text-xs font-bold uppercase tracking-wider text-[#A5B4FC]">Credit ledger</span>
             </div>
-            <h3 className={`${HEADING} text-base font-bold text-white`}>Verified Indian Engineering Talent</h3>
-            <p className="text-[13px] leading-5 text-slate-300">
-              Every submission on I2HUB is bound to institutional enrollment or corporate domain verification. Zero synthetic claims, 100% auditable engineering output.
-            </p>
-            <div className="mt-1 flex flex-col gap-1.5 rounded-xl border border-white/10 bg-white/10 p-3.5 backdrop-blur-md">
-              <span className="text-[11px] font-medium text-slate-300">Token Ledger</span>
-              <div className="flex items-center justify-between gap-2">
-                <span className={`${HEADING} text-base font-bold text-[#FF9933]`}>
-                  {balance === null ? "—" : `${balance} Token${balance === 1 ? "" : "s"} Available`}
-                </span>
-                <span className="text-[11px] text-slate-300">Unlock Schematics</span>
-              </div>
-              {ui.show ? <span className="text-[11px] text-slate-300">{ui.note}</span> : null}
+            <h3 className={`${HEADING} text-base font-bold text-white`}>Publishing spends one credit</h3>
+            <p className="text-[13px] leading-5 text-slate-300">Drafts are free. A credit is used only when a post goes live.</p>
+            <div className="mt-1 flex flex-col gap-1 rounded-xl border border-white/10 bg-white/10 p-3.5">
+              <span className="text-xs font-medium text-slate-300">Your balance</span>
+              <span className={`${HEADING} text-xl font-bold text-[#FF9933]`}>
+                {balance === null ? "—" : `${balance} credit${balance === 1 ? "" : "s"}`}
+              </span>
+              {ui.show ? <span className="text-xs text-slate-300">{ui.note}</span> : null}
             </div>
             <Link
-              href={topUp || "/wallet"}
-              className="mt-1 w-full rounded-xl bg-[#FF9933] hover:bg-[#F59E0B] px-3 py-2.5 text-center text-xs font-bold text-[#0F172A] shadow-md transition-colors"
+              href="/wallet"
+              className="mt-1 flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[#FF9933] px-3 text-sm font-semibold text-[#0F172A] shadow-md transition-colors hover:bg-[#F59E0B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
-              Recharge Tokens (UPI)
+              View wallet
             </Link>
+            <p className="text-center text-xs text-slate-400">{topUp ? "You can top up from the wallet." : "Top up is coming soon."}</p>
           </div>
 
           {/* Footer mini-links */}
@@ -766,7 +681,7 @@ export default function HomePage() {
             <Link href="/privacy" className="transition-colors hover:text-[#3525cd]">Privacy</Link>
             <span aria-hidden="true">•</span>
             <Link href="/terms" className="transition-colors hover:text-[#3525cd]">Terms</Link>
-            <p className="mt-2 w-full text-[11px] text-[#777587]">© 2026 I2HUB. Dedicated to Indian students, colleges and enterprises.</p>
+            <p className="mt-2 w-full text-xs text-[#777587]">© 2026 I2HUB. Dedicated to Indian students, colleges and enterprises.</p>
           </div>
         </aside>
       </div>
