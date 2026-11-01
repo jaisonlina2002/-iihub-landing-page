@@ -141,6 +141,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'DELETE /api/profile/resume': 'session',
   'GET /api/profile/resume': 'session',
   'GET /api/profile/privacy': 'session',
+  'PUT /api/profile/cover': 'session',
   'GET /api/profile/resume/file': 'session',
   'GET /api/profile/setup': 'session',
   'GET /api/profile/username-available': 'session',

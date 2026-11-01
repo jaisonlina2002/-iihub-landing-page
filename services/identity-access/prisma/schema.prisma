@@ -39,6 +39,7 @@ model User {
   username          String   @unique @db.VarChar(30)
   usernameChangedAt DateTime? @map("username_changed_at") @db.Timestamptz
   avatarUrl         String?  @map("avatar_url") @db.Text
+  coverUrl          String?  @map("cover_url") @db.Text
   bio               String?  @db.Text                                // About me; there is deliberately no headline column
   location          String?  @db.VarChar(150)
   skills            String[]                                          // text[]; up to 30, validated in the DTO
