@@ -27,9 +27,59 @@ export interface PublicPageView {
   canManage: boolean;
 }
 
+/** One row of the "Institutes & Labs" list: just enough to name a page and link to it. */
+export interface PageListItem {
+  kind: OrgKind;
+  slug: string;
+  name: string;
+  type: string;
+  city: string | null;
+  verified: boolean;
+  logoUrl: string | null;
+}
+
+/** Most pages one list call may return. */
+export const PAGE_LIST_MAX = 20;
+
 @Injectable()
 export class PagesService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * The newest approved institution and organisation pages, mixed. Same rule as
+   * opening one: approved, not deleted, and the page has an address (slug).
+   */
+  async list(limit: number): Promise<{ pages: PageListItem[] }> {
+    const take = Math.min(Math.max(Math.floor(limit) || 6, 1), PAGE_LIST_MAX);
+    const where = { status: VISIBLE_STATUS, deletedAt: null, slug: { not: null } };
+    const [institutions, organisations] = await Promise.all([
+      this.prisma.institution.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take,
+        select: { slug: true, name: true, type: true, city: true, verified: true, logoUrl: true, createdAt: true },
+      }),
+      this.prisma.organization.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take,
+        select: { slug: true, legalName: true, orgType: true, city: true, verified: true, logoUrl: true, createdAt: true },
+      }),
+    ]);
+
+    const rows = [
+      ...institutions.map((i) => ({
+        at: i.createdAt,
+        item: { kind: 'institution' as const, slug: i.slug as string, name: i.name, type: i.type, city: i.city, verified: i.verified, logoUrl: i.logoUrl },
+      })),
+      ...organisations.map((o) => ({
+        at: o.createdAt,
+        item: { kind: 'organization' as const, slug: o.slug as string, name: o.legalName, type: o.orgType, city: o.city, verified: o.verified, logoUrl: o.logoUrl },
+      })),
+    ];
+    rows.sort((a, b) => b.at.getTime() - a.at.getTime());
+    return { pages: rows.slice(0, take).map((r) => r.item) };
+  }
 
   async find(
     kind: OrgKind,

@@ -12,6 +12,8 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 
 import { describeWithDatabaseAndRedis } from '../../test/support/integration-gates';
+import { PDF, MIME } from '../../test/support/attachment-fixtures';
+import type { Prisma } from '../generated/prisma/client';
 import { AuditModule } from '../audit/audit.module';
 import { OTP_PROVIDER } from '../otp/otp.constants';
 import type { OtpProvider } from '../otp/otp-provider.interface';
@@ -22,8 +24,10 @@ import { PrismaService } from '../prisma/prisma.service';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import { RedisModule } from '../redis/redis.module';
 import { AuthModule } from '../auth/auth.module';
+import { FORBIDDEN_MESSAGE } from '../auth/rbac/rbac.constants';
 import { SESSION_EXPIRED_MESSAGE } from '../auth/session/session.constants';
 import { SessionService } from '../auth/session/session.service';
+import { ATTACHMENT_UPLOAD } from '../post/attachments/attachment-policy';
 
 /**
  * M2-5-PST-02, acceptance checks over real HTTP: the catalog is reachable with
@@ -76,6 +80,22 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
   // row cannot be deleted while the append-only ledger points at the post.
   // This account owns that one quarantined post and is not deleted.
   let wallpub: Fixture;
+  // Feed fixtures (M2-5-PST-09): feedUserA writes published posts feedUserB
+  // must see. fedatt owns the one post that carries an attachment and a
+  // publish ledger row, so like `wallpub` it is quarantined (kept), not
+  // deleted - the ledger rows that point at its post cannot be removed.
+  let feedUserA: Fixture;
+  let feedUserB: Fixture;
+  let fedatt: Fixture;
+  /** Feed posts this run created that afterAll hard-deletes (no ledger row). */
+  const feedPostIds: string[] = [];
+  /** The quarantine post's attachment, for the clean-scan download refusal. */
+  let attachPostId: string;
+  let attachAttachmentId: string;
+  // Signed in as an organisation/institution account that runs neither body:
+  // the contract's 403, because there is no balance that could be reported.
+  let orphanOrg: Fixture;
+  let orphanInstitution: Fixture;
 
   beforeAll(async () => {
     process.env.JWT_SECRET ||= 'posts-integration-secret';
@@ -153,6 +173,8 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
     orgA = await createUser('orga', 'organization');
     orgB = await createUser('orgb', 'organization');
     pager = await createUser('pager', 'individual');
+    orphanOrg = await createUser('orphanorg', 'organization');
+    orphanInstitution = await createUser('orphaninst', 'institution');
 
     // funded's grant is stamped BEFORE its publish so the history test can say
     // exactly which row is newest rather than trusting clock ordering.
@@ -235,6 +257,113 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
     const orgBId = await orgRow('b');
     await credit('organization', orgAId, 5, 'dev_seed');
     void orgBId;
+
+    // ----- Feed fixtures (M2-5-PST-09) -------------------------------------
+    // Everything here except the attachment post is hard-deleted in afterAll
+    // (create calls push to feedPostIds). An account's published posts carry
+    // no ledger row when created directly, so the FK does not block removal.
+    feedUserA = await createUser('feda', 'individual');
+    feedUserB = await createUser('fedb', 'individual');
+    await prisma.user.update({
+      where: { id: feedUserA.userId },
+      data: { avatarUrl: `https://cdn.iihub.test/feed-a-${suffix}.png` },
+    });
+
+    const feedPost = async (data: Prisma.PostUncheckedCreateInput) => {
+      const created = await prisma.post.create({ data, select: { id: true } });
+      feedPostIds.push(created.id);
+      return created;
+    };
+
+    // Staggered around *now* (future offsets), so this run's posts sit on top
+    // of older published posts that accumulate in the test database.
+    await feedPost({
+      authorId: feedUserA.userId,
+      accountType: 'individual',
+      accountId: feedUserA.userId,
+      postType: 'hackathon',
+      status: 'published',
+      title: `Hack ${suffix}`,
+      body: 'A'.repeat(400),
+      // Comma-joined tags as the create page saves them, the type's own fields,
+      // and values the feed must never pass on (a number, an object, blank text).
+      details: {
+        tags: 'ev,ct',
+        mode: 'Hybrid',
+        prize: '5,00,000',
+        registerLink: 'https://hack.example/register',
+        headcount: 40,
+        nested: { a: 1 },
+        blank: '   ',
+        long: 'x'.repeat(500),
+      },
+      publishedAt: new Date(Date.now() + 2 * 3600_000),
+    });
+    await feedPost({
+      authorId: feedUserA.userId,
+      accountType: 'individual',
+      accountId: feedUserA.userId,
+      postType: 'research_paper',
+      status: 'published',
+      title: `Paper ${suffix}`,
+      body: 'A short published body.',
+      details: { tags: ['ai', 'ml'] },
+      publishedAt: new Date(Date.now() + 1 * 3600_000),
+    });
+    await feedPost({
+      authorId: orgA.userId,
+      accountType: 'organization',
+      accountId: orgAId,
+      postType: 'funding_opportunity',
+      status: 'published',
+      title: `Grant call ${suffix}`,
+      body: "An organisation's grant call.",
+      publishedAt: new Date(Date.now() + 3 * 3600_000),
+    });
+    await feedPost({
+      authorId: feedUserA.userId,
+      accountType: 'individual',
+      accountId: feedUserA.userId,
+      postType: 'hackathon',
+      status: 'draft',
+      title: `Draft ${suffix}`,
+      body: 'Nobody may see a draft in the feed.',
+    });
+    await feedPost({
+      authorId: feedUserA.userId,
+      accountType: 'individual',
+      accountId: feedUserA.userId,
+      postType: 'hackathon',
+      status: 'published',
+      title: `Deleted ${suffix}`,
+      body: 'A published post thrown away.',
+      publishedAt: new Date(Date.now() + 90 * 60_000),
+      deletedAt: new Date(),
+    });
+
+    // The attachment-bearing post goes through the real API: as the owner,
+    // create a draft, upload a PDF, then publish (which writes the ledger row
+    // that makes this post undeletable - hence its own `fedatt` account).
+    fedatt = await createUser('fedatt', 'individual');
+    await credit('individual', fedatt.userId, 1, 'dev_seed');
+    const created = await api()
+      .post('/api/posts/drafts')
+      .set(bearer(fedatt.token))
+      .send({ postType: 'hackathon', title: 'Feed attach', body: 'A post with a file.' })
+      .expect(201);
+    const draftId = created.body.post.id as string;
+    const uploaded = await api()
+      .post(`/api/posts/${draftId}/attachments`)
+      .set(bearer(fedatt.token))
+      .attach(ATTACHMENT_UPLOAD.FIELD, PDF, { filename: 'blueprint.pdf', contentType: MIME.pdf })
+      .expect(201);
+    attachAttachmentId = uploaded.body.attachment.id as string;
+    attachPostId = ((
+      await api()
+        .post(`/api/posts/${draftId}/publish`)
+        .set(bearer(fedatt.token))
+        .expect(200)
+    ).body.post.id) as string;
   }, 60000);
 
   afterAll(async () => {
@@ -243,11 +372,20 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
     // published post backed by a ledger row (and `wallpub`, its author) also
     // stays, because deleting the post would violate credit_ledger_post_id_fkey
     // and the ledger rows that point at it cannot be removed (DB trigger).
-    // Everything deleteable is deleted below.
+    // Same for `fedatt` and its attach post (M2-5-PST-09 feed fixtures).
+    // Everything deleteable is deleted below, including the run's feed posts,
+    // so published posts never accumulate across runs.
+    await prisma.post.deleteMany({
+      where: { id: { in: feedPostIds.filter((id) => id !== attachPostId) } },
+    });
     await prisma.orgMember.deleteMany({ where: { orgId: { in: orgIds } } });
     await prisma.organization.deleteMany({ where: { id: { in: orgIds } } });
     await prisma.user.deleteMany({
-      where: { id: { in: userIds.filter((id) => id !== wallpub.userId) } },
+      where: {
+        id: {
+          in: userIds.filter((id) => id !== wallpub.userId && id !== fedatt.userId),
+        },
+      },
     });
     await redis.quit();
     await app.close();
@@ -390,6 +528,30 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       expect(body.balance).toBe(0);
       expect(body.canPublish).toBe(false);
     });
+  });
+
+  describe('credit check: 403 for an account side with no active membership', () => {
+    it.each(['organization', 'institution'] as const)(
+      'refuses a %s account that runs nothing',
+      async (accountType) => {
+        const orphan =
+          accountType === 'organization' ? orphanOrg : orphanInstitution;
+
+        const { body } = await api()
+          .get('/api/posts/credits/check')
+          .set(bearer(orphan.token))
+          .expect(403);
+
+        // The contract's exact refusal body (M2-5-PST-02 §5): the same
+        // message every other 403 uses, so the answer reveals nothing about
+        // what was missing - membership, approval, or anything else.
+        expect(body).toEqual({
+          statusCode: 403,
+          message: FORBIDDEN_MESSAGE,
+          error: 'Forbidden',
+        });
+      },
+    );
   });
 
   describe('credit check: a client-supplied account is refused', () => {
@@ -568,5 +730,339 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
         .set(bearer(pager.token))
         .expect(400);
     });
+  });
+
+  /**
+   * M2-5-PST-09: everyone signed in reads every published post of everyone;
+   * drafts of nobody; deleted ones of nobody. The visibility rule is one
+   * function in the service (feed.service.ts), so product decisions on
+   * privacy change it in exactly one place.
+   */
+  describe('feed: published posts of everyone, drafts of nobody (M2-5-PST-09)', () => {
+    const base = async () =>
+      (await api().get('/api/feed').query({ limit: 100 }).set(bearer(feedUserB.token)).expect(200)).body as {
+        posts: {
+          id: string;
+          postType: string;
+          accountType: string;
+          title: string | null;
+          excerpt: string | null;
+          tags: string | string[] | null;
+          publishedAt: string;
+          author: { displayName: string; avatarUrl: string | null };
+          details: Record<string, string>;
+        }[];
+        total: number;
+      };
+
+    it('counts the published posts in total and per domain, and 401s with no session', async () => {
+      const r = await api().get('/api/feed/counts').set(bearer(feedUserB.token)).expect(200);
+      const fromFeed = await api().get('/api/feed').query({ limit: 1 }).set(bearer(feedUserB.token)).expect(200);
+      expect(r.body.total).toBe(fromFeed.body.total);
+      expect(Object.keys(r.body.domains).sort()).toEqual([
+        'academic_research',
+        'ecosystem_enablement',
+        'talent_opportunities',
+        'ventures_innovation',
+      ]);
+      const sum = (Object.values(r.body.domains) as number[]).reduce((a, b) => a + b, 0);
+      expect(sum).toBe(r.body.total);
+      // A domain's count matches what filtering the feed by it returns.
+      for (const [domain, count] of Object.entries(r.body.domains)) {
+        const filtered = await api().get('/api/feed').query({ domain, limit: 1 }).set(bearer(feedUserB.token)).expect(200);
+        expect(filtered.body.total).toBe(count);
+      }
+      await api().get('/api/feed/counts').expect(401);
+    });
+
+    describe('engagement: like, reshare, comment', () => {
+      const stats = async (token: string) => {
+        const r = await api().get(`/api/feed/${feedPostIds[0]}`).set(bearer(token)).expect(200);
+        return r.body.post.stats as {
+          likes: number; comments: number; reshares: number; liked: boolean; reshared: boolean;
+        };
+      };
+
+      it('likes once per person, however many times it is pressed, and unlikes', async () => {
+        const id = feedPostIds[0];
+        await api().post(`/api/feed/${id}/like`).set(bearer(feedUserB.token)).expect(200);
+        const again = await api().post(`/api/feed/${id}/like`).set(bearer(feedUserB.token)).expect(200);
+        expect(again.body.stats).toMatchObject({ likes: 1, liked: true });
+
+        // The other reader sees the count but not "liked".
+        expect(await stats(feedUserA.token)).toMatchObject({ likes: 1, liked: false });
+
+        const gone = await api().delete(`/api/feed/${id}/like`).set(bearer(feedUserB.token)).expect(200);
+        expect(gone.body.stats).toMatchObject({ likes: 0, liked: false });
+      });
+
+      it('reshares and un-reshares, counted for everyone', async () => {
+        const id = feedPostIds[0];
+        const on = await api().post(`/api/feed/${id}/reshare`).set(bearer(feedUserB.token)).expect(200);
+        expect(on.body.stats).toMatchObject({ reshares: 1, reshared: true });
+        const off = await api().delete(`/api/feed/${id}/reshare`).set(bearer(feedUserB.token)).expect(200);
+        expect(off.body.stats).toMatchObject({ reshares: 0, reshared: false });
+      });
+
+      it('adds, lists and counts comments; only the writer may delete one', async () => {
+        const id = feedPostIds[0];
+        const made = await api()
+          .post(`/api/feed/${id}/comments`)
+          .set(bearer(feedUserB.token))
+          .send({ body: '  Great work  ' })
+          .expect(201);
+        expect(made.body.comment).toMatchObject({ body: 'Great work', mine: true });
+
+        const asA = await api().get(`/api/feed/${id}/comments`).set(bearer(feedUserA.token)).expect(200);
+        expect(asA.body.comments).toHaveLength(1);
+        expect(asA.body.comments[0].mine).toBe(false);
+        expect((await stats(feedUserA.token)).comments).toBe(1);
+
+        await api()
+          .delete(`/api/feed/${id}/comments/${made.body.comment.id}`)
+          .set(bearer(feedUserA.token))
+          .expect(403);
+        await api()
+          .delete(`/api/feed/${id}/comments/${made.body.comment.id}`)
+          .set(bearer(feedUserB.token))
+          .expect(204);
+        expect((await stats(feedUserA.token)).comments).toBe(0);
+      });
+
+      it('refuses an empty or over-long comment', async () => {
+        const id = feedPostIds[0];
+        await api().post(`/api/feed/${id}/comments`).set(bearer(feedUserB.token)).send({ body: '   ' }).expect(400);
+        await api()
+          .post(`/api/feed/${id}/comments`)
+          .set(bearer(feedUserB.token))
+          .send({ body: 'x'.repeat(1001) })
+          .expect(400);
+      });
+
+      it("gives a person their own post, like and reshare totals for the profile card, and nobody else's", async () => {
+        const id = feedPostIds[0];
+        await api().post(`/api/feed/${id}/like`).set(bearer(feedUserB.token)).expect(200);
+        await api().post(`/api/feed/${id}/reshare`).set(bearer(feedUserB.token)).expect(200);
+
+        const mineA = await api().get('/api/me/post-stats').set(bearer(feedUserA.token)).expect(200);
+        expect(mineA.body.posts).toBeGreaterThan(0);
+        expect(mineA.body.likes).toBeGreaterThanOrEqual(1);
+        expect(mineA.body.reshares).toBeGreaterThanOrEqual(1);
+
+        // B wrote nothing, so B's own numbers are zero whatever A received.
+        const mineB = await api().get('/api/me/post-stats').set(bearer(feedUserB.token)).expect(200);
+        expect(mineB.body).toEqual({ posts: 0, likes: 0, reshares: 0 });
+
+        await api().get('/api/me/post-stats').expect(401);
+        await api().delete(`/api/feed/${id}/like`).set(bearer(feedUserB.token)).expect(200);
+        await api().delete(`/api/feed/${id}/reshare`).set(bearer(feedUserB.token)).expect(200);
+      });
+
+      it('answers 404 for a post that is not published, and 401 with no session', async () => {
+        const missing = '00000000-0000-4000-8000-000000000000';
+        await api().post(`/api/feed/${missing}/like`).set(bearer(feedUserB.token)).expect(404);
+        await api().get(`/api/feed/${missing}/comments`).set(bearer(feedUserB.token)).expect(404);
+        await api().post(`/api/feed/${feedPostIds[0]}/like`).expect(401);
+      });
+    });
+
+    it('401s an anonymous caller on every feed route', async () => {
+      const list = await api().get('/api/feed').expect(401);
+      expect(list.body).toEqual({ message: SESSION_EXPIRED_MESSAGE });
+      await api().get(`/api/feed/${feedPostIds[0]}`).expect(401);
+      await api()
+        .get(`/api/feed/${attachPostId}/attachments/${attachAttachmentId}/file`)
+        .expect(401);
+      await api().get('/api/feed').set(bearer('forged')).expect(401);
+    });
+
+    it("shows user A's published posts to user B, with author name, avatar and tags", async () => {
+      const body = await base();
+      const hack = body.posts.find((p) => p.title === `Hack ${suffix}`);
+      expect(hack).toBeDefined();
+      expect(hack?.postType).toBe('hackathon');
+      expect(hack?.accountType).toBe('individual');
+      // The comma-joined string is handed through as saved; the web reads it
+      // with tagsOf(), which already handles both saved shapes.
+      expect(hack?.tags).toBe('ev,ct');
+      // 400 chars come back as a 280-char excerpt plus the ellipsis.
+      expect(hack?.excerpt).toBe('A'.repeat(280) + '…');
+      // The author's own type-specific text comes through; tags, numbers,
+      // objects and blank values do not, and an oversized value is cut to 300.
+      expect(hack?.details).toEqual({
+        mode: 'Hybrid',
+        prize: '5,00,000',
+        registerLink: 'https://hack.example/register',
+        long: 'x'.repeat(300),
+      });
+      expect(hack?.author).toEqual({
+        displayName: 'Posts feda',
+        avatarUrl: `https://cdn.iihub.test/feed-a-${suffix}.png`,
+      });
+
+      const paper = body.posts.find((p) => p.title === `Paper ${suffix}`);
+      expect(paper?.tags).toEqual(['ai', 'ml']);
+      expect(paper?.details).toEqual({});
+      expect(paper?.excerpt).toBe('A short published body.');
+    });
+
+    it('never lists a draft or a deleted post, neither one of anyone and neither the owner\'s own draft', async () => {
+      const drafts = (await api().get('/api/posts/drafts?limit=100').set(bearer(feedUserA.token)).expect(200))
+        .body.drafts as { id: string }[];
+      expect(await base()).toMatchObject({
+        posts: expect.not.arrayContaining(drafts),
+      });
+
+      const body = await base();
+      expect(body.posts.find((p) => p.title === `Draft ${suffix}`)).toBeUndefined();
+      expect(body.posts.find((p) => p.title === `Deleted ${suffix}`)).toBeUndefined();
+    });
+
+    it('orders strictly newest published first', async () => {
+      const times = (await base()).posts.map((p) => Date.parse(p.publishedAt));
+      for (let i = 1; i < times.length; i++) {
+        expect(times[i - 1]).toBeGreaterThanOrEqual(times[i]);
+      }
+      // A attaches the same instant nowhere: the mar-2 post is before mar-1.
+      const ids = (await base()).posts.map((p) => p.title);
+      expect(ids.indexOf(`Hack ${suffix}`)).toBeLessThan(ids.indexOf(`Paper ${suffix}`));
+    });
+
+    it('labels an organisation post with the organisation, not the admin', async () => {
+      const post = (await base()).posts.find((p) => p.title === `Grant call ${suffix}`);
+      expect(post).toBeDefined();
+      expect(post?.accountType).toBe('organization');
+      expect(post?.author).toEqual({ displayName: `Org a ${suffix}`, avatarUrl: null });
+    });
+
+    it('carries no private data and no internal account ids', async () => {
+      const body = (await base()) as unknown as Record<string, unknown>;
+      const stringified = JSON.stringify(body);
+      expect(stringified).not.toMatch(/"(email|phone|accountId|account_id|authorId|createdBy|created_by)"/);
+      // Only the keys the contract names.
+      const first = (body.posts as Record<string, unknown>[]).find(
+        (p) => p.title === `Hack ${suffix}`,
+      );
+      expect(Object.keys(first as Record<string, unknown>).sort()).toEqual([
+        'accountType',
+        'attachmentCount',
+        'author',
+        'coverId',
+        'details',
+        'excerpt',
+        'id',
+        'postType',
+        'publishedAt',
+        'stats',
+        'tags',
+        'title',
+      ]);
+      expect(Object.keys(first?.author as Record<string, unknown>).sort()).toEqual([
+        'avatarUrl',
+        'displayName',
+      ]);
+    });
+
+    it('filters by type and by domain, both honestly', async () => {
+      const typePage = (await api().get('/api/feed?type=hackathon').set(bearer(feedUserB.token)).expect(200)).body;
+      expect(typePage.posts.map((p: { postType: string }) => p.postType)).toEqual(
+        typePage.posts.map(() => 'hackathon'),
+      );
+      expect(typePage.posts.find((p: { title: string }) => p.title === `Hack ${suffix}`)).toBeDefined();
+      expect(typePage.posts.find((p: { title: string }) => p.title === `Paper ${suffix}`)).toBeUndefined();
+
+      const domainPage = (await api().get('/api/feed?domain=academic_research').set(bearer(feedUserB.token)).expect(200))
+        .body;
+      const inDomain = new Set(['ug_stem_project', 'pg_project', 'thesis', 'research_paper']);
+      expect(domainPage.posts.map((p: { postType: string }) => p.postType) as string[]).toEqual(
+        domainPage.posts.filter((p: { postType: string }) => inDomain.has(p.postType)).map((p: { postType: string }) => p.postType),
+      );
+      expect(domainPage.posts.find((p: { title: string }) => p.title === `Paper ${suffix}`)).toBeDefined();
+      expect(domainPage.posts.find((p: { title: string }) => p.title === `Hack ${suffix}`)).toBeUndefined();
+
+      await api().get('/api/feed?domain=no_such_domain').set(bearer(feedUserB.token)).expect(400);
+      await api().get('/api/feed?type=pizza').set(bearer(feedUserB.token)).expect(400);
+      // Anything undeclared is refused: the session carries nothing extra.
+      await api().get('/api/feed?authorId=nonsense').set(bearer(feedUserB.token)).expect(400);
+    });
+
+    it('pages with limit/offset and caps limit at 50', async () => {
+      const baseList = (await base()).posts;
+      expect(baseList.length).toBeLessThanOrEqual(50);
+
+      const sliced = (await api().get('/api/feed?limit=2&offset=1').set(bearer(feedUserB.token)).expect(200)).body;
+      expect(sliced.posts).toHaveLength(2);
+      expect(sliced.posts[0]).toEqual(baseList[1]);
+      expect(sliced.posts[1]).toEqual(baseList[2]);
+
+      // A limit beyond the cap returns exactly what 50 returns, never more.
+      const capped = (await api().get('/api/feed?limit=500').set(bearer(feedUserB.token)).expect(200)).body;
+      expect(capped.posts.length).toBeLessThanOrEqual(50);
+      const fifty = (await api().get('/api/feed?limit=50').set(bearer(feedUserB.token)).expect(200)).body;
+      expect(capped.posts.map((p: { id: string }) => p.id)).toEqual(fifty.posts.map((p: { id: string }) => p.id));
+      const zero = (await api().get('/api/feed?limit=0').set(bearer(feedUserB.token)).expect(200)).body;
+      expect(zero.posts).toHaveLength(1);
+    });
+
+    it('serves one published post to anyone signed in, 404 for drafts and deleted ones', async () => {
+      const hackId = (await base()).posts.find((p) => p.title === `Hack ${suffix}`)?.id ?? '';
+
+      const { body } = await api().get(`/api/feed/${hackId}`).set(bearer(feedUserB.token)).expect(200);
+      expect(body.post).toMatchObject({
+        id: hackId,
+        postType: 'hackathon',
+        tags: 'ev,ct',
+        body: 'A'.repeat(400), // the full body, not the excerpt
+      });
+      expect(Array.isArray(body.post.attachments)).toBe(true);
+
+      // A draft is never readable here - not even its owner's.
+      const drafts = (await api().get('/api/posts/drafts?limit=100').set(bearer(feedUserA.token)).expect(200))
+        .body.drafts as { id: string }[];
+      await api().get(`/api/feed/${drafts[0].id}`).set(bearer(feedUserA.token)).expect(404);
+
+      // nor a deleted published post.
+      const deadId = (await noSuchDeleted())?.id;
+      expect(deadId).toBeDefined();
+      await api().get(`/api/feed/${deadId}`).set(bearer(feedUserB.token)).expect(404);
+
+      // A malformed id is a 400, not a probe.
+      await api().get('/api/feed/not-a-uuid').set(bearer(feedUserB.token)).expect(400);
+    });
+
+    it('never serves an attachment that has not scanned clean', async () => {
+      const { body } = await api()
+        .get(`/api/feed/${attachPostId}`)
+        .set(bearer(feedUserB.token))
+        .expect(200);
+      expect(body.post.attachments).toEqual([
+        expect.objectContaining({ id: attachAttachmentId, scanStatus: 'pending' }),
+      ]);
+
+      // pending -> 409, whoever asks (foreign viewer, then the owner too).
+      await api()
+        .get(`/api/feed/${attachPostId}/attachments/${attachAttachmentId}/file`)
+        .set(bearer(feedUserB.token))
+        .expect(409);
+      await api()
+        .get(`/api/feed/${attachPostId}/attachments/${attachAttachmentId}/file`)
+        .set(bearer(fedatt.token))
+        .expect(409);
+
+      // An attachment id from another post is "not found", not a leak.
+      const ownAttachment = (await api()
+        .get('/api/posts/drafts?limit=1')
+        .set(bearer(feedUserA.token))
+        .expect(200));
+      void ownAttachment;
+      await api()
+        .get(`/api/feed/${attachPostId}/attachments/${feedPostIds[0]}/file`)
+        .set(bearer(feedUserB.token))
+        .expect(404);
+    });
+
+    /** The deleted post's id, for the detail 404. */
+    const noSuchDeleted = async () =>
+      prisma.post.findFirst({ where: { deletedAt: { not: null }, id: { in: feedPostIds } }, select: { id: true } });
   });
 });

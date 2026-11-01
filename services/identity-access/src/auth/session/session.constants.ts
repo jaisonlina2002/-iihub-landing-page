@@ -5,15 +5,22 @@
 
 /** A session with no authenticated request for this long is dead.
  *
- * Origin: TC_AUTH_008 (30 minutes). Product decision 30 Oct 2026: users were
- * being logged out mid-work, so this was lengthened to 7 days — effectively
- * "a working week", with the separate absolute cap remaining the real limit.
+ * Origin: TC_AUTH_008 (30 minutes). Product decision 30 Oct 2026 lengthened
+ * it to 7 days because users were being logged out mid-work; on 31 Oct 2026
+ * it was set to 1 hour. The separate absolute cap below stays the hard limit.
  * TC_AUTH_008 still runs, but against the current window (see its spec).
  */
-export const SESSION_IDLE_TIMEOUT_SECONDS = 7 * 24 * 60 * 60;
+export const SESSION_IDLE_TIMEOUT_SECONDS = 60 * 60;
 
 /** Hard cap from login, however active the session stays (7 days). */
 export const SESSION_ABSOLUTE_LIFETIME_SECONDS = 7 * 24 * 60 * 60;
+
+/**
+ * "Remember this device": how long a device that passed the emailed code once
+ * may skip it at sign-in (Product decision 31 Oct 2026: 30 days). The password
+ * is always asked; only the code is skipped.
+ */
+export const TRUSTED_DEVICE_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
 
 /** A 4th login evicts the oldest of these. */
 export const MAX_SESSIONS_PER_USER = 3;

@@ -8,6 +8,10 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      boxShadow: {
+        // A white card on the tinted page: a tight edge plus a soft lift.
+        card: "0 1px 2px rgba(30, 27, 75, 0.1), 0 8px 20px -8px rgba(30, 27, 75, 0.18)",
+      },
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",

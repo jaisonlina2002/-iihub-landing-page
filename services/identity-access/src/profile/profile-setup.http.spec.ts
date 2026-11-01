@@ -314,6 +314,26 @@ Python`), 'cv-2.txt').expect(200);
     });
   });
 
+  it('the cover: a built-in cover or a small image can be saved, reloaded and removed, and nothing else is accepted', async () => {
+    const preset = await as(tokenA).put('/api/profile/cover', { cover: 'preset:ocean' }).expect(200);
+    expect(preset.body).toEqual({ coverUrl: 'preset:ocean' });
+    expect((await as(tokenA).get('/api/profile/setup').expect(200)).body.coverUrl).toBe('preset:ocean');
+
+    const image = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
+    expect((await as(tokenA).put('/api/profile/cover', { cover: image }).expect(200)).body).toEqual({ coverUrl: image });
+
+    for (const bad of ['https://example.org/c.png', 'javascript:alert(1)', 'preset:Bad Name', 'data:text/html;base64,AAAA', 42]) {
+      await as(tokenA).put('/api/profile/cover', { cover: bad }).expect(400);
+    }
+
+    // Another person's cover is theirs alone.
+    expect((await as(tokenB).get('/api/profile/setup').expect(200)).body.coverUrl).toBeNull();
+
+    // An empty value goes back to the default cover.
+    expect((await as(tokenA).put('/api/profile/cover', { cover: '' }).expect(200)).body).toEqual({ coverUrl: null });
+    await request(app.getHttpServer()).put('/api/profile/cover').send({ cover: 'preset:ocean' }).expect(401);
+  });
+
   it('step 1 validates username, personas and About-me length', async () => {
     await as(tokenA)
       .put('/api/profile/setup/step-1', { username: 'ab' })

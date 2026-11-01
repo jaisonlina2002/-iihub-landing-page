@@ -19,6 +19,7 @@ import {
   composeFullName,
 } from '../auth/registration/registration.constants';
 import { SessionService } from '../auth/session/session.service';
+import { TrustedDeviceService } from '../auth/session/trusted-device.service';
 import { Prisma } from '../generated/prisma/client';
 import { OtpService } from '../otp/otp.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -83,6 +84,7 @@ export class AccountService {
     private readonly prisma: PrismaService,
     private readonly otp: OtpService,
     private readonly sessions: SessionService,
+    private readonly trustedDevices: TrustedDeviceService,
     private readonly audit: AuditService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
   ) {}
@@ -117,6 +119,8 @@ export class AccountService {
     for (const id of await this.sessions.listSessionIds(userId)) {
       if (id !== ctx.sessionId) await this.sessions.revoke(userId, id);
     }
+    // Remembered devices (the 30-day "skip the code" cookie) are forgotten too.
+    await this.trustedDevices.revokeAll(userId);
 
     await this.log(userId, 'password_change', ctx);
     return { message: 'Password changed. Other devices have been signed out.' };

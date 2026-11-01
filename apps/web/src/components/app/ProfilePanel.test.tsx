@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import AppShell from './AppShell';
 import ProfilePanel from './ProfilePanel';
@@ -89,20 +89,26 @@ describe('Edit buttons', () => {
 });
 
 describe('Opening the panel from the shell', () => {
-  it('the My profile tab opens the side panel instead of a page, and Esc closes it', () => {
+  it('My profile in the account menu opens the side panel instead of a page, and Esc closes it', () => {
     render(<AppShell>content</AppShell>);
     expect(screen.queryByRole('dialog', { name: 'My Profile' })).toBeNull();
 
-    fireEvent.click(screen.getAllByRole('button', { name: /My profile/ })[0]);
+    const trigger = screen.getByRole('button', { name: 'My account menu' });
+    fireEvent.click(trigger);
+    const menu = document.getElementById(trigger.getAttribute('aria-controls')!) as HTMLElement;
+    fireEvent.click(within(menu).getByRole('button', { name: 'My profile' }));
     expect(screen.getByRole('dialog', { name: 'My Profile' })).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'My Profile' })).toBeNull();
   });
 
-  it('the header profile button opens it too', () => {
+  it('My profile in the My account menu opens it too', () => {
     render(<AppShell>content</AppShell>);
-    fireEvent.click(screen.getByRole('button', { name: 'Open profile panel' }));
+    const trigger = screen.getByRole('button', { name: 'My account menu' });
+    fireEvent.click(trigger);
+    const panel = document.getElementById(trigger.getAttribute('aria-controls')!) as HTMLElement;
+    fireEvent.click(within(panel).getByRole('button', { name: 'My profile' }));
     expect(screen.getByRole('dialog', { name: 'My Profile' })).toBeInTheDocument();
   });
 });
