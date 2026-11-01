@@ -38,12 +38,12 @@ const PATH = {
 
 /** The pill colours of the design. */
 export const TONE = {
-  amber: "bg-amber-50 text-amber-800 border border-amber-200/60",
-  indigo: "bg-[#3525cd]/10 text-[#3525cd]",
-  green: "bg-[#ECFDF5] text-[#128807] border border-[#A7F3D0]/60",
-  blue: "bg-[#dce9ff] text-[#3525cd]",
-  brown: "bg-[#924f00]/10 text-[#924f00]",
-  red: "bg-[#ffdad6] text-[#93000a]",
+  amber: "bg-amber-50 text-amber-800 border border-amber-200",
+  indigo: "bg-[#EEF2FF] text-[#3525cd] border border-[#C7D2FE]",
+  green: "bg-[#ECFDF5] text-[#128807] border border-[#A7F3D0]",
+  blue: "bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE]",
+  brown: "bg-amber-50 text-[#924f00] border border-amber-200",
+  red: "bg-rose-50 text-rose-800 border border-rose-200",
 } as const;
 
 /** The button colours of the design. */
@@ -188,7 +188,7 @@ export default function PostCard({
   return (
     <article
       data-testid="feed-post"
-      className="[font-family:var(--font-inter),sans-serif] relative flex flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-sm transition hover:border-[#c3c0ff] hover:shadow-md focus-within:ring-2 focus-within:ring-[#4f46e5]/25"
+      className="[font-family:var(--font-inter),sans-serif] relative flex flex-col overflow-hidden rounded-2xl border border-[#c3ceec] bg-white shadow-card transition hover:border-[#b8b3ff] hover:shadow-[0_4px_20px_rgba(53,37,205,0.10)] focus-within:ring-2 focus-within:ring-[#4f46e5]/25"
     >
       <div className="flex flex-col gap-3.5 p-5 sm:p-6">
         {/* Header: Author info, verified status & Domain/Status badges */}
@@ -261,7 +261,7 @@ export default function PostCard({
 
         {/* Chips row: post category / type and status */}
         <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-[#3525cd]/10 px-2.5 py-0.5 text-xs font-semibold text-[#3525cd]">
+          <span className="rounded-full bg-[#EEF2FF] text-[#3525cd] border border-[#C7D2FE] px-2.5 py-0.5 text-xs font-semibold">
             {typeName}
           </span>
           {pillText && (isVerifiedAccount || f("ip")) ? (
@@ -342,7 +342,7 @@ export default function PostCard({
               >
                 <path d="M9 3v2M15 3v2M9 19v2M15 19v2M3 9h2M3 15h2M19 9h2M19 15h2M7 7h10v10H7z" />
               </svg>
-              <span>{f("prototype") || f("stage") || (post.postType.includes("project") ? "Field Prototype • Lab Tested" : "Verified Project")}</span>
+              <span>{f("prototype") || (f("stage") ? `Stage: ${f("stage")}` : null) || (post.postType.includes("project") ? "Field Prototype" : "Verified Project")}</span>
             </div>
             {(post.attachmentCount ?? 0) > 1 ? (
               <span className="absolute right-3 top-3 rounded-lg bg-[#0F172A]/85 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-md">
@@ -479,7 +479,7 @@ export default function PostCard({
             {tags.map((t) => (
               <li
                 key={t}
-                className="rounded-full bg-[#3525cd]/10 px-2.5 py-0.5 text-xs font-semibold text-[#3525cd] transition hover:bg-[#3525cd]/15"
+                className="rounded-full bg-[#EEF2FF] text-[#3525cd] border border-[#E0E7FF] px-2.5 py-0.5 text-xs font-semibold transition hover:bg-[#E0E7FF]"
               >
                 #{t}
               </li>
@@ -504,6 +504,7 @@ export default function PostCard({
         initial={post.stats}
         onCommentClick={onOpen ? () => onOpen(post.id, { comment: true }) : undefined}
         onStats={onStats}
+        connectLabel={isVerifiedAccount ? "Connect" : undefined}
       />
     </article>
   );

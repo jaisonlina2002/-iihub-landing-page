@@ -153,7 +153,7 @@ export default function AppShell({
   const showPost = !isOrg && !onPage('/create');
 
   return (
-    <div className="app-theme min-h-screen">
+    <div className="app-theme min-h-screen bg-[#F1F4F9]">
       <header className="sticky top-0 z-40">
         {/* The design's tri-colour line: saffron, white, green. */}
         <div aria-hidden="true" className="flex h-[3px] w-full">
@@ -215,7 +215,7 @@ export default function AppShell({
 
       </header>
 
-      <main id="app-main">{children}</main>
+      <main id="app-main" className="min-h-[calc(100vh-67px)] bg-[#F1F4F9]">{children}</main>
 
       {profileOpen ? <ProfileDrawer onClose={() => setProfileOpen(false)} /> : null}
       {isOrg ? null : <ProfileEditor />}

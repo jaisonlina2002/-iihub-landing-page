@@ -28,7 +28,21 @@
   --brand-rust: 180 95 6; /* saffron dark enough for small text */
   --brand-green: 18 136 7; /* India green #128807 */
   --brand-mist: 238 242 255; /* indigo-50 */
-  background: linear-gradient(180deg, #e0e7f6 0, #eaeff9 360px, #eaeff9 100%) fixed; /* soft indigo-tinted grey, so white cards stand out */
+  /* The palette of the signed-in screens. The page is a deep indigo-tinted
+     blue-grey with a saffron glow at one corner and an indigo glow at the other,
+     so the white cards (and the tinted panels inside them) stand out instead of
+     melting into a white page.
+       page      #D5DDF4 to #E4E9F8     cards  #FFFFFF, border #C3CEEC
+       tints     #EFF4FF (indigo)  #FFF7ED (saffron)  #ECFDF5 (green)  #FAF5FF (violet)
+       ink       #0B1C30 / #565E74     brand  indigo #3525CD  saffron #FF9933  green #128807 */
+  --page-ink: #0b1c30;
+  --card-border: #c3ceec;
+  background-color: #dde4f6;
+  background-image:
+    radial-gradient(1100px 520px at 105% -6%, rgba(255, 153, 51, 0.24), transparent 62%),
+    radial-gradient(1000px 560px at -6% -6%, rgba(79, 70, 229, 0.26), transparent 64%),
+    linear-gradient(180deg, #d5ddf4 0, #e1e7f7 520px, #e6eaf8 100%);
+  background-attachment: fixed;
   color: #0f172a;
   /* Prototype typeface. Headings use the same family here, and `font-mono`
      (small labels, figures) is JetBrains Mono, as in the prototype. */
@@ -70,6 +84,20 @@ body {
   .font-heading {
     font-family: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
   }
+}
+
+/* Hide scrollbars completely for .no-scrollbar elements */
+.no-scrollbar::-webkit-scrollbar,
+*::-webkit-scrollbar.no-scrollbar,
+.no-scrollbar *::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
 }
 
 /*

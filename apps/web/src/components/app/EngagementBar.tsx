@@ -30,10 +30,6 @@ function Ico({ d, filled }: { d: string; filled?: boolean }) {
   );
 }
 
-const base =
-  "relative z-10 inline-flex min-h-[44px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[12px] font-semibold sm:flex-row sm:gap-1.5 sm:text-[13px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-60";
-const idle = "text-[#565e74] hover:bg-[#eff4ff] hover:text-[#3525cd]";
-
 export function postUrl(id: string): string {
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   return `${origin}/post/${id}`;
@@ -46,6 +42,7 @@ export default function EngagementBar({
   onCommentClick,
   onStats,
   variant = "bar",
+  connectLabel,
 }: {
   postId: string;
   title: string;
@@ -55,6 +52,8 @@ export default function EngagementBar({
   onStats?: (stats: PostStats) => void;
   /** "bar": counts and four labelled buttons (the feed). "icons": a compact row of icon buttons (the post's footer). */
   variant?: "bar" | "icons";
+  /** When set, a primary "Connect" CTA is shown on the right of the bar (org/institution posts). */
+  connectLabel?: string;
 }) {
   const [stats, setStats] = useState<PostStats>(initial ?? NO_STATS);
   const [busy, setBusy] = useState(false);
@@ -228,6 +227,14 @@ export default function EngagementBar({
             <span className="hidden sm:inline">Share</span>
           </button>
         </div>
+        {connectLabel ? (
+          <a
+            href="#connect"
+            className="relative z-10 flex shrink-0 items-center gap-1.5 rounded-xl bg-[#3525cd] px-4 py-1.5 text-xs sm:text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+          >
+            {connectLabel}
+          </a>
+        ) : null}
       </div>
     </div>
   );
