@@ -127,12 +127,22 @@ async function pickType(label: string) {
   fireEvent.click(within(group).getByRole('radio', { name: label }));
 }
 
+/** The fields UG STEM Project needs before it can be published. */
+function fillUgStemRequired() {
+  fireEvent.change(screen.getByLabelText('College / institution'), { target: { value: 'IIT Patna' } });
+  fireEvent.change(screen.getByLabelText('Domain / subject area'), { target: { value: 'Agriculture' } });
+  fireEvent.change(screen.getByLabelText('Faculty mentor'), { target: { value: 'Dr. Rao (IISc)' } });
+  fireEvent.change(screen.getByLabelText('Project status'), { target: { value: 'Prototype' } });
+  fireEvent.click(screen.getByRole('radio', { name: /Open source/ }));
+}
+
 /** Pick the first catalog tile, then fill the fields several cases share. */
 async function chooseTypeAndWrite() {
   fireEvent.click((await typeTiles())[0]);
   fireEvent.change(screen.getByLabelText('Project Title'), {
     target: { value: 'My project' },
   });
+  fillUgStemRequired();
   await waitFor(() =>
     fireEvent.change(screen.getByLabelText('Description'), {
       target: { value: 'My project\nA long enough description.' },
@@ -201,7 +211,7 @@ describe('Create post', () => {
       postType: 'ug_stem_project',
       title: '',
       body: 'My project\nA long enough description.',
-      details: { domain: '', mentor: '', tags: '' },
+      details: { tags: '' },
     });
     // localStorage no longer holds drafts: the server copy is the only one.
     expect(window.localStorage.getItem('iihub.postDrafts.v1')).toBeNull();
@@ -541,7 +551,14 @@ describe('PST-05 drafts and publish (the real routes)', () => {
       postType: 'ug_stem_project',
       title: 'My project',
       body: 'My project\nA long enough description, edited.',
-      details: { domain: '', mentor: '', tags: '' },
+      details: {
+        institution: 'IIT Patna',
+        domain: 'Agriculture',
+        mentor: 'Dr. Rao (IISc)',
+        projectStatus: 'Prototype',
+        ip: 'Open source',
+        tags: '',
+      },
     });
     expect(createDraft).toHaveBeenCalledTimes(1);
   });
@@ -601,56 +618,71 @@ describe('PST-05 drafts and publish (the real routes)', () => {
 describe('Per-type fields, as the reference shows them', () => {
   beforeEach(resetMocks);
 
-  it('shows the academic fields for UG STEM: titled title, a free-text domain, mentor', async () => {
+  it('shows the academic fields for UG STEM: its own institution, domain, mentor, status, IP choice and link', async () => {
     render(<CreatePostPage />);
     fireEvent.click((await typeTiles())[0]);
 
     expect(screen.getByLabelText('Project Title')).toHaveAttribute(
       'placeholder',
-      'e.g., Low-Cost LoRa Sensor Nodes...',
+      'e.g., Low-Cost LoRa Sensor Nodes for Precision Farming',
     );
-    // The Domain is typed, not picked: no list has been approved, so no list is
-    // shown and nothing is preselected or saved unless the person writes it.
-    const domain = screen.getByLabelText('Domain');
+    expect(screen.getByRole('region', { name: 'STEM academic track details' })).toBeInTheDocument();
+    // The Domain is typed, not picked: no list has been approved.
+    const domain = screen.getByLabelText('Domain / subject area');
     expect(domain.tagName).toBe('INPUT');
     expect(domain).toHaveValue('');
-    expect(domain).toHaveAttribute('placeholder', 'Domain / Subject Area...');
-    expect(within(document.body).queryByRole('option', { name: 'Agriculture & Drone Systems' })).toBeNull();
-    expect(screen.getByLabelText('Mentor / Guide Name (Optional)')).toBeInTheDocument();
+    expect(screen.getByLabelText('College / institution')).toBeInTheDocument();
+    expect(screen.getByLabelText('Faculty mentor')).toBeInTheDocument();
+    expect(
+      within(screen.getByLabelText('Project status'))
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Select…', 'Concept', 'Prototype', 'Lab validated', 'Field tested']);
+    expect(
+      within(screen.getByRole('radiogroup', { name: /IP protection status/ }))
+        .getAllByRole('radio')
+        .map((r) => (r as HTMLInputElement).value),
+    ).toEqual(['Open source', 'Ready for patent', 'Patented']);
+    expect(screen.getByLabelText('Repository / schematics link')).toHaveAttribute('type', 'url');
     expect(screen.getByLabelText('Description')).toBeInTheDocument();
   });
 
-  it('saves exactly what was typed in Domain, and nothing when it is left empty', async () => {
+  it('saves exactly what was typed in Domain, and nothing for the fields left empty', async () => {
     render(<CreatePostPage />);
     fireEvent.click((await typeTiles())[0]);
     fireEvent.change(screen.getByLabelText('Description'), {
       target: { value: 'My project\nA long enough description.' },
     });
-    fireEvent.change(screen.getByLabelText('Domain'), { target: { value: '  Solid-state batteries ' } });
+    fireEvent.change(screen.getByLabelText('Domain / subject area'), { target: { value: '  Solid-state batteries ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
     await waitFor(() => expect(createDraft).toHaveBeenCalledTimes(1));
     expect(createDraft).toHaveBeenCalledWith(
-      expect.objectContaining({ details: expect.objectContaining({ domain: 'Solid-state batteries' }) }),
+      expect.objectContaining({ details: { domain: 'Solid-state batteries', tags: '' } }),
     );
   });
 
-  it('shows the startup fields for Startup Idea: stage select + location', async () => {
+  it('shows the startup fields for Startup Idea: stage, looking for, problem, market and location', async () => {
     render(<CreatePostPage />);
     await pickType('Startup Idea');
 
     expect(screen.getByLabelText('Startup Idea Title')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Startup concept details' })).toBeInTheDocument();
     expect(
       within(screen.getByLabelText('Stage'))
         .getAllByRole('option')
         .map((option) => option.textContent),
-    ).toEqual(['Idea Stage', 'MVP / Prototype', 'Seed Funded', 'Growth Stage']);
-    expect(screen.getByLabelText('Location (e.g., Bengaluru)')).toBeInTheDocument();
-    // An academic-only field never appears on a startup type.
-    expect(screen.queryByLabelText('Mentor / Guide Name (Optional)')).toBeNull();
+    ).toEqual(['Select…', 'Idea', 'Canvas', 'Proof-of-concept wireframe']);
+    expect(screen.getByLabelText('Looking for').tagName).toBe('SELECT');
+    expect(screen.getByLabelText('Problem statement').tagName).toBe('TEXTAREA');
+    expect(screen.getByLabelText('Target market')).toBeInTheDocument();
+    expect(screen.getByLabelText('Location')).toBeInTheDocument();
+    // Fields of other types never appear on a startup idea.
+    expect(screen.queryByLabelText('Faculty mentor')).toBeNull();
+    expect(screen.queryByLabelText('Monthly stipend')).toBeNull();
   });
 
-  it('shows the opening fields for Internship Opening: company, payment, rate, location', async () => {
+  it('shows the opening fields for Internship Opening: company, duration, stipend, mode, skills and dates', async () => {
     render(<CreatePostPage />);
     await pickType('Internship Opening');
 
@@ -658,17 +690,26 @@ describe('Per-type fields, as the reference shows them', () => {
       'placeholder',
       'e.g., EV Battery Management Intern',
     );
-    expect(screen.getByLabelText('Company / Organization')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Paid internship details' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Company')).toBeInTheDocument();
     expect(
-      within(screen.getByLabelText('Payment'))
+      within(screen.getByLabelText('Duration'))
         .getAllByRole('option')
         .map((option) => option.textContent),
-    ).toEqual(['Paid', 'Fee', 'Free']);
-    expect(screen.getByLabelText('Stipend / Salary')).toBeInTheDocument();
-    expect(screen.getByLabelText('Location')).toBeInTheDocument();
+    ).toEqual(['Select…', '2 months', '3 months', '4 months', '5 months', '6 months']);
+    const stipend = screen.getByLabelText('Monthly stipend');
+    expect(stipend).toHaveAttribute('type', 'number');
+    expect(stipend).toHaveAttribute('min', '15000');
+    expect(screen.getByText(/at least ₹15,000 a month/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Work mode')).toBeInTheDocument();
+    expect(screen.getByLabelText('Required skills')).toBeInTheDocument();
+    expect(screen.getByLabelText('Apply by')).toHaveAttribute('type', 'date');
+    expect(screen.getByLabelText('Application link')).toHaveAttribute('type', 'url');
+    // No "free" internship: the old Paid / Fee / Free choice is gone.
+    expect(screen.queryByLabelText('Payment')).toBeNull();
   });
 
-  it('shows the sponsored fields for Hackathon: sponsor body + reward', async () => {
+  it('shows the hackathon fields: organiser, dates, mode, tracks, prize and a registration link', async () => {
     render(<CreatePostPage />);
     await pickType('Hackathon');
 
@@ -676,17 +717,26 @@ describe('Per-type fields, as the reference shows them', () => {
       'placeholder',
       'e.g., National AgriTech Hackathon 2026',
     );
-    expect(screen.getByLabelText('Sponsoring Company / Body')).toBeInTheDocument();
-    expect(screen.getByLabelText('Reward / Stipend')).toBeInTheDocument();
+    expect(screen.getByLabelText('Organising college / body')).toBeInTheDocument();
+    expect(screen.getByLabelText('Starts')).toHaveAttribute('type', 'date');
+    expect(screen.getByLabelText('Ends')).toHaveAttribute('type', 'date');
+    expect(screen.getByLabelText('Mode').tagName).toBe('SELECT');
+    expect(screen.getByLabelText('Tracks')).toBeInTheDocument();
+    expect(screen.getByLabelText('Prize pool')).toBeInTheDocument();
+    expect(screen.getByLabelText('Registration link')).toHaveAttribute('type', 'url');
+    expect(screen.queryByLabelText('Sponsoring Company / Body')).toBeNull();
   });
 
-  it('shows the provider fields for Funding Opportunity: provider + the availability line', async () => {
+  it('shows the funding fields: entity, type, grant size, deadline and eligibility', async () => {
     render(<CreatePostPage />);
     await pickType('Funding Opportunity');
 
     expect(screen.getByLabelText('Funding Program Title')).toBeInTheDocument();
-    expect(screen.getByLabelText('Provider / Organization Name')).toBeInTheDocument();
-    expect(screen.getByLabelText('Amount / Location / Availability')).toBeInTheDocument();
+    expect(screen.getByLabelText('Disbursing entity')).toBeInTheDocument();
+    expect(screen.getByLabelText('Funding type').tagName).toBe('SELECT');
+    expect(screen.getByLabelText('Grant size')).toBeInTheDocument();
+    expect(screen.getByLabelText('Application deadline')).toHaveAttribute('type', 'date');
+    expect(screen.getByLabelText('Eligibility')).toBeInTheDocument();
   });
 
   it('swaps the fields with the type and keeps each type’s text separate', async () => {
@@ -695,31 +745,31 @@ describe('Per-type fields, as the reference shows them', () => {
     fireEvent.change(screen.getByLabelText('Project Title'), {
       target: { value: 'My LoRa title' },
     });
-    fireEvent.change(screen.getByLabelText('Mentor / Guide Name (Optional)'), {
+    fireEvent.change(screen.getByLabelText('Faculty mentor'), {
       target: { value: 'Dr. Rao' },
     });
 
     await pickType('Hackathon');
     expect(screen.queryByLabelText('Project Title')).toBeNull();
-    fireEvent.change(screen.getByLabelText('Sponsoring Company / Body'), {
+    expect(screen.queryByLabelText('Faculty mentor')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Organising college / body'), {
       target: { value: 'ISRO' },
     });
 
     await pickType('UG STEM Project');
     expect(screen.getByLabelText('Project Title')).toHaveValue('My LoRa title');
-    expect(screen.getByLabelText('Mentor / Guide Name (Optional)')).toHaveValue('Dr. Rao');
+    expect(screen.getByLabelText('Faculty mentor')).toHaveValue('Dr. Rao');
 
     await pickType('Hackathon');
-    expect(screen.getByLabelText('Sponsoring Company / Body')).toHaveValue('ISRO');
+    expect(screen.getByLabelText('Organising college / body')).toHaveValue('ISRO');
     expect(screen.getByLabelText('Hackathon Title')).toHaveValue('');
   });
 
-  it('keeps every per-type field in the draft the server receives', async () => {
+  it('keeps only the filled fields of the type in the draft the server receives', async () => {
     render(<CreatePostPage />);
     await pickType('Job Opening');
-    fireEvent.change(screen.getByLabelText('Company / Organization'), {
-      target: { value: 'IIT Patna' },
-    });
+    fireEvent.change(screen.getByLabelText('Company'), { target: { value: 'IIT Patna' } });
+    fireEvent.change(screen.getByLabelText('Experience'), { target: { value: '1–3 years' } });
     fireEvent.change(screen.getByLabelText('Description'), {
       target: { value: 'A long enough description.' },
     });
@@ -729,15 +779,103 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(createDraft).toHaveBeenCalledWith(
       expect.objectContaining({
         postType: 'job_opening',
+        details: { company: 'IIT Patna', experience: '1–3 years', tags: '' },
+      }),
+    );
+  });
+
+  it('saving a draft never needs the required fields, publishing does', async () => {
+    render(<CreatePostPage />);
+    await pickType('Hackathon');
+    fireEvent.change(screen.getByLabelText('Hackathon Title'), { target: { value: 'AgriTech sprint' } });
+    fireEvent.change(screen.getByLabelText('Description'), {
+      target: { value: 'A long enough description.' },
+    });
+
+    // A draft with none of the hackathon's required fields saves.
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(createDraft).toHaveBeenCalledTimes(1));
+
+    expect(updateDraft).not.toHaveBeenCalled();
+  });
+
+  it('publishing names the missing fields of that type and marks each one', async () => {
+    fetchState.mockResolvedValue({ status: 'ready', summary: { accountType: 'individual', balance: 3, canPublish: true } });
+    render(<CreatePostPage />);
+    await pickType('Hackathon');
+    fireEvent.change(screen.getByLabelText('Hackathon Title'), { target: { value: 'AgriTech sprint' } });
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A long enough description.' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).not.toHaveAttribute('aria-disabled', 'true'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+    const banner = await screen.findByText(/Complete the required fields before publishing/);
+    expect(banner).toHaveTextContent('Organising college / body, Starts, Ends, Mode, Tracks, Registration link');
+    expect(screen.getByLabelText('Tracks')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Tracks is required to publish.')).toBeInTheDocument();
+    // Nothing reached the server, and the typed text is kept.
+    expect(createDraft).not.toHaveBeenCalled();
+    expect(publishDraft).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Hackathon Title')).toHaveValue('AgriTech sprint');
+
+    // Filling a field clears its own message.
+    fireEvent.change(screen.getByLabelText('Tracks'), { target: { value: 'Hardware' } });
+    expect(screen.queryByText('Tracks is required to publish.')).toBeNull();
+    expect(screen.getByLabelText('Starts')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('publishes once every required field of the type is filled', async () => {
+    fetchState.mockResolvedValue({ status: 'ready', summary: { accountType: 'individual', balance: 3, canPublish: true } });
+    render(<CreatePostPage />);
+    await pickType('Hackathon');
+    fireEvent.change(screen.getByLabelText('Hackathon Title'), { target: { value: 'AgriTech sprint' } });
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A long enough description.' } });
+    fireEvent.change(screen.getByLabelText('Organising college / body'), { target: { value: 'IIT Madras' } });
+    fireEvent.change(screen.getByLabelText('Starts'), { target: { value: '2026-12-01' } });
+    fireEvent.change(screen.getByLabelText('Ends'), { target: { value: '2026-12-03' } });
+    fireEvent.change(screen.getByLabelText('Mode'), { target: { value: 'Hybrid' } });
+    fireEvent.change(screen.getByLabelText('Tracks'), { target: { value: 'Hardware, defence' } });
+    fireEvent.change(screen.getByLabelText('Registration link'), { target: { value: 'https://hack.example/register' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).not.toHaveAttribute('aria-disabled', 'true'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+    await waitFor(() => expect(publishDraft).toHaveBeenCalledTimes(1));
+    expect(createDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        postType: 'hackathon',
         details: {
-          company: 'IIT Patna',
-          payment: 'Paid',
-          rate: '',
-          location: '',
+          organiser: 'IIT Madras',
+          startDate: '2026-12-01',
+          endDate: '2026-12-03',
+          mode: 'Hybrid',
+          tracks: 'Hardware, defence',
+          registerLink: 'https://hack.example/register',
           tags: '',
         },
       }),
     );
+  });
+
+  it('holds an internship to the minimum stipend and a link to being a real link', async () => {
+    fetchState.mockResolvedValue({ status: 'ready', summary: { accountType: 'individual', balance: 3, canPublish: true } });
+    render(<CreatePostPage />);
+    await pickType('Internship Opening');
+    fireEvent.change(screen.getByLabelText('Internship Role'), { target: { value: 'EV intern' } });
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A long enough description.' } });
+    fireEvent.change(screen.getByLabelText('Company'), { target: { value: 'Acme' } });
+    fireEvent.change(screen.getByLabelText('Duration'), { target: { value: '3 months' } });
+    fireEvent.change(screen.getByLabelText('Monthly stipend'), { target: { value: '9000' } });
+    fireEvent.change(screen.getByLabelText('Work mode'), { target: { value: 'Hybrid' } });
+    fireEvent.change(screen.getByLabelText('Required skills'), { target: { value: 'STM32' } });
+    fireEvent.change(screen.getByLabelText('Application link'), { target: { value: 'apply by email' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).not.toHaveAttribute('aria-disabled', 'true'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+    expect(await screen.findByText('Monthly stipend must be at least 15,000.')).toBeInTheDocument();
+    expect(screen.getByText(/Application link must be a full link/)).toBeInTheDocument();
+    expect(publishDraft).not.toHaveBeenCalled();
   });
 
   it('resumes a saved draft from ?draft= and saves edits to the same draft with its version', async () => {
@@ -758,7 +896,7 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(await screen.findByLabelText('Project Title')).toHaveValue('Saved title');
     expect(screen.getByLabelText('Description')).toHaveValue('Saved body, long enough to keep.');
     expect(screen.getByLabelText('Tags')).toHaveValue('robotics, iot');
-    expect(screen.getByLabelText('Domain')).toHaveValue('Agriculture & Drone Systems');
+    expect(screen.getByLabelText('Domain / subject area')).toHaveValue('Agriculture & Drone Systems');
     expect(screen.getByText('Editing your saved draft.')).toBeInTheDocument();
 
     // An edit goes to the SAME draft, carrying the loaded version.

@@ -28,7 +28,7 @@
   --brand-rust: 180 95 6; /* saffron dark enough for small text */
   --brand-green: 18 136 7; /* India green #128807 */
   --brand-mist: 238 242 255; /* indigo-50 */
-  background: #f8fafc; /* slate-100 */
+  background: linear-gradient(180deg, #e0e7f6 0, #eaeff9 360px, #eaeff9 100%) fixed; /* soft indigo-tinted grey, so white cards stand out */
   color: #0f172a;
   /* Prototype typeface. Headings use the same family here, and `font-mono`
      (small labels, figures) is JetBrains Mono, as in the prototype. */

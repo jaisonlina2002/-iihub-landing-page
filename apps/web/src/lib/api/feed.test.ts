@@ -24,6 +24,10 @@ const post = (overrides: Partial<FeedPost> = {}): FeedPost => ({
   tags: ['ai'],
   publishedAt: '2026-10-30T10:00:00.000Z',
   author: { displayName: 'Asha Rao', avatarUrl: null },
+  details: {},
+  stats: { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false },
+  attachmentCount: 0,
+  coverId: null,
   ...overrides,
 });
 

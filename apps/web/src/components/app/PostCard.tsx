@@ -1,0 +1,510 @@
+import Link from "next/link";
+
+import type { PostStats } from "@/lib/api/engagement";
+import { attachmentUrl, feedTags, type FeedPost } from "@/lib/api/feed";
+import { cardView, fieldText, type CardFact, type CardView } from "@/lib/posts/post-schema";
+import { postTypeLabel } from "@/lib/posts/types";
+
+import EngagementBar from "./EngagementBar";
+import Glyph from "./Glyph";
+
+/**
+ * One published post, drawn like the Stitch "Vibrant Bharat Tech" feed:
+ *
+ *   avatar, name, verified entity tick, time, category pills
+ *   an info strip (mentor, co-researchers...)
+ *   title
+ *   text
+ *   visual banner / cover picture with prototype badge
+ *   the middle block: 3-column KPI container, a check list, a stage stepper, or a fact grid
+ *   #tags
+ *   footer: deadline and CTA button
+ *   ---------------------------------------------------------------------
+ *   EngagementBar: Endorse, Discuss, Reshare, Share
+ */
+
+const PATH = {
+  lock: "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4",
+  chip: "M9 3v2M15 3v2M9 19v2M15 19v2M3 9h2M3 15h2M19 9h2M19 15h2M7 7h10v10H7z",
+  check: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.5l2.7 2.7L16 9.5",
+  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18",
+  users: "M16 11a4 4 0 1 0-8 0M3 20a6 6 0 0 1 12 0M17 4a4 4 0 0 1 0 7M21 20a6 6 0 0 0-4-5.6",
+  timer: "M12 8v5l3 2M9 2h6M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z",
+  coins: "M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6",
+  heart: "M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2 0 3.6 1 5.4 3 1.8-2 3.4-3 5.4-3 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21z",
+  event: "M7 3v3M17 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1z",
+  arrow: "M5 12h14M13 6l6 6-6 6",
+} as const;
+
+/** The pill colours of the design. */
+export const TONE = {
+  amber: "bg-amber-50 text-amber-800 border border-amber-200/60",
+  indigo: "bg-[#3525cd]/10 text-[#3525cd]",
+  green: "bg-[#ECFDF5] text-[#128807] border border-[#A7F3D0]/60",
+  blue: "bg-[#dce9ff] text-[#3525cd]",
+  brown: "bg-[#924f00]/10 text-[#924f00]",
+  red: "bg-[#ffdad6] text-[#93000a]",
+} as const;
+
+/** The button colours of the design. */
+export const BUTTON = {
+  saffron: "bg-[#FF9933] text-[#0F172A] hover:bg-[#F59E0B] font-semibold shadow-sm",
+  primary: "bg-[#3525cd] text-white hover:bg-[#2b1ea8] font-semibold shadow-sm",
+  green: "bg-[#128807] text-white hover:bg-[#0f6f06] font-semibold shadow-sm",
+  brown: "bg-[#924f00] text-white hover:bg-[#6f3b00] font-semibold shadow-sm",
+} as const;
+
+export interface Look {
+  avatar: string;
+  square: boolean;
+  button: keyof typeof BUTTON;
+  pill: { tone: keyof typeof TONE; icon?: keyof typeof PATH; mono?: boolean; text: (f: (key: string) => string, v: CardView) => string };
+}
+
+export const LOOKS: Record<string, Look> = {
+  ug_stem_project: { avatar: "bg-[#4f46e5] text-white", square: false, button: "primary", pill: { tone: "amber", icon: "lock", mono: true, text: (f, v) => (f("ip") ? `IP: ${f("ip")}` : v.badge ? `Stage: ${v.badge}` : "") } },
+  pg_project: { avatar: "bg-[#1E1B4B] text-white", square: false, button: "primary", pill: { tone: "indigo", icon: "chip", mono: true, text: (_f, v) => (v.badge ? `Stage: ${v.badge}` : "") } },
+  thesis: { avatar: "bg-[#3525cd] text-white", square: false, button: "primary", pill: { tone: "green", icon: "check", mono: true, text: (_f, v) => (v.badge ? `Thesis: ${v.badge}` : "") } },
+  research_paper: { avatar: "bg-[#4f46e5] text-white", square: false, button: "primary", pill: { tone: "blue", icon: "globe", mono: true, text: (_f, v) => (v.badge ? `Paper: ${v.badge}` : "") } },
+  startup_idea: { avatar: "bg-[#924f00]/20 text-[#924f00]", square: false, button: "brown", pill: { tone: "brown", icon: "users", text: (f, v) => (f("lookingFor") ? `Looking for: ${f("lookingFor")}` : v.badge ? `Stage: ${v.badge}` : "") } },
+  startup_venture: { avatar: "bg-[#924f00] text-white", square: false, button: "saffron", pill: { tone: "green", icon: "check", mono: true, text: (_f, v) => (v.badge ? `Stage: ${v.badge}` : "") } },
+  problem_statement: { avatar: "bg-[#0F172A] text-white", square: true, button: "saffron", pill: { tone: "red", icon: "timer", text: (f, v) => (v.deadline ? `Closes ${v.deadline.value}${f("bounty") ? ` • Prize ₹${f("bounty").replace(/^₹\s*/, "")}` : ""}` : v.badge ?? "") } },
+  internship_opening: { avatar: "bg-[#1E1B4B] text-white", square: true, button: "saffron", pill: { tone: "red", icon: "timer", text: (_f, v) => (v.deadline ? `Apply by ${v.deadline.value}` : v.badge ? `Work mode: ${v.badge}` : "") } },
+  job_opening: { avatar: "bg-[#3525cd] text-white", square: true, button: "primary", pill: { tone: "green", text: (f, v) => (f("salary") ? `Salary: ${f("salary")}` : v.badge ?? "") } },
+  freelance_gig: { avatar: "bg-[#dce9ff] text-[#3525cd]", square: true, button: "primary", pill: { tone: "blue", icon: "coins", text: (f, v) => (f("budget") ? `Budget: ${f("budget")}` : v.badge ?? "") } },
+  mentor_opportunity: { avatar: "bg-[#128807] text-white", square: false, button: "green", pill: { tone: "green", icon: "heart", text: (_f, v) => (v.badge ? `Mentoring: ${v.badge}` : "") } },
+  hackathon: { avatar: "bg-gradient-to-r from-[#1E1B4B] to-[#3525cd] text-white", square: true, button: "primary", pill: { tone: "blue", text: (f, v) => (f("prize") ? `Prize pool: ${f("prize")}` : v.badge ? `Format: ${v.badge}` : "") } },
+  challenge_competition: { avatar: "bg-[#0F172A] text-[#FF9933]", square: true, button: "saffron", pill: { tone: "amber", text: (f, v) => (f("reward") ? `Reward: ${f("reward")}` : v.badge ?? "") } },
+  funding_opportunity: { avatar: "bg-[#128807] text-white", square: true, button: "primary", pill: { tone: "green", text: (f, v) => [f("fundingType"), f("grantSize")].filter(Boolean).join(" • ") || (v.badge ?? "") } },
+  lab_resource: { avatar: "bg-[#4f46e5] text-white", square: false, button: "primary", pill: { tone: "blue", icon: "event", text: (_f, v) => (v.badge ? `Booking: ${v.badge}` : "") } },
+};
+
+export const FALLBACK_LOOK: Look = { avatar: "bg-[#4f46e5] text-white", square: false, button: "primary", pill: { tone: "blue", text: (_f, v) => v.badge ?? "" } };
+
+const SECONDS = { m: 60, h: 3600, d: 86400 } as const;
+
+export function timeAgo(iso: string, now: Date = new Date()): string {
+  const then = new Date(iso).getTime();
+  if (!Number.isFinite(then)) return "";
+  const seconds = Math.max(0, Math.floor((now.getTime() - then) / 1000));
+  if (seconds < SECONDS.m) return "just now";
+  if (seconds < SECONDS.h) return `${Math.floor(seconds / SECONDS.m)}m ago`;
+  if (seconds < SECONDS.d) return `${Math.floor(seconds / SECONDS.h)}h ago`;
+  if (seconds < SECONDS.d * 7) return `${Math.floor(seconds / SECONDS.d)}d ago`;
+  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+
+export function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "·";
+  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+}
+
+function Dot() {
+  return <span aria-hidden="true" className="h-1 w-1 shrink-0 rounded-full bg-[#777587]" />;
+}
+
+function Inline({ items }: { items: CardFact[] }) {
+  return (
+    <>
+      {items.map((item, index) => (
+        <span key={item.key} className="flex items-center gap-x-2">
+          {index > 0 ? <Dot /> : null}
+          <span className="text-[#565e74]">
+            {item.label ? <strong className="font-semibold text-[#0b1c30]">{item.label}: </strong> : null}
+            {item.value}
+          </span>
+        </span>
+      ))}
+    </>
+  );
+}
+
+export default function PostCard({
+  post,
+  onOpen,
+  onStats,
+}: {
+  post: FeedPost;
+  onOpen?: (postId: string, options?: { comment?: boolean }) => void;
+  onStats?: (stats: PostStats) => void;
+}) {
+  const typeName = postTypeLabel(post.postType) ?? post.postType;
+  const look = LOOKS[post.postType] ?? FALLBACK_LOOK;
+  const view = cardView(post.postType, post.details);
+  const f = (key: string) => fieldText(post.postType, post.details, key);
+  const tags = feedTags(post);
+  const when = timeAgo(post.publishedAt);
+  const accountLine = post.accountType.charAt(0).toUpperCase() + post.accountType.slice(1);
+  const pillText = look.pill.text(f, view).trim();
+  const text = (post.excerpt ?? "").replace(/\s*\n+\s*/g, " ").trim();
+  const truncated = text.endsWith("…");
+
+  const open = (comment: boolean) => (event: React.MouseEvent) => {
+    if (!onOpen || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
+    onOpen(post.id, { comment });
+  };
+
+  const notShown = (s: CardFact) => s.value !== view.sub && s.key !== view.lead?.key;
+  const badgeFact: CardFact[] =
+    view.badge && !pillText.toLowerCase().includes(view.badge.toLowerCase()) ? [{ key: "__badge", label: "", value: view.badge }] : [];
+  const all = [...badgeFact, ...view.stats, ...view.facts].filter(notShown);
+  const items = all.slice(0, 5);
+  const isThesis = post.postType === "thesis";
+  const showTiles = view.layout === "tiles" || post.postType === "pg_project" || view.layout === "stepper";
+  const topStrip =
+    view.layout === "project"
+      ? [...(view.lead ? [view.lead] : []), ...(isThesis ? [] : items.slice(0, 2))]
+      : [];
+  const tiles = view.stats.filter((s) => notShown(s) && !topStrip.some((t) => t.key === s.key)).slice(0, 3);
+  const stripButton = view.layout === "strip" || view.layout === "footer";
+  const stripFacts: CardFact[] = items.map((item) =>
+    item.key === "__badge" ? { ...item, label: view.badgeLabel ?? "Status" } : item,
+  );
+
+  const button = view.cta ? (
+    <a
+      href={view.cta.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`relative z-10 inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${BUTTON[look.button]}`}
+    >
+      {view.cta.label}
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  ) : null;
+
+  const deadline = view.deadline ? (
+    <span className={`text-[13px] ${view.deadline.past ? "font-semibold text-[#ba1a1a]" : "text-[#565e74]"}`}>
+      {view.deadline.label}
+      {view.deadline.past ? " (closed)" : ""}: {view.deadline.value}
+    </span>
+  ) : null;
+
+  const avatarShape = look.square ? "rounded-xl" : "rounded-full";
+  const isVerifiedAccount = post.accountType === "organization" || post.accountType === "institution";
+
+  return (
+    <article
+      data-testid="feed-post"
+      className="[font-family:var(--font-inter),sans-serif] relative flex flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-sm transition hover:border-[#c3c0ff] hover:shadow-md focus-within:ring-2 focus-within:ring-[#4f46e5]/25"
+    >
+      <div className="flex flex-col gap-3.5 p-5 sm:p-6">
+        {/* Header: Author info, verified status & Domain/Status badges */}
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 items-center gap-3">
+            {post.author.avatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={post.author.avatarUrl} alt="" className={`h-11 w-11 shrink-0 object-cover ${avatarShape}`} />
+            ) : (
+              <span
+                aria-hidden="true"
+                className={`[font-family:var(--font-outfit),var(--font-inter),sans-serif] flex h-11 w-11 shrink-0 items-center justify-center text-sm font-bold ${avatarShape} ${look.avatar}`}
+              >
+                {initialsOf(post.author.displayName)}
+              </span>
+            )}
+            <div className="flex min-w-0 flex-col">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="[font-family:var(--font-outfit),var(--font-inter),sans-serif] break-words text-[16px] sm:text-[17px] font-bold leading-tight text-[#0b1c30]">
+                  {post.author.displayName}
+                </span>
+                {isVerifiedAccount ? (
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-[17px] w-[17px] shrink-0 text-[#128807]"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <title>Verified Entity</title>
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
+                  </svg>
+                ) : null}
+              </div>
+              <span className="flex min-w-0 items-center text-xs text-[#565e74]">
+                <span className="truncate">{view.sub ?? accountLine}</span>
+                {when ? (
+                  <span className="shrink-0">
+                    <span aria-hidden="true">{"\u00a0• "}</span>
+                    <time dateTime={post.publishedAt}>{when}</time>
+                  </span>
+                ) : null}
+              </span>
+            </div>
+          </div>
+
+          {/* Top Right Badges */}
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            {isVerifiedAccount ? (
+              <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#128807]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#128807]" />
+                Domain verified
+              </span>
+            ) : f("ip") ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#128807]">
+                <Glyph d={PATH.lock} className="h-3.5 w-3.5" />
+                IP: {f("ip")}
+              </span>
+            ) : pillText ? (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ${TONE[look.pill.tone]} ${
+                  look.pill.mono ? "font-mono font-semibold uppercase" : "font-semibold"
+                }`}
+              >
+                {look.pill.icon ? <Glyph d={PATH[look.pill.icon]} className="h-3.5 w-3.5 shrink-0" /> : null}
+                <span>{pillText}</span>
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Chips row: post category / type and status */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-full bg-[#3525cd]/10 px-2.5 py-0.5 text-xs font-semibold text-[#3525cd]">
+            {typeName}
+          </span>
+          {pillText && (isVerifiedAccount || f("ip")) ? (
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs ${TONE[look.pill.tone]} ${
+                look.pill.mono ? "font-mono font-semibold" : "font-semibold"
+              }`}
+            >
+              {look.pill.icon ? <Glyph d={PATH[look.pill.icon]} className="h-3.5 w-3.5 shrink-0" /> : null}
+              <span>{pillText}</span>
+            </span>
+          ) : null}
+        </div>
+
+        {/* Info strip under header (academic & project posts) */}
+        {topStrip.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E2E8F0]/80 bg-[#F8FAFC] px-3 py-2 text-xs font-medium text-[#565e74]">
+            <svg
+              viewBox="0 0 24 24"
+              className="h-4 w-4 shrink-0 text-[#3525cd]"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+              <path d="M6 12v5c3 3 9 3 12 0v-5" />
+            </svg>
+            <Inline items={topStrip} />
+          </div>
+        ) : null}
+
+        {/* Title and Excerpt */}
+        <div className="flex flex-col gap-2">
+          <h3 className="[font-family:var(--font-outfit),var(--font-inter),sans-serif] break-words text-xl sm:text-[22px] font-bold leading-snug tracking-tight text-[#0b1c30]">
+            <Link
+              href={`/post/${post.id}`}
+              onClick={open(false)}
+              className="transition-colors after:absolute after:inset-0 after:content-[''] hover:text-[#3525cd] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+            >
+              {post.title ?? "Open post"}
+            </Link>
+          </h3>
+          {text ? (
+            <p className="line-clamp-3 break-words whitespace-pre-line text-[15px] leading-relaxed text-[#464555]">
+              {text}
+            </p>
+          ) : null}
+          {truncated ? (
+            <span aria-hidden="true" className="text-[13px] font-semibold text-[#3525cd]">
+              Read more
+            </span>
+          ) : null}
+        </div>
+
+        {/* Visual Banner / Cover Picture */}
+        {post.coverId ? (
+          <div className="relative -mx-5 aspect-[16/10] overflow-hidden bg-[#e5eeff] sm:-mx-6 sm:aspect-[16/9]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={attachmentUrl(post.id, post.coverId)}
+              alt=""
+              loading="lazy"
+              className="h-full w-full object-cover"
+            />
+            <div className="absolute bottom-3 left-3 flex items-center gap-2 rounded-lg bg-[#0F172A]/85 px-3 py-1.5 text-xs text-white backdrop-blur-md">
+              <svg
+                viewBox="0 0 24 24"
+                className="h-4 w-4 text-[#128807]"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M9 3v2M15 3v2M9 19v2M15 19v2M3 9h2M3 15h2M19 9h2M19 15h2M7 7h10v10H7z" />
+              </svg>
+              <span>{f("prototype") || f("stage") || (post.postType.includes("project") ? "Field Prototype • Lab Tested" : "Verified Project")}</span>
+            </div>
+            {(post.attachmentCount ?? 0) > 1 ? (
+              <span className="absolute right-3 top-3 rounded-lg bg-[#0F172A]/85 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-md">
+                {post.attachmentCount} files attached
+              </span>
+            ) : null}
+          </div>
+        ) : (post.attachmentCount ?? 0) > 0 ? (
+          <p className="flex items-center gap-1.5 text-xs font-medium text-[#565e74]">
+            <Glyph d="M21 12l-8.5 8.5a5 5 0 0 1-7-7L14 5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 8" className="h-4 w-4" />
+            {post.attachmentCount} {post.attachmentCount === 1 ? "file" : "files"} attached
+          </p>
+        ) : null}
+
+        {/* Stage stepper */}
+        {view.layout === "stepper" && view.steps ? (
+          <div className="flex flex-col justify-between gap-3 rounded-xl border border-[#E2E8F0]/80 bg-[#F8FAFC] p-3 md:flex-row md:items-center">
+            <ol aria-label="Stage" className="flex flex-wrap items-center gap-2 text-xs font-medium">
+              {view.steps.options.map((name, index) => {
+                const now = index === view.steps!.current;
+                return (
+                  <li key={name} className="flex items-center gap-2" aria-current={now ? "step" : undefined}>
+                    {index > 0 ? <Glyph d={PATH.arrow} className="h-3.5 w-3.5 text-[#777587]" /> : null}
+                    {now ? (
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 font-semibold text-white ${
+                          post.postType === "startup_idea" || post.postType === "startup_venture" ? "bg-[#924f00]" : "bg-[#3525cd]"
+                        }`}
+                      >
+                        {name}
+                      </span>
+                    ) : (
+                      <span className="text-[#777587]">{name}</span>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+            {f("incubator") || f("location") ? (
+              <span className="text-xs text-[#565e74]">
+                {f("incubator") ? (
+                  <>
+                    Incubated at <strong className="text-[#0b1c30]">{f("incubator")}</strong>
+                  </>
+                ) : (
+                  f("location")
+                )}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* 3-Column Highlight KPI Box (Internships, Openings, Opportunities) */}
+        {showTiles && tiles.length > 0 ? (
+          <dl className={`grid grid-cols-1 gap-2 rounded-xl border border-[#E2E8F0]/80 bg-[#F8FAFC] p-3.5 ${tiles.length > 1 ? "sm:grid-cols-3" : ""}`}>
+            {tiles.map((tile, index) => (
+              <div
+                key={tile.key}
+                className={`flex min-w-0 flex-col ${
+                  index > 0 ? "border-t border-[#E2E8F0] pt-2 sm:border-l sm:border-t-0 sm:pt-0 sm:pl-3" : ""
+                }`}
+              >
+                <dt className="text-xs font-medium text-[#565e74]">{tile.label}</dt>
+                <dd
+                  className={`[font-family:var(--font-outfit),var(--font-inter),sans-serif] mt-0.5 break-words text-xl font-bold leading-7 ${
+                    index === 0 && /^[₹\d]/.test(tile.value) ? "text-[#128807]" : "text-[#0b1c30]"
+                  }`}
+                >
+                  {tile.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+
+        {/* Check list (thesis) */}
+        {isThesis && items.length > 0 ? (
+          <ul className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[#E2E8F0]/80 bg-[#F8FAFC] p-3 text-xs font-medium">
+            {items.map((item) => (
+              <li key={item.key} className="flex items-center gap-2 text-[#0b1c30]">
+                <svg
+                  viewBox="0 0 24 24"
+                  className="h-[18px] w-[18px] shrink-0 text-[#128807]"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d={PATH.check} />
+                </svg>
+                <span>
+                  {item.label}: {item.value}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        {/* Fact grid & Action (Hackathon, Job, Problem statement, Funding) */}
+        {stripButton && (stripFacts.length > 0 || deadline || button) ? (
+          <div className="rounded-xl border border-[#E2E8F0]/80 bg-[#F8FAFC] p-4">
+            {stripFacts.length > 0 || view.deadline ? (
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
+                {stripFacts.map((item) => (
+                  <div key={item.key} className="min-w-0">
+                    <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#565e74]">{item.label}</dt>
+                    <dd className="mt-0.5 break-words text-[13px] font-semibold leading-5 text-[#0b1c30]">{item.value}</dd>
+                  </div>
+                ))}
+                {view.deadline ? (
+                  <div className="min-w-0">
+                    <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#565e74]">{view.deadline.label}</dt>
+                    <dd className={`mt-0.5 text-[13px] font-semibold leading-5 ${view.deadline.past ? "text-[#ba1a1a]" : "text-[#0b1c30]"}`}>
+                      {view.deadline.value}
+                      {view.deadline.past ? " (closed)" : ""}
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+            ) : null}
+            {button ? (
+              <div className={`flex justify-end ${stripFacts.length > 0 || view.deadline ? "mt-4 border-t border-[#E2E8F0] pt-3" : ""}`}>
+                {button}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* Tags */}
+        {tags.length > 0 ? (
+          <ul aria-label="Tags" className="flex flex-wrap items-center gap-1.5">
+            {tags.map((t) => (
+              <li
+                key={t}
+                className="rounded-full bg-[#3525cd]/10 px-2.5 py-0.5 text-xs font-semibold text-[#3525cd] transition hover:bg-[#3525cd]/15"
+              >
+                #{t}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        {/* Footer for non-strip layouts */}
+        {!stripButton && (button || deadline) ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+              {deadline}
+            </div>
+            {button}
+          </div>
+        ) : null}
+      </div>
+
+      <EngagementBar
+        postId={post.id}
+        title={post.title ?? typeName}
+        initial={post.stats}
+        onCommentClick={onOpen ? () => onOpen(post.id, { comment: true }) : undefined}
+        onStats={onStats}
+      />
+    </article>
+  );
+}

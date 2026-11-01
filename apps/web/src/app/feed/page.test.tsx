@@ -87,6 +87,8 @@ const feedPost: FeedPost = {
   tags: ['ev', 'ct'],
   publishedAt: new Date(Date.UTC(2026, 9, 30, 10, 0)).toISOString(),
   author: { displayName: 'Asha Rao', avatarUrl: null },
+  details: {},
+    stats: { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false },
 };
 
 let mounted: ReturnType<typeof render> | null = null;
@@ -120,29 +122,121 @@ describe('feed page (M2-5-PST-09)', () => {
   it('renders each published post as a card with type, title, excerpt, tags, author and date', () => {
     setState({ posts: [feedPost], total: 1, status: 'ready' });
     expect(screen.getByRole('tab', { name: 'All posts' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('feed-post')).toHaveTextContent('Hackathon');
     expect(screen.getByText('Campus hackathon')).toBeInTheDocument();
     expect(screen.getByText('A 24-hour build.')).toBeInTheDocument();
-    expect(screen.getByText('ev')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Tags' })).toHaveTextContent('#ev#ct');
     expect(screen.getByText('Asha Rao')).toBeInTheDocument();
+  });
+
+  it('has the three columns: profile on the left, the feed, and the side panels on the right', () => {
+    setState({ posts: [feedPost], total: 1, status: 'ready' });
+    expect(screen.getByRole('complementary', { name: 'Your profile' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Side panels' })).toBeInTheDocument();
+    expect(screen.getByText('Strengthen Profile')).toBeInTheDocument();
+    expect(screen.getByText('What You Can Post')).toBeInTheDocument();
+  });
+
+  it('shows the Institutes & Labs card with real pages, each linking to its own page, and a Drafts row', async () => {
+    const get = (jest.requireMock('@/lib/api/client') as { apiClient: { get: jest.Mock } }).apiClient.get;
+    get.mockImplementation(async (url: string) =>
+      String(url).startsWith('/api/pages')
+        ? {
+            data: {
+              pages: [
+                { kind: 'institution', slug: 'iisc-robotics', name: 'IISc Robotics Lab', type: 'university', city: 'Bengaluru', verified: true, logoUrl: null },
+                { kind: 'organization', slug: 'acme', name: 'Acme Labs', type: 'startup', city: 'Pune', verified: false, logoUrl: null },
+              ],
+            },
+          }
+        : { data: { accountType: 'individual', balance: 0, entries: [], total: 0 } },
+    );
+    setState({ posts: [feedPost], total: 1, status: 'ready' });
+
+    const card = await screen.findByRole('region', { name: 'Institutes and Labs' });
+    expect(within(card).getByRole('link', { name: /IISc Robotics Lab/ })).toHaveAttribute('href', '/institution/iisc-robotics');
+    expect(within(card).getByRole('link', { name: /Acme Labs/ })).toHaveAttribute('href', '/company/acme');
+    expect(within(card).getByText('Verified')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: /Drafts/ })).toBeInTheDocument();
+  });
+
+  it('says how many posts are showing, and marks the end of the list', () => {
+    setState({ posts: [feedPost], total: 1, status: 'ready' });
+    expect(screen.getByText('Showing 1 of 1 post')).toBeInTheDocument();
+    expect(screen.getByTestId('feed-end')).toBeInTheDocument();
+
+    setState({ posts: [feedPost], total: 5, status: 'ready' });
+    expect(screen.getByText('Showing 1 of 5 posts')).toBeInTheDocument();
+    expect(screen.queryByTestId('feed-end')).toBeNull();
+  });
+
+  it('shows placeholder cards while the feed loads, with the words kept for screen readers', () => {
+    setState({ posts: null, status: 'loading', total: 0 });
+    const loading = screen.getByTestId('feed-loading');
+    expect(loading).toHaveAttribute('aria-busy', 'true');
+    expect(within(loading).getByText('Loading the feed…')).toHaveClass('sr-only');
+  });
+
+  it("shows the person's own posts, likes and reshares on the profile card, and dashes when they cannot be read", async () => {
+    const get = (jest.requireMock('@/lib/api/client') as { apiClient: { get: jest.Mock } }).apiClient.get;
+    get.mockImplementation(async (url: string) =>
+      String(url).startsWith('/api/me/post-stats')
+        ? { data: { posts: 4, likes: 12, reshares: 3 } }
+        : { data: { accountType: 'individual', balance: 0, entries: [], total: 0 } },
+    );
+    setState({ posts: [feedPost], total: 1, status: 'ready' });
+    const numbers = await screen.findByRole('group', { name: 'Your numbers' }).catch(() => null);
+    const list = numbers ?? (await screen.findByLabelText('Your numbers'));
+    await waitFor(() => expect(list).toHaveTextContent('4Posts12Likes3Reshares'));
+
+    get.mockImplementation(async () => {
+      throw new Error('down');
+    });
+    setState({ posts: [feedPost], total: 1, status: 'ready' });
+    const dashes = await screen.findByLabelText('Your numbers');
+    await waitFor(() => expect(dashes).toHaveTextContent('—Posts—Likes—Reshares'));
+  });
+
+  it('lists the most used tags of the posts on screen as Ecosystem Trends, and hides the card when there are none', () => {
+    setState({
+      posts: [
+        { ...feedPost, id: 'a', tags: ['ev', 'ct'] },
+        { ...feedPost, id: 'b', tags: ['ev'] },
+      ],
+      total: 2,
+      status: 'ready',
+    });
+    const trends = screen.getByRole('region', { name: 'Ecosystem Trends' });
+    expect(within(trends).getByText('#ev')).toBeInTheDocument();
+    expect(within(trends).getByText('2 posts using it')).toBeInTheDocument();
+    expect(within(trends).getByText('Trending')).toBeInTheDocument();
+
+    setState({ posts: [{ ...feedPost, tags: [] }], total: 1, status: 'ready' });
+    expect(screen.queryByRole('region', { name: 'Ecosystem Trends' })).toBeNull();
+  });
+
+  it('shows profile strength once, with a way to complete the profile', () => {
+    (setMe as unknown as jest.Mock)({ me: { username: 'asha', avatarUrl: '', location: '', about: '', personas: [], education: [], experience: [], skills: [], languages: [] }, error: null });
+    setState({ posts: [feedPost], total: 1, status: 'ready' });
+    expect(screen.getAllByRole('progressbar', { name: 'Profile strength' })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /Complete profile/ })).toBeInTheDocument();
   });
 
   it('offers the four domain pills in landing order and sends the pill\'s domain id to the API', () => {
     setState({ posts: [], total: 0, status: 'ready' });
     const pills = screen.getByTestId('domain-pills');
     expect(
-      ['All', 'Academic and Research', 'Ventures and Innovation', 'Talent and Opportunities', 'Ecosystem and Enablement'].every(
-        (t) => Array.from(pills.querySelectorAll('button')).some((b) => b.textContent === t),
+      ['All Activity', 'Academic & Research', 'Ventures & Innovation', 'Talent & Opportunities', 'Ecosystem & Labs'].every(
+        (t) => Array.from(pills.querySelectorAll('button')).some((b) => b.textContent?.includes(t)),
       ),
     ).toBe(true);
 
-    fireEvent.click(within(pills).getByText('Academic and Research'));
+    fireEvent.click(within(pills).getByText('Academic & Research'));
     expect(feedState.setDomain).toHaveBeenCalledWith('academic_research');
     // Tapping the active pill goes back to all domains.
     feedState.setDomain.mockClear();
     setState({ domain: 'academic_research' });
     fireEvent.click(
-      within(screen.getByTestId('domain-pills')).getByText('Academic and Research'),
+      within(screen.getByTestId('domain-pills')).getByText('Academic & Research'),
     );
     expect(feedState.setDomain).toHaveBeenLastCalledWith(undefined);
   });

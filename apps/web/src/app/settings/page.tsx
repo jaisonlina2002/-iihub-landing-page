@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { SecurityCard, useAccountDetails } from "@/components/account/AccountSections";
+import { AccountDetailsCard, ResumeCard, SecurityCard, useAccountDetails } from "@/components/account/AccountSections";
+import NameEditor from "@/components/account/NameEditor";
 import PrivacySection from "@/components/account/PrivacySection";
 import AppShell from "@/components/app/AppShell";
 import Avatar from "@/components/app/Avatar";
 import Glyph from "@/components/app/Glyph";
 import { ICON } from "@/components/app/icons";
+import { openProfilePanel } from "@/components/app/profileEvents";
 import { useMe } from "@/components/app/useMe";
 import { fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
 import { usePrivacySettings } from "@/lib/profile/usePrivacySettings";
@@ -158,7 +160,7 @@ export default function SettingsPage() {
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         <div className="grid items-start gap-6 lg:grid-cols-12">
           {/* ---------------------------------------------- left */}
-          <aside aria-label="Settings sections" className="space-y-4 lg:sticky lg:top-[132px] lg:col-span-4 xl:col-span-3">
+          <aside aria-label="Settings sections" className="space-y-4 lg:sticky lg:top-[88px] lg:col-span-4 xl:col-span-3">
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
               <div className="px-2 pb-3">
                 <p className="text-base font-extrabold text-[#0F172A]">Settings</p>
@@ -204,9 +206,9 @@ export default function SettingsPage() {
                     {details?.emailVerified ? <Glyph d={ICON.check} className="h-3.5 w-3.5 shrink-0 text-emerald-600" /> : null}
                   </p>
                   <p className="truncate text-xs text-slate-500">{me?.location || (username ? `@${username}` : "")}</p>
-                  <Link href="/account" className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:underline">
-                    Go to My Account <Glyph d={ICON.arrow} className="h-3 w-3" />
-                  </Link>
+                  <button type="button" onClick={openProfilePanel} className="mt-2 inline-flex cursor-pointer items-center gap-1 text-xs font-bold text-indigo-600 hover:underline">
+                    View profile <Glyph d={ICON.arrow} className="h-3 w-3" />
+                  </button>
                 </div>
               </div>
             </div>
@@ -243,16 +245,27 @@ export default function SettingsPage() {
                   <p className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#FFB866]">
                     <Glyph d={ICON.sparkle} className="h-3 w-3" /> Preferences center
                   </p>
-                  <h1 className="text-2xl font-extrabold tracking-tight">Settings &amp; Preferences</h1>
+                  <h1 className="text-2xl font-extrabold tracking-tight">Settings &amp; privacy</h1>
                   <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-300">
                     Control who can see your profile, how you are contacted, what your feed shows, and how you sign in.
                   </p>
                 </div>
-                <Link href="/account" className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-[#0F172A] shadow-sm hover:bg-slate-100">
-                  <Glyph d={ICON.user} className="h-4 w-4 text-indigo-600" /> Manage My Account
-                </Link>
               </div>
             </div>
+
+            {/* Account: who this is, name, type, resume */}
+            <section id="account" aria-labelledby="account-title" className="scroll-mt-36 space-y-4">
+              <h2 id="account-title" className="sr-only">Account</h2>
+              <div className={card}>
+                <NameEditor
+                  fullName={details?.fullName ?? ""}
+                  fallback={displayName}
+                  badge={details?.emailVerified ? <Glyph d={ICON.check} className="h-4 w-4 shrink-0 text-emerald-600" /> : null}
+                />
+              </div>
+              <AccountDetailsCard details={details} username={username} />
+              <ResumeCard />
+            </section>
 
             {/* Privacy: live */}
             <section id="privacy-visibility" aria-labelledby="privacy-title" className={`${card} scroll-mt-36 space-y-5`}>

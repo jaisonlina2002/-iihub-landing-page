@@ -135,9 +135,43 @@ export function createApiClient(
     },
   });
 
+  // The sign-in cookie is short (30 minutes) on purpose; the refresh cookie
+  // lasts the whole session. When a request is answered 401 the client asks
+  // for a fresh pair once (all requests that fail together share one call)
+  // and repeats the request, so a person who is still signed in is not thrown
+  // out every half hour. The auth routes themselves (sign-in, code, refresh)
+  // are never retried: their 401 means what it says.
+  let refreshing: Promise<boolean> | null = null;
+  const refreshSession = (): Promise<boolean> => {
+    refreshing ??= client
+      .post('/api/auth/refresh', {}, { headers: { 'x-session-refresh': '1' } })
+      .then(() => true)
+      .catch(() => false)
+      .finally(() => {
+        refreshing = null;
+      });
+    return refreshing;
+  };
+
   client.interceptors.response.use(
     (response) => response,
-    (error: unknown) => Promise.reject(toApiError(error, baseURL))
+    async (error: unknown) => {
+      if (axios.isAxiosError(error) && error.response?.status === 401 && error.config) {
+        const config = error.config as typeof error.config & { __retried?: boolean };
+        const url = config.url ?? '';
+        if (!config.__retried && !url.startsWith('/api/auth/')) {
+          config.__retried = true;
+          if (await refreshSession()) {
+            try {
+              return await client.request(config);
+            } catch (retryError) {
+              return Promise.reject(toApiError(retryError, baseURL));
+            }
+          }
+        }
+      }
+      return Promise.reject(toApiError(error, baseURL));
+    }
   );
 
   return client;

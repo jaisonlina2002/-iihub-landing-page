@@ -5,58 +5,68 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { signOutOrg } from '@/lib/api/orgProfile';
+import { fetchCreditState } from '@/lib/posts/credits';
 
 import Glyph from './Glyph';
 import { ICON } from './icons';
+import PostButton from './PostButton';
 import ProfileDrawer from './ProfileDrawer';
 import ProfileEditor from './ProfileEditor';
 import { OPEN_PROFILE_EVENT } from './profileEvents';
+import { useMe } from './useMe';
+import { useSessionKeepAlive } from './useSessionKeepAlive';
+import UserMenu, { type UserMenuItem } from './UserMenu';
 
 /**
- * The layout every screen after login shares, built like the Indian Innovators
- * Hub prototype: a deep navy header with a saffron, white and green line on top,
- * then a strip of tabs with coloured icons, and a bottom bar on phones.
- * Everything inside `.app-theme` picks up the prototype palette (globals.css).
+ * The layout every screen after login shares, built from the Stitch home-feed
+ * design: a tri-colour line, a navy bar (logo and Beta tag, the main links,
+ * the wallet, Post, "My account", Sign out and the person's photo) and a white
+ * strip of tabs under it. The bar loads the photo and the credit balance
+ * itself, so it is the same on every page (a page can still pass `credits` to
+ * show a value it already has).
  */
 
 interface NavItem {
+  key: string;
   href: string;
   label: string;
+  /** SVG path for the tab-strip icon. */
   icon: string;
-  tone: string;
   /** Opens the profile side panel instead of going to a page. */
   panel?: boolean;
+  /** Not in the top bar (it is in the tab strip only). */
+  tabOnly?: boolean;
+  /** Not in the tab strip (it is in the top bar only). */
+  barOnly?: boolean;
 }
 
 const HOME_ICON = 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10';
 
-/** People get a feed and a personal profile. */
-const PERSON_NAV: readonly NavItem[] = [
-  { href: '/feed', label: 'Feed', icon: HOME_ICON, tone: 'text-indigo-500' },
-  { href: '/create', label: 'Create post', icon: 'M12 5v14M5 12h14', tone: 'text-amber-500' },
-  // Not a page: it opens the profile side panel, as in the prototype.
-  { href: '/profile', label: 'My profile', icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1', tone: 'text-emerald-500', panel: true },
-  { href: '/settings', label: 'Settings', icon: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M7 10v4M17 16v4', tone: 'text-sky-500' },
-];
+/**
+ * People have no row of links: every place is reachable exactly once. Home is
+ * the logo, a post is the Post button, the wallet is the balance chip, and the
+ * profile and settings are in the account menu.
+ */
+const PERSON_NAV: readonly NavItem[] = [];
 
 /** Organisations and institutes manage a page instead. */
 const ORG_NAV: readonly NavItem[] = [
-  { href: '/org/landing', label: 'My page', icon: HOME_ICON, tone: 'text-indigo-500' },
-  { href: '/org/dashboard', label: 'Dashboard', icon: 'M4 13h6V4H4v9zm0 7h6v-5H4v5zm10 0h6V11h-6v9zm0-16v5h6V4h-6z', tone: 'text-emerald-500' },
-  { href: '/org/profile-setup', label: 'Edit page', icon: 'M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4', tone: 'text-amber-500' },
+  { key: 'page', href: '/org/landing', label: 'My page', icon: HOME_ICON },
+  { key: 'dashboard', href: '/org/dashboard', label: 'Dashboard', icon: ICON.network },
+  { key: 'edit', href: '/org/profile-setup', label: 'Edit page', icon: ICON.edit },
 ];
 
-const focus =
-  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF9933]';
+const focusOnDark =
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
 
 export default function AppShell({
   children,
   variant = 'person',
-  credits = null,
+  credits,
 }: {
   children: ReactNode;
   variant?: 'person' | 'org';
-  /** Balance for the header wallet chip; the screen that already has it passes it in. */
+  /** A balance the page already has; when left out the header loads it. */
   credits?: number | null;
 }) {
   const pathname = usePathname() ?? '';
@@ -64,6 +74,9 @@ export default function AppShell({
   const isOrg = variant === 'org';
   const NAV = isOrg ? ORG_NAV : PERSON_NAV;
   const [profileOpen, setProfileOpen] = useState(false);
+  const { me } = useMe();
+  useSessionKeepAlive();
+  const [loadedCredits, setLoadedCredits] = useState<number | null>(null);
 
   useEffect(() => {
     const open = () => setProfileOpen(true);
@@ -78,124 +91,134 @@ export default function AppShell({
     return () => window.removeEventListener('keydown', onKey);
   }, [profileOpen]);
 
+  const needsCredits = !isOrg && credits === undefined;
+  useEffect(() => {
+    if (!needsCredits) return;
+    let cancelled = false;
+    fetchCreditState().then((state) => {
+      if (!cancelled) setLoadedCredits(state.status === 'ready' ? state.summary.balance : null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsCredits]);
+
+  const balance = credits !== undefined ? credits : loadedCredits;
+
   async function signOut() {
     await signOutOrg();
     router.push(isOrg ? '/org/login' : '/login');
   }
 
-  const isActive = (item: NavItem) =>
-    item.panel ? profileOpen : pathname === item.href || pathname.startsWith(`${item.href}/`);
+  const onPage = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  const isActive = (item: NavItem) => (item.panel ? profileOpen : onPage(item.href));
 
-  /** One tab or bottom-bar entry: a link, or the button that opens the profile panel. */
-  const navEntry = (item: NavItem, className: string, iconClass: string) => {
+  const barItems = NAV;
+
+  /** A link, or the button that opens the profile panel. */
+  const entry = (item: NavItem, className: string, icon: boolean) => {
     const body = (
       <>
-        <Glyph d={item.icon} className={iconClass} />
-        {item.label}
+        {icon ? <Glyph d={item.icon} className="h-[18px] w-[18px]" /> : null}
+        <span>{item.label}</span>
       </>
     );
     return item.panel ? (
-      <button key={item.href} type="button" onClick={() => setProfileOpen(true)} aria-haspopup="dialog" aria-expanded={profileOpen} className={`cursor-pointer ${className}`}>
+      <button key={item.key} type="button" onClick={() => setProfileOpen(true)} aria-haspopup="dialog" aria-expanded={profileOpen} className={`cursor-pointer ${className}`}>
         {body}
       </button>
     ) : (
-      <Link key={item.href} href={item.href} aria-current={isActive(item) ? 'page' : undefined} className={className}>
+      <Link key={item.key} href={item.href} aria-current={isActive(item) ? 'page' : undefined} className={className}>
         {body}
       </Link>
     );
   };
 
-  return (
-    <div className="app-theme min-h-screen pb-20 md:pb-0">
-      <div className="sticky top-0 z-40">
-        {/* The prototype's saffron, white and green line. */}
-        <div aria-hidden="true" className="h-[3px] bg-gradient-to-r from-[#FF9933] via-white to-[#128807]" />
-        <header className="bg-gradient-to-r from-[#0F172A] via-[#1E1B4B] to-[#0F172A] text-white">
-          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
-            <Link href={isOrg ? '/org/landing' : '/feed'} aria-label="I2HUB home" className={`flex shrink-0 items-center gap-3 rounded-lg ${focus}`}>
-              {/* The orange I2HUB mark from the official logo (transparent, so it sits straight on the navy header). */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/iihub-wordmark.png" alt="I2HUB" className="h-8 w-auto" />
-            </Link>
+  const menuItems: UserMenuItem[] = isOrg
+    ? ORG_NAV.map((item) => ({ key: item.key, label: item.label, icon: item.icon, href: item.href, current: onPage(item.href) }))
+    : [
+        { key: 'profile', label: 'My profile', icon: ICON.user, onSelect: () => setProfileOpen(true) },
+        { key: 'settings', label: 'Settings & privacy', icon: ICON.sliders, href: '/settings', current: onPage('/settings') },
+        {
+          key: 'wallet',
+          label: 'Wallet',
+          icon: ICON.wallet,
+          href: '/wallet',
+          current: onPage('/wallet'),
+          hint: balance === null ? undefined : `${balance} credit${balance === 1 ? '' : 's'}`,
+          smallScreenOnly: true,
+        },
+      ];
 
-            <div className="flex min-w-0 items-center gap-1.5 text-sm font-semibold sm:gap-2">
-              {isOrg || credits === null ? null : (
+  const showPost = !isOrg && !onPage('/create');
+
+  return (
+    <div className="app-theme min-h-screen">
+      <header className="sticky top-0 z-40">
+        {/* The design's tri-colour line: saffron, white, green. */}
+        <div aria-hidden="true" className="flex h-[3px] w-full">
+          <div className="flex-1 bg-[#FF9933]" />
+          <div className="flex-1 bg-white" />
+          <div className="flex-1 bg-[#128807]" />
+        </div>
+
+        <div className="w-full bg-gradient-to-r from-[#0F172A] to-[#1E1B4B] text-white shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
+          <div className="flex h-16 w-full items-center justify-between gap-4 px-4 sm:px-6">
+            <div className="flex min-w-0 items-center gap-6">
+              <Link href={isOrg ? '/org/landing' : '/feed'} aria-label="I2HUB home" className={`flex shrink-0 items-center gap-2 rounded-lg ${focusOnDark}`}>
+                {/* The orange I2HUB mark from the official logo. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/iihub-wordmark.png" alt="I2HUB" className="h-7 w-auto sm:h-8" />
+                <span className="hidden rounded-full bg-[#924f00]/30 px-2 py-0.5 text-xs font-semibold uppercase tracking-wider text-[#ffdcc2] sm:inline">
+                  Beta
+                </span>
+              </Link>
+
+              <nav aria-label="Main" className={`hidden items-center gap-1 lg:flex ${barItems.length === 0 ? "lg:hidden" : ""}`}>
+                {barItems.map((item) =>
+                  entry(
+                    item,
+                    `rounded-xl px-4 py-1.5 text-sm font-medium transition-colors ${focusOnDark} ${
+                      isActive(item) ? 'bg-[#4f46e5] text-white' : 'text-[#dad7ff] hover:text-white'
+                    }`,
+                    false,
+                  ),
+                )}
+              </nav>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+              {isOrg || balance === null ? null : (
                 <Link
                   href="/wallet"
-                  className="hidden items-center rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 font-mono text-[11px] text-slate-200 transition-colors hover:bg-slate-700 sm:flex"
+                  aria-label={`Wallet: ${balance} credit${balance === 1 ? '' : 's'}`}
+                  aria-current={onPage('/wallet') ? 'page' : undefined}
+                  className={`hidden items-center gap-1.5 rounded-full bg-white/10 px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-white/20 sm:flex ${focusOnDark} ${onPage('/wallet') ? 'ring-1 ring-white/40' : ''}`}
                 >
-                  Wallet: <span className="ml-1 font-bold text-[#FF9933]">{credits} credit{credits === 1 ? '' : 's'}</span>
+                  <Glyph d={ICON.wallet} className="h-4 w-4 text-[#FF9933]" />
+                  <span>
+                    Wallet: {balance} credit{balance === 1 ? '' : 's'}
+                  </span>
                 </Link>
               )}
-              {isOrg ? null : (
-                <Link
-                  href="/create"
-                  className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#FF9933] to-amber-600 px-3.5 text-xs font-bold text-white shadow-md transition hover:brightness-110 ${focus}`}
-                >
-                  <Glyph d="M12 5v14M5 12h14" className="h-3.5 w-3.5" /> Post
-                </Link>
-              )}
-              {isOrg ? null : (
-                <Link
-                  href="/account"
-                  aria-current={pathname === '/account' || pathname.startsWith('/account/') ? 'page' : undefined}
-                  className={`flex min-h-[40px] min-w-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs transition-colors sm:px-3 ${focus} ${
-                    pathname === '/account' || pathname.startsWith('/account/') ? 'bg-white/10 text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                  }`}
-                >
-                  <Glyph d={ICON.user} className="h-4 w-4 sm:hidden" />
-                  <span className="sr-only sm:not-sr-only">My account</span>
-                </Link>
-              )}
-              <button
-                type="button"
-                onClick={signOut}
-                className={`flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-2.5 text-xs sm:px-3 text-slate-200 transition-colors hover:bg-slate-700 ${focus}`}
-              >
-                <Glyph d={ICON.logout} className="h-4 w-4 sm:hidden" />
-                <span className="sr-only sm:not-sr-only">Sign out</span>
-              </button>
-              {isOrg ? null : (
-                <button
-                  type="button"
-                  onClick={() => setProfileOpen(true)}
-                  aria-label="Open profile panel"
-                  aria-haspopup="dialog"
-                  className={`flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-700 bg-slate-800 text-slate-200 transition-colors hover:bg-slate-700 ${focus}`}
-                >
-                  <Glyph d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" className="h-4 w-4" />
-                </button>
-              )}
+              {showPost ? <PostButton tone="saffron" /> : null}
+              <UserMenu
+                items={menuItems}
+                signOut={signOut}
+                avatarUrl={isOrg ? undefined : me?.avatarUrl || undefined}
+                name={isOrg ? undefined : me?.username || undefined}
+                caption={isOrg ? undefined : me?.location || 'Signed in'}
+              />
             </div>
           </div>
-        </header>
+        </div>
 
-        <nav aria-label="Main" className="hidden border-b border-slate-200 bg-white shadow-sm md:block">
-          <div className="mx-auto flex max-w-6xl items-center gap-1 px-4 py-1.5 sm:px-6">
-            {NAV.map((item) =>
-              navEntry(item, `flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold transition-colors ${focus} ${
-                isActive(item) ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-              }`, `h-4 w-4 ${item.tone}`),
-            )}
-          </div>
-        </nav>
-      </div>
+      </header>
 
       <main id="app-main">{children}</main>
 
       {profileOpen ? <ProfileDrawer onClose={() => setProfileOpen(false)} /> : null}
       {isOrg ? null : <ProfileEditor />}
-
-      <nav
-        aria-label="Main (phone)"
-        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
-      >
-        {NAV.map((item) =>
-          navEntry(item, `flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-bold ${
-            isActive(item) ? 'text-indigo-700' : 'text-slate-500'
-          }`, `h-5 w-5 ${isActive(item) ? 'text-indigo-600' : item.tone}`),
-        )}
-      </nav>
     </div>
   );
 }

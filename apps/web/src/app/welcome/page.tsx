@@ -78,8 +78,8 @@ export default function WelcomePage() {
         <p className="text-center text-sm text-slate-500 [@media(max-height:700px)]:hidden">
           It takes about 3 minutes. You can always finish it later, and
           manage who sees it from{" "}
-          <Link href="/account" className="font-semibold text-brand-navy underline-offset-2 hover:underline">
-            your account
+          <Link href="/settings#privacy-visibility" className="font-semibold text-brand-navy underline-offset-2 hover:underline">
+            your settings
           </Link>
           .
         </p>
