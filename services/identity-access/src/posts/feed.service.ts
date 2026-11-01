@@ -5,6 +5,7 @@ import {
   PostAttachmentsService,
   type AttachmentView,
 } from '../post/attachments/post-attachments.service';
+import { EngagementService, type PostStats } from './engagement.service';
 import { POST_TYPES, type PostDomainId } from './post-types.constants';
 
 /**
@@ -38,9 +39,21 @@ export interface FeedItem {
   tags: string[] | string | null;
   publishedAt: Date;
   author: FeedAuthor;
+  /**
+   * The type-specific fields the author filled in (company, stipend, deadline,
+   * ...), as short text. Which keys mean what is described by the web's post
+   * schema; the server only passes the author's own published text through.
+   */
+  details: Record<string, string>;
+  /** Likes, comments and reshares, and what the reader did. */
+  stats: PostStats;
+  /** How many files the post has attached. */
+  attachmentCount: number;
+  /** The attachment to show as the card's picture (a clean PNG or JPG), or null. */
+  coverId: string | null;
 }
 
-export interface FeedDetail extends Omit<FeedItem, 'excerpt'> {
+export interface FeedDetail extends Omit<FeedItem, 'excerpt' | 'attachmentCount' | 'coverId'> {
   body: string | null;
   attachments: AttachmentView[];
 }
@@ -68,6 +81,28 @@ export function canViewPublished(
   return post.status === 'published' && post.deletedAt === null;
 }
 
+/** Longest value one detail keeps, and most keys one post may carry through. */
+const DETAIL_VALUE_MAX = 300;
+const DETAIL_KEYS_MAX = 30;
+
+/**
+ * The author's type-specific details as plain short text. Tags travel in their
+ * own field; anything that is not text, and anything oversized, is left out so
+ * a strange saved value can never reach another member's screen.
+ */
+export function publicDetails(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (key === 'tags' || key === 'fields' || typeof value !== 'string') continue;
+    const text = value.trim();
+    if (!text) continue;
+    out[key] = text.slice(0, DETAIL_VALUE_MAX);
+    if (Object.keys(out).length >= DETAIL_KEYS_MAX) break;
+  }
+  return out;
+}
+
 const bodyToExcerpt = (body: string | null): string | null =>
   body === null ? null : body.length <= EXCERPT_MAX ? body : `${body.slice(0, EXCERPT_MAX)}…`;
 
@@ -80,9 +115,10 @@ export class FeedService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly attachments: PostAttachmentsService,
+    private readonly engagement: EngagementService,
   ) {}
 
-  async page(options: {
+  async page(viewerUserId: string, options: {
     limit?: number;
     offset?: number;
     domain?: string;
@@ -120,6 +156,8 @@ export class FeedService {
     ]);
 
     const accounts = await this.accountsFor(rows);
+    const stats = await this.engagement.statsFor(rows.map((r) => r.id), viewerUserId);
+    const covers = await this.attachments.coversFor(rows.map((r) => r.id));
     return {
       posts: rows.map((row) => ({
         id: row.id,
@@ -138,6 +176,10 @@ export class FeedService {
           displayName: row.author.fullName,
           avatarUrl: row.author.avatarUrl ?? null,
         },
+        details: publicDetails(row.details),
+        stats: stats.get(row.id)!,
+        attachmentCount: covers.get(row.id)?.count ?? 0,
+        coverId: covers.get(row.id)?.coverId ?? null,
       })),
       total,
     };
@@ -145,7 +187,7 @@ export class FeedService {
 
   /** One published post, or 404 - also for a draft, whoever owns it. */
   async detail(
-    _viewerUserId: string,
+    viewerUserId: string,
     postId: string,
   ): Promise<{ post: FeedDetail }> {
     const row = await this.prisma.post.findFirst({
@@ -186,6 +228,8 @@ export class FeedService {
           displayName: row.author.fullName,
           avatarUrl: row.author.avatarUrl ?? null,
         },
+        details: publicDetails(row.details),
+        stats: await this.engagement.statsOne(postId, viewerUserId),
         // Metadata only, with the scan status; the file itself comes from
         // downloadForFeed, clean files only.
         attachments: await this.attachments.listForFeed(postId),

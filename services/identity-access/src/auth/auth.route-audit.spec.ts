@@ -11,6 +11,7 @@ import { HealthController } from '../health/health.controller';
 import { OrganisationProfileController } from '../organisation/organisation-profile.controller';
 import { PagesController } from '../organisation/pages.controller';
 import { FeedController } from '../posts/feed.controller';
+import { ProfileStatsController } from '../posts/profile-stats.controller';
 import { PostAttachmentsController } from '../post/attachments/post-attachments.controller';
 import { PostsController as DraftPostsController } from '../post/drafts/posts.controller';
 import { PlatformController } from '../platform/platform.controller';
@@ -122,6 +123,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'post-attachments.controller.ts', controller: PostAttachmentsController },
   { file: 'posts.controller.ts', controller: CatalogPostsController },
   { file: 'feed.controller.ts', controller: FeedController },
+  { file: 'profile-stats.controller.ts', controller: ProfileStatsController },
 ];
 
 /**
@@ -165,6 +167,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'PUT /api/profile/setup/step-2': 'session',
   'PUT /api/profile/setup/step-3': 'session',
   'GET /api/org/profile/': 'account-types:institution+organization',
+  'GET /api/pages/': 'session',
   'GET /api/pages/:kind/:slug': 'session',
   'GET /api/platform/organisations': 'platform-admin',
   'POST /api/platform/login': 'public',
@@ -190,6 +193,14 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/feed/': 'session',
   'GET /api/feed/:postId': 'session',
   'GET /api/feed/:postId/attachments/:attachmentId/file': 'session',
+  'POST /api/feed/:postId/like': 'session',
+  'DELETE /api/feed/:postId/like': 'session',
+  'POST /api/feed/:postId/reshare': 'session',
+  'DELETE /api/feed/:postId/reshare': 'session',
+  'GET /api/feed/:postId/comments': 'session',
+  'POST /api/feed/:postId/comments': 'session',
+  'DELETE /api/feed/:postId/comments/:commentId': 'session',
+  'GET /api/me/post-stats': 'session',
   // Own sign-in details: signed-in only; each route acts on the session's own user,
   // and changes need the current password or a code sent to the new address.
   'PATCH /api/account/name': 'session',

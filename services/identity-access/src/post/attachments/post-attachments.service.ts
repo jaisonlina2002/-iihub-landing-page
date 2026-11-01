@@ -189,6 +189,30 @@ export class PostAttachmentsService {
   }
 
   /**
+   * For the feed list: how many files each post has, and the first clean PNG or
+   * JPG of each, which the card shows as its picture. One query for all the
+   * posts of a page; only objects in the clean area count as a cover.
+   */
+  async coversFor(postIds: string[]): Promise<Map<string, { count: number; coverId: string | null }>> {
+    const out = new Map<string, { count: number; coverId: string | null }>();
+    if (postIds.length === 0) return out;
+    const rows = await this.prisma.postAttachment.findMany({
+      where: { postId: { in: postIds } },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, postId: true, storageRef: true, contentType: true },
+    });
+    for (const row of rows) {
+      const entry = out.get(row.postId) ?? { count: 0, coverId: null };
+      entry.count += 1;
+      if (entry.coverId === null && /^image\/(png|jpeg)$/.test(row.contentType) && (await this.storage.exists('clean', row.storageRef))) {
+        entry.coverId = row.id;
+      }
+      out.set(row.postId, entry);
+    }
+    return out;
+  }
+
+  /**
    * A published post's attachment for a signed-in reader (M2-5-PST-09). Same
    * rule as the owner route: only clean files are ever read, whoever asks.
    */

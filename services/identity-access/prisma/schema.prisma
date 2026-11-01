@@ -65,6 +65,9 @@ model User {
   employment UserEmployment[]
   posts           Post[]
   postAttachments PostAttachment[]
+  postLikes       PostLike[]
+  postReshares    PostReshare[]
+  postComments    PostComment[]
   @@map("users")
 }
 
@@ -350,6 +353,9 @@ model Post {
   author      User             @relation(fields: [authorId], references: [id])
   attachments PostAttachment[]
   ledger      CreditLedger[]
+  likes       PostLike[]
+  reshares    PostReshare[]
+  comments    PostComment[]
 
   @@index([accountType, accountId, status])
   @@index([authorId])
@@ -395,4 +401,45 @@ model CreditLedger {
   @@index([accountType, accountId, createdAt])
   @@index([postId])
   @@map("credit_ledger")
+}
+
+// Likes, reshares and comments on a published post (see the post_engagement
+// migration). One row per person per post for a like and a reshare.
+model PostLike {
+  postId    String   @map("post_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@id([postId, userId])
+  @@map("post_likes")
+}
+
+model PostReshare {
+  postId    String   @map("post_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@id([postId, userId])
+  @@map("post_reshares")
+}
+
+model PostComment {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId    String    @map("post_id") @db.Uuid
+  authorId  String    @map("author_id") @db.Uuid
+  body      String    @db.VarChar(1000)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+
+  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id])
+
+  @@index([postId, createdAt])
+  @@map("post_comments")
 }
