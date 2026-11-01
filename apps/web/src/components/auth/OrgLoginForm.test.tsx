@@ -17,12 +17,13 @@ async function fillValid(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('OrgLoginForm (same layout as the member sign-in)', () => {
-  it('has the member sign-in pieces: both fields, Remember Me and Forgot Password?', () => {
+  it('has the member sign-in pieces: both fields and Forgot Password?', () => {
     render(<OrgLoginForm onSubmit={jest.fn()} />);
 
     expect(screen.getByLabelText(/official email or username/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^password/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/remember me/i)).not.toBeChecked();
+    // The organisation sign-in has no "remember this device" (member sign-in only).
+    expect(screen.queryByLabelText(/remember/i)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /forgot password/i })).toHaveAttribute(
       'href',
       '/forgot-password?portal=org',

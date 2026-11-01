@@ -63,6 +63,38 @@ describe('Code verification screen (/otp)', () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith('/welcome'));
   });
 
+  it('sends "remember this device" with the code only when the sign-in box was ticked', async () => {
+    search = 'identifier=priya%40example.in&from=login&remember=1';
+    verifyOtp.mockResolvedValueOnce({ accountState: 'active' });
+    render(<OtpPage />);
+
+    enterCode('123456');
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
+    expect(verifyOtp).toHaveBeenCalledWith({
+      identifier: 'priya@example.in',
+      otp: '123456',
+      rememberMe: true,
+    });
+  });
+
+  it('does not ask to remember the device when the box was not ticked, or outside sign-in', async () => {
+    search = 'identifier=priya%40example.in&from=login';
+    verifyOtp.mockResolvedValueOnce({ accountState: 'active' });
+    const { unmount } = render(<OtpPage />);
+    enterCode('123456');
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
+    expect(verifyOtp).toHaveBeenLastCalledWith({ identifier: 'priya@example.in', otp: '123456' });
+    unmount();
+
+    // `remember=1` on a sign-up code screen is ignored: only a sign-in can remember a device.
+    search = 'identifier=priya%40example.in&remember=1';
+    verifyOtp.mockResolvedValueOnce({ accountState: 'active' });
+    render(<OtpPage />);
+    enterCode('654321');
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/welcome'));
+    expect(verifyOtp).toHaveBeenLastCalledWith({ identifier: 'priya@example.in', otp: '654321' });
+  });
+
   it('says so when the code could not be sent, and offers Resend', () => {
     search = 'identifier=asha%40acme.in&kind=org&resend=1';
     render(<OtpPage />);
