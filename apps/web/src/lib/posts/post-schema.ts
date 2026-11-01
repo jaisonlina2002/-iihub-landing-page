@@ -98,7 +98,23 @@ export function domainOfType(typeId: string): PostDomainId | null {
 
 const WORK_MODE = ['On-site', 'Hybrid', 'Remote'] as const;
 
-/** The 15 schemas, keyed by the frozen catalog code. */
+/**
+ * The 15 schemas, keyed by the frozen catalog code.
+ *
+ * Adding a field is a config edit, never a page edit: append one FieldDef to
+ * that type's `fields` and the create form (TypeFields) and the post view pick
+ * it up, with no new page and no special case in the markup. For example, to
+ * give `hackathon` an application deadline for teams:
+ *
+ *   { key: 'teamsClose', label: 'Team applications close', kind: 'date' },
+ *
+ * A select is the same shape with `options: ['A', 'B']`. To show the field on
+ * the feed card as well, add its key to that type's `card.stats` (a tile) or
+ * `card.facts` (a labelled row); leave it out and it still appears in the
+ * post view. The value travels in the post's `details`, so a plain field needs
+ * no API change, and it becomes a required field only by `required: true`,
+ * which is a Product decision.
+ */
 export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
   ug_stem_project: {
     titleLabel: 'Project Title',
