@@ -1,4 +1,4 @@
-import { fetchPublishedFeed, parseFeedPage, feedTags, FEED_DOMAIN_IDS, type FeedPost } from './feed';
+import { fetchPublishedFeed, parseFeedPage, feedTags, parseFeedCounts, FEED_DOMAIN_IDS, type FeedPost } from './feed';
 
 jest.mock('@/lib/api/client', () => ({
   ApiError: class extends Error {
@@ -121,5 +121,21 @@ describe('feed client (M2-5-PST-09)', () => {
         'ecosystem_enablement',
       ]);
     });
+  });
+});
+
+describe('feed counts (the filter pills)', () => {
+  it('reads the totals per domain', () => {
+    expect(parseFeedCounts({ total: 15, domains: { academic_research: 4, ventures_innovation: 3 } })).toEqual({
+      total: 15,
+      domains: { academic_research: 4, ventures_innovation: 3 },
+    });
+  });
+
+  it('answers null for anything that is not whole counts, never invented numbers', () => {
+    expect(parseFeedCounts(null)).toBeNull();
+    expect(parseFeedCounts({ total: 'x', domains: {} })).toBeNull();
+    expect(parseFeedCounts({ total: 3 })).toBeNull();
+    expect(parseFeedCounts({ total: 3, domains: { a: -1 } })).toBeNull();
   });
 });

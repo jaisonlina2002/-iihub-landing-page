@@ -118,6 +118,32 @@ export class FeedService {
     private readonly engagement: EngagementService,
   ) {}
 
+  /**
+   * How many published posts there are in total and in each domain, for the
+   * counts on the feed's filter pills. Same visibility rule as the feed itself:
+   * published and not deleted, whoever wrote them.
+   */
+  async counts(): Promise<{ total: number; domains: Record<PostDomainId, number> }> {
+    const rows = await this.prisma.post.groupBy({
+      by: ['postType'],
+      where: { status: 'published', deletedAt: null },
+      _count: { _all: true },
+    });
+    const domains: Record<PostDomainId, number> = {
+      academic_research: 0,
+      ventures_innovation: 0,
+      talent_opportunities: 0,
+      ecosystem_enablement: 0,
+    };
+    let total = 0;
+    for (const row of rows) {
+      total += row._count._all;
+      const domain = POST_TYPES.find((t) => t.id === row.postType)?.domain;
+      if (domain) domains[domain] += row._count._all;
+    }
+    return { total, domains };
+  }
+
   async page(viewerUserId: string, options: {
     limit?: number;
     offset?: number;

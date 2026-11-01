@@ -40,6 +40,12 @@ export class FeedController {
     return this.feed.page(session.userId, query);
   }
 
+  /** Published posts in total and per domain, for the filter pills' counts. */
+  @Get('counts')
+  counts() {
+    return this.feed.counts();
+  }
+
   @Get(':postId')
   detail(
     @CurrentSession() session: SessionPrincipal,

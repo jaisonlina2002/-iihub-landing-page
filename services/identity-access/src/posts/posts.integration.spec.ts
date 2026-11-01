@@ -755,6 +755,26 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
         total: number;
       };
 
+    it('counts the published posts in total and per domain, and 401s with no session', async () => {
+      const r = await api().get('/api/feed/counts').set(bearer(feedUserB.token)).expect(200);
+      const fromFeed = await api().get('/api/feed').query({ limit: 1 }).set(bearer(feedUserB.token)).expect(200);
+      expect(r.body.total).toBe(fromFeed.body.total);
+      expect(Object.keys(r.body.domains).sort()).toEqual([
+        'academic_research',
+        'ecosystem_enablement',
+        'talent_opportunities',
+        'ventures_innovation',
+      ]);
+      const sum = (Object.values(r.body.domains) as number[]).reduce((a, b) => a + b, 0);
+      expect(sum).toBe(r.body.total);
+      // A domain's count matches what filtering the feed by it returns.
+      for (const [domain, count] of Object.entries(r.body.domains)) {
+        const filtered = await api().get('/api/feed').query({ domain, limit: 1 }).set(bearer(feedUserB.token)).expect(200);
+        expect(filtered.body.total).toBe(count);
+      }
+      await api().get('/api/feed/counts').expect(401);
+    });
+
     describe('engagement: like, reshare, comment', () => {
       const stats = async (token: string) => {
         const r = await api().get(`/api/feed/${feedPostIds[0]}`).set(bearer(token)).expect(200);

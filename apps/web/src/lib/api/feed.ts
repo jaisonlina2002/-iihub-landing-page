@@ -187,3 +187,34 @@ export async function fetchPublishedFeed(
 export function feedTags(post: Pick<FeedPost, 'tags'>): string[] {
   return tagsOf(post as unknown as Pick<PostDetails, 'tags'>);
 }
+
+/** How many published posts there are in total and in each domain (for the filter pills). */
+export interface FeedCounts {
+  total: number;
+  domains: Record<string, number>;
+}
+
+export function parseFeedCounts(raw: unknown): FeedCounts | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
+  const total = count(r['total']);
+  if (total === null || typeof r['domains'] !== 'object' || r['domains'] === null) return null;
+  const domains: Record<string, number> = {};
+  for (const [key, value] of Object.entries(r['domains'] as Record<string, unknown>)) {
+    const n = count(value);
+    if (n === null) return null;
+    domains[key] = n;
+  }
+  return { total, domains };
+}
+
+/** The real counts, or null when they cannot be read (the pills then show no number, never a made-up one). */
+export async function fetchFeedCounts(): Promise<FeedCounts | null> {
+  try {
+    const { data } = await apiClient.get(`${FEED_ROUTE}/counts`);
+    return parseFeedCounts(data);
+  } catch {
+    return null;
+  }
+}

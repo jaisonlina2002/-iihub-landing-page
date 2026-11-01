@@ -196,6 +196,29 @@ describe('feed page (M2-5-PST-09)', () => {
     await waitFor(() => expect(dashes).toHaveTextContent('—Posts—Likes—Reshares'));
   });
 
+  it('shows the real number of posts on each domain pill, and no number when they cannot be read', async () => {
+    const get = (jest.requireMock('@/lib/api/client') as { apiClient: { get: jest.Mock } }).apiClient.get;
+    get.mockImplementation(async (url: string) =>
+      String(url).startsWith('/api/feed/counts')
+        ? { data: { total: 12, domains: { academic_research: 5, ventures_innovation: 3, talent_opportunities: 4, ecosystem_enablement: 0 } } }
+        : { data: { accountType: 'individual', balance: 0, entries: [], total: 0 } },
+    );
+    setState({ posts: [feedPost], total: 1, status: 'ready' });
+    const pills = screen.getByTestId('domain-pills');
+    await waitFor(() => expect(within(pills).getByRole('button', { name: /Academic & Research\s*5/ })).toBeInTheDocument());
+    expect(within(pills).getByRole('button', { name: /Ventures & Innovation\s*3/ })).toBeInTheDocument();
+    expect(within(pills).getByRole('button', { name: /Ecosystem & Labs\s*0/ })).toBeInTheDocument();
+    // None of the old made-up numbers.
+    for (const fake of ['42', '19', '28', '11']) expect(within(pills).queryByText(fake)).toBeNull();
+
+    get.mockImplementation(async () => {
+      throw new Error('down');
+    });
+    setState({ posts: [feedPost], total: 1, status: 'ready' });
+    const bare = screen.getByTestId('domain-pills');
+    await waitFor(() => expect(within(bare).getByRole('button', { name: 'Academic & Research' })).toBeInTheDocument());
+  });
+
   it('lists the most used tags of the posts on screen as Ecosystem Trends, and hides the card when there are none', () => {
     setState({
       posts: [

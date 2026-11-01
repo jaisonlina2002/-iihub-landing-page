@@ -192,6 +192,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   // M2-5-PST-09 feed: signed-in members read published posts of everyone;
   // drafts of nobody (the service's own rule, one visibility function).
   'GET /api/feed/': 'session',
+  'GET /api/feed/counts': 'session',
   'GET /api/feed/:postId': 'session',
   'GET /api/feed/:postId/attachments/:attachmentId/file': 'session',
   'POST /api/feed/:postId/like': 'session',
