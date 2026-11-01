@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Inter, JetBrains_Mono, Outfit, Plus_Jakarta_Sans } from 'next/font/google';
+import { Inter, JetBrains_Mono, Outfit } from 'next/font/google';
 import './globals.css';
 
 /**
@@ -28,18 +28,7 @@ const outfit = Outfit({
   display: 'swap',
 });
 
-/**
- * The screens after login (`.app-theme`) use the prototype's typefaces: Plus
- * Jakarta Sans for text and headings, JetBrains Mono for small labels and
- * figures. The sign-up and sign-in screens keep Inter and Outfit.
- */
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-jakarta',
-  display: 'swap',
-});
-
+/** JetBrains Mono for the small labels and figures after login. */
 const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
   weight: ['400', '500', '700'],
@@ -60,7 +49,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${inter.variable} ${outfit.variable} ${jakarta.variable} ${jetbrainsMono.variable} antialiased`}>
+      <body className={`${inter.variable} ${outfit.variable} ${jetbrainsMono.variable} antialiased`}>
         {children}
       </body>
     </html>
