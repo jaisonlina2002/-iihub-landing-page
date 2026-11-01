@@ -19,6 +19,7 @@ import { RegistrationService } from './registration/registration.service';
 import { jwtOptionsFromConfig } from './session/jwt.config';
 import { SessionGuard } from './session/session.guard';
 import { SessionService } from './session/session.service';
+import { TrustedDeviceService } from './session/trusted-device.service';
 import { PlatformAdminAuthService } from './rbac/platform-admin-auth.service';
 import { RbacGuard } from './rbac/rbac.guard';
 import { RbacService } from './rbac/rbac.service';
@@ -42,6 +43,7 @@ import { RbacService } from './rbac/rbac.service';
     // The real Google client; tests swap it for a fake (no network).
     { provide: GOOGLE_OAUTH_CLIENT, useClass: HttpGoogleOAuthClient },
     SessionService,
+    TrustedDeviceService,
     // Global: every route in the app needs a live session unless @Public().
     { provide: APP_GUARD, useClass: SessionGuard },
     // Global, runs second: account_type / membership checks for routes with
@@ -52,6 +54,7 @@ import { RbacService } from './rbac/rbac.service';
   ],
   exports: [
     SessionService,
+    TrustedDeviceService,
     PlatformAdminAuthService,
     // M2-5-PST-02: PostsModule reads the same membership rows to decide which
     // organisation or institution a signed-in account administers.

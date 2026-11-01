@@ -6,6 +6,8 @@
 /** Browser-flow cookie names. Postman / Bearer clients are unaffected. */
 export const ACCESS_TOKEN_COOKIE = 'i2hub_at';
 export const REFRESH_TOKEN_COOKIE = 'i2hub_rt';
+/** Proves this browser passed the emailed code before ("remember this device"). */
+export const TRUSTED_DEVICE_COOKIE = 'i2hub_td';
 
 /** Parses a Cookie request header into a name -> value map. */
 export function parseCookies(header?: string): Record<string, string> {
