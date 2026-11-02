@@ -20,9 +20,15 @@ const saved = {
   education: [],
   experience: [{ organisation: 'Acme Labs', jobTitle: 'Intern', start: { month: '1', year: '2026' }, end: empty, current: true }],
   skills: ['ROS2'],
+  certifications: [{ name: 'AWS Cloud Practitioner', issuer: 'Amazon Web Services', year: '2025', credentialUrl: '' }],
   languages: [],
   linkedin: '',
   portfolio: '',
+};
+
+/** Types into a field by its id (the certification rows share their label text). */
+const typeInto = (id: string, value: string) => {
+  fireEvent.change(document.getElementById(id) as HTMLInputElement, { target: { value } });
 };
 
 const getMock = getProfileSetup as jest.Mock;
@@ -63,15 +69,63 @@ describe('Profile editor', () => {
     window.removeEventListener(PROFILE_UPDATED_EVENT, updated);
   });
 
-  it('opens the career timeline with the saved work and saves it as step 2', async () => {
+  it('opens work experience on its own, without the education list, and saves it as step 2', async () => {
     render(<ProfileEditor />);
-    act(() => editProfileSection('timeline'));
+    act(() => editProfileSection('experience'));
 
-    expect(await screen.findByRole('dialog', { name: 'Edit career timeline' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Edit work experience' })).toBeInTheDocument();
     expect(await screen.findByDisplayValue('Acme Labs')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Education' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(saveMock).toHaveBeenCalledWith(2, expect.objectContaining({ experience: expect.any(Array) })));
+  });
+
+  it('opens education on its own, without the work list', async () => {
+    render(<ProfileEditor />);
+    act(() => editProfileSection('education'));
+
+    expect(await screen.findByRole('dialog', { name: 'Edit education' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Education' })).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('Acme Labs')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Work experience' })).toBeNull();
+  });
+
+  it('edits certifications on their own and saves only them as step 3', async () => {
+    render(<ProfileEditor />);
+    act(() => editProfileSection('certifications'));
+
+    expect(await screen.findByRole('dialog', { name: 'Edit certifications' })).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('AWS Cloud Practitioner')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Education' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add certification' }));
+    typeInto('cert-1-name', 'NPTEL Python');
+    typeInto('cert-1-issuer', 'IIT Madras');
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    const [step, payload] = saveMock.mock.calls[0];
+    expect(step).toBe(3);
+    expect(Object.keys(payload)).toEqual(['certifications']);
+    expect(payload.certifications.map((c: { name: string }) => c.name)).toEqual(['AWS Cloud Practitioner', 'NPTEL Python']);
+  });
+
+  it('refuses a bad year or link, and a row with only half filled in, without saving', async () => {
+    render(<ProfileEditor />);
+    act(() => editProfileSection('certifications'));
+    await screen.findByDisplayValue('AWS Cloud Practitioner');
+
+    typeInto('cert-0-year', '1900');
+    typeInto('cert-0-link', 'javascript:alert(1)');
+    fireEvent.click(screen.getByRole('button', { name: 'Add certification' }));
+    typeInto('cert-1-name', 'Half done');
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText(/Enter a year between 1950 and 2100/)).toBeInTheDocument();
+    expect(screen.getByText(/Enter a valid link starting with https/)).toBeInTheDocument();
+    expect(screen.getByText('Enter who issued it.')).toBeInTheDocument();
+    expect(saveMock).not.toHaveBeenCalled();
   });
 
   it('keeps the editor open and shows the message when saving fails', async () => {

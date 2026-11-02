@@ -1,7 +1,8 @@
 "use client";
 
+import { Globe, Lock, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { useState } from "react";
-import { FieldError, inputClass, labelClass, sectionCard } from "@/app/profile-setup/ui";
+import { FieldError, inputClass, sectionCard } from "@/app/profile-setup/ui";
 import {
   AUDIENCE_OPTIONS,
   MAX_VISIBILITY_PEOPLE,
@@ -17,13 +18,10 @@ interface PrivacySectionProps {
   error?: string | null;
 }
 
-const ICONS: Record<string, string> = {
-  Public:
-    "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 9h-3a15.7 15.7 0 0 0-1.2-5.2A8 8 0 0 1 18.9 11zM12 4c.8 1 1.9 3.2 2.3 7H9.7C10.1 7.2 11.2 5 12 4zM4.1 13h3a15.7 15.7 0 0 0 1.2 5.2A8 8 0 0 1 4.1 13zm3-2h-3a8 8 0 0 1 4.2-5.2A15.7 15.7 0 0 0 7.1 11zM12 20c-.8-1-1.9-3.2-2.3-7h4.6c-.4 3.8-1.5 6-2.3 7zm2.7-1.8a15.7 15.7 0 0 0 1.2-5.2h3a8 8 0 0 1-4.2 5.2z",
-  Private:
-    "M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 1 1 6 0v3H9z",
-  Custom:
-    "M4 6h9.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-1.2a3 3 0 0 1-5.6 0H4a1 1 0 0 1 0-2zm13 1a1 1 0 1 0-2 0 1 1 0 0 0 2 0zM4 16h1.2a3 3 0 0 1 5.6 0H20a1 1 0 1 1 0 2h-9.2a3 3 0 0 1-5.6 0H4a1 1 0 1 1 0-2zm5 1a1 1 0 1 0-2 0 1 1 0 0 0 2 0z",
+const ICONS: Record<string, LucideIcon> = {
+  Public: Globe,
+  Private: Lock,
+  Custom: SlidersHorizontal,
 };
 
 /**
@@ -66,17 +64,16 @@ export default function PrivacySection({ values, onChange, error }: PrivacySecti
   return (
     <div className="space-y-5">
       <fieldset>
-        <legend className={labelClass}>Who can see your profile</legend>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <legend className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-[#565e74]">Who can see your profile</legend>
+        <div className="grid gap-3 sm:grid-cols-3">
           {VISIBILITY_OPTIONS.map((option) => {
             const selected = values.visibility === option.value;
+            const Icon = ICONS[option.value] ?? Globe;
             return (
               <label
                 key={option.value}
-                className={`flex cursor-pointer flex-col gap-2 rounded-xl border-2 p-3.5 text-sm transition focus-within:ring-4 focus-within:ring-brand-orange/40 ${
-                  selected
-                    ? "border-brand-navy bg-brand-mist"
-                    : "border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+                className={`flex cursor-pointer flex-col gap-2 rounded-2xl p-4 text-sm transition focus-within:ring-4 focus-within:ring-[#3525cd]/25 ${
+                  selected ? "bg-[#eff4ff] ring-2 ring-[#3525cd]" : "bg-[#f6f8ff] ring-1 ring-[#e3e9fb] hover:bg-[#eff4ff]"
                 }`}
               >
                 <input
@@ -88,27 +85,18 @@ export default function PrivacySection({ values, onChange, error }: PrivacySecti
                   className="sr-only"
                 />
                 <span className="flex items-center justify-between">
-                  <svg
-                    viewBox="0 0 24 24"
-                    className={`h-5 w-5 ${selected ? "text-brand-navy" : "text-slate-400"}`}
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path d={ICONS[option.value]} />
-                  </svg>
+                  <span className="flex items-center gap-2">
+                    <Icon className={`h-5 w-5 ${selected ? "text-[#3525cd]" : "text-[#565e74]"}`} strokeWidth={1.9} aria-hidden="true" />
+                    <span className="font-bold text-[#0b1c30]">{option.value}</span>
+                  </span>
                   <span
                     aria-hidden="true"
-                    className={`flex h-4 w-4 items-center justify-center rounded-full border-2 ${
-                      selected ? "border-brand-navy" : "border-slate-300"
-                    }`}
+                    className={`flex h-[18px] w-[18px] items-center justify-center rounded-full border-2 ${selected ? "border-[#3525cd]" : "border-[#b8bfd6]"}`}
                   >
-                    {selected ? <span className="h-2 w-2 rounded-full bg-brand-navy" /> : null}
+                    {selected ? <span className="h-2 w-2 rounded-full bg-[#3525cd]" /> : null}
                   </span>
                 </span>
-                <span>
-                  <span className="block font-semibold text-slate-900">{option.value}</span>
-                  <span className="mt-0.5 block text-xs leading-5 text-slate-500">{option.hint}</span>
-                </span>
+                <span className="block text-[13px] leading-5 text-[#565e74]">{option.hint}</span>
               </label>
             );
           })}
@@ -224,12 +212,12 @@ export default function PrivacySection({ values, onChange, error }: PrivacySecti
         ) : null}
       </fieldset>
 
-      <div className={`flex items-start justify-between gap-4 ${sectionCard}`}>
+      <div className="flex items-start justify-between gap-4 rounded-2xl bg-[#eff4ff] px-4 py-3.5">
         <div>
-          <p id="hide-contact-label" className="text-sm font-semibold text-slate-900">
+          <p id="hide-contact-label" className="text-[15px] font-semibold text-[#0b1c30]">
             Hide my contact details
           </p>
-          <p id="hide-contact-hint" className="mt-0.5 text-xs leading-5 text-slate-500">
+          <p id="hide-contact-hint" className="mt-0.5 text-[13px] leading-5 text-[#565e74]">
             Keeps your email address and mobile number off your profile, whoever can see it.
           </p>
         </div>
@@ -241,7 +229,7 @@ export default function PrivacySection({ values, onChange, error }: PrivacySecti
           aria-describedby="hide-contact-hint"
           onClick={() => onChange({ hideContactInfo: !values.hideContactInfo })}
           className={`relative mt-0.5 h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 ${
-            values.hideContactInfo ? "bg-brand-navy" : "bg-slate-300"
+            values.hideContactInfo ? "bg-[#3525cd]" : "bg-slate-300"
           }`}
         >
           <span

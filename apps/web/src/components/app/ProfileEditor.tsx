@@ -13,11 +13,12 @@ import { validateEducation, validateExperience } from "@/lib/profile/entries";
 import { isValidUrl } from "@/lib/validation/profileSetup";
 
 import Avatar from "./Avatar";
+import CertificationsEditor, { validateCertifications } from "./CertificationsEditor";
 import { EDIT_PROFILE_EVENT, announceProfileUpdated, type ProfileSection } from "./profileEvents";
 
 /**
- * Edit one part of the profile after setup: About me, the career timeline, or
- * skills and links. It opens over whatever screen the person is on (any Edit
+ * Edit one part of the profile after setup: About me, education, work
+ * experience, certifications, or skills and links. It opens over whatever screen the person is on (any Edit
  * button asks for it with `editProfileSection`), loads their saved profile,
  * saves only that section through the same API as profile setup, then tells the
  * screens that show the profile to reload. Profile setup itself is only the
@@ -26,7 +27,9 @@ import { EDIT_PROFILE_EVENT, announceProfileUpdated, type ProfileSection } from 
 
 const TITLES: Record<ProfileSection, string> = {
   about: "Edit about you",
-  timeline: "Edit career timeline",
+  education: "Edit education",
+  experience: "Edit work experience",
+  certifications: "Edit certifications",
   skills: "Edit skills & links",
 };
 
@@ -101,17 +104,22 @@ export default function ProfileEditor() {
 
   function validate(current: ProfileForm): FormErrors {
     const next: FormErrors = {};
-    if (section === "timeline") {
+    if (section === "education") {
       current.education.forEach((entry, index) => {
         for (const [field, message] of Object.entries(validateEducation(entry))) {
           if (message) next[`edu.${index}.${field}`] = message;
         }
       });
+    }
+    if (section === "experience") {
       current.experience.forEach((entry, index) => {
         for (const [field, message] of Object.entries(validateExperience(entry))) {
           if (message) next[`exp.${index}.${field}`] = message;
         }
       });
+    }
+    if (section === "certifications") {
+      Object.assign(next, validateCertifications(current.certifications));
     }
     if (section === "skills") {
       if (current.linkedin.trim() !== "" && !isValidUrl(current.linkedin.trim())) {
@@ -141,7 +149,11 @@ export default function ProfileEditor() {
           avatarUrl: avatarTouched ? form.avatarUrl : undefined,
           personas: form.personas,
         });
-      } else if (section === "timeline") {
+      } else if (section === "certifications") {
+        // Only the certifications travel; skills, languages and links stay as they are.
+        await saveProfileStep(3, { certifications: form.certifications });
+      } else if (section === "education" || section === "experience") {
+        // Both lists travel in step 2; the one not being edited goes back exactly as it was loaded.
         await saveProfileStep(2, { education: form.education, experience: form.experience });
       } else {
         await saveProfileStep(3, {
@@ -245,8 +257,15 @@ export default function ProfileEditor() {
               </fieldset>
               <p className="text-xs text-slate-500">Your username stays the same here; it can only be changed when you first set up your profile.</p>
             </div>
-          ) : section === "timeline" ? (
-            <StepBackground form={form} patch={patch} errors={errors} clearError={clearError} />
+          ) : section === "certifications" ? (
+            <CertificationsEditor
+              value={form.certifications}
+              onChange={(certifications) => patch({ certifications })}
+              errors={errors}
+              clearError={clearError}
+            />
+          ) : section === "education" || section === "experience" ? (
+            <StepBackground form={form} only={section} patch={patch} errors={errors} clearError={clearError} />
           ) : (
             <StepSkills form={form} patch={patch} errors={errors} clearError={clearError} setError={setError} />
           )}

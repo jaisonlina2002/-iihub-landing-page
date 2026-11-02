@@ -85,10 +85,10 @@ export default function PostDetailPanel({
     </a>
   ) : null;
 
-  const heading = "[font-family:var(--font-outfit),var(--font-inter),sans-serif]";
+  const heading = "font-heading";
 
   return (
-    <div className={`flex w-full flex-col overflow-hidden rounded-2xl bg-white shadow-[0_20px_25px_-5px_rgba(15,23,42,0.18),0_8px_10px_-6px_rgba(15,23,42,0.08)] [font-family:var(--font-inter),sans-serif] ${scrollBody ? "max-h-[calc(100vh-3rem)]" : ""}`}>
+    <div className={`flex w-full flex-col overflow-hidden rounded-2xl bg-white shadow-[0_20px_25px_-5px_rgba(15,23,42,0.18),0_8px_10px_-6px_rgba(15,23,42,0.08)] ${scrollBody ? "max-h-[calc(100vh-3rem)]" : ""}`}>
       {/* Header */}
       <div className="flex items-center justify-between gap-3 border-b border-[#E2E8F0] bg-white px-4 py-3.5 sm:px-6 sm:py-4">
         <div className="flex min-w-0 items-center gap-2">

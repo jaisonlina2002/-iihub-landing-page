@@ -18,6 +18,7 @@ export function fromSetup(data: ProfileSetupData): ProfileForm {
       data.languages.length > 0
         ? data.languages
         : [{ name: "", level: "Conversational" }],
+    certifications: data.certifications,
     linkedin: data.linkedin,
     portfolio: data.portfolio,
   };

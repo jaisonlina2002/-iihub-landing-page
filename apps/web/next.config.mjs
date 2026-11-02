@@ -43,6 +43,10 @@ const nextConfig = {
   // the Dockerfile production stage does both.
   output: 'standalone',
 
+  // Lets a build be checked into another folder (NEXT_DIST_DIR=.next-verify) without
+  // touching the .next a running `next dev` is using. Unset, it is the usual .next.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
+
   // Fail the build rather than ship a page that silently breaks at runtime.
   reactStrictMode: true,
 

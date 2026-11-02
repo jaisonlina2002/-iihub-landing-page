@@ -19,7 +19,7 @@ import { postTypeLabel } from "@/lib/posts/types";
  * section; the fields sit on the form itself.
  */
 
-const HEADING = "[font-family:var(--font-outfit),var(--font-inter),sans-serif]";
+const HEADING = "font-heading";
 
 const labelCls = "block text-[13px] font-semibold text-[#0b1c30]";
 const controlCls =

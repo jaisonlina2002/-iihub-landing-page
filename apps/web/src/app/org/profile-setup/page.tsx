@@ -14,6 +14,7 @@ import {
   type OrgProfileView,
 } from '@/lib/api/orgProfile';
 import { orgPreview } from '@/lib/org/preview';
+import BrandName from '@/components/auth/BrandName';
 
 /**
  * Complete your profile, for an organisation or institute admin.
@@ -408,8 +409,8 @@ export default function OrgProfileSetupPage() {
           className="flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
         >
           <LogoMark />
-          <span className="hidden font-heading text-lg font-bold tracking-tight text-slate-900 sm:inline">
-            Indian Innovators Hub
+          <span className="hidden font-heading text-lg font-bold tracking-tight sm:inline">
+            <BrandName />
           </span>
         </Link>
 

@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import { saveCover } from "@/lib/api/profileSetup";
-import { COVER_PRESETS, fitCover, presetIdOf } from "@/lib/profile/cover";
+import { COVER_PRESETS, COVER_RECOMMENDED, fitCover, presetIdOf } from "@/lib/profile/cover";
 
 import Glyph from "./Glyph";
 import { announceProfileUpdated } from "./profileEvents";
@@ -110,6 +110,9 @@ export default function CoverPicker({ current }: { current: string }) {
             <Glyph d="M12 16V4M7 9l5-5 5 5M4 20h16" className="h-4 w-4" />
             {busy ? "Saving…" : "Upload your own"}
           </button>
+          <p className="mt-2 text-[11px] leading-snug text-[#565e74]">
+            Recommended size: <span className="font-semibold text-[#0b1c30]">{COVER_RECOMMENDED}</span>. Your whole picture is kept, never cropped. Other shapes get a soft blurred background.
+          </p>
           {selected === null ? (
             <button type="button" disabled={busy} onClick={() => void save("")} className="mt-2 w-full cursor-pointer text-center text-xs font-semibold text-[#565e74] hover:underline">
               Use the default cover

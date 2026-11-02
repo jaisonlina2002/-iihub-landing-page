@@ -1,5 +1,7 @@
 import axios, { type AxiosInstance } from 'axios';
 
+import { refreshSessionOnce } from './sessionRefresh';
+
 /**
  * Base URL of the backend API.
  *
@@ -141,17 +143,16 @@ export function createApiClient(
   // and repeats the request, so a person who is still signed in is not thrown
   // out every half hour. The auth routes themselves (sign-in, code, refresh)
   // are never retried: their 401 means what it says.
-  let refreshing: Promise<boolean> | null = null;
-  const refreshSession = (): Promise<boolean> => {
-    refreshing ??= client
-      .post('/api/auth/refresh', {}, { headers: { 'x-session-refresh': '1' } })
-      .then(() => true)
-      .catch(() => false)
-      .finally(() => {
-        refreshing = null;
-      });
-    return refreshing;
-  };
+  // Every refresh goes through refreshSessionOnce, which also keeps the quiet
+  // keep-alive and other tabs from refreshing at the same moment (a reused
+  // refresh token ends the whole session on the server).
+  const refreshSession = (): Promise<boolean> =>
+    refreshSessionOnce(() =>
+      client
+        .post('/api/auth/refresh', {}, { headers: { 'x-session-refresh': '1' } })
+        .then(() => true)
+        .catch(() => false)
+    );
 
   client.interceptors.response.use(
     (response) => response,
