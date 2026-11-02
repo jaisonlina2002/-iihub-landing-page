@@ -36,7 +36,7 @@ class FakeRedis {
     return this.store.has(key) ? 30 : -2;
   }
   clearCooldowns() {
-    for (const key of [...this.store.keys()]) if (key.startsWith('otp:cooldown:')) this.store.delete(key);
+    for (const key of this.store.keys()) if (key.startsWith('otp:cooldown:')) this.store.delete(key);
   }
 }
 
@@ -109,16 +109,17 @@ function setup(overrides: Partial<FakeUser> = {}) {
     listSessionIds: jest.fn(async () => ['s1', 's2', 's3']),
     revoke: jest.fn(async (_userId: string, _sessionId: string): Promise<void> => undefined),
   };
+  const trustedDevices = { revokeAll: jest.fn(async (_userId: string): Promise<number> => 0) };
   const audit = { logAction: jest.fn(async (_input: unknown): Promise<void> => undefined) };
 
-  const service = new AccountService(prisma as never, otp, sessions as never, audit as never, redis as never);
-  return { service, users, prisma, sent, redis, sessions, audit };
+  const service = new AccountService(prisma as never, otp, sessions as never, trustedDevices as never, audit as never, redis as never);
+  return { service, users, prisma, sent, redis, sessions, trustedDevices, audit };
 }
 
 describe('AccountService', () => {
   describe('changePassword', () => {
     it('changes it, keeps this session and signs the others out', async () => {
-      const { service, users, sessions, audit } = setup();
+      const { service, users, sessions, trustedDevices, audit } = setup();
 
       await service.changePassword('u1', { currentPassword: PASSWORD, newPassword: 'Brand@New12345' }, ctx);
 
@@ -128,6 +129,8 @@ describe('AccountService', () => {
       expect(sessions.revoke).toHaveBeenCalledWith('u1', 's3');
       expect(sessions.revoke).not.toHaveBeenCalledWith('u1', 's1');
       expect(audit.logAction).toHaveBeenCalledWith(expect.objectContaining({ action: 'password_change', actorId: 'u1' }));
+      // Every remembered device must pass the emailed code again.
+      expect(trustedDevices.revokeAll).toHaveBeenCalledWith('u1');
     });
 
     it('refuses a wrong current password and leaves the hash alone', async () => {

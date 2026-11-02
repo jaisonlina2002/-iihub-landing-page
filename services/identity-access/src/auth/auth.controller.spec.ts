@@ -13,6 +13,7 @@ import { LoginDto } from './dto/login.dto';
 import { RegistrationService } from './registration/registration.service';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
 import { SessionService } from './session/session.service';
+import { TrustedDeviceService } from './session/trusted-device.service';
 
 describe('AuthController', () => {
   let controller: AuthController;
@@ -22,6 +23,12 @@ describe('AuthController', () => {
     refresh: jest.fn<SessionService['refresh']>(),
     revoke: jest.fn<SessionService['revoke']>(),
     createSession: jest.fn<SessionService['createSession']>(),
+  };
+
+  const mockTrusted = {
+    isTrusted: jest.fn<TrustedDeviceService['isTrusted']>(),
+    issue: jest.fn<TrustedDeviceService['issue']>(),
+    revokeAll: jest.fn<TrustedDeviceService['revokeAll']>(),
   };
 
   const mockAudit = {
@@ -70,6 +77,9 @@ describe('AuthController', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockTrusted.isTrusted.mockResolvedValue(false);
+    mockTrusted.issue.mockResolvedValue('u-1.device-secret');
+    mockTrusted.revokeAll.mockResolvedValue(0);
     mockRegistration.register.mockResolvedValue({ userId: 'u-1', verification: 'sent' });
     mockRegistration.completeEmailVerification.mockResolvedValue({
       id: 'u-1',
@@ -121,6 +131,10 @@ describe('AuthController', () => {
         {
           provide: SessionService,
           useValue: mockSessions,
+        },
+        {
+          provide: TrustedDeviceService,
+          useValue: mockTrusted,
         },
         {
           provide: AuditService,
@@ -180,6 +194,37 @@ describe('AuthController', () => {
         verification: 'failed',
       });
     });
+  });
+
+  it('otp/verify with "remember this device" ticked also sets the 30-day device cookie', async () => {
+    const { append, response } = mockResponse();
+    const result = await controller.verifyOtp(
+      { identifier: 'user@example.com', otp: '123456', rememberMe: true },
+      response,
+      mockRequest(),
+    );
+
+    expect(mockTrusted.issue).toHaveBeenCalledWith('u-1', 'jest');
+    expect(result).toMatchObject({ deviceRemembered: true });
+    const device = append.mock.calls
+      .map((call) => String(call[1]))
+      .find((c) => c.startsWith('i2hub_td='));
+    expect(device).toContain('Max-Age=2592000');
+    expect(device).toContain('Path=/api/auth');
+    expect(device).toContain('HttpOnly');
+  });
+
+  it('otp/verify without the box leaves no device cookie', async () => {
+    const { append, response } = mockResponse();
+    const result = await controller.verifyOtp(
+      { identifier: 'user@example.com', otp: '123456' },
+      response,
+      mockRequest(),
+    );
+
+    expect(mockTrusted.issue).not.toHaveBeenCalled();
+    expect(result).not.toHaveProperty('deviceRemembered');
+    expect(append.mock.calls.some((call) => String(call[1]).startsWith('i2hub_td='))).toBe(false);
   });
 
   it('otp/verify succeeds, creates the session and signs the person in (M2-4-03)', async () => {
@@ -542,6 +587,55 @@ describe('AuthController', () => {
         ipAddress: '203.0.113.7',
         userAgent: 'jest',
       });
+    });
+
+    it('a remembered device skips the code: the password alone starts the session', async () => {
+      jest.spyOn(authService, 'isLoginLocked').mockResolvedValue({ locked: false, retryAfter: 0 });
+      jest.spyOn(authService, 'validateCredentials').mockResolvedValue({
+        userId: 'u-1',
+        email: 'user@iihub.test',
+        username: 'user',
+        accountRole: ['student'],
+        accountType: 'individual',
+        firstName: 'User',
+      });
+      jest.spyOn(authService, 'clearFailedLogin').mockResolvedValue(undefined);
+      const issue = jest.spyOn(mockOtpService, 'issue').mockResolvedValue(undefined);
+      mockTrusted.isTrusted.mockResolvedValue(true);
+
+      const { append, response } = mockResponse();
+      const result = await controller.login(dto, response, mockRequest('i2hub_td=u-1.device-secret'));
+
+      expect(mockTrusted.isTrusted).toHaveBeenCalledWith('u-1', 'u-1.device-secret');
+      expect(result).toMatchObject({
+        otpSent: false,
+        trustedDevice: true,
+        accessToken: 'a',
+        user: { email: 'user@iihub.test', username: 'user' },
+      });
+      expect(issue).not.toHaveBeenCalled();
+      expect(mockSessions.createSession).toHaveBeenCalledWith('u-1');
+      const cookies = append.mock.calls.map((call) => String(call[1]));
+      expect(cookies.some((c) => c.startsWith('i2hub_at=a;'))).toBe(true);
+      expect(mockAudit.logAction).toHaveBeenCalledWith(
+        expect.objectContaining({ actorId: 'u-1', action: 'login', sessionId: 's-1' }),
+      );
+    });
+
+    it('a wrong password never reaches the device check', async () => {
+      jest.spyOn(authService, 'isLoginLocked').mockResolvedValue({ locked: false, retryAfter: 0 });
+      jest.spyOn(authService, 'validateCredentials').mockResolvedValue(null);
+      jest
+        .spyOn(authService, 'recordFailedLogin')
+        .mockResolvedValue({ locked: false, count: 1, retryAfter: 900 });
+      mockTrusted.isTrusted.mockResolvedValue(true);
+
+      await controller
+        .login(dto, mockResponse().response, mockRequest('i2hub_td=u-1.device-secret'))
+        .catch(() => undefined);
+
+      expect(mockTrusted.isTrusted).not.toHaveBeenCalled();
+      expect(mockSessions.createSession).not.toHaveBeenCalled();
     });
 
     it('refuses a fresh OTP inside the resend cooldown with 429 + Retry-After', async () => {

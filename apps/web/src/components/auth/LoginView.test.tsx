@@ -20,7 +20,7 @@ describe('LoginView (redesigned sign-in)', () => {
       expect(screen.getByText(/enter your details to pick up where you left off/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/email or username/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/^password/i)).toBeInTheDocument();
-      expect(screen.getByLabelText(/remember me/i)).not.toBeChecked();
+      expect(screen.getByLabelText(/^remember me$/i)).not.toBeChecked();
       expect(screen.getByRole('link', { name: /forgot password/i })).toHaveAttribute(
         'href',
         '/forgot-password',
@@ -84,13 +84,13 @@ describe('LoginView (redesigned sign-in)', () => {
       expect(button).toBeEnabled();
     });
 
-    it('submits the identifier, password and the Remember Me choice', async () => {
+    it('submits the identifier, password and the Remember me choice', async () => {
       const user = userEvent.setup();
       const onSubmit = jest.fn().mockResolvedValue(undefined);
       render(<LoginView onSubmit={onSubmit} />);
 
       await fillValid(user);
-      await user.click(screen.getByLabelText(/remember me/i));
+      await user.click(screen.getByLabelText(/^remember me$/i));
       await user.click(screen.getByRole('button', { name: 'Sign In' }));
 
       await waitFor(() =>

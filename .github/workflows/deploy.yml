@@ -148,7 +148,7 @@ jobs:
             --build-arg NEXT_PUBLIC_API_URL="$API_URL" \
             --build-arg NEXT_PUBLIC_APP_ENV=staging \
             --build-arg NEXT_PUBLIC_TEST_EMAIL_DOMAINS="$TEST_EMAIL_DOMAINS" \
-            --build-arg NEXT_PUBLIC_USE_REAL_PREFLIGHT=1 \
+            --build-arg NEXT_PUBLIC_USE_REAL_CREDIT_CHECK=1 \
             -t "$IMAGE" .
           docker push "$IMAGE"
           echo "Pushed $IMAGE"

@@ -247,7 +247,7 @@ export default function LoginView({
                   onChange={(event) => setRememberMe(event.target.checked)}
                   className="h-4 w-4 cursor-pointer rounded border-slate-300 text-brand-orange focus:ring-brand-orange focus:ring-offset-1"
                 />
-                Remember Me
+                Remember me
               </label>
               <Link
                 href={forgotPasswordHref}

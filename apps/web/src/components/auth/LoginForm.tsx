@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import LoginView, { type LoginValues } from './LoginView';
 import { loginUser } from '@/lib/api/auth';
+import { resolvePostAuthPath } from '@/lib/validation/auth';
 
 export interface LoginFormProps {
   /** Renders the `Session Expired` banner above the form. */
@@ -60,16 +61,27 @@ export default function LoginForm({
     // Two-step sign-in: the server first checks the password (a wrong one
     // throws here and LoginView shows the error), then sends a 6-digit code
     // to the account's email. The OTP screen creates the session.
-    await loginUser({
+    const result = await loginUser({
       email: values.identifier,
       password: values.password,
     });
+
+    // A browser that passed the code before and was remembered (30 days)
+    // is signed in by the password alone: the server has already set the
+    // session cookies, so there is no code screen to visit.
+    if (result.trustedDevice === true) {
+      router.push(resolvePostAuthPath(callbackUrl, '/feed'));
+      return;
+    }
 
     // The OTP screen finalises the round-trip. `from=login` tells it to send
     // the person into the app (never /welcome or /profile-setup, which are
     // sign-up-only screens) after the code is accepted; the callback they
     // were originally heading for travels along, validated at that step.
-    const target = `/otp?identifier=${encodeURIComponent(values.identifier)}&from=login`;
+    // `remember=1` carries the ticked box to the code screen, which sends it
+    // with the code so the server can remember this browser.
+    const remember = values.rememberMe ? '&remember=1' : '';
+    const target = `/otp?identifier=${encodeURIComponent(values.identifier)}&from=login${remember}`;
     router.push(callbackUrl ? `${target}&cb=${encodeURIComponent(callbackUrl)}` : target);
   }
 

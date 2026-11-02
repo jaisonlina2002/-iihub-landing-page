@@ -23,7 +23,7 @@ import { ApiError, apiClient } from '@/lib/api/client';
 
 /** Reads the switch (named to avoid looking like a React hook). */
 function realEndpointEnabled(): boolean {
-  return process.env.NEXT_PUBLIC_USE_REAL_PREFLIGHT === '1';
+  return process.env.NEXT_PUBLIC_USE_REAL_CREDIT_CHECK === '1';
 }
 
 export const POSTS_CREDIT_CHECK_ROUTE = '/api/posts/credits/check';

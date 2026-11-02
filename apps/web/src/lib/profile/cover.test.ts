@@ -1,0 +1,31 @@
+import { bandCrop, COVER_PRESETS, coverStyle, DEFAULT_COVER_CSS, presetIdOf } from './cover';
+
+describe('profile card cover', () => {
+  it('uses the default for nothing, and for anything unknown or unsafe', () => {
+    for (const value of [undefined, null, '', 'preset:nope', 'https://example.org/x.png', 'javascript:alert(1)', 'data:text/html;base64,AAAA']) {
+      expect(coverStyle(value)).toEqual({ background: DEFAULT_COVER_CSS });
+    }
+  });
+
+  it('gives each built-in cover its own look', () => {
+    const looks = COVER_PRESETS.map((p) => coverStyle(`preset:${p.id}`).background);
+    expect(new Set(looks).size).toBe(COVER_PRESETS.length);
+  });
+
+  it('shows a saved small image as a covering background', () => {
+    const image = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
+    expect(coverStyle(image)).toMatchObject({ backgroundImage: `url("${image}")`, backgroundSize: 'cover' });
+  });
+
+  it('tells which built-in cover is chosen, and null for an uploaded picture', () => {
+    expect(presetIdOf('')).toBe('indigo');
+    expect(presetIdOf('preset:ocean')).toBe('ocean');
+    expect(presetIdOf('preset:gone')).toBe('indigo');
+    expect(presetIdOf('data:image/jpeg;base64,/9j/4AAQ')).toBeNull();
+  });
+
+  it('cuts a centred 4:1 band from a tall and from a wide picture', () => {
+    expect(bandCrop(1000, 1000)).toEqual({ sx: 0, sy: 375, sw: 1000, sh: 250 });
+    expect(bandCrop(4000, 500)).toEqual({ sx: 1000, sy: 0, sw: 2000, sh: 500 });
+  });
+});

@@ -1,4 +1,4 @@
-import { Controller, Get, NotFoundException, Param } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Param, Query } from '@nestjs/common';
 
 import { CurrentSession } from '../auth/session/session.decorators';
 import type { SessionPrincipal } from '../auth/session/session.types';
@@ -15,6 +15,12 @@ import type { OrgKind } from './organisation-profile.service';
 @Controller('api/pages')
 export class PagesController {
   constructor(private readonly pages: PagesService) {}
+
+  /** The newest approved pages, for the home screen's "Institutes & Labs" card. */
+  @Get()
+  list(@Query('limit') limit?: string) {
+    return this.pages.list(Number(limit) || 6);
+  }
 
   @Get(':kind/:slug')
   find(

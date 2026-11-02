@@ -118,9 +118,9 @@ export default function WalletPage() {
             <p className="mt-1 text-sm text-slate-500">Your credit balance and how it changed.</p>
           </div>
           <IconButton
-            href="/account"
+            href="/feed"
             icon={ICON.back}
-            label="Back to My account"
+            label="Back to feed"
           />
         </div>
 
