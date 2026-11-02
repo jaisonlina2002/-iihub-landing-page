@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Check, Eye, EyeOff, KeyRound, Lock, ShieldCheck } from "lucide-react";
+import { SettingsCard, SettingsRow, SoonBadge, rowButton } from "@/components/settings/SettingsCard";
+import { useEffect, useRef, useState } from "react";
 import Glyph from "@/components/app/Glyph";
-import IconButton from "@/components/app/IconButton";
 import { ICON } from "@/components/app/icons";
-import { ACCOUNT_UPDATED_EVENT } from "@/components/app/profileEvents";
-import { AccountError, changePassword, getAccountDetails, type AccountDetails, type ContactChannel } from "@/lib/api/account";
+import { ACCOUNT_UPDATED_EVENT, announceProfileUpdated } from "@/components/app/profileEvents";
+import { AccountError, changePassword, getAccountDetails, type AccountDetails } from "@/lib/api/account";
 import { forgotPassword } from "@/lib/api/auth";
 import { validateNewPassword } from "@/lib/validation/auth";
-import ContactDialog from "./ContactDialog";
+import { applyResumeToProfile } from "@/lib/profile/applyResume";
 import {
   RESUME_DOWNLOAD_URL,
   deleteStoredResume,
@@ -27,146 +28,64 @@ import {
 
 export const card = "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6";
 
-/** A card heading: an icon in a coloured tile and the title. The one line of help is the icon's tooltip. */
-export function SectionTitle({
-  id,
-  icon,
-  tile,
-  title,
-  text,
-  children,
-}: {
-  id: string;
-  icon: string;
-  tile: string;
-  title: string;
-  text?: string;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-3">
-        <span title={text} aria-hidden="true" className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tile}`}>
-          <Glyph d={icon} className="h-5 w-5" />
-        </span>
-        <h2 id={id} className="min-w-0 text-base font-extrabold text-[#0F172A]">{title}</h2>
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function Row({ icon, label, children, actions }: { icon: string; label: string; children: ReactNode; actions?: ReactNode }) {
-  return (
-    <div className="flex items-center gap-3 border-b border-slate-100 py-3 last:border-0">
-      <span title={label} aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-500 ring-1 ring-slate-200">
-        <Glyph d={icon} className="h-4 w-4" />
-      </span>
-      <dl className="flex min-w-0 flex-1 items-center">
-        <dt className="sr-only">{label}</dt>
-        <dd className="min-w-0 flex-1 break-words text-sm font-semibold text-slate-800">{children}</dd>
-      </dl>
-      {actions ? <div className="flex shrink-0 gap-1.5">{actions}</div> : null}
-    </div>
-  );
-}
-
-export function StatusIcon({ verified, what }: { verified: boolean; what?: string }) {
-  const label = `${what ? what + " " : ""}${verified ? "verified" : "not verified"}`.replace(/^./, (c) => c.toUpperCase());
-  return (
-    <span
-      role="img"
-      aria-label={verified ? "Verified" : "Not verified"}
-      title={label}
-      className={`ml-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full align-middle ${verified ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}
-    >
-      <Glyph d={verified ? ICON.check : ICON.warn} className="h-3 w-3" />
-    </span>
-  );
-}
-
-export const ACCOUNT_TYPES: Record<string, string> = {
-  individual: "Individual",
-  organization: "Organisation",
-  institution: "Institute",
-};
-
-export function AccountDetailsCard({ details, username }: { details: AccountDetails | null; username?: string }) {
-  const [dialog, setDialog] = useState<{ channel: ContactChannel; mode: "verify" | "change" } | null>(null);
-  if (!details) return null;
-  const since = details.createdAt ? new Date(details.createdAt) : null;
-  const open = (channel: ContactChannel, mode: "verify" | "change") => setDialog({ channel, mode });
-  return (
-    <section aria-labelledby="details-heading" className={card}>
-      <SectionTitle
-        id="details-heading"
-        icon={ICON.badge}
-        tile="bg-indigo-50 text-indigo-600"
-        title="Account details"
-        text="Your name, email and mobile number. Changing the email or mobile is confirmed with a code."
-      />
-      <div className="mt-2">
-        {details.fullName ? <Row icon={ICON.user} label="Name">{details.fullName}</Row> : null}
-        {username ? <Row icon={ICON.badge} label="Username">@{username}</Row> : null}
-        <Row
-          icon={ICON.mail}
-          label="Email"
-          actions={
-            <>
-              {details.emailVerified ? null : <IconButton icon={ICON.shield} label="Verify" tone="warn" onClick={() => open("email", "verify")} />}
-              <IconButton icon={ICON.edit} label="Change" onClick={() => open("email", "change")} />
-            </>
-          }
-        >
-          {details.email} <StatusIcon verified={details.emailVerified} />
-        </Row>
-        <Row
-          icon={ICON.phone}
-          label="Mobile"
-          actions={
-            <>
-              {details.phone && !details.phoneVerified ? <IconButton icon={ICON.shield} label="Verify" tone="warn" onClick={() => open("phone", "verify")} /> : null}
-              <IconButton icon={details.phone ? ICON.edit : ICON.plus} label={details.phone ? "Change" : "Add"} onClick={() => open("phone", "change")} />
-            </>
-          }
-        >
-          {details.phone ? (
-            <>
-              {details.phone} <StatusIcon verified={details.phoneVerified} />
-            </>
-          ) : (
-            <span className="font-medium text-slate-400">&mdash;</span>
-          )}
-        </Row>
-        {details.accountType ? <Row icon={ICON.shield} label="Account type">{ACCOUNT_TYPES[details.accountType] ?? details.accountType}</Row> : null}
-        {since && !Number.isNaN(since.getTime()) ? (
-          <Row icon={ICON.calendar} label="Member since">
-            {since.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}
-          </Row>
-        ) : null}
-      </div>
-      {dialog ? (
-        <ContactDialog
-          channel={dialog.channel}
-          mode={dialog.mode}
-          current={dialog.channel === "email" ? details.email : details.phone}
-          onClose={() => setDialog(null)}
-        />
-      ) : null}
-    </section>
-  );
-}
-
 const fieldClass =
-  "h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 shadow-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100";
+  "h-11 w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-11 text-sm text-slate-900 shadow-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100";
 
 type PasswordErrors = { current?: string; password?: string; confirmPassword?: string; form?: string };
 
+/** A password box with its own show / hide button. */
+function PasswordField({
+  id,
+  label,
+  value,
+  onChange,
+  autoComplete,
+  error,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  autoComplete: string;
+  error?: string;
+}) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-[13px] font-semibold text-slate-700">{label}</label>
+      <div className="relative">
+        <input
+          id={id}
+          type={shown ? "text" : "password"}
+          autoComplete={autoComplete}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          aria-invalid={error ? true : undefined}
+          className={`${fieldClass} ${error ? "border-rose-400 focus:border-rose-500 focus:ring-rose-100" : ""}`}
+        />
+        <button
+          type="button"
+          onClick={() => setShown((v) => !v)}
+          aria-label={shown ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+          aria-pressed={shown}
+          className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+        >
+          {shown ? <EyeOff className="h-[18px] w-[18px]" strokeWidth={1.9} aria-hidden="true" /> : <Eye className="h-[18px] w-[18px]" strokeWidth={1.9} aria-hidden="true" />}
+        </button>
+      </div>
+      {error ? <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{error}</p> : null}
+    </div>
+  );
+}
+
 /**
- * Password: change it by typing the current one, or, if it is forgotten, get a
- * code by email (the same flow as the sign-in page's "Forgot password").
+ * Password: one quiet row on the page. "Change password" opens a small dialog with
+ * the form, so the settings page is not taken up by three empty boxes. A forgotten
+ * current password is handled inside the dialog by emailing a code (the same flow as
+ * the sign-in page's "Forgot password").
  */
 export function SecurityCard({ email }: { email: string | null }) {
+  const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -174,11 +93,28 @@ export function SecurityCard({ email }: { email: string | null }) {
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [codeState, setCodeState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && close();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, busy]);
+
   if (!email) return null;
+
+  function close() {
+    setOpen(false);
+    setCurrent("");
+    setNext("");
+    setConfirm("");
+    setErrors({});
+    setCodeState("idle");
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    setDone(null);
     const problems: PasswordErrors = { ...validateNewPassword({ password: next, confirmPassword: confirm }) };
     if (!current) problems.current = "Enter your current password.";
     setErrors(problems);
@@ -187,10 +123,8 @@ export function SecurityCard({ email }: { email: string | null }) {
     setBusy(true);
     try {
       const result = await changePassword(current, next);
+      close();
       setDone(result.message);
-      setCurrent("");
-      setNext("");
-      setConfirm("");
     } catch (e) {
       setErrors({ form: e instanceof AccountError ? e.message : "Something went wrong. Please try again." });
     } finally {
@@ -210,65 +144,104 @@ export function SecurityCard({ email }: { email: string | null }) {
   }
 
   return (
-    <section aria-labelledby="security-heading" className={card}>
-      <SectionTitle
-        id="security-heading"
-        icon={ICON.lock}
-        tile="bg-rose-50 text-rose-600"
-        title="Password and security"
-        text="Change your password. Other devices are signed out when you do."
-      />
-
-      <form onSubmit={submit} noValidate className="mt-4 grid gap-3 sm:grid-cols-2">
-        <div className="sm:col-span-2">
-          <label htmlFor="pw-current" className="mb-1.5 block text-[13px] font-semibold text-slate-700">Current password</label>
-          <input id="pw-current" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={fieldClass} />
-          {errors.current ? <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{errors.current}</p> : null}
-        </div>
-        <div>
-          <label htmlFor="pw-new" className="mb-1.5 block text-[13px] font-semibold text-slate-700">New password</label>
-          <input id="pw-new" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} className={fieldClass} />
-          {errors.password ? <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{errors.password}</p> : null}
-        </div>
-        <div>
-          <label htmlFor="pw-confirm" className="mb-1.5 block text-[13px] font-semibold text-slate-700">Confirm new password</label>
-          <input id="pw-confirm" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={fieldClass} />
-          {errors.confirmPassword ? <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{errors.confirmPassword}</p> : null}
-        </div>
-        {errors.form ? <p role="alert" className="text-sm font-medium text-rose-600 sm:col-span-2">{errors.form}</p> : null}
-        {done ? (
-          <p role="status" className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800 sm:col-span-2">
-            <Glyph d={ICON.check} className="h-4 w-4 shrink-0" /> {done}
-          </p>
-        ) : null}
-        <div className="sm:col-span-2">
-          <IconButton type="submit" icon={ICON.key} label={busy ? "Changing…" : "Change password"} tone="primary" size="md" disabled={busy} />
-        </div>
-      </form>
-
-      <div className="mt-5 border-t border-slate-100 pt-4">
-        <p className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-          <Glyph d={ICON.mail} className="h-4 w-4 text-slate-400" />
-          <span title={`We email a one-time code to ${email}. Enter it to choose a new password.`}>Forgot your current password?</span>
-        </p>
-        {codeState === "sent" ? (
-          <p role="status" className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
-            <Glyph d={ICON.check} className="h-4 w-4 shrink-0" />
-            <span>
-              If that account can be recovered, a code is on its way.{" "}
-              <Link href={`/forgot-password?identifier=${encodeURIComponent(email)}&step=code`} className="font-bold underline">
-                Enter the code
-              </Link>
-            </span>
-          </p>
-        ) : (
-          <IconButton className="mt-3" icon={ICON.mail} label={codeState === "sending" ? "Sending…" : "Email me a code"} size="md" disabled={codeState === "sending"} onClick={sendCode} />
-        )}
-        {codeState === "failed" ? (
-          <p role="alert" className="mt-2 text-xs font-medium text-rose-600">Could not reach the server. Try again.</p>
-        ) : null}
+    <SettingsCard id="password-security" Icon={KeyRound} tile="bg-[#e8e6ff] text-[#3525cd]" title="Password & Security" text="Safeguard your account and your sign-in.">
+      <div className="space-y-3">
+        <SettingsRow
+          Icon={Lock}
+          title="Password"
+          text={
+            done ? (
+              <p role="status" className="flex items-center gap-1.5 font-semibold text-emerald-700">
+                <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2.4} aria-hidden="true" /> {done}
+              </p>
+            ) : (
+              "Choose a strong password you do not use anywhere else."
+            )
+          }
+          action={
+            <button
+              type="button"
+              onClick={() => {
+                setDone(null);
+                setOpen(true);
+              }}
+              className={rowButton}
+            >
+              Change password
+            </button>
+          }
+        />
+        <SettingsRow
+          Icon={ShieldCheck}
+          title="Two-factor authentication"
+          badge={<SoonBadge />}
+          text="Extra sign-in protection and a list of signed-in devices are planned."
+          action={<button type="button" disabled className={rowButton}>Configure 2FA</button>}
+        />
       </div>
-    </section>
+
+      {open ? (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+          <div role="dialog" aria-modal="true" aria-label="Change password" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
+            <h3 className="text-lg font-extrabold text-[#0F172A]">Change password</h3>
+            <p className="mt-0.5 text-[13px] text-slate-500">You will be signed out of your other devices.</p>
+
+            <form onSubmit={submit} noValidate className="mt-5 space-y-3.5">
+              <PasswordField id="pw-current" label="Current password" autoComplete="current-password" value={current} onChange={setCurrent} error={errors.current} />
+              <PasswordField id="pw-new" label="New password" autoComplete="new-password" value={next} onChange={setNext} error={errors.password} />
+              <PasswordField id="pw-confirm" label="Confirm new password" autoComplete="new-password" value={confirm} onChange={setConfirm} error={errors.confirmPassword} />
+              <p className="text-xs text-slate-500">8 or more characters, with upper and lower case letters, a number and a symbol.</p>
+              {errors.form ? <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">{errors.form}</p> : null}
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={close}
+                  disabled={busy}
+                  className="min-h-[40px] cursor-pointer rounded-xl px-4 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="min-h-[40px] cursor-pointer rounded-xl bg-indigo-600 px-5 text-sm font-bold text-white transition-colors hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-wait disabled:opacity-60"
+                >
+                  {busy ? "Updating…" : "Update password"}
+                </button>
+              </div>
+            </form>
+
+            <div className="mt-4 border-t border-slate-100 pt-3 text-[13px] text-slate-600">
+              {codeState === "sent" ? (
+                <p role="status" className="flex items-start gap-1.5 font-medium text-emerald-800">
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={2.4} aria-hidden="true" />
+                  <span>
+                    If that account can be recovered, a code is on its way.{" "}
+                    <Link href={`/forgot-password?identifier=${encodeURIComponent(email)}&step=code`} className="font-bold underline">
+                      Enter the code
+                    </Link>
+                  </span>
+                </p>
+              ) : (
+                <p>
+                  Forgot it?{" "}
+                  <button
+                    type="button"
+                    disabled={codeState === "sending"}
+                    onClick={sendCode}
+                    title={`We email a one-time code to ${email}`}
+                    className="cursor-pointer font-bold text-indigo-600 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:cursor-wait disabled:opacity-60"
+                  >
+                    {codeState === "sending" ? "Sending…" : "Email me a code"}
+                  </button>
+                </p>
+              )}
+              {codeState === "failed" ? <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">Could not reach the server. Try again.</p> : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </SettingsCard>
   );
 }
 
@@ -277,10 +250,14 @@ const formatSize = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).t
 const RESUME_MAX_BYTES = 5 * 1024 * 1024;
 const RESUME_TYPES = /\.(pdf|docx|txt)$/i;
 
-export function ResumeCard() {
+/** The resume card. In the profile panel an upload also fills the profile's gaps from the file. */
+export function ResumeCard({ compact = false }: { compact?: boolean }) {
   const [file, setFile] = useState<StoredResume | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A file is being dragged over the drop area.
+  const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -295,6 +272,7 @@ export function ResumeCard() {
 
   async function remove() {
     setError(null);
+    setNotice(null);
     try {
       await deleteStoredResume();
       setFile(null);
@@ -306,6 +284,7 @@ export function ResumeCard() {
   async function upload(chosen: File | undefined) {
     if (!chosen) return;
     setError(null);
+    setNotice(null);
     if (!RESUME_TYPES.test(chosen.name)) {
       setError("Upload a PDF, Word (.docx) or text (.txt) file.");
     } else if (chosen.size > RESUME_MAX_BYTES) {
@@ -315,6 +294,22 @@ export function ResumeCard() {
       try {
         const result = await uploadResume(chosen);
         setFile(result.file);
+        // The file is saved. Now put what it says into the profile, filling gaps only.
+        try {
+          const applied = await applyResumeToProfile(result);
+          if (applied.added) announceProfileUpdated();
+          setNotice(
+            applied.added
+              ? `Added to your profile: ${applied.added}.`
+              : "Resume saved. Your profile already has everything it lists.",
+          );
+          if (applied.failed.length > 0) {
+            setError(`Resume saved, but ${applied.failed.join(" and ")} could not be added. Use Edit to add them.`);
+          }
+        } catch {
+          setNotice("Resume saved.");
+          setError("We could not read your profile to add details from it. Use Edit to add them.");
+        }
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not upload the resume. Try again.");
       } finally {
@@ -325,41 +320,76 @@ export function ResumeCard() {
   }
 
   if (file === undefined) return null;
+  const pick = (
+    <input
+      ref={picker}
+      type="file"
+      accept=".pdf,.docx,.txt"
+      id="resume-file"
+      aria-label={file ? "Replace resume" : "Upload resume"}
+      disabled={busy}
+      className="sr-only"
+      onChange={(e) => upload(e.target.files?.[0])}
+    />
+  );
+  const link =
+    "cursor-pointer text-[11px] font-bold text-slate-500 hover:text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600";
   return (
-    <section aria-labelledby="resume-heading" className={card}>
-      <SectionTitle
-        id="resume-heading"
-        icon={ICON.file}
-        tile="bg-amber-50 text-amber-600"
-        title="Resume"
-        text="One file kept with your account. PDF, Word or text, up to 5 MB."
-      />
+    <section aria-labelledby="resume-heading" className={compact ? "space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" : card}>
+      <h2 id="resume-heading" className="text-sm font-extrabold text-[#0F172A]">Resume</h2>
+
       {file ? (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50 p-3">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-slate-900">{file.fileName}</p>
+        <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200">
+          <Glyph d={ICON.file} className="h-5 w-5 shrink-0 text-indigo-600" />
+          <div className="min-w-0 flex-1">
+            <a href={RESUME_DOWNLOAD_URL} title="Download" className="block truncate text-sm font-semibold text-[#0F172A] hover:text-indigo-700 hover:underline">
+              {file.fileName}
+            </a>
             <p className="text-[11px] text-slate-500">
-              {formatSize(file.sizeBytes)} · uploaded {new Date(file.uploadedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+              {formatSize(file.sizeBytes)} · {new Date(file.uploadedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
             </p>
           </div>
-          <div className="flex gap-2">
-            <IconButton href={RESUME_DOWNLOAD_URL} icon={ICON.download} label="Download" tone="primary" />
-            <IconButton icon={ICON.trash} label="Remove" tone="danger" onClick={remove} />
-          </div>
+          <label htmlFor="resume-file" className={`${link} ${busy ? "pointer-events-none opacity-60" : ""}`}>{busy ? "Uploading…" : "Replace"}</label>
+          <button type="button" onClick={remove} className={`${link} hover:!text-rose-600`}>Remove</button>
+          {pick}
         </div>
       ) : (
-        <p className="mt-3 flex items-center gap-2 text-sm text-slate-400"><Glyph d={ICON.file} className="h-4 w-4" /> &mdash;</p>
+        <label
+          htmlFor="resume-file"
+          title="Empty parts of your profile are filled from the file"
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            void upload(e.dataTransfer.files?.[0]);
+          }}
+          className={`flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed px-3 py-3 transition-colors focus-within:ring-2 focus-within:ring-indigo-600 ${
+            dragging ? "border-indigo-500 bg-indigo-50" : "border-slate-300 hover:border-indigo-300 hover:bg-slate-50"
+          } ${busy ? "pointer-events-none opacity-70" : ""}`}
+        >
+          {pick}
+          {busy ? (
+            <span aria-hidden="true" className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-indigo-100 border-t-indigo-600" />
+          ) : (
+            <Glyph d={ICON.upload} className="h-5 w-5 shrink-0 text-indigo-600" />
+          )}
+          <span className="min-w-0">
+            <span className="block text-sm font-bold text-[#0F172A]">{busy ? "Reading your resume…" : dragging ? "Drop it here" : "Upload resume"}</span>
+            <span className="block text-[11px] text-slate-500">PDF, Word or text · up to 5 MB</span>
+          </span>
+        </label>
       )}
-      <input ref={picker} type="file" accept=".pdf,.docx,.txt" id="resume-file" className="sr-only" onChange={(e) => upload(e.target.files?.[0])} />
-      <label
-        htmlFor="resume-file"
-        title={busy ? "Uploading…" : file ? "Replace resume" : "Upload resume"}
-        className={`group relative mt-3 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-50 ${busy ? "pointer-events-none opacity-60" : ""}`}
-      >
-        <Glyph d={ICON.upload} className="h-5 w-5" />
-        <span className="sr-only">{busy ? "Uploading…" : file ? "Replace resume" : "Upload resume"}</span>
-      </label>
-      {error ? <p role="alert" className="mt-2 text-xs font-medium text-rose-600">{error}</p> : null}
+
+      {notice ? (
+        <p role="status" className="flex items-start gap-1.5 text-xs font-medium text-emerald-700">
+          <Glyph d={ICON.check} className="mt-px h-3.5 w-3.5 shrink-0" /> {notice}
+        </p>
+      ) : null}
+      {error ? <p role="alert" className="text-xs font-medium text-rose-600">{error}</p> : null}
     </section>
   );
 }

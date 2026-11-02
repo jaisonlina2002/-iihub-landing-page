@@ -3,11 +3,14 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUrl,
+  Max,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 
@@ -51,6 +54,37 @@ export class LanguageEntryDto {
   level!: string;
 }
 
+/** One certification row (users.certifications JSON: [{ name, issuer, year, credential_url }]). */
+export class CertificationEntryDto {
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty({ message: 'Each certification needs a name' })
+  @MaxLength(PROFILE_LIMITS.CERTIFICATION_NAME_MAX)
+  name!: string;
+
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty({ message: 'Each certification needs the organisation that issued it' })
+  @MaxLength(PROFILE_LIMITS.CERTIFICATION_ISSUER_MAX)
+  issuer!: string;
+
+  /** The year it was awarded; left out when the person does not know it. */
+  @IsOptional()
+  @IsInt()
+  @Min(PROFILE_LIMITS.CERTIFICATION_YEAR_MIN)
+  @Max(PROFILE_LIMITS.CERTIFICATION_YEAR_MAX)
+  year?: number;
+
+  /** A link to verify it. Empty means none. Web links only, so nothing else can be stored. */
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsUrl({ protocols: ['http', 'https'], require_tld: true }, {
+    message: 'Please enter a valid credential link',
+  })
+  @MaxLength(PROFILE_LIMITS.CERTIFICATION_URL_MAX)
+  credentialUrl?: string | null;
+}
+
 /**
  * M2-4-05 step 3 (Show your work). Skills are normalised to lower-case and
  * de-duplicated before the limits run, matching canAddSkill() in the web
@@ -83,6 +117,14 @@ export class ProfileStep3Dto {
   @ValidateNested({ each: true })
   @Type(() => LanguageEntryDto)
   languages?: LanguageEntryDto[];
+
+  /** The whole list, replacing the saved one; an empty list clears it. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(PROFILE_LIMITS.CERTIFICATIONS_MAX)
+  @ValidateNested({ each: true })
+  @Type(() => CertificationEntryDto)
+  certifications?: CertificationEntryDto[];
 
   @Transform(trimOrNull)
   @IsOptional()

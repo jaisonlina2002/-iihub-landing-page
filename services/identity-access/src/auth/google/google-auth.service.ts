@@ -9,6 +9,7 @@ import {
 import { AuditService } from '../../audit/audit.service';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { grantSignupCredits } from '../../posts/signup-credits';
 import {
   ACCOUNT_STATES,
   INDIA_COUNTRY_CODE,
@@ -245,6 +246,8 @@ export class GoogleAuthService {
               },
               select: { id: true },
             });
+            // Staging only (SIGNUP_CREDITS): starter credits, in the same transaction.
+            await grantSignupCredits(tx, user.id);
             await this.audit.logAction(
               {
                 actorId: user.id,

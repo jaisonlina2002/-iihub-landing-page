@@ -106,10 +106,9 @@ export default function AuthCard({
                     : 'flex items-center gap-3'
                 }
               >
-                <span className="flex items-center justify-center rounded-xl bg-brand-ink px-2.5 py-2 text-sm font-black shadow-md shadow-brand-navy/30 ring-1 ring-white/10">
-                  <span className="text-[#FF9933]">I</span>
-                  <span className="text-white">2</span>
-                  <span className="text-[#34c46a]">H</span>
+                <span className="flex items-center justify-center rounded-xl bg-white px-3 py-1.5 shadow-md shadow-brand-navy/15 ring-1 ring-slate-200">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/iihub-wordmark-dark.png" alt="I2HUB" className="h-9 w-auto" />
                 </span>
                 <h1 className="font-heading text-xl font-extrabold tracking-tight text-brand-ink sm:text-2xl">
                   {title}

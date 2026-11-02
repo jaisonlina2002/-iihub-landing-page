@@ -6,7 +6,7 @@ import { cardView, fieldText, type CardFact, type CardView } from "@/lib/posts/p
 import { postTypeLabel } from "@/lib/posts/types";
 
 import EngagementBar from "./EngagementBar";
-import Glyph from "./Glyph";
+import { ArrowRight, CalendarDays, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Paperclip, Timer, Users } from "lucide-react";
 
 /**
  * One published post, drawn like the Stitch "Vibrant Bharat Tech" feed:
@@ -23,17 +23,16 @@ import Glyph from "./Glyph";
  *   EngagementBar: Endorse, Discuss, Reshare, Share
  */
 
-const PATH = {
-  lock: "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4",
-  chip: "M9 3v2M15 3v2M9 19v2M15 19v2M3 9h2M3 15h2M19 9h2M19 15h2M7 7h10v10H7z",
-  check: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.5l2.7 2.7L16 9.5",
-  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18",
-  users: "M16 11a4 4 0 1 0-8 0M3 20a6 6 0 0 1 12 0M17 4a4 4 0 0 1 0 7M21 20a6 6 0 0 0-4-5.6",
-  timer: "M12 8v5l3 2M9 2h6M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z",
-  coins: "M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6",
-  heart: "M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2 0 3.6 1 5.4 3 1.8-2 3.4-3 5.4-3 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21z",
-  event: "M7 3v3M17 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1z",
-  arrow: "M5 12h14M13 6l6 6-6 6",
+const PILL_ICON = {
+  lock: Lock,
+  chip: Cpu,
+  check: CircleCheck,
+  globe: Globe,
+  users: Users,
+  timer: Timer,
+  coins: Coins,
+  heart: Heart,
+  event: CalendarDays,
 } as const;
 
 /** The pill colours of the design. */
@@ -58,7 +57,7 @@ export interface Look {
   avatar: string;
   square: boolean;
   button: keyof typeof BUTTON;
-  pill: { tone: keyof typeof TONE; icon?: keyof typeof PATH; mono?: boolean; text: (f: (key: string) => string, v: CardView) => string };
+  pill: { tone: keyof typeof TONE; icon?: keyof typeof PILL_ICON; mono?: boolean; text: (f: (key: string) => string, v: CardView) => string };
 }
 
 export const LOOKS: Record<string, Look> = {
@@ -132,6 +131,7 @@ export default function PostCard({
   const typeName = postTypeLabel(post.postType) ?? post.postType;
   const look = LOOKS[post.postType] ?? FALLBACK_LOOK;
   const view = cardView(post.postType, post.details);
+  const PillIcon = look.pill.icon ? PILL_ICON[look.pill.icon] : null;
   const f = (key: string) => fieldText(post.postType, post.details, key);
   const tags = feedTags(post);
   const when = timeAgo(post.publishedAt);
@@ -188,7 +188,7 @@ export default function PostCard({
   return (
     <article
       data-testid="feed-post"
-      className="[font-family:var(--font-inter),sans-serif] relative flex flex-col overflow-hidden rounded-2xl border border-[#c3ceec] bg-white shadow-card transition hover:border-[#b8b3ff] hover:shadow-[0_4px_20px_rgba(53,37,205,0.10)] focus-within:ring-2 focus-within:ring-[#4f46e5]/25"
+      className="relative flex flex-col overflow-hidden rounded-2xl border border-[#c3ceec] bg-white shadow-card transition hover:border-[#b8b3ff] hover:shadow-[0_4px_20px_rgba(53,37,205,0.10)] focus-within:ring-2 focus-within:ring-[#4f46e5]/25"
     >
       <div className="flex flex-col gap-3.5 p-5 sm:p-6">
         {/* Header: Author info, verified status & Domain/Status badges */}
@@ -200,14 +200,14 @@ export default function PostCard({
             ) : (
               <span
                 aria-hidden="true"
-                className={`[font-family:var(--font-outfit),var(--font-inter),sans-serif] flex h-11 w-11 shrink-0 items-center justify-center text-sm font-bold ${avatarShape} ${look.avatar}`}
+                className={`font-heading flex h-11 w-11 shrink-0 items-center justify-center text-sm font-bold ${avatarShape} ${look.avatar}`}
               >
                 {initialsOf(post.author.displayName)}
               </span>
             )}
             <div className="flex min-w-0 flex-col">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="[font-family:var(--font-outfit),var(--font-inter),sans-serif] break-words text-[16px] sm:text-[17px] font-bold leading-tight text-[#0b1c30]">
+                <span className="font-heading break-words text-[16px] sm:text-[17px] font-bold leading-tight text-[#0b1c30]">
                   {post.author.displayName}
                 </span>
                 {isVerifiedAccount ? (
@@ -243,7 +243,7 @@ export default function PostCard({
               </span>
             ) : f("ip") ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#128807]">
-                <Glyph d={PATH.lock} className="h-3.5 w-3.5" />
+                <Lock className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
                 IP: {f("ip")}
               </span>
             ) : pillText ? (
@@ -252,7 +252,7 @@ export default function PostCard({
                   look.pill.mono ? "font-mono font-semibold uppercase" : "font-semibold"
                 }`}
               >
-                {look.pill.icon ? <Glyph d={PATH[look.pill.icon]} className="h-3.5 w-3.5 shrink-0" /> : null}
+                {PillIcon ? <PillIcon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" /> : null}
                 <span>{pillText}</span>
               </span>
             ) : null}
@@ -270,7 +270,7 @@ export default function PostCard({
                 look.pill.mono ? "font-mono font-semibold" : "font-semibold"
               }`}
             >
-              {look.pill.icon ? <Glyph d={PATH[look.pill.icon]} className="h-3.5 w-3.5 shrink-0" /> : null}
+              {PillIcon ? <PillIcon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" /> : null}
               <span>{pillText}</span>
             </span>
           ) : null}
@@ -298,7 +298,7 @@ export default function PostCard({
 
         {/* Title and Excerpt */}
         <div className="flex flex-col gap-2">
-          <h3 className="[font-family:var(--font-outfit),var(--font-inter),sans-serif] break-words text-xl sm:text-[22px] font-bold leading-snug tracking-tight text-[#0b1c30]">
+          <h3 className="font-heading break-words text-xl sm:text-[22px] font-bold leading-snug tracking-tight text-[#0b1c30]">
             <Link
               href={`/post/${post.id}`}
               onClick={open(false)}
@@ -352,7 +352,7 @@ export default function PostCard({
           </div>
         ) : (post.attachmentCount ?? 0) > 0 ? (
           <p className="flex items-center gap-1.5 text-xs font-medium text-[#565e74]">
-            <Glyph d="M21 12l-8.5 8.5a5 5 0 0 1-7-7L14 5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 8" className="h-4 w-4" />
+            <Paperclip className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
             {post.attachmentCount} {post.attachmentCount === 1 ? "file" : "files"} attached
           </p>
         ) : null}
@@ -365,7 +365,7 @@ export default function PostCard({
                 const now = index === view.steps!.current;
                 return (
                   <li key={name} className="flex items-center gap-2" aria-current={now ? "step" : undefined}>
-                    {index > 0 ? <Glyph d={PATH.arrow} className="h-3.5 w-3.5 text-[#777587]" /> : null}
+                    {index > 0 ? <ArrowRight className="h-3.5 w-3.5 text-[#777587]" strokeWidth={1.9} aria-hidden="true" /> : null}
                     {now ? (
                       <span
                         className={`rounded-full px-2.5 py-0.5 font-semibold text-white ${
@@ -407,7 +407,7 @@ export default function PostCard({
               >
                 <dt className="text-xs font-medium text-[#565e74]">{tile.label}</dt>
                 <dd
-                  className={`[font-family:var(--font-outfit),var(--font-inter),sans-serif] mt-0.5 break-words text-xl font-bold leading-7 ${
+                  className={`font-heading mt-0.5 break-words text-xl font-bold leading-7 ${
                     index === 0 && /^[₹\d]/.test(tile.value) ? "text-[#128807]" : "text-[#0b1c30]"
                   }`}
                 >
@@ -423,18 +423,7 @@ export default function PostCard({
           <ul className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[#E2E8F0]/80 bg-[#F8FAFC] p-3 text-xs font-medium">
             {items.map((item) => (
               <li key={item.key} className="flex items-center gap-2 text-[#0b1c30]">
-                <svg
-                  viewBox="0 0 24 24"
-                  className="h-[18px] w-[18px] shrink-0 text-[#128807]"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d={PATH.check} />
-                </svg>
+                <CircleCheck className="h-[18px] w-[18px] shrink-0 text-[#128807]" strokeWidth={1.9} aria-hidden="true" />
                 <span>
                   {item.label}: {item.value}
                 </span>

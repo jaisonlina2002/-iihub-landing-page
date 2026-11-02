@@ -1,12 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAccountDetails } from "@/components/account/AccountSections";
 import AppShell from "@/components/app/AppShell";
 import Avatar from "@/components/app/Avatar";
 import CoverPicker from "@/components/app/CoverPicker";
-import Glyph from "@/components/app/Glyph";
+import {
+  Briefcase, Building2, ChevronRight, CircleCheck, CircleHelp, CirclePlus, FileText, Flame, FlaskConical, GraduationCap,
+  Heart, LayoutGrid, MapPin, Network, Plus, Repeat2, Rocket, Settings, Trophy, type LucideIcon,
+} from "lucide-react";
 import PostModal from "@/components/app/PostModal";
 import { fetchProfileMetrics, type PostStats, type ProfileMetrics } from "@/lib/api/engagement";
 import PostCard from "@/components/app/PostCard";
@@ -35,30 +39,30 @@ import { usePublishedFeed } from "@/lib/posts/usePublishedFeed";
 const card = "rounded-2xl border border-[#c3ceec] bg-white shadow-[0_1px_3px_rgba(30,27,75,0.08)]";
 
 /** Quick starts under the composer, as on the prototype. */
-const SHORTCUTS = [
-  { label: "Project / Thesis", tone: "text-[#3525cd]", icon: "M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3" },
-  { label: "Startup / MVP", tone: "text-[#924f00]", icon: "M5 15c-1.5 1.5-2 4-2 5 1 0 3.5-.5 5-2M9 15l-2-2c0-5 4-9 9-10 1 5-3 9-8 9zM14.5 9.5a1 1 0 1 0 0 .01" },
-  { label: "Opening / Gig", tone: "text-[#128807]", icon: "M4 8h16v11H4zM9 8V5h6v3" },
-  { label: "Challenge", tone: "text-red-600", icon: "M12 15a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM8.5 14L7 21l5-3 5 3-1.5-7" },
-] as const;
+const SHORTCUTS: readonly { label: string; tone: string; Icon: LucideIcon }[] = [
+  { label: "Project / Thesis", tone: "text-[#3525cd]", Icon: FlaskConical },
+  { label: "Startup / MVP", tone: "text-[#924f00]", Icon: Rocket },
+  { label: "Opening / Gig", tone: "text-[#128807]", Icon: Briefcase },
+  { label: "Challenge", tone: "text-red-600", Icon: Trophy },
+];
 
 /** Domain categories matching Stitch screen 93d35ba9662a461abec11089f1d95c54 */
 const STITCH_DOMAINS = [
-  { id: "academic_research", title: "Academic & Research", fullTitle: "Academic and Research", badge: "bg-[#EEF2FF] text-[#3525cd] border border-[#C7D2FE]/60" },
-  { id: "ventures_innovation", title: "Ventures & Innovation", fullTitle: "Ventures and Innovation", badge: "bg-amber-50 text-amber-800 border border-amber-200/60" },
-  { id: "talent_opportunities", title: "Talent & Opportunities", fullTitle: "Talent and Opportunities", badge: "bg-[#ECFDF5] text-[#128807] border border-[#A7F3D0]/60" },
-  { id: "ecosystem_enablement", title: "Ecosystem & Labs", fullTitle: "Ecosystem and Enablement", badge: "bg-purple-50 text-purple-800 border border-purple-200/60" },
+  { id: "academic_research", title: "Academic & Research", fullTitle: "Academic and Research", Icon: GraduationCap, tone: "text-[#3525cd]" },
+  { id: "ventures_innovation", title: "Ventures & Innovation", fullTitle: "Ventures and Innovation", Icon: Rocket, tone: "text-[#b45f06]" },
+  { id: "talent_opportunities", title: "Talent & Opportunities", fullTitle: "Talent and Opportunities", Icon: Briefcase, tone: "text-[#128807]" },
+  { id: "ecosystem_enablement", title: "Ecosystem & Labs", fullTitle: "Ecosystem and Enablement", Icon: FlaskConical, tone: "text-[#7e22ce]" },
 ] as const;
 
 /** The four "What you can post" tiles of the design: icon, tint, title and text colours. */
-const POST_TILES = [
-  { icon: "M3 5h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H3zM21 5h-7a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h7z", box: "bg-gradient-to-br from-blue-50 to-indigo-50/60 border border-blue-200/80 shadow-xs", title: "text-blue-900", text: "text-blue-950/70" },
-  { icon: "M13 3L4 14h7l-1 7 9-11h-7l1-7z", box: "bg-gradient-to-br from-amber-50 to-orange-50/60 border border-amber-200/80 shadow-xs", title: "text-amber-900", text: "text-amber-950/70" },
-  { icon: "M4 8h16v11H4zM9 8V5h6v3", box: "bg-gradient-to-br from-emerald-50 to-green-50/60 border border-emerald-200/80 shadow-xs", title: "text-emerald-900", text: "text-emerald-950/70" },
-  { icon: "M12 5a2 2 0 1 0 0 .01M5 17a2 2 0 1 0 0 .01M19 17a2 2 0 1 0 0 .01M12 7v4M7 16l4-4M17 16l-4-4", box: "bg-gradient-to-br from-purple-50 to-fuchsia-50/60 border border-purple-200/80 shadow-xs", title: "text-purple-900", text: "text-purple-950/70" },
-] as const;
+const POST_TILES: readonly { Icon: LucideIcon; box: string; title: string; text: string }[] = [
+  { Icon: GraduationCap, box: "bg-gradient-to-br from-blue-50 to-indigo-50/60 border border-blue-200/80 shadow-xs", title: "text-blue-900", text: "text-blue-950/70" },
+  { Icon: Rocket, box: "bg-gradient-to-br from-amber-50 to-orange-50/60 border border-amber-200/80 shadow-xs", title: "text-amber-900", text: "text-amber-950/70" },
+  { Icon: Briefcase, box: "bg-gradient-to-br from-emerald-50 to-green-50/60 border border-emerald-200/80 shadow-xs", title: "text-emerald-900", text: "text-emerald-950/70" },
+  { Icon: Network, box: "bg-gradient-to-br from-purple-50 to-fuchsia-50/60 border border-purple-200/80 shadow-xs", title: "text-purple-900", text: "text-purple-950/70" },
+];
 
-const HEADING = "[font-family:var(--font-outfit),var(--font-inter),sans-serif]";
+const HEADING = "font-heading";
 
 /** Where each missing profile item is filled in. Username belongs to first-time setup only. */
 const ITEM_SECTION: Record<string, ProfileSection> = {
@@ -66,8 +70,8 @@ const ITEM_SECTION: Record<string, ProfileSection> = {
   Location: "about",
   "About you": "about",
   Personas: "about",
-  Education: "timeline",
-  Work: "timeline",
+  Education: "education",
+  Work: "experience",
   Skills: "skills",
   Languages: "skills",
 };
@@ -83,8 +87,18 @@ function AddProfileItem({ label }: { label: string }) {
   );
 }
 
+/** The server's words for a session that has ended (see the API's SESSION_EXPIRED_MESSAGE and the fallback text). */
+const SESSION_ENDED = /session (has )?expired|login again|sign in again/i;
+
 export default function HomePage() {
+  const router = useRouter();
   const { me, error } = useMe();
+  const sessionEnded = me === null && error !== null && SESSION_ENDED.test(error);
+
+  // A refresh after the session ran out goes straight to the sign-in page, with its banner.
+  useEffect(() => {
+    if (sessionEnded) router.replace("/login?error=session_expired");
+  }, [sessionEnded, router]);
   const details = useAccountDetails();
   const [credit, setCredit] = useState<CreditState>({ status: "loading" });
   const {
@@ -171,7 +185,18 @@ export default function HomePage() {
     return list;
   }, [feed.posts, sortBy, fresh]);
 
-  // Signed out (the session has ended): a sign-in panel, not a half-rendered feed.
+  // Until we know whether the person is signed in (or the session has just ended and we are
+  // leaving for the sign-in page), show nothing of the feed, so it never flashes and then goes away.
+  if (me === null && (!error || sessionEnded)) {
+    return (
+      <div role="status" aria-busy="true" className="flex min-h-screen items-center justify-center bg-[#F8FAFC]">
+        <span className="sr-only">Loading…</span>
+        <span aria-hidden="true" className="h-8 w-8 animate-spin rounded-full border-[3px] border-[#c3ceec] border-t-[#4f46e5]" />
+      </div>
+    );
+  }
+
+  // Signed out for another reason (the server cannot be reached, for example): a panel, not a half-rendered feed.
   if (me === null && error) {
     return (
       <AppShell>
@@ -195,10 +220,10 @@ export default function HomePage() {
   return (
     <AppShell credits={balance}>
       <div className="mx-auto grid max-w-[1240px] gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[17rem_minmax(0,1fr)_17.5rem]">
-        <aside aria-label="Your profile" className="order-2 space-y-5 lg:order-none lg:col-start-2 lg:row-start-1 xl:sticky xl:top-[88px] xl:col-start-1 xl:self-start">
+        <aside aria-label="Your profile" className="order-2 space-y-5 lg:order-none lg:col-start-2 lg:row-start-1 xl:sticky xl:top-[88px] xl:col-start-1 xl:max-h-[calc(100vh-104px)] xl:self-start no-scrollbar xl:overflow-y-auto xl:overscroll-contain xl:pb-2">
           {/* The profile card, as in the design: cover with the photo on its edge, name, handle, place, school, roles, links */}
           <section aria-label="Your profile card" className="rounded-2xl border border-[#c3ceec] bg-white shadow-card">
-            <div className="relative h-24">
+            <div className="relative aspect-[4/1] w-full">
               <div aria-hidden="true" className="absolute inset-0 overflow-hidden rounded-t-2xl" style={coverStyle(me?.coverUrl)} />
               <CoverPicker current={me?.coverUrl ?? ""} />
               {me?.avatarUrl ? (
@@ -221,7 +246,7 @@ export default function HomePage() {
               </div>
               {fullName && name ? <span className="text-[13px] text-[#464555]">@{name}</span> : null}
               <span className="mt-1 flex items-center gap-1 text-[13px] text-[#565e74]">
-                <Glyph d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" className="h-4 w-4 shrink-0" />
+                <MapPin className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden="true" />
                 <span className="truncate">{me?.location || "Add your location"}</span>
               </span>
               {school ? <p className="mt-2 text-[13px] font-medium text-[#0b1c30]">{school}</p> : null}
@@ -234,15 +259,16 @@ export default function HomePage() {
                   ))}
                 </div>
               ) : null}
-              <dl className="mt-4 grid grid-cols-3 rounded-xl overflow-hidden border border-[#E8EEFF] bg-gradient-to-br from-[#EEF2FF] to-[#F5F7FF] text-center" aria-label="Your numbers">
+              <dl className="mt-4 flex items-stretch border-y border-[#e8edfb] py-2.5 text-[#0b1c30]" aria-label="Your numbers">
                 {[
-                  { label: "Posts", value: metrics?.posts },
-                  { label: "Likes", value: metrics?.likes },
-                  { label: "Reshares", value: metrics?.reshares },
+                  { label: "Posts", value: metrics?.posts, Icon: FileText, tone: "text-[#3525cd]" },
+                  { label: "Likes", value: metrics?.likes, Icon: Heart, tone: "text-[#e11d48]" },
+                  { label: "Reshares", value: metrics?.reshares, Icon: Repeat2, tone: "text-[#128807]" },
                 ].map((item, index) => (
-                  <div key={item.label} className={`py-3 ${index === 1 ? "border-x border-[#D5DEFF]" : ""}`}>
-                    <dd className={`${HEADING} text-lg font-bold leading-6 ${index === 0 ? "text-[#3525cd]" : "text-[#0b1c30]"}`}>{item.value ?? "—"}</dd>
-                    <dt className="text-xs font-semibold uppercase tracking-wider text-[#565e74]">{item.label}</dt>
+                  <div key={item.label} title={item.label} className={`flex flex-1 items-center justify-center gap-1.5 ${index > 0 ? "border-l border-[#e8edfb]" : ""}`}>
+                    <item.Icon className={`h-4 w-4 ${item.tone}`} strokeWidth={2} aria-hidden="true" />
+                    <dd className="font-heading text-sm font-bold leading-5">{item.value ?? "—"}</dd>
+                    <dt className="sr-only">{item.label}</dt>
                   </div>
                 ))}
               </dl>
@@ -250,21 +276,21 @@ export default function HomePage() {
                 <button type="button" onClick={openProfilePanel} className="cursor-pointer font-semibold text-[#3525cd] transition-colors hover:text-[#4338CA]">
                   View full profile
                 </button>
-                <Link href="/settings#privacy-visibility" className="flex items-center gap-0.5 text-[#464555] transition-colors hover:text-[#0b1c30]">
-                  <Glyph d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" className="h-[15px] w-[15px]" />
-                  Privacy
+                <Link href="/settings" className="flex items-center gap-1 text-[#464555] transition-colors hover:text-[#0b1c30]">
+                  <Settings className="h-[15px] w-[15px]" strokeWidth={1.9} aria-hidden="true" />
+                  Settings
                 </Link>
               </div>
             </div>
           </section>
 
-          {pagesList.length > 0 || draftCount > 0 ? (
+          {pagesList.length > 0 ? (
             <section aria-label="Institutes and Labs" className="rounded-2xl border border-[#c3ceec] bg-gradient-to-b from-white to-[#F8FAFF] p-5 shadow-card">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className={`${HEADING} text-[15px] font-semibold text-[#0b1c30]`}>Institutes &amp; Labs</h2>
-                <Glyph d="M4 21V5l8-2v18M12 9h8v12M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2M3 21h18" className="h-[18px] w-[18px] text-[#565e74]" />
+                <Building2 className="h-[18px] w-[18px] text-[#565e74]" strokeWidth={1.9} aria-hidden="true" />
               </div>
-              {pagesList.length > 0 ? (
+              {(
                 <ul className="flex flex-col gap-2">
                   {pagesList.map((page, index) => (
                     <li key={`${page.kind}:${page.slug}`}>
@@ -292,32 +318,19 @@ export default function HomePage() {
                             )}
                           </span>
                         </span>
-                        <Glyph d="M9 6l6 6-6 6" className="h-[18px] w-[18px] shrink-0 text-[#565e74]" />
+                        <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[#565e74]" strokeWidth={1.9} aria-hidden="true" />
                       </Link>
                     </li>
                   ))}
                 </ul>
-              ) : null}
-              <div className={`${pagesList.length > 0 ? "mt-4 " : ""}flex flex-col gap-1.5`}>
-                <button
-                  type="button"
-                  onClick={() => setTab("drafts")}
-                  className="flex w-full cursor-pointer items-center justify-between rounded-lg px-1 py-1 text-[13px] font-medium text-[#464555] transition-colors hover:text-[#3525cd]"
-                >
-                  <span className="flex items-center gap-2">
-                    <Glyph d="M6 3h8l4 4v14H6zM14 3v4h4" className="h-[18px] w-[18px]" />
-                    Drafts
-                  </span>
-                  <span className="rounded-full bg-[#ffdcc2] px-2 py-0.5 text-xs font-bold text-[#2e1500]">{draftCount}</span>
-                </button>
-              </div>
+              )}
             </section>
           ) : null}
 
           {trends.length > 0 ? (
             <section aria-label="Ecosystem Trends" className={`${card} p-5`}>
               <h2 className={`${HEADING} flex items-center gap-2 text-base font-semibold text-[#0b1c30]`}>
-                <Glyph d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z" className="h-5 w-5 text-[#FF9933]" />
+                <Flame className="h-5 w-5 text-[#FF9933]" strokeWidth={1.9} aria-hidden="true" />
                 Ecosystem Trends
               </h2>
               <ul className="mt-3 space-y-3.5">
@@ -373,7 +386,7 @@ export default function HomePage() {
                     href="/create"
                     className={`flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors hover:bg-[#dce9ff]/50 ${s.tone}`}
                   >
-                    <Glyph d={s.icon} className="h-4 w-4" />
+                    <s.Icon className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
                     <span>{s.label}</span>
                   </Link>
                 ))}
@@ -382,7 +395,7 @@ export default function HomePage() {
                 href="/create"
                 className="flex shrink-0 items-center gap-1 self-center rounded-xl bg-[#FF9933] px-3.5 py-1.5 text-sm font-semibold text-[#0F172A] shadow-sm transition-colors hover:bg-[#F59E0B]"
               >
-                <Glyph d="M12 5v14M5 12h14" className="h-[18px] w-[18px]" />
+                <Plus className="h-[18px] w-[18px]" strokeWidth={2.2} aria-hidden="true" />
                 <span>Post</span>
               </Link>
             </div>
@@ -412,7 +425,7 @@ export default function HomePage() {
               <>
                 <div className="flex items-center justify-between rounded-2xl border border-[#c3ceec] bg-white p-4 shadow-card">
                   <div className="flex items-center gap-2">
-                    <Glyph d="M6 3h8l4 4v14H6zM14 3v4h4" className="h-5 w-5 text-[#3525cd]" />
+                    <FileText className="h-5 w-5 text-[#3525cd]" strokeWidth={1.9} aria-hidden="true" />
                     <h2 className="font-semibold text-[#0b1c30]">My drafts {draftCount > 0 ? `(${draftCount})` : ""}</h2>
                   </div>
                   <button
@@ -442,57 +455,48 @@ export default function HomePage() {
                 {/* Feed Filter Ribbon (matches Stitch screen 93d35ba9662a461abec11089f1d95c54) */}
                 <div className="flex flex-col gap-2.5">
                   <div className="flex flex-wrap items-center gap-2" data-testid="domain-pills">
-                    <button
-                      type="button"
-                      onClick={() => feed.setDomain(undefined)}
-                      data-active={feed.domain === undefined}
-                      className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-sm transition-colors ${
-                        feed.domain === undefined
-                          ? "bg-[#4f46e5] text-white"
-                          : "border border-[#E2E8F0] bg-white text-[#464555] hover:bg-[#eff4ff]"
-                      }`}
-                    >
-                      <span>All Activity</span>
-                    </button>
-                    {STITCH_DOMAINS.map((d) => {
+                    {[{ id: undefined, title: "All Activity", Icon: LayoutGrid }, ...STITCH_DOMAINS].map((d) => {
                       const active = feed.domain === d.id;
                       return (
                         <button
-                          key={d.id}
+                          key={d.id ?? "all"}
                           type="button"
-                          onClick={() => feed.setDomain(active ? undefined : d.id)}
+                          onClick={() => feed.setDomain(d.id === undefined || active ? undefined : d.id)}
                           data-active={active}
-                          className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-sm transition-colors ${
-                            active
-                              ? "bg-[#4f46e5] text-white"
-                              : "border border-[#E2E8F0] bg-white text-[#464555] hover:bg-[#eff4ff]"
+                          className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                            active ? "border-[#3525cd] bg-[#3525cd] text-white" : "border-[#d5deff] bg-white text-[#2b3a55] hover:bg-[#f4f7ff]"
                           }`}
                         >
+                          <d.Icon className="h-4 w-4 opacity-80" strokeWidth={1.9} aria-hidden="true" />
                           <span>{d.title}</span>
-                          {counts ? (
-                            <span
-                              className={`rounded-full px-1.5 py-0.5 text-xs font-bold ${active ? "bg-white/20 text-white" : d.badge}`}
-                            >
-                              {counts.domains[d.id] ?? 0}
-                            </span>
-                          ) : null}
+                          {d.id && counts ? <span className={`text-xs font-bold ${active ? "text-white/80" : "text-[#7a859b]"}`}>{counts.domains[d.id as keyof typeof counts.domains] ?? 0}</span> : null}
                         </button>
                       );
                     })}
                   </div>
 
                   {/* Sorting: two real orders of the posts on screen */}
-                  <div className="flex items-center justify-end gap-2 px-1 text-xs font-medium text-[#565e74]">
-                    <label htmlFor="feed-sort">Sort by</label>
-                    <select
-                      id="feed-sort"
-                      value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value as "newest" | "liked")}
-                      className="min-h-[36px] cursor-pointer rounded-lg border border-[#c3ceec] bg-white px-2.5 text-xs font-semibold text-[#0b1c30] outline-none transition-colors hover:border-[#c3c0ff] focus-visible:ring-2 focus-visible:ring-[#4f46e5]"
-                    >
-                      <option value="newest">Newest first</option>
-                      <option value="liked">Most liked</option>
-                    </select>
+                  <div className="flex items-center justify-end gap-2.5 px-1 text-xs font-medium text-[#565e74]">
+                    <span id="feed-sort-label">Sort by</span>
+                    <div role="radiogroup" aria-labelledby="feed-sort-label" className="inline-flex rounded-full border border-[#c3ceec] bg-white p-0.5 shadow-sm">
+                      {([["newest", "Newest"], ["liked", "Most liked"]] as const).map(([value, label]) => {
+                        const on = sortBy === value;
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            role="radio"
+                            aria-checked={on}
+                            onClick={() => setSortBy(value)}
+                            className={`min-h-[32px] cursor-pointer rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#4f46e5] ${
+                              on ? "bg-[#4f46e5] text-white" : "text-[#464555] hover:bg-[#eff4ff]"
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
 
@@ -536,7 +540,7 @@ export default function HomePage() {
                 ) : feed.posts.length === 0 && feed.total === 0 ? (
                   <div className="rounded-2xl border border-[#c3ceec] bg-white px-6 py-10 text-center shadow-card" data-testid="feed-empty">
                     <span aria-hidden="true" className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#eff4ff] text-[#3525cd]">
-                      <Glyph d="M4 6h16M4 12h16M4 18h10" className="h-6 w-6" />
+                      <FileText className="h-6 w-6" strokeWidth={1.8} aria-hidden="true" />
                     </span>
                     <p className={`${HEADING} mt-3 text-base font-semibold text-[#0b1c30]`}>Nothing published here yet.</p>
                     <p className="mt-1 text-sm text-[#565e74]">
@@ -589,7 +593,7 @@ export default function HomePage() {
           </div>
         </div>
 
-        <aside aria-label="Side panels" className="order-3 flex flex-col gap-5 lg:order-none lg:col-start-2 lg:row-start-2 xl:sticky xl:top-[88px] xl:col-start-3 xl:row-start-1 xl:self-start">
+        <aside aria-label="Side panels" className="order-3 flex flex-col gap-5 lg:order-none lg:col-start-2 lg:row-start-2 xl:sticky xl:top-[88px] xl:col-start-3 xl:row-start-1 xl:max-h-[calc(100vh-104px)] xl:self-start no-scrollbar xl:overflow-y-auto xl:overscroll-contain xl:pb-2">
           {/* Strengthen Profile: the one place profile strength is shown */}
           <div className="flex flex-col gap-3 rounded-2xl border border-[#c3ceec] bg-white p-5 shadow-card">
             <div className="flex items-center justify-between">
@@ -602,7 +606,7 @@ export default function HomePage() {
             <div className="mt-1 flex flex-col gap-2">
               {me && percent < 100 && steps.some((s) => s.done) ? (
                 <div className="flex items-center gap-2 text-[13px] font-medium text-[#128807]">
-                  <Glyph d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.5l2.7 2.7L16 9.5" className="h-[18px] w-[18px] shrink-0" />
+                  <CircleCheck className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} aria-hidden="true" />
                   <span className="truncate">{steps.filter((s) => s.done).length} of {steps.length} profile steps done</span>
                 </div>
               ) : null}
@@ -610,7 +614,7 @@ export default function HomePage() {
                 ? todo.slice(0, 3).map((s) => (
                     <div key={s.label} className="flex items-center justify-between gap-2 text-[13px] text-[#464555]">
                       <span className="flex min-w-0 items-center gap-1.5">
-                        <Glyph d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v8M8 12h8" className="h-[18px] w-[18px] shrink-0 text-[#565e74]" />
+                        <CirclePlus className="h-[18px] w-[18px] shrink-0 text-[#565e74]" strokeWidth={1.9} aria-hidden="true" />
                         <span className="truncate">Add your {s.label.toLowerCase()}</span>
                       </span>
                       <AddProfileItem label={s.label} />
@@ -618,7 +622,7 @@ export default function HomePage() {
                   ))
                 : me ? (
                     <p className="flex items-center gap-2 text-[13px] font-medium text-[#128807]">
-                      <Glyph d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.5l2.7 2.7L16 9.5" className="h-[18px] w-[18px] shrink-0" />
+                      <CircleCheck className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} aria-hidden="true" />
                       Your profile is complete.
                     </p>
                   ) : null}
@@ -634,7 +638,7 @@ export default function HomePage() {
           <div className="flex flex-col gap-3 rounded-2xl border border-[#c3ceec] bg-white p-5 shadow-card">
             <div className="flex items-center justify-between">
               <span className={`${HEADING} text-[15px] font-bold text-[#0b1c30]`}>What You Can Post</span>
-              <Glyph d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01" className="h-[18px] w-[18px] text-[#565e74]" />
+              <CircleHelp className="h-[18px] w-[18px] text-[#565e74]" strokeWidth={1.9} aria-hidden="true" />
             </div>
             <div className="grid grid-cols-1 gap-2 text-xs">
               {POST_DOMAINS.map((d, i) => {
@@ -642,7 +646,7 @@ export default function HomePage() {
                 return (
                   <div key={d.title} className={`flex flex-col rounded-xl p-2.5 ${tile.box}`}>
                     <span className={`flex items-center gap-1.5 font-bold ${tile.title}`}>
-                      <Glyph d={tile.icon} className="h-4 w-4 shrink-0" />
+                      <tile.Icon className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden="true" />
                       {d.title}
                     </span>
                     <span className={`mt-0.5 text-xs ${tile.text}`}>{d.items.slice(0, 3).join(", ")}</span>

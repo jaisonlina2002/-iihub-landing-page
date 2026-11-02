@@ -203,6 +203,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/feed/:postId/comments': 'session',
   'DELETE /api/feed/:postId/comments/:commentId': 'session',
   'GET /api/me/post-stats': 'session',
+  'GET /api/me/activity': 'session',
   // Own sign-in details: signed-in only; each route acts on the session's own user,
   // and changes need the current password or a code sent to the new address.
   'PATCH /api/account/name': 'session',

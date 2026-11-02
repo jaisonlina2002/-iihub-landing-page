@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { signOutOrg } from '@/lib/api/orgProfile';
 import { fetchCreditState } from '@/lib/posts/credits';
 
+import { Wallet } from 'lucide-react';
 import Glyph from './Glyph';
 import { ICON } from './icons';
 import PostButton from './PostButton';
@@ -163,12 +164,14 @@ export default function AppShell({
         </div>
 
         <div className="w-full bg-gradient-to-r from-[#0F172A] to-[#1E1B4B] text-white shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
-          <div className="flex h-16 w-full items-center justify-between gap-4 px-4 sm:px-6">
+          <div className="flex h-[68px] w-full items-center justify-between gap-4 px-4 sm:px-6">
             <div className="flex min-w-0 items-center gap-6">
-              <Link href={isOrg ? '/org/landing' : '/feed'} aria-label="I2HUB home" className={`flex shrink-0 items-center gap-2 rounded-lg ${focusOnDark}`}>
-                {/* The orange I2HUB mark from the official logo. */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/iihub-wordmark.png" alt="I2HUB" className="h-7 w-auto sm:h-8" />
+              <Link href={isOrg ? '/org/landing' : '/feed'} aria-label="I2HUB home" className={`flex shrink-0 items-center gap-2.5 rounded-xl ${focusOnDark}`}>
+                {/* The whole logo, in its own colours, on a white chip so none of it is lost on the dark bar. */}
+                <span className="flex items-center rounded-xl bg-white px-3 py-1.5 shadow-sm ring-1 ring-white/40">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/iihub-wordmark-dark.png" alt="I2HUB" className="h-9 w-auto" />
+                </span>
                 <span className="hidden rounded-full bg-[#924f00]/30 px-2 py-0.5 text-xs font-semibold uppercase tracking-wider text-[#ffdcc2] sm:inline">
                   Beta
                 </span>
@@ -195,7 +198,7 @@ export default function AppShell({
                   aria-current={onPage('/wallet') ? 'page' : undefined}
                   className={`hidden items-center gap-1.5 rounded-full bg-white/10 px-4 py-1.5 text-xs font-semibold transition-colors hover:bg-white/20 sm:flex ${focusOnDark} ${onPage('/wallet') ? 'ring-1 ring-white/40' : ''}`}
                 >
-                  <Glyph d={ICON.wallet} className="h-4 w-4 text-[#FF9933]" />
+                  <Wallet className="h-4 w-4 text-[#FF9933]" strokeWidth={2} aria-hidden="true" />
                   <span>
                     Wallet: {balance} credit{balance === 1 ? '' : 's'}
                   </span>

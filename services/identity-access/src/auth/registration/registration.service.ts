@@ -5,6 +5,7 @@ import { AuditService } from '../../audit/audit.service';
 import { Prisma } from '../../generated/prisma/client';
 import { OtpService } from '../../otp/otp.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { grantSignupCredits } from '../../posts/signup-credits';
 import type { RegisterDto } from '../dto/register.dto';
 import {
   ACCOUNT_STATES,
@@ -136,6 +137,9 @@ export class RegistrationService {
           },
           select: { id: true },
         });
+
+        // Staging only (SIGNUP_CREDITS): starter credits, in the same transaction.
+        await grantSignupCredits(tx, user.id);
 
         await this.audit.logAction(
           {

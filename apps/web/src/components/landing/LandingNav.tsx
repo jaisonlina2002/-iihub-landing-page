@@ -67,12 +67,12 @@ export default function LandingNav() {
         <div className="flex h-[3.75rem] items-center justify-between gap-3 pl-4 pr-2.5 sm:pl-5">
           <Link href="/" className={`shrink-0 rounded ${FOCUS}`} aria-label="I2HUB home">
             <Image
-              src="/iihub-logo.png"
+              src="/iihub-wordmark-dark.png"
               alt="I2HUB - Indian Innovators Hub"
-              width={900}
-              height={387}
+              width={1418}
+              height={392}
               priority
-              className="h-9 w-auto"
+              className="h-10 w-auto"
             />
           </Link>
 

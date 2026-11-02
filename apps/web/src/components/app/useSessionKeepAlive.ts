@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 
 import { API_BASE_URL } from "@/lib/api/client";
+import { refreshSessionOnce } from "@/lib/api/sessionRefresh";
 
 /**
  * The sign-in cookie lasts 30 minutes and the refresh cookie the whole
@@ -38,15 +39,20 @@ export function useSessionKeepAlive(): void {
       if (now - lastRefresh < REFRESH_AFTER_MS || now - lastActive > ACTIVE_WITHIN_MS) return;
       inFlight = true;
       try {
-        const response = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: "{}",
+        // Shares the one refresh with the 401 retry and with other tabs, so two
+        // refreshes never overlap (the server ends the session on a reused token).
+        const ok = await refreshSessionOnce(async () => {
+          const response = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: "{}",
+          });
+          return response.ok;
         });
         // A failed refresh means the session really is over; the next request
         // answers 401 and the screen shows its sign-in prompt as it always did.
-        if (response.ok) lastRefresh = Date.now();
+        if (ok) lastRefresh = Date.now();
       } catch {
         // Offline for a moment: try again at the next check.
       } finally {
