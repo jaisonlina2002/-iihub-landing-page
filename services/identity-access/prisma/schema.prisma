@@ -358,6 +358,22 @@ model Post {
   reshares    PostReshare[]
   comments    PostComment[]
 
+  // NOTE: the indexes that matter for the feed and the drafts list are PARTIAL,
+  // and Prisma cannot express a partial index, so they live in raw SQL
+  // migrations and only the non-partial ones appear below:
+  //
+  //   posts_account_status_idx   (account_type, account_id, status, updated_at DESC)
+  //                              WHERE deleted_at IS NULL          - drafts list
+  //   posts_type_published_idx   (post_type, published_at DESC)
+  //                              WHERE status='published' AND deleted_at IS NULL
+  //                                                                - type/domain feed
+  //   posts_feed_published_idx   (published_at DESC, id DESC)
+  //                              WHERE status='published' AND deleted_at IS NULL
+  //                                                                - default feed
+  //
+  // Consequence: `prisma migrate dev` would see these as drift and try to drop
+  // them. Migrations in this repo are hand-written and applied with
+  // `prisma migrate deploy` (see docs/engineering-baseline.md).
   @@index([accountType, accountId, status])
   @@index([authorId])
   @@map("posts")

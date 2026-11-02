@@ -1,7 +1,6 @@
-import { Body, Controller, Get, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Req, Res } from '@nestjs/common';
 import { Request, Response } from 'express';
 
-import { RateLimitGuard } from '../../rate-limit/rate-limit.guard';
 import { parseCookies, clearCookie, serializeCookie } from '../session/cookie.util';
 import { Public } from '../session/session.decorators';
 import { sessionCookies } from '../session/session-cookies';
@@ -36,8 +35,7 @@ export class GoogleAuthController {
   constructor(private readonly google: GoogleAuthService) {}
 
   @Public()
-  @UseGuards(RateLimitGuard)
-  @Get('google')
+    @Get('google')
   async start(@Req() request: Request, @Res() response: Response) {
     const started = await this.google.start();
     if (!started) {
@@ -57,8 +55,7 @@ export class GoogleAuthController {
   // Google adds parameters of its own (scope, authuser, prompt, ...), so the
   // query is read by hand instead of through the whitelist-only ValidationPipe.
   @Public()
-  @UseGuards(RateLimitGuard)
-  @Get('callback')
+    @Get('callback')
   async callback(
     @Req() request: Request,
     @Res() response: Response,
@@ -98,8 +95,7 @@ export class GoogleAuthController {
   }
 
   @Public()
-  @UseGuards(RateLimitGuard)
-  @Get('google/pending')
+    @Get('google/pending')
   async pending(@Req() request: Request) {
     const cookies = parseCookies(request.headers.cookie);
     const profile = await this.google.pendingProfile(cookies[GOOGLE_PENDING_COOKIE]);
@@ -107,8 +103,7 @@ export class GoogleAuthController {
   }
 
   @Public()
-  @UseGuards(RateLimitGuard)
-  @Post('google/confirm')
+    @Post('google/confirm')
   async confirm(
     @Body() dto: GoogleConfirmDto,
     @Req() request: Request,

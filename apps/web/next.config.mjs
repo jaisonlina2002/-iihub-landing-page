@@ -1,3 +1,40 @@
+/**
+ * Headers applied to every response the web app serves.
+ *
+ * HSTS is the important one: without it the first visit can be downgraded to
+ * plain HTTP, which is how session cookies are actually stolen. It is emitted
+ * only for production builds so `next dev` on http://localhost:3000 keeps
+ * working.
+ *
+ * CSP is deliberately minimal rather than a strict `script-src`. Next's App
+ * Router emits inline bootstrap scripts, so a real script policy needs nonces
+ * wired through the document; a wrong one breaks the app in a way that is hard
+ * to notice until a user reports a blank page. These three directives have no
+ * downside and close framing, plugin and base-tag injection, which is the
+ * useful half. `frame-ancestors` is the modern replacement for X-Frame-Options
+ * and both are sent for older browsers.
+ */
+const securityHeaders = [
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  {
+    key: 'Permissions-Policy',
+    value: 'camera=(), microphone=(), geolocation=()',
+  },
+  {
+    key: 'Content-Security-Policy',
+    value: "object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+  },
+];
+
+if (process.env.NODE_ENV === 'production') {
+  securityHeaders.push({
+    key: 'Strict-Transport-Security',
+    value: 'max-age=63072000; includeSubDomains',
+  });
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Emits .next/standalone/server.js so the production image can ship just the
@@ -8,6 +45,13 @@ const nextConfig = {
 
   // Fail the build rather than ship a page that silently breaks at runtime.
   reactStrictMode: true,
+
+  // Do not advertise the framework: it is a known fingerprint for scanners.
+  poweredByHeader: false,
+
+  async headers() {
+    return [{ source: '/:path*', headers: securityHeaders }];
+  },
 };
 
 export default nextConfig;

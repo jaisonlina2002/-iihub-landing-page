@@ -110,8 +110,8 @@ describeStack('Sign-up provisioning (HTTP)', () => {
   }, 60000);
 
   beforeEach(async () => {
-    // Every request here comes from 127.0.0.1, so reset the 5/hour
-    // registration bucket; the rate-limit test below fills it on purpose.
+    // Every request here comes from 127.0.0.1, so reset the registration
+    // buckets; the rate-limit tests below fill them on purpose.
     const keys = await redis.keys('rate:registration:*');
     if (keys.length) await redis.del(...keys);
   });
@@ -206,17 +206,44 @@ describeStack('Sign-up provisioning (HTTP)', () => {
       },
     );
 
-    // Six bcrypt hashes at cost 12 (~0.5 s each) - more than Jest's 5 s default.
-    it('allows 5 registrations per IP per hour, then 429', async () => {
-      for (let i = 0; i < 5; i++) await signUp().expect(201);
+    // One email can spawn at most five account attempts an hour, then the
+    // address is refused. The limit is keyed by identifier (the email), not by
+    // IP: the same person retrying a typo is capped, while a campus of a lakh
+    // students registering from one NAT address is never locked out together.
+    it('allows 5 registrations for one email per hour, then 429', async () => {
+      const email = newEmail();
+      const mobile = newMobile();
 
-      const blocked = await signUp().expect(429);
+      await signUp({ email, mobile }).expect(201);
+
+      // The next four attempts are duplicates - the per-email budget must
+      // still let them reach the service, which answers 409 on the unique
+      // violation rather than rate-limiting.
+      for (let i = 0; i < 4; i++) {
+        await signUp({ email, mobile }).expect(409);
+      }
+
+      const blocked = await signUp({ email, mobile }).expect(429);
 
       expect(blocked.headers['retry-after']).toBeDefined();
-      // The budget is wall-clock only, never an assertion: six bcrypt
-      // cost-12 hashes take ~3 s on a fast box but far longer on a small
-      // dev machine, and timing out here orphans the in-flight signups and
-      // destabilises the next test (CI still finishes in seconds).
+      // The budget is wall-clock only, never an assertion: five bcrypt hashes
+      // at cost 12 (~0.5 s each) can take far longer on a small dev machine, and
+      // timing out here orphans the in-flight signups and destabilises the next
+      // test (CI still finishes in seconds).
+    }, 120000);
+
+    // The per-IP ceiling exists so a single source cannot register a million
+    // addresses an hour; a whole campus behind one NAT must be able to register
+    // - far below the ceiling, always above a script.
+    it('lets a campus of students register from one IP', async () => {
+      // Six distinct brand-new addresses from one IP (127.0.0.1 in the test
+      // stack): with the old per-IP limit of five per hour this is impossible,
+      // which is exactly the campus-wide sign-up outage we fixed.
+      const emails = Array.from({ length: 6 }, () => newEmail());
+
+      for (const email of emails) {
+        await signUp({ email }).expect(201);
+      }
     }, 120000);
 
     it('still creates the account when CPaaS fails, and says so', async () => {
