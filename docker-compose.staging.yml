@@ -138,6 +138,11 @@ services:
       # .env to switch it off here too.
       APP_ENV: staging
       TEST_EMAIL_DOMAINS: ${TEST_EMAIL_DOMAINS-yopmail.com}
+      # Starter credits written to every NEW individual account at sign-up, so
+      # testers can publish without a manual top-up. Existing accounts are not
+      # touched. Set SIGNUP_CREDITS=0 in the VM .env to switch it off. Production
+      # sets APP_ENV=production, which ignores this setting.
+      SIGNUP_CREDITS: ${SIGNUP_CREDITS-3}
     depends_on:
       postgres:
         condition: service_healthy
