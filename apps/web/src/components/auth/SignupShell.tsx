@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { LogoMark } from './LoginView';
 import { MESH_BG, MeshOrbs } from './MeshBackground';
+import BrandName from './BrandName';
 
 interface SignupShellProps {
   children: ReactNode;
@@ -60,8 +61,8 @@ export default function SignupShell({
         aria-label="I2Hub home"
       >
         <LogoMark />
-        <span className="font-heading text-lg font-bold tracking-tight text-brand-navy">
-          Indian Innovators Hub
+        <span className="font-heading text-lg font-bold tracking-tight">
+          <BrandName />
         </span>
       </Link>
 

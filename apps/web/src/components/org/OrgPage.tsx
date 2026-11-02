@@ -157,7 +157,7 @@ function TopBar({ page, manage }: { page: OrgPageData; manage?: OrgPageManage })
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <Link href="/" className={`shrink-0 rounded ${focus}`} aria-label="I2HUB home">
-            <Image src="/iihub-logo.png" alt="I2HUB" width={900} height={387} className="h-8 w-auto" />
+            <Image src="/iihub-wordmark-dark.png" alt="I2HUB" width={1418} height={392} className="h-9 w-auto" />
           </Link>
           {manage ? (
             <>

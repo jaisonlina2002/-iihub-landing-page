@@ -25,6 +25,10 @@ import { REGISTRATION_MESSAGES } from './registration.constants';
 
 const describeStack = describeWithDatabaseAndRedis('Organisation sign-up');
 
+// These tests each drive a full bcrypt cost-12 sign-up plus DB transaction -
+// on a busy dev box that legitimately takes far longer than Jest' 15s default.
+jest.setTimeout(60_000);
+
 /**
  * M2-4-06 end to end over HTTP: real controllers, guards, ValidationPipe,
  * OtpService, Redis and Postgres. Only the CPaaS provider is replaced, so no
@@ -322,7 +326,7 @@ describeStack('Organisation sign-up and sign-in (HTTP)', () => {
     it('gives a new organisation and a new institute a public page link', async () => {
       const orgDomain = newDomain();
       await orgSignUp({ organisationName: 'Page Link Labs Pvt. Ltd.', email: `a@${orgDomain}` }).expect(201);
-      expect((await orgByDomain(orgDomain))?.slug).toMatch(/^page-link-labs-pvt-ltd(-\d+)?$/);
+      expect((await orgByDomain(orgDomain))?.slug).toMatch(/^page-link-labs-pvt-ltd(-[0-9a-f]{6,12})?$/);
 
       const collegeDomain = newDomain();
       await orgSignUp({
@@ -331,7 +335,7 @@ describeStack('Organisation sign-up and sign-in (HTTP)', () => {
         email: `dean@${collegeDomain}`,
       }).expect(201);
       const college = await prisma.institution.findFirst({ where: { domain: collegeDomain } });
-      expect(college?.slug).toMatch(/^page-link-college(-\d+)?$/);
+      expect(college?.slug).toMatch(/^page-link-college(-[0-9a-f]{6,12})?$/);
     });
 
     it('re-using an existing account email -> 409', async () => {

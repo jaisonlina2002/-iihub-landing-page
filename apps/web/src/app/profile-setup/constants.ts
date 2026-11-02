@@ -1,3 +1,4 @@
+import type { Certification } from "@/lib/api/profileSetup";
 import type {
   EducationFields,
   ExperienceFields,
@@ -15,6 +16,7 @@ export interface ProfileForm {
   experience: ExperienceFields[];
   skills: string[];
   languages: { name: string; level: string }[];
+  certifications: Certification[];
   linkedin: string;
   portfolio: string;
 }

@@ -7,58 +7,72 @@ import {
 } from '@nestjs/common';
 import { Request } from 'express';
 
+import type { AuthenticatedRequest } from '../auth/session/session.types';
 import { RateLimitService } from './rate-limit.service';
 
+/** The buckets that exist because a sign-in/sign-up path has no identity yet. */
+type AuthBucket = 'domain' | 'login' | 'oauth' | 'otp' | 'registration';
+
+/** Longest identifier we will put in a Redis key (RFC 5321 address limit). */
+const MAX_KEY_PART = 254;
 
 @Injectable()
 export class RateLimitGuard implements CanActivate {
   constructor(private readonly rateLimitService: RateLimitService) {}
 
+  /**
+   * Registered as a global guard, so there are exactly two kinds of request:
+   *
+   *   - authenticated: the floor is counted per user id, so a thousand people
+   *     behind one campus/router IP never share a budget;
+   *   - anonymous: the floor is counted per IP, and only the routes with an
+   *     identity to key on (login, register, OTP) get a tighter bucket.
+   *
+   * Every check in one request is awaited in a fixed order - floor, then the
+   * route bucket - so a failing check never consumes a narrower budget.
+   */
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest<Request>();
+    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const ip = request.ip ?? 'unknown';
 
-    // The global floor is checked first and applies to EVERY route this guard
-    // protects, so sweeping probes - the pattern behind SQL-injection hunting,
-    // credential stuffing and enumeration - hit one wall before their
-    // request reaches any specific bucket. Jest suites run with
-    // NODE_ENV=test and skip it: they share one IP by design and would
-    // otherwise trip over the shared ceiling while testing the buckets.
-    if (process.env.NODE_ENV !== 'test') {
-      const globalCheck = await this.rateLimitService.checkGlobal(ip);
-      if (!globalCheck.allowed) {
-        return this.reject(context, globalCheck.retryAfter);
+    // Jest suites share one IP by design, so the floors are off under test
+    // (the route buckets are still enforced, because suites assert them).
+    const isTest = process.env.NODE_ENV === 'test';
+
+    if (!isTest) {
+      const floor = request.auth?.userId
+        ? await this.rateLimitService.checkUser(request.auth.userId)
+        : await this.rateLimitService.checkGlobal(ip);
+
+      if (!floor.allowed) {
+        return this.reject(context, floor.retryAfter);
+      }
+
+      // Authenticated requests also carry a very loose per-IP tripwire, so a
+      // single source cannot use many accounts to generate absurd volume.
+      if (request.auth?.userId) {
+        const ceiling = await this.rateLimitService.checkIpCeiling(ip);
+        if (!ceiling.allowed) {
+          return this.reject(context, ceiling.retryAfter);
+        }
       }
     }
 
-    // "forgot-password" sends an OTP to the email, so it shares the OTP
-    // bucket (3/min, TC_SEC_002 / TC_AUTH_016) instead of the registration one.
-    // The domain probe gets its own generous bucket (30/min per IP).
-    const path = request.route?.path ?? '';
-    const type = path.includes('domain-status')
-      ? 'domain'
-      : path.includes('login')
-        ? 'login'
-        : path.includes('google') || path.includes('callback')
-          ? 'oauth'
-          : path.includes('otp') || path.includes('forgot')
-            ? 'otp'
-            : 'registration';
+    const bucket = this.bucketFor(request.route?.path ?? '');
+    if (!bucket) return true;
 
-    let result;
+    const identity = this.identityFor(bucket, request, ip);
 
-    if (type === 'domain') {
-      result = await this.rateLimitService.checkDomainStatus(ip);
-    } else if (type === 'oauth') {
-      result = await this.rateLimitService.checkOauth(ip);
-    } else if (type === 'login') {
-      result = await this.rateLimitService.checkLogin(ip);
-    } else if (type === 'otp') {
-      const identifier = this.otpIdentifier(request, ip);
-      result = await this.rateLimitService.checkOtp(identifier);
-    } else {
-      result = await this.rateLimitService.checkRegistration(ip);
-    }
+    const result =
+      bucket === 'login'
+        ? await this.rateLimitService.checkLogin(identity, ip)
+        : bucket === 'otp'
+          ? await this.rateLimitService.checkOtp(identity, ip)
+          : bucket === 'registration'
+            ? await this.rateLimitService.checkRegistration(identity, ip)
+            : bucket === 'oauth'
+              ? await this.rateLimitService.checkOauth(ip)
+              : await this.rateLimitService.checkDomainStatus(ip);
 
     if (!result.allowed) {
       return this.reject(context, result.retryAfter);
@@ -67,15 +81,53 @@ export class RateLimitGuard implements CanActivate {
     return true;
   }
 
-  /** The OTP bucket counts per identifier (email/username), falling back to IP. */
-  private otpIdentifier(request: Request, ip: string): string {
-    return (request.body as { identifier?: string })?.identifier ?? ip;
+  /**
+   * Which bucket a path belongs to, or null for ordinary traffic. Deliberately
+   * an allow-list: the previous fallback treated every unmatched route as a
+   * registration attempt, which was harmless while the guard was attached to
+   * auth routes by hand and catastrophic once it runs globally.
+   *
+   * `otp/verify` is excluded on purpose. Its 3/min bucket is for *requesting*
+   * codes; applying it to verification would answer the 4th wrong code with a
+   * generic 429, and the "attempts remaining" 401s plus the 5-wrong-code
+   * lockout (OtpService) could never be reached.
+   */
+  private bucketFor(path: string): AuthBucket | null {
+    if (path.includes('otp/verify')) return null;
+    if (path.includes('domain-status')) return 'domain';
+    if (path.includes('login')) return 'login';
+    if (path.includes('google') || path.includes('callback')) return 'oauth';
+    if (path.includes('otp') || path.includes('forgot')) return 'otp';
+    if (path.includes('register')) return 'registration';
+    return null;
   }
 
-  private reject(
-    context: ExecutionContext,
-    retryAfter: number,
-  ): never {
+  /**
+   * The identity a bucket should count against. Guards run before the
+   * validation pipe, so these values are unvalidated: normalise and cap them,
+   * and fall back to the IP when absent or unusable, otherwise a crafted
+   * identifier could mint unlimited Redis keys.
+   */
+  private identityFor(
+    bucket: AuthBucket,
+    request: AuthenticatedRequest,
+    ip: string,
+  ): string {
+    const body = (request.body ?? {}) as Record<string, unknown>;
+
+    switch (bucket) {
+      case 'login':
+        return keyPart(body.loginIdentifier) ?? ip;
+      case 'otp':
+        return keyPart(body.identifier) ?? ip;
+      case 'registration':
+        return keyPart(body.email) ?? ip;
+      default:
+        return ip;
+    }
+  }
+
+  private reject(context: ExecutionContext, retryAfter: number): never {
     const response = context.switchToHttp().getResponse();
 
     response.header('Retry-After', retryAfter.toString());
@@ -89,4 +141,14 @@ export class RateLimitGuard implements CanActivate {
       HttpStatus.TOO_MANY_REQUESTS,
     );
   }
+}
+
+/** Lower-cased, trimmed, length-capped, and stripped of key-breaking characters. */
+function keyPart(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+
+  const trimmed = value.trim().toLowerCase();
+  if (!trimmed) return null;
+
+  return trimmed.replace(/[^a-z0-9@._+-]/g, '_').slice(0, MAX_KEY_PART);
 }

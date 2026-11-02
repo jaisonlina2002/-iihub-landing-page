@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import AccountTypeSwitch, { type AccountType, type AuthMode } from './AccountTypeSwitch';
 import { LogoMark } from './LoginView';
+import BrandName from './BrandName';
 
 interface AuthSplitShellProps {
   /** Which kind of account this page is for (selects the toggle option). Omit to hide the toggle. */
@@ -58,8 +59,8 @@ export default function AuthSplitShell({
 
         <div className="relative flex items-center gap-3">
           <LogoMark />
-          <span className="font-heading text-lg font-bold tracking-tight text-brand-navy">
-            Indian Innovators Hub
+          <span className="font-heading text-lg font-bold tracking-tight">
+            <BrandName />
           </span>
         </div>
 
@@ -81,8 +82,8 @@ export default function AuthSplitShell({
         <div className="w-full max-w-md">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
             <LogoMark />
-            <span className="font-heading text-lg font-bold tracking-tight text-slate-900">
-              Indian Innovators Hub
+            <span className="font-heading text-lg font-bold tracking-tight">
+              <BrandName />
             </span>
           </div>
 

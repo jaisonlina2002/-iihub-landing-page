@@ -28,15 +28,13 @@ const config: Config = {
           mist: "rgb(var(--brand-mist) / <alpha-value>)",
         },
       },
-      // Inter is the UI typeface; Outfit stays reserved for headings
-      // through the `.font-heading` utility in globals.css.
+      // Fonts are defined once in src/assets/fonts/fonts.ts. Primary (Inter) is
+      // the default; `font-heading` is the secondary (Outfit); `font-mono` is
+      // JetBrains Mono. Pages choose by class and never write a font-family.
       fontFamily: {
-        sans: [
-          "var(--font-inter)",
-          "ui-sans-serif",
-          "system-ui",
-          "sans-serif",
-        ],
+        sans: ["var(--font-primary)", "ui-sans-serif", "system-ui", "sans-serif"],
+        heading: ["var(--font-secondary)", "var(--font-primary)", "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: ["var(--font-mono)", "ui-monospace", "SFMono-Regular", "monospace"],
       },
     },
   },

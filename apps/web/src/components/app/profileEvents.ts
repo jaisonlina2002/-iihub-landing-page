@@ -10,7 +10,7 @@ export const PROFILE_UPDATED_EVENT = 'iihub:profile-updated';
 export const ACCOUNT_UPDATED_EVENT = 'iihub:account-updated';
 
 /** The parts of the profile that can be edited after setup. */
-export type ProfileSection = 'about' | 'timeline' | 'skills';
+export type ProfileSection = 'about' | 'education' | 'experience' | 'certifications' | 'skills';
 
 export const openProfilePanel = () => window.dispatchEvent(new Event(OPEN_PROFILE_EVENT));
 

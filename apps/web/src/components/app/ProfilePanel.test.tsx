@@ -14,6 +14,7 @@ const me = {
   location: 'Patna, Bihar',
   about: 'Developing lightweight electronic telemetry arrays.',
   avatarUrl: '',
+  coverUrl: 'preset:saffron',
   personas: ['Student'],
   education: [
     { institution: 'IIT Patna', level: 'Bachelor', degree: 'B.Tech Mechatronics', grade: '', start: { month: '8', year: '2022' }, end: { month: '5', year: '2026' }, current: false },
@@ -23,6 +24,10 @@ const me = {
     { organisation: 'IIT Patna Agritech Lab', jobTitle: 'Robotics Intern', start: { month: '1', year: '2026' }, end: emptyMonth, current: true },
   ],
   skills: ['ROS2'],
+  certifications: [
+    { name: 'AWS Cloud Practitioner', issuer: 'Amazon Web Services', year: '2025', credentialUrl: 'https://aws.amazon.com/verify/abc' },
+    { name: 'NPTEL Python', issuer: 'IIT Madras', year: '', credentialUrl: '' },
+  ],
   languages: [],
   linkedin: '',
   portfolio: '',
@@ -33,42 +38,119 @@ jest.mock('./useMe', () => ({
 }));
 jest.mock('@/components/account/AccountSections', () => ({
   useAccountDetails: () => ({ fullName: 'Abhishek Patel', emailVerified: true }),
+  ResumeCard: () => <section aria-label="Resume">resume card</section>,
 }));
-jest.mock('@/lib/posts/credits', () => ({
-  ...jest.requireActual('@/lib/posts/credits'),
-  fetchCreditState: jest.fn().mockResolvedValue({
-    status: 'ready',
-    summary: { accountType: 'individual', balance: 3, canPublish: true },
-  }),
+const mockFetchActivity = jest.fn();
+jest.mock('@/lib/api/activity', () => ({
+  ...jest.requireActual('@/lib/api/activity'),
+  fetchActivity: (...args: unknown[]) => mockFetchActivity(...args),
 }));
+
+// Unless a test says otherwise, the person has no activity yet.
+beforeEach(() => {
+  mockFetchActivity.mockReset().mockResolvedValue([]);
+});
 
 describe('Profile panel', () => {
   it('shows the name, headline, about text and an Edit button on each section', () => {
     render(<ProfilePanel />);
     expect(screen.getByRole('heading', { name: /Abhishek Patel/ })).toBeInTheDocument();
     expect(screen.getByLabelText('Verified')).toBeInTheDocument();
-    expect(screen.getByText('Robotics Intern · IIT Patna Agritech Lab')).toBeInTheDocument();
+    // The export previews also print the headline, so look in the profile card itself.
+    expect(within(screen.getByRole('region', { name: 'Profile' })).getByText('Robotics Intern · IIT Patna Agritech Lab')).toBeInTheDocument();
     expect(screen.getByText(/lightweight electronic telemetry/)).toBeInTheDocument();
     // Every section carries its own Edit button, and none goes to the setup wizard.
-    for (const name of ['Edit about me', 'Edit career timeline', 'Edit skills and links']) {
+    for (const name of ['Edit about me', 'Edit education', 'Edit work experience', 'Edit skills and links']) {
       expect(screen.getByRole('button', { name })).toBeInTheDocument();
     }
     expect(screen.queryByRole('link', { name: /edit/i })).toBeNull();
   });
 
-  it('lists work and study together, newest first', () => {
+  it('lists education and work in their own cards, newest first in each', () => {
     render(<ProfilePanel />);
-    const items = screen.getAllByRole('listitem').filter((li) => li.closest('ol'));
-    expect(items.map((li) => li.textContent)).toEqual([
-      expect.stringContaining('Robotics Intern'),
+    const education = within(screen.getByRole('region', { name: 'Education' })).getAllByRole('listitem');
+    expect(education.map((li) => li.textContent)).toEqual([
       expect.stringContaining('B.Tech Mechatronics'),
       expect.stringContaining('Higher secondary'),
     ]);
+    const work = within(screen.getByRole('region', { name: 'Work Experience' })).getAllByRole('listitem');
+    expect(work.map((li) => li.textContent)).toEqual([expect.stringContaining('Robotics Intern')]);
   });
 
-  it('shows the real credit balance in the ledger section', async () => {
+  it('shows the cover picked on the feed, and keeps the resume card in the panel', () => {
     render(<ProfilePanel />);
-    expect(await screen.findByText('3 credits')).toBeInTheDocument();
+    expect(screen.getByTestId('panel-cover').getAttribute('style')).toContain('gradient');
+    expect(screen.getByTestId('panel-cover').getAttribute('style')).toContain('#FF9933');
+    expect(screen.getByRole('region', { name: 'Resume' })).toBeInTheDocument();
+  });
+
+  it('lists the certifications with who issued them, and links only the ones that have a credential', () => {
+    render(<ProfilePanel />);
+    const card = screen.getByRole('region', { name: 'Certifications' });
+    expect(within(card).getByText('AWS Cloud Practitioner')).toBeInTheDocument();
+    expect(within(card).getByText('Amazon Web Services · 2025')).toBeInTheDocument();
+    expect(within(card).getByText('IIT Madras')).toBeInTheDocument();
+    const links = within(card).getAllByRole('link', { name: 'View credential' });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', 'https://aws.amazon.com/verify/abc');
+    expect(links[0]).toHaveAttribute('rel', expect.stringContaining('noopener'));
+
+    const heard: string[] = [];
+    const listen = (e: Event) => heard.push((e as CustomEvent<string>).detail);
+    window.addEventListener('iihub:edit-profile', listen);
+    fireEvent.click(within(card).getByRole('button', { name: 'Edit certifications' }));
+    window.removeEventListener('iihub:edit-profile', listen);
+    expect(heard).toEqual(['certifications']);
+  });
+
+  it('opens the PDF export from the profile card', () => {
+    render(<ProfilePanel />);
+    expect(screen.queryByRole('dialog', { name: 'Export profile as PDF' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Export as PDF' }));
+    expect(screen.getByRole('dialog', { name: 'Export profile as PDF' })).toBeInTheDocument();
+  });
+
+  describe("Activity: the owner's own log, hidden from everyone else", () => {
+    const recent = new Date(Date.now() - 2 * 3600 * 1000).toISOString();
+
+    beforeEach(() => {
+      mockFetchActivity.mockReset().mockResolvedValue([
+        { kind: 'published', postId: 'p1', title: 'Soil rover', postType: 'ug_stem_project', at: recent },
+        { kind: 'liked', postId: 'p2', title: null, postType: 'hackathon', at: recent },
+        { kind: 'commented', postId: 'p3', title: 'Drone swarm', postType: 'thesis', at: recent },
+      ]);
+    });
+
+    it('lists what the person did, newest first, linking to each post, and is not a credit ledger', async () => {
+      render(<ProfilePanel />);
+      const section = await screen.findByRole('region', { name: /Activity/ });
+      expect(await within(section).findByRole('link', { name: 'Soil rover' })).toHaveAttribute('href', '/post/p1');
+      expect(within(section).getByText(/Published/)).toBeInTheDocument();
+      // A post with no title is named by its type.
+      expect(within(section).getByRole('link', { name: 'Hackathon' })).toHaveAttribute('href', '/post/p2');
+      expect(within(section).getByText(/Commented on/)).toBeInTheDocument();
+      expect(within(section).getByText('Only you can see this')).toBeInTheDocument();
+      expect(screen.queryByText(/Ledger/i)).toBeNull();
+      expect(screen.queryByText(/Credit balance/i)).toBeNull();
+    });
+
+    it('says so when there is nothing yet, and when it cannot be read', async () => {
+      mockFetchActivity.mockResolvedValueOnce([]);
+      const first = render(<ProfilePanel />);
+      expect(await screen.findByText(/Nothing yet/)).toBeInTheDocument();
+      first.unmount();
+
+      mockFetchActivity.mockResolvedValueOnce(null);
+      render(<ProfilePanel />);
+      expect(await screen.findByRole('alert')).toHaveTextContent('Your activity could not be loaded.');
+    });
+
+    it('does not show the section, or even ask for it, on anyone else\'s profile', () => {
+      render(<ProfilePanel isOwner={false} />);
+      expect(screen.queryByRole('region', { name: /Activity/ })).toBeNull();
+      expect(screen.queryByText('Only you can see this')).toBeNull();
+      expect(mockFetchActivity).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -80,10 +162,11 @@ describe('Edit buttons', () => {
     render(<ProfilePanel />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit about me' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Edit career timeline' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit education' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit work experience' }));
     fireEvent.click(screen.getByRole('button', { name: 'Edit skills and links' }));
 
-    expect(heard).toEqual(['about', 'timeline', 'skills']);
+    expect(heard).toEqual(['about', 'education', 'experience', 'skills']);
     window.removeEventListener('iihub:edit-profile', listen);
   });
 });

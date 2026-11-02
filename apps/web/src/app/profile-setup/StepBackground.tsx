@@ -19,6 +19,8 @@ import { FieldError, inputClass, labelClass } from "./ui";
 
 interface StepBackgroundProps {
   form: ProfileForm;
+  /** Show only one of the two lists (the profile editor edits them one at a time). */
+  only?: "education" | "experience";
   patch: PatchForm;
   errors: FormErrors;
   clearError: (key: string) => void;
@@ -83,6 +85,7 @@ function EntryHeader({
  */
 export default function StepBackground({
   form,
+  only,
   patch,
   errors,
   clearError,
@@ -127,6 +130,7 @@ export default function StepBackground({
   return (
     <div className="space-y-6">
       {/* ------------------------------------------------ education */}
+      {only !== "experience" ? (
       <section aria-labelledby="education-heading" className="space-y-3">
         <h2
           id="education-heading"
@@ -257,7 +261,10 @@ export default function StepBackground({
         />
       </section>
 
+      ) : null}
+
       {/* ------------------------------------------------ work */}
+      {only !== "education" ? (
       <section aria-labelledby="work-heading" className="space-y-3">
         <h2
           id="work-heading"
@@ -355,6 +362,7 @@ export default function StepBackground({
           }
         />
       </section>
+      ) : null}
     </div>
   );
 }

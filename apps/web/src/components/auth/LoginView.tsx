@@ -11,6 +11,7 @@ import {
   sanitizeLoginError,
   validateLogin,
 } from '@/lib/validation/auth';
+import BrandName from './BrandName';
 
 export interface LoginValues {
   /**
@@ -144,8 +145,8 @@ export default function LoginView({
 
         <div className="relative flex items-center gap-3">
           <LogoMark />
-          <span className="font-heading text-lg font-bold tracking-tight text-brand-navy">
-            Indian Innovators Hub
+          <span className="font-heading text-lg font-bold tracking-tight">
+            <BrandName />
           </span>
         </div>
 
@@ -175,8 +176,8 @@ export default function LoginView({
           {/* Phones and tablets have no brand panel, so the brand leads here. */}
           <div className="mb-8 flex items-center gap-3 lg:hidden">
             <LogoMark />
-            <span className="font-heading text-lg font-bold tracking-tight text-slate-900">
-              Indian Innovators Hub
+            <span className="font-heading text-lg font-bold tracking-tight">
+              <BrandName />
             </span>
           </div>
 
@@ -312,13 +313,12 @@ export default function LoginView({
   );
 }
 
-/** The I2HUB badge used in the page header. */
+/** The I2HUB badge used in the page header: the whole logo, in its own colours, on a white chip. */
 export function LogoMark() {
   return (
-    <span className="flex items-center justify-center rounded-xl bg-brand-ink px-2.5 py-2 text-sm font-black shadow-md shadow-brand-navy/30 ring-1 ring-white/10">
-      <span className="text-[#FF9933]">I</span>
-      <span className="text-white">2</span>
-      <span className="text-[#34c46a]">HUB</span>
+    <span className="flex items-center justify-center rounded-xl bg-white px-3 py-1.5 shadow-md shadow-brand-navy/15 ring-1 ring-slate-200">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/iihub-wordmark-dark.png" alt="I2HUB" className="h-9 w-auto" />
     </span>
   );
 }

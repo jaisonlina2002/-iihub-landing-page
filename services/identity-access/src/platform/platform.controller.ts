@@ -12,7 +12,6 @@ import {
   Query,
   Req,
   Res,
-  UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
 
@@ -22,7 +21,6 @@ import { PlatformAdmin } from '../auth/rbac/rbac.decorators';
 import type { AuthorizedRequest } from '../auth/rbac/rbac.types';
 import { clearCookie, serializeCookie } from '../auth/session/cookie.util';
 import { Public } from '../auth/session/session.decorators';
-import { RateLimitGuard } from '../rate-limit/rate-limit.guard';
 import {
   ListOrganisationsQueryDto,
   OrganisationDecisionDto,
@@ -50,8 +48,7 @@ export class PlatformController {
   ) {}
 
   @Public()
-  @UseGuards(RateLimitGuard)
-  @Post('login')
+    @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(
     @Body() dto: PlatformLoginDto,

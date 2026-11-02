@@ -1,41 +1,90 @@
 export const RATE_LIMIT_REDIS_CLIENT = 'RATE_LIMIT_REDIS_CLIENT';
 
+/**
+ * Every limit is keyed by the thing the limit is actually about.
+ *
+ * One rule drives the split: an IP address is not a person. A university, an
+ * office and a mobile carrier each put thousands of people behind one address
+ * (NAT), so an IP-keyed limit that is tight enough to stop a script will also
+ * lock out a whole campus at 09:00. IP buckets are therefore tripwires - high
+ * enough that a building fits under them - while the real controls are keyed
+ * by identity: the account being signed in to, the email being registered, the
+ * user id behind an authenticated request.
+ *
+ * The user-id buckets are the ones that matter at 100k users; IP buckets exist
+ * to catch one machine spraying at everything, not to shape normal traffic.
+ */
 export const RATE_LIMITS = {
+  // Sign-in. The identifier bucket is the per-account control (5 guesses a
+  // minute): one person, one account. The IP wall is deliberately loose - 800
+  // students arriving at once is normal traffic, not an attack.
   LOGIN: {
     maxAttempts: 5,
+    windowSeconds: 60,
+  },
+  LOGIN_IP: {
+    maxAttempts: 600,
     windowSeconds: 60,
   },
   OTP: {
     maxAttempts: 3,
     windowSeconds: 60,
   },
+  OTP_IP: {
+    maxAttempts: 300,
+    windowSeconds: 60,
+  },
+  // Registration is keyed by email (one address cannot spawn accounts) and by
+  // a per-IP ceiling sized for a campus orientation session - the old 5/hour
+  // per IP meant only five students per hour could sign up from an entire
+  // college. Email verification is what actually limits account creation.
   REGISTRATION: {
     maxAttempts: 5,
     windowSeconds: 60 * 60,
   },
+  REGISTRATION_IP: {
+    maxAttempts: 600,
+    windowSeconds: 60 * 60,
+  },
   // GET /api/auth/org/domain-status - a probe fired while the person types,
-  // so it is far more generous than the write paths but still bounded.
+  // so it is far more generous than the write paths but still bounded. Only
+  // organisation/institution admins reach it, not students.
   DOMAIN_STATUS: {
     maxAttempts: 30,
     windowSeconds: 60,
   },
-  // GET /api/auth/google, /callback and /google/confirm (M2-4-07). A sign-in
-  // path, so as generous as a login but counted separately from it.
+  // GET /api/auth/google, /callback and /google/confirm (M2-4-07). Keyed by IP
+  // because no account exists yet; loose for the same campus reason as login.
   OAUTH: {
-    maxAttempts: 30,
+    maxAttempts: 600,
     windowSeconds: 60,
   },
   FAILED_LOGIN: {
     maxAttempts: 5,
     windowSeconds: 15 * 60,
   },
-  // The global floor for every route that has no bucket of its own
-  // (platform, profile, health, and the posts/media routes Sprint 5 adds).
-  // Generous enough that a heavy-handed human never sees it; a script does.
+  // Authenticated traffic (feed, posts, profile, wallet, pages). Keyed by user
+  // id, so a shared campus IP is irrelevant: 300 requests a minute is far above
+  // what a person browsing does, and far below what a script needs.
+  USER: {
+    maxAttempts: 300,
+    windowSeconds: 60,
+  },
+  // A coarse per-IP tripwire on authenticated traffic, alongside the user
+  // bucket. It is NOT the control - at 6,000/min it cannot be, because a
+  // campus genuinely produces thousands of requests a minute. It only catches
+  // a single source generating absurd volume, which the edge should handle
+  // first. Switched on outside tests.
+  IP_CEILING: {
+    maxAttempts: 6000,
+    windowSeconds: 60,
+  },
+  // The floor for unauthenticated traffic on routes with no bucket of their
+  // own (health, refresh, public pages). Also a tripwire, not a control.
   // Switched off in test runs (NODE_ENV === 'test') so jest suites that
   // hammer one IP keep working; on everywhere else, including staging.
   GLOBAL: {
-    maxAttempts: 120,
+    maxAttempts: 300,
     windowSeconds: 60,
   },
 } as const;

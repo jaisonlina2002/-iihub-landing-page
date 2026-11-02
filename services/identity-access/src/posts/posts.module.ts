@@ -6,6 +6,7 @@ import { EngagementService } from './engagement.service';
 import { FeedController } from './feed.controller';
 import { FeedService } from './feed.service';
 import { PostsController } from './posts.controller';
+import { ActivityService } from './activity.service';
 import { ProfileStatsController } from './profile-stats.controller';
 import { PostsService } from './posts.service';
 
@@ -22,6 +23,6 @@ import { PostsService } from './posts.service';
 @Module({
   imports: [AuthModule, PostModule],
   controllers: [PostsController, FeedController, ProfileStatsController],
-  providers: [PostsService, FeedService, EngagementService],
+  providers: [PostsService, FeedService, EngagementService, ActivityService],
 })
 export class PostsModule {}

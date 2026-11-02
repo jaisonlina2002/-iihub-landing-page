@@ -9,14 +9,12 @@ import {
   Post,
   Req,
   Res,
-  UseGuards,
 } from '@nestjs/common';
 
 import { Request, Response } from 'express';
 
 import { AuditService } from '../audit/audit.service';
 import { OtpService } from '../otp/otp.service';
-import { RateLimitGuard } from '../rate-limit/rate-limit.guard';
 
 import { AuthService } from './auth.service';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
@@ -80,8 +78,7 @@ export class AuthController {
   ) {}
 
   @Public()
-  @UseGuards(RateLimitGuard)
-  @Post('register')
+    @Post('register')
   async register(@Body() registerDto: RegisterDto, @Req() request: Request) {
     // Creates the users row, then sends the code to email + mobile (CPaaS).
     const result = await this.registrationService.register(registerDto, {
@@ -99,8 +96,7 @@ export class AuthController {
   }
 
   @Public()
-  @UseGuards(RateLimitGuard)
-  @Post('login')
+    @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(
     @Body() loginDto: LoginDto,
@@ -337,10 +333,11 @@ export class AuthController {
     };
   }
 
-  // No RateLimitGuard here on purpose: its OTP bucket (3/min, meant for
-  // *requesting* codes - TC_SEC_002) would answer the 4th wrong code with a
+  // No OTP bucket on this route on purpose: 3/min is for *requesting* codes
+  // (TC_SEC_002). Applying it here would answer the 4th wrong code with a
   // generic 429, so the "attempts remaining" 401s and the 5-wrong lockout
-  // could never be reached. OtpService's lockout is the brute-force guard.
+  // could never be reached. OtpService's lockout is the brute-force guard, and
+  // RateLimitGuard.bucketFor() skips `otp/verify` for the same reason.
   //
   // Public on purpose: the person is not signed in yet - this endpoint IS the
   // sign-in (M2-4-03: a correct code activates the account and creates the
@@ -446,8 +443,7 @@ export class AuthController {
   }
 
   @Public()
-  @UseGuards(RateLimitGuard)
-  @Post('otp/resend')
+    @Post('otp/resend')
   async resendOtp(
     @Body() resendOtpDto: ResendOtpDto,
     @Req() request: Request,
@@ -513,8 +509,7 @@ export class AuthController {
    * answer.
    */
   @Public()
-  @UseGuards(RateLimitGuard)
-  @Post('forgot-password')
+    @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
   async forgotPassword(@Body() forgotPasswordDto: ForgotPasswordDto) {
     const account = await this.registrationService.findAccountForReset(

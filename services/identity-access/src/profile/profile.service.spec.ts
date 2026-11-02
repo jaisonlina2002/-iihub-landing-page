@@ -365,6 +365,30 @@ describe('ProfileService', () => {
       });
     });
 
+    it('stores certifications as { name, issuer, year, credential_url }, and leaves the rest alone', async () => {
+      await service.saveStep3(USER_ID, {
+        certifications: [
+          { name: 'AWS Cloud Practitioner', issuer: 'Amazon', year: 2025, credentialUrl: 'https://aws.amazon.com/v/1' },
+          { name: 'NPTEL Python', issuer: 'IIT Madras' },
+        ],
+      });
+
+      expect(userUpdate).toHaveBeenCalledWith({
+        where: { id: USER_ID },
+        data: {
+          certifications: [
+            { name: 'AWS Cloud Practitioner', issuer: 'Amazon', year: 2025, credential_url: 'https://aws.amazon.com/v/1' },
+            { name: 'NPTEL Python', issuer: 'IIT Madras', year: null, credential_url: null },
+          ],
+        },
+      });
+    });
+
+    it('an empty list clears the certifications', async () => {
+      await service.saveStep3(USER_ID, { certifications: [] });
+      expect(userUpdate).toHaveBeenCalledWith({ where: { id: USER_ID }, data: { certifications: [] } });
+    });
+
     describe('savePrivacy (visibility and contact privacy)', () => {
       const updated = () => {
         const call = userUpdate.mock.calls[0];
@@ -456,6 +480,10 @@ describe('ProfileService', () => {
         accountRole: ['student'],
         skills: ['react'],
         languages: [{ language: 'Tamil', level: 'native' }],
+        certifications: [
+          { name: 'AWS Cloud Practitioner', issuer: 'Amazon', year: 2025, credential_url: 'https://aws.amazon.com/v/1' },
+          { issuer: 'No name, so left out' },
+        ],
         socialLinks: { linkedin: 'https://linkedin.com/in/asha' },
         portfolioUrl: 'https://asha.dev',
         educations: [
@@ -506,6 +534,9 @@ describe('ProfileService', () => {
         ],
         skills: ['react'],
         languages: [{ name: 'Tamil', level: 'native' }],
+        certifications: [
+          { name: 'AWS Cloud Practitioner', issuer: 'Amazon', year: 2025, credentialUrl: 'https://aws.amazon.com/v/1' },
+        ],
         linkedin: 'https://linkedin.com/in/asha',
         portfolio: 'https://asha.dev',
       });
