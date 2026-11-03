@@ -24,6 +24,8 @@ import { ICON } from "@/components/app/icons";
 import { creditUi, fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
 import { parseTags } from "@/lib/posts/drafts";
 import {
+  bodyFieldFor,
+  descriptionText,
   formForType,
   iconForType,
   sortCatalogTypes,
@@ -221,6 +223,18 @@ function CreatePostForm() {
           details.fields && typeof details.fields === "object"
             ? (details.fields as Record<string, string>)
             : {};
+        // Older drafts may carry their main text only in `body`. When this
+        // type shows that text in its own field, seed the field too so the
+        // editor never looks empty (the body still takes precedence on save).
+        const bodyKey = bodyFieldFor(post.postType);
+        const loadedBody = (post.body ?? "").trim();
+        if (
+          bodyKey &&
+          loadedBody &&
+          !(flat[bodyKey] ?? nested[bodyKey] ?? "").trim()
+        ) {
+          flat[bodyKey] = loadedBody;
+        }
         setValuesByType((previous) => ({
           ...previous,
           [post.postType]: {
@@ -293,6 +307,19 @@ function CreatePostForm() {
   const values = valuesByType[typeId] ?? {};
   const title = values.title ?? "";
   const body = values.body ?? "";
+  // A type with its own long-form field (startup_idea's Problem statement,
+  // freelance_gig's Scope of work) may leave the shared Description empty and
+  // still be complete: that field is the post body for this type.
+  const bodyField = bodyFieldFor(typeId);
+  const bodyText = descriptionText({
+    typeId,
+    title,
+    description: body,
+    details: values,
+  });
+  const bodyFieldLabel = bodyField
+    ? formCfg.fields.find((f) => f.key === bodyField)?.label ?? "field above"
+    : null;
 
   function setValue(key: string, value: string) {
     setValuesByType((previous) => ({
@@ -305,6 +332,9 @@ function CreatePostForm() {
       delete rest[key];
       return rest;
     });
+    // Editing the type's own long-form field also resolves the shared
+    // description rule, so its stale message disappears as soon as they type.
+    if (bodyField && key === bodyField) clearField("description");
   }
 
   function clearField(field: ComposerField) {
@@ -338,7 +368,7 @@ function CreatePostForm() {
     const input = {
       postType: typeId,
       title: title.trim(),
-      body: body.trim(),
+      body: bodyText,
       details: detailsFor(),
     };
     return draft
@@ -396,7 +426,7 @@ function CreatePostForm() {
 
   async function submit() {
     if (saving || publishing || loadingDraft) return;
-    const result = validateDraft({ typeId, title, description: body });
+    const result = validateDraft({ typeId, title, description: body, details: values });
     setFieldErrors(result.errors);
     if (result.first) return setError(result.first);
     setError(null);
@@ -428,7 +458,7 @@ function CreatePostForm() {
   async function attemptPublish() {
     if (saving || publishing || loadingDraft) return;
     // Field validation first: the server never sees a half-empty publish.
-    const result = validatePublish({ typeId, title, description: body });
+    const result = validatePublish({ typeId, title, description: body, details: values });
     setFieldErrors(result.errors);
     if (result.first) return setError(result.first);
     // Then this type's own required fields (a draft never needs them).
@@ -693,6 +723,11 @@ function CreatePostForm() {
                 {fieldErrors.description ? (
                   <p id="description-error" className="mt-1 text-xs font-medium text-rose-600">
                     {fieldErrors.description}
+                  </p>
+                ) : null}
+                {bodyFieldLabel ? (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Optional for this type — if you leave this empty, your {bodyFieldLabel} above is used as the description.
                   </p>
                 ) : null}
                 {/* The character count belongs to the Description box, not to

@@ -85,8 +85,25 @@ const HEADINGS: { key: Exclude<SectionKey, 'header'>; pattern: RegExp }[] = [
   },
   {
     key: 'skills',
-    pattern:
-      /^((key|core|technical|professional|it)\s+)?skills?(\s*(&|and)\s*[a-z ]+)?$|^technical\s+(proficiency|expertise)$|^core\s+competenc(y|ies)$/i,
+    pattern: new RegExp(
+      [
+        // "Skills", "Key skills", "Software skills", "Lab skills", ...
+        String.raw`^((key|core|technical|professional|it|software|computer|engineering|design|analysis|simulation|lab|laboratory|research|clinical|digital|creative)\s+)?skills?(\s*(&|and)\s*[a-z ]+)?$`,
+        // "Proficiency", "Technical expertise", "Areas of expertise", "Core competencies"
+        String.raw`^((technical|software|computer|key|core|professional|areas?\s+of)\s+)?(proficiency|expertise|competenc(y|ies))$`,
+        // "Tools", "Technical tools", "Tools and technologies", "Software and tools"
+        String.raw`^((technical|software|engineering|design|analysis|simulation|digital|lab|laboratory)\s+)?tools?(\s*(&|and)\s*[a-z ]+)?$`,
+        // "Software", "Design software", "Engineering software"
+        String.raw`^((design|engineering|analysis|simulation|drafting|computer|technical)\s+)?software$`,
+        // "Equipment", "Instruments", "Lab equipment", "Equipment and instruments"
+        String.raw`^((lab(oratory)?)\s+)?(equipment|instruments?)(\s*(&|and)\s*[a-z ]+)?$`,
+        // "Lab techniques", "Laboratory techniques"
+        String.raw`^lab(oratory)?\s+techniques?$`,
+        // A "Programming languages" list holds skills, not spoken languages.
+        String.raw`^programming\s+languages?$`,
+      ].join('|'),
+      'i',
+    ),
   },
   {
     key: 'languages',
@@ -292,25 +309,102 @@ const stripRange = (text: string) => text.replace(RANGE_GLOBAL, ' ');
 
 /* ------------------------------ section split ---------------------------- */
 
-function headingKey(line: string): Exclude<SectionKey, 'header'> | null {
-  const cleaned = line
-    .replace(/[:—–|_#*=•]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!cleaned || cleaned.length > 40) return null;
-  for (const { key, pattern } of HEADINGS) {
-    if (pattern.test(cleaned)) return key;
-  }
-  return null;
-}
-
 /** A short, all-capitals line with no sentence punctuation reads as a heading. */
 function looksLikeUnknownHeading(line: string): boolean {
   const cleaned = line.replace(/[:—–|_#*=•]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (cleaned.length < 3 || cleaned.length > 40) return false;
   if (/\d|[.,;@]/.test(cleaned)) return false;
-  if (cleaned.split(' ').length > 5) return false;
+  const words = cleaned.split(' ').filter(Boolean);
+  // A single capitalised token is usually a skill ("AUTOCAD", "GC-MS"),
+  // never a section heading; real headings say what the section is.
+  if (words.length < 2 || words.length > 5) return false;
   return /[A-Z]/.test(cleaned) && cleaned === cleaned.toUpperCase();
+}
+
+/**
+ * Words a real section heading is allowed to use. A line made only of these
+ * words (plus "and"/"of" connectors) is a heading; a line with any other word
+ * is content. This is what lets "TECHNICAL AND SOFTWARE SKILLS" and
+ * "WORK EXPERIENCE & INTERNSHIPS" split correctly without treating a job
+ * title or a company name in capitals as the next section.
+ */
+const HEADING_WORDS = new Set([
+  'summary', 'profile', 'about', 'me', 'objective', 'career',
+  'education', 'educational', 'academic', 'academics', 'qualification',
+  'qualifications', 'background', 'details', 'detail', 'training',
+  'work', 'experience', 'history', 'employment', 'internship', 'internships',
+  'job', 'jobs', 'professional', 'relevant', 'industry',
+  'skills', 'skill', 'technical', 'soft', 'software', 'computer',
+  'programming', 'core', 'key', 'competencies', 'competency', 'expertise',
+  'proficiency', 'proficiencies', 'areas', 'area',
+  'tools', 'tool', 'technologies', 'technology', 'equipment', 'instruments',
+  'instrument', 'lab', 'laboratory', 'techniques', 'technique', 'analysis',
+  'simulation', 'design', 'engineering', 'drafting', 'digital', 'clinical',
+  'research', 'creative',
+  'languages', 'language', 'known', 'spoken',
+  'projects', 'project', 'certifications', 'certification', 'certificates',
+  'certificate', 'achievements', 'achievement', 'awards', 'award',
+  'publications', 'publication', 'interests', 'interest', 'hobbies', 'hobby',
+  'references', 'reference', 'declaration', 'personal', 'information',
+  'extracurricular', 'curricular', 'volunteer', 'volunteering', 'activities',
+  'activity', 'courses', 'course', 'coursework', 'workshops', 'workshop',
+  'positions', 'position', 'responsibility', 'responsibilities',
+  'memberships', 'membership', 'strengths', 'strength',
+  'secondary', 'higher', 'senior', 'primary', 'school', 'schooling',
+  'matriculation', 'board', 'examination', 'examinations', 'level', 'levels',
+  'and', 'or', 'the', 'in', 'of',
+]);
+
+/** A compound heading the exact patterns above did not name, e.g. "TECHNICAL AND SOFTWARE SKILLS". */
+function headingKeyFromWords(cleaned: string): Exclude<SectionKey, 'header'> | null {
+  // A heading is not a sentence or a dated line.
+  if (/[.,;@\d]/.test(cleaned)) return null;
+  const words = cleaned.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  if (words.length === 0 || words.length > 6) return null;
+  if (!words.every((word) => HEADING_WORDS.has(word))) return null;
+
+  const has = (...needles: string[]) => needles.some((word) => words.includes(word));
+  // "PROGRAMMING LANGUAGES" is caught by the exact skills pattern first.
+  if (has('languages', 'language')) return 'languages';
+  if (has('education', 'educational', 'academic', 'academics', 'qualification',
+    'qualifications', 'school', 'schooling', 'matriculation')) return 'education';
+  if (has('experience', 'employment', 'internship', 'internships', 'history')) return 'experience';
+  if (has('skills', 'skill', 'expertise', 'competencies', 'competency',
+    'proficiency', 'proficiencies', 'tools', 'tool', 'technologies',
+    'technology', 'equipment', 'instruments', 'instrument', 'techniques',
+    'technique', 'software')) return 'skills';
+  if (has('projects', 'project', 'certifications', 'certification',
+    'certificates', 'certificate', 'achievements', 'achievement', 'awards',
+    'award', 'publications', 'publication', 'interests', 'interest', 'hobbies',
+    'hobby', 'references', 'reference', 'declaration', 'extracurricular',
+    'volunteer', 'volunteering', 'activities', 'activity', 'courses', 'course',
+    'coursework', 'workshops', 'workshop', 'positions', 'position',
+    'responsibility', 'responsibilities', 'memberships', 'membership',
+    'strengths', 'strength')) return 'other';
+  return null;
+}
+
+function headingKey(line: string): Exclude<SectionKey, 'header'> | null {
+  const cleaned = line
+    .replace(/[:—–|_#*=•]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned || cleaned.length > 60) return null;
+  for (const { key, pattern } of HEADINGS) {
+    if (pattern.test(cleaned)) return key;
+  }
+  return headingKeyFromWords(cleaned);
+}
+
+/** A heading glued to the end of the previous line by PDF extraction. */
+function splitTrailingHeading(
+  line: string,
+): { content: string; heading: string } | null {
+  const match = /^(.*[.!?])\s+((?:[A-Z][A-Z0-9&/'-]*\s*){2,}:?)$/.exec(line.trim());
+  if (!match) return null;
+  const heading = match[2].trim();
+  if (!headingKey(heading)) return null;
+  return { content: collapse(match[1]), heading };
 }
 
 function splitSections(lines: string[]): Record<SectionKey, string[]> {
@@ -325,6 +419,15 @@ function splitSections(lines: string[]): Record<SectionKey, string[]> {
   };
   let current: SectionKey = 'header';
   for (const line of lines) {
+    // PDF extraction sometimes joins a heading onto the sentence before it
+    // ("... MS WORD. TECHNICAL AND SOFTWARE SKILLS:"). The sentence stays in
+    // the current section and the heading starts the next one.
+    const trailing = splitTrailingHeading(line);
+    if (trailing) {
+      sections[current].push(trailing.content);
+      current = headingKey(trailing.heading)!;
+      continue;
+    }
     const key = headingKey(line.trim());
     if (key) {
       current = key;
@@ -337,21 +440,40 @@ function splitSections(lines: string[]): Record<SectionKey, string[]> {
       current = 'other';
       continue;
     }
+    // Education is the other place a missed heading is destructive: an
+    // unknown all-caps title would otherwise leave its content (and every
+    // later section) inside the education entries. Never break on a school
+    // or degree line, which legitimately appears in capitals.
+    if (
+      current === 'education' &&
+      looksLikeUnknownHeading(line.trim()) &&
+      !INSTITUTION_WORDS.test(line) &&
+      degreeLevel(line) === undefined &&
+      !RANGE.test(line)
+    ) {
+      current = 'other';
+      continue;
+    }
     sections[current].push(line);
   }
   return sections;
 }
 
-/** Groups a section into entries: blank lines, or a second date range, start a new one. */
+/** "1. B.E ...", "2) HSC ...": a numbered list is one entry per number. */
+const NUMBERED_ITEM = /^\s*\d{1,2}\s*[.)]\s+(?=\S)/;
+
+/** Groups a section into entries: blank lines, a new number, a new degree, or a second date range. */
 function toBlocks(lines: string[]): string[][] {
   const blocks: string[][] = [];
   let block: string[] = [];
   let hasRange = false;
+  let hasDegree = false;
 
   const flush = () => {
     if (block.some((line) => line.trim())) blocks.push(block);
     block = [];
     hasRange = false;
+    hasDegree = false;
   };
 
   for (const raw of lines) {
@@ -361,9 +483,20 @@ function toBlocks(lines: string[]): string[][] {
       continue;
     }
     const lineHasRange = RANGE.test(line);
-    if (lineHasRange && hasRange) flush();
+    const lineHasDegree = degreeLevel(line) !== undefined;
+    // Numbered resumes have no blank lines and often no date ranges, so the
+    // number itself has to start the next entry. A second degree also starts
+    // one (a school entry after a degree entry).
+    if (
+      (NUMBERED_ITEM.test(line) && block.length > 0) ||
+      (lineHasDegree && hasDegree) ||
+      (lineHasRange && hasRange)
+    ) {
+      flush();
+    }
     block.push(line);
     if (lineHasRange) hasRange = true;
+    if (lineHasDegree) hasDegree = true;
   }
   flush();
   return blocks;
@@ -435,6 +568,11 @@ function degreeLevel(text: string): ParsedEducation['level'] | undefined {
 function parseEducation(lines: string[]): ParsedEducation[] {
   const entries: ParsedEducation[] = [];
 
+  /** A sentence or a work line is never an institution name. */
+  const looksLikeProse = (segment: string) =>
+    /\b(?:knowledge|worked|working|responsible|handled|basic|ability)\b/i.test(segment) ||
+    /[.!?]\s+\S/.test(segment);
+
   for (const block of toBlocks(lines)) {
     const text = block.join(' ');
     const dates = findRange(text);
@@ -442,8 +580,10 @@ function parseEducation(lines: string[]): ParsedEducation[] {
     // Work segment by segment, because one line often holds both:
     // "B.Tech, Computer Science - IIT Madras".
     const segments = block
-      .flatMap((line) => stripRange(stripBullet(line)).split(/\s[|–—-]\s|,\s{0,1}(?=[A-Z])|\s\|\s/))
-      .map((segment) => collapse(segment.replace(/^[,;-]+|[,;-]+$/g, '')))
+      .flatMap((line) =>
+        stripRange(stripBullet(line.replace(NUMBERED_ITEM, ''))).split(/\s[|–—-]\s|,\s*(?=[A-Z0-9])|\s\|\s/),
+      )
+      .map((segment) => collapse(segment).replace(/^[,;-]+|[,;-]+$/g, ''))
       .filter(Boolean);
 
     const institutionLine =
@@ -459,9 +599,19 @@ function parseEducation(lines: string[]): ParsedEducation[] {
       degreeLevel(text);
 
     // An entry needs an institution and a level, exactly as the API does.
+    // The fallback is deliberately strict: when no school word is present,
+    // only a short, non-sentence segment may become the institution, so a
+    // stray skills or work line never lands in education.
     const institution =
       institutionLine ??
-      segments.find((s) => !degreeLevel(s) && !/(cgpa|gpa|%)/i.test(s));
+      segments.find(
+        (s) =>
+          !degreeLevel(s) &&
+          !/(cgpa|gpa|%)/i.test(s) &&
+          !/^\d/.test(s) &&
+          s.split(' ').length <= 10 &&
+          !looksLikeProse(s),
+      );
     if (!institution || !level) continue;
 
     const entry: ParsedEducation = {
@@ -481,10 +631,39 @@ function parseEducation(lines: string[]): ParsedEducation[] {
   return entries;
 }
 
-/** "Software Engineer at Acme", "Acme | Engineer", "Engineer, Acme Labs". */
+/** One experience line with its number, bullets, decoration and dates removed. */
+function cleanEntryLine(line: string): string {
+  const cleaned = collapse(
+    stripRange(stripBullet(line)).replace(NUMBERED_ITEM, ''),
+  );
+  return cleaned
+    .replace(/^[,;|-]+|[,;|-]+$/g, '')
+    .replace(/\b(?:from|since|during|between)\s*[.,;]?\s*$/i, '')
+    .trim();
+}
+
+/** "Software Engineer at Acme", "Acme | Engineer", "Worked at Acme as Engineer". */
 function splitTitleAndOrganisation(
   line: string,
 ): { title?: string; organisation?: string } {
+  // Prose entries ("1. Worked at B.S. Venkatadri Instruments as Service
+  // Engineer") have no "Title at Org" shape, but they do name both parts.
+  const worked =
+    /^(?:worked|working|interned|interning|served|serving|employed|joined)\b(.*)$/i.exec(line);
+  if (worked) {
+    const rest = collapse(worked[1]);
+    const asMatch = /^(.*?)\s+(?:as|in\s+the\s+role\s+of)\s+(.+)$/i.exec(rest);
+    if (asMatch) {
+      const role = collapse(
+        asMatch[2].split(/\s+(?:from|since|during|between)\s+|,\s*/i)[0],
+      ).replace(/^(?:an?|the)\s+/i, '');
+      const at = /^(?:at|with|in|for)\s+(.+)$/i.exec(collapse(asMatch[1]));
+      // "Acme Labs, Chennai" names the employer and the city; keep the employer.
+      const organisation = at ? collapse(at[1].split(/\s*,\s*/)[0]) : '';
+      if (role && organisation) return { title: role, organisation };
+    }
+  }
+
   const parts = line
     .split(/\s+(?:at|@)\s+|\s[|–—-]\s|,\s+/i)
     .map((part) => collapse(part))
@@ -506,8 +685,7 @@ function parseExperience(lines: string[]): ParsedExperience[] {
     const dates = findRange(text);
 
     const candidates = block
-      .map((line) => collapse(stripRange(stripBullet(line))))
-      .map((line) => line.replace(/^[,;\-|]+|[,;\-|]+$/g, '').trim())
+      .map((line) => cleanEntryLine(line))
       .filter((line) => line.length > 1);
     if (candidates.length === 0) continue;
 

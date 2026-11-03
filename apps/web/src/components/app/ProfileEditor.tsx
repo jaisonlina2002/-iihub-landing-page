@@ -1,6 +1,6 @@
 "use client";
 
-import { Award, Briefcase, GraduationCap, Sparkles, UserRound, type LucideIcon } from "lucide-react";
+import { Award, Briefcase, Camera, Check, GraduationCap, MapPin, Sparkles, UserRound, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { fromSetup } from "@/app/profile-setup/fromSetup";
@@ -45,6 +45,16 @@ const RAIL: readonly { id: string; label: string; Icon: LucideIcon }[] = [
   { id: "pe-certifications", label: "Certifications", Icon: Award },
   { id: "pe-skills", label: "Skills & links", Icon: Sparkles },
 ];
+
+/** The header tile: the same icons as the rail, so a section looks the same wherever it is named. */
+const SECTION_ICON: Record<ProfileSection, LucideIcon> = {
+  about: UserRound,
+  education: GraduationCap,
+  experience: Briefcase,
+  certifications: Award,
+  skills: Sparkles,
+  all: UserRound,
+};
 
 /** One section of the full-profile view: a white card with an icon tile, a title and one line of help. */
 function Block({ id, Icon, tile, title, text, children }: { id: string; Icon: LucideIcon; tile: string; title: string; text: string; children: ReactNode }) {
@@ -220,69 +230,121 @@ export default function ProfileEditor() {
   const words = form && form.about.trim() !== "" ? form.about.trim().split(/\s+/).length : 0;
 
   const wide = section === "all";
+  const SectionIcon = SECTION_ICON[section];
+
+  // The bio meter only becomes a warning when it is nearly full, so a normal
+  // bio never reads as an error.
+  const aboutUsed = form?.about.length ?? 0;
+  const aboutRatio = Math.min(1, aboutUsed / ABOUT_MAX);
+  const aboutNearLimit = aboutUsed >= ABOUT_MAX * 0.9;
+  const aboutCount = aboutUsed >= ABOUT_MAX ? "text-rose-600" : aboutNearLimit ? "text-amber-600" : "text-[#565e74]";
+  const aboutMeter = aboutUsed >= ABOUT_MAX ? "bg-rose-500" : aboutNearLimit ? "bg-amber-400" : "bg-[#3525cd]";
 
   const aboutFields = form ? (
-            <div className="space-y-5">
-              <div className="flex items-center gap-4">
-                <Avatar src={form.avatarUrl} name={form.username} size={64} />
-                <div>
-                  <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" id="edit-photo" onChange={(e) => choosePhoto(e.target.files?.[0])} />
-                  <label htmlFor="edit-photo" className="inline-flex min-h-[36px] cursor-pointer items-center rounded-xl border border-slate-300 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50">
-                    {form.avatarUrl ? "Change photo" : "Add photo"}
-                  </label>
-                  {form.avatarUrl ? (
-                    <button type="button" onClick={() => { patch({ avatarUrl: "" }); setAvatarTouched(true); }} className="ml-2 cursor-pointer text-xs font-bold text-rose-600 hover:underline">
-                      Remove
-                    </button>
-                  ) : null}
-                  {avatarError ? <p role="alert" className="mt-1 text-xs font-medium text-rose-600">{avatarError}</p> : null}
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="edit-location" className={labelClass}>Location</label>
-                <input id="edit-location" value={form.location} onChange={(e) => patch({ location: e.target.value })} placeholder="City, State" className={inputClass()} />
-              </div>
-
-              <div>
-                <label htmlFor="edit-about" className={labelClass}>About me</label>
-                <textarea
-                  id="edit-about"
-                  value={form.about}
-                  onChange={(e) => patch({ about: e.target.value })}
-                  maxLength={ABOUT_MAX}
-                  rows={5}
-                  placeholder="Who you are, what you work on, and what you want to connect about."
-                  className={`${inputClass()} h-auto min-h-[7rem] resize-y py-2.5`}
+    <div className="space-y-5">
+      {/* The photo is the loudest thing on a profile, so it gets a band of its
+          own: picture, handle and one clear control, not a bare avatar row. */}
+      <div className="rounded-2xl border border-[#e3e9fb] bg-gradient-to-br from-[#f7f8ff] via-[#f8faff] to-[#eef4ff] p-4 sm:p-5">
+        <div className="flex items-start gap-4">
+          <Avatar src={form.avatarUrl} name={form.username} size={72} className="ring-4 ring-white shadow-sm" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-heading text-[15px] font-bold text-[#0b1c30]">@{form.username}</p>
+            <p className="mt-0.5 text-xs leading-5 text-[#565e74]">JPG, PNG or WebP. We crop it to a square for you.</p>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#3525cd] px-3 text-xs font-bold text-white shadow-sm shadow-indigo-600/20 transition-colors hover:bg-[#2b1ea8] focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#3525cd]">
+                <Camera className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                {form.avatarUrl ? "Change photo" : "Add photo"}
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  onChange={(e) => choosePhoto(e.target.files?.[0])}
                 />
-                <p className="mt-1 text-right text-xs text-slate-500">
-                  {words} {words === 1 ? "word" : "words"} · {form.about.length}/{ABOUT_MAX}
-                </p>
-              </div>
-
-              <fieldset>
-                <legend className={labelClass}>I am a</legend>
-                <div className="flex flex-wrap gap-2">
-                  {PERSONAS.map((persona) => {
-                    const on = form.personas.includes(persona);
-                    return (
-                      <button
-                        key={persona}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => patch({ personas: on ? form.personas.filter((p) => p !== persona) : [...form.personas, persona] })}
-                        className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
-                          on ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                        }`}
-                      >
-                        {persona}
-                      </button>
-                    );
-                  })}
-                </div>
-              </fieldset>
-              <p className="text-xs text-slate-500">Your username stays the same here; it can only be changed when you first set up your profile.</p>
+              </label>
+              {form.avatarUrl ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    patch({ avatarUrl: "" });
+                    setAvatarTouched(true);
+                  }}
+                  className="inline-flex min-h-[36px] cursor-pointer items-center rounded-xl px-2.5 text-xs font-bold text-[#565e74] transition-colors hover:bg-white/70 hover:text-rose-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3525cd]"
+                >
+                  Remove
+                </button>
+              ) : null}
             </div>
+            {avatarError ? <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">{avatarError}</p> : null}
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-5">
+        <div>
+          <label htmlFor="edit-location" className={labelClass}>Location</label>
+          <div className="relative">
+            <MapPin className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" strokeWidth={2} aria-hidden="true" />
+            <input id="edit-location" value={form.location} onChange={(e) => patch({ location: e.target.value })} placeholder="City, State" className={`${inputClass()} pl-10`} />
+          </div>
+          <p className="mt-1 text-xs text-[#565e74]">City and state, so people nearby can find you.</p>
+        </div>
+
+        <fieldset>
+          <legend className={labelClass}>I am a</legend>
+          <div className="flex flex-wrap gap-2">
+            {PERSONAS.map((persona) => {
+              const on = form.personas.includes(persona);
+              return (
+                <button
+                  key={persona}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => patch({ personas: on ? form.personas.filter((p) => p !== persona) : [...form.personas, persona] })}
+                  className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                    on
+                      ? "border-[#3525cd] bg-[#3525cd] text-white shadow-sm shadow-indigo-600/20"
+                      : "border-slate-300 bg-white text-slate-700 hover:border-[#3525cd] hover:text-[#3525cd]"
+                  }`}
+                >
+                  {on ? <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" /> : null}
+                  {persona}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-xs text-[#565e74]">Choose all that apply. They show on your profile.</p>
+        </fieldset>
+
+        <div>
+          <div className="flex items-baseline justify-between gap-3">
+            <label htmlFor="edit-about" className="block text-[13px] font-semibold text-slate-700">About me</label>
+            <span className="text-[11px] font-semibold tabular-nums text-[#565e74]">
+              {words} {words === 1 ? "word" : "words"}
+            </span>
+          </div>
+          <textarea
+            id="edit-about"
+            value={form.about}
+            onChange={(e) => patch({ about: e.target.value })}
+            maxLength={ABOUT_MAX}
+            rows={6}
+            aria-describedby="edit-about-help edit-about-count"
+            placeholder="Who you are, what you work on, and what you want to connect about."
+            className={`${inputClass()} h-auto min-h-[9rem] resize-y py-2.5 leading-6`}
+          />
+          <div className="mt-1.5 flex items-center justify-between gap-3">
+            <p id="edit-about-help" className="text-xs leading-5 text-[#565e74]">A short introduction is enough. You can change it any time.</p>
+            <span id="edit-about-count" className={`shrink-0 text-[11px] font-semibold tabular-nums ${aboutCount}`}>
+              {aboutUsed}/{ABOUT_MAX}
+            </span>
+          </div>
+          <div aria-hidden="true" className="mt-2 h-1 overflow-hidden rounded-full bg-[#e8edfb]">
+            <div className={`h-full rounded-full transition-all duration-300 ${aboutMeter}`} style={{ width: `${aboutRatio * 100}%` }} />
+          </div>
+        </div>
+      </div>
+    </div>
   ) : null;
 
   const certificationsFields = form ? (
@@ -331,17 +393,19 @@ export default function ProfileEditor() {
         className={`flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-3xl bg-white shadow-2xl ${wide ? "max-w-4xl" : "max-w-2xl"}`}
       >
         <div className="flex items-center gap-3.5 border-b border-[#e8edfb] px-5 py-4 sm:px-6">
-          <Avatar src={form?.avatarUrl} name={form?.username} size={44} className="shrink-0" />
+          <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#eceaff] text-[#3525cd]">
+            <SectionIcon className="h-5 w-5" strokeWidth={1.9} />
+          </span>
           <div className="min-w-0 flex-1">
-            <h2 className="truncate font-heading text-lg font-bold leading-tight text-[#0b1c30]">{TITLES[section]}</h2>
-            <p className="truncate text-[13px] text-[#565e74]">{wide ? "Everything other members see on your profile." : "Changes show on your profile as soon as you save."}</p>
+            <h2 className="font-heading text-[15px] font-bold leading-tight text-[#0b1c30] sm:text-lg">{TITLES[section]}</h2>
+            <p className="hidden truncate text-[13px] text-[#565e74] sm:block">{wide ? "Everything other members see on your profile." : "Changes show on your profile as soon as you save."}</p>
           </div>
           <button
             type="button"
             onClick={close}
             disabled={saving}
             aria-label="Close editor"
-            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
           >
             <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
@@ -371,16 +435,16 @@ export default function ProfileEditor() {
         <div className="border-t border-[#e8edfb] bg-white px-5 py-3.5 sm:px-6">
           {saveError ? <p role="alert" className="mb-2 text-sm font-medium text-rose-700">{saveError}</p> : null}
           <div className="flex items-center justify-between gap-3">
-            <p className="hidden text-xs text-[#7a859b] sm:block">Your username stays the same; only changes made here are saved.</p>
-            <div className="ml-auto flex gap-2">
-              <button type="button" onClick={close} disabled={saving} className="min-h-[42px] cursor-pointer rounded-xl px-4 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-100">
+            <p className="hidden text-xs text-[#565e74] sm:block">{wide ? "Every section saves together." : "Only this part of your profile is saved."}</p>
+            <div className="ml-auto flex w-full gap-2 sm:w-auto">
+              <button type="button" onClick={close} disabled={saving} className="min-h-[44px] flex-1 cursor-pointer whitespace-nowrap rounded-xl px-4 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3525cd] sm:flex-none">
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={save}
                 disabled={saving || !form}
-                className="min-h-[42px] cursor-pointer rounded-xl bg-[#3525cd] px-6 text-sm font-bold text-white shadow-md shadow-indigo-600/20 transition-colors hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-50"
+                className="min-h-[44px] flex-1 cursor-pointer whitespace-nowrap rounded-xl bg-[#3525cd] px-4 text-sm font-bold text-white shadow-md shadow-indigo-600/20 transition-colors hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-6"
               >
                 {saving ? "Saving…" : "Save changes"}
               </button>

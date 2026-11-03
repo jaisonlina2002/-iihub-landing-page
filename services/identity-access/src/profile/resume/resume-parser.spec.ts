@@ -191,6 +191,135 @@ Java, Spring Boot, SQL, AWS
   });
 });
 
+describe('parseResumeText: skills headings used outside software', () => {
+  it('reads a mechanical resume with software and lab equipment sections', () => {
+    const parsed = parseResumeText(`Arun Kumar
+Mechanical Engineer
+SOFTWARE
+SolidWorks, ANSYS, AutoCAD
+LAB EQUIPMENT
+Universal Testing Machine, CNC Lathe, Tensile Tester
+PROGRAMMING LANGUAGES
+MATLAB, Python
+`);
+
+    expect(parsed.skills).toEqual(
+      expect.arrayContaining([
+        'SolidWorks',
+        'ANSYS',
+        'AutoCAD',
+        'Universal Testing Machine',
+        'CNC Lathe',
+        'MATLAB',
+        'Python',
+      ]),
+    );
+  });
+
+  it('reads a chemical resume with competencies and instruments', () => {
+    const parsed = parseResumeText(`Meera Shah
+Process Engineer
+TECHNICAL COMPETENCIES
+Process Simulation, Aspen HYSYS, HAZOP
+INSTRUMENTS
+GC-MS, HPLC, FTIR
+`);
+
+    expect(parsed.skills).toEqual(
+      expect.arrayContaining([
+        'Process Simulation',
+        'Aspen HYSYS',
+        'HAZOP',
+        'GC-MS',
+        'HPLC',
+        'FTIR',
+      ]),
+    );
+  });
+
+  it('keeps a programming languages list apart from spoken languages', () => {
+    const parsed = parseResumeText(`PROGRAMMING LANGUAGES
+Java, Python
+LANGUAGES
+English (Fluent), Tamil (Native)
+`);
+
+    expect(parsed.skills).toEqual(['Java', 'Python']);
+    expect(parsed.languages.map((language) => language.name)).toEqual([
+      'English',
+      'Tamil',
+    ]);
+  });
+});
+
+describe('parseResumeText: a numbered Indian engineering resume', () => {
+  const CV = `ASHOK REDDY
+ashok@example.in | +91 90000 00000
+
+CAREER OBJECTIVE
+Instrumentation engineer with plant maintenance experience.
+
+ACADEMIC DETAILS:
+1. B.E in Electronics and Instrumentation Engineering, Anna University, 2011 - 2015, 65%
+2. Higher Secondary, Sri Ramakrishna Matriculation School, 2009 - 2011, 80%
+
+Basic knowledge in MS EXCEL, MS WORD. TECHNICAL AND SOFTWARE SKILLS:
+MS Office, C, C++, MATLAB
+
+WORK EXPERIENCE & INTERNSHIPS:
+1. Worked at B.S. VENKATADRI INSTRUMENTS, Hyderabad as Service Engineer from 2015 to 2017.
+2. Worked at Precision Controls, Chennai as Instrumentation Engineer from 2017 to 2019.
+`;
+  const parsed = parseResumeText(CV);
+
+  it('keeps every school and degree entry apart, including numbered entries', () => {
+    expect(parsed.education).toHaveLength(2);
+    expect(parsed.education.map((entry) => entry.institution)).toEqual([
+      'Anna University',
+      'Sri Ramakrishna Matriculation School',
+    ]);
+    expect(parsed.education.map((entry) => entry.level)).toEqual([
+      'bachelor',
+      'higher_secondary',
+    ]);
+    expect(parsed.education[0]).toMatchObject({ startYear: 2011, endYear: 2015, grade: '65%' });
+    expect(parsed.education[1]).toMatchObject({ startYear: 2009, endYear: 2011, grade: '80%' });
+  });
+
+  it('never lets skills or work lines become education entries', () => {
+    const text = JSON.stringify(parsed.education);
+    expect(text).not.toMatch(/basic knowledge/i);
+    expect(text).not.toMatch(/worked/i);
+    expect(text).not.toMatch(/technical and software skills/i);
+  });
+
+  it('reads the compound skills heading, even when it is glued to the line before', () => {
+    expect(parsed.skills).toEqual(
+      expect.arrayContaining(['MS Office', 'C', 'C++', 'MATLAB']),
+    );
+  });
+
+  it('reads numbered "Worked at ... as ..." experience lines', () => {
+    expect(parsed.experience).toHaveLength(2);
+    expect(parsed.experience[0]).toMatchObject({
+      title: 'Service Engineer',
+      organisation: 'B.S. VENKATADRI INSTRUMENTS',
+      startYear: 2015,
+      endYear: 2017,
+    });
+    expect(parsed.experience[1]).toMatchObject({
+      title: 'Instrumentation Engineer',
+      organisation: 'Precision Controls',
+      startYear: 2017,
+      endYear: 2019,
+    });
+  });
+
+  it('keeps the objective as a short about text', () => {
+    expect(parsed.about).toBe('Instrumentation engineer with plant maintenance experience.');
+  });
+});
+
 describe('parseResumeText: what it must not do', () => {
   it('returns empty lists, not guesses, for text with no resume sections', () => {
     const parsed = parseResumeText('Hello there, this is just a note.\nNothing else here.');
