@@ -5,6 +5,36 @@
 - With [nvm](https://github.com/nvm-sh/nvm): run `nvm use` in the repo root
 - Verify: `node -v` should print `v24.x`
 
+## Local Setup for Teammates
+
+1. Install Node 24 (see above), Docker (Postgres and Redis) and clone the repo.
+2. Copy `.env.example` to `.env` in the repo root. Never commit `.env`.
+3. Fill in the values the example leaves empty:
+   - `JWT_SECRET` — any long random string:
+     `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
+   - `DATABASE_URL`, `REDIS_URL` — match your local Docker services.
+   - **Zoho CPaaS (email OTP)** — there is no local mail sink, so sign-up and
+     login codes only arrive if these are set:
+     `CPASS_API_URL`, `CPASS_CLIENT_ID`, `CPASS_CLIENT_SECRET`,
+     `CPASS_FROM_ADDRESS`, `CPASS_EMAIL_TEMPLATE_KEY`; keep
+     `CPASS_SMS_ENABLED=false`.
+     Ask the team lead for the values over a password manager or private
+     message, or create your own API credentials in the CPaaS console
+     (Agents → {Agent} → SMTP/API → API tab). Never paste them into chat
+     channels, issues, PRs or `.env.example`.
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` — optional; leave empty to turn
+     Google sign-in off.
+4. Test mailboxes: with `APP_ENV=development` and `TEST_EMAIL_DOMAINS=yopmail.com`
+   an organisation can sign up with a throw-away address (e.g.
+   `name@yopmail.com`) and read the code in its public inbox. Production
+   ignores this setting.
+5. Start the API (`services/identity-access`, port 4000) and the web app
+   (`apps/web`, port 3000) with `npm run dev`. Restart the API after any `.env`
+   change.
+6. Staging only: new individual accounts get 3 starter credits
+   (`SIGNUP_CREDITS`). It is off locally unless you set `SIGNUP_CREDITS=3` in
+   your `.env`.
+
 ## Git Workflow
 
 ### Branching Strategy

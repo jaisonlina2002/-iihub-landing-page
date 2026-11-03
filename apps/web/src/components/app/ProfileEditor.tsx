@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Award, Briefcase, GraduationCap, Sparkles, UserRound, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { fromSetup } from "@/app/profile-setup/fromSetup";
 import { PERSONAS, type FormErrors, type ProfileForm } from "@/app/profile-setup/constants";
@@ -31,9 +32,37 @@ const TITLES: Record<ProfileSection, string> = {
   experience: "Edit work experience",
   certifications: "Edit certifications",
   skills: "Edit skills & links",
+  all: "Edit profile info",
 };
 
 const ABOUT_MAX = 3000;
+
+/** The editor's section list on the left of the full-profile view. */
+const RAIL: readonly { id: string; label: string; Icon: LucideIcon }[] = [
+  { id: "pe-about", label: "About you", Icon: UserRound },
+  { id: "pe-education", label: "Education", Icon: GraduationCap },
+  { id: "pe-experience", label: "Work experience", Icon: Briefcase },
+  { id: "pe-certifications", label: "Certifications", Icon: Award },
+  { id: "pe-skills", label: "Skills & links", Icon: Sparkles },
+];
+
+/** One section of the full-profile view: a white card with an icon tile, a title and one line of help. */
+function Block({ id, Icon, tile, title, text, children }: { id: string; Icon: LucideIcon; tile: string; title: string; text: string; children: ReactNode }) {
+  return (
+    <section id={id} aria-label={title} className="scroll-mt-2 rounded-2xl border border-[#e3e9fb] bg-white p-5 shadow-[0_1px_2px_rgba(30,27,75,0.04)]">
+      <div className="mb-5 flex items-center gap-3">
+        <span aria-hidden="true" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tile}`}>
+          <Icon className="h-5 w-5" strokeWidth={1.9} />
+        </span>
+        <div className="min-w-0">
+          <h3 className="font-heading text-[16px] font-bold leading-tight text-[#0b1c30]">{title}</h3>
+          <p className="text-[13px] text-[#565e74]">{text}</p>
+        </div>
+      </div>
+      {children}
+    </section>
+  );
+}
 
 export default function ProfileEditor() {
   const [section, setSection] = useState<ProfileSection | null>(null);
@@ -104,24 +133,24 @@ export default function ProfileEditor() {
 
   function validate(current: ProfileForm): FormErrors {
     const next: FormErrors = {};
-    if (section === "education") {
+    if (section === "education" || section === "all") {
       current.education.forEach((entry, index) => {
         for (const [field, message] of Object.entries(validateEducation(entry))) {
           if (message) next[`edu.${index}.${field}`] = message;
         }
       });
     }
-    if (section === "experience") {
+    if (section === "experience" || section === "all") {
       current.experience.forEach((entry, index) => {
         for (const [field, message] of Object.entries(validateExperience(entry))) {
           if (message) next[`exp.${index}.${field}`] = message;
         }
       });
     }
-    if (section === "certifications") {
+    if (section === "certifications" || section === "all") {
       Object.assign(next, validateCertifications(current.certifications));
     }
-    if (section === "skills") {
+    if (section === "skills" || section === "all") {
       if (current.linkedin.trim() !== "" && !isValidUrl(current.linkedin.trim())) {
         next.linkedin = "Enter a valid link starting with https://";
       }
@@ -141,7 +170,23 @@ export default function ProfileEditor() {
     setSaving(true);
     setSaveError(null);
     try {
-      if (section === "about") {
+      if (section === "all") {
+        // One save for the whole profile: the three steps, in order.
+        await saveProfileStep(1, {
+          location: form.location.trim(),
+          about: form.about.trim(),
+          avatarUrl: avatarTouched ? form.avatarUrl : undefined,
+          personas: form.personas,
+        });
+        await saveProfileStep(2, { education: form.education, experience: form.experience });
+        await saveProfileStep(3, {
+          skills: form.skills,
+          languages: form.languages.filter((language) => language.name.trim() !== ""),
+          linkedin: form.linkedin.trim(),
+          portfolio: form.portfolio.trim(),
+          certifications: form.certifications,
+        });
+      } else if (section === "about") {
         await saveProfileStep(1, {
           // The username is not changed here; leaving it out keeps it as saved.
           location: form.location.trim(),
@@ -174,28 +219,9 @@ export default function ProfileEditor() {
 
   const words = form && form.about.trim() !== "" ? form.about.trim().split(/\s+/).length : 0;
 
-  return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-      <div role="dialog" aria-modal="true" aria-label={TITLES[section]} className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-          <h2 className="text-base font-extrabold text-[#0F172A]">{TITLES[section]}</h2>
-          <button
-            type="button"
-            onClick={close}
-            disabled={saving}
-            aria-label="Close editor"
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-          >
-            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-          </button>
-        </div>
+  const wide = section === "all";
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
-          {loadError ? (
-            <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{loadError}</p>
-          ) : !form ? (
-            <p className="py-10 text-center text-sm text-slate-500">Loading…</p>
-          ) : section === "about" ? (
+  const aboutFields = form ? (
             <div className="space-y-5">
               <div className="flex items-center gap-4">
                 <Avatar src={form.avatarUrl} name={form.username} size={64} />
@@ -257,34 +283,108 @@ export default function ProfileEditor() {
               </fieldset>
               <p className="text-xs text-slate-500">Your username stays the same here; it can only be changed when you first set up your profile.</p>
             </div>
-          ) : section === "certifications" ? (
-            <CertificationsEditor
-              value={form.certifications}
-              onChange={(certifications) => patch({ certifications })}
-              errors={errors}
-              clearError={clearError}
-            />
-          ) : section === "education" || section === "experience" ? (
-            <StepBackground form={form} only={section} patch={patch} errors={errors} clearError={clearError} />
-          ) : (
-            <StepSkills form={form} patch={patch} errors={errors} clearError={clearError} setError={setError} />
-          )}
+  ) : null;
+
+  const certificationsFields = form ? (
+    <CertificationsEditor value={form.certifications} onChange={(certifications) => patch({ certifications })} errors={errors} clearError={clearError} />
+  ) : null;
+
+  // One part of the editor, or all of them as cards. `only` keeps the education and work lists apart.
+  const body = loadError ? (
+    <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{loadError}</p>
+  ) : !form ? (
+    <p className="py-10 text-center text-sm text-slate-500">Loading…</p>
+  ) : wide ? (
+    <div className="space-y-5">
+      <Block id="pe-about" Icon={UserRound} tile="bg-[#eceaff] text-[#3525cd]" title="About you" text="Your photo, where you are and a short introduction.">
+        {aboutFields}
+      </Block>
+      <Block id="pe-education" Icon={GraduationCap} tile="bg-[#e3f5e6] text-[#128807]" title="Education" text="Schools, colleges and courses.">
+        <StepBackground form={form} only="education" heading={false} patch={patch} errors={errors} clearError={clearError} />
+      </Block>
+      <Block id="pe-experience" Icon={Briefcase} tile="bg-[#ffeedb] text-[#b45f06]" title="Work experience" text="Jobs, internships and projects.">
+        <StepBackground form={form} only="experience" heading={false} patch={patch} errors={errors} clearError={clearError} />
+      </Block>
+      <Block id="pe-certifications" Icon={Award} tile="bg-[#ffe3e3] text-[#c62828]" title="Certifications" text="Credentials you have earned.">
+        {certificationsFields}
+      </Block>
+      <Block id="pe-skills" Icon={Sparkles} tile="bg-[#e0f2fe] text-[#0369a1]" title="Skills & links" text="What you are good at, languages, and where to find your work.">
+        <StepSkills form={form} patch={patch} errors={errors} clearError={clearError} setError={setError} />
+      </Block>
+    </div>
+  ) : section === "about" ? (
+    aboutFields
+  ) : section === "certifications" ? (
+    certificationsFields
+  ) : section === "education" || section === "experience" ? (
+    <StepBackground form={form} only={section} patch={patch} errors={errors} clearError={clearError} />
+  ) : (
+    <StepSkills form={form} patch={patch} errors={errors} clearError={clearError} setError={setError} />
+  );
+
+  return (
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 p-3 backdrop-blur-sm sm:p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={TITLES[section]}
+        className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-3xl bg-white shadow-2xl ${wide ? "max-w-4xl" : "max-w-2xl"}`}
+      >
+        <div className="flex items-center gap-3.5 border-b border-[#e8edfb] px-5 py-4 sm:px-6">
+          <Avatar src={form?.avatarUrl} name={form?.username} size={44} className="shrink-0" />
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate font-heading text-lg font-bold leading-tight text-[#0b1c30]">{TITLES[section]}</h2>
+            <p className="truncate text-[13px] text-[#565e74]">{wide ? "Everything other members see on your profile." : "Changes show on your profile as soon as you save."}</p>
+          </div>
+          <button
+            type="button"
+            onClick={close}
+            disabled={saving}
+            aria-label="Close editor"
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
         </div>
 
-        <div className="border-t border-slate-200 px-5 py-3">
+        {wide ? (
+          <div className="flex min-h-0 flex-1">
+            <nav aria-label="Profile sections" className="hidden w-52 shrink-0 flex-col gap-1 border-r border-[#e8edfb] bg-white p-3 md:flex">
+              {RAIL.map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                  className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[14px] font-semibold text-[#2b3a55] transition-colors hover:bg-[#eceaff] hover:text-[#3525cd] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3525cd]"
+                >
+                  <Icon className="h-[18px] w-[18px]" strokeWidth={1.9} aria-hidden="true" />
+                  {label}
+                </button>
+              ))}
+            </nav>
+            <div className="min-h-0 flex-1 overflow-y-auto bg-[#f6f8ff] px-4 py-5 sm:px-6">{body}</div>
+          </div>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">{body}</div>
+        )}
+
+        <div className="border-t border-[#e8edfb] bg-white px-5 py-3.5 sm:px-6">
           {saveError ? <p role="alert" className="mb-2 text-sm font-medium text-rose-700">{saveError}</p> : null}
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={close} disabled={saving} className="min-h-[40px] cursor-pointer rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700 hover:bg-slate-50">
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={save}
-              disabled={saving || !form}
-              className="min-h-[40px] cursor-pointer rounded-xl bg-indigo-600 px-5 text-sm font-bold text-white shadow-md shadow-indigo-600/20 hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {saving ? "Saving…" : "Save changes"}
-            </button>
+          <div className="flex items-center justify-between gap-3">
+            <p className="hidden text-xs text-[#7a859b] sm:block">Your username stays the same; only changes made here are saved.</p>
+            <div className="ml-auto flex gap-2">
+              <button type="button" onClick={close} disabled={saving} className="min-h-[42px] cursor-pointer rounded-xl px-4 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-100">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={save}
+                disabled={saving || !form}
+                className="min-h-[42px] cursor-pointer rounded-xl bg-[#3525cd] px-6 text-sm font-bold text-white shadow-md shadow-indigo-600/20 transition-colors hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {saving ? "Saving…" : "Save changes"}
+              </button>
+            </div>
           </div>
         </div>
       </div>

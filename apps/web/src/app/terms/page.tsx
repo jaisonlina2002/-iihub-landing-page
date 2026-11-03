@@ -1,6 +1,6 @@
 'use client';
 
-import LegalPage from '@/components/auth/LegalPage';
+import LegalPage, { legalFrom } from '@/components/auth/LegalPage';
 
 /**
  * Terms & Conditions destination: the Indian Innovators Hub User Agreement &
@@ -8,9 +8,10 @@ import LegalPage from '@/components/auth/LegalPage';
  * TERMS_VERSION in the identity service so new sign-ups record the version
  * they accepted.
  */
-export default function TermsPage() {
+export default function TermsPage({ searchParams }: { searchParams?: { from?: string } }) {
   return (
     <LegalPage
+      from={legalFrom(searchParams)}
       current="terms"
       title="Terms & Conditions"
       subtitle="Indian Innovators Hub (IIHub) User Agreement & Terms of Use."
