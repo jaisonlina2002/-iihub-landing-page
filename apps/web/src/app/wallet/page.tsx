@@ -15,6 +15,7 @@ import {
   type WalletPage,
   type WalletState,
 } from "@/lib/api/wallet";
+import { formatDate } from "@/lib/preferences";
 
 /**
  * Wallet (M2-5-PST-04B): the balance and its ledger, read-only. Online
@@ -40,10 +41,7 @@ function Shell({ children }: { children: ReactElement }) {
 /** One sign in the balance, dated. Nothing here is editable. */
 function EntryRow({ entry }: { entry: WalletEntry }) {
   const spent = entry.amount < 0;
-  const date = new Date(entry.createdAt);
-  const dateLabel = Number.isNaN(date.getTime())
-    ? ""
-    : date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const dateLabel = formatDate(entry.createdAt);
   return (
     <li className="flex items-center justify-between gap-3 border-b border-slate-100 px-1 py-3 last:border-b-0">
       <div className="min-w-0">
@@ -52,7 +50,7 @@ function EntryRow({ entry }: { entry: WalletEntry }) {
       </div>
       <p
         aria-label={`${spent ? "Spent" : "Added"} ${Math.abs(entry.amount)} credit${Math.abs(entry.amount) === 1 ? "" : "s"}`}
-        className={`shrink-0 font-mono text-sm font-bold ${spent ? "text-rose-600" : "text-emerald-700"}`}
+        className={`shrink-0 tabular-nums text-sm font-bold ${spent ? "text-rose-600" : "text-emerald-700"}`}
       >
         {spent ? "" : "+"}
         {entry.amount}
@@ -185,7 +183,7 @@ export default function WalletPage() {
                   </p>
                   <p
                     aria-label={`Balance ${page.balance} credits`}
-                    className="text-3xl font-bold text-slate-900"
+                    className="font-heading text-3xl font-bold text-slate-900"
                   >
                     {page.balance}{" "}
                     <span className="text-base font-semibold text-slate-500">
