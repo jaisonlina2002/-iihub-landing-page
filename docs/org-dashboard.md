@@ -1,0 +1,108 @@
+# Organisation dashboard
+
+The workspace an organisation or institution admin manages their presence
+from. Built in phases on branch `feature/S5-org-dashboard`. Every figure on it
+comes from the database for the admin's own account; nothing is estimated or
+mocked, and features that do not exist yet are shown as **Pending** with the
+reason, never as working pages.
+
+## Status by phase
+
+| Phase | Scope | Status |
+|---|---|---|
+| 2 - Foundation | Workspace layout and sidebar, overview page, `GET /api/org/dashboard` | ✅ built |
+| 3 - Organisation | Verification status page (history from `audit_log`); profile inside the workspace | next |
+| 5 - Posts | My posts and Drafts lists (read-only until organisation posting is switched on) | planned |
+| 7 - Settings | Account and security settings | planned |
+| Team, documents, notifications, applications | see "Pending decisions" | blocked |
+
+## Layout
+
+`apps/web/src/components/org/OrgWorkspace.tsx` renders the grouped sidebar
+(Overview, Organisation, Team management, Posts & activities, Applications &
+responses, Communication, Settings) **inside** `<AppShell variant="org">`, so
+the top bar and every individual user's screen are unchanged. Groups collapse;
+below the `lg` breakpoint the sidebar becomes a "Dashboard menu" toggle. Only
+built pages are links (today: Dashboard, Organisation profile); each pending
+item is disabled, badged "Pending" and carries its reason for screen readers.
+
+## API: `GET /api/org/dashboard`
+
+Session required; the account must be an **active** organisation or
+institution (`RbacGuard`, `account-types:institution+organization` - the same
+rule as `/api/org/profile`). No identifier is accepted - any query parameter is
+a 400 - because the account is the caller's own active admin membership.
+
+```jsonc
+{
+  "kind": "organization",              // or "institution"
+  "accountId": "uuid",                 // the organisation / institution id
+  "viewer": { "name": "Priya Raman", "designation": "Head of HR", "role": "admin" },
+  "members": { "active": 1 },
+  "posts": { "published": 2, "drafts": 3 },
+  "engagement": { "likes": 4, "comments": 2, "reshares": 1 },
+  "credits": {
+    "balance": 14,
+    "recent": [ { "amount": -1, "reason": "publish", "postId": "uuid", "createdAt": "..." } ]   // newest 5
+  },
+  "recentPosts": [                     // newest change first, max 10, deleted posts excluded
+    { "id": "uuid", "title": "...", "postType": "internship_opening", "status": "published",
+      "updatedAt": "...", "publishedAt": "...", "likes": 3, "comments": 0, "reshares": 1 }
+  ],
+  "activity": [                        // newest first, max 10
+    { "kind": "post_published", "at": "...", "postId": "uuid", "title": "..." },
+    { "kind": "suspended", "at": "...", "reason": "..." }
+  ]
+}
+```
+
+| Field | Source |
+|---|---|
+| `members.active` | active rows in `org_members` / `institution_members` |
+| `posts`, `recentPosts`, `engagement` | `posts` of this account (not deleted), `post_likes`, `post_reshares`, `post_comments` (deleted comments excluded) |
+| `credits` | `credit_balances` view and `credit_ledger` of this account |
+| `activity` | `audit_log` rows about this organisation - `org_register`, `org_domain_verified`, `approve` (shown as `reinstated` when it reinstated a suspension), `reject`, `suspend` - plus published posts. Internal entries such as `org_duplicate_name_flag` are never shown. Profile edits are not audited today, so they do not appear. |
+
+| Status | When |
+|---|---|
+| 401 | no session |
+| 403 | individual account, or organisation/institution account that is not active |
+| 404 | organisation account with no active admin membership |
+| 400 | any query parameter |
+
+## Role and permission matrix (today)
+
+Organisations have exactly **one admin** (enforced by the database since the
+Sprint 4 schema; the Sprint 5 walk-through checks that a second admin is
+refused). There are no owner/member/viewer roles.
+
+| Capability | Organisation admin | Individual user | Platform admin |
+|---|---|---|---|
+| View the dashboard and its figures | ✅ own organisation only | ❌ 403 | ❌ (own `/api/platform/*` routes) |
+| Edit the organisation profile | ✅ own | ❌ | ❌ |
+| Change verification status | ❌ | ❌ | ✅ approve / reject / suspend / reinstate |
+| Invite or manage members, roles | ❌ not built (pending decision) | ❌ | ❌ |
+
+## Pending decisions
+
+| Item | Why it is pending |
+|---|---|
+| Team, invitations, roles | Product decision: one admin per organisation today. Building teams reverses it. |
+| Verification documents | Approved workflow is verification by work-email domain only (M2-5-02). |
+| Organisation documents, logo upload | Uploads stay unopenable until the malware-scanning service exists (see `post-attachments.md`). |
+| Create / edit posts as an organisation | Organisation posting is switched off in the web app; confirm with the team before enabling. |
+| Notifications | No notification system exists in I2HUB yet. |
+| Applications | No application workflow exists in I2HUB yet. |
+| TC_COL_002 student and mentor counts | Students are not linked to their institution yet (TC_COL_001). |
+
+## Tests
+
+- Backend: `src/organisation/org-dashboard.http.spec.ts` - exact counts against
+  inserted rows, no data from a second organisation, deleted posts/comments
+  excluded, activity filtering and order, institution support, every access rule.
+- Web: `src/app/org/dashboard/page.test.tsx` (overview) and
+  `src/components/org/OrgWorkspace.test.tsx` (navigation: active page, pending
+  items never links, collapsible groups, mobile toggle).
+
+Preview without a backend: `/org/dashboard?preview=1&filled=1`
+(`&kind=institution`, `&status=rejected`). Development builds only.

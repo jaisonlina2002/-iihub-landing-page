@@ -1,4 +1,4 @@
-import type { OrgProfileView } from '@/lib/api/orgProfile';
+import type { OrgDashboard, OrgProfileView } from '@/lib/api/orgProfile';
 
 /**
  * Development-only design preview for the organisation screens.
@@ -53,5 +53,55 @@ export function orgPreview(search: string): OrgProfileView | null {
     completeness: filled
       ? { percent: 100, missing: [] }
       : { percent: 0, missing },
+  };
+}
+
+/**
+ * The dashboard figures for the same preview. Zeros by default (what a new
+ * organisation really sees); `filled=1` adds sample posts and credits so the
+ * lists can be reviewed. Titles say they are samples.
+ */
+export function orgDashboardPreview(search: string): OrgDashboard | null {
+  const view = orgPreview(search);
+  if (!view) return null;
+  const filled = new URLSearchParams(search).get('filled') === '1';
+  if (!filled) {
+    return {
+      kind: view.kind,
+      accountId: 'preview',
+      viewer: { name: 'Sample Admin', designation: 'Sample designation', role: 'admin' },
+      members: { active: 1 },
+      activity: [],
+      posts: { published: 0, drafts: 0 },
+      engagement: { likes: 0, comments: 0, reshares: 0 },
+      credits: { balance: 0, recent: [] },
+      recentPosts: [],
+    };
+  }
+  const now = new Date().toISOString();
+  return {
+    kind: view.kind,
+    accountId: 'preview',
+    viewer: { name: 'Sample Admin', designation: 'Sample designation', role: 'admin' },
+    members: { active: 1 },
+    activity: [
+      { kind: 'post_published', at: now, postId: 'preview-1', title: 'Sample: Embedded systems internship' },
+      { kind: 'domain_verified', at: now },
+      { kind: 'registered', at: now },
+    ],
+    posts: { published: 2, drafts: 1 },
+    engagement: { likes: 12, comments: 4, reshares: 2 },
+    credits: {
+      balance: 8,
+      recent: [
+        { amount: -1, reason: 'publish', postId: 'preview-1', createdAt: now },
+        { amount: 10, reason: 'top_up', postId: null, createdAt: now },
+      ],
+    },
+    recentPosts: [
+      { id: 'preview-1', title: 'Sample: Embedded systems internship', postType: 'internship_opening', status: 'published', updatedAt: now, publishedAt: now, likes: 9, comments: 3, reshares: 2 },
+      { id: 'preview-2', title: 'Sample: Campus hackathon', postType: 'hackathon', status: 'published', updatedAt: now, publishedAt: now, likes: 3, comments: 1, reshares: 0 },
+      { id: 'preview-3', title: null, postType: 'job_opening', status: 'draft', updatedAt: now, publishedAt: null, likes: 0, comments: 0, reshares: 0 },
+    ],
   };
 }

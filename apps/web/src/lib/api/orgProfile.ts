@@ -102,6 +102,65 @@ async function call<T = OrgProfileView>(
 
 export const getOrgProfile = () => call('GET');
 
+/** One of the organisation's own posts, as the dashboard lists it. */
+export interface OrgDashboardPost {
+  id: string;
+  title: string | null;
+  postType: string;
+  status: 'draft' | 'published' | string;
+  updatedAt: string;
+  publishedAt: string | null;
+  likes: number;
+  comments: number;
+  reshares: number;
+}
+
+export interface OrgDashboardCreditEntry {
+  amount: number;
+  reason: string;
+  postId: string | null;
+  createdAt: string;
+}
+
+/** What happened to the organisation (audit_log events and published posts). */
+export type OrgActivityKind =
+  | 'registered'
+  | 'domain_verified'
+  | 'approved'
+  | 'reinstated'
+  | 'rejected'
+  | 'suspended'
+  | 'post_published';
+
+export interface OrgActivity {
+  kind: OrgActivityKind;
+  at: string;
+  reason?: string | null;
+  postId?: string;
+  title?: string | null;
+}
+
+/**
+ * `GET /api/org/dashboard`: real counts for the signed-in admin's own
+ * organisation or institution. The server finds the account from the session.
+ */
+export interface OrgDashboard {
+  kind: OrgKind;
+  accountId: string;
+  /** The signed-in admin. One admin per organisation today. */
+  viewer: { name: string; designation: string | null; role: 'admin' };
+  members: { active: number };
+  /** Newest first. */
+  activity: OrgActivity[];
+  posts: { published: number; drafts: number };
+  engagement: { likes: number; comments: number; reshares: number };
+  credits: { balance: number; recent: OrgDashboardCreditEntry[] };
+  recentPosts: OrgDashboardPost[];
+}
+
+export const getOrgDashboard = () =>
+  call<OrgDashboard>('GET', undefined, '/api/org/dashboard');
+
 /** What every signed-in user sees of a page. No dashboard data. */
 export interface PublicPage {
   kind: OrgKind;
