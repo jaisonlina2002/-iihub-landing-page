@@ -340,14 +340,14 @@ export function ResumeCard({ compact = false }: { compact?: boolean }) {
       try {
         const result = await uploadResume(chosen);
         setFile(result.file);
-        // The file is saved. Now put what it says into the profile, filling gaps only.
+        // The file is saved. Now put what it says into the profile, replacing what an older resume filled.
         try {
           const applied = await applyResumeToProfile(result);
           if (applied.added) announceProfileUpdated();
           setNotice(
             applied.added
-              ? `Added to your profile: ${applied.added}.`
-              : "Resume saved. Your profile already has everything it lists.",
+              ? `Profile updated from your resume: ${applied.added}.`
+              : "Resume saved. Your profile now matches what it lists.",
           );
           if (applied.failed.length > 0) {
             setError(`Resume saved, but ${applied.failed.join(" and ")} could not be added. Use Edit to add them.`);
