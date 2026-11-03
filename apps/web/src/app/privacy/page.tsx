@@ -1,14 +1,15 @@
 'use client';
 
-import LegalPage from '@/components/auth/LegalPage';
+import LegalPage, { legalFrom } from '@/components/auth/LegalPage';
 
 /**
  * Privacy policy destination: a plain-language draft pending legal review that
  * describes the data I2HUB actually keeps today.
  */
-export default function PrivacyPage() {
+export default function PrivacyPage({ searchParams }: { searchParams?: { from?: string } }) {
   return (
     <LegalPage
+      from={legalFrom(searchParams)}
       current="privacy"
       title="Privacy Policy"
       subtitle="How we collect, use and protect your information."

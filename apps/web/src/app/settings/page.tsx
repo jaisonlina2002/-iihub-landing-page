@@ -1,8 +1,8 @@
 "use client";
 
 import {
-  ArrowUpRight, Bell, Coins, Download, ExternalLink, Eye, FileText, IdCard, MonitorSmartphone, MapPin, Pencil, ShieldCheck,
-  SlidersHorizontal, Trash2, TriangleAlert, UserRound, Lock, AtSign, type LucideIcon,
+  ArrowUpRight, Bell, Clock, Coins, Download, Eye, FileText, IdCard, Languages, LifeBuoy, MonitorSmartphone, Palette, Pencil,
+  ScrollText, ShieldCheck, SlidersHorizontal, Trash2, TriangleAlert, Lock, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -14,6 +14,8 @@ import { editProfileSection, openProfilePanel } from "@/components/app/profileEv
 import { useMe } from "@/components/app/useMe";
 import AccountDetailsTiles from "@/components/settings/AccountDetailsTiles";
 import SettingsOverview from "@/components/settings/SettingsOverview";
+import { formatDate, formatSize } from "@/components/settings/format";
+import { securityChecks } from "@/components/settings/securityChecks";
 import { SettingsCard, SettingsRow, SoonBadge, rowButton } from "@/components/settings/SettingsCard";
 import { getStoredResume, type StoredResume } from "@/lib/api/profileSetup";
 import { fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
@@ -38,28 +40,23 @@ const NAV: readonly {
   state?: "soon" | "danger" | "link";
 }[] = [
   { id: "account-details", label: "Account Details", Icon: IdCard },
-  { id: "your-profile", label: "Your Profile", Icon: UserRound },
   { id: "privacy-visibility", label: "Privacy & Visibility", Icon: Lock },
   { id: "password-security", label: "Password & Security", Icon: ShieldCheck },
   { id: "resume-portfolio", label: "Resume & Portfolio", Icon: FileText },
+  { id: "preferences", label: "Preferences", Icon: SlidersHorizontal, state: "soon" },
+  { id: "help-legal", label: "Help & Legal", Icon: LifeBuoy },
   { id: "notifications-alerts", label: "Notifications", Icon: Bell, state: "soon" },
   { id: "active-sessions", label: "Active Sessions", Icon: MonitorSmartphone, state: "soon" },
   { id: "danger-zone", label: "Account Deletion", Icon: Trash2, state: "danger" },
 ];
 
-const formatSize = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
-
-/** A labelled value in a small tinted tile (handle, location). */
-function InfoTile({ Icon, label, children, hint }: { Icon: LucideIcon; label: string; children: React.ReactNode; hint?: string }) {
+/** A red-tinted message with a warning icon; one look for every error on this page. */
+function Alert({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl bg-[#eff4ff] p-4">
-      <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#565e74]">{label}</p>
-      <p className="mt-2 flex items-center gap-2 rounded-xl bg-white px-3 py-2.5 text-[16px] font-semibold text-[#0b1c30]">
-        <Icon className="h-4 w-4 shrink-0 text-[#3525cd]" strokeWidth={2} aria-hidden="true" />
-        <span className="min-w-0 truncate">{children}</span>
-      </p>
-      {hint ? <p className="mt-2 text-[13px] text-[#565e74]">{hint}</p> : null}
-    </div>
+    <p role="alert" className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+      <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+      <span>{children}</span>
+    </p>
   );
 }
 
@@ -101,33 +98,16 @@ export default function SettingsPage() {
 
   const balance = credit.status === "ready" ? credit.summary.balance : null;
   const topUp = topUpRoute();
-  const username = me?.username ?? "";
-  const since = details?.createdAt ? new Date(details.createdAt) : null;
 
   return (
     <AppShell credits={balance}>
       <div className="mx-auto max-w-[1240px] px-4 py-6 sm:px-6">
         <h1 className="sr-only">Settings &amp; privacy</h1>
 
-        {/* Breadcrumb, with what is true of the account */}
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <nav aria-label="Breadcrumb" className="text-[15px] font-medium text-[#565e74]">
-            Settings <span aria-hidden="true" className="mx-1.5 text-[#b8bfd6]">/</span>
-            <span className="font-bold text-[#3525cd]">My Account</span>
-          </nav>
-          <div className="flex flex-wrap items-center gap-2 text-[13px] font-semibold">
-            {details?.emailVerified ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e8f7ea] px-3 py-1.5 text-[#128807]">
-                <ShieldCheck className="h-4 w-4" strokeWidth={2} aria-hidden="true" /> Email verified
-              </span>
-            ) : null}
-            {since && !Number.isNaN(since.getTime()) ? (
-              <span className="inline-flex items-center rounded-full bg-[#e5eeff] px-3 py-1.5 text-[#3a4a6b]">
-                Member since {since.toLocaleDateString(undefined, { month: "short", year: "numeric" })}
-              </span>
-            ) : null}
-          </div>
-        </div>
+        <nav aria-label="Breadcrumb" className="mb-5 text-[15px] font-medium text-[#565e74]">
+          Settings <span aria-hidden="true" className="mx-1.5 text-[#b8bfd6]">/</span>
+          <span className="font-bold text-[#3525cd]">My Account</span>
+        </nav>
 
         <div className="grid items-start gap-6 lg:grid-cols-[18.5rem_minmax(0,1fr)]">
           {/* ---------------------------------------------- left: Account Center */}
@@ -151,20 +131,14 @@ export default function SettingsPage() {
                         {item.label}
                       </span>
                       {item.state === "soon" ? <SoonBadge /> : null}
-                      {item.id === "your-profile" ? <ExternalLink className="h-4 w-4 text-[#9aa3b8]" strokeWidth={1.8} aria-hidden="true" /> : null}
                       {item.id === "resume-portfolio" && resume ? <span className="text-[12px] font-bold text-[#128807]">1 File</span> : null}
                       {danger ? <TriangleAlert className="h-4 w-4" strokeWidth={2} aria-hidden="true" /> : null}
-                      {on && !item.state && item.id !== "your-profile" && item.id !== "resume-portfolio" ? (
+                      {on && !item.state && item.id !== "resume-portfolio" ? (
                         <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#3525cd]" />
                       ) : null}
                     </>
                   );
-                  // "Your Profile" opens the profile panel, as in the prototype; the others scroll to their card.
-                  return item.id === "your-profile" ? (
-                    <button key={item.id} type="button" onClick={openProfilePanel} className={`${className} cursor-pointer`}>
-                      {body}
-                    </button>
-                  ) : (
+                  return (
                     <a
                       key={item.id}
                       href={`#${item.id}`}
@@ -199,7 +173,7 @@ export default function SettingsPage() {
 
           {/* ---------------------------------------------- right: the banner, the tiles and the cards */}
           <div className="min-w-0 space-y-6">
-            <SettingsOverview me={me} details={details} privacy={privacy.values} balance={balance} />
+            <SettingsOverview me={me} details={details} privacy={privacy.saved} />
 
             <SettingsCard
               id="account-details"
@@ -207,49 +181,13 @@ export default function SettingsPage() {
               tile="bg-[#dfe3ff] text-[#3525cd]"
               title="Account details"
               text="Your name, email and mobile number. Changing the email or mobile is confirmed with a code."
-            >
-              <AccountDetailsTiles details={details} />
-            </SettingsCard>
-
-            <SettingsCard
-              id="your-profile"
-              Icon={UserRound}
-              tile="bg-[#e3f5e6] text-[#128807]"
-              title="Your public profile"
-              text="How other members see you."
               action={
-                <button type="button" onClick={() => editProfileSection("about")} className={`${rowButton} !bg-[#e5eeff] !ring-0`}>
+                <button type="button" onClick={() => editProfileSection("all")} className={`${rowButton} !bg-[#e5eeff] !ring-0`}>
                   Edit profile info <Pencil className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
                 </button>
               }
             >
-              <div className="grid gap-3.5 sm:grid-cols-2">
-                <InfoTile Icon={AtSign} label="Username" hint="Set when you first set up your profile.">
-                  {username || "—"}
-                </InfoTile>
-                <InfoTile Icon={MapPin} label="Location">
-                  {me?.location || "Not added yet"}
-                </InfoTile>
-              </div>
-              <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#eff4ff] p-4">
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#565e74]">Roles</p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {me && (me.personas ?? []).length > 0 ? (
-                      me.personas.map((persona, i) => (
-                        <span key={persona} className={`rounded-full px-3.5 py-1.5 text-[13px] font-bold ${i === 0 ? "bg-[#4f46e5] text-white" : "bg-white text-[#2b3a55] ring-1 ring-[#dde5fa]"}`}>
-                          {persona}
-                        </span>
-                      ))
-                    ) : (
-                      <span className="text-[13px] text-[#565e74]">No roles chosen yet.</span>
-                    )}
-                  </div>
-                </div>
-                <button type="button" onClick={openProfilePanel} className={rowButton}>
-                  View my profile <ArrowUpRight className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                </button>
-              </div>
+              <AccountDetailsTiles details={details} />
             </SettingsCard>
 
             <SettingsCard
@@ -261,40 +199,35 @@ export default function SettingsPage() {
             >
               <div className="space-y-5">
                 {privacy.loadError ? (
-                  <p role="alert" className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
-                    <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-                    <span>
-                      {privacy.loadError.message}{" "}
-                      {privacy.loadError.status === 401 ? <Link href="/login" className="font-bold underline">Log in</Link> : null}
-                    </span>
-                  </p>
+                  <Alert>
+                    {privacy.loadError.message}{" "}
+                    {privacy.loadError.status === 401 ? <Link href="/login" className="font-bold underline">Log in</Link> : null}
+                  </Alert>
                 ) : (
-                  <PrivacySection values={privacy.values} onChange={privacy.change} error={privacy.fieldError} />
+                  <>
+                    <PrivacySection values={privacy.values} onChange={privacy.change} error={privacy.fieldError} />
+                    {privacy.saveError ? <Alert>{privacy.saveError}</Alert> : null}
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                      {privacy.justSaved ? (
+                        <p role="status" className="text-[14px] font-semibold text-[#128807]">Saved.</p>
+                      ) : (
+                        <p className="text-[14px] font-medium text-[#565e74]">{privacy.changed ? "You have unsaved changes." : "Everything is saved."}</p>
+                      )}
+                      <button
+                        type="button"
+                        onClick={privacy.save}
+                        disabled={privacy.saving || !privacy.changed}
+                        className="inline-flex min-h-[44px] cursor-pointer items-center rounded-xl bg-[#FF9933] px-6 text-[15px] font-bold text-[#0F172A] shadow-sm transition-colors hover:bg-[#F59E0B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {privacy.saving ? "Saving…" : "Save privacy changes"}
+                      </button>
+                    </div>
+                  </>
                 )}
-                {privacy.saveError ? (
-                  <p role="alert" className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
-                    <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" /> {privacy.saveError}
-                  </p>
-                ) : null}
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  {privacy.justSaved ? (
-                    <p role="status" className="text-[14px] font-semibold text-[#128807]">Saved.</p>
-                  ) : (
-                    <p className="text-[14px] font-medium text-[#565e74]">{privacy.changed ? "You have unsaved changes." : "Everything is saved."}</p>
-                  )}
-                  <button
-                    type="button"
-                    onClick={privacy.save}
-                    disabled={privacy.saving || !privacy.changed}
-                    className="inline-flex min-h-[44px] cursor-pointer items-center rounded-xl bg-[#FF9933] px-6 text-[15px] font-bold text-[#0F172A] shadow-sm transition-colors hover:bg-[#F59E0B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {privacy.saving ? "Saving…" : "Save privacy changes"}
-                  </button>
-                </div>
               </div>
             </SettingsCard>
 
-            <SecurityCard email={details?.email ?? null} />
+            <SecurityCard email={details?.email ?? null} checks={securityChecks(details, privacy.saved)} />
 
             <SettingsCard
               id="resume-portfolio"
@@ -311,11 +244,13 @@ export default function SettingsPage() {
               <div className="space-y-3">
                 <SettingsRow
                   Icon={FileText}
-                  title={resume ? resume.fileName : "No resume uploaded yet"}
+                  title={resume === undefined ? "Checking for your resume…" : resume ? resume.fileName : "No resume uploaded yet"}
                   text={
-                    resume
-                      ? `${formatSize(resume.sizeBytes)} · uploaded ${new Date(resume.uploadedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`
-                      : "Upload one in My profile and its details fill the empty parts of your profile."
+                    resume === undefined
+                      ? "One moment."
+                      : resume
+                        ? [formatSize(resume.sizeBytes), formatDate(resume.uploadedAt) && `uploaded ${formatDate(resume.uploadedAt)}`].filter(Boolean).join(" · ")
+                        : "Upload one in My profile and its details fill the empty parts of your profile."
                   }
                 />
                 {me && (me.linkedin || me.portfolio) ? (
@@ -328,6 +263,43 @@ export default function SettingsPage() {
                     ) : null}
                   </div>
                 ) : null}
+              </div>
+            </SettingsCard>
+
+            <SettingsCard
+              id="preferences"
+              Icon={SlidersHorizontal}
+              tile="bg-[#e0f2fe] text-[#0369a1]"
+              title="Preferences"
+              text="Language, time zone and how I2HUB looks. None of these can be changed yet."
+            >
+              <div className="space-y-3">
+                <SettingsRow Icon={Languages} title="Language" badge={<SoonBadge />} text="English (India)" />
+                <SettingsRow Icon={Clock} title="Time zone & date format" badge={<SoonBadge />} text="India Standard Time (IST)" />
+                <SettingsRow Icon={Palette} title="Appearance" badge={<SoonBadge />} text="Light theme. Dark mode and text size are planned." />
+              </div>
+            </SettingsCard>
+
+            <SettingsCard
+              id="help-legal"
+              Icon={LifeBuoy}
+              tile="bg-[#fef3c7] text-[#b45309]"
+              title="Help & legal"
+              text="The rules and promises behind your account."
+            >
+              <div className="space-y-3">
+                <SettingsRow
+                  Icon={ScrollText}
+                  title="Terms of service"
+                  text="What you can expect from I2HUB and what we expect from you."
+                  action={<Link href="/terms?from=settings" className={rowButton}>Read <ArrowUpRight className="h-4 w-4" strokeWidth={2} aria-hidden="true" /></Link>}
+                />
+                <SettingsRow
+                  Icon={ShieldCheck}
+                  title="Privacy policy"
+                  text="What we collect, why, and how long we keep it."
+                  action={<Link href="/privacy?from=settings" className={rowButton}>Read <ArrowUpRight className="h-4 w-4" strokeWidth={2} aria-hidden="true" /></Link>}
+                />
               </div>
             </SettingsCard>
 

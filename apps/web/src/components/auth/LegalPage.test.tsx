@@ -10,7 +10,13 @@ jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), back }),
 }));
 
-const setHistory = (length: number, referrer: string) => {
+// The signed-in shell loads the account on its own; this file only checks the legal text around it.
+jest.mock('@/components/app/AppShell', () => ({
+  __esModule: true,
+  default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
+const setHistory =(length: number, referrer: string) => {
   Object.defineProperty(window.history, 'length', {
     value: length,
     configurable: true,
@@ -96,6 +102,19 @@ describe('Terms and Privacy pages', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /back/i }));
     expect(back).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('opened from Settings', () => {
+  it('shows the same text inside the app with a way back to Settings, not the sign-up layout', () => {
+    render(<TermsPage searchParams={{ from: 'settings' }} />);
+
+    expect(screen.getByRole('heading', { level: 1, name: /terms & conditions/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(18);
+    expect(screen.getByRole('link', { name: /back to settings/i })).toHaveAttribute('href', '/settings#help-legal');
+    expect(screen.queryByRole('link', { name: /go to sign up/i })).not.toBeInTheDocument();
+    // The Privacy | Terms toggle keeps the reader in the same view.
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy?from=settings');
   });
 });
 
