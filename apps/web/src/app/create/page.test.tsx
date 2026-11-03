@@ -682,6 +682,26 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(screen.queryByLabelText('Monthly stipend')).toBeNull();
   });
 
+  it('takes a Startup Idea Problem statement as the description instead of asking for more text', async () => {
+    render(<CreatePostPage />);
+    await pickType('Startup Idea');
+
+    const problem = 'Small farms lose a third of their produce before it reaches a buyer.';
+    fireEvent.change(screen.getByLabelText('Problem statement'), {
+      target: { value: problem },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    await waitFor(() => expect(createDraft).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/Write a little more/)).toBeNull();
+    expect(createDraft).toHaveBeenCalledWith({
+      postType: 'startup_idea',
+      title: '',
+      body: problem,
+      details: { problem, tags: '' },
+    });
+  });
+
   it('shows the opening fields for Internship Opening: company, duration, stipend, mode, skills and dates', async () => {
     render(<CreatePostPage />);
     await pickType('Internship Opening');

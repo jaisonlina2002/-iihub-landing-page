@@ -9,6 +9,16 @@ import { ProfileStep3Dto } from './profile-step-3.dto';
 const errorsFor = async (input: Record<string, unknown>) => validate(plainToInstance(ProfileStep3Dto, input));
 const cert = { name: 'AWS Cloud Practitioner', issuer: 'Amazon Web Services', year: 2025, credentialUrl: 'https://aws.amazon.com/verify/abc' };
 
+describe('ProfileStep3Dto skills', () => {
+  it('keeps the spelling that was typed, collapses spaces and drops case-insensitive repeats', () => {
+    const dto = plainToInstance(ProfileStep3Dto, {
+      skills: ['AutoCAD', ' autocad ', 'CNC   Machining', 'HYSYS', 'hysys'],
+    });
+
+    expect(dto.skills).toEqual(['AutoCAD', 'CNC Machining', 'HYSYS']);
+  });
+});
+
 describe('ProfileStep3Dto certifications', () => {
   it('accepts a full row, a row with no year or link, and an empty list (which clears them)', async () => {
     expect(await errorsFor({ certifications: [cert] })).toHaveLength(0);

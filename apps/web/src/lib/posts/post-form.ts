@@ -1,5 +1,6 @@
 import type { PostType } from '@/lib/api/posts.types';
 import type { IconName } from '@/components/landing/icons';
+import { bodyFieldFor } from './post-schema';
 
 /**
  * The create-post form's configuration: one renderer, 15 catalog types, no
@@ -76,11 +77,33 @@ export function configFor(typeId: string): PostTypeConfig {
  * ------------------------------------------------------------------ */
 
 export { schemaFor as formForType } from './post-schema';
+export { bodyFieldFor } from './post-schema';
 
 export interface ComposerValues {
   typeId: string;
   title: string;
   description: string;
+  /**
+   * The selected type's own field values. A type with a `bodyField` (for
+   * example startup_idea's Problem statement) uses that field as the post
+   * body when the shared Description box is left empty; without this the
+   * visible, filled box would be ignored and the composer would ask for
+   * "a little more" even though the person has written plenty.
+   */
+  details?: Readonly<Record<string, string>>;
+}
+
+/** The text the "little description" rule checks: the usable shared text, else the type's own body field. */
+export function descriptionText(values: ComposerValues): string {
+  const shared = values.description.trim();
+  const key = bodyFieldFor(values.typeId);
+  const own = key ? (values.details?.[key] ?? '').trim() : '';
+  // A typed Description always wins when it is long enough (or when neither
+  // box qualifies). Only a too-short Description yields to a complete body
+  // field, so the composer never rejects text the person can see.
+  const min = configFor(values.typeId).minDescription;
+  if (shared.length >= min || own.length < min) return shared;
+  return own;
 }
 
 export type ComposerField = 'type' | 'title' | 'description';
@@ -98,7 +121,7 @@ export function validateDraft(values: ComposerValues): ValidationResult {
   const config = configFor(values.typeId);
   const errors: FieldErrors = {};
   if (!values.typeId) errors.type = 'Choose what you are posting.';
-  if (values.description.trim().length < config.minDescription) {
+  if (descriptionText(values).length < config.minDescription) {
     errors.description = `Write a little more: at least ${config.minDescription} characters.`;
   }
   return { errors, first: errors.type ?? errors.description ?? null };
