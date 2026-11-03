@@ -104,69 +104,40 @@ describe('mergeResume into an empty form', () => {
   });
 });
 
-describe('mergeResume never overwrites what the person typed', () => {
-  const typed: ProfileDraft = {
-    location: 'Kochi',
-    about: 'My own words.',
-    linkedin: 'https://linkedin.com/in/mine',
-    portfolio: '',
+describe('mergeResume replaces what an earlier resume filled', () => {
+  const second: ParsedResume = {
+    education: [{ institution: 'IIT Bombay', level: 'master', startYear: 2020 }],
+    experience: [{ organisation: 'Initech', title: 'Analyst', startYear: 2023 }],
     skills: ['Go'],
-    languages: [{ name: 'Tamil', level: 'Native' }],
-    education: [
-      {
-        ...emptyEducation(),
-        institution: 'Anna University',
-        level: 'Bachelor',
-        start: { month: '', year: '2018' },
-      },
-    ],
-    experience: [
-      {
-        ...emptyExperience(),
-        organisation: 'Acme Labs',
-        jobTitle: 'Robotics Engineer',
-      },
-    ],
+    languages: [{ name: 'Hindi', level: 'Fluent' }],
   };
-  const { next, filled } = mergeResume(typed, PARSED);
 
-  it('keeps single fields that already have a value', () => {
-    expect(next.location).toBe('Kochi');
-    expect(next.about).toBe('My own words.');
-    expect(next.linkedin).toBe('https://linkedin.com/in/mine');
-    expect(next.portfolio).toBe('https://github.com/priya'); // was empty
-    expect(filled.details).toBe(1);
+  it('keeps only the new resume lists, with no old rows', () => {
+    const first = mergeResume(empty(), PARSED).next;
+    const { next } = mergeResume(first, second);
+    expect(next.skills).toEqual(['Go']);
+    expect(next.languages.map((l) => l.name)).toEqual(['Hindi']);
+    expect(next.education.map((e) => e.institution)).toEqual(['IIT Bombay']);
+    expect(next.experience.map((e) => e.organisation)).toEqual(['Initech']);
   });
 
-  it('adds to the lists and skips duplicates', () => {
-    expect(next.skills).toEqual(['Go', 'Python', 'ROS']);
-    expect(next.languages.map((l) => l.name)).toEqual(['Tamil', 'English']);
-    // Anna University (same start year) is already there; IIT is new.
-    expect(next.education.map((e) => e.institution)).toEqual([
-      'Anna University',
-      'Indian Institute of Technology Madras',
-    ]);
-    // Acme Labs / Robotics Engineer is already there; Globex is new.
-    expect(next.experience.map((e) => e.organisation)).toEqual([
-      'Acme Labs',
-      'Globex',
-    ]);
-    expect(filled).toMatchObject({
-      education: 1,
-      experience: 1,
-      skills: 2,
-      languages: 1,
+  it('is idempotent when the same resume is uploaded again', () => {
+    const first = mergeResume(empty(), PARSED).next;
+    expect(mergeResume(first, PARSED).next).toEqual(first);
+  });
+
+  it('drops a section the resume lists twice', () => {
+    const { next } = mergeResume(empty(), {
+      ...second,
+      skills: ['Go', 'go', ' GO '],
     });
-  });
-
-  it('keeps the typed entries untouched and first', () => {
-    expect(next.education[0]).toBe(typed.education[0]);
-    expect(next.experience[0]).toBe(typed.experience[0]);
+    expect(next.skills).toEqual(['Go']);
   });
 
   it('does not change the object it was given', () => {
-    expect(typed.skills).toEqual(['Go']);
-    expect(typed.education).toHaveLength(1);
+    const first = mergeResume(empty(), PARSED).next;
+    mergeResume(first, second);
+    expect(first.skills).toEqual(['Python', 'ROS']);
   });
 });
 

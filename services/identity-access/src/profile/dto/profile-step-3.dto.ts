@@ -3,11 +3,14 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUrl,
+  Max,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 
@@ -51,24 +54,61 @@ export class LanguageEntryDto {
   level!: string;
 }
 
+/** One certification row (users.certifications JSON: [{ name, issuer, year, credential_url }]). */
+export class CertificationEntryDto {
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty({ message: 'Each certification needs a name' })
+  @MaxLength(PROFILE_LIMITS.CERTIFICATION_NAME_MAX)
+  name!: string;
+
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty({ message: 'Each certification needs the organisation that issued it' })
+  @MaxLength(PROFILE_LIMITS.CERTIFICATION_ISSUER_MAX)
+  issuer!: string;
+
+  /** The year it was awarded; left out when the person does not know it. */
+  @IsOptional()
+  @IsInt()
+  @Min(PROFILE_LIMITS.CERTIFICATION_YEAR_MIN)
+  @Max(PROFILE_LIMITS.CERTIFICATION_YEAR_MAX)
+  year?: number;
+
+  /** A link to verify it. Empty means none. Web links only, so nothing else can be stored. */
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsUrl({ protocols: ['http', 'https'], require_tld: true }, {
+    message: 'Please enter a valid credential link',
+  })
+  @MaxLength(PROFILE_LIMITS.CERTIFICATION_URL_MAX)
+  credentialUrl?: string | null;
+}
+
 /**
- * M2-4-05 step 3 (Show your work). Skills are normalised to lower-case and
- * de-duplicated before the limits run, matching canAddSkill() in the web
- * client.
+ * M2-4-05 step 3 (Show your work). Skills are trimmed, inner runs of spaces
+ * are collapsed, and duplicates are dropped without regard to case - but the
+ * spelling the person typed (AutoCAD, CNC, CFD) is kept for display. Search
+ * and matching are case-insensitive, so lower-casing is not needed here.
  */
+const normaliseSkills = ({ value }: { value: unknown }) => {
+  if (!Array.isArray(value)) return value;
+
+  const seen = new Set<string>();
+  const skills: string[] = [];
+  for (const raw of value) {
+    if (typeof raw !== 'string') continue;
+    const name = raw.trim().replace(/\s+/g, ' ');
+    const key = name.toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    skills.push(name);
+  }
+  return skills;
+};
+
 export class ProfileStep3Dto {
-  @Transform(({ value }) =>
-    Array.isArray(value)
-      ? [
-          ...new Set(
-            value
-              .filter((skill): skill is string => typeof skill === 'string')
-              .map((skill) => skill.trim().toLowerCase())
-              .filter(Boolean),
-          ),
-        ]
-      : value,
-  )
+  @Transform(normaliseSkills)
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(PROFILE_LIMITS.SKILLS_MAX)
@@ -83,6 +123,14 @@ export class ProfileStep3Dto {
   @ValidateNested({ each: true })
   @Type(() => LanguageEntryDto)
   languages?: LanguageEntryDto[];
+
+  /** The whole list, replacing the saved one; an empty list clears it. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(PROFILE_LIMITS.CERTIFICATIONS_MAX)
+  @ValidateNested({ each: true })
+  @Type(() => CertificationEntryDto)
+  certifications?: CertificationEntryDto[];
 
   @Transform(trimOrNull)
   @IsOptional()

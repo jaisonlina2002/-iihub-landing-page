@@ -55,36 +55,57 @@ export function presetIdOf(value: string | null | undefined): string | null {
 
 export const COVER_WIDTH = 1200;
 export const COVER_HEIGHT = 300;
+/** What the picker tells people to aim for. The cover box on every screen has this 4:1 shape. */
+export const COVER_RECOMMENDED = `${COVER_WIDTH} × ${COVER_HEIGHT} px (4:1)`;
 /** Under the server's 250,000-character cap, with room to spare. */
 export const COVER_MAX_CHARS = 220_000;
 
-/** The centred 4:1 band to cut out of a width x height picture. */
-export function bandCrop(width: number, height: number) {
+/**
+ * Where the whole picture goes inside the 4:1 cover: as large as it can be without
+ * being cut, centred. A picture that is not 4:1 leaves bands at the sides or top and
+ * bottom; those are filled with a soft blur of the same picture (see fitCover).
+ */
+export function fitWithin(width: number, height: number) {
   const ratio = COVER_WIDTH / COVER_HEIGHT;
   if (width / height > ratio) {
-    const sw = Math.floor(height * ratio);
-    return { sx: Math.floor((width - sw) / 2), sy: 0, sw, sh: height };
+    const dh = Math.round(COVER_WIDTH * (height / width));
+    return { dx: 0, dy: Math.round((COVER_HEIGHT - dh) / 2), dw: COVER_WIDTH, dh };
   }
-  const sh = Math.floor(width / ratio);
-  return { sx: 0, sy: Math.floor((height - sh) / 2), sw: width, sh };
+  const dw = Math.round(COVER_HEIGHT * (width / height));
+  return { dx: Math.round((COVER_WIDTH - dw) / 2), dy: 0, dw, dh: COVER_HEIGHT };
 }
 
-/** Crops a chosen picture to a wide band, shrinks it and returns a small JPEG data URL. */
+/**
+ * Shrinks a chosen picture into the 1200 x 300 cover and returns a small JPEG data URL.
+ * Nothing is cropped: the whole picture is kept. Any left-over space is a blurred, enlarged
+ * copy of the picture, so there are no hard empty bars.
+ */
 export async function fitCover(file: File): Promise<string> {
   const problem = validateAvatarFile(file);
   if (problem) throw new Error(problem);
 
   const image = await loadImage(file);
-  const { sx, sy, sw, sh } = bandCrop(image.naturalWidth, image.naturalHeight);
+  const { naturalWidth: width, naturalHeight: height } = image;
+  const { dx, dy, dw, dh } = fitWithin(width, height);
 
   const canvas = document.createElement('canvas');
   canvas.width = COVER_WIDTH;
   canvas.height = COVER_HEIGHT;
   const context = canvas.getContext('2d');
   if (!context) throw new Error(AVATAR_ERRORS.read);
-  context.fillStyle = '#ffffff';
+
+  context.fillStyle = '#1E1B4B';
   context.fillRect(0, 0, COVER_WIDTH, COVER_HEIGHT);
-  context.drawImage(image, sx, sy, sw, sh, 0, 0, COVER_WIDTH, COVER_HEIGHT);
+  if (dw < COVER_WIDTH || dh < COVER_HEIGHT) {
+    // The blur backdrop: the same picture, enlarged to fill the cover, softened.
+    const scale = Math.max(COVER_WIDTH / width, COVER_HEIGHT / height);
+    const bw = width * scale;
+    const bh = height * scale;
+    if ('filter' in context) context.filter = 'blur(24px) brightness(0.85)';
+    context.drawImage(image, (COVER_WIDTH - bw) / 2, (COVER_HEIGHT - bh) / 2, bw, bh);
+    if ('filter' in context) context.filter = 'none';
+  }
+  context.drawImage(image, 0, 0, width, height, dx, dy, dw, dh);
 
   for (const quality of [0.85, 0.72, 0.6, 0.48, 0.38]) {
     const dataUrl = canvas.toDataURL('image/jpeg', quality);

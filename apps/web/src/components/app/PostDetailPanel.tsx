@@ -86,20 +86,20 @@ export default function PostDetailPanel({
     </a>
   ) : null;
 
-  const heading = "[font-family:var(--font-outfit),var(--font-inter),sans-serif]";
+  const heading = "font-heading";
 
   return (
-    <div className={`flex w-full flex-col overflow-hidden rounded-2xl bg-white shadow-[0_20px_25px_-5px_rgba(15,23,42,0.18),0_8px_10px_-6px_rgba(15,23,42,0.08)] [font-family:var(--font-inter),sans-serif] ${scrollBody ? "max-h-[calc(100vh-3rem)]" : ""}`}>
+    <div className={`flex w-full flex-col overflow-hidden rounded-2xl bg-white shadow-[0_20px_25px_-5px_rgba(15,23,42,0.18),0_8px_10px_-6px_rgba(15,23,42,0.08)] ${scrollBody ? "max-h-[calc(100dvh-3rem)]" : ""}`}>
       {/* Header */}
       <div className="flex items-center justify-between gap-3 border-b border-[#E2E8F0] bg-white px-4 py-3.5 sm:px-6 sm:py-4">
         <div className="flex min-w-0 items-center gap-2">
           {domainTitle ? <span className="truncate text-xs font-semibold uppercase tracking-wider text-[#3525cd]">{domainTitle}</span> : null}
           {domainTitle && status ? <span aria-hidden="true" className="text-[#565e74]">•</span> : null}
-          {status ? <span className={`truncate rounded px-2 py-0.5 font-mono text-[11px] font-bold uppercase ${TONE[look.pill.tone]}`}>{status}</span> : null}
+          {status ? <span className={`truncate rounded px-2 py-0.5 tabular-nums text-[11px] font-bold uppercase ${TONE[look.pill.tone]}`}>{status}</span> : null}
         </div>
         {onClose ? (
           <div className="flex shrink-0 items-center gap-2">
-            <span className="hidden rounded bg-[#F8FAFC] px-2 py-1 font-mono text-[11px] text-[#565e74] sm:inline-block">ESC to close</span>
+            <span className="hidden rounded bg-[#F8FAFC] px-2 py-1 tabular-nums text-[11px] text-[#565e74] sm:inline-block">ESC to close</span>
             <button
               type="button"
               onClick={onClose}
@@ -130,7 +130,7 @@ export default function PostDetailPanel({
             <span className={`${heading} break-words text-xl font-bold leading-tight text-[#0b1c30]`}>{post.author.displayName}</span>
             <p className="text-[13px] text-[#565e74]">{view.sub ?? accountLine}</p>
             {when ? (
-              <p className="mt-0.5 font-mono text-[11px] text-[#565e74]">
+              <p className="mt-0.5 tabular-nums text-[11px] text-[#565e74]">
                 Published <time dateTime={post.publishedAt}>{when}</time>
               </p>
             ) : null}
@@ -177,7 +177,7 @@ export default function PostDetailPanel({
             {tiles.map((tile) => (
               <div key={tile.key} className="flex min-w-0 flex-col gap-1 rounded-xl bg-[#F8FAFC] p-4">
                 <dt className="text-xs font-medium uppercase tracking-wider text-[#565e74]">{tile.label}</dt>
-                <dd className="break-words font-mono text-lg font-bold leading-6 text-[#0b1c30]">{tile.value}</dd>
+                <dd className="break-words font-heading tabular-nums text-lg font-bold leading-6 text-[#0b1c30]">{tile.value}</dd>
               </div>
             ))}
           </dl>
@@ -196,7 +196,7 @@ export default function PostDetailPanel({
                     rel="noopener noreferrer"
                     className={`flex items-center gap-3 rounded-xl bg-[#F8FAFC] p-3 transition-colors ${file.clean ? "hover:bg-[#e5eeff]" : "opacity-60"}`}
                   >
-                    <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white font-mono text-[11px] font-bold uppercase text-[#3525cd] shadow-sm">
+                    <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white tabular-nums text-[11px] font-bold uppercase text-[#3525cd] shadow-sm">
                       {fileKind(file.fileName)}
                     </span>
                     <span className="min-w-0 flex-1">

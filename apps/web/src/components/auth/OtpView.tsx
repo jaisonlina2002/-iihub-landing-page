@@ -215,7 +215,7 @@ export default function OtpView({
         <div className="flex items-center justify-center gap-2 text-sm text-slate-500">
           <span>
             Didn&apos;t get it? Resend in{' '}
-            <span className="font-mono text-slate-700">{resendIn}</span>
+            <span className="tabular-nums text-slate-700">{resendIn}</span>
           </span>
           <button
             type="button"

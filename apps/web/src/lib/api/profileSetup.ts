@@ -42,9 +42,18 @@ export type ProfileStep2Payload = {
   experience: ExperienceFields[];
 };
 
+/** A certification as the form holds it. `year` is "" or a four-digit year; `credentialUrl` is "" or a web link. */
+export type Certification = {
+  name: string;
+  issuer: string;
+  year: string;
+  credentialUrl: string;
+};
+
 export type ProfileStep3Payload = {
-  skills: string[];
-  languages: { name: string; level: string }[];
+  skills?: string[];
+  languages?: { name: string; level: string }[];
+  certifications?: Certification[];
   linkedin?: string;
   portfolio?: string;
 };
@@ -62,6 +71,7 @@ export type ProfileSetupData = {
   experience: ExperienceFields[];
   skills: string[];
   languages: { name: string; level: string }[];
+  certifications: Certification[];
   linkedin: string;
   portfolio: string;
 };
@@ -179,6 +189,15 @@ function mapStep3(p: ProfileStep3Payload) {
   return {
     skills: p.skills,
     languages: p.languages,
+    // Blank rows are dropped; a year or link left empty is not sent at all.
+    certifications: p.certifications
+      ?.filter((c) => c.name.trim() !== "" || c.issuer.trim() !== "")
+      .map((c) => ({
+        name: c.name.trim(),
+        issuer: c.issuer.trim(),
+        year: /^\d{4}$/.test(c.year.trim()) ? Number(c.year.trim()) : undefined,
+        credentialUrl: c.credentialUrl.trim() || undefined,
+      })),
     linkedin: p.linkedin,
     portfolio: p.portfolio,
   };
@@ -239,6 +258,14 @@ function fromApi(response: any): ProfileSetupData {
       ? raw.languages.map((l: any) => ({
           name: str(l?.name),
           level: str(l?.level) || "Conversational",
+        }))
+      : [],
+    certifications: Array.isArray(raw.certifications)
+      ? raw.certifications.map((c: any) => ({
+          name: str(c?.name),
+          issuer: str(c?.issuer),
+          year: c?.year ? String(c.year) : "",
+          credentialUrl: str(c?.credentialUrl),
         }))
       : [],
     linkedin: str(raw.linkedin),

@@ -20,9 +20,15 @@ const saved = {
   education: [],
   experience: [{ organisation: 'Acme Labs', jobTitle: 'Intern', start: { month: '1', year: '2026' }, end: empty, current: true }],
   skills: ['ROS2'],
+  certifications: [{ name: 'AWS Cloud Practitioner', issuer: 'Amazon Web Services', year: '2025', credentialUrl: '' }],
   languages: [],
   linkedin: '',
   portfolio: '',
+};
+
+/** Types into a field by its id (the certification rows share their label text). */
+const typeInto = (id: string, value: string) => {
+  fireEvent.change(document.getElementById(id) as HTMLInputElement, { target: { value } });
 };
 
 const getMock = getProfileSetup as jest.Mock;
@@ -47,8 +53,12 @@ describe('Profile editor', () => {
     act(() => editProfileSection('about'));
     const about = await screen.findByLabelText('About me');
     expect(about).toHaveValue('Builds robots.');
+    // The counter is the field's own read-out, not a separate block of copy.
+    expect(document.getElementById('edit-about-count')).toHaveTextContent('14/3000');
+    expect(about).toHaveAttribute('aria-describedby', 'edit-about-help edit-about-count');
 
     fireEvent.change(about, { target: { value: 'Builds robots and drones.' } });
+    expect(document.getElementById('edit-about-count')).toHaveTextContent('25/3000');
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
     // One save writes all three steps: about, timeline, then skills.
@@ -67,13 +77,66 @@ describe('Profile editor', () => {
 
   it('opens with the saved career timeline and saves it as step 2', async () => {
     render(<ProfileEditor />);
-    act(() => editProfileSection('timeline'));
+    act(() => editProfileSection('about'));
+    await screen.findByLabelText('About me');
 
     expect(await screen.findByRole('dialog', { name: 'Edit Profile' })).toBeInTheDocument();
     expect(await screen.findByDisplayValue('Acme Labs')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(saveMock).toHaveBeenCalledWith(2, expect.objectContaining({ experience: expect.any(Array) })));
+  });
+
+  it('shows the photo controls, the location help and the persona toggles of the redesigned about form', async () => {
+    render(<ProfileEditor />);
+    act(() => editProfileSection('about'));
+    await screen.findByLabelText('About me');
+
+    expect(screen.getByText('Add photo')).toBeInTheDocument();
+    expect(screen.getByText(/We crop it to a square/i)).toBeInTheDocument();
+    expect(screen.getByText(/so people nearby can find you/i)).toBeInTheDocument();
+
+    const student = screen.getByRole('button', { name: 'Student' });
+    expect(student).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(student);
+    expect(student).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Mentor' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('edits certifications in the combined editor and saves them along with every step', async () => {
+    render(<ProfileEditor />);
+    act(() => editProfileSection('certifications'));
+
+    expect(await screen.findByRole('dialog', { name: 'Edit Profile' })).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('AWS Cloud Practitioner')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add certification' }));
+    typeInto('cert-1-name', 'NPTEL Python');
+    typeInto('cert-1-issuer', 'IIT Madras');
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // One save still writes all three steps; the new row travels with step 3.
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(3));
+    expect(saveMock.mock.calls[2][0]).toBe(3);
+    const step3 = saveMock.mock.calls[2][1];
+    expect(step3.certifications.map((c: { name: string }) => c.name)).toEqual(['AWS Cloud Practitioner', 'NPTEL Python']);
+  });
+
+  it('refuses a bad year or link, and a row with only half filled in, without saving', async () => {
+    render(<ProfileEditor />);
+    act(() => editProfileSection('certifications'));
+    await screen.findByDisplayValue('AWS Cloud Practitioner');
+
+    typeInto('cert-0-year', '1900');
+    typeInto('cert-0-link', 'javascript:alert(1)');
+    fireEvent.click(screen.getByRole('button', { name: 'Add certification' }));
+    typeInto('cert-1-name', 'Half done');
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText(/Enter a year between 1950 and 2100/)).toBeInTheDocument();
+    expect(screen.getByText(/Enter a valid link starting with https/)).toBeInTheDocument();
+    expect(screen.getByText('Enter who issued it.')).toBeInTheDocument();
+    expect(saveMock).not.toHaveBeenCalled();
   });
 
   it('keeps the editor open and shows the message when saving fails', async () => {

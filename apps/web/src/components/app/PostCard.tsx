@@ -11,6 +11,8 @@ import EngagementBar from "./EngagementBar";
 import Glyph from "./Glyph";
 import PostAuthorsDrawer from "./PostAuthorsDrawer";
 import PostCardTabs from "./PostCardTabs";
+import { ArrowRight, CalendarDays, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Paperclip, Timer, Users } from "lucide-react";
+import { formatDate } from "@/lib/preferences";
 
 /**
  * One published post, drawn like the Stitch "Vibrant Bharat Tech" feed:
@@ -49,6 +51,20 @@ const PATH = {
   arrow: "M5 12h14M13 6l6 6-6 6",
 } as const;
 
+// The pill glyphs as lucide icons (the shared component library), so the
+// cards inherit the same stroke and sizing everywhere.
+const PILL_ICON = {
+  lock: Lock,
+  chip: Cpu,
+  check: CircleCheck,
+  globe: Globe,
+  users: Users,
+  timer: Timer,
+  coins: Coins,
+  heart: Heart,
+  event: CalendarDays,
+} as const;
+
 /** The pill colours of the design. */
 export const TONE = {
   amber: "bg-amber-50 text-amber-800 border border-amber-200",
@@ -71,7 +87,7 @@ export interface Look {
   avatar: string;
   square: boolean;
   button: keyof typeof BUTTON;
-  pill: { tone: keyof typeof TONE; icon?: keyof typeof PATH; mono?: boolean; text: (f: (key: string) => string, v: CardView) => string };
+  pill: { tone: keyof typeof TONE; icon?: keyof typeof PILL_ICON; mono?: boolean; text: (f: (key: string) => string, v: CardView) => string };
 }
 
 export const LOOKS: Record<string, Look> = {
@@ -104,7 +120,7 @@ export function timeAgo(iso: string, now: Date = new Date()): string {
   if (seconds < SECONDS.h) return `${Math.floor(seconds / SECONDS.m)}m ago`;
   if (seconds < SECONDS.d) return `${Math.floor(seconds / SECONDS.h)}h ago`;
   if (seconds < SECONDS.d * 7) return `${Math.floor(seconds / SECONDS.d)}d ago`;
-  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  return formatDate(iso);
 }
 
 function Dot() {
@@ -144,6 +160,7 @@ export default function PostCard({
   // that profile, several show the list). It closes on its ✕, a click
   // outside or Esc.
   const [drawer, setDrawer] = useState<null | "author" | "team" | "member">(null);
+  const PillIcon = look.pill.icon ? PILL_ICON[look.pill.icon] : null;
   const f = (key: string) => fieldText(post.postType, post.details, key);
   const team = teamMembersOf(post.details);
   // The prototype's mentor pill: the same field the info strip used to lead
@@ -210,7 +227,7 @@ export default function PostCard({
   return (
     <article
       data-testid="feed-post"
-      className="[font-family:var(--font-inter),sans-serif] relative flex flex-col overflow-hidden rounded-2xl border border-[#c3ceec] bg-white shadow-card transition hover:border-[#b8b3ff] hover:shadow-[0_4px_20px_rgba(53,37,205,0.10)] focus-within:ring-2 focus-within:ring-[#4f46e5]/25"
+      className="relative flex flex-col overflow-hidden rounded-2xl border border-[#c3ceec] bg-white shadow-card transition hover:border-[#b8b3ff] hover:shadow-[0_4px_20px_rgba(53,37,205,0.10)] focus-within:ring-2 focus-within:ring-[#4f46e5]/25"
     >
       <div className="flex flex-col gap-3.5 p-5 sm:p-6">
         {/* Header: Author info, verified status & Domain/Status badges */}
@@ -228,14 +245,14 @@ export default function PostCard({
             ) : (
               <span
                 aria-hidden="true"
-                className={`[font-family:var(--font-outfit),var(--font-inter),sans-serif] flex h-11 w-11 shrink-0 items-center justify-center text-sm font-bold ${avatarShape} ${look.avatar}`}
+                className={`font-heading flex h-11 w-11 shrink-0 items-center justify-center text-sm font-bold ${avatarShape} ${look.avatar}`}
               >
                 {initialsOf(post.author.displayName)}
               </span>
             )}
             <div className="flex min-w-0 flex-col">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="[font-family:var(--font-outfit),var(--font-inter),sans-serif] break-words text-[16px] sm:text-[17px] font-bold leading-tight text-[#0b1c30]">
+                <span className="font-heading break-words text-[16px] sm:text-[17px] font-bold leading-tight text-[#0b1c30]">
                   {post.author.displayName}
                 </span>
                 {isVerifiedAccount ? (
@@ -271,16 +288,16 @@ export default function PostCard({
               </span>
             ) : f("ip") ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#128807]">
-                <Glyph d={PATH.lock} className="h-3.5 w-3.5" />
+                <Lock className="h-3.5 w-3.5" strokeWidth={1.9} aria-hidden="true" />
                 IP: {f("ip")}
               </span>
             ) : pillText ? (
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ${TONE[look.pill.tone]} ${
-                  look.pill.mono ? "font-mono font-semibold uppercase" : "font-semibold"
+                  look.pill.mono ? "tabular-nums font-semibold uppercase" : "font-semibold"
                 }`}
               >
-                {look.pill.icon ? <Glyph d={PATH[look.pill.icon]} className="h-3.5 w-3.5 shrink-0" /> : null}
+                {PillIcon ? <PillIcon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" /> : null}
                 <span>{pillText}</span>
               </span>
             ) : null}
@@ -325,10 +342,10 @@ export default function PostCard({
           {pillText && isVerifiedAccount ? (
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs ${TONE[look.pill.tone]} ${
-                look.pill.mono ? "font-mono font-semibold" : "font-semibold"
+                look.pill.mono ? "tabular-nums font-semibold" : "font-semibold"
               }`}
             >
-              {look.pill.icon ? <Glyph d={PATH[look.pill.icon]} className="h-3.5 w-3.5 shrink-0" /> : null}
+              {PillIcon ? <PillIcon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" /> : null}
               <span>{pillText}</span>
             </span>
           ) : null}
@@ -356,7 +373,7 @@ export default function PostCard({
 
         {/* Title and Excerpt */}
         <div className="flex flex-col gap-2">
-          <h3 className="[font-family:var(--font-outfit),var(--font-inter),sans-serif] break-words text-xl sm:text-[22px] font-bold leading-snug tracking-tight text-[#0b1c30]">
+          <h3 className="font-heading break-words text-xl sm:text-[22px] font-bold leading-snug tracking-tight text-[#0b1c30]">
             <Link
               href={`/post/${post.id}`}
               onClick={open(false)}
@@ -410,7 +427,7 @@ export default function PostCard({
           </div>
         ) : (post.attachmentCount ?? 0) > 0 ? (
           <p className="flex items-center gap-1.5 text-xs font-medium text-[#565e74]">
-            <Glyph d="M21 12l-8.5 8.5a5 5 0 0 1-7-7L14 5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 8" className="h-4 w-4" />
+            <Paperclip className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
             {post.attachmentCount} {post.attachmentCount === 1 ? "file" : "files"} attached
           </p>
         ) : null}
@@ -423,7 +440,7 @@ export default function PostCard({
                 const now = index === view.steps!.current;
                 return (
                   <li key={name} className="flex items-center gap-2" aria-current={now ? "step" : undefined}>
-                    {index > 0 ? <Glyph d={PATH.arrow} className="h-3.5 w-3.5 text-[#777587]" /> : null}
+                    {index > 0 ? <ArrowRight className="h-3.5 w-3.5 text-[#777587]" strokeWidth={1.9} aria-hidden="true" /> : null}
                     {now ? (
                       <span
                         className={`rounded-full px-2.5 py-0.5 font-semibold text-white ${
@@ -465,7 +482,7 @@ export default function PostCard({
               >
                 <dt className="text-xs font-medium text-[#565e74]">{tile.label}</dt>
                 <dd
-                  className={`[font-family:var(--font-outfit),var(--font-inter),sans-serif] mt-0.5 break-words text-xl font-bold leading-7 ${
+                  className={`font-heading mt-0.5 break-words text-xl font-bold leading-7 ${
                     index === 0 && /^[₹\d]/.test(tile.value) ? "text-[#128807]" : "text-[#0b1c30]"
                   }`}
                 >
@@ -481,18 +498,7 @@ export default function PostCard({
           <ul className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[#E2E8F0]/80 bg-[#F8FAFC] p-3 text-xs font-medium">
             {items.map((item) => (
               <li key={item.key} className="flex items-center gap-2 text-[#0b1c30]">
-                <svg
-                  viewBox="0 0 24 24"
-                  className="h-[18px] w-[18px] shrink-0 text-[#128807]"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d={PATH.check} />
-                </svg>
+                <CircleCheck className="h-[18px] w-[18px] shrink-0 text-[#128807]" strokeWidth={1.9} aria-hidden="true" />
                 <span>
                   {item.label}: {item.value}
                 </span>

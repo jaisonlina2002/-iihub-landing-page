@@ -44,17 +44,10 @@
     linear-gradient(180deg, #d5ddf4 0, #e1e7f7 520px, #e6eaf8 100%);
   background-attachment: fixed;
   color: #0f172a;
-  /* Prototype typeface. Headings use the same family here, and `font-mono`
-     (small labels, figures) is JetBrains Mono, as in the prototype. */
-  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-}
-
-.app-theme .font-heading {
-  font-family: var(--font-outfit), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-}
-
-.app-theme .font-mono {
-  font-family: var(--font-jetbrains), ui-monospace, monospace;
+  /* Fonts come from one place (src/assets/fonts/fonts.ts) and are picked by
+     class: the default is the primary face, `font-heading` the secondary,
+     `font-mono` the mono. No screen sets a font-family of its own. */
+  font-family: var(--font-primary), ui-sans-serif, system-ui, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -67,22 +60,24 @@
 body {
   color: var(--foreground);
   background: var(--background);
-  /* Inter - the UI typeface. Headings opt out via `.font-heading` below. */
-  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  /* The primary face. Headings and numbers use `font-heading` (the secondary face). */
+  font-family: var(--font-primary), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Every heading uses the secondary face by default, so a heading never has to remember
+   to ask for it (the Tailwind class `font-heading` is for other text, such as big numbers). */
+@layer base {
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-secondary), var(--font-primary), ui-sans-serif, system-ui, sans-serif;
+  }
 }
 
 @layer utilities {
   .text-balance {
     text-wrap: balance;
-  }
-
-  /*
-   * Outfit, applied only to the auth screen headings (AuthCard's <h1>).
-   * Everything else - inputs, buttons, subtitles, labels - inherits Inter
-   * from the body rule above.
-   */
-  .font-heading {
-    font-family: var(--font-outfit), ui-sans-serif, system-ui, sans-serif;
   }
 }
 
@@ -180,3 +175,12 @@ body {
 @keyframes app-drawer-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
 .app-drawer-in { animation: app-drawer-in 0.3s ease-in-out; }
 @media (prefers-reduced-motion: reduce) { .app-drawer-in { animation: none; } }
+
+/* Phones: a field under 16px makes iOS Safari zoom the page in when it is tapped. */
+@media (max-width: 639px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

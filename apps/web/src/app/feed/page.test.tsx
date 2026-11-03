@@ -61,9 +61,10 @@ jest.mock('@/components/app/useMe', () => {
   };
 });
 
+const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({
   usePathname: () => '/feed',
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), replace: mockReplace }),
 }));
 
 jest.mock('@/lib/api/client', () => ({
@@ -91,6 +92,8 @@ const feedPost: FeedPost = {
     stats: { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false },
 };
 
+const signedIn = { username: 'asha', avatarUrl: '', coverUrl: '', location: '', about: '', personas: [], education: [], experience: [], skills: [], languages: [], linkedin: '', portfolio: '' };
+
 let mounted: ReturnType<typeof render> | null = null;
 
 const setState = (overrides: Partial<FeedValues>) => {
@@ -116,7 +119,25 @@ describe('feed page (M2-5-PST-09)', () => {
       retry: jest.fn(),
       loadMore: jest.fn(),
     });
+    // Signed in by default; the loading and signed-out cases set their own.
+    (setMe as unknown as jest.Mock)({ me: signedIn, error: null });
+  });
+
+  it('shows nothing of the feed while it is not yet known whether the person is signed in', () => {
     (setMe as unknown as jest.Mock)({ me: null, error: null });
+    setState({ posts: [feedPost], total: 1, status: 'ready' });
+    expect(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByRole('tab', { name: 'All posts' })).toBeNull();
+    expect(screen.queryByText('Campus hackathon')).toBeNull();
+  });
+
+  it('goes straight to the sign-in page, with its banner, when a refresh finds the session over', () => {
+    (setMe as unknown as jest.Mock)({ me: null, error: 'Session Expired - Please Login Again' });
+    setState({ posts: [feedPost], total: 1, status: 'ready' });
+    expect(mockReplace).toHaveBeenCalledWith('/login?error=session_expired');
+    // And the feed never shows in between.
+    expect(screen.queryByText('Campus hackathon')).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'All posts' })).toBeNull();
   });
 
   it('renders each published post as a card with type, title, excerpt, tags, author and date', () => {
@@ -136,7 +157,7 @@ describe('feed page (M2-5-PST-09)', () => {
     expect(screen.getByText('What You Can Post')).toBeInTheDocument();
   });
 
-  it('shows the Institutes & Labs card with real pages, each linking to its own page, and a Drafts row', async () => {
+  it('shows the Institutes & Labs card with real pages, each linking to its own page, and no Drafts row in it', async () => {
     const get = (jest.requireMock('@/lib/api/client') as { apiClient: { get: jest.Mock } }).apiClient.get;
     get.mockImplementation(async (url: string) =>
       String(url).startsWith('/api/pages')
@@ -156,7 +177,8 @@ describe('feed page (M2-5-PST-09)', () => {
     expect(within(card).getByRole('link', { name: /IISc Robotics Lab/ })).toHaveAttribute('href', '/institution/iisc-robotics');
     expect(within(card).getByRole('link', { name: /Acme Labs/ })).toHaveAttribute('href', '/company/acme');
     expect(within(card).getByText('Verified')).toBeInTheDocument();
-    expect(within(card).getByRole('button', { name: /Drafts/ })).toBeInTheDocument();
+    // Drafts live in the "My drafts" tab, not in this card.
+    expect(within(card).queryByRole('button', { name: /Drafts/ })).toBeNull();
   });
 
   it('says how many posts are showing, and marks the end of the list', () => {
@@ -226,10 +248,13 @@ describe('feed page (M2-5-PST-09)', () => {
 
     const order = () => screen.getAllByTestId('feed-post').map((c) => (c.textContent?.includes('Loved post') ? 'loved' : 'quiet'));
     expect(order()).toEqual(['quiet', 'loved']);
-    const select = screen.getByRole('combobox', { name: 'Sort by' });
-    expect(Array.from((select as HTMLSelectElement).options).map((o) => o.text)).toEqual(['Newest first', 'Most liked']);
+    const group = screen.getByRole('radiogroup', { name: 'Sort by' });
+    const choices = within(group).getAllByRole('radio');
+    expect(choices.map((c) => c.textContent)).toEqual(['Newest', 'Most liked']);
+    expect(within(group).getByRole('radio', { name: 'Newest' })).toBeChecked();
 
-    fireEvent.change(select, { target: { value: 'liked' } });
+    fireEvent.click(within(group).getByRole('radio', { name: 'Most liked' }));
+    expect(within(group).getByRole('radio', { name: 'Most liked' })).toBeChecked();
     expect(order()).toEqual(['loved', 'quiet']);
 
     // The old "verified talent only" checkbox filtered nothing real, so it is gone.

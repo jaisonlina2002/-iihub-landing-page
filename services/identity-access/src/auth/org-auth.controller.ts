@@ -9,12 +9,10 @@ import {
   Query,
   Req,
   Res,
-  UseGuards,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 
 import { AuditService } from '../audit/audit.service';
-import { RateLimitGuard } from '../rate-limit/rate-limit.guard';
 
 import { AuthService } from './auth.service';
 import { OrgLoginDto } from './dto/org-login.dto';
@@ -54,8 +52,7 @@ export class OrgAuthController {
   ) {}
 
   @Public()
-  @UseGuards(RateLimitGuard)
-  @Post('register')
+    @Post('register')
   async register(@Body() dto: OrgRegisterDto, @Req() request: Request) {
     const result = await this.orgRegistration.register(dto, {
       ipAddress: request.ip,
@@ -72,8 +69,7 @@ export class OrgAuthController {
   }
 
   @Public()
-  @UseGuards(RateLimitGuard)
-  @Post('login')
+    @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(
     @Body() loginDto: OrgLoginDto,
@@ -170,8 +166,7 @@ export class OrgAuthController {
    * the domain.
    */
   @Public()
-  @UseGuards(RateLimitGuard)
-  @Get('domain-status')
+    @Get('domain-status')
   async domainStatus(@Query() query: OrgDomainStatusQueryDto) {
     return { registered: await this.orgRegistration.isDomainTaken(query.domain) };
   }

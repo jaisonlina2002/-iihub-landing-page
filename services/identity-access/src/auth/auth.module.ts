@@ -5,6 +5,7 @@ import { JwtModule } from '@nestjs/jwt';
 
 import { OtpModule } from '../otp/otp.module';
 import { RateLimitModule } from '../rate-limit/rate-limit.module';
+import { RateLimitGuard } from '../rate-limit/rate-limit.guard';
 
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
@@ -51,6 +52,13 @@ import { RbacService } from './rbac/rbac.service';
     RbacService,
     PlatformAdminAuthService,
     { provide: APP_GUARD, useClass: RbacGuard },
+    // Global, runs last: the rate-limit floor. Registered here (AuthModule) and
+    // not in RateLimitModule on purpose - Nest applies global guards in module
+    // scan order, and AuthModule's own providers are scanned after the modules
+    // it imports, so placing it here keeps the order SessionGuard ->
+    // RbacGuard -> RateLimitGuard. Without this the rate-limit guard ran first
+    // and authenticated traffic was counted per IP instead of per user.
+    { provide: APP_GUARD, useClass: RateLimitGuard },
   ],
   exports: [
     SessionService,

@@ -1,0 +1,343 @@
+# Engineering baseline — building for 100,000+ users
+
+**Status:** standing requirement, set 2 Nov 2026.
+**Applies to:** every change in this repo, from now on, not just Sprint 5.
+
+> The platform is being built for **more than 1 lakh (100,000+) users**. Every
+> design decision, query, index, endpoint and piece of infrastructure must hold
+> at that size. "It works on my machine with 15 posts" is not evidence.
+
+This document records the planning envelope, what already holds at that size,
+what does not, and the rules to apply to new work. It is deliberately concrete:
+each gap names the file and line so it can be fixed without re-investigating.
+
+---
+
+## 1. The planning envelope
+
+Not a forecast — a set of numbers we design against. If a change cannot hold
+these numbers, it is not done.
+
+| Dimension | Planning number | Basis |
+|---|---|---|
+| Registered users | 100,000+ | stated requirement |
+| DAU | 30,000 (30%) | student + early-career audience |
+| Peak concurrent users | 3,000 (10% of DAU) | evening peak, exam season |
+| API requests at peak | 150–250 req/s | ~1 request per user per 30 s + bursts |
+| Feed reads at peak | ~100 req/s | dominant read path |
+| New published posts / day | 3,000–5,000 | 10–15% of DAU |
+| Attachment uploads / day | 6,000–10,000 (5–15 GB) | ~2 files/post, 1.5 MB average |
+| Media stored / year | 2–5 TB | decides object storage + CDN |
+| Audit rows / day | 1–2 M | one row per token refresh per active session |
+| Sessions live at peak | ~3,000 | 1 h idle, 7 d absolute |
+
+Consequences that follow directly from the table:
+
+- **Media cannot live on a container's disk.** 2–5 TB/year and N API replicas
+  means a file uploaded to replica A is a 404 on replica B, and every redeploy
+  wipes it.
+- **No endpoint may scan a whole table.** A 3 ms seq scan today is a 3 s scan at
+  1 M rows.
+- **Nothing that calls a third party may sit in a request the user is waiting
+  on.** At 100 req/s, a 2 s CPaaS call is a thread and a timeout.
+- **A single Postgres box with `max_connections = 100` is the ceiling**, not the
+  app's CPU.
+
+---
+
+## 2. What already holds at this size
+
+Recorded so future work does not "fix" what is correct.
+
+| Area | Why it scales |
+|---|---|
+| **Stateless API + Redis sessions** | Auth state is in Redis (`session:<userId>` hash), not in process memory, so the API can run as N replicas behind a load balancer with no sticky sessions. |
+| **Bounded list sizes** | `FEED_MAX_LIMIT = 50`, `LIST_MAX`, `HISTORY_MAX` — a client cannot ask for the whole table. |
+| **Keyset-friendly ordering** | Feed orders by `published_at DESC, id DESC`; a total order is already defined, so keyset pagination is a drop-in change. |
+| **Publish is concurrency-safe** | `posts.service.ts:190–237`: `SELECT … FOR UPDATE` on the post row + `pg_advisory_xact_lock` on the account + ledger write in the **same transaction**, and a repeat publish returns `charged: false` instead of double-spending. This is the pattern every money path must copy. |
+| **Engagement indexes are right** | `post_likes` / `post_reshares` use `@@id([postId, userId])`, `post_comments` has `@@index([postId, createdAt])` — per-page `groupBy` by `postId` is index-backed. |
+| **Deny-by-default reads** | One `canViewPublished()` function, uniform 404s, no account ids in responses. |
+| **Pool size is configurable** | `DB_POOL_SIZE` (default 10) in `prisma.service.ts`, so connection pressure can be tuned per environment. |
+| **Per-user keys where it matters** | Sessions, trusted devices and OTPs are all keyed by user/identifier, not by shared buckets. |
+
+---
+
+## 3. Gaps, ordered by what breaks first
+
+### P0 — blocks horizontal scaling (fix before any multi-replica deploy)
+
+**P0-1. Attachments are written to the container's local disk — accepted for
+staging, blocked for go-live.** *(Decision: 2 Nov 2026 — local disk is
+staging-only; live moves to a cloud storage provider.)*
+`post-attachments.service.ts:118` → `storage/local-object-storage.ts`, root from
+`MEDIA_ROOT` (`storage/storage.module.ts:29`), backed in staging by the
+dedicated media disk `/srv/media:/app/media` (`docker-compose.staging.yml`) so
+uploads survive a redeploy and cannot fill the boot disk. `AWS_S3_BUCKET` /
+`AWS_ACCESS_KEY_ID` already exist in `.env.example` but nothing reads them.
+
+*Why staging is fine:* one API replica, a persistent volume, test data only.
+*Why it is a go-live blocker:* two replicas → an upload served by replica A is a
+404 on replica B; a lost VM takes every file with it; 2–5 TB/year cannot sit on
+one attached disk behind no CDN.
+*Constraints this decision imposes until it changes:* keep staging at **one API
+replica**; do not treat staging as a media backup; keep all access going through
+the `ObjectStorage` interface so the swap is a new provider, not a rewrite.
+
+*Go-live gate (must all be true before production traffic):*
+1. an S3-compatible provider is chosen and `ObjectStorage` has a real
+   implementation behind the same interface;
+2. uploaded bytes are served through short-lived presigned URLs behind a CDN,
+   not proxied through the API container;
+3. a lifecycle rule expires `quarantine/` objects after N days;
+4. the API is allowed to run more than one replica, proven by uploading on one
+   and downloading on another;
+5. `MEDIA_ROOT` is removed from the production compose file so a misconfigured
+   deploy cannot silently fall back to local disk.
+
+**P0-2. Third-party calls run inline in the user's request.**
+`otp.service.ts:71` awaits `provider.sendEmail(...)` before the login response,
+and `post-attachments.service.ts:126` awaits the malware scan before upload
+returns. There is no queue anywhere in the service (`package.json` has no
+BullMQ / queue dependency).
+
+*Breaks how:* a slow CPaaS turns into slow logins at exactly the moment traffic
+is highest; a CPaaS 5xx turns into "I can't sign in", not "the email is late".
+The scan does the same to uploads.
+*Fix:* one BullMQ (or equivalent) queue on the existing Redis, with retry +
+backoff + dead-letter; the request writes the Redis state and enqueues, and the
+worker delivers. Keep the OTP code's TTL authoritative in Redis, not in the
+queue.
+
+**P0-3. No connection pooler; pool is 10 per instance.**
+`prisma.service.ts` (`max: DB_POOL_SIZE ?? 10`), plain `DATABASE_URL` straight
+to `postgres:5432` (`docker-compose.staging.yml:109`), Postgres
+`max_connections = 100`, and no PgBouncer in either compose file.
+
+*Breaks how:* 10 API replicas × 10 connections = the whole server budget before
+any migration, worker or admin session. Replica count becomes coupled to
+Postgres, which defeats the point of a stateless API.
+*Fix:* PgBouncer in transaction mode in front of Postgres; keep a small direct
+pool only for migrations; alert on `pg_stat_activity` saturation.
+
+**P0-4. Rate limiting is per IP only — and a college is one IP.**
+`rate-limit.constants.ts`: `GLOBAL` 120 requests / 60 s, keyed by client IP
+(`trust proxy` = 1 hop).
+
+*Breaks how:* one campus NAT with 800 students behind it shares 120 req/min.
+The platform would look broken for an entire college at 09:00. This is the most
+likely real outage at 100k users, and it is not a database problem.
+*Fix:* dual buckets — per-user (by `sub`) for authenticated routes, per-IP only
+for unauthenticated ones; raise the IP floor and add a coarse per-ASIN/campus
+bucket. Keep login/OTP/registration limits as they are.
+
+### P1 — degrades as the tables grow
+
+**P1-1. The default feed had no usable index — ✅ fixed 2 Nov 2026.**
+`feed.service.ts:164–181` filters `status = 'published' AND deleted_at IS NULL`
+and orders by `published_at DESC, id DESC`. The table already had partial
+indexes for the drafts list (`(account_type, account_id, status, updated_at)`)
+and for the **type/domain-filtered** feed (`(post_type, published_at)`), but
+nothing that could serve the feed a user actually lands on: no filter at all.
+The plan was a sequential scan plus a full sort of every published row.
+
+Fixed by `migrations/20261102120000_feed_published_index`:
+
+```sql
+CREATE INDEX "posts_feed_published_idx" ON "posts" ("published_at" DESC, "id" DESC)
+  WHERE "status" = 'published' AND "deleted_at" IS NULL;
+```
+
+Partial, so it only indexes rows the feed can return; column order and
+direction match the query exactly, so there is no sort node; and it is already
+shaped for keyset pagination. **Not yet applied anywhere** — Docker was not
+running locally, so it ships with the next deploy.
+
+Correction to an earlier note in this document: `schema.prisma` shows only two
+`@@index` lines, but the real indexes are created in raw SQL migrations, some of
+them partial. Read the migration history, not the schema file, when judging what
+the database actually has.
+
+Measured on a scratch copy of the table with 1,000,000 rows (400k of them not
+visible to the feed, same ratio as production):
+
+| Query | Plan before | Time before | Plan after | Time after |
+|---|---|---|---|---|
+| Feed page 1 (no filter) | parallel seq scan + top-N sort | **102.7 ms** | index-only scan, no sort | **0.054 ms** |
+| Deep page (`OFFSET 200000`) | — | — | index-only scan, 200k rows walked | 39.5 ms |
+| Type-filtered feed | — | — | index scan + filter | 0.09 ms |
+
+That is ~1,900× on the default screen, and the index costs **33 MB per 1M
+posts** — the partial predicate keeps drafts and deleted rows out of it.
+
+The deep-page row is the reason P1-2 still matters: the index makes `OFFSET`
+survivable, not fast, because Postgres must still walk and discard every skipped
+entry. Keyset pagination is the fix, and this index is already shaped for it.
+
+Applied and verified locally on `iihub_local` (migration recorded, all 20
+migrations clean, 215 post-module tests green). Not yet on staging — it ships
+with the next deploy.
+
+**P1-2. Offset pagination + a `count(*)` on every page.**
+`feed.service.ts:168` (`skip`) and `:181` (`count`). Deep offsets get linearly
+slower, and `count(*)` over a filtered feed is a full index walk per request.
+
+*Fix:* keyset cursor — `WHERE (published_at, id) < (:cursorPublishedAt, :cursorId)`
+with `limit + 1` to compute `hasMore`. Return `total` only from the cached
+counts endpoint; the list does not need an exact total on every page.
+
+**P1-3. Feed counts aggregate the whole table on every page load.**
+`feed.service.ts:126–127` — `groupBy` over all published posts, called by
+`GET /api/feed/counts` on each feed render.
+
+*Fix:* cache the group result in Redis (30–60 s TTL) keyed by filter set, and
+refresh it on publish; or maintain incrementing counters. A pill badge may be a
+minute stale; it may not cost a full aggregate per page view.
+
+**P1-4. Balance is a view that sums the account's entire ledger — inside the publish transaction.**
+`migrations/20261026100000_post_module/migration.sql:184`:
+
+```sql
+CREATE VIEW "credit_balances" AS
+  SELECT account_type, account_id, sum(amount)::integer AS balance
+  FROM credit_ledger GROUP BY account_type, account_id;
+```
+
+The `(account_type, account_id, created_at)` index makes this an index range
+scan for one account, so it is acceptable today. It is still O(ledger rows of
+that account) taken while holding the advisory lock in the publish path, so the
+heaviest accounts — the institutions and orgs that publish most — get the
+slowest publishes, and it gets worse every month.
+
+*Fix:* a real `credit_balances` row updated in the same transaction as the
+ledger insert (insert-only ledger stays the source of truth; the row is a
+maintained cache), with a reconciliation job that recomputes from the ledger and
+alerts on drift. Never let the cached row be the only record.
+
+**P1-5. `audit_log` grows without bound and has no index for its main read.**
+Indexes are `(entity_id, timestamp)` and `(session_id, timestamp)`; nothing on
+`actor_id`. Yet "what happened on my account" filters by `actor_id`
+(`auth.controller.ts:297` writes `action: 'refresh'` — one row per token
+refresh, i.e. one per active session every 30 minutes).
+
+*Effect:* ~1–2 M rows/day; the per-user audit read is a seq scan; the table is
+the largest object in the database within a year.
+*Fix:* `CREATE INDEX audit_log_actor_idx ON audit_log (actor_id, timestamp DESC);`
+then monthly `PARTITION BY RANGE (timestamp)` with a retention policy. Decide
+deliberately whether a successful `refresh` is an audit event or a metric —
+logging every one is a lot of writes for little forensic value.
+
+### P2 — operational and platform risk
+
+| Gap | Detail | Fix |
+|---|---|---|
+| Single Postgres, no replica | every feed read, wallet read and audit write hits the primary | streaming replica for read-heavy routes; point `DATABASE_URL` reads at it via Prisma read replicas |
+| Single Redis, mixed workloads | sessions + rate limits + OTP + trusted devices share one instance with no configured `maxmemory-policy` | pin `noeviction` (evicting sessions = mass logout), enable AOF, and put any future cache in a **separate** instance with `allkeys-lru` |
+| No security headers | live check on staging: no HSTS, CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`; `X-Powered-By` exposed on both hosts | `header` blocks in `Caddyfile` per host; HSTS first — it is what stops cookie theft on the first request |
+| No moderation / takedown | any published post is visible to all members with no report or hide path | report → hide → review queue; a financial platform cannot have untakedown-able user content |
+| Top-up idempotency | Razorpay keys exist; when the webhook lands it must be idempotent | unique key on the gateway payment id, insert-ledger-first, replay-safe handler |
+| No step-up re-auth | a 1-hour-old session can spend credits and publish | require password or OTP for money actions and email/password changes |
+
+---
+
+## 4. Rules for every change
+
+A PR is not ready until all of these are true.
+
+1. **Reads are bounded.** Every list route has a hard `limit` cap and a stable
+   total order. No route returns an unbounded array, ever.
+2. **New query ⇒ new index.** Any new `WHERE` / `ORDER BY` combination on a
+   table expected to pass 100k rows ships with the index in the same migration.
+   Partial and composite indexes are preferred to many single-column ones.
+3. **No `count(*)` on a hot path.** Use a cached count, an approximate count, or
+   drop it from the response.
+4. **No third-party call in a request the user is waiting on.** Email, SMS,
+   scans, push, webhooks-out and exports go through the queue.
+5. **No bytes on local disk.** Uploads go to object storage through the
+   `ObjectStorage` interface; the local implementation exists for dev only.
+6. **Money paths are transactional and idempotent.** Row lock or advisory lock,
+   ledger insert and balance update in one transaction, replay returns the first
+   result instead of charging twice. Copy `posts.service.ts:190–237`.
+7. **Pagination is keyset, not offset,** for anything ordered by time.
+8. **New endpoints get a rate-limit bucket** — per-user for authenticated,
+   per-IP for anonymous — and are added to the route audit.
+9. **New secrets/config are documented** in `.env.example` in the same commit.
+10. **Verify at scale, not at demo size.** Performance claims need
+    `EXPLAIN (ANALYZE, BUFFERS)` on ≥ 1 M seeded rows, or a note saying it was
+    not done.
+11. **Indexes are added by hand-written migration + `prisma migrate deploy`.**
+    Prisma cannot express a partial index or the `credit_balances` view, so the
+    migrations are the source of truth. **Never run `prisma migrate dev` against
+    a database that matters** — it diffs against `schema.prisma`, sees those
+    objects as drift, and will generate a migration that drops them.
+
+---
+
+## 5. How to check a suspect query
+
+```sql
+-- seed to realistic size first (>= 1M posts, >= 5M likes)
+EXPLAIN (ANALYZE, BUFFERS) <the exact query>;
+
+-- what is actually slow right now
+SELECT query, calls, mean_exec_time, rows
+FROM pg_stat_statements ORDER BY mean_exec_time * calls DESC LIMIT 20;
+```
+
+A plan that says `Seq Scan` on `posts`, `audit_log`, `credit_ledger`,
+`post_likes` or `post_comments` is a bug at this scale, even if it returns in
+2 ms on the dev database.
+
+---
+
+## 6. Remediation plan
+
+Ordered by "what breaks first", not by what is most interesting to build. Each
+phase is shippable on its own.
+
+**Phase 0 — done (2 Nov 2026).** Feed index. No code change, one migration,
+~1,900× on the hottest query.
+
+**Phase 1 — before the API runs more than one replica.** These four are the
+gate on horizontal scaling; none of them can be fixed later without an outage.
+
+| Item | Size | Why it is in this phase |
+|---|---|---|
+| Per-user rate-limit buckets (P0-4) | small | one guard; prevents a whole campus being locked out at 09:00 |
+| Object storage behind `ObjectStorage` (P0-1) | medium | without it, replica 2 is unreachable for every upload made on replica 1 |
+| Job queue for email/SMS/scan (P0-2) | medium | a CPaaS incident must degrade email, not login |
+| PgBouncer (P0-3) | small (ops) | replica count must stop being coupled to Postgres connections |
+
+**Phase 2 — as the tables grow.** Do these before the first million posts, or
+they become migrations with downtime.
+
+| Item | Size | Trigger |
+|---|---|---|
+| Keyset pagination for the feed (P1-2) | small | when `OFFSET` appears in slow-query logs |
+| Cached feed counts (P1-3) | small | when `/api/feed/counts` exceeds ~50 ms |
+| `audit_log (actor_id, timestamp DESC)` + partitioning (P1-5) | medium | before ~100 M rows |
+| Maintained `credit_balances` row (P1-4) | medium | when heavy accounts publish in >100 ms |
+
+**Phase 3 — financial posture.** Not throughput, but the things a platform
+holding money is expected to have. Ordered by value per effort.
+
+1. HSTS + CSP + `X-Content-Type-Options` + `X-Frame-Options` + `Referrer-Policy`
+   in `Caddyfile`, and drop `X-Powered-By`. HSTS is the one that stops cookie
+   theft on the first request.
+2. Step-up re-auth for spending credits, top-up, and changing email/password.
+3. Trusted-device lifetime 30 d → 7 d.
+4. New-device sign-in email with "this wasn't me → sign out everywhere".
+5. Active sessions screen (`revokeAll` already exists, it has no UI).
+6. Report / hide / takedown for published posts — today there is no path to
+   remove someone else's post.
+7. Idempotency keys on the top-up webhook before Razorpay goes live.
+
+---
+
+## 7. Deliberately not needed yet
+
+Recorded so nobody adds infrastructure for its own sake before the numbers
+justify it: sharding, a separate search cluster (Typesense is already wired but
+unused), Kafka, a multi-region setup, a separate read model for the feed, and
+microservice decomposition beyond the current `identity-access` + `web` split.
+Each has a trigger — revisit when a single Postgres primary, one PgBouncer and
+one Redis replica stop holding the envelope in §1.

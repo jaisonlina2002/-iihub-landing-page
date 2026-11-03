@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Heart, MessageCircle, Repeat2, Share2, type LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { NO_STATS, setLike, setReshare, type PostStats } from "@/lib/api/engagement";
@@ -15,19 +16,8 @@ import { NO_STATS, setLike, setReshare, type PostStats } from "@/lib/api/engagem
  * never opens the post.
  */
 
-const PATHS = {
-  heart: "M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2 0 3.6 1 5.4 3 1.8-2 3.4-3 5.4-3 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21z",
-  chat: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
-  repeat: "M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3",
-  share: "M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13",
-} as const;
-
-function Ico({ d, filled }: { d: string; filled?: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={d} />
-    </svg>
-  );
+function Ico({ icon: Icon, filled }: { icon: LucideIcon; filled?: boolean }) {
+  return <Icon className="h-[18px] w-[18px]" strokeWidth={1.9} fill={filled ? "currentColor" : "none"} aria-hidden="true" />;
 }
 
 export function postUrl(id: string): string {
@@ -123,21 +113,21 @@ export default function EngagementBar({
           {note}
         </span>
         <button type="button" onClick={() => void toggle("like")} aria-pressed={stats.liked} aria-label={`Like, ${stats.likes}`} title="Like" className={`${chip} ${stats.liked ? "!bg-[#fff1f2] !text-[#e11d48]" : ""}`}>
-          <Ico d={PATHS.heart} filled={stats.liked} />
+          <Ico icon={Heart} filled={stats.liked} />
           <span aria-hidden="true">{stats.likes}</span>
         </button>
         {onCommentClick ? (
           <button type="button" onClick={onCommentClick} aria-label={commentLabel} title="Comment" className={chip}>
-            <Ico d={PATHS.chat} />
+            <Ico icon={MessageCircle} />
             <span aria-hidden="true">{stats.comments}</span>
           </button>
         ) : null}
         <button type="button" onClick={() => void toggle("reshare")} aria-pressed={stats.reshared} aria-label={`Reshare, ${stats.reshares}`} title="Reshare" className={`${chip} ${stats.reshared ? "!bg-[#ECFDF5] !text-[#128807]" : ""}`}>
-          <Ico d={PATHS.repeat} />
+          <Ico icon={Repeat2} />
           <span aria-hidden="true">{stats.reshares}</span>
         </button>
         <button type="button" onClick={() => void share()} aria-label="Share" title="Share" className={chip}>
-          <Ico d={PATHS.share} />
+          <Ico icon={Share2} />
         </button>
       </div>
     );
@@ -164,10 +154,10 @@ export default function EngagementBar({
                 : "bg-[#F8FAFC] hover:bg-[#eff4ff] text-[#475569] hover:text-[#3525cd] border border-[#E2E8F0]/70"
             }`}
           >
-            <Ico d={PATHS.heart} filled={stats.liked} />
+            <Ico icon={Heart} filled={stats.liked} />
             <span>{stats.liked ? "Endorsed" : "Endorse"}</span>
             {stats.likes > 0 ? (
-              <span className="font-mono text-xs opacity-90">({stats.likes})</span>
+              <span className="tabular-nums text-xs opacity-90">({stats.likes})</span>
             ) : null}
           </button>
 
@@ -178,10 +168,10 @@ export default function EngagementBar({
               aria-label={commentLabel}
               className="relative z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-[13px] font-semibold bg-[#F8FAFC] hover:bg-[#eff4ff] text-[#475569] hover:text-[#0b1c30] border border-[#E2E8F0]/70 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
             >
-              <Ico d={PATHS.chat} />
+              <Ico icon={MessageCircle} />
               <span>Discuss</span>
               {stats.comments > 0 ? (
-                <span className="font-mono text-xs opacity-90">({stats.comments})</span>
+                <span className="tabular-nums text-xs opacity-90">({stats.comments})</span>
               ) : null}
             </button>
           ) : (
@@ -190,10 +180,10 @@ export default function EngagementBar({
               aria-label={commentLabel}
               className="relative z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-[13px] font-semibold bg-[#F8FAFC] hover:bg-[#eff4ff] text-[#475569] hover:text-[#0b1c30] border border-[#E2E8F0]/70 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
             >
-              <Ico d={PATHS.chat} />
+              <Ico icon={MessageCircle} />
               <span>Discuss</span>
               {stats.comments > 0 ? (
-                <span className="font-mono text-xs opacity-90">({stats.comments})</span>
+                <span className="tabular-nums text-xs opacity-90">({stats.comments})</span>
               ) : null}
             </Link>
           )}
@@ -209,10 +199,10 @@ export default function EngagementBar({
                 : "bg-[#F8FAFC] hover:bg-[#ECFDF5] text-[#475569] hover:text-[#128807] border border-[#E2E8F0]/70"
             }`}
           >
-            <Ico d={PATHS.repeat} />
+            <Ico icon={Repeat2} />
             <span>{stats.reshared ? "Reshared" : "Reshare"}</span>
             {stats.reshares > 0 ? (
-              <span className="font-mono text-xs opacity-90">({stats.reshares})</span>
+              <span className="tabular-nums text-xs opacity-90">({stats.reshares})</span>
             ) : null}
           </button>
 
@@ -223,7 +213,7 @@ export default function EngagementBar({
             title="Share"
             className="relative z-10 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs sm:text-[13px] font-semibold bg-[#F8FAFC] hover:bg-[#eff4ff] text-[#475569] hover:text-[#0b1c30] border border-[#E2E8F0]/70 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
           >
-            <Ico d={PATHS.share} />
+            <Ico icon={Share2} />
             <span className="hidden sm:inline">Share</span>
           </button>
         </div>

@@ -14,6 +14,7 @@ describe('useSessionKeepAlive: stay signed in while someone is using the screen'
 
   beforeEach(() => {
     jest.useFakeTimers();
+    window.localStorage.clear();
     fetchMock.mockReset();
     fetchMock.mockResolvedValue({ ok: true });
     global.fetch = fetchMock as unknown as typeof fetch;

@@ -34,6 +34,7 @@ import StepBackground from "./StepBackground";
 import StepSkills from "./StepSkills";
 import type { ResumeOutcome } from "./ResumeUpload";
 import type { FormErrors, ProfileForm } from "./constants";
+import BrandName from '@/components/auth/BrandName';
 
 const SLIDE_CSS = `
 @keyframes ps-in-fwd { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
@@ -73,6 +74,7 @@ const EMPTY_FORM: ProfileForm = {
   experience: [emptyExperience()],
   skills: [],
   languages: [{ name: "", level: "Conversational" }],
+  certifications: [],
   linkedin: "",
   portfolio: "",
 };
@@ -279,8 +281,10 @@ export default function ProfileSetupPage() {
     setAvatarError(null);
   }
 
-  // Reads the resume and fills the gaps in the form. It never replaces what
-  // the person already typed, and nothing is saved until they continue.
+  // Reads the resume and fills the form from it. Whatever the resume says is
+  // written over the resume-derived sections (education, experience, skills,
+  // languages and its about/contact fields), so re-uploading is idempotent.
+  // Nothing is saved until they continue.
   async function handleResume(file: File): Promise<ResumeOutcome> {
     const parsed = await uploadResume(file);
     setStoredResume(parsed.file);
@@ -542,8 +546,8 @@ export default function ProfileSetupPage() {
           className="flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
         >
           <LogoMark />
-          <span className="hidden font-heading text-lg font-bold tracking-tight text-brand-navy sm:inline">
-            Indian Innovators Hub
+          <span className="hidden font-heading text-lg font-bold tracking-tight sm:inline">
+            <BrandName />
           </span>
         </Link>
 

@@ -26,6 +26,7 @@ interface SetupRow {
   accountRole: string[];
   skills: string[];
   languages: unknown;
+  certifications: unknown;
   socialLinks: unknown;
   portfolioUrl: string | null;
   educations: {
@@ -60,6 +61,7 @@ const SETUP_SELECT = {
   accountRole: true,
   skills: true,
   languages: true,
+  certifications: true,
   socialLinks: true,
   portfolioUrl: true,
   educations: {
@@ -111,6 +113,32 @@ const asLanguageList = (languages: unknown): { name: string; level: string }[] =
           : '';
     const level = typeof record.level === 'string' ? record.level : '';
     return name && level ? [{ name, level }] : [];
+  });
+};
+
+export interface CertificationView {
+  name: string;
+  issuer: string;
+  year: number | null;
+  credentialUrl: string | null;
+}
+
+/**
+ * The saved certifications as the screens use them. Stored as
+ * [{ name, issuer, year, credential_url }]; anything that is not a well-formed
+ * row is left out rather than guessed at. Only web links are passed on.
+ */
+export const asCertificationList = (certifications: unknown): CertificationView[] => {
+  if (!Array.isArray(certifications)) return [];
+  return certifications.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const r = entry as { name?: unknown; issuer?: unknown; year?: unknown; credential_url?: unknown };
+    const name = typeof r.name === 'string' ? r.name.trim() : '';
+    const issuer = typeof r.issuer === 'string' ? r.issuer.trim() : '';
+    if (!name || !issuer) return [];
+    const year = typeof r.year === 'number' && Number.isInteger(r.year) ? r.year : null;
+    const url = typeof r.credential_url === 'string' && /^https?:\/\//i.test(r.credential_url) ? r.credential_url : null;
+    return [{ name, issuer, year, credentialUrl: url }];
   });
 };
 
@@ -276,13 +304,14 @@ export class ProfileService {
     return this.getSetup(userId);
   }
 
-  /** Step 3: skills, languages and links. */
+  /** Step 3: skills, languages, certifications and links. */
   async saveStep3(userId: string, dto: ProfileStep3Dto) {
     await this.assertOwnAccount(userId);
 
     const data: {
       skills?: string[];
       languages?: { language: string; level: string }[];
+      certifications?: Prisma.InputJsonValue;
       socialLinks?: Prisma.InputJsonValue | typeof Prisma.JsonNull;
       portfolioUrl?: string | null;
     } = {};
@@ -303,6 +332,14 @@ export class ProfileService {
         }
         return { language: name, level: entry.level };
       });
+    }
+    if (dto.certifications !== undefined) {
+      data.certifications = dto.certifications.map((entry) => ({
+        name: entry.name,
+        issuer: entry.issuer,
+        year: entry.year ?? null,
+        credential_url: entry.credentialUrl ?? null,
+      }));
     }
     if (dto.linkedin !== undefined) {
       data.socialLinks = dto.linkedin
@@ -489,6 +526,7 @@ export class ProfileService {
       })),
       skills: row.skills,
       languages: asLanguageList(row.languages),
+      certifications: asCertificationList(row.certifications),
       linkedin: socialLinksLinkedin(row.socialLinks),
       portfolio: row.portfolioUrl,
     };

@@ -147,7 +147,7 @@ export function publicDetails(raw: unknown): Record<string, string> {
   return out;
 }
 
-const bodyToExcerpt = (body: string | null): string | null =>
+export const bodyToExcerpt = (body: string | null): string | null =>
   body === null ? null : body.length <= EXCERPT_MAX ? body : `${body.slice(0, EXCERPT_MAX)}…`;
 
 /** The types one domain holds, straight from the catalog. */

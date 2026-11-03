@@ -551,7 +551,7 @@ Python`), 'cv-2.txt').expect(200);
       })
       .expect(200);
 
-    expect(saved.body.skills).toEqual(['react', 'typescript']);
+    expect(saved.body.skills).toEqual(['React', 'TypeScript']);
     expect(saved.body.languages).toEqual([
       { name: 'Tamil', level: 'native' },
       { name: 'English', level: 'professional' },
@@ -561,7 +561,7 @@ Python`), 'cv-2.txt').expect(200);
 
     // Reload from the database.
     const reloaded = await as(tokenA).get('/api/profile/setup').expect(200);
-    expect(reloaded.body.skills).toEqual(['react', 'typescript']);
+    expect(reloaded.body.skills).toEqual(['React', 'TypeScript']);
 
     // An empty value clears the link; the row keeps everything else.
     const cleared = await as(tokenA)

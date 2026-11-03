@@ -4,6 +4,11 @@ import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import { RATE_LIMITS } from './rate-limit.constants';
 
+interface WindowLimit {
+  maxAttempts: number;
+  windowSeconds: number;
+}
+
 @Injectable()
 export class RateLimitService {
   constructor(
@@ -35,60 +40,86 @@ export class RateLimitService {
     };
   }
 
-  async checkLogin(ip: string) {
-    return this.checkLimit(
-      `rate:login:${ip}`,
-      RATE_LIMITS.LOGIN.maxAttempts,
-      RATE_LIMITS.LOGIN.windowSeconds,
-    );
+  private check(key: string, limit: WindowLimit) {
+    return this.checkLimit(key, limit.maxAttempts, limit.windowSeconds);
   }
 
-  async checkOtp(identifier: string) {
-    return this.checkLimit(
+  /**
+   * Sign-in is limited twice: per account (the real brute-force control) and
+   * per IP (a loose wall so one machine cannot hammer hundreds of accounts).
+   * The per-account bucket is what makes a campus safe - 800 students sharing
+   * one NAT address no longer share one budget of five attempts a minute.
+   *
+   * The account bucket is checked first so a locked-out account never consumes
+   * the IP budget, and a blocked IP never hides which account was targeted.
+   */
+  async checkLogin(identifier: string, ip: string) {
+    const byAccount = await this.check(
+      `rate:login:${identifier}`,
+      RATE_LIMITS.LOGIN,
+    );
+    if (!byAccount.allowed) return byAccount;
+
+    return this.check(`rate:login-ip:${ip}`, RATE_LIMITS.LOGIN_IP);
+  }
+
+  /**
+   * OTP requests are limited per destination (the address receiving the code)
+   * and then per IP. Per-identifier is what stops a mailbox being bombed; the
+   * IP wall is only there to slow a single source enumerating many addresses.
+   */
+  async checkOtp(identifier: string, ip: string) {
+    const byIdentifier = await this.check(
       `rate:otp:${identifier}`,
-      RATE_LIMITS.OTP.maxAttempts,
-      RATE_LIMITS.OTP.windowSeconds,
+      RATE_LIMITS.OTP,
     );
+    if (!byIdentifier.allowed) return byIdentifier;
+
+    return this.check(`rate:otp-ip:${ip}`, RATE_LIMITS.OTP_IP);
   }
 
-  async checkRegistration(ip: string) {
-    return this.checkLimit(
-      `rate:registration:${ip}`,
-      RATE_LIMITS.REGISTRATION.maxAttempts,
-      RATE_LIMITS.REGISTRATION.windowSeconds,
+  /**
+   * Registration is limited per email address - one address cannot create
+   * accounts in a loop - and per IP with a ceiling sized for a whole campus
+   * signing up at once.
+   */
+  async checkRegistration(email: string, ip: string) {
+    const byEmail = await this.check(
+      `rate:registration:${email}`,
+      RATE_LIMITS.REGISTRATION,
     );
+    if (!byEmail.allowed) return byEmail;
+
+    return this.check(`rate:registration-ip:${ip}`, RATE_LIMITS.REGISTRATION_IP);
   }
 
   async checkDomainStatus(ip: string) {
-    return this.checkLimit(
-      `rate:domain-status:${ip}`,
-      RATE_LIMITS.DOMAIN_STATUS.maxAttempts,
-      RATE_LIMITS.DOMAIN_STATUS.windowSeconds,
-    );
+    return this.check(`rate:domain-status:${ip}`, RATE_LIMITS.DOMAIN_STATUS);
   }
 
   async checkOauth(ip: string) {
-    return this.checkLimit(
-      `rate:oauth:${ip}`,
-      RATE_LIMITS.OAUTH.maxAttempts,
-      RATE_LIMITS.OAUTH.windowSeconds,
-    );
+    return this.check(`rate:oauth:${ip}`, RATE_LIMITS.OAUTH);
   }
 
   async checkFailedLogin(identifier: string) {
-    return this.checkLimit(
+    return this.check(
       `rate:failed-login:${identifier}`,
-      RATE_LIMITS.FAILED_LOGIN.maxAttempts,
-      RATE_LIMITS.FAILED_LOGIN.windowSeconds,
+      RATE_LIMITS.FAILED_LOGIN,
     );
   }
 
-  /** The per-IP ceiling that catches sweeping probes against any route. */
+  /** Authenticated traffic, keyed by the person. The campus IP is irrelevant. */
+  async checkUser(userId: string) {
+    return this.check(`rate:user:${userId}`, RATE_LIMITS.USER);
+  }
+
+  /** Coarse flood tripwire on authenticated traffic, per IP. Not a control. */
+  async checkIpCeiling(ip: string) {
+    return this.check(`rate:ip-ceiling:${ip}`, RATE_LIMITS.IP_CEILING);
+  }
+
+  /** The anonymous floor: routes with no identity and no bucket of their own. */
   async checkGlobal(ip: string) {
-    return this.checkLimit(
-      `rate:global:${ip}`,
-      RATE_LIMITS.GLOBAL.maxAttempts,
-      RATE_LIMITS.GLOBAL.windowSeconds,
-    );
+    return this.check(`rate:global:${ip}`, RATE_LIMITS.GLOBAL);
   }
 }

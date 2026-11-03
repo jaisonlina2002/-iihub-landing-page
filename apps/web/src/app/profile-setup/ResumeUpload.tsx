@@ -208,8 +208,9 @@ export default function ResumeUpload({
             role="status"
             className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800"
           >
-            We could not find anything new to add from {state.name}. Your
-            details are unchanged.
+            We could not read any profile details from {state.name}, so
+            your resume-based details are empty. Review each step before
+            continuing.
           </p>
         ) : null}
 
