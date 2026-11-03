@@ -1,4 +1,4 @@
-import type { OrgDashboard, OrgProfileView } from '@/lib/api/orgProfile';
+import type { OrgDashboard, OrgProfileView, OrgVerification } from '@/lib/api/orgProfile';
 
 /**
  * Development-only design preview for the organisation screens.
@@ -102,6 +102,27 @@ export function orgDashboardPreview(search: string): OrgDashboard | null {
       { id: 'preview-1', title: 'Sample: Embedded systems internship', postType: 'internship_opening', status: 'published', updatedAt: now, publishedAt: now, likes: 9, comments: 3, reshares: 2 },
       { id: 'preview-2', title: 'Sample: Campus hackathon', postType: 'hackathon', status: 'published', updatedAt: now, publishedAt: now, likes: 3, comments: 1, reshares: 0 },
       { id: 'preview-3', title: null, postType: 'job_opening', status: 'draft', updatedAt: now, publishedAt: null, likes: 0, comments: 0, reshares: 0 },
+    ],
+  };
+}
+
+/** The verification page for the same preview: status from `status=`, a short sample history. */
+export function orgVerificationPreview(search: string): OrgVerification | null {
+  const view = orgPreview(search);
+  if (!view) return null;
+  const now = new Date().toISOString();
+  return {
+    kind: view.kind,
+    status: view.status,
+    verified: view.verified,
+    domain: view.domain,
+    statusReason: view.statusReason,
+    method: 'work_email_domain',
+    registeredAt: now,
+    domainVerifiedAt: now,
+    history: [
+      { kind: 'domain_verified', at: now },
+      { kind: 'registered', at: now },
     ],
   };
 }

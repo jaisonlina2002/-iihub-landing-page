@@ -51,8 +51,8 @@ export const ORG_NAV: readonly OrgNavGroup[] = [
     key: 'organisation',
     label: 'Organisation',
     items: [
-      { key: 'profile', label: 'Organisation profile', icon: ICON.edit, href: '/org/profile-setup' },
-      { key: 'verification', label: 'Verification status', icon: ICON.badge, pending: PENDING.phase },
+      { key: 'profile', label: 'Organisation profile', icon: ICON.edit, href: '/org/profile' },
+      { key: 'verification', label: 'Verification status', icon: ICON.badge, href: '/org/verification' },
       { key: 'documents', label: 'Organisation documents', icon: ICON.file, pending: PENDING.documents },
     ],
   },

@@ -20,7 +20,7 @@ describe('OrgWorkspace', () => {
   });
 
   it('highlights the current page', () => {
-    path = '/org/profile-setup';
+    path = '/org/profile';
     render(<OrgWorkspace>content</OrgWorkspace>);
     expect(within(sidebar()).getByRole('link', { name: 'Organisation profile' })).toHaveAttribute('aria-current', 'page');
     expect(within(sidebar()).getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current');
@@ -45,7 +45,7 @@ describe('OrgWorkspace', () => {
     const hrefs = within(sidebar())
       .getAllByRole('link')
       .map((link) => link.getAttribute('href'));
-    expect(hrefs).toEqual(['/org/dashboard', '/org/profile-setup']);
+    expect(hrefs).toEqual(['/org/dashboard', '/org/profile', '/org/verification']);
   });
 
   it('collapses and expands a group', () => {

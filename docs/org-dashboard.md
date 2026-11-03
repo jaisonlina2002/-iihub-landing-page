@@ -11,7 +11,7 @@ reason, never as working pages.
 | Phase | Scope | Status |
 |---|---|---|
 | 2 - Foundation | Workspace layout and sidebar, overview page, `GET /api/org/dashboard` | ✅ built |
-| 3 - Organisation | Verification status page (history from `audit_log`); profile inside the workspace | next |
+| 3 - Organisation | Verification status page and `GET /api/org/verification`; read-only profile page inside the workspace | ✅ built |
 | 5 - Posts | My posts and Drafts lists (read-only until organisation posting is switched on) | planned |
 | 7 - Settings | Account and security settings | planned |
 | Team, documents, notifications, applications | see "Pending decisions" | blocked |
@@ -23,7 +23,8 @@ reason, never as working pages.
 responses, Communication, Settings) **inside** `<AppShell variant="org">`, so
 the top bar and every individual user's screen are unchanged. Groups collapse;
 below the `lg` breakpoint the sidebar becomes a "Dashboard menu" toggle. Only
-built pages are links (today: Dashboard, Organisation profile); each pending
+built pages are links (today: Dashboard, Organisation profile, Verification
+status); each pending
 item is disabled, badged "Pending" and carries its reason for screen readers.
 
 ## API: `GET /api/org/dashboard`
@@ -70,6 +71,36 @@ a 400 - because the account is the caller's own active admin membership.
 | 404 | organisation account with no active admin membership |
 | 400 | any query parameter |
 
+## Pages
+
+| Route | What it shows |
+|---|---|
+| `/org/dashboard` | Overview: summary cards, what needs attention, activity, posts, credits |
+| `/org/profile` | Every saved profile field, read-only, in sections; **Edit profile** opens the existing three-step wizard at `/org/profile-setup` (full-screen onboarding, unchanged), which saves through `PUT /api/org/profile` |
+| `/org/verification` | Current status and the team's reason, how verification works (work-email domain, no documents), domain proof date, full history. Read-only: nothing on it can change the status |
+
+## API: `GET /api/org/verification`
+
+Same access rule and errors as `/api/org/dashboard`. Read-only; only the
+platform team's `/api/platform/*` decision routes change the status.
+
+```jsonc
+{
+  "kind": "organization",
+  "status": "suspended",               // pending_approval | approved | rejected | suspended
+  "verified": true,                    // the work-email domain was proven
+  "domain": "acme.test",
+  "statusReason": "Logo misuse",       // the platform team's reason, when rejected or suspended
+  "method": "work_email_domain",       // the only approved method (M2-5-02)
+  "registeredAt": "...",
+  "domainVerifiedAt": "...",           // the FIRST domain proof; null if never
+  "history": [                         // newest first, max 50; same audit actions as the dashboard feed
+    { "kind": "suspended", "at": "...", "reason": "Logo misuse" },
+    { "kind": "domain_verified", "at": "..." }
+  ]
+}
+```
+
 ## Role and permission matrix (today)
 
 Organisations have exactly **one admin** (enforced by the database since the
@@ -100,9 +131,14 @@ refused). There are no owner/member/viewer roles.
 - Backend: `src/organisation/org-dashboard.http.spec.ts` - exact counts against
   inserted rows, no data from a second organisation, deleted posts/comments
   excluded, activity filtering and order, institution support, every access rule.
-- Web: `src/app/org/dashboard/page.test.tsx` (overview) and
-  `src/components/org/OrgWorkspace.test.tsx` (navigation: active page, pending
-  items never links, collapsible groups, mobile toggle).
+- Backend: the same spec covers `GET /api/org/verification` - full history in
+  order, the first domain proof, reasons, internal entries hidden, another
+  organisation's decisions never shown, institutions, access rules.
+- Web: `src/app/org/dashboard/page.test.tsx` (overview),
+  `src/app/org/profile/page.test.tsx`, `src/app/org/verification/page.test.tsx`
+  and `src/components/org/OrgWorkspace.test.tsx` (navigation: active page,
+  pending items never links, collapsible groups, mobile toggle).
 
-Preview without a backend: `/org/dashboard?preview=1&filled=1`
+Preview without a backend: `/org/dashboard?preview=1&filled=1` (also
+`/org/profile?preview=1` and `/org/verification?preview=1`)
 (`&kind=institution`, `&status=rejected`). Development builds only.

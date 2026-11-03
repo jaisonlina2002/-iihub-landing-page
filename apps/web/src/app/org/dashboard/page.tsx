@@ -10,12 +10,12 @@ import {
   OrgProfileError,
   getOrgDashboard,
   getOrgProfile,
-  type OrgActivity,
   type OrgDashboard,
   type OrgDashboardPost,
   type OrgProfileView,
 } from '@/lib/api/orgProfile';
 import { postTypeLabel } from '@/lib/posts/types';
+import { activityText, formatDate, orgStatus } from '@/lib/org/status';
 
 /**
  * The organisation admin's dashboard overview. Nothing here is invented: the
@@ -35,33 +35,6 @@ const FIELD_LABELS: Record<string, string> = {
   state: 'State',
 };
 
-const STATUS: Record<string, { label: string; tone: string; dot: string; help: string }> = {
-  approved: {
-    label: 'Approved',
-    tone: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
-    dot: 'bg-emerald-500',
-    help: 'Your page is live for everyone signed in to I2HUB.',
-  },
-  pending_approval: {
-    label: 'Waiting for approval',
-    tone: 'bg-amber-50 text-amber-900 ring-amber-200',
-    dot: 'bg-amber-500',
-    help: 'The platform team is reviewing your organisation. You can keep editing your page.',
-  },
-  rejected: {
-    label: 'Not approved',
-    tone: 'bg-rose-50 text-rose-800 ring-rose-200',
-    dot: 'bg-rose-500',
-    help: 'Your organisation was not approved.',
-  },
-  suspended: {
-    label: 'Suspended',
-    tone: 'bg-rose-50 text-rose-800 ring-rose-200',
-    dot: 'bg-rose-500',
-    help: 'Your organisation is suspended.',
-  },
-};
-
 /** How a credit entry reads in the list (credit_ledger.reason). */
 const CREDIT_REASONS: Record<string, string> = {
   publish: 'Post published',
@@ -72,33 +45,11 @@ const CREDIT_REASONS: Record<string, string> = {
 };
 
 const formatNumber = (n: number) => n.toLocaleString('en-IN');
-const formatDate = (iso: string) =>
-  new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
 const focus =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600';
 const sectionTitle = 'font-heading text-lg font-bold text-slate-900';
-
-function activityText(item: OrgActivity, kind: OrgProfileView['kind']): string {
-  const noun = kind === 'institution' ? 'Institution' : 'Organisation';
-  switch (item.kind) {
-    case 'registered':
-      return `${noun} registered on I2HUB`;
-    case 'domain_verified':
-      return 'Work email domain verified';
-    case 'approved':
-      return 'Approved by the I2HUB team';
-    case 'reinstated':
-      return 'Reinstated by the I2HUB team';
-    case 'rejected':
-      return 'Not approved by the I2HUB team';
-    case 'suspended':
-      return 'Suspended by the I2HUB team';
-    default:
-      return 'Post published';
-  }
-}
 
 /* --------------------------------------------------------------- figures */
 
@@ -250,7 +201,7 @@ export default function OrgDashboardPage() {
 
   if (!view) return shell(<p className="text-center text-sm text-slate-500">Loading…</p>);
 
-  const status = STATUS[view.status] ?? STATUS.pending_approval;
+  const status = orgStatus(view.status);
   const { percent, missing } = view.completeness;
   const publicPath = view.slug ? pagePath({ kind: view.kind, slug: view.slug }) : null;
   const isInstitution = view.kind === 'institution';

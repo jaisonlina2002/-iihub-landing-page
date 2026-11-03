@@ -161,6 +161,26 @@ export interface OrgDashboard {
 export const getOrgDashboard = () =>
   call<OrgDashboard>('GET', undefined, '/api/org/dashboard');
 
+/**
+ * `GET /api/org/verification`: where the organisation stands. Verification is
+ * by work-email domain only (M2-5-02); only the platform team changes status.
+ */
+export interface OrgVerification {
+  kind: OrgKind;
+  status: string;
+  verified: boolean;
+  domain: string | null;
+  statusReason: string | null;
+  method: 'work_email_domain';
+  registeredAt: string;
+  domainVerifiedAt: string | null;
+  /** Newest first. */
+  history: { kind: Exclude<OrgActivityKind, 'post_published'>; at: string; reason?: string | null }[];
+}
+
+export const getOrgVerification = () =>
+  call<OrgVerification>('GET', undefined, '/api/org/verification');
+
 /** What every signed-in user sees of a page. No dashboard data. */
 export interface PublicPage {
   kind: OrgKind;
