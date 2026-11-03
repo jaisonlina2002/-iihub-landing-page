@@ -70,8 +70,8 @@ export const ORG_NAV: readonly OrgNavGroup[] = [
     label: 'Posts & activities',
     items: [
       { key: 'create', label: 'Create post', icon: ICON.plus, pending: PENDING.posting },
-      { key: 'my-posts', label: 'My posts', icon: ICON.file, pending: PENDING.phase },
-      { key: 'drafts', label: 'Drafts', icon: ICON.edit, pending: PENDING.phase },
+      { key: 'my-posts', label: 'My posts', icon: ICON.file, href: '/org/posts' },
+      { key: 'drafts', label: 'Drafts', icon: ICON.edit, href: '/org/drafts' },
     ],
   },
   {

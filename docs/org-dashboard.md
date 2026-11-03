@@ -12,7 +12,7 @@ reason, never as working pages.
 |---|---|---|
 | 2 - Foundation | Workspace layout and sidebar, overview page, `GET /api/org/dashboard` | ✅ built |
 | 3 - Organisation | Verification status page and `GET /api/org/verification`; read-only profile page inside the workspace | ✅ built |
-| 5 - Posts | My posts and Drafts lists (read-only until organisation posting is switched on) | planned |
+| 5 - Posts | My posts and Drafts lists, read-only (`GET /api/posts/published` added to the existing posts service) | ✅ built (create/edit pending) |
 | 7 - Settings | Account and security settings | planned |
 | Team, documents, notifications, applications | see "Pending decisions" | blocked |
 
@@ -24,7 +24,7 @@ responses, Communication, Settings) **inside** `<AppShell variant="org">`, so
 the top bar and every individual user's screen are unchanged. Groups collapse;
 below the `lg` breakpoint the sidebar becomes a "Dashboard menu" toggle. Only
 built pages are links (today: Dashboard, Organisation profile, Verification
-status); each pending
+status, My posts, Drafts); each pending
 item is disabled, badged "Pending" and carries its reason for screen readers.
 
 ## API: `GET /api/org/dashboard`
@@ -77,6 +77,8 @@ a 400 - because the account is the caller's own active admin membership.
 |---|---|
 | `/org/dashboard` | Overview: summary cards, what needs attention, activity, posts, credits |
 | `/org/profile` | Every saved profile field, read-only, in sections; **Edit profile** opens the existing three-step wizard at `/org/profile-setup` (full-screen onboarding, unchanged), which saves through `PUT /api/org/profile` |
+| `/org/posts` | The organisation's published posts, newest first, with likes, comments and reshares; 20 per page (`GET /api/posts/published`) |
+| `/org/drafts` | The organisation's drafts, newest edit first, 20 per page (`GET /api/posts/drafts`); no edit links while organisation posting is off |
 | `/org/verification` | Current status and the team's reason, how verification works (work-email domain, no documents), domain proof date, full history. Read-only: nothing on it can change the status |
 
 ## API: `GET /api/org/verification`
@@ -131,12 +133,17 @@ refused). There are no owner/member/viewer roles.
 - Backend: `src/organisation/org-dashboard.http.spec.ts` - exact counts against
   inserted rows, no data from a second organisation, deleted posts/comments
   excluded, activity filtering and order, institution support, every access rule.
-- Backend: the same spec covers `GET /api/org/verification` - full history in
+- Backend: `src/post/drafts/posts-published.http.spec.ts` - own published posts
+  only (organisation vs. the admin's personal posts, other accounts), drafts and
+  deleted posts/comments excluded, order, exact engagement, paging and total,
+  400 on a bad limit, 401.
+- Backend: the dashboard spec covers `GET /api/org/verification` - full history in
   order, the first domain proof, reasons, internal entries hidden, another
   organisation's decisions never shown, institutions, access rules.
 - Web: `src/app/org/dashboard/page.test.tsx` (overview),
-  `src/app/org/profile/page.test.tsx`, `src/app/org/verification/page.test.tsx`
-  and `src/components/org/OrgWorkspace.test.tsx` (navigation: active page,
+  `src/app/org/profile/page.test.tsx`, `src/app/org/verification/page.test.tsx`,
+  `src/components/org/OrgPostList.test.tsx` (My posts / Drafts: rows, paging,
+  empty, retry, sign-in) and `src/components/org/OrgWorkspace.test.tsx` (navigation: active page,
   pending items never links, collapsible groups, mobile toggle).
 
 Preview without a backend: `/org/dashboard?preview=1&filled=1` (also
