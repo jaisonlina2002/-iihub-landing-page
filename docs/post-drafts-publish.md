@@ -9,6 +9,7 @@ send an account id or a balance.
 |---|---|---|
 | POST | `/api/posts/drafts` | Create a draft. Only `postType` is required. |
 | GET | `/api/posts/drafts?limit=20&offset=0` | The account's own drafts, newest edit first (`limit` max 50). |
+| GET | `/api/posts/published?limit=20&offset=0` | The account's own published posts, newest first, each with `likes`, `comments` (not deleted) and `reshares`; answers `{ posts, total }`, paged like drafts. |
 | GET | `/api/posts/:postId` | One post of the account (resume a draft). |
 | PATCH | `/api/posts/:postId` | Edit a draft. `expectedVersion` is required. |
 | DELETE | `/api/posts/:postId` | Throw a draft away (204). Only a draft can go; a published post answers 409. |

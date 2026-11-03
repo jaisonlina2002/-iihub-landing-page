@@ -56,6 +56,13 @@ export interface PostView {
   updatedAt: Date;
 }
 
+/** A published post with its engagement, for the "my posts" list. */
+export interface PublishedPostView extends PostView {
+  likes: number;
+  comments: number;
+  reshares: number;
+}
+
 export interface PublishResult {
   post: PostView;
   /** True only on the call that actually spent the credit. A repeat is false. */
@@ -185,6 +192,47 @@ export class PostsService {
       this.prisma.post.count({ where }),
     ]);
     return { drafts: rows.map(toView), total };
+  }
+
+  /**
+   * The account's own published posts, newest first, with their likes,
+   * comments (not deleted) and reshares. The sibling of listDrafts: the same
+   * account rule (from the session only) and the same paging.
+   */
+  async listPublished(
+    userId: string,
+    options: { limit?: number; offset?: number } = {},
+  ): Promise<{ posts: PublishedPostView[]; total: number }> {
+    const account = await this.resolveAccount(userId);
+    const where = {
+      accountType: account.accountType,
+      accountId: account.accountId,
+      status: 'published',
+      deletedAt: null,
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.post.findMany({
+        where,
+        orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+        take: Math.min(Math.max(options.limit ?? 20, 1), LIST_MAX),
+        skip: Math.max(options.offset ?? 0, 0),
+        include: {
+          _count: {
+            select: { likes: true, reshares: true, comments: { where: { deletedAt: null } } },
+          },
+        },
+      }),
+      this.prisma.post.count({ where }),
+    ]);
+    return {
+      posts: rows.map(({ _count, ...post }) => ({
+        ...toView(post),
+        likes: _count.likes,
+        comments: _count.comments,
+        reshares: _count.reshares,
+      })),
+      total,
+    };
   }
 
   async publish(userId: string, postId: string): Promise<PublishResult> {

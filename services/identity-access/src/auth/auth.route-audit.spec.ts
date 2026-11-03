@@ -191,6 +191,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   // posting account from the session and answers 404 for another account's post.
   'POST /api/posts/drafts': 'session',
   'GET /api/posts/drafts': 'session',
+  'GET /api/posts/published': 'session',
   'GET /api/posts/:postId': 'session',
   'PATCH /api/posts/:postId': 'session',
   'DELETE /api/posts/:postId': 'session',
