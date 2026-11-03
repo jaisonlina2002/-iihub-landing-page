@@ -71,6 +71,14 @@ export interface TypeSchema {
   /** One line about what this type is for. */
   blurb: string;
   fields: readonly FieldDef[];
+  /**
+   * The type's own long-form field that carries the post body when the shared
+   * Description box is left empty (for example startup_idea's Problem
+   * statement). Only set it where that field really is the post's main text:
+   * the composer then uses it for the "little description" rule and sends it
+   * as `body`, so one filled box is never rejected for an empty other one.
+   */
+  bodyField?: string;
   card: CardConfig;
 }
 
@@ -220,6 +228,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     titlePlaceholder: 'e.g., AgroSense Robotics',
     schemaName: 'Startup concept',
     blurb: 'An early idea looking for co-founders and first validation.',
+    bodyField: 'problem',
     fields: [
       { key: 'stage', label: 'Stage', kind: 'select', required: true, options: ['Idea', 'Canvas', 'Proof-of-concept wireframe'] },
       { key: 'lookingFor', label: 'Looking for', kind: 'select', required: true, options: ['Tech lead', 'Design lead', 'Operations lead', 'Domain mentor', 'Funding'] },
@@ -329,6 +338,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     titlePlaceholder: 'e.g., Drone Telemetry Dashboard',
     schemaName: 'Technical gig',
     blurb: 'A short, paid piece of technical work with clear deliverables.',
+    bodyField: 'scope',
     fields: [
       { key: 'scope', label: 'Scope of work', kind: 'textarea', required: true, wide: true, placeholder: 'Milestones and how you will accept the work' },
       { key: 'deliverables', label: 'Deliverables', kind: 'text', required: true, wide: true, placeholder: 'e.g., CAD, STEP and Gerber files' },
@@ -496,6 +506,14 @@ export function fieldText(typeId: string, details: Readonly<Record<string, unkno
 
 export function schemaFor(typeId: string): TypeSchema {
   return TYPE_SCHEMAS[typeId] ?? GENERIC_SCHEMA;
+}
+
+/**
+ * The type's own field that can stand in for the shared Description, or null
+ * when the type has no long-form field of its own.
+ */
+export function bodyFieldFor(typeId: string): string | null {
+  return TYPE_SCHEMAS[typeId]?.bodyField ?? null;
 }
 
 export const isChoiceOptions = (
