@@ -33,7 +33,6 @@ export interface OrgNavGroup {
 }
 
 const PENDING = {
-  phase: 'Being built in this dashboard.',
   team: 'Waiting on a product decision: organisations have one admin today.',
   documents: 'Waiting on the malware-scanning service: uploaded files cannot be opened yet.',
   posting: 'Posting as an organisation is not switched on yet.',
@@ -91,8 +90,8 @@ export const ORG_NAV: readonly OrgNavGroup[] = [
     key: 'settings',
     label: 'Settings',
     items: [
-      { key: 'account', label: 'Account settings', icon: ICON.sliders, pending: PENDING.phase },
-      { key: 'security', label: 'Security settings', icon: ICON.shield, pending: PENDING.phase },
+      { key: 'account', label: 'Account settings', icon: ICON.sliders, href: '/org/settings/account' },
+      { key: 'security', label: 'Security settings', icon: ICON.shield, href: '/org/settings/security' },
       { key: 'preferences', label: 'Organisation preferences', icon: ICON.globe, pending: PENDING.notifications },
     ],
   },

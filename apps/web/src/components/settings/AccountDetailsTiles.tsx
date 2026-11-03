@@ -117,7 +117,18 @@ function NameTile({ fullName }: { fullName: string }) {
   );
 }
 
-export default function AccountDetailsTiles({ details }: { details: AccountDetails | null }) {
+export default function AccountDetailsTiles({
+  details,
+  emailLockedReason,
+}: {
+  details: AccountDetails | null;
+  /**
+   * When set, the email cannot be changed here and this text says why. The
+   * organisation workspace sets it: an organisation admin's email is the proof
+   * of the organisation's work domain. Individuals leave it out (no change).
+   */
+  emailLockedReason?: string;
+}) {
   const [dialog, setDialog] = useState<{ channel: ContactChannel; mode: "verify" | "change" } | null>(null);
   if (!details) {
     return <p className="rounded-2xl bg-[#eff4ff] px-4 py-3 text-sm text-[#565e74]">Your account details could not be loaded.</p>;
@@ -136,11 +147,14 @@ export default function AccountDetailsTiles({ details }: { details: AccountDetai
           actions={
             <>
               {details.emailVerified ? null : <button type="button" onClick={() => open("email", "verify")} className={small}>Verify email</button>}
-              <button type="button" onClick={() => open("email", "change")} className={small}>Change email</button>
+              {emailLockedReason ? null : (
+                <button type="button" onClick={() => open("email", "change")} className={small}>Change email</button>
+              )}
             </>
           }
         >
           {details.email}
+          {emailLockedReason ? <span className="mt-1 block text-xs font-normal text-[#565e74]">{emailLockedReason}</span> : null}
         </Tile>
 
         <Tile

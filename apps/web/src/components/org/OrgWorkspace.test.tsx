@@ -45,7 +45,15 @@ describe('OrgWorkspace', () => {
     const hrefs = within(sidebar())
       .getAllByRole('link')
       .map((link) => link.getAttribute('href'));
-    expect(hrefs).toEqual(['/org/dashboard', '/org/profile', '/org/verification', '/org/posts', '/org/drafts']);
+    expect(hrefs).toEqual([
+      '/org/dashboard',
+      '/org/profile',
+      '/org/verification',
+      '/org/posts',
+      '/org/drafts',
+      '/org/settings/account',
+      '/org/settings/security',
+    ]);
   });
 
   it('collapses and expands a group', () => {

@@ -13,7 +13,7 @@ reason, never as working pages.
 | 2 - Foundation | Workspace layout and sidebar, overview page, `GET /api/org/dashboard` | ✅ built |
 | 3 - Organisation | Verification status page and `GET /api/org/verification`; read-only profile page inside the workspace | ✅ built |
 | 5 - Posts | My posts and Drafts lists, read-only (`GET /api/posts/published` added to the existing posts service) | ✅ built (create/edit pending) |
-| 7 - Settings | Account and security settings | planned |
+| 7 - Settings | Account and security settings (no backend change: reuses `/api/org/profile`, `/api/auth/me` and `/api/account/*`) | ✅ built (preferences pending) |
 | Team, documents, notifications, applications | see "Pending decisions" | blocked |
 
 ## Layout
@@ -24,7 +24,7 @@ responses, Communication, Settings) **inside** `<AppShell variant="org">`, so
 the top bar and every individual user's screen are unchanged. Groups collapse;
 below the `lg` breakpoint the sidebar becomes a "Dashboard menu" toggle. Only
 built pages are links (today: Dashboard, Organisation profile, Verification
-status, My posts, Drafts); each pending
+status, My posts, Drafts, Account settings, Security settings); each pending
 item is disabled, badged "Pending" and carries its reason for screen readers.
 
 ## API: `GET /api/org/dashboard`
@@ -79,6 +79,8 @@ a 400 - because the account is the caller's own active admin membership.
 | `/org/profile` | Every saved profile field, read-only, in sections; **Edit profile** opens the existing three-step wizard at `/org/profile-setup` (full-screen onboarding, unchanged), which saves through `PUT /api/org/profile` |
 | `/org/posts` | The organisation's published posts, newest first, with likes, comments and reshares; 20 per page (`GET /api/posts/published`) |
 | `/org/drafts` | The organisation's drafts, newest edit first, 20 per page (`GET /api/posts/drafts`); no edit links while organisation posting is off |
+| `/org/settings/account` | The organisation account (name, type, work domain and its verification, status, contact email) and the admin's own sign-in details - the same tiles individuals use, with the **email locked** (see security findings) |
+| `/org/settings/security` | The shared password card (`POST /api/account/password`; changing it signs out every other device), a note on signed-in devices, and the admin's real access and permissions |
 | `/org/verification` | Current status and the team's reason, how verification works (work-email domain, no documents), domain proof date, full history. Read-only: nothing on it can change the status |
 
 ## API: `GET /api/org/verification`
@@ -116,6 +118,12 @@ refused). There are no owner/member/viewer roles.
 | Change verification status | ❌ | ❌ | ✅ approve / reject / suspend / reinstate |
 | Invite or manage members, roles | ❌ not built (pending decision) | ❌ | ❌ |
 
+## Security findings
+
+| Finding | Status |
+|---|---|
+| **An organisation admin can change their sign-in email to any address**, including a free-mail one or another domain, through `POST /api/account/contact/send-code` (reachable from the individual `/settings` page or the API). That email is the proof of the organisation's work domain. | The organisation settings page shows the email read-only (`emailLockedReason` on `AccountDetailsTiles`; individuals are unchanged). **The API itself is not restricted** - needs a product decision on the rule (for example: an organisation or institution admin may only move to another address on the organisation's verified domain), then a backend change in `src/account`. |
+
 ## Pending decisions
 
 | Item | Why it is pending |
@@ -143,7 +151,11 @@ refused). There are no owner/member/viewer roles.
 - Web: `src/app/org/dashboard/page.test.tsx` (overview),
   `src/app/org/profile/page.test.tsx`, `src/app/org/verification/page.test.tsx`,
   `src/components/org/OrgPostList.test.tsx` (My posts / Drafts: rows, paging,
-  empty, retry, sign-in) and `src/components/org/OrgWorkspace.test.tsx` (navigation: active page,
+  empty, retry, sign-in), `src/app/org/settings/settings.test.tsx` (account:
+  organisation fields, email locked with its reason, mobile still editable;
+  security: password change through the shared card, disabled until the
+  account is known, access and permissions) and
+  `src/components/org/OrgWorkspace.test.tsx` (navigation: active page,
   pending items never links, collapsible groups, mobile toggle).
 
 Preview without a backend: `/org/dashboard?preview=1&filled=1` (also
