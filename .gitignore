@@ -15,6 +15,10 @@ playwright-report/
 .env.local
 .env.*.local
 
+# Local MCP server config (holds API keys)
+.mcp.json
+.mcp.local.json
+
 # Docker volumes / local data
 *_data/
 
