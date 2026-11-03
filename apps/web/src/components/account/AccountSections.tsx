@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { Check, Eye, EyeOff, KeyRound, Lock, ShieldCheck } from "lucide-react";
 import { SettingsCard, SettingsRow, SoonBadge, rowButton } from "@/components/settings/SettingsCard";
+import { formatDate, formatSize } from "@/components/settings/format";
+import type { SecurityCheck } from "@/components/settings/securityChecks";
 import { useEffect, useRef, useState } from "react";
 import Glyph from "@/components/app/Glyph";
 import { ICON } from "@/components/app/icons";
@@ -84,7 +86,53 @@ function PasswordField({
  * current password is handled inside the dialog by emailing a code (the same flow as
  * the sign-in page's "Forgot password").
  */
-export function SecurityCard({ email }: { email: string | null }) {
+/** The security meter: a score, a bar, and the three checks with what to do for the ones still open. */
+function SecurityMeter({ checks }: { checks: SecurityCheck[] }) {
+  const done = checks.filter((c) => c.done).length;
+  const percent = Math.round((done / checks.length) * 100);
+  const strong = done === checks.length;
+  return (
+    <div aria-label="Security meter" className="rounded-2xl border border-[#e3e9fb] bg-white p-4 sm:p-5">
+      <div className="flex items-center gap-4">
+        <p className="font-heading text-[30px] font-bold leading-none text-[#0b1c30]">
+          {done}
+          <span className="text-[18px] text-[#8a93ab]">/{checks.length}</span>
+        </p>
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] font-bold text-[#0b1c30]">{strong ? "Your account is well protected" : "Security checks"}</p>
+          <div
+            role="progressbar"
+            aria-label="Security checks done"
+            aria-valuenow={percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#e8ecf8]"
+          >
+            <div className={`h-full rounded-full transition-all duration-700 ${strong ? "bg-[#128807]" : "bg-[#FF9933]"}`} style={{ width: `${percent}%` }} />
+          </div>
+        </div>
+      </div>
+      <ul className="mt-4 grid gap-2 sm:grid-cols-3">
+        {checks.map(({ done: ok, label, hint, Icon }) => (
+          <li key={label} className={`flex items-start gap-2.5 rounded-xl px-3 py-2.5 ${ok ? "bg-[#eef8ef]" : "bg-[#f5f7fc]"}`}>
+            <span aria-hidden="true" className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${ok ? "bg-[#d9f0dc] text-[#128807]" : "bg-white text-[#8a93ab] ring-1 ring-[#e3e9fb]"}`}>
+              {ok ? <Check className="h-4 w-4" strokeWidth={2.6} /> : <Icon className="h-4 w-4" strokeWidth={2} />}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[13px] font-bold text-[#0b1c30]">
+                {label}
+                <span className="sr-only"> ({ok ? "done" : "not done"})</span>
+              </span>
+              {ok ? null : <span className="block text-[12px] leading-snug text-[#565e74]">{hint}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function SecurityCard({ email, checks }: { email: string | null; checks?: SecurityCheck[] }) {
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -101,8 +149,6 @@ export function SecurityCard({ email }: { email: string | null }) {
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, busy]);
-
-  if (!email) return null;
 
   function close() {
     setOpen(false);
@@ -135,7 +181,7 @@ export function SecurityCard({ email }: { email: string | null }) {
   async function sendCode() {
     setCodeState("sending");
     try {
-      await forgotPassword({ identifier: email as string });
+      await forgotPassword({ identifier: email ?? "" });
       setCodeState("sent");
     } catch {
       // The server answers the same either way; a failure here is the network.
@@ -146,6 +192,7 @@ export function SecurityCard({ email }: { email: string | null }) {
   return (
     <SettingsCard id="password-security" Icon={KeyRound} tile="bg-[#e8e6ff] text-[#3525cd]" title="Password & Security" text="Safeguard your account and your sign-in.">
       <div className="space-y-3">
+        {checks && checks.length > 0 ? <SecurityMeter checks={checks} /> : null}
         <SettingsRow
           Icon={Lock}
           title="Password"
@@ -161,6 +208,7 @@ export function SecurityCard({ email }: { email: string | null }) {
           action={
             <button
               type="button"
+              disabled={!email}
               onClick={() => {
                 setDone(null);
                 setOpen(true);
@@ -180,7 +228,7 @@ export function SecurityCard({ email }: { email: string | null }) {
         />
       </div>
 
-      {open ? (
+      {open && email ? (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
           <div role="dialog" aria-modal="true" aria-label="Change password" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
             <h3 className="text-lg font-extrabold text-[#0F172A]">Change password</h3>
@@ -244,8 +292,6 @@ export function SecurityCard({ email }: { email: string | null }) {
     </SettingsCard>
   );
 }
-
-const formatSize = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
 const RESUME_MAX_BYTES = 5 * 1024 * 1024;
 const RESUME_TYPES = /\.(pdf|docx|txt)$/i;
@@ -346,7 +392,7 @@ export function ResumeCard({ compact = false }: { compact?: boolean }) {
               {file.fileName}
             </a>
             <p className="text-[11px] text-slate-500">
-              {formatSize(file.sizeBytes)} · {new Date(file.uploadedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+              {[formatSize(file.sizeBytes), formatDate(file.uploadedAt)].filter(Boolean).join(" · ")}
             </p>
           </div>
           <label htmlFor="resume-file" className={`${link} ${busy ? "pointer-events-none opacity-60" : ""}`}>{busy ? "Uploading…" : "Replace"}</label>

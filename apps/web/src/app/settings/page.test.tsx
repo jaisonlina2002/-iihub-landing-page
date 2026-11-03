@@ -51,9 +51,13 @@ describe('Settings page', () => {
     expect(screen.getByRole('heading', { name: 'Settings & privacy' })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent(/Settings\s*\/\s*My Account/);
     const nav = screen.getByRole('navigation', { name: 'Settings' });
-    for (const label of ['Account Details', 'Your Profile', 'Privacy & Visibility', 'Password & Security', 'Resume & Portfolio', 'Notifications', 'Active Sessions', 'Account Deletion']) {
+    for (const label of ['Account Details', 'Privacy & Visibility', 'Password & Security', 'Resume & Portfolio', 'Preferences', 'Help & Legal', 'Notifications', 'Active Sessions', 'Account Deletion']) {
       expect(nav).toHaveTextContent(label);
     }
+    expect(nav).not.toHaveTextContent('Your Profile');
+    // Help & legal links to the real pages.
+    const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
+    expect(hrefs).toEqual(expect.arrayContaining(['/terms?from=settings', '/privacy?from=settings']));
     expect(screen.getAllByText('Soon').length).toBeGreaterThanOrEqual(3);
     // What has no service behind it cannot be switched on: the buttons are disabled, not fake toggles.
     expect(await screen.findByRole('button', { name: 'Configure 2FA' })).toBeDisabled();
@@ -61,12 +65,12 @@ describe('Settings page', () => {
     expect((await screen.findAllByText('2 credits')).length).toBeGreaterThan(0);
   });
 
-  it('opens with the account banner and four icon tiles, each linking to its card', async () => {
+  it('opens with the account banner and two figures, each linking to its card', async () => {
     render(<SettingsPage />);
     const glance = await screen.findByLabelText('At a glance');
     const hrefs = Array.from(glance.querySelectorAll('a')).map((a) => a.getAttribute('href'));
-    expect(hrefs).toEqual(['#your-profile', '#privacy-visibility', '#password-security', '/wallet']);
-    for (const title of ['Profile', 'Privacy', 'Security', 'Credits']) expect(glance).toHaveTextContent(title);
+    expect(hrefs).toEqual(['#account-details', '#privacy-visibility']);
+    for (const title of ['Profile', 'Privacy']) expect(glance).toHaveTextContent(title);
 
     // Profile: a percentage and a real progress bar. The fixture has username, location, about,
     // personas and skills (5 of 9), so it is 56%.
@@ -74,13 +78,13 @@ describe('Settings page', () => {
     // Privacy: the current visibility, and whether contact details are hidden.
     expect(glance).toHaveTextContent('Public');
     expect(glance).toHaveTextContent('Contact hidden');
-    // Security: the email is verified, the mobile number is not on the account, contact details are hidden.
-    const checks = await screen.findByRole('list', { name: /security checks done/ });
-    expect(checks).toHaveTextContent('Email verified (done)');
-    expect(checks).toHaveTextContent('Mobile verified (not done)');
-    expect(checks).toHaveTextContent('Contact details hidden (done)');
-    // Credits: the real balance.
-    expect(await within(glance).findByText('2')).toBeInTheDocument();
+    // Security now lives in the Password & Security card: the email is verified, the mobile number is
+    // not on the account, contact details are hidden.
+    const meter = await screen.findByLabelText('Security meter');
+    expect(within(meter).getByRole('progressbar', { name: 'Security checks done' })).toHaveAttribute('aria-valuenow', '67');
+    expect(meter).toHaveTextContent('Email verified (done)');
+    expect(meter).toHaveTextContent('Mobile verified (not done)');
+    expect(meter).toHaveTextContent('Contact details hidden (done)');
     expect(within(screen.getByLabelText('Your account')).getByText('Student')).toBeInTheDocument();
   });
 
