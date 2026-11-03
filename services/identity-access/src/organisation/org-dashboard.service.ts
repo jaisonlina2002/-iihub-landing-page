@@ -9,6 +9,8 @@ export type OrgAccountType = 'organization' | 'institution';
 export const DASHBOARD_RECENT_POSTS = 10;
 export const DASHBOARD_RECENT_CREDITS = 5;
 export const DASHBOARD_RECENT_ACTIVITY = 10;
+/** Cap on the verification history (a handful of rows in practice). */
+export const VERIFICATION_HISTORY_MAX = 50;
 
 export interface DashboardPost {
   id: string;
@@ -68,6 +70,32 @@ export interface OrgDashboardView {
   /** Newest change first, drafts and published together. */
   recentPosts: DashboardPost[];
   activity: DashboardActivity[];
+}
+
+/** One verification event: the same kinds as the activity feed, minus posts. */
+export type VerificationEvent = Omit<DashboardActivity, 'postId' | 'title'> & {
+  kind: Exclude<DashboardActivityKind, 'post_published'>;
+};
+
+/**
+ * Where the organisation stands with I2HUB. Verification is by work-email
+ * domain only (M2-5-02): the emailed code proves the domain, and the platform
+ * team can approve, reject, suspend or reinstate. There are no documents to
+ * submit in the approved workflow.
+ */
+export interface OrgVerificationView {
+  kind: OrgAccountType;
+  status: string;
+  verified: boolean;
+  domain: string | null;
+  /** The platform team's reason for a rejection or suspension. */
+  statusReason: string | null;
+  method: 'work_email_domain';
+  registeredAt: Date;
+  /** When the emailed code proved the domain; null if it never has. */
+  domainVerifiedAt: Date | null;
+  /** Newest first. */
+  history: VerificationEvent[];
 }
 
 /**
@@ -190,6 +218,44 @@ export class OrgDashboardService {
         reshares: _count.reshares,
       })),
       activity,
+    };
+  }
+
+  /** The verification status page: current state and its full history. */
+  async verification(userId: string, accountType: OrgAccountType): Promise<OrgVerificationView> {
+    const { accountId } = await this.membership(userId, accountType);
+    const select = { status: true, verified: true, domain: true, rejectionReason: true, createdAt: true };
+
+    const [entity, rows] = await Promise.all([
+      accountType === 'organization'
+        ? this.prisma.organization.findUnique({ where: { id: accountId }, select })
+        : this.prisma.institution.findUnique({ where: { institutionId: accountId }, select }),
+      this.prisma.auditLog.findMany({
+        where: { entityType: accountType, entityId: accountId, action: { in: VISIBLE_AUDIT_ACTIONS } },
+        orderBy: { timestamp: 'desc' },
+        take: VERIFICATION_HISTORY_MAX,
+        select: { action: true, timestamp: true, newValue: true },
+      }),
+    ]);
+    if (!entity) throw new NotFoundException(ORG_PROFILE_MESSAGES.NOT_FOUND);
+
+    const history = rows.map(
+      (row) => auditActivity(row.action, row.timestamp, row.newValue) as VerificationEvent,
+    );
+    // The earliest proof of the domain (history is newest first).
+    const domainVerifiedAt =
+      [...history].reverse().find((event) => event.kind === 'domain_verified')?.at ?? null;
+
+    return {
+      kind: accountType,
+      status: entity.status,
+      verified: entity.verified,
+      domain: entity.domain,
+      statusReason: entity.rejectionReason,
+      method: 'work_email_domain',
+      registeredAt: entity.createdAt,
+      domainVerifiedAt,
+      history,
     };
   }
 

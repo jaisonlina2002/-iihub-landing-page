@@ -10,6 +10,7 @@ import { AppController } from '../app.controller';
 import { HealthController } from '../health/health.controller';
 import { OrganisationProfileController } from '../organisation/organisation-profile.controller';
 import { OrgDashboardController } from '../organisation/org-dashboard.controller';
+import { OrgVerificationController } from '../organisation/org-verification.controller';
 import { PagesController } from '../organisation/pages.controller';
 import { FeedController } from '../posts/feed.controller';
 import { ProfileStatsController } from '../posts/profile-stats.controller';
@@ -116,6 +117,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'profile.controller.ts', controller: ProfileController },
   { file: 'organisation-profile.controller.ts', controller: OrganisationProfileController },
   { file: 'org-dashboard.controller.ts', controller: OrgDashboardController },
+  { file: 'org-verification.controller.ts', controller: OrgVerificationController },
   { file: 'platform.controller.ts', controller: PlatformController },
   { file: 'pages.controller.ts', controller: PagesController },
   { file: 'account.controller.ts', controller: AccountController },
@@ -171,6 +173,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'PUT /api/profile/setup/step-3': 'session',
   'GET /api/org/profile/': 'account-types:institution+organization',
   'GET /api/org/dashboard/': 'account-types:institution+organization',
+  'GET /api/org/verification/': 'account-types:institution+organization',
   'GET /api/pages/': 'session',
   'GET /api/pages/:kind/:slug': 'session',
   'GET /api/platform/organisations': 'platform-admin',

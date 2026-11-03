@@ -111,10 +111,12 @@ describeStack('Organisation dashboard (HTTP)', () => {
   const tokenFor = async (userId: string) => (await sessions.createSession(userId)).accessToken;
 
   // Not async: a supertest request is thenable, so awaiting it would send it.
-  const dashboard = (token: string | null, query = '') => {
-    const req = request(app.getHttpServer()).get(`/api/org/dashboard${query}`);
+  const getAs = (path: string) => (token: string | null, query = '') => {
+    const req = request(app.getHttpServer()).get(`${path}${query}`);
     return token ? req.set('Authorization', `Bearer ${token}`) : req;
   };
+  const dashboard = getAs('/api/org/dashboard');
+  const verification = getAs('/api/org/verification');
 
   beforeAll(async () => {
     process.env.JWT_SECRET ||= 'org-dashboard-spec-secret';
@@ -328,6 +330,90 @@ describeStack('Organisation dashboard (HTTP)', () => {
         { kind: 'approved', at: '2026-10-03T10:00:00.000Z' },
         { kind: 'rejected', at: '2026-10-02T10:00:00.000Z', reason: 'Domain does not match' },
       ]);
+    });
+  });
+
+  describe('GET /api/org/verification', () => {
+    it('a new organisation: its real status, the method, and no history yet', async () => {
+      const { admin, orgId } = await makeOrgWithAdmin();
+      const org = await prisma.organization.findUniqueOrThrow({ where: { id: orgId } });
+
+      await verification(await tokenFor(admin)).expect(200, {
+        kind: 'organization',
+        status: 'approved',
+        verified: false,
+        domain: org.domain,
+        statusReason: null,
+        method: 'work_email_domain',
+        registeredAt: org.createdAt.toISOString(),
+        domainVerifiedAt: null,
+        history: [],
+      });
+    });
+
+    it('the full history, newest first, with the reason the platform team gave', async () => {
+      const { admin, orgId } = await makeOrgWithAdmin();
+      await prisma.organization.update({
+        where: { id: orgId },
+        data: { status: 'suspended', verified: true, rejectionReason: 'Logo misuse' },
+      });
+      await audit('organization', orgId, 'org_register', '2026-10-01T10:00:00Z');
+      await audit('organization', orgId, 'org_domain_verified', '2026-10-01T10:05:00Z');
+      await audit('organization', orgId, 'reject', '2026-10-02T10:00:00Z', { reason: 'Domain does not match' });
+      await audit('organization', orgId, 'approve', '2026-10-03T10:00:00Z', { action: 'approve' });
+      await audit('organization', orgId, 'org_domain_verified', '2026-10-04T10:00:00Z');
+      await audit('organization', orgId, 'suspend', '2026-10-05T10:00:00Z', { reason: 'Logo misuse' });
+      await audit('organization', orgId, 'org_duplicate_name_flag', '2026-10-06T10:00:00Z');
+      const other = await makeOrgWithAdmin();
+      await audit('organization', other.orgId, 'reject', '2026-10-07T10:00:00Z', { reason: 'Other org' });
+
+      const { body } = await verification(await tokenFor(admin)).expect(200);
+
+      expect(body).toMatchObject({
+        status: 'suspended',
+        verified: true,
+        statusReason: 'Logo misuse',
+        // The FIRST proof of the domain, not the latest.
+        domainVerifiedAt: '2026-10-01T10:05:00.000Z',
+      });
+      expect(body.history).toEqual([
+        { kind: 'suspended', at: '2026-10-05T10:00:00.000Z', reason: 'Logo misuse' },
+        { kind: 'domain_verified', at: '2026-10-04T10:00:00.000Z' },
+        { kind: 'approved', at: '2026-10-03T10:00:00.000Z' },
+        { kind: 'rejected', at: '2026-10-02T10:00:00.000Z', reason: 'Domain does not match' },
+        { kind: 'domain_verified', at: '2026-10-01T10:05:00.000Z' },
+        { kind: 'registered', at: '2026-10-01T10:00:00.000Z' },
+      ]);
+    });
+
+    it('works for an institution, on the institution’s own row', async () => {
+      const inst = await prisma.institution.create({
+        data: { name: `Verif College ${suffix}`, type: 'college', status: 'pending_approval', domain: `verif-${suffix}.edu` },
+      });
+      const admin = await makeUser('institution');
+      await prisma.institutionMember.create({
+        data: { institutionId: inst.institutionId, userId: admin, role: 'admin', status: 'active' },
+      });
+      await audit('institution', inst.institutionId, 'org_register', '2026-10-01T10:00:00Z');
+
+      const { body } = await verification(await tokenFor(admin)).expect(200);
+
+      expect(body).toMatchObject({
+        kind: 'institution',
+        status: 'pending_approval',
+        domain: `verif-${suffix}.edu`,
+        history: [{ kind: 'registered', at: '2026-10-01T10:00:00.000Z' }],
+      });
+    });
+
+    it('has the same access rule as the dashboard', async () => {
+      await verification(null).expect(401);
+      await verification(await tokenFor(await makeUser())).expect(403);
+      await verification(await tokenFor(await makeUser('organization'))).expect(404);
+      const pending = await makeOrgWithAdmin('pending_approval');
+      await verification(await tokenFor(pending.admin)).expect(403);
+      const { admin } = await makeOrgWithAdmin();
+      await verification(await tokenFor(admin), `?orgId=${randomUUID()}`).expect(400);
     });
   });
 
