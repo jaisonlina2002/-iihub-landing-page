@@ -660,7 +660,7 @@ export default function HomePage() {
           <div className="flex flex-col gap-3 rounded-2xl border border-[#312E81] bg-gradient-to-br from-[#0F172A] via-[#1E1B4B] to-[#0F172A] p-5 text-white shadow-md">
             <div className="flex items-center gap-2">
               <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#128807]" />
-              <span className="font-mono text-xs font-bold uppercase tracking-wider text-[#A5B4FC]">Credit ledger</span>
+              <span className="tabular-nums text-xs font-bold uppercase tracking-wider text-[#A5B4FC]">Credit ledger</span>
             </div>
             <h3 className={`${HEADING} text-base font-bold text-white`}>Publishing spends one credit</h3>
             <p className="text-[13px] leading-5 text-slate-300">Drafts are free. A credit is used only when a post goes live.</p>

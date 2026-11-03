@@ -157,7 +157,7 @@ export default function EngagementBar({
             <Ico icon={Heart} filled={stats.liked} />
             <span>{stats.liked ? "Endorsed" : "Endorse"}</span>
             {stats.likes > 0 ? (
-              <span className="font-mono text-xs opacity-90">({stats.likes})</span>
+              <span className="tabular-nums text-xs opacity-90">({stats.likes})</span>
             ) : null}
           </button>
 
@@ -171,7 +171,7 @@ export default function EngagementBar({
               <Ico icon={MessageCircle} />
               <span>Discuss</span>
               {stats.comments > 0 ? (
-                <span className="font-mono text-xs opacity-90">({stats.comments})</span>
+                <span className="tabular-nums text-xs opacity-90">({stats.comments})</span>
               ) : null}
             </button>
           ) : (
@@ -183,7 +183,7 @@ export default function EngagementBar({
               <Ico icon={MessageCircle} />
               <span>Discuss</span>
               {stats.comments > 0 ? (
-                <span className="font-mono text-xs opacity-90">({stats.comments})</span>
+                <span className="tabular-nums text-xs opacity-90">({stats.comments})</span>
               ) : null}
             </Link>
           )}
@@ -202,7 +202,7 @@ export default function EngagementBar({
             <Ico icon={Repeat2} />
             <span>{stats.reshared ? "Reshared" : "Reshare"}</span>
             {stats.reshares > 0 ? (
-              <span className="font-mono text-xs opacity-90">({stats.reshares})</span>
+              <span className="tabular-nums text-xs opacity-90">({stats.reshares})</span>
             ) : null}
           </button>
 

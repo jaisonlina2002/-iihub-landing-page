@@ -108,18 +108,18 @@ export default function SettingsOverview({
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex w-full gap-2 sm:w-auto">
           <button
             type="button"
             onClick={() => editProfileSection("all")}
-            className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#3525cd] px-4 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#3525cd] px-4 sm:min-h-[40px] sm:flex-none text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
           >
             <Pencil className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" /> Edit profile
           </button>
           <button
             type="button"
             onClick={openProfilePanel}
-            className="inline-flex min-h-[40px] cursor-pointer items-center rounded-xl px-4 text-sm font-bold text-[#3525cd] transition-colors hover:bg-[#eceaff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center rounded-xl px-4 text-sm font-bold text-[#3525cd] sm:min-h-[40px] sm:flex-none transition-colors hover:bg-[#eceaff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
           >
             View profile
           </button>

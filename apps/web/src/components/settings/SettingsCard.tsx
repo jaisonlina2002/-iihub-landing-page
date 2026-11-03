@@ -42,7 +42,7 @@ export function SettingsCard({
         </div>
         {action}
       </div>
-      <div className="mt-6">{children}</div>
+      {children ? <div className="mt-6">{children}</div> : null}
     </section>
   );
 }

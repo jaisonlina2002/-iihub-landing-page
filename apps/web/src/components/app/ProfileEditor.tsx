@@ -328,7 +328,7 @@ export default function ProfileEditor() {
         role="dialog"
         aria-modal="true"
         aria-label={TITLES[section]}
-        className={`flex max-h-[92vh] w-full flex-col overflow-hidden rounded-3xl bg-white shadow-2xl ${wide ? "max-w-4xl" : "max-w-2xl"}`}
+        className={`flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-3xl bg-white shadow-2xl ${wide ? "max-w-4xl" : "max-w-2xl"}`}
       >
         <div className="flex items-center gap-3.5 border-b border-[#e8edfb] px-5 py-4 sm:px-6">
           <Avatar src={form?.avatarUrl} name={form?.username} size={44} className="shrink-0" />

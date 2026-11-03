@@ -10,21 +10,22 @@ import { fetchCreditState } from '@/lib/posts/credits';
 import { Wallet } from 'lucide-react';
 import Glyph from './Glyph';
 import { ICON } from './icons';
-import PostButton from './PostButton';
+import MessagesMenu from './MessagesMenu';
+import NotificationBell from './NotificationBell';
 import ProfileDrawer from './ProfileDrawer';
 import ProfileEditor from './ProfileEditor';
 import { OPEN_PROFILE_EVENT } from './profileEvents';
+import SiteSearch from './SiteSearch';
 import { useMe } from './useMe';
 import { useSessionKeepAlive } from './useSessionKeepAlive';
 import UserMenu, { type UserMenuItem } from './UserMenu';
 
 /**
  * The layout every screen after login shares, built from the Stitch home-feed
- * design: a tri-colour line, a navy bar (logo and Beta tag, the main links,
- * the wallet, Post, "My account", Sign out and the person's photo) and a white
- * strip of tabs under it. The bar loads the photo and the credit balance
- * itself, so it is the same on every page (a page can still pass `credits` to
- * show a value it already has).
+ * design: a tri-colour line, a navy bar (logo, search, the wallet, the bell,
+ * "My account" and the person's photo) and a white strip of tabs under it. The
+ * bar loads the photo and the credit balance itself, so it is the same on every
+ * page (a page can still pass `credits` to show a value it already has).
  */
 
 interface NavItem {
@@ -45,8 +46,9 @@ const HOME_ICON = 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10';
 
 /**
  * People have no row of links: every place is reachable exactly once. Home is
- * the logo, a post is the Post button, the wallet is the balance chip, and the
- * profile and settings are in the account menu.
+ * the logo, search is the field in the bar, a post comes from the feed's
+ * composer and shortcuts, the wallet is the balance chip, and the profile and
+ * settings are in the account menu.
  */
 const PERSON_NAV: readonly NavItem[] = [];
 
@@ -151,8 +153,6 @@ export default function AppShell({
         },
       ];
 
-  const showPost = !isOrg && !onPage('/create');
-
   return (
     <div className="app-theme min-h-screen bg-[#F1F4F9]">
       <header className="sticky top-0 z-40">
@@ -163,18 +163,17 @@ export default function AppShell({
           <div className="flex-1 bg-[#128807]" />
         </div>
 
-        <div className="w-full bg-gradient-to-r from-[#0F172A] to-[#1E1B4B] text-white shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
-          <div className="flex h-[68px] w-full items-center justify-between gap-4 px-4 sm:px-6">
-            <div className="flex min-w-0 items-center gap-6">
-              <Link href={isOrg ? '/org/landing' : '/feed'} aria-label="I2HUB home" className={`flex shrink-0 items-center gap-2.5 rounded-xl ${focusOnDark}`}>
-                {/* The whole logo, in its own colours, on a white chip so none of it is lost on the dark bar. */}
-                <span className="flex items-center rounded-xl bg-white px-3 py-1.5 shadow-sm ring-1 ring-white/40">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/iihub-wordmark-dark.png" alt="I2HUB" className="h-9 w-auto" />
-                </span>
-                <span className="hidden rounded-full bg-[#924f00]/30 px-2 py-0.5 text-xs font-semibold uppercase tracking-wider text-[#ffdcc2] sm:inline">
-                  Beta
-                </span>
+        <div className="w-full border-b border-white/10 bg-gradient-to-r from-[#0F172A] to-[#1E1B4B] text-white shadow-[0_2px_12px_rgba(15,23,42,0.18)]">
+          <div className="flex h-[60px] w-full items-center justify-between gap-2 px-3 sm:h-[76px] sm:gap-4 sm:px-6">
+            <div className="flex h-full min-w-0 items-center gap-2 sm:gap-4">
+              {/* The complete logo straight on the bar, in its light version (white lettering, saffron and green kept). */}
+              <Link
+                href={isOrg ? '/org/landing' : '/feed'}
+                aria-label="I2HUB home"
+                className={`flex h-full shrink-0 items-center rounded-lg py-2 ${focusOnDark}`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/iihub-logo-light.png" alt="I2HUB - Indian Innovators Hub" className="h-9 w-auto object-contain sm:h-full" />
               </Link>
 
               <nav aria-label="Main" className={`hidden items-center gap-1 lg:flex ${barItems.length === 0 ? "lg:hidden" : ""}`}>
@@ -190,7 +189,9 @@ export default function AppShell({
               </nav>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <SiteSearch />
+
+            <div className="flex shrink-0 items-center gap-1 sm:gap-3">
               {isOrg || balance === null ? null : (
                 <Link
                   href="/wallet"
@@ -204,7 +205,8 @@ export default function AppShell({
                   </span>
                 </Link>
               )}
-              {showPost ? <PostButton tone="saffron" /> : null}
+              <MessagesMenu />
+              <NotificationBell />
               <UserMenu
                 items={menuItems}
                 signOut={signOut}

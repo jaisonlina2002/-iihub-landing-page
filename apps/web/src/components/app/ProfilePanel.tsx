@@ -58,7 +58,7 @@ function EntryList({ items, empty, section, cta }: { items: TimelineItem[]; empt
       {items.map((item, i) => (
         <li key={`${item.title}-${item.org}-${i}`} className="relative">
           <span aria-hidden="true" className={`absolute -left-[20.5px] top-1 h-2.5 w-2.5 rounded-full border-2 border-white ${DOT_TONES[Math.min(i, 2)]}`} />
-          {item.years ? <div className="font-mono text-[11px] font-bold text-slate-500">{item.years}</div> : null}
+          {item.years ? <div className="tabular-nums text-[11px] font-bold text-slate-500">{item.years}</div> : null}
           <h4 className="text-xs font-bold text-[#0F172A]">{item.title}</h4>
           {item.org ? <p className="text-[10px] text-slate-500">{item.org}</p> : null}
         </li>
@@ -132,7 +132,7 @@ export default function ProfilePanel({ isOwner = true }: { isOwner?: boolean }) 
 
           <div className="rounded-xl border border-slate-100 bg-slate-50 p-2.5">
             <div className="mb-1 flex items-center justify-between">
-              <h4 className="font-mono text-[10px] font-bold uppercase text-indigo-600">About Me</h4>
+              <h4 className="tabular-nums text-[10px] font-bold uppercase text-indigo-600">About Me</h4>
               <EditButton section="about" label="Edit about me" />
             </div>
             {me?.about ? (

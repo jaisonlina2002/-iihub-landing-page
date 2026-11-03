@@ -8,6 +8,7 @@ import { tagsOf, type PostRecord } from '@/lib/posts/api';
 import { postTypeLabel } from '@/lib/posts/types';
 
 import Avatar from './Avatar';
+import { formatDateTime } from '@/lib/preferences';
 
 /**
  * The stream of posts, filtered by domain, as pill buttons and white cards like
@@ -137,7 +138,7 @@ export default function FeedList({
                   <p className={`truncate text-[10px] font-bold uppercase ${tone.split(' ')[0]}`}>{label}</p>
                   <h2 className="truncate text-xs font-extrabold text-[#0F172A]">{d.title || 'Untitled draft'}</h2>
                 </div>
-                <span className="shrink-0 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-amber-700">
+                <span className="shrink-0 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 tabular-nums text-[9px] font-bold uppercase text-amber-700">
                   Draft
                 </span>
               </div>
@@ -155,12 +156,7 @@ export default function FeedList({
                   <span className="truncate">
                     {name || 'You'} ·{' '}
                     <time dateTime={d.updatedAt}>
-                      {new Date(d.updatedAt).toLocaleString(undefined, {
-                        day: 'numeric',
-                        month: 'short',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
+                      {formatDateTime(d.updatedAt)}
                     </time>
                   </span>
                 </span>

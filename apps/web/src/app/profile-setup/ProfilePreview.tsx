@@ -37,7 +37,7 @@ function strengthLabel(percent: number): string {
   return 'Just getting started';
 }
 
-const SECTION_LABEL = 'font-mono text-[11px] font-bold uppercase tracking-widest text-indigo-600';
+const SECTION_LABEL = 'tabular-nums text-[11px] font-bold uppercase tracking-widest text-indigo-600';
 
 const PLACEHOLDER =
   'rounded-lg border border-dashed border-slate-300 px-2.5 py-1 text-xs text-slate-500';
@@ -70,7 +70,7 @@ function EntryList({
               <p className="flex items-baseline justify-between gap-3 text-sm font-semibold text-[#0F172A]">
                 <span className="min-w-0 truncate">{item.title}</span>
                 {item.years ? (
-                  <span className="shrink-0 font-mono text-[11px] font-bold tabular-nums text-slate-500">
+                  <span className="shrink-0 tabular-nums text-[11px] font-bold tabular-nums text-slate-500">
                     {item.years}
                   </span>
                 ) : null}

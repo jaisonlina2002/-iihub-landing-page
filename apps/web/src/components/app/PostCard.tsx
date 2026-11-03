@@ -7,6 +7,7 @@ import { postTypeLabel } from "@/lib/posts/types";
 
 import EngagementBar from "./EngagementBar";
 import { ArrowRight, CalendarDays, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Paperclip, Timer, Users } from "lucide-react";
+import { formatDate } from "@/lib/preferences";
 
 /**
  * One published post, drawn like the Stitch "Vibrant Bharat Tech" feed:
@@ -90,7 +91,7 @@ export function timeAgo(iso: string, now: Date = new Date()): string {
   if (seconds < SECONDS.h) return `${Math.floor(seconds / SECONDS.m)}m ago`;
   if (seconds < SECONDS.d) return `${Math.floor(seconds / SECONDS.h)}h ago`;
   if (seconds < SECONDS.d * 7) return `${Math.floor(seconds / SECONDS.d)}d ago`;
-  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  return formatDate(iso);
 }
 
 export function initialsOf(name: string): string {
@@ -249,7 +250,7 @@ export default function PostCard({
             ) : pillText ? (
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ${TONE[look.pill.tone]} ${
-                  look.pill.mono ? "font-mono font-semibold uppercase" : "font-semibold"
+                  look.pill.mono ? "tabular-nums font-semibold uppercase" : "font-semibold"
                 }`}
               >
                 {PillIcon ? <PillIcon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" /> : null}
@@ -267,7 +268,7 @@ export default function PostCard({
           {pillText && isVerifiedAccount ? (
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs ${TONE[look.pill.tone]} ${
-                look.pill.mono ? "font-mono font-semibold" : "font-semibold"
+                look.pill.mono ? "tabular-nums font-semibold" : "font-semibold"
               }`}
             >
               {PillIcon ? <PillIcon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" /> : null}

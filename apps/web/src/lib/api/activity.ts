@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/api/client';
+import { formatDate } from '@/lib/preferences';
 
 /**
  * The signed-in person's own activity on I2HUB, newest first.
@@ -88,5 +89,5 @@ export function relativeTime(iso: string, now: Date = new Date()): string {
   if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
   if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
   if (seconds < 7 * 86400) return `${Math.floor(seconds / 86400)} d ago`;
-  return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  return formatDate(iso);
 }
