@@ -7,11 +7,12 @@ import type { PostDetail, PostStats } from "@/lib/api/engagement";
 import { attachmentUrl, FEED_DOMAIN_IDS, feedTags } from "@/lib/api/feed";
 import { cardView, domainOfType, fieldText, type CardFact } from "@/lib/posts/post-schema";
 import { postTypeLabel } from "@/lib/posts/types";
+import { initialsOf } from "@/lib/text";
 
 import CommentThread from "./CommentThread";
 import EngagementBar from "./EngagementBar";
 import Glyph from "./Glyph";
-import { BUTTON, FALLBACK_LOOK, initialsOf, LOOKS, timeAgo, TONE } from "./PostCard";
+import { BUTTON, FALLBACK_LOOK, LOOKS, timeAgo, TONE } from "./PostCard";
 
 function fileKind(name: string): string {
   const dot = name.lastIndexOf(".");

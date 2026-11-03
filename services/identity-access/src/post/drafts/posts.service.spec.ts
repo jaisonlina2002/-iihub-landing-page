@@ -362,15 +362,32 @@ describeDb('PostsService drafts and publish (M2-5-PST-05)', () => {
       expect(await balance(rich)).toBe(10);
     });
 
-    it('an edit after publish is refused', async () => {
+    it('an edit after publish updates the live post, spends nothing and keeps the bar', async () => {
       const user = await newUser();
       await withCredits(user, 1);
       const id = await ready(user);
       const { post } = await posts.publish(user, id);
+      expect(await balance(user)).toBe(0);
 
+      const edited = await posts.updateDraft(user, id, {
+        expectedVersion: post.version,
+        title: 'A better title',
+      });
+      expect(edited).toMatchObject({ title: 'A better title', status: 'published' });
+      expect((await posts.getPost(user, id)).title).toBe('A better title');
+      // Still only the one publish debit: editing a live post is free.
+      expect(await debits(user)).toBe(1);
+      expect(await balance(user)).toBe(0);
+
+      // A stale tab (the version moved with the edit) is refused...
       await expect(
-        posts.updateDraft(user, id, { expectedVersion: post.version, title: 'Sneaky' }),
+        posts.updateDraft(user, id, { expectedVersion: post.version, title: 'Tab two' }),
       ).rejects.toBeInstanceOf(ConflictException);
+      // ...and a live post cannot be blanked below the publish bar.
+      await expect(
+        posts.updateDraft(user, id, { expectedVersion: edited.version, title: '' }),
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
+      expect((await posts.getPost(user, id)).title).toBe('A better title');
     });
   });
 });

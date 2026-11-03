@@ -21,7 +21,7 @@ import type { PostCatalog } from "@/lib/api/posts.types";
 import { getPost } from "@/lib/posts/api";
 import Glyph from "@/components/app/Glyph";
 import { ICON } from "@/components/app/icons";
-import { creditUi, fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
+import { fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
 import { parseTags } from "@/lib/posts/drafts";
 import {
   formForType,
@@ -36,24 +36,48 @@ import { detailErrors, detailsFromValues, type DetailErrors } from "@/lib/posts/
 import TypeFields from "@/components/create/TypeFields";
 
 /**
- * Create post: milestone-2's dialog chrome (fixed overlay, compact composer
- * footer) with their split of the composer — the post-type pills and the
- * per-type dynamic fields are milestone-2's design, while everything below
- * stays as our task built it: the shared Description box (with its count),
- * the attachments uploader, milestone-2's Tags box below the attachments
- * (the tags ride inside `details` since the API has no tags column), and
- * separate Save draft / Publish actions with the credit check strip.
- * The pills pick from the PST-02 catalog (never a second hardcoded list)
- * with one icon per type (iconForType). Drafts and publishing talk to the
- * real PST-05 routes — create, edit with the loaded version, publish
- * spending one credit — so nothing lives only in browser storage and
- * nothing is stubbed.
+ * Create post as a two-step wizard inside milestone-2's dialog chrome.
+ *
+ * Step 1 (Selection): one card per post domain — the domain title on the
+ * left, that domain's post types as pills on the right, inside the same box.
+ * No post inputs are shown here. Picking a pill selects the type and moves
+ * straight to step 2.
+ *
+ * Step 2 (Form): a "← Back" header to change the type, then the shared Title,
+ * the type's own fields (TypeFields), Description, attachments, tags and the
+ * Save draft / Publish footer.
+ *
+ * The pills come from the PST-02 catalog (never a second hardcoded list).
+ * Drafts and publishing talk to the real PST-05 routes — create, edit with the
+ * loaded version, publish spending one credit.
+ *
+ * Credits: the "out of credits" warning and the disabled Publish button depend
+ * on one rule only — the balance is known and strictly below 1. Any other
+ * refusal is left to the server at publish time (402 is handled below).
  *
  * Fonts follow the team convention: Inter everywhere by default, Outfit only
  * via the `font-heading` class on headings — no font-family in styles here.
  */
 
 const TITLE_MAX = 120;
+
+type Step = 1 | 2;
+
+/**
+ * The balance as a number, or null when it is not known. The pre-flight
+ * balance is summed in SQL and can arrive as a string ("4"), so it is coerced
+ * instead of compared with `=== 0`.
+ */
+function toBalance(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** The balance from a credit check, or null while loading / on failure. */
+function balanceOf(state: CreditState): number | null {
+  return state.status === "ready" ? toBalance(state.summary.balance) : null;
+}
 
 /** One quiet line per check failure and wait, never blocking the composer. */
 function CreditCheckNote({ status, message }: { status: CreditState["status"]; message?: string }) {
@@ -88,16 +112,9 @@ function CreditCheckNote({ status, message }: { status: CreditState["status"]; m
   return null;
 }
 
-/** The credit line in the footer: quiet when balance is fine, a heads-up at zero. */
-function CreditNote({ state }: { state: ReturnType<typeof creditUi> }) {
-  if (!state.show) return null;
-  if (!state.blocked) {
-    return (
-      <p role="note" aria-label="Credits" className="mb-2 text-xs font-medium text-slate-600">
-        {state.note}
-      </p>
-    );
-  }
+/** The out-of-credits warning: shown only when the balance is below 1. */
+function CreditNote({ outOfCredits }: { outOfCredits: boolean }) {
+  if (!outOfCredits) return null;
   const route = topUpRoute();
   return (
     <div
@@ -105,11 +122,9 @@ function CreditNote({ state }: { state: ReturnType<typeof creditUi> }) {
       aria-label="Credits"
       className="mb-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-[#92400E]"
     >
-      <p className="font-semibold">{state.zero ? 'You are out of credits' : 'Publishing is closed for now'}</p>
+      <p className="font-semibold">You are out of credits</p>
       <p className="hidden sm:block">
-        {state.zero
-          ? `Looking through post types and saving drafts is free. Publishing needs a credit — top up to publish. (${state.note})`
-          : state.note}
+        Looking through post types and saving drafts is free. Publishing needs a credit — top up to publish.
       </p>
       {route ? (
         <Link
@@ -133,6 +148,13 @@ const DOMAIN_TONE: Record<string, { box: string; ring: string; icon: string }> =
   ecosystem_enablement: { box: "bg-violet-50 text-violet-700", ring: "border-violet-500", icon: ICON.network },
 };
 
+/** A domain the tone table does not know still renders, in neutral slate. */
+const FALLBACK_TONE = { box: "bg-slate-50 text-slate-700", ring: "border-slate-500", icon: ICON.network };
+
+function toneFor(domainId: string | undefined) {
+  return (domainId && DOMAIN_TONE[domainId]) || FALLBACK_TONE;
+}
+
 type CatalogState =
   | { status: "loading" }
   | { status: "error"; message: string }
@@ -147,6 +169,8 @@ interface DraftRef {
 function CreatePostForm() {
   const router = useRouter();
   const draftParam = useSearchParams()?.get("draft") ?? null;
+  // A resumed draft already has a type, so it opens straight on the form.
+  const [step, setStep] = useState<Step>(draftParam ? 2 : 1);
   const [typeId, setTypeId] = useState("");
   // True while `?draft=<id>` is being opened: the form is filled in one shot
   // and neither action may run against a half-loaded draft.
@@ -166,9 +190,14 @@ function CreatePostForm() {
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [draft, setDraft] = useState<DraftRef | null>(null);
+  // True while the form holds the author's PUBLISHED post (?draft=<id> of a
+  // live post): it is edited in place — saving sends the changes live, and the
+  // footer offers "Save changes" instead of Publish, so no credit is spent.
+  const [editingPublished, setEditingPublished] = useState(false);
   const [catalogState, setCatalogState] = useState<CatalogState>({ status: "loading" });
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const mounted = useRef(true);
+  const scrollArea = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -176,6 +205,11 @@ function CreatePostForm() {
       mounted.current = false;
     };
   }, []);
+
+  // Each step starts at the top of the scroll area.
+  useEffect(() => {
+    if (scrollArea.current) scrollArea.current.scrollTop = 0;
+  }, [step]);
 
   // One check ask: the balance and whether the credit action is open.
   useEffect(() => {
@@ -197,10 +231,9 @@ function CreatePostForm() {
     getPost(draftParam)
       .then((post) => {
         if (!alive) return;
-        if (post.status !== "draft") {
-          setError("That post is already published.");
-          return;
-        }
+        // A published post opens the same way for its author (Edit Project on
+        // the feed card): the form fills in, and saving sends the changes live.
+        setEditingPublished(post.status === "published");
         const details = (post.details ?? {}) as Record<string, unknown>;
         const rawTags = details.tags;
         setTags(
@@ -231,10 +264,9 @@ function CreatePostForm() {
             body: post.body ?? "",
           },
         }));
-        // The catalog effect keeps a type only when none is chosen yet, so
-        // the resumed type is never overwritten by the first-tile preselect.
         setTypeId(post.postType);
         setDraft({ id: post.id, version: post.version });
+        setStep(2);
       })
       .catch((e: unknown) => {
         if (!alive) return;
@@ -249,6 +281,8 @@ function CreatePostForm() {
             ? "That draft is no longer available — it may have been deleted."
             : getErrorMessage(e) || "Could not open that draft.",
         );
+        // Nothing to edit, so the person starts again from the type picker.
+        setStep(1);
       })
       .finally(() => {
         if (alive) setLoadingDraft(false);
@@ -260,9 +294,7 @@ function CreatePostForm() {
 
   // The catalog is public (PST-02) and always fetched, never duplicated in
   // the UI; a failure shows the reason with a retry instead of a stale list.
-  // Milestone-2's modal opens with a type already chosen, so the first tile
-  // of the sorted catalog is selected as soon as it arrives — the fields are
-  // on screen at once, and a type error raised while loading is resolved.
+  // Nothing is preselected: the person picks a type in step 1.
   useEffect(() => {
     let alive = true;
     setCatalogState({ status: "loading" });
@@ -270,7 +302,6 @@ function CreatePostForm() {
       .then((catalog) => {
         if (!alive) return;
         setCatalogState({ status: "ready", catalog });
-        setTypeId((current) => current || sortCatalogTypes(catalog.types)[0]?.id || "");
         setFieldErrors((previous) =>
           previous.type ? { ...previous, type: undefined } : previous,
         );
@@ -287,8 +318,6 @@ function CreatePostForm() {
   const sortedTypes = ready ? sortCatalogTypes(ready.types) : [];
   const selectedType = sortedTypes.find((t) => t.id === typeId) ?? null;
   const domains = ready?.domains ?? [];
-  const activeDomain = selectedType?.domain ?? domains[0]?.id;
-  const activeDomainInfo = domains.find((d) => d.id === activeDomain);
   const formCfg = formForType(typeId);
   const values = valuesByType[typeId] ?? {};
   const title = values.title ?? "";
@@ -321,6 +350,19 @@ function CreatePostForm() {
     setFieldErrors((previous) =>
       previous.type ? { ...previous, type: undefined } : previous,
     );
+  }
+
+  /** Step 1 → step 2: a pill picks the type and opens its form at once. */
+  function chooseType(id: string) {
+    selectType(id);
+    setStep(2);
+  }
+
+  /** Step 2 → step 1: change the type. Everything typed is kept per type. */
+  function goBack() {
+    if (saving || publishing) return;
+    setError(null);
+    setStep(1);
   }
 
   /** This type's own fields as the draft's `details`: only the ones filled in, plus the tags. */
@@ -396,9 +438,23 @@ function CreatePostForm() {
 
   async function submit() {
     if (saving || publishing || loadingDraft) return;
-    const result = validateDraft({ typeId, title, description: body });
-    setFieldErrors(result.errors);
-    if (result.first) return setError(result.first);
+    if (editingPublished) {
+      // A live post keeps the bar it published with: title, description and
+      // this type's required fields must stay filled when the changes go out.
+      const published = validatePublish({ typeId, title, description: body });
+      setFieldErrors(published.errors);
+      if (published.first) return setError(published.first);
+      const missing = detailErrors(typeId, values);
+      setDetailErrs(missing);
+      const labels = formCfg.fields.filter((f) => missing[f.key]).map((f) => f.label);
+      if (labels.length > 0) {
+        return setError(`Keep the required fields to keep this published: ${labels.join(", ")}.`);
+      }
+    } else {
+      const result = validateDraft({ typeId, title, description: body });
+      setFieldErrors(result.errors);
+      if (result.first) return setError(result.first);
+    }
     setError(null);
     setSaving(true);
     try {
@@ -414,16 +470,17 @@ function CreatePostForm() {
     }
   }
 
-  const credit = creditUi(creditState);
-  // The server is the only authority at publish time too: the credit action
-  // re-asks check instead of trusting the balance seen a moment ago, so a
-  // stale balance is caught by the server's answer, never by client maths.
-  const publishBlocked = credit.blocked;
-  const publishReason = publishBlocked
-    ? credit.zero
-      ? "You are out of credits — publishing needs a credit."
-      : credit.note
-    : "Publishing spends one credit; saving drafts is free.";
+  // The one credit rule for the UI: warn and disable Publish only when the
+  // balance is known and strictly below 1. Loading or a failed check never
+  // blocks — the server is still the authority when Publish is pressed.
+  const balance = balanceOf(creditState);
+  const outOfCredits = balance !== null && balance < 1;
+  const publishBlocked = outOfCredits;
+  const publishReason = outOfCredits
+    ? "You are out of credits — publishing needs a credit."
+    : balance !== null
+      ? `You have ${balance} ${balance === 1 ? "credit" : "credits"}. Publishing spends one; saving drafts is free.`
+      : "Publishing spends one credit; saving drafts is free.";
 
   async function attemptPublish() {
     if (saving || publishing || loadingDraft) return;
@@ -439,13 +496,14 @@ function CreatePostForm() {
       return setError(`Complete the required fields before publishing: ${missingLabels.join(", ")}.`);
     }
     if (publishBlocked) {
-      setError("No credits available: publishing needs a credit, and your balance is empty.");
+      setError("No credits left to publish. Top up and try again.");
       return;
     }
     setPublishing(true);
     setError(null);
     try {
-      // 1) Fresh check: the balance and the decision come from the server.
+      // 1) Fresh check: the balance comes from the server, not from the
+      //    number seen when the page opened.
       const fresh = await fetchCreditState();
       if (!mounted.current) return;
       setCreditState(fresh);
@@ -465,12 +523,11 @@ function CreatePostForm() {
         setError("The credit check did not answer clearly, so nothing was published. Your text is kept below.");
         return;
       }
-      if (!fresh.summary.canPublish) {
-        setError(
-          fresh.summary.balance === 0
-            ? "No credits left to publish — the server shows an empty balance. Your text is safe; top up and try again."
-            : `The server is not allowing publishing right now (balance: ${fresh.summary.balance}). Your text is safe.`,
-        );
+      // Only a balance below 1 stops the publish here. Anything else the
+      // server objects to comes back from publishDraft (402/409/422) below.
+      const freshBalance = toBalance(fresh.summary.balance);
+      if (freshBalance !== null && freshBalance < 1) {
+        setError("No credits left to publish. Top up and try again. Your text is safe.");
         return;
       }
 
@@ -501,14 +558,15 @@ function CreatePostForm() {
   const titleInput =
     "w-full rounded-lg border border-slate-200 p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40";
   const labelCls = "block text-[10px] font-bold uppercase text-slate-500";
+  const selectedTone = toneFor(selectedType?.domain);
 
   return (
-    <AppShell credits={creditState.status === "ready" ? creditState.summary.balance : null}>
+    <AppShell credits={balance}>
       {/* milestone-2's dialog chrome: the composer sits on a fixed overlay. */}
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-white sm:bg-slate-900/60 sm:p-4 sm:backdrop-blur-sm">
         <section
           aria-labelledby="create-heading"
-          className="flex h-full w-full min-w-0 max-w-lg flex-col overflow-hidden bg-white sm:h-auto sm:max-h-[92dvh] sm:rounded-2xl sm:border sm:border-slate-200 sm:shadow-2xl"
+          className="flex h-full w-full min-w-0 max-w-2xl flex-col overflow-hidden bg-white sm:h-auto sm:max-h-[92dvh] sm:rounded-2xl sm:border sm:border-slate-200 sm:shadow-2xl"
         >
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2.5 sm:items-start sm:border-0 sm:px-6 sm:pb-0 sm:pt-6">
             <div className="flex items-center gap-2">
@@ -539,229 +597,264 @@ function CreatePostForm() {
               </svg>
             </Link>
           </div>
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-4 py-4 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
-          <p className={`text-xs leading-relaxed text-slate-500 ${loadingDraft || draft ? "" : "hidden sm:block"}`}>
-            {loadingDraft
-              ? "Opening your draft…"
-              : draft
-                ? "Editing your saved draft."
-                : "Choose what you'd like to publish to the ecosystem."}
-          </p>
-
-          <section aria-labelledby="post-type-heading" className="space-y-2">
-            <h2 id="post-type-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
-              Post type
-            </h2>
-
-            {catalogState.status === "loading" ? (
-              <p role="status" className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
-                Loading post types…
+          <div
+            ref={scrollArea}
+            className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-4 py-4 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden"
+          >
+          {step === 1 ? (
+            /* ---------- Step 1: Selection — no post inputs here ---------- */
+            <section aria-labelledby="post-type-heading" className="space-y-3">
+              <p className="text-xs leading-relaxed text-slate-500">
+                Step 1 of 2 · Choose what you&apos;d like to publish to the ecosystem.
               </p>
-            ) : catalogState.status === "error" ? (
-              <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-700">
-                <p>Could not load the post types: {catalogState.message}</p>
-                <button
-                  type="button"
-                  onClick={() => setCatalogAttempt((n) => n + 1)}
-                  className="mt-2 inline-flex min-h-[32px] cursor-pointer items-center rounded-lg border border-rose-300 bg-white px-3 text-xs font-bold text-rose-700 hover:bg-rose-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
-                >
-                  Try again
-                </button>
-              </div>
-            ) : (
-              /* Milestone-2's pill tiles (radiogroup of small bold tiles),
-                 kept in the approved three-column grid at every width and
-                 with our own one-icon-per-type set (iconForType). */
-              <>
-              <div role="radiogroup" aria-label="Post category" className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4 [&>*]:min-w-0">
-                {domains.map((d) => {
-                  const on = d.id === activeDomain;
-                  const tone = DOMAIN_TONE[d.id];
-                  return (
-                    <button
-                      key={d.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      onClick={() => {
-                        const first = sortedTypes.find((t) => t.domain === d.id);
-                        if (first) selectType(first.id);
-                      }}
-                      className={`flex min-h-[64px] cursor-pointer flex-col items-start justify-between gap-1.5 rounded-xl border-2 px-2.5 py-2.5 text-left text-[11px] font-extrabold leading-4 transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 ${tone.box} ${on ? tone.ring : "border-transparent"}`}
-                    >
-                      <Glyph d={tone.icon} className="h-5 w-5 shrink-0" />
-                      <span>{d.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              {activeDomainInfo ? (
-                <p className="mb-3 text-xs leading-5 text-slate-600">{activeDomainInfo.blurb}</p>
+              <h2 id="post-type-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
+                Post type
+              </h2>
+
+              {error ? (
+                <p role="alert" className="text-sm font-medium text-rose-600">
+                  {error}
+                </p>
               ) : null}
-              <div
-                role="radiogroup"
-                aria-label="Post type"
-                aria-describedby={fieldErrors.type ? "type-error" : undefined}
-                className="grid grid-cols-2 gap-2 sm:grid-cols-3 [&>*]:min-w-0"
-              >
-                {sortedTypes.filter((t) => t.domain === activeDomain).map((t) => {
-                  const selected = typeId === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => selectType(t.id)}
-                      className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-2 text-left text-[10px] font-bold focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 ${
-                        selected
-                          ? "border-slate-900 bg-slate-900 text-white"
-                          : "border-slate-200 bg-white text-slate-600 hover:text-slate-800"
-                      }`}
-                    >
-                      <Icon
-                        name={iconForType(t.id)}
-                        className="h-3.5 w-3.5 shrink-0"
-                      />
-                      {t.label}
-                    </button>
-                  );
-                })}
-              </div>
-              </>
-            )}
 
-            {fieldErrors.type ? (
-              <p id="type-error" className="text-xs font-medium text-rose-600">
-                {fieldErrors.type}
-              </p>
-            ) : null}
-          </section>
+              {catalogState.status === "loading" ? (
+                <p role="status" className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
+                  Loading post types…
+                </p>
+              ) : catalogState.status === "error" ? (
+                <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-700">
+                  <p>Could not load the post types: {catalogState.message}</p>
+                  <button
+                    type="button"
+                    onClick={() => setCatalogAttempt((n) => n + 1)}
+                    className="mt-2 inline-flex min-h-[32px] cursor-pointer items-center rounded-lg border border-rose-300 bg-white px-3 text-xs font-bold text-rose-700 hover:bg-rose-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : (
+                /* One box per domain: its title on the left, its post types
+                   as pills on the right, both inside the same card. */
+                <div className="space-y-3">
+                  {domains.map((d) => {
+                    const tone = toneFor(d.id);
+                    const types = sortedTypes.filter((t) => t.domain === d.id);
+                    if (types.length === 0) return null;
+                    return (
+                      <div
+                        key={d.id}
+                        role="group"
+                        aria-labelledby={`domain-${d.id}`}
+                        className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-card sm:flex-row sm:items-stretch"
+                      >
+                        <div className={`flex shrink-0 items-center gap-3 rounded-xl px-4 py-3.5 sm:w-52 ${tone.box}`}>
+                          <Glyph d={tone.icon} className="h-7 w-7 shrink-0" />
+                          <h3 id={`domain-${d.id}`} className="text-sm font-extrabold leading-5">
+                            {d.label}
+                          </h3>
+                        </div>
+                        <div className="flex min-w-0 flex-1 flex-wrap content-center gap-2">
+                          {types.map((t) => {
+                            const selected = typeId === t.id;
+                            return (
+                              <button
+                                key={t.id}
+                                type="button"
+                                aria-pressed={selected}
+                                onClick={() => chooseType(t.id)}
+                                className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-xs font-bold focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 ${
+                                  selected
+                                    ? "border-slate-900 bg-slate-900 text-white"
+                                    : "border-slate-200 bg-white text-slate-600 hover:text-slate-800"
+                                }`}
+                              >
+                                <Icon name={iconForType(t.id)} className="h-4 w-4 shrink-0" />
+                                {t.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
-          {/* The reference composer's per-type fields in the modal's compact
-              two-column rows: one renderer fed by POST_TYPE_FORMS, so no type
-              ever grows bespoke markup. */}
-          {selectedType ? (
-            <div className="space-y-3">
-              <div>
-                <label htmlFor="post-title" className={labelCls}>
-                  {formCfg.titleLabel}
-                </label>
-                <input
-                  id="post-title"
-                  type="text"
-                  value={title}
-                  maxLength={TITLE_MAX}
-                  placeholder={formCfg.titlePlaceholder}
-                  aria-invalid={fieldErrors.title ? true : undefined}
-                  aria-describedby={fieldErrors.title ? "title-error" : undefined}
-                  onChange={(e) => {
-                    setValue("title", e.target.value);
-                    clearField("title");
-                  }}
-                  className={`mt-1 ${titleInput}`}
-                />
-                {fieldErrors.title ? (
-                  <p id="title-error" className="mt-1 text-xs font-medium text-rose-600">
-                    {fieldErrors.title}
-                  </p>
-                ) : null}
-              </div>
-
-              <TypeFields typeId={typeId} values={values} errors={detailErrs} onChange={setValue} />
-
-              {/* Our task's Description box below the fields: bigger canvas,
-                  our label styling, inline message and the typed text kept. */}
-              <div>
-                <label htmlFor="post-body" className="block text-xs font-bold uppercase tracking-wide text-slate-600">
-                  Description
-                </label>
-                <textarea
-                  id="post-body"
-                  rows={7}
-                  value={body}
-                  maxLength={5000}
-                  placeholder="Describe the details, requirements, or breakthroughs..."
-                  aria-invalid={fieldErrors.description ? true : undefined}
-                  aria-describedby={fieldErrors.description ? "description-error" : undefined}
-                  onChange={(e) => {
-                    setValue("body", e.target.value);
-                    clearField("description");
-                  }}
-                  className="mt-1 w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
-                />
-                {fieldErrors.description ? (
-                  <p id="description-error" className="mt-1 text-xs font-medium text-rose-600">
-                    {fieldErrors.description}
-                  </p>
-                ) : null}
-                {/* The character count belongs to the Description box, not to
-                    a row of its own — the old Tags row is gone for good. */}
-                <p className="mt-1 text-right text-xs text-slate-500">{body.length}/5000</p>
-              </div>
-            </div>
+              {fieldErrors.type ? (
+                <p id="type-error" className="text-xs font-medium text-rose-600">
+                  {fieldErrors.type}
+                </p>
+              ) : null}
+            </section>
           ) : null}
 
-          {/* PST-03 uploads take the real server post id from the PST-05 draft
-              response; files picked before the first save start on it. */}
-          <AttachmentUploader postId={draft?.id ?? null} />
-
-          {/* Milestone-2's Tags box, back below the attachments. PST-05 has no
-              tags column, so the tags ride inside the draft's `details`
-              (comma-joined, parsed the way the old box parsed them) instead
-              of being collected and dropped. */}
-          <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2">
-            <label htmlFor="post-tags" className="shrink-0 text-[10px] font-bold uppercase text-slate-500">
-              Tags
-            </label>
-            <input
-              id="post-tags"
-              value={tags}
-              onChange={(e) => {
-                setTags(e.target.value);
-                setError(null);
-              }}
-              placeholder="robotics, iot, agriculture"
-              className="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs text-slate-900 outline-none placeholder:text-slate-400 focus:ring-0"
-            />
-          </div>
-
-          </div>
-
-          {/* Our task's footer: the check strip first, then the visible
-              reason and two separate actions — Publish (outlined, and
-              aria-disabled with its reason whenever publishing is closed) and
-              Save draft — wired to the real PST-05 routes. */}
-          <footer className="shrink-0 border-t border-slate-200 bg-slate-50 px-4 py-3 sm:px-6">
-            {error ? <p role="alert" className="mb-2 text-sm font-medium text-rose-600">{error}</p> : null}
-            <CreditCheckNote status={creditState.status} message={'message' in creditState ? creditState.message : undefined} />
-            <CreditNote state={credit} />
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <p role="note" className="text-xs text-slate-500" id="publish-reason">
-                {publishReason}
-              </p>
-              <div className="flex shrink-0 items-center gap-2 [&>*]:flex-1 [&>*]:justify-center sm:[&>*]:flex-none">
-                <button
-                  type="button"
-                  id="publish-button"
-                  aria-disabled={publishBlocked || publishing || saving}
-                  aria-describedby="publish-reason"
-                  onClick={attemptPublish}
-                  className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-bold text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white"
-                >
-                  {publishing ? 'Publishing…' : 'Publish'}
-                </button>
-                <button
-                  type="button"
-                  aria-disabled={saving || publishing}
-                  onClick={submit}
-                  className="inline-flex min-h-[40px] cursor-pointer items-center rounded-xl bg-gradient-to-r from-[#FF9933] to-amber-600 px-6 text-sm font-bold text-white shadow-md transition hover:brightness-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
-                >
-                  {saving ? 'Saving…' : 'Save draft'}
-                </button>
-              </div>
+          {/* ---------- Step 2: Form fields ----------
+              Kept mounted (only hidden) while on step 1, so files already
+              picked in the uploader and typed tags survive a trip back. */}
+          <div className={step === 2 ? "space-y-4" : "hidden"}>
+            <div className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={goBack}
+                aria-disabled={saving || publishing}
+                className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 hover:bg-slate-100 hover:text-slate-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+              >
+                <span aria-hidden="true">←</span> Back
+              </button>
+              {selectedType ? (
+                <span className={`inline-flex min-w-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold ${selectedTone.box}`}>
+                  <Icon name={iconForType(selectedType.id)} className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{selectedType.label}</span>
+                </span>
+              ) : null}
             </div>
-          </footer>
+
+            <p className="text-xs leading-relaxed text-slate-500">
+              {loadingDraft
+                ? "Opening your draft…"
+                : draft
+                  ? editingPublished
+                    ? "Editing your published post — changes go live when you save."
+                    : "Editing your saved draft."
+                  : "Step 2 of 2 · Fill in the details."}
+            </p>
+
+            {/* The selected type's fields, rendered by the one schema renderer:
+                title, the type's own fields and the Description box. */}
+            {selectedType ? (
+              <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
+                <div>
+                  <label htmlFor="post-title" className={labelCls}>
+                    {formCfg.titleLabel}
+                  </label>
+                  <input
+                    id="post-title"
+                    type="text"
+                    value={title}
+                    maxLength={TITLE_MAX}
+                    placeholder={formCfg.titlePlaceholder}
+                    aria-invalid={fieldErrors.title ? true : undefined}
+                    aria-describedby={fieldErrors.title ? "title-error" : undefined}
+                    onChange={(e) => {
+                      setValue("title", e.target.value);
+                      clearField("title");
+                    }}
+                    className={`mt-1 ${titleInput}`}
+                  />
+                  {fieldErrors.title ? (
+                    <p id="title-error" className="mt-1 text-xs font-medium text-rose-600">
+                      {fieldErrors.title}
+                    </p>
+                  ) : null}
+                </div>
+
+                <TypeFields typeId={typeId} values={values} errors={detailErrs} onChange={setValue} />
+
+                {/* Our task's Description box below the fields: bigger canvas,
+                    our label styling, inline message and the typed text kept. */}
+                <div>
+                  <label htmlFor="post-body" className="block text-xs font-bold uppercase tracking-wide text-slate-600">
+                    Description
+                  </label>
+                  <textarea
+                    id="post-body"
+                    rows={7}
+                    value={body}
+                    maxLength={5000}
+                    placeholder="Describe the details, requirements, or breakthroughs..."
+                    aria-invalid={fieldErrors.description ? true : undefined}
+                    aria-describedby={fieldErrors.description ? "description-error" : undefined}
+                    onChange={(e) => {
+                      setValue("body", e.target.value);
+                      clearField("description");
+                    }}
+                    className="mt-1 w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                  />
+                  {fieldErrors.description ? (
+                    <p id="description-error" className="mt-1 text-xs font-medium text-rose-600">
+                      {fieldErrors.description}
+                    </p>
+                  ) : null}
+                  <p className="mt-1 text-right text-xs text-slate-500">{body.length}/5000</p>
+                </div>
+              </div>
+            ) : step === 2 ? (
+              <p role="status" className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
+                {loadingDraft || catalogState.status === "loading"
+                  ? "Loading the form…"
+                  : "This post type is not available. Go back and choose another one."}
+              </p>
+            ) : null}
+
+            {/* PST-03 uploads take the real server post id from the PST-05 draft
+                response; files picked before the first save start on it. */}
+            <AttachmentUploader postId={draft?.id ?? null} />
+
+            {/* Milestone-2's Tags box, below the attachments. PST-05 has no
+                tags column, so the tags ride inside the draft's `details`. */}
+            <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2">
+              <label htmlFor="post-tags" className="shrink-0 text-[10px] font-bold uppercase text-slate-500">
+                Tags
+              </label>
+              <input
+                id="post-tags"
+                value={tags}
+                onChange={(e) => {
+                  setTags(e.target.value);
+                  setError(null);
+                }}
+                placeholder="robotics, iot, agriculture"
+                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs text-slate-900 outline-none placeholder:text-slate-400 focus:ring-0"
+              />
+            </div>
+          </div>
+
+          </div>
+
+          {/* Step 2 footer: the check strip first, then the visible reason and
+              two separate actions — Publish (aria-disabled with its reason only
+              when the balance is below 1) and Save draft. Editing a published
+              post drops the credit rows and Publish: one action, Save changes. */}
+          {step === 2 ? (
+            <footer className="shrink-0 border-t border-slate-200 bg-slate-50 px-4 py-3 sm:px-6">
+              {error ? <p role="alert" className="mb-2 text-sm font-medium text-rose-600">{error}</p> : null}
+              {editingPublished ? null : (
+                <>
+                  <CreditCheckNote status={creditState.status} message={'message' in creditState ? creditState.message : undefined} />
+                  <CreditNote outOfCredits={outOfCredits} />
+                </>
+              )}
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p role="note" className="text-xs text-slate-500" id="publish-reason">
+                  {editingPublished
+                    ? "Saving sends your changes straight to the live post. No credit is spent."
+                    : publishReason}
+                </p>
+                <div className="flex shrink-0 items-center gap-2 [&>*]:flex-1 [&>*]:justify-center sm:[&>*]:flex-none">
+                  {editingPublished ? null : (
+                    <button
+                      type="button"
+                      id="publish-button"
+                      aria-disabled={publishBlocked || publishing || saving}
+                      aria-describedby="publish-reason"
+                      onClick={attemptPublish}
+                      className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-bold text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white"
+                    >
+                      {publishing ? 'Publishing…' : 'Publish'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-disabled={saving || publishing}
+                    onClick={submit}
+                    className="inline-flex min-h-[40px] cursor-pointer items-center rounded-xl bg-gradient-to-r from-[#FF9933] to-amber-600 px-6 text-sm font-bold text-white shadow-md transition hover:brightness-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+                  >
+                    {saving ? 'Saving…' : editingPublished ? 'Save changes' : 'Save draft'}
+                  </button>
+                </div>
+              </div>
+            </footer>
+          ) : null}
         </section>
       </div>
     </AppShell>

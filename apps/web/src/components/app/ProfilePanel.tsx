@@ -8,14 +8,15 @@ import { creditUi, fetchCreditState, type CreditState } from "@/lib/posts/credit
 import { previewEducation, previewExperience, type PreviewEntry } from "@/lib/profile/entries";
 
 import Avatar from "./Avatar";
-import { editProfileSection, type ProfileSection } from "./profileEvents";
+import { editProfileSection } from "./profileEvents";
 import { useMe } from "./useMe";
 
 /**
  * The three cards of the prototype's "My Profile" side panel: the profile card
  * (cover, photo, name, About me), the career timeline and ledger activities.
- * It reads only; "Edit" goes to profile setup. Used inside the slide-over
- * opened from the header and on the /profile page, so both look the same.
+ * It reads only; a single "Edit Profile" button opens the one combined editor
+ * for every section. Used inside the slide-over opened from the header and on
+ * the /profile page, so both look the same.
  */
 
 type TimelineItem = PreviewEntry & { sortYear: number };
@@ -24,19 +25,19 @@ const startYear = (years: string) => Number(years.match(/\d{4}/)?.[0] ?? 0);
 
 const DOT_TONES = ["bg-indigo-600", "bg-slate-400", "bg-slate-300"] as const;
 
-/** The small pencil and "Edit" button each section carries; it opens that section's editor. */
-function EditButton({ section, label }: { section: ProfileSection; label: string }) {
+/** The single "Edit Profile" option: it opens the one combined editor for every detail. */
+function EditProfileButton() {
   return (
     <button
       type="button"
-      onClick={() => editProfileSection(section)}
-      aria-label={label}
+      onClick={() => editProfileSection()}
+      aria-label="Edit Profile"
       className="inline-flex cursor-pointer items-center gap-1 text-[10px] font-bold text-indigo-600 hover:text-indigo-800"
     >
       <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4" />
       </svg>
-      Edit
+      Edit Profile
     </button>
   );
 }
@@ -81,7 +82,7 @@ export default function ProfilePanel() {
       <section aria-label="Profile" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="relative h-20 bg-gradient-to-r from-indigo-500 via-[#0D9488] to-emerald-500">
           <span className="absolute right-3 top-3 rounded-full bg-white/90 px-2 py-1">
-            <EditButton section="about" label="Edit profile details" />
+            <EditProfileButton />
           </span>
           <div className="absolute -bottom-7 left-4">
             <Avatar src={me?.avatarUrl} name={username} size={64} className="border-2 border-white shadow-md" />
@@ -104,17 +105,11 @@ export default function ProfilePanel() {
           </div>
 
           <div className="rounded-xl border border-slate-100 bg-slate-50 p-2.5">
-            <div className="mb-1 flex items-center justify-between">
-              <h4 className="font-mono text-[10px] font-bold uppercase text-indigo-600">About Me</h4>
-              <EditButton section="about" label="Edit about me" />
-            </div>
+            <h4 className="mb-1 font-mono text-[10px] font-bold uppercase text-indigo-600">About Me</h4>
             {me?.about ? (
               <p className="whitespace-pre-line p-1.5 text-[11px] leading-relaxed text-slate-600">{me.about}</p>
             ) : (
-              <p className="p-1.5 text-[11px] text-slate-500">
-                Tell people who you are and what you build.{" "}
-                <button type="button" onClick={() => editProfileSection("about")} className="cursor-pointer font-bold text-indigo-600 hover:underline">Add an introduction</button>
-              </p>
+              <p className="p-1.5 text-[11px] text-slate-500">Tell people who you are and what you build.</p>
             )}
           </div>
         </div>
@@ -125,7 +120,6 @@ export default function ProfilePanel() {
           <h3 id="panel-timeline" className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0F172A]">
             <span aria-hidden="true" className="text-indigo-600">⛓</span> Career Timeline
           </h3>
-          <EditButton section="timeline" label="Edit career timeline" />
         </div>
         {timeline.length > 0 ? (
           <ol className="relative space-y-4 border-l border-slate-200 pl-4">
@@ -139,10 +133,7 @@ export default function ProfilePanel() {
             ))}
           </ol>
         ) : (
-          <p className="text-[11px] text-slate-500">
-            Nothing here yet.{" "}
-            <button type="button" onClick={() => editProfileSection("timeline")} className="cursor-pointer font-bold text-indigo-600 hover:underline">Add education or work</button>
-          </p>
+          <p className="text-[11px] text-slate-500">Nothing here yet.</p>
         )}
       </section>
 
@@ -151,7 +142,6 @@ export default function ProfilePanel() {
           <h3 id="panel-skills" className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0F172A]">
             <span aria-hidden="true" className="text-indigo-600">✦</span> Skills &amp; Links
           </h3>
-          <EditButton section="skills" label="Edit skills and links" />
         </div>
         {me && (me.skills.length > 0 || me.languages.some((l) => l.name) || me.linkedin || me.portfolio) ? (
           <div className="space-y-2.5">
@@ -176,10 +166,7 @@ export default function ProfilePanel() {
             ) : null}
           </div>
         ) : (
-          <p className="text-[11px] text-slate-500">
-            Nothing here yet.{" "}
-            <button type="button" onClick={() => editProfileSection("skills")} className="cursor-pointer font-bold text-indigo-600 hover:underline">Add skills</button>
-          </p>
+          <p className="text-[11px] text-slate-500">Nothing here yet.</p>
         )}
       </section>
 

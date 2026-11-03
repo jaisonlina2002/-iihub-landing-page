@@ -40,6 +40,53 @@ describe('feed client (M2-5-PST-09)', () => {
       expect(parseFeedPage({ posts: [], total: 0 })).toEqual({ posts: [], total: 0 });
     });
 
+    it('reads the server’s mine flag as a plain boolean, and none when absent', () => {
+      // The server's own currentUserId === post.authorId, for this reader only.
+      expect(parseFeedPage({ posts: [{ ...post(), mine: true }], total: 1 })?.posts[0]?.mine).toBe(true);
+      expect(parseFeedPage({ posts: [{ ...post(), mine: false }], total: 1 })?.posts[0]?.mine).toBe(false);
+      // An older server sends none: no post is ever treated as the reader's.
+      expect(parseFeedPage(good)?.posts[0]?.mine).toBeUndefined();
+      // A wrong-shaped value reads as false, never as "this is mine".
+      expect(parseFeedPage({ posts: [{ ...post(), mine: 'yes' }], total: 1 })?.posts[0]?.mine).toBe(false);
+    });
+
+    it('reads the embedded author profile: object when public, null when private, none when absent', () => {
+      const withProfile = (profile: unknown) => ({
+        posts: [{ ...post(), author: { ...post().author, profile } }],
+        total: 1,
+      });
+      // A public profile comes through field by field; junk inside a field
+      // degrades to null/empty, never fails the whole page.
+      const profile = {
+        username: 'asha.r',
+        bio: 'Builds soil sensors',
+        location: 'Patna',
+        skills: ['IoC', 7, ''],
+        portfolioUrl: 'https://asha.dev',
+        socialLinks: { linkedin: 'https://linkedin.com/in/asha', site: 'http://insecure' },
+        roles: ['Student & Researcher'],
+        institution: 'IIT Patna',
+        verified: true,
+      };
+      expect(parseFeedPage(withProfile(profile))?.posts[0]?.author.profile).toEqual({
+        username: 'asha.r',
+        bio: 'Builds soil sensors',
+        location: 'Patna',
+        skills: ['IoC'],
+        portfolioUrl: 'https://asha.dev',
+        socialLinks: { linkedin: 'https://linkedin.com/in/asha' },
+        roles: ['Student & Researcher'],
+        institution: 'IIT Patna',
+        verified: true,
+      });
+      // Private: the server's null is kept, so the drawer can say so.
+      expect(parseFeedPage(withProfile(null))?.posts[0]?.author.profile).toBeNull();
+      // Older server, organisation account, or junk: no block at all.
+      expect(parseFeedPage(good)?.posts[0]?.author.profile).toBeUndefined();
+      expect(parseFeedPage(withProfile('none'))?.posts[0]?.author.profile).toBeUndefined();
+      expect(parseFeedPage(withProfile(5))?.posts[0]?.author.profile).toBeUndefined();
+    });
+
     it('refuses a non-array of posts, a bad total, or anything not an object', () => {
       expect(parseFeedPage({ ...good, total: '1' })).toBeNull();
       expect(parseFeedPage({ ...good, total: -1 })).toBeNull();

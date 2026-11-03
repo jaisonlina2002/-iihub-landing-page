@@ -1,26 +1,37 @@
 import Link from "next/link";
+import { useState } from "react";
 
 import type { PostStats } from "@/lib/api/engagement";
 import { attachmentUrl, feedTags, type FeedPost } from "@/lib/api/feed";
-import { cardView, fieldText, type CardFact, type CardView } from "@/lib/posts/post-schema";
+import { cardView, fieldText, teamMembersOf, type CardFact, type CardView } from "@/lib/posts/post-schema";
 import { postTypeLabel } from "@/lib/posts/types";
+import { initialsOf } from "@/lib/text";
 
 import EngagementBar from "./EngagementBar";
 import Glyph from "./Glyph";
+import PostAuthorsDrawer from "./PostAuthorsDrawer";
+import PostCardTabs from "./PostCardTabs";
 
 /**
  * One published post, drawn like the Stitch "Vibrant Bharat Tech" feed:
  *
  *   avatar, name, verified entity tick, time, category pills
- *   an info strip (mentor, co-researchers...)
+ *   the mentor pill and the "Team Project" badge (prototype panel)
+ *   an info strip (institution, status...)
  *   title
  *   text
  *   visual banner / cover picture with prototype badge
  *   the middle block: 3-column KPI container, a check list, a stage stepper, or a fact grid
- *   #tags
+ *   #tags - with "Edit Project" on the author's own post
  *   footer: deadline and CTA button
+ *   the five-tab workspace: Public Reviews, Team Live Chat, Research Blogs,
+ *   Code & Document Hub, Share & Promote
  *   ---------------------------------------------------------------------
  *   EngagementBar: Endorse, Discuss, Reshare, Share
+ *
+ * The author block opens the left profile drawer straight into the author's
+ * full profile; the "Team Project" badge opens the same drawer on the team
+ * (one member goes straight to that profile, several show the list).
  */
 
 const PATH = {
@@ -29,6 +40,8 @@ const PATH = {
   check: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.5l2.7 2.7L16 9.5",
   globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18",
   users: "M16 11a4 4 0 1 0-8 0M3 20a6 6 0 0 1 12 0M17 4a4 4 0 0 1 0 7M21 20a6 6 0 0 0-4-5.6",
+  userTie:
+    "M12 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2M12 11l-1.5 3.5L12 21l1.5-6.5z",
   timer: "M12 8v5l3 2M9 2h6M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z",
   coins: "M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6",
   heart: "M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2 0 3.6 1 5.4 3 1.8-2 3.4-3 5.4-3 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21z",
@@ -94,12 +107,6 @@ export function timeAgo(iso: string, now: Date = new Date()): string {
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
-export function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "·";
-  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
-}
-
 function Dot() {
   return <span aria-hidden="true" className="h-1 w-1 shrink-0 rounded-full bg-[#777587]" />;
 }
@@ -132,7 +139,18 @@ export default function PostCard({
   const typeName = postTypeLabel(post.postType) ?? post.postType;
   const look = LOOKS[post.postType] ?? FALLBACK_LOOK;
   const view = cardView(post.postType, post.details);
+  // The left profile drawer: the author block opens the author's full
+  // profile, the "Team Project" badge the team (one member goes straight to
+  // that profile, several show the list). It closes on its ✕, a click
+  // outside or Esc.
+  const [drawer, setDrawer] = useState<null | "author" | "team" | "member">(null);
   const f = (key: string) => fieldText(post.postType, post.details, key);
+  const team = teamMembersOf(post.details);
+  // The prototype's mentor pill: the same field the info strip used to lead
+  // with, so the strip drops it again below when the pill shows it.
+  const mentorText = (f("mentor") || f("guide")).trim();
+  const mentorLabel = f("mentor") ? "Mentor" : "Guide";
+  const showMentorRow = mentorText !== "" || team.length > 0;
   const tags = feedTags(post);
   const when = timeAgo(post.publishedAt);
   const accountLine = post.accountType.charAt(0).toUpperCase() + post.accountType.slice(1);
@@ -153,9 +171,13 @@ export default function PostCard({
   const items = all.slice(0, 5);
   const isThesis = post.postType === "thesis";
   const showTiles = view.layout === "tiles" || post.postType === "pg_project" || view.layout === "stepper";
+  // When the mentor pill already prints the lead, the strip keeps only the
+  // rest - the name is never written twice on one card.
+  const leadOnThePill =
+    mentorText !== "" && (view.lead?.key === "mentor" || view.lead?.key === "guide");
   const topStrip =
     view.layout === "project"
-      ? [...(view.lead ? [view.lead] : []), ...(isThesis ? [] : items.slice(0, 2))]
+      ? [...(view.lead && !leadOnThePill ? [view.lead] : []), ...(isThesis ? [] : items.slice(0, 2))]
       : [];
   const tiles = view.stats.filter((s) => notShown(s) && !topStrip.some((t) => t.key === s.key)).slice(0, 3);
   const stripButton = view.layout === "strip" || view.layout === "footer";
@@ -193,7 +215,13 @@ export default function PostCard({
       <div className="flex flex-col gap-3.5 p-5 sm:p-6">
         {/* Header: Author info, verified status & Domain/Status badges */}
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div className="flex min-w-0 items-center gap-3">
+          {/* The author block opens the left Author & team panel (as on the prototype). */}
+          <button
+            type="button"
+            onClick={() => setDrawer("author")}
+            aria-label={`About ${post.author.displayName}`}
+            className="relative z-10 -m-1 flex min-w-0 cursor-pointer items-center gap-3 rounded-xl p-1 text-left transition-colors hover:bg-[#F8FAFC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+          >
             {post.author.avatarUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={post.author.avatarUrl} alt="" className={`h-11 w-11 shrink-0 object-cover ${avatarShape}`} />
@@ -232,7 +260,7 @@ export default function PostCard({
                 ) : null}
               </span>
             </div>
-          </div>
+          </button>
 
           {/* Top Right Badges */}
           <div className="flex items-center gap-2 self-start sm:self-auto">
@@ -258,6 +286,36 @@ export default function PostCard({
             ) : null}
           </div>
         </div>
+
+        {/* Mentor and team, as on the prototype: the mentor pill on the left
+            and the "Team Project" badge on the right top of the card body -
+            the badge opens the team side of the left profile drawer. */}
+        {showMentorRow ? (
+          <div className="relative z-10 flex flex-wrap items-center gap-2">
+            {mentorText ? (
+              <span className="inline-flex min-w-0 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-[11px] font-medium leading-snug text-[#565e74]">
+                <Glyph d={PATH.userTie} className="h-3.5 w-3.5 shrink-0 text-[#3525cd]" />
+                <span className="min-w-0 break-words">
+                  <strong className="font-bold text-[#0b1c30]">{mentorLabel}: </strong>
+                  {mentorText}
+                </span>
+              </span>
+            ) : null}
+            {team.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setDrawer(team.length > 1 ? "team" : "member")}
+                className="ml-auto inline-flex min-w-0 max-w-full cursor-pointer items-start gap-1.5 rounded-lg border border-[#C7D2FE] bg-[#EEF2FF]/70 px-3 py-1.5 text-left text-[11px] font-semibold leading-snug text-[#3525cd] transition hover:bg-[#EEF2FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+              >
+                <Glyph d={PATH.users} className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span className="min-w-0 break-words">
+                  <strong className="font-bold">Team Project: </strong>
+                  {team.map((member) => member.name).join(", ")}
+                </span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
 
         {/* Chips row: post category / type and status */}
         <div className="flex flex-wrap items-center gap-2">
@@ -473,18 +531,35 @@ export default function PostCard({
           </div>
         ) : null}
 
-        {/* Tags */}
-        {tags.length > 0 ? (
-          <ul aria-label="Tags" className="flex flex-wrap items-center gap-1.5">
-            {tags.map((t) => (
-              <li
-                key={t}
-                className="rounded-full bg-[#EEF2FF] text-[#3525cd] border border-[#E0E7FF] px-2.5 py-0.5 text-xs font-semibold transition hover:bg-[#E0E7FF]"
+        {/* Tags, with "Edit Project" at the right on the author's own post */}
+        {tags.length > 0 || post.mine ? (
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            {tags.length > 0 ? (
+              <ul aria-label="Tags" className="flex flex-wrap items-center gap-1.5">
+                {tags.map((t) => (
+                  <li
+                    key={t}
+                    className="rounded-full bg-[#EEF2FF] text-[#3525cd] border border-[#E0E7FF] px-2.5 py-0.5 text-xs font-semibold transition hover:bg-[#E0E7FF]"
+                  >
+                    #{t}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <span aria-hidden="true" className="min-w-0" />
+            )}
+            {/* Only the post's own author ever sees this: the server answers
+                `mine` (its currentUserId === post.authorId), never either id. */}
+            {post.mine ? (
+              <Link
+                href={`/create?draft=${post.id}`}
+                className="relative z-10 inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#c3ceec] bg-white px-3 py-1.5 text-[13px] font-semibold text-[#0b1c30] shadow-sm transition hover:border-[#b8b3ff] hover:text-[#3525cd] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
               >
-                #{t}
-              </li>
-            ))}
-          </ul>
+                <Glyph d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" className="h-3.5 w-3.5" />
+                Edit Project
+              </Link>
+            ) : null}
+          </div>
         ) : null}
 
         {/* Footer for non-strip layouts */}
@@ -496,6 +571,11 @@ export default function PostCard({
             {button}
           </div>
         ) : null}
+
+        {/* The five-tab workspace: Public Reviews, Team Live Chat, Research
+            Blogs, Code & Document Hub, Share & Promote - the prototype's
+            order and labels, defaulting to Public Reviews. */}
+        <PostCardTabs post={post} />
       </div>
 
       <EngagementBar
@@ -506,6 +586,12 @@ export default function PostCard({
         onStats={onStats}
         connectLabel={isVerifiedAccount ? "Connect" : undefined}
       />
+
+      {/* The left slide-over: the author's full profile, or the team side
+          (one member opens straight, several open the member list). */}
+      {drawer ? (
+        <PostAuthorsDrawer post={post} look={look} initial={drawer} onClose={() => setDrawer(null)} />
+      ) : null}
     </article>
   );
 }

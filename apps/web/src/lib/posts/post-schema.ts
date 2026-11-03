@@ -125,6 +125,14 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       { key: 'institution', label: 'College / institution', kind: 'text', required: true, placeholder: 'e.g., IIT Patna, Dept. of Electrical Engineering' },
       { key: 'domain', label: 'Domain / subject area', kind: 'text', required: true, placeholder: 'e.g., Agriculture and drone systems' },
       { key: 'mentor', label: 'Faculty mentor', kind: 'text', required: true, placeholder: 'Name and affiliation, e.g., Dr. K. Venkataraman (IISc)' },
+      {
+        key: 'teamMembers',
+        label: 'Team members',
+        kind: 'text',
+        wide: true,
+        placeholder: 'Names, comma separated with roles in brackets, e.g., Rohan Sharma (Mechatronics), Vikram Malhotra (Firmware)',
+        hint: 'Shown on the author & team panel of the feed card. Leave empty for a solo project.',
+      },
       { key: 'projectStatus', label: 'Project status', kind: 'select', required: true, options: ['Concept', 'Prototype', 'Lab validated', 'Field tested'] },
       {
         key: 'ip',
@@ -159,6 +167,14 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       { key: 'institution', label: 'University / institution', kind: 'text', required: true, placeholder: 'e.g., IISc Bengaluru' },
       { key: 'specialisation', label: 'Specialisation', kind: 'text', required: true, placeholder: 'e.g., VLSI, power electronics' },
       { key: 'guide', label: 'Thesis guide', kind: 'text', required: true, placeholder: 'Name of your primary guide' },
+      {
+        key: 'teamMembers',
+        label: 'Team members',
+        kind: 'text',
+        wide: true,
+        placeholder: 'Names, comma separated with roles in brackets, e.g., Priya Nair (Simulation), Arjun Mehta (Firmware)',
+        hint: 'Shown on the author & team panel of the feed card. Leave empty for a solo project.',
+      },
       { key: 'projectStatus', label: 'Stage', kind: 'select', required: true, options: ['Literature review', 'Simulation', 'Prototype', 'Results ready'] },
       { key: 'results', label: 'Benchmarks / results link', kind: 'url', wide: true, placeholder: 'Link to benchmarks, data logs or a results folder' },
     ],
@@ -600,6 +616,48 @@ export interface CardView {
   layout: CardLayout;
   /** For the stepper layout: every stage in order, and the one the post is at. */
   steps: { options: string[]; current: number } | null;
+}
+
+/** Detail keys that may carry a post's collaborators, in the order they are read. */
+const TEAM_MEMBER_KEYS = ['teamMembers', 'coauthors', 'founders', 'collaborators', 'members'] as const;
+
+/** One collaborator: their name and the role/tag their card shows. */
+export interface TeamMember {
+  name: string;
+  role: string;
+}
+
+/**
+ * Splits a saved list ("Rohan Sharma (Mechatronics, IIT Patna), Vikram
+ * Malhotra") into the drawer's member cards. A comma inside "(Role)" belongs
+ * to the role; a name saved without a role is shown as a team member.
+ */
+export function splitTeamMembers(raw: string): TeamMember[] {
+  return raw
+    .split(/,(?![^()]*\))/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      const match = entry.match(/^(.*?)\s*[（(]\s*([^)）]+)\s*[)）]\s*$/);
+      return {
+        name: (match?.[1] ?? entry).trim() || entry,
+        role: match?.[2]?.trim() || 'Team member',
+      };
+    })
+    .filter((member) => member.name !== '');
+}
+
+/**
+ * The collaborators one published post carries — the "Team members" of a
+ * project, the "Co-authors" of a paper — or none, so the author & team panel
+ * shows a team section only when the post actually has a team.
+ */
+export function teamMembersOf(details: Readonly<Record<string, unknown>> | null | undefined): TeamMember[] {
+  for (const key of TEAM_MEMBER_KEYS) {
+    const raw = details?.[key];
+    if (typeof raw === 'string' && raw.trim() !== '') return splitTeamMembers(raw);
+  }
+  return [];
 }
 
 /** Everything a feed card needs for one published post, from its type and details. */

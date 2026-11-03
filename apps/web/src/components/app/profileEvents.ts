@@ -14,8 +14,9 @@ export type ProfileSection = 'about' | 'timeline' | 'skills';
 
 export const openProfilePanel = () => window.dispatchEvent(new Event(OPEN_PROFILE_EVENT));
 
-export const editProfileSection = (section: ProfileSection) =>
-  window.dispatchEvent(new CustomEvent<ProfileSection>(EDIT_PROFILE_EVENT, { detail: section }));
+/** Ask for the profile editor; the (optional) section hint only says where to scroll — one combined editor handles every part. */
+export const editProfileSection = (section?: ProfileSection) =>
+  window.dispatchEvent(new CustomEvent<ProfileSection | undefined>(EDIT_PROFILE_EVENT, { detail: section }));
 
 export const announceProfileUpdated = () => window.dispatchEvent(new Event(PROFILE_UPDATED_EVENT));
 

@@ -39,7 +39,7 @@ describe('Profile editor', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('edits About me, saves only that step without touching the username, and announces the change', async () => {
+  it('edits the whole profile, saves every step without touching the username, and announces the change', async () => {
     const updated = jest.fn();
     window.addEventListener(PROFILE_UPDATED_EVENT, updated);
     render(<ProfileEditor />);
@@ -51,7 +51,9 @@ describe('Profile editor', () => {
     fireEvent.change(about, { target: { value: 'Builds robots and drones.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
-    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    // One save writes all three steps: about, timeline, then skills.
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(3));
+    expect(saveMock.mock.calls.map((call) => call[0])).toEqual([1, 2, 3]);
     const [step, payload] = saveMock.mock.calls[0];
     expect(step).toBe(1);
     expect(payload).toMatchObject({ about: 'Builds robots and drones.', location: 'Chennai', personas: ['Student'] });
@@ -63,11 +65,11 @@ describe('Profile editor', () => {
     window.removeEventListener(PROFILE_UPDATED_EVENT, updated);
   });
 
-  it('opens the career timeline with the saved work and saves it as step 2', async () => {
+  it('opens with the saved career timeline and saves it as step 2', async () => {
     render(<ProfileEditor />);
     act(() => editProfileSection('timeline'));
 
-    expect(await screen.findByRole('dialog', { name: 'Edit career timeline' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Edit Profile' })).toBeInTheDocument();
     expect(await screen.findByDisplayValue('Acme Labs')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -88,7 +90,7 @@ describe('Profile editor', () => {
   it('closes on Cancel without saving', async () => {
     render(<ProfileEditor />);
     act(() => editProfileSection('skills'));
-    await screen.findByRole('dialog', { name: 'Edit skills & links' });
+    await screen.findByRole('dialog', { name: 'Edit Profile' });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(saveMock).not.toHaveBeenCalled();

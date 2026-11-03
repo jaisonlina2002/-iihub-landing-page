@@ -13,27 +13,24 @@ import { validateEducation, validateExperience } from "@/lib/profile/entries";
 import { isValidUrl } from "@/lib/validation/profileSetup";
 
 import Avatar from "./Avatar";
-import { EDIT_PROFILE_EVENT, announceProfileUpdated, type ProfileSection } from "./profileEvents";
+import { EDIT_PROFILE_EVENT, announceProfileUpdated } from "./profileEvents";
 
 /**
- * Edit one part of the profile after setup: About me, the career timeline, or
- * skills and links. It opens over whatever screen the person is on (any Edit
- * button asks for it with `editProfileSection`), loads their saved profile,
- * saves only that section through the same API as profile setup, then tells the
- * screens that show the profile to reload. Profile setup itself is only the
- * first-time walk-through; changing things later happens here.
+ * Edit the whole profile after setup: About me, the career timeline, and
+ * skills and links together in one dialog — a single "Edit Profile" option
+ * opens every detail at once, and one Save persists all of it through the
+ * same API as profile setup. It opens over whatever screen the person is on,
+ * loads their saved profile, saves every step, then tells the screens that
+ * show the profile to reload. Profile setup itself is only the first-time
+ * walk-through; changing things later happens here.
  */
 
-const TITLES: Record<ProfileSection, string> = {
-  about: "Edit about you",
-  timeline: "Edit career timeline",
-  skills: "Edit skills & links",
-};
+const TITLE = "Edit Profile";
 
 const ABOUT_MAX = 3000;
 
 export default function ProfileEditor() {
-  const [section, setSection] = useState<ProfileSection | null>(null);
+  const [open, setOpen] = useState(false);
   const [form, setForm] = useState<ProfileForm | null>(null);
   const [errors, setErrors] = useState<FormErrors>({});
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -45,14 +42,14 @@ export default function ProfileEditor() {
   const fileInput = useRef<HTMLInputElement>(null);
 
   function close() {
-    setSection(null);
+    setOpen(false);
   }
 
-  // Open on request: reset, then load the saved profile to edit.
+  // Open on request (the section hint is ignored — every request opens the
+  // one combined editor): reset, then load the saved profile to edit.
   useEffect(() => {
-    const open = (event: Event) => {
-      const wanted = (event as CustomEvent<ProfileSection>).detail;
-      setSection(wanted);
+    const openDialog = () => {
+      setOpen(true);
       setForm(null);
       setErrors({});
       setLoadError(null);
@@ -63,18 +60,18 @@ export default function ProfileEditor() {
         .then((data) => setForm(fromSetup(data)))
         .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : "Could not load your profile."));
     };
-    window.addEventListener(EDIT_PROFILE_EVENT, open);
-    return () => window.removeEventListener(EDIT_PROFILE_EVENT, open);
+    window.addEventListener(EDIT_PROFILE_EVENT, openDialog);
+    return () => window.removeEventListener(EDIT_PROFILE_EVENT, openDialog);
   }, []);
 
   useEffect(() => {
-    if (!section) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !saving && setSection(null);
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !saving && setOpen(false);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [section, saving]);
+  }, [open, saving]);
 
-  if (!section) return null;
+  if (!open) return null;
 
   const patch = (partial: Partial<ProfileForm>) => setForm((current) => (current ? { ...current, ...partial } : current));
   const clearError = (key: string) =>
@@ -101,31 +98,27 @@ export default function ProfileEditor() {
 
   function validate(current: ProfileForm): FormErrors {
     const next: FormErrors = {};
-    if (section === "timeline") {
-      current.education.forEach((entry, index) => {
-        for (const [field, message] of Object.entries(validateEducation(entry))) {
-          if (message) next[`edu.${index}.${field}`] = message;
-        }
-      });
-      current.experience.forEach((entry, index) => {
-        for (const [field, message] of Object.entries(validateExperience(entry))) {
-          if (message) next[`exp.${index}.${field}`] = message;
-        }
-      });
+    current.education.forEach((entry, index) => {
+      for (const [field, message] of Object.entries(validateEducation(entry))) {
+        if (message) next[`edu.${index}.${field}`] = message;
+      }
+    });
+    current.experience.forEach((entry, index) => {
+      for (const [field, message] of Object.entries(validateExperience(entry))) {
+        if (message) next[`exp.${index}.${field}`] = message;
+      }
+    });
+    if (current.linkedin.trim() !== "" && !isValidUrl(current.linkedin.trim())) {
+      next.linkedin = "Enter a valid link starting with https://";
     }
-    if (section === "skills") {
-      if (current.linkedin.trim() !== "" && !isValidUrl(current.linkedin.trim())) {
-        next.linkedin = "Enter a valid link starting with https://";
-      }
-      if (current.portfolio.trim() !== "" && !isValidUrl(current.portfolio.trim())) {
-        next.portfolio = "Enter a valid link starting with https://";
-      }
+    if (current.portfolio.trim() !== "" && !isValidUrl(current.portfolio.trim())) {
+      next.portfolio = "Enter a valid link starting with https://";
     }
     return next;
   }
 
   async function save() {
-    if (!form || !section) return;
+    if (!form) return;
     const problems = validate(form);
     setErrors(problems);
     if (Object.keys(problems).length > 0) return;
@@ -133,24 +126,22 @@ export default function ProfileEditor() {
     setSaving(true);
     setSaveError(null);
     try {
-      if (section === "about") {
-        await saveProfileStep(1, {
-          // The username is not changed here; leaving it out keeps it as saved.
-          location: form.location.trim(),
-          about: form.about.trim(),
-          avatarUrl: avatarTouched ? form.avatarUrl : undefined,
-          personas: form.personas,
-        });
-      } else if (section === "timeline") {
-        await saveProfileStep(2, { education: form.education, experience: form.experience });
-      } else {
-        await saveProfileStep(3, {
-          skills: form.skills,
-          languages: form.languages.filter((language) => language.name.trim() !== ""),
-          linkedin: form.linkedin.trim(),
-          portfolio: form.portfolio.trim(),
-        });
-      }
+      // One Save, all three steps: about, then timeline, then skills — the
+      // form was edited as one page, so it is persisted as one page.
+      await saveProfileStep(1, {
+        // The username is not changed here; leaving it out keeps it as saved.
+        location: form.location.trim(),
+        about: form.about.trim(),
+        avatarUrl: avatarTouched ? form.avatarUrl : undefined,
+        personas: form.personas,
+      });
+      await saveProfileStep(2, { education: form.education, experience: form.experience });
+      await saveProfileStep(3, {
+        skills: form.skills,
+        languages: form.languages.filter((language) => language.name.trim() !== ""),
+        linkedin: form.linkedin.trim(),
+        portfolio: form.portfolio.trim(),
+      });
       announceProfileUpdated();
       close();
     } catch (error) {
@@ -164,9 +155,9 @@ export default function ProfileEditor() {
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-      <div role="dialog" aria-modal="true" aria-label={TITLES[section]} className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label={TITLE} className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-          <h2 className="text-base font-extrabold text-[#0F172A]">{TITLES[section]}</h2>
+          <h2 className="text-base font-extrabold text-[#0F172A]">{TITLE}</h2>
           <button
             type="button"
             onClick={close}
@@ -183,8 +174,9 @@ export default function ProfileEditor() {
             <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{loadError}</p>
           ) : !form ? (
             <p className="py-10 text-center text-sm text-slate-500">Loading…</p>
-          ) : section === "about" ? (
-            <div className="space-y-5">
+          ) : (
+            <div className="space-y-6">
+              <section aria-label="Profile basics" className="space-y-5">
               <div className="flex items-center gap-4">
                 <Avatar src={form.avatarUrl} name={form.username} size={64} />
                 <div>
@@ -244,11 +236,20 @@ export default function ProfileEditor() {
                 </div>
               </fieldset>
               <p className="text-xs text-slate-500">Your username stays the same here; it can only be changed when you first set up your profile.</p>
+              </section>
+
+              <hr className="border-slate-200" />
+              <section aria-label="Career timeline" className="space-y-3">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Career timeline</h3>
+                <StepBackground form={form} patch={patch} errors={errors} clearError={clearError} />
+              </section>
+
+              <hr className="border-slate-200" />
+              <section aria-label="Skills and links" className="space-y-3">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Skills &amp; links</h3>
+                <StepSkills form={form} patch={patch} errors={errors} clearError={clearError} setError={setError} />
+              </section>
             </div>
-          ) : section === "timeline" ? (
-            <StepBackground form={form} patch={patch} errors={errors} clearError={clearError} />
-          ) : (
-            <StepSkills form={form} patch={patch} errors={errors} clearError={clearError} setError={setError} />
           )}
         </div>
 
