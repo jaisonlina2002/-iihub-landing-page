@@ -56,22 +56,130 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
     me = { username: 'asha.k', avatarUrl: 'https://img.example/asha.jpg', location: 'Chennai' };
   });
 
-  it('has one navy bar: logo, Beta, wallet, Post, My account, Sign out, and nothing twice', async () => {
+  it('has one navy bar: logo, search, wallet, messages, bell and the account pill, and nothing twice', async () => {
     await renderShell();
 
     expect(screen.getByRole('link', { name: 'I2HUB home' })).toHaveAttribute('href', '/feed');
-    expect(screen.getByText('Beta')).toBeInTheDocument();
+    // The product is out of beta: no badge on the bar any more.
+    expect(screen.queryByText('Beta')).toBeNull();
 
-    // No second row of tabs and no row of links that repeats the Post button,
-    // the wallet chip and the account menu.
+    // No second row of tabs and no row of links that repeats the wallet chip
+    // and the account menu. Posting starts from the feed's composer now, so the
+    // bar has no primary call to action of its own.
     expect(screen.queryByRole('navigation', { name: 'Sections' })).toBeNull();
-    expect(screen.getAllByRole('link', { name: /Create (a )?post/i })).toHaveLength(1);
+    expect(screen.queryByRole('link', { name: /Create (a )?post/i })).toBeNull();
     expect(screen.getAllByRole('link', { name: /^Wallet/ })).toHaveLength(1);
 
+    expect(screen.getByRole('search', { name: 'Search I2HUB' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Messages' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Notifications' })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('link', { name: 'Wallet: 14 credits' })).toHaveAttribute('href', '/wallet');
-    expect(screen.getByRole('link', { name: 'Create a post' })).toHaveAttribute('href', '/create');
     expect(screen.getByRole('button', { name: 'My account menu' })).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+    // Sign out and "My account" are not loose in the bar: the pill's menu holds them.
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
+    expect(screen.queryByText('My account')).toBeNull();
+  });
+
+  describe('search', () => {
+    it('submits the typed words to the search page', async () => {
+      await renderShell();
+      const form = screen.getByRole('search', { name: 'Search I2HUB' });
+      const field = within(form).getByLabelText('Search posts, people and colleges');
+
+      fireEvent.change(field, { target: { value: '  thesis  ' } });
+      fireEvent.submit(form);
+
+      expect(push).toHaveBeenCalledWith('/search?q=thesis');
+    });
+
+    it('goes to the bare search page when the field is empty', async () => {
+      await renderShell();
+      const form = screen.getByRole('search', { name: 'Search I2HUB' });
+
+      fireEvent.change(within(form).getByLabelText('Search posts, people and colleges'), { target: { value: '   ' } });
+      fireEvent.submit(form);
+
+      expect(push).toHaveBeenCalledWith('/search');
+    });
+
+    it('has an icon that opens the search page where the bar has no room for a field', async () => {
+      await renderShell();
+      const icon = screen.getByRole('link', { name: 'Search I2HUB' });
+      expect(icon).toHaveAttribute('href', '/search');
+      // The field and the icon are never both visible: CSS picks one by width.
+      expect(icon.className).toContain('sm:hidden');
+    });
+  });
+
+  describe('the messages icon', () => {
+    const messages = () => screen.getByRole('button', { name: 'Messages' });
+
+    it('opens an honest empty state, not a made-up unread count', async () => {
+      await renderShell();
+      expect(messages()).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('dialog', { name: 'Messages' })).toBeNull();
+
+      fireEvent.click(messages());
+
+      expect(messages()).toHaveAttribute('aria-expanded', 'true');
+      const panel = within(screen.getByRole('dialog', { name: 'Messages' }));
+      expect(panel.getByText('No conversations yet')).toBeInTheDocument();
+      expect(panel.getByText(/will appear here once workspaces are live/i)).toBeInTheDocument();
+      expect(panel.queryByText(/^\d+$/)).toBeNull();
+    });
+
+    it('closes on Escape and returns focus to the icon', async () => {
+      await renderShell();
+      fireEvent.click(messages());
+      fireEvent.keyDown(document, { key: 'Escape' });
+
+      expect(messages()).toHaveAttribute('aria-expanded', 'false');
+      expect(messages()).toHaveFocus();
+    });
+  });
+
+  describe('the notification bell', () => {
+    const bell = () => screen.getByRole('button', { name: 'Notifications' });
+
+    it('opens an honest empty state, not a made-up unread count', async () => {
+      await renderShell();
+      expect(bell()).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull();
+
+      fireEvent.click(bell());
+
+      expect(bell()).toHaveAttribute('aria-expanded', 'true');
+      const panel = within(screen.getByRole('dialog', { name: 'Notifications' }));
+      expect(panel.getByText("You're all caught up")).toBeInTheDocument();
+      expect(panel.getByRole('link', { name: 'Notification settings' })).toHaveAttribute(
+        'href',
+        '/settings#notifications-alerts',
+      );
+      // No badge anywhere: there is no notifications service yet.
+      expect(panel.queryByText(/^\d+$/)).toBeNull();
+    });
+
+    it('closes on Escape and returns focus to the bell', async () => {
+      await renderShell();
+      fireEvent.click(bell());
+      fireEvent.keyDown(document, { key: 'Escape' });
+
+      expect(bell()).toHaveAttribute('aria-expanded', 'false');
+      expect(bell()).toHaveFocus();
+    });
+
+    it('closes on a click elsewhere', async () => {
+      await renderShell(
+        <div>
+          <p>elsewhere</p>
+          <AppShell>content</AppShell>
+        </div>,
+      );
+      fireEvent.click(bell());
+      fireEvent.mouseDown(screen.getByText('elsewhere'));
+
+      expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull();
+    });
   });
 
   it('marks the wallet chip when you are on the wallet page', async () => {
@@ -107,11 +215,12 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
       expect(panel.getByRole('link', { name: /^Wallet\s*14 credits$/ })).toHaveAttribute('href', '/wallet');
     });
 
-    it('opens from the photo as well as from the words', async () => {
+    it('is one pill: the menu icon and the photo are inside the same button', async () => {
       const { container } = await renderShell();
-      const photoButton = container.querySelector('header button[aria-hidden="true"]') as HTMLElement;
-      fireEvent.click(photoButton);
-      expect(screen.getByRole('button', { name: 'My account menu' })).toHaveAttribute('aria-expanded', 'true');
+      const pill = screen.getByRole('button', { name: 'My account menu' });
+      expect(pill.querySelector('svg')).not.toBeNull();
+      expect(pill.querySelector('img[src="https://img.example/asha.jpg"]')).not.toBeNull();
+      expect(container.querySelectorAll('header button[aria-hidden="true"]')).toHaveLength(0);
     });
 
     it('My profile opens the profile panel and closes the menu', async () => {
@@ -146,8 +255,9 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
 
     it('Sign out signs out and goes to the member sign-in', async () => {
       await renderShell();
+      openMenu();
       await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+        fireEvent.click(within(menuPanel()).getByRole('button', { name: 'Sign out' }));
       });
 
       expect(signOutOrg).toHaveBeenCalledTimes(1);
@@ -180,10 +290,18 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
     });
   });
 
-  it('does not offer Post on the page where you are already writing one', async () => {
-    path = '/create';
-    await renderShell();
-    expect(screen.queryByRole('link', { name: 'Create a post' })).toBeNull();
+  it('never offers Post from the bar itself, on any page', async () => {
+    for (const p of ['/feed', '/create', '/wallet', '/settings']) {
+      path = p;
+      const { unmount } = await renderShell();
+      // Posting is the feed composer's job; the bar keeps search, the bell and
+      // the account pill on every screen.
+      expect(screen.queryByRole('link', { name: /Create (a )?post/i })).toBeNull();
+      expect(screen.getByRole('search', { name: 'Search I2HUB' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Messages' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
+      unmount();
+    }
   });
 
   describe('for an organisation', () => {
@@ -195,12 +313,15 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
       expect(screen.queryByRole('navigation', { name: 'Sections' })).toBeNull();
       expect(names(bar)).toEqual(['My page', 'Dashboard', 'Edit page']);
       expect(within(bar).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
-      expect(screen.queryByRole('link', { name: 'Create a post' })).toBeNull();
+      expect(screen.queryByRole('link', { name: /Create (a )?post/i })).toBeNull();
+      expect(screen.getByRole('search', { name: 'Search I2HUB' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
       expect(screen.queryByText(/^Wallet:/)).toBeNull();
       expect(fetchCreditState).not.toHaveBeenCalled();
 
+      openMenu();
       await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+        fireEvent.click(within(menuPanel()).getByRole('button', { name: 'Sign out' }));
       });
       expect(push).toHaveBeenCalledWith('/org/login');
     });

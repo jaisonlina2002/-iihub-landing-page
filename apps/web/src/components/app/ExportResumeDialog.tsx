@@ -156,7 +156,7 @@ export default function ExportResumeDialog({
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-      <div role="dialog" aria-modal="true" aria-label="Export profile as PDF" className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label="Export profile as PDF" className="flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         <div className="flex items-start justify-between gap-3 px-6 pb-2 pt-5">
           <div>
             <h2 className="text-lg font-extrabold text-[#0F172A]">Export as PDF</h2>

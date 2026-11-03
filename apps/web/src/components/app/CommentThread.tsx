@@ -9,12 +9,10 @@ import {
   fetchComments,
   type PostComment,
 } from "@/lib/api/engagement";
+import { formatDateTime } from "@/lib/preferences";
 
 function when(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? ""
-    : d.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  return formatDateTime(iso);
 }
 
 /** The comments under one post: read them, write one, delete your own. */
@@ -84,7 +82,7 @@ export default function CommentThread({
       <div className="border-b border-[#E2E8F0] pb-2">
         <h2 id="comments-heading" className="inline-flex items-center gap-1.5 text-sm font-bold text-[#3525cd]">
           Comments
-          {comments ? <span className="rounded-full bg-[#3525cd]/10 px-2 py-0.5 font-mono text-[11px] text-[#3525cd]">{comments.length}</span> : null}
+          {comments ? <span className="rounded-full bg-[#3525cd]/10 px-2 py-0.5 tabular-nums text-[11px] text-[#3525cd]">{comments.length}</span> : null}
         </h2>
       </div>
 

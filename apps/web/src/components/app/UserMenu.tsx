@@ -24,16 +24,12 @@ export interface UserMenuItem {
 const rowClass =
   'flex min-h-[44px] w-full cursor-pointer items-center gap-3 px-4 text-left text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none';
 
-const quietLink =
-  'text-[#dad7ff] transition-colors hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
-
 /**
- * The right-hand end of the header, as in the design: "My account" with its
- * chevron, "Sign out", and the person's round photo. "My account" and the photo
- * both open the same short menu (profile, account, settings, wallet), so
- * nothing about the account is loose in the bar. A plain disclosure: Tab moves
- * through the rows, Escape or a click outside closes it and returns focus to
- * the "My account" button.
+ * The right-hand end of the header: one rounded pill holding a menu icon and
+ * the person's round photo (the way job sites such as Naukri show it). It opens
+ * a short menu (profile, settings, wallet, Sign out), so nothing about the
+ * account is loose in the bar. A plain disclosure: Tab moves through the rows,
+ * Escape or a click outside closes it and returns focus to the pill.
  */
 export default function UserMenu({
   items,
@@ -50,7 +46,7 @@ export default function UserMenu({
   name?: string;
   /** Second line under the name in the menu, such as the location. */
   caption?: string;
-  /** The word beside the chevron. */
+  /** The name the pill announces to screen readers, as "<label> menu". */
   accountLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -98,28 +94,14 @@ export default function UserMenu({
         ref={button}
         type="button"
         aria-label={`${accountLabel} menu`}
+        aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((value) => !value)}
-        className={`flex cursor-pointer items-center gap-1 rounded-lg text-sm font-medium ${quietLink}`}
+        className={`flex cursor-pointer items-center gap-2.5 rounded-full border bg-white/10 py-1 pl-3.5 pr-1 text-white transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${open ? 'border-white/60 bg-white/20' : 'border-white/25'}`}
       >
-        <span className="hidden md:inline">{accountLabel}</span>
-        <Glyph d="M6 9l6 6 6-6" className={`h-[18px] w-[18px] transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
-
-      <button type="button" onClick={signOut} className={`hidden cursor-pointer rounded-lg px-1 text-xs font-semibold md:flex ${quietLink}`}>
-        Sign out
-      </button>
-
-      {/* The photo opens the same menu with the mouse; the keyboard uses the button before it. */}
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-hidden="true"
-        onClick={() => setOpen((value) => !value)}
-        className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full ring-1 ring-white/25 transition hover:ring-2 hover:ring-white/50"
-      >
-        {photo('h-8 w-8')}
+        <Glyph d="M4 7h16M4 12h16M4 17h16" className="h-[20px] w-[20px] text-[#dad7ff]" />
+        {photo('h-9 w-9')}
       </button>
 
       {open ? (
@@ -164,7 +146,7 @@ export default function UserMenu({
             })}
           </div>
 
-          <div className="border-t border-slate-100 py-1 md:hidden">
+          <div className="border-t border-slate-100 py-1">
             <button type="button" onClick={choose(signOut)} className={rowClass}>
               <Glyph d={ICON.logout} className="h-4 w-4 shrink-0 text-slate-400" />
               Sign out

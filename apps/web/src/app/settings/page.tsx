@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  ArrowUpRight, Bell, Clock, Coins, Download, Eye, FileText, IdCard, Languages, LifeBuoy, MonitorSmartphone, Palette, Pencil,
+  ArrowUpRight, Bell, Coins, Download, Eye, FileText, IdCard, LifeBuoy, MonitorSmartphone, Pencil,
   ScrollText, ShieldCheck, SlidersHorizontal, Trash2, TriangleAlert, Lock, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -15,6 +15,7 @@ import { useMe } from "@/components/app/useMe";
 import AccountDetailsTiles from "@/components/settings/AccountDetailsTiles";
 import SettingsOverview from "@/components/settings/SettingsOverview";
 import { formatDate, formatSize } from "@/components/settings/format";
+import PreferencesCard from "@/components/settings/PreferencesCard";
 import { securityChecks } from "@/components/settings/securityChecks";
 import { SettingsCard, SettingsRow, SoonBadge, rowButton } from "@/components/settings/SettingsCard";
 import { getStoredResume, type StoredResume } from "@/lib/api/profileSetup";
@@ -43,7 +44,7 @@ const NAV: readonly {
   { id: "privacy-visibility", label: "Privacy & Visibility", Icon: Lock },
   { id: "password-security", label: "Password & Security", Icon: ShieldCheck },
   { id: "resume-portfolio", label: "Resume & Portfolio", Icon: FileText },
-  { id: "preferences", label: "Preferences", Icon: SlidersHorizontal, state: "soon" },
+  { id: "preferences", label: "Preferences", Icon: SlidersHorizontal },
   { id: "help-legal", label: "Help & Legal", Icon: LifeBuoy },
   { id: "notifications-alerts", label: "Notifications", Icon: Bell, state: "soon" },
   { id: "active-sessions", label: "Active Sessions", Icon: MonitorSmartphone, state: "soon" },
@@ -112,14 +113,14 @@ export default function SettingsPage() {
         <div className="grid items-start gap-6 lg:grid-cols-[18.5rem_minmax(0,1fr)]">
           {/* ---------------------------------------------- left: Account Center */}
           <aside aria-label="Settings sections" className="space-y-4 lg:sticky lg:top-[96px]">
-            <div className="rounded-3xl border border-[#dde5fa] bg-white p-5 shadow-card">
-              <p className="font-heading text-xl font-bold text-[#0b1c30]">Account Center</p>
-              <p className="mt-0.5 text-[13px] text-[#565e74]">Manage identity, privacy &amp; credentials</p>
-              <nav aria-label="Settings" className="mt-4 space-y-1">
+            <div className="rounded-3xl border border-[#dde5fa] bg-white p-2 shadow-card lg:p-5">
+              <p className="hidden font-heading text-xl font-bold text-[#0b1c30] lg:block">Account Center</p>
+              <p className="mt-0.5 hidden text-[13px] text-[#565e74] lg:block">Manage identity, privacy &amp; credentials</p>
+              <nav aria-label="Settings" className="no-scrollbar flex gap-1.5 overflow-x-auto lg:mt-4 lg:block lg:space-y-1 lg:overflow-visible">
                 {NAV.map((item) => {
                   const on = active === item.id;
                   const danger = item.state === "danger";
-                  const className = `flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-[15px] font-semibold transition-colors ${
+                  const className = `flex shrink-0 items-center justify-between gap-2 whitespace-nowrap rounded-xl px-3 py-2.5 text-left text-[15px] lg:w-full font-semibold transition-colors ${
                     on
                       ? danger ? "bg-rose-50 text-rose-700" : "bg-[#e5eeff] text-[#3525cd]"
                       : danger ? "text-rose-600 hover:bg-rose-50" : item.state === "soon" ? "text-[#777587] hover:bg-[#f4f7ff]" : "text-[#2b3a55] hover:bg-[#f4f7ff]"
@@ -160,7 +161,7 @@ export default function SettingsPage() {
                 </span>
                 <div>
                   <p className="text-[13px] font-medium text-[#565e74]">Credit balance</p>
-                  <p className="text-[17px] font-bold text-[#0b1c30]">{balance === null ? "—" : `${balance} credit${balance === 1 ? "" : "s"}`}</p>
+                  <p className="font-heading text-[17px] font-bold text-[#0b1c30]">{balance === null ? "—" : `${balance} credit${balance === 1 ? "" : "s"}`}</p>
                 </div>
               </div>
               {topUp ? (
@@ -266,19 +267,7 @@ export default function SettingsPage() {
               </div>
             </SettingsCard>
 
-            <SettingsCard
-              id="preferences"
-              Icon={SlidersHorizontal}
-              tile="bg-[#e0f2fe] text-[#0369a1]"
-              title="Preferences"
-              text="Language, time zone and how I2HUB looks. None of these can be changed yet."
-            >
-              <div className="space-y-3">
-                <SettingsRow Icon={Languages} title="Language" badge={<SoonBadge />} text="English (India)" />
-                <SettingsRow Icon={Clock} title="Time zone & date format" badge={<SoonBadge />} text="India Standard Time (IST)" />
-                <SettingsRow Icon={Palette} title="Appearance" badge={<SoonBadge />} text="Light theme. Dark mode and text size are planned." />
-              </div>
-            </SettingsCard>
+            <PreferencesCard />
 
             <SettingsCard
               id="help-legal"

@@ -175,3 +175,12 @@ body {
 @keyframes app-drawer-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
 .app-drawer-in { animation: app-drawer-in 0.3s ease-in-out; }
 @media (prefers-reduced-motion: reduce) { .app-drawer-in { animation: none; } }
+
+/* Phones: a field under 16px makes iOS Safari zoom the page in when it is tapped. */
+@media (max-width: 639px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
