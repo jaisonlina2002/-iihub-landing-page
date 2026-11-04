@@ -80,8 +80,11 @@ const HEADINGS: { key: Exclude<SectionKey, 'header'>; pattern: RegExp }[] = [
   },
   {
     key: 'experience',
+    // "PROFESSIONAL EXPERIENCE: MORE THAN 7 YEARS" and "EXPERIENCE SUMMARY"
+    // are the same section as a bare "Experience"; the suffix is common on
+    // senior resumes and the exact pattern above must not miss them.
     pattern:
-      /^((work|professional|relevant|industry|employment)\s+)?(experience|history)$|^employment$|^internships?$/i,
+      /^((work|professional|relevant|industry|employment)\s+)?(experience|history)(\s+(summary|overview|more\s+than\s+\d{1,2}\s*years?))?$|^employment$|^internships?$/i,
   },
   {
     key: 'skills',
@@ -132,7 +135,7 @@ const MONTHS = [
 ];
 
 /** One date: an optional month name, then a four-digit year. */
-const DATE = String.raw`(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?,?\s*)?((?:19|20)\d{2})`;
+const DATE = String.raw`(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[-.,/]*\s*)?((?:19|20)\d{2})`;
 const PRESENT = String.raw`(present|current|currently|now|ongoing|till\s+date|to\s+date|date)`;
 const RANGE = new RegExp(
   `${DATE}\\s*(?:-|\\u2013|\\u2014|to|until)\\s*(?:${PRESENT}|${DATE})`,
@@ -248,9 +251,12 @@ const SPOKEN_LEVELS: { pattern: RegExp; level: string }[] = [
 
 const collapse = (value: string) => value.replace(/\s+/g, ' ').trim();
 
-/** Bullets and decoration at the start of a line. */
+/** Bullets and decoration at the start of a line (PDFs also use font glyphs). */
 const stripBullet = (line: string) =>
-  line.replace(/^[\s•●▪◦‣⁃*>\-–—~+]+/, '').trim();
+  line.replace(/^[\s•●▪◦‣⁃*>\-–—~+\uE000-\uF8FF]+/, '').trim();
+
+/** True when the line carries a bullet or glyph of its own. */
+const hasBullet = (line: string): boolean => stripBullet(line) !== line.trim();
 
 const monthNumber = (name?: string): number | undefined => {
   if (!name) return undefined;
@@ -390,6 +396,12 @@ function headingKey(line: string): Exclude<SectionKey, 'header'> | null {
     .replace(/\s+/g, ' ')
     .trim();
   if (!cleaned || cleaned.length > 60) return null;
+  // "Job Responsibilities:" labels a part of the entry it follows; treating
+  // it as a section heading would end the experience section after the first
+  // job and every later job would be lost.
+  if (/^(?:job\s+|key\s+)?(roles?\s+and\s+)?responsibilities?$/i.test(cleaned)) {
+    return null;
+  }
   for (const { key, pattern } of HEADINGS) {
     if (pattern.test(cleaned)) return key;
   }
@@ -400,7 +412,13 @@ function headingKey(line: string): Exclude<SectionKey, 'header'> | null {
 function splitTrailingHeading(
   line: string,
 ): { content: string; heading: string } | null {
-  const match = /^(.*[.!?])\s+((?:[A-Z][A-Z0-9&/'-]*\s*){2,}:?)$/.exec(line.trim());
+  // The words must be separated by at least one space: allowing "\s*" here
+  // would let the engine repartition an ALL-CAPS run ("VENKATADRI
+  // INSTRUMENTATION ... SUPPLY") in exponentially many ways whenever the
+  // match ultimately fails, hanging the parser on ordinary resumes.
+  const match = /^(.*[.!?])\s+([A-Z][A-Z0-9&/'-]*(?:\s+[A-Z][A-Z0-9&/'-]*)+):?$/.exec(
+    line.trim(),
+  );
   if (!match) return null;
   const heading = match[2].trim();
   if (!headingKey(heading)) return null;
@@ -419,6 +437,14 @@ function splitSections(lines: string[]): Record<SectionKey, string[]> {
   };
   let current: SectionKey = 'header';
   for (const line of lines) {
+    // A run of underscores or dashes is a heading underline, not content: it
+    // would otherwise open the summary and end up glued to the first title
+    // the experience parser reads ("______ Freelance Software Engineer").
+    // Whitespace-only lines pass through - the block grouping needs them.
+    const trimmed = line.trim();
+    if (trimmed && !/[A-Za-z0-9]/.test(trimmed) && trimmed.length >= 3) {
+      continue;
+    }
     // PDF extraction sometimes joins a heading onto the sentence before it
     // ("... MS WORD. TECHNICAL AND SOFTWARE SKILLS:"). The sentence stays in
     // the current section and the heading starts the next one.
@@ -456,6 +482,19 @@ function splitSections(lines: string[]): Record<SectionKey, string[]> {
     }
     sections[current].push(line);
   }
+  // Superscript ordinals arrive on their own line ("12" / "th"). Rejoining
+  // them here means every later stage - block grouping and entry parsing -
+  // sees "12th" as the one word it is.
+  for (const section of Object.values(sections)) {
+    for (let i = section.length - 1; i > 0; i -= 1) {
+      const tail = section[i].trim();
+      if (!/^(?:st|nd|rd|th)\.?$/i.test(tail)) continue;
+      section[i - 1] = /\d$/.test(section[i - 1].trim())
+        ? `${section[i - 1]}${tail}`
+        : `${section[i - 1]} ${tail}`;
+      section.splice(i, 1);
+    }
+  }
   return sections;
 }
 
@@ -482,14 +521,30 @@ function toBlocks(lines: string[]): string[][] {
       flush();
       continue;
     }
-    const lineHasRange = RANGE.test(line);
-    const lineHasDegree = degreeLevel(line) !== undefined;
+    // The bullet glyph (U+F0D8 on many Windows PDFs) is not whitespace, so
+    // " 2011: 12th" does not begin with a digit until it is stripped -
+    // the decisions below read the text, while the block keeps the raw line
+    // so the experience parser can still see which lines are bullets.
+    const content = stripBullet(line);
+    const lineHasRange = RANGE.test(content);
+    const lineHasDegree = degreeLevel(content) !== undefined;
+    // A degree line only starts the next entry when it reads like one: a
+    // number or date prefix, or a full line of its own. "Kalpakkam, CBSE
+    // board." is the tail of the school entry above it, not an entry.
+    const startsEntry =
+      NUMBERED_ITEM.test(content) ||
+      /^\d{2,4}\s*[:.)-]/.test(content) ||
+      content.split(/\s+/).length >= 7;
     // Numbered resumes have no blank lines and often no date ranges, so the
     // number itself has to start the next entry. A second degree also starts
     // one (a school entry after a degree entry).
+    // A line that opens with its own year label ("2015: B.E ...", "2011: 12th")
+    // is a new entry without exception - a date line ("2011 - 2015") never
+    // matches it, because the label must be a colon or a full stop.
+    const startsYearLabel = /^\d{4}\s*[:.]/.test(content);
     if (
-      (NUMBERED_ITEM.test(line) && block.length > 0) ||
-      (lineHasDegree && hasDegree) ||
+      ((NUMBERED_ITEM.test(content) || startsYearLabel) && block.length > 0) ||
+      (lineHasDegree && hasDegree && startsEntry) ||
       (lineHasRange && hasRange)
     ) {
       flush();
@@ -504,19 +559,104 @@ function toBlocks(lines: string[]): string[][] {
 
 /* --------------------------------- fields ------------------------------- */
 
+/**
+ * Splits a skill list on its separators, but never inside parentheses:
+ * "AWS (EC2, S3, IAM), Docker" is three skills, not five. Text with
+ * unbalanced parentheses falls back to splitting everywhere, so one stray
+ * bracket can never swallow the rest of the line.
+ */
+function splitSkillParts(text: string): string[] {
+  const balanced =
+    (text.match(/\(/g) ?? []).length === (text.match(/\)/g) ?? []).length;
+  const parts: string[] = [];
+  let depth = 0;
+  let current = '';
+  for (const char of text) {
+    if (char === '(' && balanced) depth += 1;
+    else if (char === ')' && balanced) depth = Math.max(0, depth - 1);
+    if (depth === 0 && /[,;|•·●]/.test(char)) {
+      parts.push(current);
+      current = '';
+      continue;
+    }
+    current += char;
+  }
+  parts.push(current);
+  return parts;
+}
+
 function parseSkills(lines: string[]): string[] {
   const seen = new Set<string>();
   const skills: string[] = [];
 
+  // A PDF wraps lines at the page width, so one bullet can arrive as two
+  // lines ("... Self-Service Reports, Data" / "Storytelling, Dashboard ...").
+  // A line without its own bullet continues the line before it when that line
+  // is clearly unfinished: it is a bullet (bullets hold exactly one item) or
+  // it ends on a comma, ";" or "and". A plain one-skill-per-line list without
+  // bullets therefore stays one skill per line.
+  const labelHead = /^[A-Za-z][A-Za-z &/+.-]{1,30}:\s*\S/;
+  const hanging = (item: string) => /[,;:]$|&$|\band$/i.test(item.trim());
+  const items: { text: string; bulleted: boolean }[] = [];
   for (const raw of lines) {
-    let line = stripBullet(raw);
+    const line = collapse(raw);
     if (!line) continue;
+    const stripped = stripBullet(line);
+    const bulleted = hasBullet(line);
+    const ownHeading = bulleted || NUMBERED_ITEM.test(line) || labelHead.test(stripped);
+    const prev = items[items.length - 1];
+    const continues =
+      prev !== undefined &&
+      !ownHeading &&
+      !labelHead.test(stripped) &&
+      (prev.bulleted || hanging(prev.text));
+    if (continues) prev.text = `${prev.text} ${line}`;
+    else items.push({ text: line, bulleted });
+  }
+
+  // When bullets are in use, a long line without one is narrative prose
+  // ("Construction, installation, testing and commissioning of ..."), not a
+  // skill - splitting it would leave fragments like "Construction" behind.
+  // A long unbulleted line that ends in a full stop reads as a sentence
+  // ("Installation, calibration and loop checking of all field
+  // instruments."). A bullet is a list entry by definition and may end in a
+  // full stop ("... Programming (OOP).") - never dropping it is what keeps
+  // whole bullet lists from vanishing.
+  const sectionUsesBullets = items.some((item) => item.bulleted);
+
+  for (const item of items) {
+    let line = stripBullet(item.text);
+    if (!line) continue;
+    const words = line.split(/\s+/).length;
+    if (
+      (sectionUsesBullets && !item.bulleted && words >= 10) ||
+      (!item.bulleted && words >= 9 && /\.\s*$/.test(line))
+    ) {
+      continue;
+    }
     // "Programming: Python, Java" -> keep what follows the label.
     const label = /^[A-Za-z][A-Za-z &/+.-]{1,30}:\s*(.+)$/.exec(line);
     if (label) line = label[1];
 
-    for (const part of line.split(/[,;|•·●]+/)) {
-      const skill = collapse(stripBullet(part));
+    const parts = splitSkillParts(line);
+    // In a bulleted section a five-word phrase anywhere makes the whole line
+    // prose: a skill bullet never holds one ("Installation, calibration and
+    // loop checking of all field instruments."), and keeping the short parts
+    // would leave fragments like "Installation" behind. A plain line in a
+    // section without bullets is a list and only loses its own long parts.
+    if (
+      parts.length > 1 &&
+      sectionUsesBullets &&
+      parts.some(
+        (part) => collapse(stripBullet(part)).split(/\s+/).length >= 5,
+      )
+    ) {
+      continue;
+    }
+    for (const part of parts) {
+      // A list ends its last item with a full stop; that punctuation is not
+      // part of the skill ("SQLAlchemy." -> "SQLAlchemy").
+      const skill = collapse(stripBullet(part)).replace(/\.$/, '');
       if (!skill || skill.length > RESUME_LIMITS.SKILL_LENGTH_MAX) continue;
       if (skill.split(' ').length > 5) continue;
       if (/^[\d\W]+$/.test(skill)) continue;
@@ -552,7 +692,7 @@ function parseLanguages(lines: string[]): { name: string; level: string }[] {
 }
 
 function parseGrade(text: string): string | undefined {
-  const cgpa = /(?:cgpa|gpa)\s*[:-]?\s*(\d{1,2}(?:\.\d{1,2})?)(?:\s*\/\s*(?:10|4))?/i.exec(text);
+  const cgpa = /(?:cgpa|gpa)\s*(?:of|is)?\s*[:-]?\s*(\d{1,2}(?:\.\d{1,2})?)(?:\s*\/\s*(?:10|4))?/i.exec(text);
   if (cgpa) return `${cgpa[1]} CGPA`;
   const reverse = /(\d{1,2}(?:\.\d{1,2})?)\s*(?:\/\s*10\s*)?cgpa/i.exec(text);
   if (reverse) return `${reverse[1]} CGPA`;
@@ -578,20 +718,27 @@ function parseEducation(lines: string[]): ParsedEducation[] {
     const dates = findRange(text);
 
     // Work segment by segment, because one line often holds both:
-    // "B.Tech, Computer Science - IIT Madras".
+    // "B.Tech, Computer Science - IIT Madras". (A split superscript ordinal
+    // was already rejoined in splitSections.)
     const segments = block
       .flatMap((line) =>
         stripRange(stripBullet(line.replace(NUMBERED_ITEM, ''))).split(/\s[|–—-]\s|,\s*(?=[A-Z0-9])|\s\|\s/),
       )
-      .map((segment) => collapse(segment).replace(/^[,;-]+|[,;-]+$/g, ''))
+      .map((segment) =>
+        collapse(segment)
+          .replace(/^[,;-]+|[,;-]+$/g, '')
+          // "2015: B.E ..." - the year is a label here, not part of the degree.
+          .replace(/^\d{4}\s*[:.]\s*/, ''),
+      )
       .filter(Boolean);
 
     const institutionLine =
       segments.find((s) => INSTITUTION_WORDS.test(s) && !degreeLevel(s)) ??
       segments.find((s) => INSTITUTION_WORDS.test(s));
-    const degreeSegments = segments.filter(
-      (s) => degreeLevel(s) && s !== institutionLine,
-    );
+    // The institution line can itself carry the degree ("12th Standard ...
+    // Vidyalaya No-1 School"); keeping it here gives school entries a real
+    // degree and level instead of the "CBSE board." tail below them.
+    const degreeSegments = segments.filter((s) => degreeLevel(s));
     const degreeText = degreeSegments[0];
     const level =
       degreeLevel(degreeText ?? '') ??
@@ -614,13 +761,29 @@ function parseEducation(lines: string[]): ParsedEducation[] {
       );
     if (!institution || !level) continue;
 
+    // "12th Standard with percentage of 61.4% from Kendriya Vidyalaya No-1
+    // School": the school name is what follows the last " from ".
+    const fromIndex = institution.lastIndexOf(' from ');
+    const fromCut =
+      fromIndex >= 0 ? institution.slice(fromIndex + 6).trim() : institution;
+    const name = fromCut && fromCut.split(' ').length <= 12 ? fromCut : institution;
+
     const entry: ParsedEducation = {
-      institution: collapse(institution).slice(0, 200),
+      institution: collapse(name).slice(0, 200),
       level,
     };
     if (degreeText) {
-      const detail = degreeSegments.slice(0, 2).join(', ');
-      entry.degree = detail.slice(0, RESUME_LIMITS.DEGREE_MAX);
+      // The degree is what the line names, not the grade or school around it:
+      // "B.E in Electronics and Instrumentation with CGPA of 6.98 ... from ..."
+      // stops at " with ", and the school line that carries the degree
+      // ("12th Standard ... School") is the institution, not more degree text.
+      const detail: string[] = [];
+      for (const segment of degreeSegments) {
+        if (detail.length >= 2) break;
+        if (detail.length > 0 && INSTITUTION_WORDS.test(segment)) break;
+        detail.push(collapse(segment.split(/\s+with\s+/i)[0]).replace(/\.$/, ''));
+      }
+      entry.degree = detail.join(', ').slice(0, RESUME_LIMITS.DEGREE_MAX);
     }
     const grade = parseGrade(text);
     if (grade) entry.grade = grade;
@@ -643,23 +806,139 @@ function cleanEntryLine(line: string): string {
 }
 
 /** "Software Engineer at Acme", "Acme | Engineer", "Worked at Acme as Engineer". */
+/**
+ * A title often carries a date bracket the range reader already consumed
+ * ("Instrumentation Supervisor. (April-2018 to June-2019)") or an empty one
+ * ("Application Engineer. ( )"). The bracket names no part of the role, so it
+ * and the punctuation left in front of it are dropped; a bracket that names
+ * part of the role ("Engineer (L2)") holds no year and stays.
+ */
+function stripRoleParen(text: string): string {
+  const cleaned = collapse(
+    text
+      .replace(/\([^)]*$/, '') // unclosed bracket, runs to the end of the line
+      .replace(/\(\s*\)/g, '') // empty bracket
+      .replace(/\((?=[^)]*(?:19|20)\d{2})[^)]*\)/g, ''), // date bracket
+  ).replace(/[\s.,;:]+$/, '');
+  return cleaned || collapse(text);
+}
+
+/** "Nov 2025", "2018 - 2022", "Present" - a date where an employer could sit. */
+function isDatePart(part: string): boolean {
+  return (
+    RANGE.test(part) ||
+    /^(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?(?:19|20)\d{2}$/i.test(
+      part,
+    ) ||
+    /^(?:present|current|currently|now|ongoing|till\s+date|to\s+date)\b/i.test(part)
+  );
+}
+
+/** "Bangalore, India" / "Tamil Nadu" - a place, not the employer. */
+function isLocationPart(part: string, next?: string): boolean {
+  const name = part.toLowerCase();
+  if (
+    COUNTRY_TAIL.has(name) ||
+    INDIAN_STATES.some((state) => state.toLowerCase() === name)
+  ) {
+    return true;
+  }
+  // "Bangalore" before "India" is one location written across two parts.
+  return next !== undefined && COUNTRY_TAIL.has(next.toLowerCase());
+}
+
+/**
+ * The employer among split parts: never the title, never a date, never the
+ * location ("Title | Bangalore, India | Nov 2025" holds no employer at all).
+ */
+function pickOrganisation(
+  parts: string[],
+  titleIndex: number,
+): string | undefined {
+  for (let i = 0; i < parts.length; i += 1) {
+    if (i === titleIndex || isDatePart(parts[i])) continue;
+    const next = i + 1 < parts.length ? parts[i + 1] : undefined;
+    if (isLocationPart(parts[i], next)) continue;
+    return parts[i];
+  }
+  return undefined;
+}
+
+/** The employer from a line that is not a "Title at Org" sentence. */
+function fallbackOrganisation(line: string): string | undefined {
+  if (isDatePart(line)) return undefined;
+  const parts = line
+    .split(/\s+(?:at|@)\s+|\s[|–—-]\s|,\s+/i)
+    .map((part) => collapse(part))
+    .filter(Boolean);
+  if (parts.length === 0) return undefined;
+  if (parts.length < 2) return isLocationPart(line) ? undefined : parts[0];
+  return pickOrganisation(parts, -1);
+}
+
+/**
+ * The title alone: no pipe tail ("Freelance Software Engineer | Bangalore,
+ * India | Nov 2025") and no date fragment ("Oct 2025 Junior Business Data
+ * Analyst" when "Nov 2024 - Oct 2025" was split in half).
+ */
+function stripTitleTail(text: string): string {
+  const month = String.raw`(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?`;
+  let cut = text.split(/\s+\|\s+/)[0];
+  // Leading date tokens left by a split range: "PRESENT Data Analyst",
+  // "Oct 2025 Junior Business Data Analyst". A title never begins with one.
+  for (;;) {
+    const stripped = cut.replace(
+      new RegExp(`^(?:(?:present|now|current(?:ly)?)|${month}(?:19|20)\\d{2})\\s+`, 'i'),
+      '',
+    );
+    if (stripped === cut) break;
+    cut = stripped;
+  }
+  return (
+    collapse(
+      cut
+        .replace(new RegExp(`\\s+${month}(?:19|20)\\d{2}$`, 'i'), '')
+        .replace(/\s+(?:present|current(?:ly)?)$/i, ''),
+    ) || text
+  );
+}
+
 function splitTitleAndOrganisation(
   line: string,
 ): { title?: string; organisation?: string } {
   // Prose entries ("1. Worked at B.S. Venkatadri Instruments as Service
   // Engineer") have no "Title at Org" shape, but they do name both parts.
+  // "Presently working at ..." is the same shape with an adverb in front.
   const worked =
-    /^(?:worked|working|interned|interning|served|serving|employed|joined)\b(.*)$/i.exec(line);
+    /^(?:(?:presently|currently|recently)\s+)?(?:worked|working|interned|interning|served|serving|employed|joined)\b(.*)$/i.exec(
+      line,
+    );
   if (worked) {
     const rest = collapse(worked[1]);
     const asMatch = /^(.*?)\s+(?:as|in\s+the\s+role\s+of)\s+(.+)$/i.exec(rest);
     if (asMatch) {
-      const role = collapse(
-        asMatch[2].split(/\s+(?:from|since|during|between)\s+|,\s*/i)[0],
-      ).replace(/^(?:an?|the)\s+/i, '');
+      // The role stops where the staffing arrangement or the project starts:
+      // "... as an ECIL Consultant Engineer through T&M Services ...", an
+      // "Engineer ... in ONGC PROJECT".
+      const role = collapse(asMatch[2])
+        .split(/\s+(?:from|since|during|between|through|via|by)\s+|,\s*/i)[0]
+        .replace(
+          /\s+in\s+[A-Z0-9][\w\s.&'-]*\b(?:project|programme|program)\b.*$/i,
+          '',
+        )
+        .replace(/^(?:an?|the)\s+/i, '')
+        .replace(/[.,;]+$/, '');
       const at = /^(?:at|with|in|for)\s+(.+)$/i.exec(collapse(asMatch[1]));
-      // "Acme Labs, Chennai" names the employer and the city; keep the employer.
-      const organisation = at ? collapse(at[1].split(/\s*,\s*/)[0]) : '';
+      // "Acme Labs, Chennai" names the employer and the city; keep the
+      // employer. A quoted employer keeps its internal commas - the quotes
+      // are the resume's own separator around the full name.
+      let organisation = '';
+      if (at) {
+        const quoted = /^["“‘'’]([^"”‘'’]+)/.exec(at[1]);
+        organisation = quoted
+          ? collapse(quoted[1])
+          : collapse(at[1].split(/\s*,\s*/)[0]);
+      }
       if (role && organisation) return { title: role, organisation };
     }
   }
@@ -672,9 +951,49 @@ function splitTitleAndOrganisation(
 
   const titleIndex = parts.findIndex((part) => JOB_WORDS.test(part));
   if (titleIndex === -1) return {};
-  const title = parts[titleIndex];
-  const organisation = parts.find((_, index) => index !== titleIndex);
-  return { title, organisation };
+  // The organisation may be missing entirely ("Freelance Software Engineer |
+  // Bangalore, India | Nov 2025 - Present"); the title alone is still useful
+  // and the caller looks for the employer on the lines below.
+  return {
+    title: parts[titleIndex],
+    organisation: pickOrganisation(parts, titleIndex),
+  };
+}
+
+/** Where a "City, Country" tail ends; the employer name never includes it. */
+const COUNTRY_TAIL = new Set([
+  'india', 'usa', 'us', 'uk', 'united states', 'united kingdom', 'uae',
+  'singapore', 'malaysia', 'canada', 'australia', 'germany', 'sri lanka',
+  'bangladesh', 'nepal', 'qatar', 'saudi arabia', 'oman', 'kuwait',
+  'bahrain', 'philippines', 'new zealand', 'ireland', 'netherlands',
+  'france', 'japan', 'china',
+]);
+
+/** Company suffixes that must never be dropped as if they were a city. */
+const NOT_A_CITY = new Set([
+  'inc', 'ltd', 'llc', 'llp', 'gmbh', 'corp', 'co', 'plc', 'pvt', 'pte',
+  'srl', 'bv', 'ag', 'sa', 'private', 'limited',
+]);
+
+/**
+ * "LITEHIRES GLOBAL PRIVATE LIMITED | Bangalore, India" -> the employer alone.
+ * Resumes write the employer and its place on one line, split by a pipe or a
+ * comma; only the place is dropped, never a suffix of the company's own name.
+ */
+function stripEmployerLocation(text: string): string {
+  const segments = collapse(text.split('|')[0])
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const last = segments[segments.length - 1]?.toLowerCase() ?? '';
+  if (segments.length >= 2 && COUNTRY_TAIL.has(last)) {
+    segments.pop();
+    // A country is only written after a city ("Chennai, India"), so the
+    // segment before it is the city - unless it reads like a company suffix.
+    const before = segments[segments.length - 1]?.toLowerCase() ?? '';
+    if (segments.length >= 2 && !NOT_A_CITY.has(before)) segments.pop();
+  }
+  return collapse(segments.join(', '));
 }
 
 function parseExperience(lines: string[]): ParsedExperience[] {
@@ -684,45 +1003,67 @@ function parseExperience(lines: string[]): ParsedExperience[] {
     const text = block.join(' ');
     const dates = findRange(text);
 
-    const candidates = block
-      .map((line) => cleanEntryLine(line))
-      .filter((line) => line.length > 1);
-    if (candidates.length === 0) continue;
-
-    // Bullet-point descriptions are never the title or the employer.
-    const heading = block
-      .map((line, index) => ({ raw: line, clean: candidates[index] }))
-      .filter(
-        ({ raw, clean }) =>
-          clean && !/^[•●▪◦\-*]/.test(raw.trim()) && clean.split(' ').length <= 14,
-      )
-      .map(({ clean }) => clean);
+    // The header is the block's opening run of lines; the first bullet ends
+    // it. A block that opens with bullets (a wrapped responsibility list)
+    // has no header at all and never becomes an entry - otherwise a job
+    // title mentioned inside a bullet ("... using ERT Tester ...") would be
+    // mistaken for one.
+    const heading: string[] = [];
+    const opening: string[] = [];
+    for (const raw of block) {
+      if (hasBullet(raw)) break;
+      const clean = cleanEntryLine(raw);
+      if (clean.length <= 1 || /^[\d\W]+$/.test(clean)) continue;
+      if (clean.split(' ').length > 14) continue;
+      heading.push(clean);
+      // The joined attempt keeps the raw line ends: cleanEntryLine trims a
+      // trailing comma, which would glue the last word of one line to the
+      // first word of the next ("SUPPLY, BARCF" -> "SUPPLY BARCF").
+      opening.push(collapse(raw.replace(NUMBERED_ITEM, '')));
+    }
+    if (heading.length === 0) continue;
 
     let title: string | undefined;
     let organisation: string | undefined;
-
-    for (const line of heading.slice(0, 2)) {
-      const split = splitTitleAndOrganisation(line);
-      if (split.title && split.organisation) {
-        ({ title, organisation } = split);
-        break;
+    const take = (split: { title?: string; organisation?: string }) => {
+      if (!title && split.title) title = split.title;
+      if (!organisation && split.organisation) {
+        organisation = split.organisation;
       }
+    };
+
+    // The entry often wraps across lines ("Worked at "ORG" in Tamil Nadu.
+    // As an ECIL Consultant Engineer through T&M ..."), so the opening lines
+    // are tried as one sentence before each line alone. Either attempt may
+    // supply the title or the employer the other one missed.
+    take(splitTitleAndOrganisation(opening.slice(0, 4).join(' ')));
+    for (const line of heading.slice(0, 3)) {
+      if (title && organisation) break;
+      take(splitTitleAndOrganisation(line));
     }
 
+    // "Freelance Software Engineer | Bangalore, India | Nov 2025 - Present"
+    // names no employer; the descriptor line under it ("Independent
+    // Consultant ...") does - unless that line is another date or place.
     if (!title || !organisation) {
       const titleLine = heading.find((line) => JOB_WORDS.test(line));
-      const other = heading.find((line) => line !== titleLine);
-      if (titleLine && other) {
-        title = titleLine;
-        organisation = other;
+      if (titleLine && !title) title = titleLine;
+      if (!organisation) {
+        for (const candidate of heading) {
+          if (candidate === titleLine) continue;
+          organisation = fallbackOrganisation(candidate);
+          if (organisation) break;
+        }
       }
     }
 
     if (!title || !organisation) continue;
 
     const entry: ParsedExperience = {
-      organisation: organisation.slice(0, 200),
-      title: title.slice(0, 150),
+      organisation: (stripEmployerLocation(organisation) || organisation)
+        .replace(/\s+\)/g, ')')
+        .slice(0, 200),
+      title: stripRoleParen(stripTitleTail(title)).slice(0, 150),
     };
     Object.assign(entry, dates);
     entries.push(entry);
@@ -799,6 +1140,19 @@ function parseLocation(lines: string[]): string | undefined {
   const cityState = new RegExp(`([A-Z][A-Za-z.]+(?:\\s[A-Z][A-Za-z.]+)?),\\s*(${states})\\b`);
   for (const line of head) {
     const match = cityState.exec(line);
+    if (match) return `${match[1]}, ${collapse(match[2])}`.slice(0, RESUME_LIMITS.LOCATION_MAX);
+  }
+  // "Bangalore, India": resumes abroad (or in any country) name the country
+  // instead of a state.
+  const countries = Array.from(COUNTRY_TAIL)
+    .map((country) => country.replace(/ /g, '\\s+'))
+    .join('|');
+  const cityCountry = new RegExp(
+    `([A-Z][A-Za-z.]+(?:\\s[A-Z][A-Za-z.]+)?),\\s*(${countries})\\b`,
+    'i',
+  );
+  for (const line of head) {
+    const match = cityCountry.exec(line);
     if (match) return `${match[1]}, ${collapse(match[2])}`.slice(0, RESUME_LIMITS.LOCATION_MAX);
   }
   return undefined;
