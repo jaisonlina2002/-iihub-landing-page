@@ -48,19 +48,6 @@ export const PERSONA_ICONS: Record<string, string> = {
     "M4 5h16a1 1 0 0 1 1 1v10H3V6a1 1 0 0 1 1-1zM1 17h22v1.5a1.5 1.5 0 0 1-1.5 1.5h-19A1.5 1.5 0 0 1 1 18.5V17z",
 };
 
-export const SKILL_SUGGESTIONS = [
-  "Python",
-  "Machine Learning",
-  "IoT",
-  "Embedded Systems",
-  "Data Analysis",
-  "UI/UX Design",
-  "Research Writing",
-  "Public Speaking",
-  "Project Management",
-  "Product Design",
-];
-
 export const LANGUAGE_SUGGESTIONS = [
   "English",
   "Hindi",

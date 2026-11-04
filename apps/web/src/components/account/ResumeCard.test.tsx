@@ -35,7 +35,7 @@ describe('Resume card', () => {
     (saveProfileStep as jest.Mock).mockReset().mockResolvedValue(profile);
   });
 
-  it('saves the file, then fills only the empty parts of the profile and says what it added', async () => {
+  it('saves the file, then replaces the resume-derived parts of the profile and says what it added', async () => {
     const updated = jest.fn();
     window.addEventListener(PROFILE_UPDATED_EVENT, updated);
     render(<ResumeCard compact />);
@@ -43,25 +43,26 @@ describe('Resume card', () => {
 
     fireEvent.change(input, { target: { files: [new File(['x'], 'cv.pdf', { type: 'application/pdf' })] } });
 
-    expect(await screen.findByRole('status')).toHaveTextContent('1 education entry, 1 job, 1 skill, 1 profile detail');
+    expect(await screen.findByRole('status')).toHaveTextContent('1 education entry, 1 job, 2 skills, 1 profile detail');
     expect(await screen.findByText('cv.pdf')).toBeInTheDocument();
 
     const steps = (saveProfileStep as jest.Mock).mock.calls.map(([step]) => step);
     expect(steps).toEqual([1, 2, 3]);
-    // The skill that was already there is kept, the new one is added after it.
+    // The skills are exactly what the resume lists, with no repeats.
     expect((saveProfileStep as jest.Mock).mock.calls[2][1].skills).toEqual(['ROS2', 'Python']);
     expect(updated).toHaveBeenCalled();
     window.removeEventListener(PROFILE_UPDATED_EVENT, updated);
   });
 
-  it('leaves the profile alone when the resume has nothing new', async () => {
-    (uploadResume as jest.Mock).mockResolvedValue({ education: [], experience: [], skills: ['ROS2'], languages: [], file: stored });
+  it('clears the old resume lists when the new resume lists nothing', async () => {
+    (uploadResume as jest.Mock).mockResolvedValue({ education: [], experience: [], skills: [], languages: [], file: stored });
     render(<ResumeCard compact />);
     const input = await screen.findByLabelText('Upload resume');
     fireEvent.change(input, { target: { files: [new File(['x'], 'cv.pdf')] } });
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Resume saved. Your profile already has everything it lists.');
-    expect(saveProfileStep).not.toHaveBeenCalled();
+    expect(await screen.findByRole('status')).toHaveTextContent('Resume saved. Your profile now matches what it lists.');
+    const calls = (saveProfileStep as jest.Mock).mock.calls;
+    expect(calls.find(([step]) => step === 3)?.[1].skills).toEqual([]);
   });
 
   it('keeps the saved file and tells the person which part could not be added', async () => {

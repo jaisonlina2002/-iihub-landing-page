@@ -1,15 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Select from "@/components/ui/Select";
 import {
   LANGUAGE_LEVELS,
   LANGUAGE_SUGGESTIONS,
-  SKILL_SUGGESTIONS,
   type FormErrors,
   type PatchForm,
   type ProfileForm,
 } from "./constants";
+import {
+  ALL_FIELDS,
+  SKILL_FIELD_OPTIONS,
+  groupSkills,
+  searchSkills,
+} from "./skillCatalog";
 import { FieldError, inputClass, labelClass, sectionCard } from "./ui";
 import { canAddSkill, MAX_LANGUAGES, MAX_SKILLS } from "@/lib/validation/profileSetup";
 
@@ -35,9 +40,18 @@ export default function StepSkills({
   setError,
 }: StepSkillsProps) {
   const [skillInput, setSkillInput] = useState("");
+  const [skillField, setSkillField] = useState<string>(ALL_FIELDS);
+
+  const skillQuery = skillInput.trim();
+  const skillGroups = useMemo(
+    () => groupSkills(searchSkills(skillQuery, skillField, form.skills)),
+    [skillQuery, skillField, form.skills],
+  );
+  const atSkillLimit = form.skills.length >= MAX_SKILLS;
 
   function addSkill() {
-    const value = skillInput.trim();
+    // Same rule as the server: trim, and collapse repeated spaces.
+    const value = skillInput.trim().replace(/\s+/g, " ");
     if (!value) return;
 
     const check = canAddSkill(form.skills, value);
@@ -59,6 +73,8 @@ export default function StepSkills({
   function addSuggestedSkill(name: string) {
     if (!canAddSkill(form.skills, name).ok) return;
     patch({ skills: [...form.skills, name] });
+    // The text was only a search; clear it so the list opens up again.
+    setSkillInput("");
     clearError("skills");
   }
 
@@ -116,14 +132,14 @@ export default function StepSkills({
                 addSkill();
               }
             }}
-            placeholder="Add a skill"
+            placeholder="Search or type a skill"
             aria-invalid={!!errors.skills}
             className={inputClass(errors.skills)}
           />
           <button
             type="button"
             onClick={addSkill}
-            disabled={form.skills.length >= MAX_SKILLS}
+            disabled={atSkillLimit}
             className="rounded-xl bg-brand-navy px-5 text-sm font-semibold text-white transition hover:bg-brand-ink disabled:cursor-not-allowed disabled:opacity-50"
           >
             Add
@@ -134,8 +150,8 @@ export default function StepSkills({
           <FieldError message={errors.skills} />
         ) : (
           <p className="mt-1 text-xs text-slate-500">
-            Press Enter or click Add. Up to {MAX_SKILLS} ({form.skills.length}/
-            {MAX_SKILLS}).
+            Press Enter or click Add to use your own wording. Up to {MAX_SKILLS} (
+            {form.skills.length}/{MAX_SKILLS}).
           </p>
         )}
 
@@ -162,25 +178,62 @@ export default function StepSkills({
           </div>
         )}
 
-        <div className="mt-3">
-          <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Popular
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {SKILL_SUGGESTIONS.filter(
-              (name) => !form.skills.some((s) => s.toLowerCase() === name.toLowerCase()),
-            )
-              .slice(0, 6)
-              .map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  onClick={() => addSuggestedSkill(name)}
-                  className={suggestionChip}
-                >
-                  + {name}
-                </button>
-              ))}
+        <div className="mt-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Suggestions
+              </p>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Every field, from mechanical and chemical to design and management.
+              </p>
+            </div>
+            <div className="w-full sm:w-72">
+              <Select
+                aria-label="Filter suggestions by field"
+                value={skillField}
+                onChange={setSkillField}
+                options={SKILL_FIELD_OPTIONS}
+              />
+            </div>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Skill suggestions"
+            className="mt-2 max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/70 p-3"
+          >
+            {skillGroups.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                {skillQuery
+                  ? `No suggestion matches “${skillQuery}”. Click Add or press Enter to keep it as your own wording.`
+                  : "Every suggestion is already in your list. Type your own skill and press Enter."}
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {skillGroups.map((group) => (
+                  <div key={group.domain}>
+                    <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                      {group.domain}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {group.skills.map((name) => (
+                        <button
+                          key={name}
+                          type="button"
+                          onClick={() => addSuggestedSkill(name)}
+                          disabled={atSkillLimit}
+                          aria-label={`Add ${name}`}
+                          className={`${suggestionChip} disabled:cursor-not-allowed disabled:opacity-50`}
+                        >
+                          + {name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </section>

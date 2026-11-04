@@ -4,9 +4,14 @@ import { describeFilled, mergeResume, type ResumeFilled } from './resume';
 /**
  * Puts what an uploaded resume contains onto the saved profile.
  *
- * It only fills gaps (see mergeResume): nothing the person already wrote is
- * replaced. Each part is saved through the same step the editor uses, and only
- * the parts the resume actually added to are sent.
+ * It REPLACES the resume-derived sections with exactly what the new resume
+ * says - education, experience, skills and languages (and the about/location
+ * fields) are rewritten from the parse, never appended to, so a re-upload
+ * cannot duplicate rows and uploading the same file twice is idempotent.
+ * Certifications, personas, username and everything else the person typed by
+ * hand are left alone. Steps are saved through the same routes the editor
+ * uses; a resume that lists nothing saves empty lists, which clears what an
+ * older resume left behind.
  */
 
 export interface ApplyResumeResult {
@@ -18,7 +23,7 @@ export interface ApplyResumeResult {
 
 export async function applyResumeToProfile(parsed: ParsedResume): Promise<ApplyResumeResult> {
   const saved = await getProfileSetup();
-  const { next, filled, total } = mergeResume(
+  const { next, filled } = mergeResume(
     {
       location: saved.location,
       about: saved.about,
@@ -31,8 +36,6 @@ export async function applyResumeToProfile(parsed: ParsedResume): Promise<ApplyR
     },
     parsed,
   );
-  if (total === 0) return { added: null, failed: [] };
-
   const failed: string[] = [];
   const done: ResumeFilled = { education: 0, experience: 0, skills: 0, languages: 0, details: 0 };
 
@@ -58,27 +61,26 @@ export async function applyResumeToProfile(parsed: ParsedResume): Promise<ApplyR
       failed.push('location and about');
     }
   }
-  if (filled.education > 0 || filled.experience > 0) {
-    await attempt(
-      'education and work',
-      () => saveProfileStep(2, { education: next.education, experience: next.experience }),
-      ['education', 'experience'],
-    );
-  }
-  if (filled.skills > 0 || filled.languages > 0 || linkFields > 0) {
-    try {
-      await saveProfileStep(3, {
-        skills: next.skills,
-        languages: next.languages.filter((language) => language.name.trim() !== ''),
-        linkedin: next.linkedin.trim(),
-        portfolio: next.portfolio.trim(),
-      });
-      done.skills = filled.skills;
-      done.languages = filled.languages;
-      done.details += linkFields;
-    } catch {
-      failed.push('skills and links');
-    }
+  // Both list steps always save, empty lists included: only then are the
+  // rows a previous resume put there actually removed. A resume without any
+  // education simply writes an empty list back.
+  await attempt(
+    'education and work',
+    () => saveProfileStep(2, { education: next.education, experience: next.experience }),
+    ['education', 'experience'],
+  );
+  try {
+    await saveProfileStep(3, {
+      skills: next.skills,
+      languages: next.languages.filter((language) => language.name.trim() !== ''),
+      linkedin: next.linkedin.trim(),
+      portfolio: next.portfolio.trim(),
+    });
+    done.skills = filled.skills;
+    done.languages = filled.languages;
+    done.details += linkFields;
+  } catch {
+    failed.push('skills and links');
   }
 
   const added = describeFilled(done);

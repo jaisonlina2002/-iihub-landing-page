@@ -53,8 +53,12 @@ describe('Profile editor', () => {
     act(() => editProfileSection('about'));
     const about = await screen.findByLabelText('About me');
     expect(about).toHaveValue('Builds robots.');
+    // The counter is the field's own read-out, not a separate block of copy.
+    expect(document.getElementById('edit-about-count')).toHaveTextContent('14/3000');
+    expect(about).toHaveAttribute('aria-describedby', 'edit-about-help edit-about-count');
 
     fireEvent.change(about, { target: { value: 'Builds robots and drones.' } });
+    expect(document.getElementById('edit-about-count')).toHaveTextContent('25/3000');
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
@@ -67,6 +71,22 @@ describe('Profile editor', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(updated).toHaveBeenCalled();
     window.removeEventListener(PROFILE_UPDATED_EVENT, updated);
+  });
+
+  it('shows the photo controls, the location help and the persona toggles of the redesigned about form', async () => {
+    render(<ProfileEditor />);
+    act(() => editProfileSection('about'));
+    await screen.findByLabelText('About me');
+
+    expect(screen.getByText('Add photo')).toBeInTheDocument();
+    expect(screen.getByText(/We crop it to a square/i)).toBeInTheDocument();
+    expect(screen.getByText(/so people nearby can find you/i)).toBeInTheDocument();
+
+    const student = screen.getByRole('button', { name: 'Student' });
+    expect(student).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(student);
+    expect(student).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Mentor' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('opens work experience on its own, without the education list, and saves it as step 2', async () => {

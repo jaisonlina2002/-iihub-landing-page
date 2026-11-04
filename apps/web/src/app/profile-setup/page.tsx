@@ -281,8 +281,10 @@ export default function ProfileSetupPage() {
     setAvatarError(null);
   }
 
-  // Reads the resume and fills the gaps in the form. It never replaces what
-  // the person already typed, and nothing is saved until they continue.
+  // Reads the resume and fills the form from it. Whatever the resume says is
+  // written over the resume-derived sections (education, experience, skills,
+  // languages and its about/contact fields), so re-uploading is idempotent.
+  // Nothing is saved until they continue.
   async function handleResume(file: File): Promise<ResumeOutcome> {
     const parsed = await uploadResume(file);
     setStoredResume(parsed.file);
