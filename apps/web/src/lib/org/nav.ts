@@ -1,12 +1,15 @@
 import { ICON } from '@/components/app/icons';
+import type { OrgKind } from '@/lib/org/kind';
 
 /**
  * The one source of truth for organisation navigation.
  *
  * Two surfaces render it: the AppShell top bar / account menu uses the flat
  * `ORG_BAR_NAV` (the handful of links that fit on the bar), and the workspace
- * sidebar uses the grouped `ORG_NAV`. Keeping both shapes here is what stops
- * them drifting apart - a link added to one is a decision made in this file.
+ * sidebar uses `orgNavFor(kind)` — the same grouped list for both kinds, with
+ * an institution getting its own labels and an Academic group. Keeping both
+ * shapes here is what stops them drifting apart - a link added to one is a
+ * decision made in this file.
  *
  * Only built pages carry an `href`. Everything else lists a `pending` reason
  * so nothing pretends to work.
@@ -35,10 +38,12 @@ export const ORG_PENDING = {
   posting: 'Posting as an organisation is not switched on yet.',
   applications: 'Applications are not part of I2HUB yet.',
   notifications: 'Notifications are not part of I2HUB yet.',
+  departments: 'Departments are not part of I2HUB yet.',
+  courses: 'Courses and programmes are not part of I2HUB yet.',
 } as const;
 
-/** The workspace sidebar: every destination, grouped. */
-export const ORG_NAV: readonly OrgNavGroup[] = [
+/** The shared sidebar, used as-is for organisations (companies, NGOs, ...). */
+const BASE_NAV: readonly OrgNavGroup[] = [
   {
     key: 'overview',
     label: 'Overview',
@@ -94,6 +99,55 @@ export const ORG_NAV: readonly OrgNavGroup[] = [
     ],
   },
 ];
+
+/** Institutions rename the shared group and add Academic Management. */
+const INSTITUTION_NAV: readonly OrgNavGroup[] = (() => {
+  const renamed: OrgNavGroup[] = BASE_NAV.map((group) => {
+    if (group.key === 'organisation') {
+      return {
+        ...group,
+        label: 'Institution',
+        items: group.items.map((item) =>
+          item.key === 'profile'
+            ? { ...item, label: 'Institution profile' }
+            : item.key === 'documents'
+              ? { ...item, label: 'Institution documents' }
+              : item,
+        ),
+      };
+    }
+    if (group.key === 'settings') {
+      return {
+        ...group,
+        items: group.items.map((item) =>
+          item.key === 'preferences' ? { ...item, label: 'Institution preferences' } : item,
+        ),
+      };
+    }
+    return group;
+  });
+
+  const academic: OrgNavGroup = {
+    key: 'academic',
+    label: 'Academic',
+    items: [
+      { key: 'departments', label: 'Departments', icon: ICON.database, pending: ORG_PENDING.departments },
+      { key: 'courses', label: 'Courses & programmes', icon: ICON.academic, pending: ORG_PENDING.courses },
+    ],
+  };
+
+  const at = renamed.findIndex((group) => group.key === 'organisation');
+  renamed.splice(at + 1, 0, academic);
+  return renamed;
+})();
+
+/** The sidebar for one kind of account; an unknown kind reads as the shared one. */
+export function orgNavFor(kind?: OrgKind): readonly OrgNavGroup[] {
+  return kind === 'institution' ? INSTITUTION_NAV : BASE_NAV;
+}
+
+/** The generic sidebar (also what an unauthenticated render shows). */
+export const ORG_NAV: readonly OrgNavGroup[] = orgNavFor();
 
 /** An item that also belongs on the AppShell top bar / account menu. */
 export interface OrgBarItem {

@@ -2,8 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import AppShell from '@/components/app/AppShell';
-import OrgWorkspace from '@/components/org/OrgWorkspace';
+import OrgShell from '@/components/org/OrgShell';
 import { formatDate } from '@/lib/org/status';
 import {
   PostsError,
@@ -112,66 +111,64 @@ export default function OrgPostList({ mode }: { mode: Mode }) {
   const from = page * PAGE_SIZE + 1;
 
   return (
-    <AppShell variant="org">
-      <OrgWorkspace>
-        <header className={`${card} p-5 sm:p-6`}>
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">{copy.title}</h1>
-          <p className="mt-1 text-sm text-slate-600">{data ? copy.count(data.total) : ' '}</p>
-          {copy.note ? <p className="mt-2 text-xs text-slate-500">{copy.note}</p> : null}
-        </header>
+    <OrgShell>
+      <header className={`${card} p-5 sm:p-6`}>
+        <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">{copy.title}</h1>
+        <p className="mt-1 text-sm text-slate-600">{data ? copy.count(data.total) : ' '}</p>
+        {copy.note ? <p className="mt-2 text-xs text-slate-500">{copy.note}</p> : null}
+      </header>
 
-        <section className={`${card} p-5 sm:p-6`} aria-labelledby="post-list-heading">
-          <h2 id="post-list-heading" className="sr-only">
-            {copy.title} list
-          </h2>
-          {error ? (
-            <div>
-              <p role="alert" className="text-sm text-rose-700">
-                {error.message}
-              </p>
-              {error.status === 401 ? (
-                <Link
-                  href="/org/login"
-                  className="mt-3 inline-block rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
-                >
-                  Organisation sign in
-                </Link>
-              ) : (
-                <button type="button" onClick={() => load(page)} className={`mt-3 ${pagerButton}`}>
-                  Try again
-                </button>
-              )}
-            </div>
-          ) : !data ? (
-            <p className="text-sm text-slate-500">Loading…</p>
-          ) : data.items.length === 0 ? (
-            <p className="text-sm text-slate-600">{copy.empty}</p>
-          ) : (
-            <>
-              <ul className="divide-y divide-slate-100">
-                {data.items.map((post) => (
-                  <Row key={post.id} post={post} mode={mode} />
-                ))}
-              </ul>
-              {data.total > PAGE_SIZE ? (
-                <nav aria-label="Pages" className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-xs text-slate-500">
-                    Showing {from}–{from + data.items.length - 1} of {data.total}
-                  </p>
-                  <div className="flex gap-2">
-                    <button type="button" className={pagerButton} disabled={page === 0} onClick={() => setPage(page - 1)}>
-                      Previous
-                    </button>
-                    <button type="button" className={pagerButton} disabled={page >= lastPage} onClick={() => setPage(page + 1)}>
-                      Next
-                    </button>
-                  </div>
-                </nav>
-              ) : null}
-            </>
-          )}
-        </section>
-      </OrgWorkspace>
-    </AppShell>
+      <section className={`${card} p-5 sm:p-6`} aria-labelledby="post-list-heading">
+        <h2 id="post-list-heading" className="sr-only">
+          {copy.title} list
+        </h2>
+        {error ? (
+          <div>
+            <p role="alert" className="text-sm text-rose-700">
+              {error.message}
+            </p>
+            {error.status === 401 ? (
+              <Link
+                href="/org/login"
+                className="mt-3 inline-block rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+              >
+                Organisation sign in
+              </Link>
+            ) : (
+              <button type="button" onClick={() => load(page)} className={`mt-3 ${pagerButton}`}>
+                Try again
+              </button>
+            )}
+          </div>
+        ) : !data ? (
+          <p className="text-sm text-slate-500">Loading…</p>
+        ) : data.items.length === 0 ? (
+          <p className="text-sm text-slate-600">{copy.empty}</p>
+        ) : (
+          <>
+            <ul className="divide-y divide-slate-100">
+              {data.items.map((post) => (
+                <Row key={post.id} post={post} mode={mode} />
+              ))}
+            </ul>
+            {data.total > PAGE_SIZE ? (
+              <nav aria-label="Pages" className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-slate-500">
+                  Showing {from}–{from + data.items.length - 1} of {data.total}
+                </p>
+                <div className="flex gap-2">
+                  <button type="button" className={pagerButton} disabled={page === 0} onClick={() => setPage(page - 1)}>
+                    Previous
+                  </button>
+                  <button type="button" className={pagerButton} disabled={page >= lastPage} onClick={() => setPage(page + 1)}>
+                    Next
+                  </button>
+                </div>
+              </nav>
+            ) : null}
+          </>
+        )}
+      </section>
+    </OrgShell>
   );
 }

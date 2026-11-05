@@ -2,8 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import AppShell from '@/components/app/AppShell';
-import OrgWorkspace from '@/components/org/OrgWorkspace';
+import OrgShell from '@/components/org/OrgShell';
 import { OrgProfileError, getOrgVerification, type OrgVerification } from '@/lib/api/orgProfile';
 import { orgVerificationPreview } from '@/lib/org/preview';
 import { activityText, formatDate, orgStatus } from '@/lib/org/status';
@@ -51,11 +50,7 @@ export default function OrgVerificationPage() {
     };
   }, []);
 
-  const shell = (children: React.ReactNode) => (
-    <AppShell variant="org">
-      <OrgWorkspace>{children}</OrgWorkspace>
-    </AppShell>
-  );
+  const shell = (children: React.ReactNode) => <OrgShell>{children}</OrgShell>;
 
   if (error) {
     return shell(

@@ -2,9 +2,8 @@
 
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
-import AppShell from '@/components/app/AppShell';
 import { TYPE_LABELS, VerifiedBadge, initials, pagePath } from '@/components/org/OrgPage';
-import OrgWorkspace from '@/components/org/OrgWorkspace';
+import OrgShell from '@/components/org/OrgShell';
 import { OrgProfileError, getOrgProfile, type OrgProfileView } from '@/lib/api/orgProfile';
 import { orgPreview } from '@/lib/org/preview';
 import { orgStatus } from '@/lib/org/status';
@@ -80,11 +79,7 @@ export default function OrgProfilePage() {
     };
   }, []);
 
-  const shell = (children: ReactNode) => (
-    <AppShell variant="org">
-      <OrgWorkspace>{children}</OrgWorkspace>
-    </AppShell>
-  );
+  const shell = (children: ReactNode) => <OrgShell>{children}</OrgShell>;
 
   if (error) {
     return shell(

@@ -6,7 +6,9 @@ import { useState, type ReactNode } from 'react';
 
 import Glyph from '@/components/app/Glyph';
 import { ICON } from '@/components/app/icons';
-import { ORG_NAV } from '@/lib/org/nav';
+import { orgNavFor, type OrgNavGroup } from '@/lib/org/nav';
+
+import { useOrgKind } from './org-session';
 
 /**
  * The organisation workspace: a grouped sidebar beside the page. It sits
@@ -22,13 +24,21 @@ import { ORG_NAV } from '@/lib/org/nav';
 const focus =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600';
 
-function NavGroups({ pathname, idPrefix }: { pathname: string; idPrefix: string }) {
+function NavGroups({
+  pathname,
+  idPrefix,
+  groups,
+}: {
+  pathname: string;
+  idPrefix: string;
+  groups: readonly OrgNavGroup[];
+}) {
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   const isCurrent = (href?: string) => Boolean(href) && (pathname === href || pathname.startsWith(`${href}/`));
 
   return (
     <div className="space-y-4">
-      {ORG_NAV.map((group) => {
+      {groups.map((group) => {
         const open = !closed[group.key];
         const listId = `${idPrefix}-${group.key}`;
         return (
@@ -98,6 +108,8 @@ function NavGroups({ pathname, idPrefix }: { pathname: string; idPrefix: string 
 export default function OrgWorkspace({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? '';
   const [menuOpen, setMenuOpen] = useState(false);
+  /** Kind-branded nav for institutions; the shared one for everyone else. */
+  const groups = orgNavFor(useOrgKind());
 
   return (
     <div className="mx-auto flex max-w-7xl gap-6 px-4 py-6 sm:px-6">
@@ -105,7 +117,7 @@ export default function OrgWorkspace({ children }: { children: ReactNode }) {
         aria-label="Organisation dashboard"
         className="sticky top-[88px] hidden max-h-[calc(100vh-110px)] w-64 shrink-0 self-start overflow-y-auto rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] lg:block"
       >
-        <NavGroups pathname={pathname} idPrefix="org-nav" />
+        <NavGroups pathname={pathname} idPrefix="org-nav" groups={groups} />
       </nav>
 
       <div className="min-w-0 flex-1 space-y-6">
@@ -126,7 +138,7 @@ export default function OrgWorkspace({ children }: { children: ReactNode }) {
               aria-label="Organisation dashboard (mobile)"
               className="mt-3 rounded-2xl border border-slate-200/80 bg-white p-3"
             >
-              <NavGroups pathname={pathname} idPrefix="org-nav-m" />
+              <NavGroups pathname={pathname} idPrefix="org-nav-m" groups={groups} />
             </nav>
           ) : null}
         </div>
