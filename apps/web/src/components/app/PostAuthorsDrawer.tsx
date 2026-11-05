@@ -112,24 +112,27 @@ function AuthorProfile({ post, look }: { post: FeedPost; look: Look }) {
     <div className="flex flex-col gap-3">
       <div aria-hidden="true" className={BANNER} />
 
-      {/* Identity: picture over the banner, name, handle and where they are. */}
-      <div className="-mt-8 flex items-end gap-3 px-1">
+      {/* Identity: the avatar hangs over the banner (a visual offset only)
+          while the name, handle and role badges share ONE left-aligned
+          column beside it - the badges line up under the name instead of
+          tucking under the avatar, and no text rides up into the banner. */}
+      <div className="flex items-start gap-3 px-1">
         {post.author.avatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={post.author.avatarUrl}
             alt=""
-            className={`h-14 w-14 shrink-0 border-4 border-slate-50 object-cover ${avatarShape}`}
+            className={`relative -top-8 h-14 w-14 shrink-0 border-4 border-slate-50 object-cover ${avatarShape}`}
           />
         ) : (
           <span
             aria-hidden="true"
-            className={`[font-family:var(--font-outfit),var(--font-inter),sans-serif] flex h-14 w-14 shrink-0 items-center justify-center border-4 border-slate-50 text-base font-bold ${avatarShape} ${look.avatar}`}
+            className={`[font-family:var(--font-outfit),var(--font-inter),sans-serif] relative -top-8 flex h-14 w-14 shrink-0 items-center justify-center border-4 border-slate-50 text-base font-bold ${avatarShape} ${look.avatar}`}
           >
             {initialsOf(post.author.displayName)}
           </span>
         )}
-        <div className="flex min-w-0 flex-col gap-0.5 pb-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="flex flex-wrap items-center gap-1.5">
             <span className="break-words text-[15px] font-bold leading-tight text-[#0b1c30]">
               {post.author.displayName}
@@ -143,18 +146,17 @@ function AuthorProfile({ post, look }: { post: FeedPost; look: Look }) {
               {profile.location ?? null}
             </span>
           ) : null}
+          {/* Role: the personas the person picked, else the plain account kind. */}
+          <span className="flex flex-wrap items-center gap-1.5">
+            {profile && profile.roles.length > 0
+              ? profile.roles.map((persona) => (
+                  <span key={persona} className={IDENTITY_PILL}>
+                    {persona}
+                  </span>
+                ))
+              : <span className={IDENTITY_PILL}>{accountRole}</span>}
+          </span>
         </div>
-      </div>
-
-      {/* Role: the personas the person picked, else the plain account kind. */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        {profile && profile.roles.length > 0
-          ? profile.roles.map((persona) => (
-              <span key={persona} className={IDENTITY_PILL}>
-                {persona}
-              </span>
-            ))
-          : <span className={IDENTITY_PILL}>{accountRole}</span>}
       </div>
 
       {view.sub && view.sub !== affiliation ? (
@@ -230,7 +232,7 @@ function AuthorProfile({ post, look }: { post: FeedPost; look: Look }) {
 /** The team as stacked compact cards; each one opens that member's profile. */
 function TeamList({ members, onOpen }: { members: TeamMember[]; onOpen: (index: number) => void }) {
   return (
-    <ul className="flex flex-col gap-2">
+    <ul className="flex flex-col gap-2.5">
       {members.map((member, index) => (
         <li key={`${member.name}:${index}`}>
           <button
@@ -246,7 +248,7 @@ function TeamList({ members, onOpen }: { members: TeamMember[]; onOpen: (index: 
               {initialsOf(member.name)}
             </span>
             <span className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="truncate text-sm font-semibold text-[#0b1c30]">{member.name}</span>
+              <span className="truncate text-sm font-semibold leading-5 text-[#0b1c30]">{member.name}</span>
               <span className={MEMBER_PILL}>{member.role}</span>
             </span>
             <Glyph d={PATH.chevron} className="h-4 w-4 shrink-0 text-[#777587]" />
@@ -263,14 +265,16 @@ function MemberProfile({ post, member }: { post: FeedPost; member: TeamMember })
     <div className="flex flex-col gap-3">
       <div aria-hidden="true" className={BANNER} />
 
-      <div className="-mt-8 flex items-end gap-3 px-1">
+      {/* Same alignment as the author: the avatar hangs over the banner
+          while the name and role badge share one left-aligned column. */}
+      <div className="flex items-start gap-3 px-1">
         <span
           aria-hidden="true"
-          className="[font-family:var(--font-outfit),var(--font-inter),sans-serif] flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-4 border-slate-50 bg-[#EEF2FF] text-base font-bold text-[#3525cd]"
+          className="[font-family:var(--font-outfit),var(--font-inter),sans-serif] relative -top-8 flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-4 border-slate-50 bg-[#EEF2FF] text-base font-bold text-[#3525cd]"
         >
           {initialsOf(member.name)}
         </span>
-        <div className="flex min-w-0 flex-col gap-1 pb-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="break-words text-[15px] font-bold leading-tight text-[#0b1c30]">{member.name}</span>
           <span className={MEMBER_PILL}>{member.role}</span>
         </div>

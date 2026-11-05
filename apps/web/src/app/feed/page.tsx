@@ -563,6 +563,7 @@ export default function HomePage() {
                           key={`${p.id}:${fresh[p.id] ? JSON.stringify(fresh[p.id]) : ""}`}
                           post={fresh[p.id] ? { ...p, stats: fresh[p.id] } : p}
                           onOpen={(id, o) => setOpened({ id, comment: o?.comment === true })}
+                          viewerName={fullName || me?.username || ""}
                         />
                       ))}
                     </div>

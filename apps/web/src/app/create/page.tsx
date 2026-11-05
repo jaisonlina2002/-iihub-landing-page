@@ -35,7 +35,18 @@ import {
   type FieldErrors,
 } from "@/lib/posts/post-form";
 import { detailErrors, detailsFromValues, type DetailErrors } from "@/lib/posts/post-schema";
+import { generateSummary } from "@/lib/pdf/summary";
 import TypeFields from "@/components/create/TypeFields";
+
+/**
+ * What the Description says about the last PDF picked: it filled an empty
+ * box, it found text but the box already had some (the person chooses), or
+ * it found no text to use.
+ */
+type PdfNote =
+  | { kind: "filled"; fileName: string }
+  | { kind: "offer"; fileName: string; text: string }
+  | { kind: "empty"; fileName: string };
 
 /**
  * Create post as a two-step wizard inside milestone-2's dialog chrome.
@@ -198,6 +209,7 @@ function CreatePostForm() {
   const [editingPublished, setEditingPublished] = useState(false);
   const [catalogState, setCatalogState] = useState<CatalogState>({ status: "loading" });
   const [catalogAttempt, setCatalogAttempt] = useState(0);
+  const [pdfNote, setPdfNote] = useState<PdfNote | null>(null);
   const mounted = useRef(true);
   const scrollArea = useRef<HTMLDivElement>(null);
 
@@ -380,6 +392,36 @@ function CreatePostForm() {
     setFieldErrors((previous) =>
       previous.type ? { ...previous, type: undefined } : previous,
     );
+  }
+
+  /**
+   * A picked PDF's text: an empty Description is filled with a summary shaped
+   * for the selected post type (research sections for a project, value
+   * proposition / market / model for a startup, role / duties / skills for a
+   * job, theme / timeline / judging for an event — or the plain abstract when
+   * the PDF has none of those headings). Typed text is never overwritten —
+   * the person gets a "Replace description" choice instead.
+   */
+  function handlePdfText(extractedText: string, fileName: string) {
+    if (!typeId) return;
+    const summary = generateSummary(extractedText, typeId);
+    if (!summary) {
+      setPdfNote({ kind: "empty", fileName });
+      return;
+    }
+    if (body.trim() === "") {
+      setValue("body", summary);
+      clearField("description");
+      setPdfNote({ kind: "filled", fileName });
+    } else {
+      setPdfNote({ kind: "offer", fileName, text: summary });
+    }
+  }
+
+  function applyPdfSummary(text: string, fileName: string) {
+    setValue("body", text);
+    clearField("description");
+    setPdfNote({ kind: "filled", fileName });
   }
 
   /** Step 1 → step 2: a pill picks the type and opens its form at once. */
@@ -779,39 +821,6 @@ function CreatePostForm() {
                 </div>
 
                 <TypeFields typeId={typeId} values={values} errors={detailErrs} onChange={setValue} />
-
-                {/* Our task's Description box below the fields: bigger canvas,
-                    our label styling, inline message and the typed text kept. */}
-                <div>
-                  <label htmlFor="post-body" className="block text-xs font-bold uppercase tracking-wide text-slate-600">
-                    Description
-                  </label>
-                  <textarea
-                    id="post-body"
-                    rows={7}
-                    value={body}
-                    maxLength={5000}
-                    placeholder="Describe the details, requirements, or breakthroughs..."
-                    aria-invalid={fieldErrors.description ? true : undefined}
-                    aria-describedby={fieldErrors.description ? "description-error" : undefined}
-                    onChange={(e) => {
-                      setValue("body", e.target.value);
-                      clearField("description");
-                    }}
-                    className="mt-1 w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
-                  />
-                  {fieldErrors.description ? (
-                    <p id="description-error" className="mt-1 text-xs font-medium text-rose-600">
-                      {fieldErrors.description}
-                    </p>
-                  ) : null}
-                  {bodyFieldLabel ? (
-                    <p className="mt-1 text-xs text-slate-500">
-                      Optional for this type — if you leave this empty, your {bodyFieldLabel} above is used as the description.
-                    </p>
-                  ) : null}
-                  <p className="mt-1 text-right text-xs text-slate-500">{body.length}/5000</p>
-                </div>
               </div>
             ) : step === 2 ? (
               <p role="status" className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
@@ -823,7 +832,80 @@ function CreatePostForm() {
 
             {/* PST-03 uploads take the real server post id from the PST-05 draft
                 response; files picked before the first save start on it. */}
-            <AttachmentUploader postId={draft?.id ?? null} />
+            <AttachmentUploader postId={draft?.id ?? null} onPdfUploaded={handlePdfText} />
+
+            {/* The Description, below the attachments: a picked PDF can fill
+                it (abstract or opening text), and it stays fully editable. */}
+            {selectedType ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
+                <label htmlFor="post-body" className="block text-xs font-bold uppercase tracking-wide text-slate-600">
+                  Description
+                </label>
+                <textarea
+                  id="post-body"
+                  rows={7}
+                  value={body}
+                  maxLength={5000}
+                  placeholder="Describe the details, requirements, or breakthroughs... or attach a PDF above to fill this in."
+                  aria-invalid={fieldErrors.description ? true : undefined}
+                  aria-describedby={fieldErrors.description ? "description-error" : undefined}
+                  onChange={(e) => {
+                    setValue("body", e.target.value);
+                    clearField("description");
+                  }}
+                  className="mt-1 w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                />
+                {fieldErrors.description ? (
+                  <p id="description-error" className="mt-1 text-xs font-medium text-rose-600">
+                    {fieldErrors.description}
+                  </p>
+                ) : null}
+
+                {pdfNote ? (
+                  <div
+                    role="status"
+                    className={`mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+                      pdfNote.kind === "empty"
+                        ? "border-slate-200 bg-slate-50 text-slate-600"
+                        : "border-indigo-100 bg-indigo-50 text-indigo-800"
+                    }`}
+                  >
+                    <span className="min-w-0">
+                      {pdfNote.kind === "filled"
+                        ? `Filled from ${pdfNote.fileName}. Check it and edit as you like.`
+                        : pdfNote.kind === "offer"
+                          ? `${pdfNote.fileName} has a summary you can use. Your current text is kept unless you replace it.`
+                          : `No readable text found in ${pdfNote.fileName} (a scanned PDF has none), so the description was left as it is.`}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      {pdfNote.kind === "offer" ? (
+                        <button
+                          type="button"
+                          onClick={() => applyPdfSummary(pdfNote.text, pdfNote.fileName)}
+                          className="inline-flex min-h-[28px] cursor-pointer items-center rounded-lg border border-indigo-200 bg-white px-2.5 font-bold text-indigo-700 hover:bg-indigo-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                        >
+                          Replace description
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => setPdfNote(null)}
+                        className="inline-flex min-h-[28px] cursor-pointer items-center rounded-lg px-2 font-semibold text-slate-500 hover:bg-white hover:text-slate-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                      >
+                        Dismiss
+                      </button>
+                    </span>
+                  </div>
+                ) : null}
+
+                {bodyFieldLabel ? (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Optional for this type — if you leave this empty, your {bodyFieldLabel} above is used as the description.
+                  </p>
+                ) : null}
+                <p className="mt-1 text-right text-xs text-slate-500">{body.length}/5000</p>
+              </div>
+            ) : null}
 
             {/* Milestone-2's Tags box, below the attachments. PST-05 has no
                 tags column, so the tags ride inside the draft's `details`. */}

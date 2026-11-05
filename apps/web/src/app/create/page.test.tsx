@@ -48,6 +48,10 @@ jest.mock('@/lib/api/post-attachments', () => ({
   removePostAttachment: jest.fn(),
 }));
 
+// The person fields (Team members, Faculty mentor) only ever suggest real
+// platform accounts from `GET /api/account/suggest`; this is that directory.
+jest.mock('@/lib/api/account', () => ({ suggestAccounts: jest.fn() }));
+
 // The real page fetch calls land here; tests choose the credit answer per case.
 const fetchState = jest.requireMock('@/lib/posts/credits').fetchCreditState as jest.Mock;
 const maybeRoute = jest.requireMock('@/lib/posts/credits').topUpRoute as jest.Mock;
@@ -62,6 +66,14 @@ const listPostAttachments = jest.requireMock('@/lib/api/post-attachments')
   .listPostAttachments as jest.Mock;
 const removePostAttachment = jest.requireMock('@/lib/api/post-attachments')
   .removePostAttachment as jest.Mock;
+const suggestAccounts = jest.requireMock('@/lib/api/account').suggestAccounts as jest.Mock;
+
+/** The platform directory the person fields search - real accounts only. */
+const DIRECTORY = [
+  { username: 'dr.rao', fullName: 'Dr. Rao', avatarUrl: null, affiliation: 'IISc' },
+  { username: 'asha.rao', fullName: 'Asha Rao', avatarUrl: null, affiliation: 'IIT Madras' },
+  { username: 'rohan.sharma', fullName: 'Rohan Sharma', avatarUrl: null, affiliation: 'NIT Trichy' },
+];
 
 const CATALOG = {
   types: [
@@ -137,12 +149,16 @@ async function pickType(label: string) {
 }
 
 /** The fields UG STEM Project needs before it can be published. */
-function fillUgStemRequired() {
+async function fillUgStemRequired() {
   fireEvent.change(screen.getByLabelText('College / institution'), { target: { value: 'IIT Patna' } });
   fireEvent.change(screen.getByLabelText('Domain / subject area'), { target: { value: 'Agriculture' } });
   fireEvent.change(screen.getByLabelText('Faculty mentor'), { target: { value: 'Dr. Rao (IISc)' } });
   fireEvent.change(screen.getByLabelText('Project status'), { target: { value: 'Prototype' } });
   fireEvent.click(screen.getByRole('radio', { name: /Open source/ }));
+  // Pick-to-add: the mentor name enters the form only once the live directory
+  // has confirmed it. Wait for that answer, then put the field back to rest.
+  await screen.findByRole('option', { name: /Dr\. Rao/ });
+  fireEvent.blur(screen.getByLabelText('Faculty mentor'));
 }
 
 /** Pick the first catalog tile, then fill the fields several cases share. */
@@ -151,7 +167,7 @@ async function chooseTypeAndWrite() {
   fireEvent.change(screen.getByLabelText('Project Title'), {
     target: { value: 'My project' },
   });
-  fillUgStemRequired();
+  await fillUgStemRequired();
   await waitFor(() =>
     fireEvent.change(screen.getByLabelText('Description'), {
       target: { value: 'My project\nA long enough description.' },
@@ -186,6 +202,12 @@ function resetMocks() {
   listPostAttachments.mockResolvedValue([]);
   removePostAttachment.mockReset();
   removePostAttachment.mockResolvedValue(undefined);
+  // The person fields ask the directory for matches, never a hardcoded list.
+  suggestAccounts.mockReset();
+  suggestAccounts.mockImplementation(async (query: string) => {
+    const needle = query.trim().toLowerCase();
+    return DIRECTORY.filter((row) => row.fullName.toLowerCase().includes(needle));
+  });
 }
 
 describe('Create post', () => {
@@ -800,6 +822,9 @@ describe('Per-type fields, as the reference shows them', () => {
     fireEvent.change(screen.getByLabelText('Faculty mentor'), {
       target: { value: 'Dr. Rao' },
     });
+    // Pick-to-add: wait for the directory to confirm the name before leaving
+    // the type - an unanswered search dies with the field's unmount.
+    await screen.findByRole('option', { name: /Dr\. Rao/ });
 
     await pickType('Hackathon');
     expect(screen.queryByLabelText('Project Title')).toBeNull();

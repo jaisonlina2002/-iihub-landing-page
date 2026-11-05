@@ -637,7 +637,14 @@ export interface CardView {
 }
 
 /** Detail keys that may carry a post's collaborators, in the order they are read. */
-const TEAM_MEMBER_KEYS = ['teamMembers', 'coauthors', 'founders', 'collaborators', 'members'] as const;
+export const TEAM_MEMBER_KEYS = ['teamMembers', 'coauthors', 'founders', 'collaborators', 'members'] as const;
+
+/**
+ * Detail keys that hold ONE person rather than a comma-separated list: the
+ * Faculty mentor and the Thesis guide. They take the same platform-directory
+ * typeahead as the team keys, just for a single name.
+ */
+export const SINGLE_PERSON_KEYS = ['mentor', 'guide'] as const;
 
 /** One collaborator: their name and the role/tag their card shows. */
 export interface TeamMember {

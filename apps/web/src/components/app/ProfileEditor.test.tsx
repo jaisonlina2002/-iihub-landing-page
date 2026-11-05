@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { getProfileSetup, saveProfileStep } from '@/lib/api/profileSetup';
 
@@ -80,7 +80,9 @@ describe('Profile editor', () => {
     act(() => editProfileSection('about'));
     await screen.findByLabelText('About me');
 
-    expect(await screen.findByRole('dialog', { name: 'Edit Profile' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Edit profile info' })).toBeInTheDocument();
+    // The timeline has a rail section of its own now: the rail takes you there.
+    fireEvent.click(screen.getByRole('button', { name: 'Work experience' }));
     expect(await screen.findByDisplayValue('Acme Labs')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -107,7 +109,7 @@ describe('Profile editor', () => {
     render(<ProfileEditor />);
     act(() => editProfileSection('certifications'));
 
-    expect(await screen.findByRole('dialog', { name: 'Edit Profile' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Edit profile info' })).toBeInTheDocument();
     expect(await screen.findByDisplayValue('AWS Cloud Practitioner')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Add certification' }));
@@ -153,9 +155,67 @@ describe('Profile editor', () => {
   it('closes on Cancel without saving', async () => {
     render(<ProfileEditor />);
     act(() => editProfileSection('skills'));
-    await screen.findByRole('dialog', { name: 'Edit Profile' });
+    await screen.findByRole('dialog', { name: 'Edit profile info' });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(saveMock).not.toHaveBeenCalled();
+  });
+
+  it('offers the five sections on the left rail and swaps the pane to the one picked', async () => {
+    render(<ProfileEditor />);
+    act(() => editProfileSection('about'));
+    await screen.findByLabelText('About me');
+
+    const rail = within(screen.getByRole('navigation', { name: 'Profile sections' }));
+    expect(rail.getAllByRole('button').map((button) => button.textContent?.trim())).toEqual([
+      'About you',
+      'Education',
+      'Work experience',
+      'Certifications',
+      'Skills & links',
+    ]);
+    expect(rail.getByRole('button', { name: 'About you' })).toHaveAttribute('aria-current', 'true');
+
+    // Each click draws only that section's own fields.
+    fireEvent.click(rail.getByRole('button', { name: 'Education' }));
+    expect(await screen.findByRole('button', { name: 'Add another education' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('About me')).toBeNull();
+
+    fireEvent.click(rail.getByRole('button', { name: 'Work experience' }));
+    expect(await screen.findByDisplayValue('Acme Labs')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add another education' })).toBeNull();
+
+    fireEvent.click(rail.getByRole('button', { name: 'Skills & links' }));
+    expect(await screen.findByLabelText('Key skills')).toBeInTheDocument();
+
+    fireEvent.click(rail.getByRole('button', { name: 'About you' }));
+    expect(await screen.findByLabelText('About me')).toBeInTheDocument();
+    expect(rail.getByRole('button', { name: 'About you' })).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('opens on the section the request asked for', async () => {
+    render(<ProfileEditor />);
+    act(() => editProfileSection('certifications'));
+
+    expect(await screen.findByRole('dialog', { name: 'Edit profile info' })).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('AWS Cloud Practitioner')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Certifications' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.queryByLabelText('About me')).toBeNull();
+  });
+
+  it('takes Save to the section whose field is invalid', async () => {
+    render(<ProfileEditor />);
+    act(() => editProfileSection('certifications'));
+    await screen.findByDisplayValue('AWS Cloud Practitioner');
+
+    typeInto('cert-0-year', '1900');
+    // Wander off: the message belongs to Certifications, so Save goes there.
+    fireEvent.click(screen.getByRole('button', { name: 'About you' }));
+    await screen.findByLabelText('About me');
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText(/Enter a year between 1950 and 2100/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Certifications' })).toHaveAttribute('aria-current', 'true');
     expect(saveMock).not.toHaveBeenCalled();
   });
 });

@@ -1,13 +1,12 @@
 import Link from "next/link";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 
-import type { PostStats } from "@/lib/api/engagement";
 import { attachmentUrl, feedTags, type FeedPost } from "@/lib/api/feed";
 import { cardView, fieldText, teamMembersOf, type CardFact, type CardView } from "@/lib/posts/post-schema";
 import { postTypeLabel } from "@/lib/posts/types";
 import { initialsOf } from "@/lib/text";
 
-import EngagementBar from "./EngagementBar";
 import Glyph from "./Glyph";
 import PostAuthorsDrawer from "./PostAuthorsDrawer";
 import PostCardTabs from "./PostCardTabs";
@@ -29,7 +28,8 @@ import { formatDate } from "@/lib/preferences";
  *   the five-tab workspace: Public Reviews, Team Live Chat, Research Blogs,
  *   Code & Document Hub, Share & Promote
  *   ---------------------------------------------------------------------
- *   EngagementBar: Endorse, Discuss, Reshare, Share
+ *   footer: engagement counts (no action buttons - Endorse, Discuss,
+ *   Reshare and Share are gone from the feed card) and the Connect CTA
  *
  * The author block opens the left profile drawer straight into the author's
  * full profile; the "Team Project" badge opens the same drawer on the team
@@ -146,11 +146,12 @@ function Inline({ items }: { items: CardFact[] }) {
 export default function PostCard({
   post,
   onOpen,
-  onStats,
+  viewerName,
 }: {
   post: FeedPost;
   onOpen?: (postId: string, options?: { comment?: boolean }) => void;
-  onStats?: (stats: PostStats) => void;
+  /** The signed-in person's name, so Team Live Chat can admit the tagged team members too. */
+  viewerName?: string;
 }) {
   const typeName = postTypeLabel(post.postType) ?? post.postType;
   const look = LOOKS[post.postType] ?? FALLBACK_LOOK;
@@ -174,6 +175,14 @@ export default function PostCard({
   const pillText = look.pill.text(f, view).trim();
   const text = (post.excerpt ?? "").replace(/\s*\n+\s*/g, " ").trim();
   const truncated = text.endsWith("…");
+  // The footer's plain-text engagement counts (no buttons any more).
+  const summary = [
+    post.stats.likes > 0 ? `${post.stats.likes} ${post.stats.likes === 1 ? "like" : "likes"}` : "",
+    post.stats.comments > 0 ? `${post.stats.comments} ${post.stats.comments === 1 ? "comment" : "comments"}` : "",
+    post.stats.reshares > 0 ? `${post.stats.reshares} ${post.stats.reshares === 1 ? "reshare" : "reshares"}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const open = (comment: boolean) => (event: React.MouseEvent) => {
     if (!onOpen || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
@@ -580,24 +589,40 @@ export default function PostCard({
 
         {/* The five-tab workspace: Public Reviews, Team Live Chat, Research
             Blogs, Code & Document Hub, Share & Promote - the prototype's
-            order and labels, defaulting to Public Reviews. */}
-        <PostCardTabs post={post} />
+            order and labels, defaulting to Public Reviews. It sits above the
+            title's stretched link (relative z-10 inside PostCardTabs), so a
+            tab click switches the panel and never opens the post. */}
+        <PostCardTabs post={post} viewerName={viewerName} />
       </div>
 
-      <EngagementBar
-        postId={post.id}
-        title={post.title ?? typeName}
-        initial={post.stats}
-        onCommentClick={onOpen ? () => onOpen(post.id, { comment: true }) : undefined}
-        onStats={onStats}
-        connectLabel={isVerifiedAccount ? "Connect" : undefined}
-      />
+      {/* Engagement counts and the Connect CTA. The legacy action buttons -
+          Endorse, Discuss, Reshare and Share - no longer sit on the feed
+          card; the counts stay as plain text. */}
+      {summary || isVerifiedAccount ? (
+        <div className="flex items-center justify-between gap-3 border-t border-[#F1F5F9] px-5 py-2.5 sm:px-6">
+          <span className="min-w-0 truncate text-xs text-[#565e74]">{summary}</span>
+          {isVerifiedAccount ? (
+            <a
+              href="#connect"
+              className="relative z-10 inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#3525cd] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+            >
+              Connect
+            </a>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* The left slide-over: the author's full profile, or the team side
-          (one member opens straight, several open the member list). */}
-      {drawer ? (
-        <PostAuthorsDrawer post={post} look={look} initial={drawer} onClose={() => setDrawer(null)} />
-      ) : null}
+          (one member opens straight, several open the member list). It is
+          portalled to <body>, so the card's overflow-hidden, rounded corners
+          and stacking can never clip it or pull it out of line with the
+          page; it only opens after a click, so `document` always exists. */}
+      {drawer && typeof document !== "undefined"
+        ? createPortal(
+            <PostAuthorsDrawer post={post} look={look} initial={drawer} onClose={() => setDrawer(null)} />,
+            document.body,
+          )
+        : null}
     </article>
   );
 }

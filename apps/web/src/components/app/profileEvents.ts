@@ -1,7 +1,7 @@
 /**
  * Window events that let any signed-in screen talk to the shell without
- * importing it: open the profile side panel, open one section of the profile
- * editor, and tell everything that shows the profile that it changed.
+ * importing it: open the profile side panel, open the profile editor on one
+ * of its sections, and tell everything that shows the profile that it changed.
  */
 
 export const OPEN_PROFILE_EVENT = 'iihub:open-profile';
@@ -14,7 +14,7 @@ export type ProfileSection = 'about' | 'education' | 'experience' | 'certificati
 
 export const openProfilePanel = () => window.dispatchEvent(new Event(OPEN_PROFILE_EVENT));
 
-/** Ask for the profile editor; the (optional) section hint only says where to scroll — one combined editor handles every part. */
+/** Ask for the profile editor; the (optional) section hint picks the section it opens on, and "all" (or nothing) starts at About you. */
 export const editProfileSection = (section?: ProfileSection) =>
   window.dispatchEvent(new CustomEvent<ProfileSection | undefined>(EDIT_PROFILE_EVENT, { detail: section }));
 

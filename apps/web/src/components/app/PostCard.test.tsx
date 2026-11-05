@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 import type { FeedPost } from '@/lib/api/feed';
 
@@ -325,7 +325,8 @@ describe('PostCard: the five-tab workspace', () => {
   });
 
   it('switches the panel below on click and keeps what each panel was given', () => {
-    card({});
+    // The author: Team Live Chat is open to them.
+    card({ mine: true });
     const type = 'Crisp RF budget for the array.';
 
     fireEvent.click(screen.getByRole('tab', { name: /Team Live Chat/ }));
@@ -353,5 +354,129 @@ describe('PostCard: the five-tab workspace', () => {
     const sent = screen.getByText('Crisp RF budget for the array.');
     expect(sent.closest('li')).toHaveTextContent('You:');
     expect(screen.getByRole('textbox', { name: 'Post a peer review observation' })).toHaveValue('');
+  });
+
+  it('never opens the post when a tab, a panel or its input is clicked', () => {
+    const onOpen = jest.fn();
+    render(<PostCard post={{ ...base, mine: true }} onOpen={onOpen} />);
+    for (const name of [/Team Live Chat/, /Research Blogs/, /Code & Document Hub/, /Share & Promote/, /Public Reviews/]) {
+      fireEvent.click(screen.getByRole('tab', { name }));
+    }
+    fireEvent.click(screen.getByRole('textbox', { name: 'Post a peer review observation' }));
+    expect(onOpen).not.toHaveBeenCalled();
+    // The title still opens it.
+    fireEvent.click(screen.getByRole('link', { name: 'AgriTech Sprint' }));
+    expect(onOpen).toHaveBeenCalledWith('p1', { comment: false });
+  });
+
+  it('stops every tab click at the button: cancelled, contained, and still switching', () => {
+    const onOpen = jest.fn();
+    render(<PostCard post={{ ...base, mine: true }} onOpen={onOpen} />);
+    const tab = screen.getByRole('tab', { name: /Share & Promote/ });
+    const escaped = jest.fn();
+    document.addEventListener('click', escaped);
+
+    let notPrevented = true;
+    act(() => {
+      notPrevented = tab.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+
+    document.removeEventListener('click', escaped);
+    // preventDefault cancelled the click before any default action…
+    expect(notPrevented).toBe(false);
+    // …stopPropagation kept it out of the page around the card…
+    expect(escaped).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
+    // …and the tab still did its own job.
+    expect(tab).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('paints the workspace above the card’s stretched title link', () => {
+    card({});
+    const tablist = screen.getByRole('tablist', { name: 'Project workspace' });
+    // jsdom cannot hit-test: this stacking context is what makes real clicks
+    // land on the tabs instead of the title link’s inset-0 overlay.
+    expect(tablist.parentElement).toHaveClass('relative', 'z-10');
+  });
+
+  it('locks Team Live Chat for anyone outside the team', () => {
+    card({ mine: false, details: { teamMembers: 'Rohan Sharma (Mechatronics)' } });
+    fireEvent.click(screen.getByRole('tab', { name: /Team Live Chat/ }));
+    expect(screen.getByText('Team Live Chat is private')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Type team sync updates' })).toBeNull();
+  });
+
+  it('opens Team Live Chat to a tagged team member', () => {
+    render(
+      <PostCard
+        post={{ ...base, mine: false, details: { teamMembers: 'Rohan Sharma (Mechatronics), Vikram Malhotra' } }}
+        viewerName="vikram malhotra"
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /Team Live Chat/ }));
+    expect(screen.queryByText('Team Live Chat is private')).toBeNull();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Type team sync updates' }), { target: { value: 'PCB v2 ordered.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send team update' }));
+    expect(screen.getByText('PCB v2 ordered.')).toBeInTheDocument();
+  });
+
+  it('lists the post’s repo, document and CAD links in Code & Document Hub, and only there', () => {
+    card({
+      postType: 'ug_stem_project',
+      details: {
+        githubUrl: 'https://github.com/example/soil',
+        driveUrl: 'https://drive.example/folder',
+        cadBom: 'https://cad.example/bom',
+        registerLink: 'https://hack.example/register',
+        notes: 'javascript:alert(1)',
+      },
+    });
+    expect(screen.queryByRole('link', { name: /GitHub repository/ })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /Code & Document Hub/ }));
+    const panel = screen.getByRole('tabpanel');
+    expect(within(panel).getByRole('link', { name: /GitHub repository/ })).toHaveAttribute('href', 'https://github.com/example/soil');
+    expect(within(panel).getByRole('link', { name: /Google Drive/ })).toHaveAttribute('href', 'https://drive.example/folder');
+    expect(within(panel).getByRole('link', { name: /Cad Bom/ })).toHaveAttribute('href', 'https://cad.example/bom');
+    // The card's own CTA link and non-http(s) values are not repeated here.
+    expect(within(panel).queryByRole('link', { name: /Register/ })).toBeNull();
+    expect(within(panel).getAllByRole('link')).toHaveLength(3);
+  });
+
+  it('says so when a post has nothing for the blogs and hub panels', () => {
+    card({ details: {} });
+    fireEvent.click(screen.getByRole('tab', { name: /Research Blogs/ }));
+    expect(screen.getByText(/No research blogs or notes/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /Code & Document Hub/ }));
+    expect(screen.getByText(/No code repositories, documents or CAD\/BOM files/)).toBeInTheDocument();
+  });
+
+  it('offers a post draft and share links in Share & Promote', () => {
+    card({});
+    fireEvent.click(screen.getByRole('tab', { name: /Share & Promote/ }));
+    expect((screen.getByRole('textbox', { name: 'Post draft to share' }) as HTMLTextAreaElement).value).toContain(
+      '"AgriTech Sprint"',
+    );
+    expect(screen.getByRole('link', { name: /LinkedIn/ }).getAttribute('href')).toMatch(/^https:\/\/www\.linkedin\.com\//);
+    expect(screen.getByRole('link', { name: /WhatsApp/ }).getAttribute('href')).toMatch(/^https:\/\/wa\.me\//);
+  });
+
+  it('moves between tabs with the arrow keys', () => {
+    card({});
+    const first = screen.getByRole('tab', { name: /Public Reviews/ });
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowLeft' });
+    const last = screen.getByRole('tab', { name: /Share & Promote/ });
+    expect(last).toHaveAttribute('aria-selected', 'true');
+    expect(last).toHaveFocus();
+  });
+});
+
+describe('PostCard: no legacy action buttons', () => {
+  it('has no Endorse, Discuss, Reshare or Share button, only the counts', () => {
+    card({ stats: { likes: 3, comments: 2, reshares: 1, liked: false, reshared: false } });
+    for (const name of [/^Endorse/i, /^Discuss/i, /^Reshare/i, /^Share$/i]) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    expect(screen.getByText('3 likes · 2 comments · 1 reshare')).toBeInTheDocument();
   });
 });

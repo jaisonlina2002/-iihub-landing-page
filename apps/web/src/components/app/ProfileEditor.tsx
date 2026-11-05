@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, Check, MapPin } from "lucide-react";
+import { Award, Briefcase, Camera, Check, GraduationCap, MapPin, Sparkles, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { fromSetup } from "@/app/profile-setup/fromSetup";
@@ -15,24 +15,83 @@ import { isValidUrl } from "@/lib/validation/profileSetup";
 
 import Avatar from "./Avatar";
 import CertificationsEditor, { validateCertifications } from "./CertificationsEditor";
-import { EDIT_PROFILE_EVENT, announceProfileUpdated } from "./profileEvents";
+import { EDIT_PROFILE_EVENT, announceProfileUpdated, type ProfileSection } from "./profileEvents";
 
 /**
- * Edit the whole profile after setup: About me, the career timeline, and
- * skills and links together in one dialog — a single "Edit Profile" option
- * opens every detail at once, and one Save persists all of it through the
- * same API as profile setup. It opens over whatever screen the person is on,
- * loads their saved profile, saves every step, then tells the screens that
- * show the profile to reload. Profile setup itself is only the first-time
- * walk-through; changing things later happens here.
+ * Edit the whole profile after setup: a left rail picks the section - About
+ * you, Education, Work experience, Certifications, Skills & links - and the
+ * pane on the right draws only that one, with its own heading. A single
+ * "Edit Profile" option opens the editor (on the section that was asked
+ * for), and one Save persists every section through the same API as profile
+ * setup, so switching sections never loses an edit. It opens over whatever
+ * screen the person is on, loads their saved profile, saves every step, then
+ * tells the screens that show the profile to reload. Profile setup itself is
+ * only the first-time walk-through; changing things later happens here.
  */
 
-const TITLE = "Edit Profile";
+const TITLE = "Edit profile info";
 
 const ABOUT_MAX = 3000;
 
+/** The editor's own sections: what the left rail offers, in order. */
+type EditorSection = Exclude<ProfileSection, "all">;
+
+const SECTIONS: {
+  id: EditorSection;
+  label: string;
+  Icon: typeof User;
+  title: string;
+  blurb: string;
+}[] = [
+  {
+    id: "about",
+    label: "About you",
+    Icon: User,
+    title: "About you",
+    blurb: "Your photo, where you are and a short introduction.",
+  },
+  {
+    id: "education",
+    label: "Education",
+    Icon: GraduationCap,
+    title: "Education",
+    blurb: "Where you studied and what you made of it.",
+  },
+  {
+    id: "experience",
+    label: "Work experience",
+    Icon: Briefcase,
+    title: "Work experience",
+    blurb: "Where you have worked and what you did there.",
+  },
+  {
+    id: "certifications",
+    label: "Certifications",
+    Icon: Award,
+    title: "Certifications",
+    blurb: "The certificates you have earned, with their links.",
+  },
+  {
+    id: "skills",
+    label: "Skills & links",
+    Icon: Sparkles,
+    title: "Skills & links",
+    blurb: "What you do, the languages you speak and where to find you.",
+  },
+];
+
+/** Which section a validation message belongs to, so Save can take you to it. */
+function sectionForKey(key: string): EditorSection {
+  if (key.startsWith("edu.")) return "education";
+  if (key.startsWith("exp.")) return "experience";
+  if (key.startsWith("cert.")) return "certifications";
+  return "skills"; // skills, languages, linkedin, portfolio
+}
+
 export default function ProfileEditor() {
   const [open, setOpen] = useState(false);
+  /** Which section of the five the left rail has picked. */
+  const [section, setSection] = useState<EditorSection>("about");
   const [form, setForm] = useState<ProfileForm | null>(null);
   const [errors, setErrors] = useState<FormErrors>({});
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -47,10 +106,12 @@ export default function ProfileEditor() {
     setOpen(false);
   }
 
-  // Open on request (the section hint is ignored — every request opens the
-  // one combined editor): reset, then load the saved profile to edit.
+  // Open on request: reset, pick the section that was asked for (an "all"
+  // or missing hint starts at About you), then load the saved profile.
   useEffect(() => {
-    const openDialog = () => {
+    const openDialog = (event: Event) => {
+      const hint = (event as CustomEvent<ProfileSection | undefined>).detail;
+      setSection(hint && hint !== "all" ? hint : "about");
       setOpen(true);
       setForm(null);
       setErrors({});
@@ -124,7 +185,12 @@ export default function ProfileEditor() {
     if (!form) return;
     const problems = validate(form);
     setErrors(problems);
-    if (Object.keys(problems).length > 0) return;
+    const first = Object.keys(problems)[0];
+    if (first) {
+      // The message belongs to one section: go there so it is on screen.
+      setSection(sectionForKey(first));
+      return;
+    }
 
     setSaving(true);
     setSaveError(null);
@@ -276,11 +342,34 @@ export default function ProfileEditor() {
     <CertificationsEditor value={form.certifications} onChange={(certifications) => patch({ certifications })} errors={errors} clearError={clearError} />
   ) : null;
 
+  /** The one section the pane draws; every edit lives in `form`, so switching costs nothing. */
+  const sectionBody = (id: EditorSection) => {
+    if (!form) return null;
+    if (id === "about") return aboutFields;
+    if (id === "education" || id === "experience") {
+      return (
+        <StepBackground only={id} heading={false} form={form} patch={patch} errors={errors} clearError={clearError} />
+      );
+    }
+    if (id === "certifications") return certificationsFields;
+    return <StepSkills form={form} patch={patch} errors={errors} clearError={clearError} setError={setError} />;
+  };
+
+  const active = SECTIONS.find((item) => item.id === section) ?? SECTIONS[0];
+
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-      <div role="dialog" aria-modal="true" aria-label={TITLE} className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-          <h2 className="text-base font-extrabold text-[#0F172A]">{TITLE}</h2>
+      <div role="dialog" aria-modal="true" aria-label={TITLE} className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e5e8ff] text-[#3525cd]">
+              <User className="h-5 w-5" strokeWidth={2} />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-base font-extrabold text-[#0F172A]">{TITLE}</h2>
+              <p className="mt-0.5 text-xs leading-5 text-[#565e74]">Everything other members see on your profile.</p>
+            </div>
+          </div>
           <button
             type="button"
             onClick={close}
@@ -292,34 +381,57 @@ export default function ProfileEditor() {
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
-          {loadError ? (
-            <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{loadError}</p>
-          ) : !form ? (
-            <p className="py-10 text-center text-sm text-slate-500">Loading…</p>
-          ) : (
-            <div className="space-y-6">
-              {aboutFields}
+        {/* The left rail picks the section; the pane on the right draws only
+            that one. A row of pills on small screens, a sidebar from sm up. */}
+        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+          <nav
+            aria-label="Profile sections"
+            className="flex shrink-0 gap-1 overflow-x-auto border-b border-slate-200 px-3 py-2 sm:w-56 sm:flex-col sm:gap-1 sm:overflow-visible sm:border-b-0 sm:border-r sm:px-3 sm:py-4"
+          >
+            {SECTIONS.map((item) => {
+              const on = item.id === section;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSection(item.id)}
+                  aria-current={on ? "true" : undefined}
+                  className={`flex shrink-0 cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                    on ? "bg-[#eef2ff] text-[#3525cd]" : "text-[#0b1c30] hover:bg-[#f8fafc] hover:text-[#3525cd]"
+                  }`}
+                >
+                  <item.Icon className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
 
-              <hr className="border-slate-200" />
-              <section aria-label="Career timeline" className="space-y-3">
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Career timeline</h3>
-                <StepBackground form={form} patch={patch} errors={errors} clearError={clearError} />
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
+            {loadError ? (
+              <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{loadError}</p>
+            ) : !form ? (
+              <p className="py-10 text-center text-sm text-slate-500">Loading…</p>
+            ) : (
+              <section
+                aria-labelledby={`edit-${active.id}-heading`}
+                className="space-y-5 rounded-2xl border border-[#e3e9fb] bg-white p-4 sm:p-5"
+              >
+                <div className="flex items-start gap-3">
+                  <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#eef2ff] text-[#3525cd]">
+                    <active.Icon className="h-5 w-5" strokeWidth={2} />
+                  </span>
+                  <div className="min-w-0">
+                    <h3 id={`edit-${active.id}-heading`} className="font-heading text-[15px] font-bold text-[#0b1c30]">
+                      {active.title}
+                    </h3>
+                    <p className="mt-0.5 text-xs leading-5 text-[#565e74]">{active.blurb}</p>
+                  </div>
+                </div>
+                {sectionBody(active.id)}
               </section>
-
-              <hr className="border-slate-200" />
-              <section aria-label="Certifications" className="space-y-3">
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Certifications</h3>
-                {certificationsFields}
-              </section>
-
-              <hr className="border-slate-200" />
-              <section aria-label="Skills and links" className="space-y-3">
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Skills &amp; links</h3>
-                <StepSkills form={form} patch={patch} errors={errors} clearError={clearError} setError={setError} />
-              </section>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         <div className="border-t border-slate-200 px-5 py-3">
