@@ -14,7 +14,7 @@ import {
 import PostModal from "@/components/app/PostModal";
 import { fetchProfileMetrics, type PostStats, type ProfileMetrics } from "@/lib/api/engagement";
 import PostCard from "@/components/app/PostCard";
-import FeedList from "@/components/app/FeedList";
+import DraftList from "@/components/app/DraftList";
 import { editProfileSection, openProfilePanel, type ProfileSection } from "@/components/app/profileEvents";
 import { profileSteps, useMe } from "@/components/app/useMe";
 import { POST_DOMAINS } from "@/components/landing/content";
@@ -402,12 +402,17 @@ export default function HomePage() {
           </section>
 
           <div className="space-y-4">
-            <div role="tablist" aria-label="Feed" className="sr-only">
+            <div role="tablist" aria-label="Feed" className="flex gap-1.5">
               <button
                 type="button"
                 role="tab"
                 aria-selected={tab === "all"}
                 onClick={() => setTab("all")}
+                className={`cursor-pointer whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                  tab === "all"
+                    ? "border-[#3525cd] bg-[#3525cd] text-white"
+                    : "border-[#d5deff] bg-white text-[#2b3a55] hover:bg-[#f4f7ff]"
+                }`}
               >
                 All posts
               </button>
@@ -416,6 +421,11 @@ export default function HomePage() {
                 role="tab"
                 aria-selected={tab === "drafts"}
                 onClick={() => setTab("drafts")}
+                className={`cursor-pointer whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                  tab === "drafts"
+                    ? "border-[#3525cd] bg-[#3525cd] text-white"
+                    : "border-[#d5deff] bg-white text-[#2b3a55] hover:bg-[#f4f7ff]"
+                }`}
               >
                 My drafts{draftCount > 0 ? ` (${draftCount})` : ""}
               </button>
@@ -436,7 +446,7 @@ export default function HomePage() {
                     Back to All Activity
                   </button>
                 </div>
-                <FeedList
+                <DraftList
                   name={name}
                   avatarUrl={me?.avatarUrl}
                   drafts={drafts}
