@@ -1,7 +1,7 @@
 # Organisation dashboard
 
 The workspace an organisation or institution admin manages their presence
-from. Built in phases on branch `feature/S5-org-dashboard`. Every figure on it
+from. Built in phases on branch `feature/S6-org-foundation`. Every figure on it
 comes from the database for the admin's own account; nothing is estimated or
 mocked, and features that do not exist yet are shown as **Pending** with the
 reason, never as working pages.
@@ -12,7 +12,8 @@ reason, never as working pages.
 |---|---|---|
 | 2 - Foundation | Workspace layout and sidebar, overview page, `GET /api/org/dashboard` | ✅ built |
 | 3 - Organisation | Verification status page and `GET /api/org/verification`; read-only profile page inside the workspace | ✅ built |
-| 5 - Posts | My posts and Drafts lists, read-only (`GET /api/posts/published` added to the existing posts service) | ✅ built (create/edit pending) |
+| 5 - Posts | My posts and Drafts lists; creating, editing and publishing as the organisation goes through the shared composer (`/create`), which resolves the account from the session | ✅ built |
+| Feed | `/org/feed`: the account's own posts (`account=mine`, keyset cursor, no total) and the platform's global feed as "All posts" | ✅ built |
 | 7 - Settings | Account and security settings (no backend change: reuses `/api/org/profile`, `/api/auth/me` and `/api/account/*`) | ✅ built (preferences pending) |
 | Team, documents, notifications, applications | see "Pending decisions" | blocked |
 
@@ -23,9 +24,10 @@ reason, never as working pages.
 responses, Communication, Settings) **inside** `<AppShell variant="org">`, so
 the top bar and every individual user's screen are unchanged. Groups collapse;
 below the `lg` breakpoint the sidebar becomes a "Dashboard menu" toggle. Only
-built pages are links (today: Dashboard, Organisation profile, Verification
-status, My posts, Drafts, Account settings, Security settings); each pending
-item is disabled, badged "Pending" and carries its reason for screen readers.
+built pages are links (today: Dashboard, Feed, Organisation profile, Verification
+status, Create post, My posts, Drafts, Account settings, Security settings); each
+pending item is disabled, badged "Pending" and carries its reason for screen
+readers.
 
 ## API: `GET /api/org/dashboard`
 
@@ -77,8 +79,20 @@ a 400 - because the account is the caller's own active admin membership.
 |---|---|
 | `/org/dashboard` | Overview: summary cards, what needs attention, activity, posts, credits |
 | `/org/profile` | Every saved profile field, read-only, in sections; **Edit profile** opens the existing three-step wizard at `/org/profile-setup` (full-screen onboarding, unchanged), which saves through `PUT /api/org/profile` |
+| `/org/feed` | The account's own posts (`account=mine`, keyset cursor, no total line) and the global feed on "All posts"; header button opens the shared composer |
 | `/org/posts` | The organisation's published posts, newest first, with likes, comments and reshares; 20 per page (`GET /api/posts/published`) |
-| `/org/drafts` | The organisation's drafts, newest edit first, 20 per page (`GET /api/posts/drafts`); no edit links while organisation posting is off |
+| `/org/drafts` | The organisation's drafts, newest edit first, 20 per page (`GET /api/posts/drafts`); each draft resumes in the shared composer at `/create?draft=<id>` |
+
+Individuals and organisations post through the **same** composer at
+`/create`. The page learns the session kind from the credit check it always
+runs (`GET /api/posts/credits/check` answered `accountType`), so there is no
+extra request and nothing to forge: an organisation or institution session
+gets the org top bar and returns to the org workspace on close, save and
+publish; until the check answers, the person's routes stand. The backend
+resolves the posting account from the session (an active `org_members` /
+`institution_members` admin row); there is no organisation-specific posts
+endpoint, and another organisation's admin gets a 404 - never a 403 - for a
+post that is not theirs.
 | `/org/settings/account` | The organisation account (name, type, work domain and its verification, status, contact email) and the admin's own sign-in details - the same tiles individuals use, with the **email locked** (see security findings) |
 | `/org/settings/security` | The shared password card (`POST /api/account/password`; changing it signs out every other device), a note on signed-in devices, and the admin's real access and permissions |
 | `/org/verification` | Current status and the team's reason, how verification works (work-email domain, no documents), domain proof date, full history. Read-only: nothing on it can change the status |
@@ -109,12 +123,15 @@ platform team's `/api/platform/*` decision routes change the status.
 
 Organisations have exactly **one admin** (enforced by the database since the
 Sprint 4 schema; the Sprint 5 walk-through checks that a second admin is
-refused). There are no owner/member/viewer roles.
+refused). There are no owner/member/viewer roles yet; posting is therefore
+limited to that one active admin (the approved rule is owner + admin once the
+role model lands).
 
 | Capability | Organisation admin | Individual user | Platform admin |
 |---|---|---|---|
 | View the dashboard and its figures | ✅ own organisation only | ❌ 403 | ❌ (own `/api/platform/*` routes) |
 | Edit the organisation profile | ✅ own | ❌ | ❌ |
+| Create, edit and publish posts | ✅ own organisation only | ✅ own | ❌ |
 | Change verification status | ❌ | ❌ | ✅ approve / reject / suspend / reinstate |
 | Invite or manage members, roles | ❌ not built (pending decision) | ❌ | ❌ |
 
@@ -131,13 +148,21 @@ refused). There are no owner/member/viewer roles.
 | Team, invitations, roles | Product decision: one admin per organisation today. Building teams reverses it. |
 | Verification documents | Approved workflow is verification by work-email domain only (M2-5-02). |
 | Organisation documents, logo upload | Uploads stay unopenable until the malware-scanning service exists (see `post-attachments.md`). |
-| Create / edit posts as an organisation | Organisation posting is switched off in the web app; confirm with the team before enabling. |
 | Notifications | No notification system exists in I2HUB yet. |
 | Applications | No application workflow exists in I2HUB yet. |
 | TC_COL_002 student and mentor counts | Students are not linked to their institution yet (TC_COL_001). |
 
 ## Tests
 
+- Backend: `src/posts/posts.integration.spec.ts` - the Phase 3 organisation
+  posting block: a draft created through `POST /api/posts/drafts` is typed to
+  the organisation (never the admin), listed to it, invisible (404) to a
+  second organisation's admin, edited only with the issued version (409 on a
+  stale write), and published through `POST /api/posts/:postId/publish` with
+  `charged: true` - the organisation's balance drops by one and the other
+  organisation's is untouched. The published post carries a ledger row, so it
+  is quarantined like the attachment fixture and never hard-deleted. Requires
+  Postgres and Redis; skipped locally, runs in CI.
 - Backend: `src/organisation/org-dashboard.http.spec.ts` - exact counts against
   inserted rows, no data from a second organisation, deleted posts/comments
   excluded, activity filtering and order, institution support, every access rule.
@@ -151,7 +176,12 @@ refused). There are no owner/member/viewer roles.
 - Web: `src/app/org/dashboard/page.test.tsx` (overview),
   `src/app/org/profile/page.test.tsx`, `src/app/org/verification/page.test.tsx`,
   `src/components/org/OrgPostList.test.tsx` (My posts / Drafts: rows, paging,
-  empty, retry, sign-in), `src/app/org/settings/settings.test.tsx` (account:
+  empty, retry, draft resume links, the Create post link, sign-in),
+  `src/app/create/page.test.tsx` (the composer's organisation session: the org
+  top bar once the credit check answers, Close / save-draft / publish all land
+  in the org workspace; an institution session likewise),
+  `src/app/org/feed/page.test.tsx` (Phase 2 feed; header Create post link),
+  `src/app/org/settings/settings.test.tsx` (account:
   organisation fields, email locked with its reason, mobile still editable;
   security: password change through the shared card, disabled until the
   account is known, access and permissions) and
