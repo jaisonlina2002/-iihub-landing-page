@@ -86,23 +86,29 @@ export class CertificationEntryDto {
 }
 
 /**
- * M2-4-05 step 3 (Show your work). Skills are normalised to lower-case and
- * de-duplicated before the limits run, matching canAddSkill() in the web
- * client.
+ * M2-4-05 step 3 (Show your work). Skills are trimmed, inner runs of spaces
+ * are collapsed, and duplicates are dropped without regard to case - but the
+ * spelling the person typed (AutoCAD, CNC, CFD) is kept for display. Search
+ * and matching are case-insensitive, so lower-casing is not needed here.
  */
+const normaliseSkills = ({ value }: { value: unknown }) => {
+  if (!Array.isArray(value)) return value;
+
+  const seen = new Set<string>();
+  const skills: string[] = [];
+  for (const raw of value) {
+    if (typeof raw !== 'string') continue;
+    const name = raw.trim().replace(/\s+/g, ' ');
+    const key = name.toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    skills.push(name);
+  }
+  return skills;
+};
+
 export class ProfileStep3Dto {
-  @Transform(({ value }) =>
-    Array.isArray(value)
-      ? [
-          ...new Set(
-            value
-              .filter((skill): skill is string => typeof skill === 'string')
-              .map((skill) => skill.trim().toLowerCase())
-              .filter(Boolean),
-          ),
-        ]
-      : value,
-  )
+  @Transform(normaliseSkills)
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(PROFILE_LIMITS.SKILLS_MAX)
