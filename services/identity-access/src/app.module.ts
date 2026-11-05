@@ -11,6 +11,7 @@ import { AuthModule } from './auth/auth.module';
 import { OrganisationModule } from './organisation/organisation.module';
 import { PlatformModule } from './platform/platform.module';
 import { AccountModule } from './account/account.module';
+import { AcademicModule } from './academic/academic.module';
 import { PostModule } from './post/post.module';
 import { ProfileModule } from './profile/profile.module';
 import { PostsModule } from './posts/posts.module';
@@ -56,6 +57,7 @@ const observeModule = observeEnabled
     PlatformModule,
     PostModule,
     AccountModule,
+    AcademicModule,
     RedisModule,
     RateLimitModule,
   ],

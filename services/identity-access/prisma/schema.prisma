@@ -99,6 +99,7 @@ model Institution {
   users      User[]
   members    InstitutionMember[]
   departments InstitutionDepartment[]
+  courses     InstitutionCourse[]
   userEducation UserEducation[]
   userEmployment UserEmployment[]
   recognised RecognisedInstitution? @relation("InstitutionRecognised", fields: [recognisedId], references: [id])
@@ -302,10 +303,35 @@ model InstitutionDepartment {
   code           String   @db.VarChar(20)
   name           String   @db.VarChar(100)
 
-  institution Institution @relation(fields: [institutionId], references: [institutionId], onDelete: Cascade)
+  institution Institution         @relation(fields: [institutionId], references: [institutionId], onDelete: Cascade)
+  courses     InstitutionCourse[]
   @@unique([institutionId, code])
   @@index([institutionId])
   @@map("institution_departments")
+}
+
+// Courses and programmes the institution offers; publicly listed on its
+// page with only the product-approved fields (name, type, duration).
+// department_id is optional; deleting a department unlinks its courses
+// (ON DELETE SET NULL) rather than deleting them.
+model InstitutionCourse {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  institutionId  String   @map("institution_id") @db.Uuid
+  departmentId   String?  @map("department_id") @db.Uuid
+  name           String   @db.VarChar(120)
+  // CHECK in the 20261105120000 migration:
+  // degree | diploma | certificate | doctoral | fellowship
+  type           String   @db.VarChar(20)
+  // CHECK in the 20261105120000 migration:
+  // '6 months' | '1 year' | '2 years' | '3 years' | '4 years' | '5 years'
+  duration       String   @db.VarChar(20)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  institution Institution            @relation(fields: [institutionId], references: [institutionId], onDelete: Cascade)
+  department  InstitutionDepartment? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  @@index([institutionId])
+  @@index([departmentId])
+  @@map("institution_courses")
 }
 
 // The one resume a person has uploaded on profile setup. The file itself is

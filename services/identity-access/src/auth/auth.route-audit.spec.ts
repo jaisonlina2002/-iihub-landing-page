@@ -6,6 +6,7 @@ import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 
 import { AccountController } from '../account/account.controller';
+import { InstitutionAcademicController } from '../academic/institution-academic.controller';
 import { AppController } from '../app.controller';
 import { HealthController } from '../health/health.controller';
 import { OrganisationProfileController } from '../organisation/organisation-profile.controller';
@@ -111,6 +112,7 @@ function listControllerFiles(dir: string): string[] {
 const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'app.controller.ts', controller: AppController },
   { file: 'health.controller.ts', controller: HealthController },
+  { file: 'institution-academic.controller.ts', controller: InstitutionAcademicController },
   { file: 'auth.controller.ts', controller: AuthController },
   { file: 'google-auth.controller.ts', controller: GoogleAuthController },
   { file: 'org-auth.controller.ts', controller: OrgAuthController },
@@ -217,6 +219,15 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/account/password': 'session',
   'POST /api/account/contact/send-code': 'session',
   'POST /api/account/contact/verify': 'session',
+  // Institution academic lists (departments and courses & programmes): the
+  // institution comes from the session; individuals get 403, as do organisations.
+  'GET /api/institution/academic/': 'institution-admin',
+  'POST /api/institution/academic/departments': 'institution-admin',
+  'PATCH /api/institution/academic/departments/:id': 'institution-admin',
+  'DELETE /api/institution/academic/departments/:id': 'institution-admin',
+  'POST /api/institution/academic/courses': 'institution-admin',
+  'PATCH /api/institution/academic/courses/:id': 'institution-admin',
+  'DELETE /api/institution/academic/courses/:id': 'institution-admin',
 };
 
 const allRoutes = (): RouteInfo[] =>
