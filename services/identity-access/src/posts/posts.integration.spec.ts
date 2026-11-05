@@ -89,6 +89,16 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
   let fedatt: Fixture;
   /** Feed posts this run created that afterAll hard-deletes (no ledger row). */
   const feedPostIds: string[] = [];
+  /**
+   * Creates a published feed fixture and queues it for afterAll's cleanup.
+   * Describe-scoped (not inside beforeAll) so later tests - the account=mine
+   * keyset walk - can add posts of their own.
+   */
+  const feedPost = async (data: Prisma.PostUncheckedCreateInput) => {
+    const created = await prisma.post.create({ data, select: { id: true } });
+    feedPostIds.push(created.id);
+    return created;
+  };
   /** The quarantine post's attachment, for the clean-scan download refusal. */
   let attachPostId: string;
   let attachAttachmentId: string;
@@ -260,7 +270,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
 
     // ----- Feed fixtures (M2-5-PST-09) -------------------------------------
     // Everything here except the attachment post is hard-deleted in afterAll
-    // (create calls push to feedPostIds). An account's published posts carry
+    // (feedPost pushes to feedPostIds). An account's published posts carry
     // no ledger row when created directly, so the FK does not block removal.
     feedUserA = await createUser('feda', 'individual');
     feedUserB = await createUser('fedb', 'individual');
@@ -268,12 +278,6 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       where: { id: feedUserA.userId },
       data: { avatarUrl: `https://cdn.iihub.test/feed-a-${suffix}.png` },
     });
-
-    const feedPost = async (data: Prisma.PostUncheckedCreateInput) => {
-      const created = await prisma.post.create({ data, select: { id: true } });
-      feedPostIds.push(created.id);
-      return created;
-    };
 
     // Staggered around *now* (future offsets), so this run's posts sit on top
     // of older published posts that accumulate in the test database.
@@ -898,6 +902,8 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       expect(hack?.author).toEqual({
         displayName: 'Posts feda',
         avatarUrl: `https://cdn.iihub.test/feed-a-${suffix}.png`,
+        logoUrl: null,
+        verified: false,
       });
 
       const paper = body.posts.find((p) => p.title === `Paper ${suffix}`);
@@ -932,7 +938,14 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       const post = (await base()).posts.find((p) => p.title === `Grant call ${suffix}`);
       expect(post).toBeDefined();
       expect(post?.accountType).toBe('organization');
-      expect(post?.author).toEqual({ displayName: `Org a ${suffix}`, avatarUrl: null });
+      // The tick the web draws comes from this real `verified`, not from
+      // "the author is an organisation" (see PostCard).
+      expect(post?.author).toEqual({
+        displayName: `Org a ${suffix}`,
+        avatarUrl: null,
+        logoUrl: null,
+        verified: true,
+      });
     });
 
     it('carries no private data and no internal account ids', async () => {
@@ -960,6 +973,8 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       expect(Object.keys(first?.author as Record<string, unknown>).sort()).toEqual([
         'avatarUrl',
         'displayName',
+        'logoUrl',
+        'verified',
       ]);
     });
 
@@ -1059,6 +1074,137 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
         .get(`/api/feed/${attachPostId}/attachments/${feedPostIds[0]}/file`)
         .set(bearer(feedUserB.token))
         .expect(404);
+    });
+
+    // ----- account=mine (the organisation's own feed, Phase 2) ---------------
+
+    it("serves one account's own posts only, without a total", async () => {
+      const { body } = await api()
+        .get('/api/feed?account=mine')
+        .set(bearer(feedUserA.token))
+        .expect(200);
+
+      // Exactly A's two published posts, newest first: not the draft, not the
+      // deleted one, not the organisation's grant call, not anyone else's.
+      expect(body.posts.map((p: { title: string }) => p.title)).toEqual([
+        `Hack ${suffix}`,
+        `Paper ${suffix}`,
+      ]);
+      expect(body.posts.every((p: { accountType: string }) => p.accountType === 'individual')).toBe(true);
+      // No count(*): "more?" is answered by the one row beyond the page.
+      expect(body).not.toHaveProperty('total');
+      expect(body.nextCursor).toBeNull(); // two posts fit in one page
+    });
+
+    it("serves an organisation's own posts with the organisation's real identity", async () => {
+      const { body } = await api()
+        .get('/api/feed?account=mine')
+        .set(bearer(orgA.token))
+        .expect(200);
+
+      expect(body.posts).toHaveLength(1);
+      expect(body.posts[0]).toMatchObject({
+        title: `Grant call ${suffix}`,
+        accountType: 'organization',
+      });
+      expect(body.posts[0].author).toEqual({
+        displayName: `Org a ${suffix}`,
+        avatarUrl: null,
+        logoUrl: null,
+        verified: true,
+      });
+      expect(body).not.toHaveProperty('total');
+    });
+
+    it('refuses scopes and cursors this endpoint did not hand out', async () => {
+      // Only `mine` is a scope; a typo is a 400, never a silently global page.
+      await api().get('/api/feed?account=everyone').set(bearer(feedUserA.token)).expect(400);
+
+      // A cursor only belongs to account=mine: outside that scope it would be
+      // silently ignored, which is worse than refusing it.
+      const real = (
+        await api().get('/api/feed?account=mine&limit=1').set(bearer(feedUserA.token)).expect(200)
+      ).body.nextCursor as string | null;
+      // (no next page here - build a cursor by hand for the scope check)
+      const cursor = real ?? Buffer.from(`${Date.now()}|${feedPostIds[0]}`).toString('base64url');
+      await api().get(`/api/feed?cursor=${encodeURIComponent(cursor)}`).set(bearer(feedUserA.token)).expect(400);
+
+      // A cursor this endpoint never issued is a 400, not a first page.
+      await api()
+        .get(`/api/feed?account=mine&cursor=${encodeURIComponent('@@not a cursor@@')}`)
+        .set(bearer(feedUserA.token))
+        .expect(400);
+
+      // And the whole scope needs a session, like every feed route.
+      await api().get('/api/feed?account=mine').expect(401);
+    });
+
+    it('walks the whole account feed by cursor: no gaps, no repeats', async () => {
+      // Three more published posts, newer than everything (this test runs last,
+      // so nothing earlier sees them).
+      for (const [i, hours] of [6, 5, 4].entries()) {
+        await feedPost({
+          authorId: feedUserA.userId,
+          accountType: 'individual',
+          accountId: feedUserA.userId,
+          postType: 'hackathon',
+          status: 'published',
+          title: `Paged ${i} ${suffix}`,
+          body: 'Keyset page fixture.',
+          publishedAt: new Date(Date.now() + hours * 3600_000),
+        });
+      }
+
+      const page = async (cursor?: string) => {
+        const qs = `/api/feed?account=mine&limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+        return (await api().get(qs).set(bearer(feedUserA.token)).expect(200)).body as {
+          posts: { id: string; title: string }[];
+          nextCursor: string | null;
+        };
+      };
+
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      let pages = 0;
+      do {
+        const p = await page(cursor ?? undefined);
+        seen.push(...p.posts.map((x) => x.id));
+        cursor = p.nextCursor;
+        pages += 1;
+        expect(pages).toBeLessThan(10); // a broken cursor must not loop forever
+      } while (cursor);
+
+      expect(pages).toBe(3); // 5 posts at 2 per page: 2 + 2 + 1
+      expect(seen).toHaveLength(new Set(seen).size); // no post on two pages
+      expect(new Set(seen).size).toBe(5);
+
+      // And the pages themselves, newest first across the whole walk.
+      const firstPage = await page();
+      expect(firstPage.posts.map((p2) => p2.title)).toEqual([
+        `Paged 2 ${suffix}`,
+        `Paged 1 ${suffix}`,
+      ]);
+      const secondPage = await page(firstPage.nextCursor as string);
+      expect(secondPage.posts.map((p2) => p2.title)).toEqual([
+        `Paged 0 ${suffix}`,
+        `Hack ${suffix}`,
+      ]);
+      const thirdPage = await page(secondPage.nextCursor as string);
+      expect(thirdPage.posts.map((p2) => p2.title)).toEqual([`Paper ${suffix}`]);
+      expect(thirdPage.nextCursor).toBeNull();
+    });
+
+    it('carries the organisation logo into the feed once it is set', async () => {
+      const logoUrl = `https://cdn.iihub.test/org-a-logo-${suffix}.png`;
+      // orgIds[0] is `Org a ${suffix}` (created first in orgRow).
+      await prisma.organization.update({ where: { id: orgIds[0] }, data: { logoUrl } });
+
+      const { body } = await api()
+        .get('/api/feed?account=mine')
+        .set(bearer(orgA.token))
+        .expect(200);
+      expect(body.posts[0].author.logoUrl).toBe(logoUrl);
+      expect(body.posts[0].author.verified).toBe(true);
     });
 
     /** The deleted post's id, for the detail 404. */

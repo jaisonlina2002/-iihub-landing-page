@@ -370,6 +370,11 @@ model Post {
   //   posts_feed_published_idx   (published_at DESC, id DESC)
   //                              WHERE status='published' AND deleted_at IS NULL
   //                                                                - default feed
+  //   posts_account_published_idx (account_type, account_id, published_at DESC,
+  //                                id DESC)
+  //                              WHERE status='published' AND deleted_at IS NULL
+  //                                                                - the account's own
+  //                                                                  feed (account=mine)
   //
   // Consequence: `prisma migrate dev` would see these as drift and try to drop
   // them. Migrations in this repo are hand-written and applied with
