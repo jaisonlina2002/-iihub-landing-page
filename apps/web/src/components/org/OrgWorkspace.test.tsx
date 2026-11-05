@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import OrgWorkspace, { ORG_NAV } from './OrgWorkspace';
+import OrgWorkspace from './OrgWorkspace';
+import { ORG_NAV } from '@/lib/org/nav';
 
 let path = '/org/dashboard';
 jest.mock('next/navigation', () => ({ usePathname: () => path }));

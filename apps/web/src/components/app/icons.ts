@@ -1,5 +1,6 @@
 /** Outline icon paths (24px grid), drawn by <Glyph>. */
 export const ICON = {
+  home: "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10",
   eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
   bell: "M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0",
   lock: "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4",

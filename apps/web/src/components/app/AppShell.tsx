@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { signOutOrg } from '@/lib/api/orgProfile';
+import { ORG_BAR_NAV } from '@/lib/org/nav';
 import { fetchCreditState } from '@/lib/posts/credits';
 
 import { Wallet } from 'lucide-react';
@@ -42,8 +43,6 @@ interface NavItem {
   barOnly?: boolean;
 }
 
-const HOME_ICON = 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10';
-
 /**
  * People have no row of links: every place is reachable exactly once. Home is
  * the logo, search is the field in the bar, a post comes from the feed's
@@ -51,13 +50,6 @@ const HOME_ICON = 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10';
  * settings are in the account menu.
  */
 const PERSON_NAV: readonly NavItem[] = [];
-
-/** Organisations and institutes manage a page instead. */
-const ORG_NAV: readonly NavItem[] = [
-  { key: 'page', href: '/org/landing', label: 'My page', icon: HOME_ICON },
-  { key: 'dashboard', href: '/org/dashboard', label: 'Dashboard', icon: ICON.network },
-  { key: 'edit', href: '/org/profile-setup', label: 'Edit page', icon: ICON.edit },
-];
 
 const focusOnDark =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
@@ -75,7 +67,7 @@ export default function AppShell({
   const pathname = usePathname() ?? '';
   const router = useRouter();
   const isOrg = variant === 'org';
-  const NAV = isOrg ? ORG_NAV : PERSON_NAV;
+  const NAV = isOrg ? ORG_BAR_NAV : PERSON_NAV;
   const [profileOpen, setProfileOpen] = useState(false);
   const { me } = useMe();
   useSessionKeepAlive();
@@ -138,7 +130,7 @@ export default function AppShell({
   };
 
   const menuItems: UserMenuItem[] = isOrg
-    ? ORG_NAV.map((item) => ({ key: item.key, label: item.label, icon: item.icon, href: item.href, current: onPage(item.href) }))
+    ? ORG_BAR_NAV.map((item) => ({ key: item.key, label: item.label, icon: item.icon, href: item.href, current: onPage(item.href) }))
     : [
         { key: 'profile', label: 'My profile', icon: ICON.user, onSelect: () => setProfileOpen(true) },
         { key: 'settings', label: 'Settings & privacy', icon: ICON.sliders, href: '/settings', current: onPage('/settings') },
