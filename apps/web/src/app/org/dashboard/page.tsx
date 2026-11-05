@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import AppShell from '@/components/app/AppShell';
 import { TYPE_LABELS, VerifiedBadge, initials, pagePath } from '@/components/org/OrgPage';
-import OrgWorkspace from '@/components/org/OrgWorkspace';
+import OrgShell from '@/components/org/OrgShell';
+import SummaryCard from '@/components/org/dashboard/SummaryCard';
+import { summaryCards } from '@/components/org/dashboard/summaryCards';
 import { orgDashboardPreview, orgPreview } from '@/lib/org/preview';
 import {
   OrgProfileError,
@@ -52,32 +54,6 @@ const focus =
 const sectionTitle = 'font-heading text-lg font-bold text-slate-900';
 
 /* --------------------------------------------------------------- figures */
-
-function SummaryCard({
-  label,
-  value,
-  help,
-  unavailable,
-}: {
-  label: string;
-  value?: number | string;
-  help?: string;
-  unavailable?: boolean;
-}) {
-  return (
-    <div className={`${card} p-5`}>
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-      {unavailable ? (
-        <p className="mt-2 text-sm font-semibold text-slate-500">Not available</p>
-      ) : (
-        <p className="font-heading mt-2 text-3xl font-extrabold text-slate-900">
-          {typeof value === 'number' ? formatNumber(value) : value}
-        </p>
-      )}
-      {help ? <p className="mt-1 text-xs text-slate-600">{help}</p> : null}
-    </div>
-  );
-}
 
 function PostRow({ post }: { post: OrgDashboardPost }) {
   const published = post.status === 'published';
@@ -193,11 +169,7 @@ export default function OrgDashboardPage() {
     );
   }
 
-  const shell = (children: React.ReactNode) => (
-    <AppShell variant="org">
-      <OrgWorkspace>{children}</OrgWorkspace>
-    </AppShell>
-  );
+  const shell = (children: React.ReactNode) => <OrgShell>{children}</OrgShell>;
 
   if (!view) return shell(<p className="text-center text-sm text-slate-500">Loading…</p>);
 
@@ -262,19 +234,10 @@ export default function OrgDashboardPage() {
           </div>
         ) : figures ? (
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
-            <SummaryCard label="Members" value={figures.members.active} help="One admin per organisation today." />
-            <SummaryCard label="Published posts" value={figures.posts.published} />
-            <SummaryCard label="Drafts" value={figures.posts.drafts} />
-            <SummaryCard label="Applications" unavailable help="Applications are not part of I2HUB yet." />
-            <SummaryCard
-              label="Verification"
-              value={status.label}
-              help={view.verified ? 'Work email domain verified.' : 'Domain not verified yet.'}
-            />
-            {isInstitution ? (
-              <SummaryCard label="Students & mentors" unavailable help="Needs students linked to your institute first." />
-            ) : (
-              <SummaryCard label="Credit balance" value={figures.credits.balance} help="Publishing a post uses 1 credit." />
+            {summaryCards({ kind: view.kind, figures, statusLabel: status.label, verified: view.verified }).map(
+              ({ key, ...spec }) => (
+                <SummaryCard key={key} {...spec} />
+              ),
             )}
           </div>
         ) : (
