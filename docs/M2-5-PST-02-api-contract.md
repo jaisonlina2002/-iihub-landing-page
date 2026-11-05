@@ -378,7 +378,8 @@ existing `posts_type_published_idx` serves this directly).
 | `title`, `excerpt` | `string \| null`. `excerpt` is the body shortened to 280 characters (an ellipsis marks truncation); the full body only comes back per post. |
 | `tags` | `string[] \| string \| null` — **as saved**. The web reads it with `tagsOf()` (`apps/web/src/lib/posts/api.ts`), which already handles both a list and the comma-joined string the create page writes. |
 | `publishedAt` | ISO timestamp |
-| `author` | `{ displayName: string, avatarUrl: string \| null }` |
+| `author` | `{ displayName: string, avatarUrl: string \| null, profile?: AuthorProfile \| null }` — `profile` only on **individual** accounts (see below). |
+| `mine` | `boolean` — the server's own `currentUserId === post.authorId` for **this** reader. Neither id is ever sent; the flag lets the web show Edit on the author's own card alone. Absent on older servers (the web then treats every post as not mine). |
 
 ### `author` resolution
 
@@ -386,6 +387,37 @@ An **individual** post carries the person's full name and avatar. An
 **organisation** or **institution** post carries the body's display name
 (organisation legal name / institution name) and no avatar — never the name of
 the person who pressed publish.
+
+### `author.profile` — the public profile for the left drawer
+
+An **individual** account additionally carries `profile`, so the card's left
+drawer opens straight into the author's full profile with no second request:
+
+```jsonc
+"author": {
+  "displayName": "Asha Rao",
+  "avatarUrl": null,
+  "profile": {            // object | null, individual accounts only
+    "username": "asha.r",        // string | null
+    "bio": "Builds soil sensors", // string | null, capped at 500 characters
+    "location": "Patna",         // string | null
+    "skills": ["IoC"],           // up to 12
+    "portfolioUrl": "https://…", // string | null
+    "socialLinks": { "linkedin": "https://…" }, // https URLs only, up to 8
+    "roles": ["Student & Researcher"],          // profile-setup personas, up to 5
+    "institution": "IIT Patna",  // string | null
+    "verified": false            // the verification badge
+  }
+}
+```
+
+The block is **exactly as public as the profile's visibility switch**: a
+`public` profile returns the object (empty fields stay `null`/`[]`/`{}`), a
+`private` or `custom` profile returns `null` (the audience rules of `custom`
+are not re-evaluated per reader — the feed errs on showing less, never more),
+and organisations/institutions never carry the key. No email, phone or any
+other contact data is part of it, whatever `hideContactInfo` says. Absent on
+older servers; the web then falls back to the compact author line.
 
 ### Single post — `GET /api/feed/:postId`
 
@@ -411,7 +443,8 @@ response; only the **file body** is gated on the scan.
 ### Never returned
 
 Drafts and deleted rows; author email or phone; internal account ids
-(`accountId`, `authorId`, `createdBy`) — only the display name and avatar.
+(`accountId`, `authorId`, `createdBy`) — only the display name, avatar, and
+the public half of the profile (`author.profile`, public visibility only).
 
 ### Signed out
 

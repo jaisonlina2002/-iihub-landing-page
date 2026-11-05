@@ -1,6 +1,6 @@
 "use client";
 
-import { Award, Briefcase, GraduationCap, Pencil, Sparkles } from "lucide-react";
+import { Award, Briefcase, GraduationCap, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
 
@@ -17,9 +17,9 @@ import { useMe } from "./useMe";
 /**
  * The cards of the prototype's "My Profile" side panel: the profile card
  * (cover, photo, name, About me), education, work experience, skills and links,
- * the resume and ledger activities. Each card has its own Edit button, which
- * opens that part in the profile editor. Used inside the slide-over
- * opened from the header and on the /profile page, so both look the same.
+ * the resume and the activity log. A single "Edit Profile" button opens the
+ * one combined editor for every section. Used inside the slide-over opened
+ * from the header and on the /profile page, so both look the same.
  */
 
 type TimelineItem = PreviewEntry & { sortYear: number; kind: "education" | "experience" };
@@ -28,17 +28,19 @@ const startYear = (years: string) => Number(years.match(/\d{4}/)?.[0] ?? 0);
 
 const DOT_TONES = ["bg-indigo-600", "bg-slate-400", "bg-slate-300"] as const;
 
-/** The small pencil and "Edit" button each section carries; it opens that section's editor. */
-function EditButton({ section, label }: { section: ProfileSection; label: string }) {
+/** The single "Edit Profile" option: it opens the one combined editor for every detail. */
+function EditProfileButton() {
   return (
     <button
       type="button"
-      onClick={() => editProfileSection(section)}
-      aria-label={label}
+      onClick={() => editProfileSection()}
+      aria-label="Edit Profile"
       className="inline-flex cursor-pointer items-center gap-1 text-[10px] font-bold text-indigo-600 hover:text-indigo-800"
     >
-      <Pencil className="h-3 w-3" strokeWidth={2.2} aria-hidden="true" />
-      Edit
+      <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4" />
+      </svg>
+      Edit Profile
     </button>
   );
 }
@@ -108,7 +110,7 @@ export default function ProfilePanel({ isOwner = true }: { isOwner?: boolean }) 
         <div className="relative aspect-[4/1] w-full">
           <div aria-hidden="true" data-testid="panel-cover" className="absolute inset-0" style={coverStyle(me?.coverUrl)} />
           <span className="absolute right-3 top-3 rounded-full bg-white/90 px-2 py-1">
-            <EditButton section="about" label="Edit profile details" />
+            <EditProfileButton />
           </span>
           <div className="absolute -bottom-7 left-4">
             <Avatar src={me?.avatarUrl} name={username} size={64} className="border-2 border-white shadow-md" />
@@ -131,17 +133,11 @@ export default function ProfilePanel({ isOwner = true }: { isOwner?: boolean }) 
           </div>
 
           <div className="rounded-xl border border-slate-100 bg-slate-50 p-2.5">
-            <div className="mb-1 flex items-center justify-between">
-              <h4 className="tabular-nums text-[10px] font-bold uppercase text-indigo-600">About Me</h4>
-              <EditButton section="about" label="Edit about me" />
-            </div>
+            <h4 className="mb-1 font-mono text-[10px] font-bold uppercase text-indigo-600">About Me</h4>
             {me?.about ? (
               <p className="whitespace-pre-line p-1.5 text-[11px] leading-relaxed text-slate-600">{me.about}</p>
             ) : (
-              <p className="p-1.5 text-[11px] text-slate-500">
-                Tell people who you are and what you build.{" "}
-                <button type="button" onClick={() => editProfileSection("about")} className="cursor-pointer font-bold text-indigo-600 hover:underline">Add an introduction</button>
-              </p>
+              <p className="p-1.5 text-[11px] text-slate-500">Tell people who you are and what you build.</p>
             )}
           </div>
         </div>
@@ -152,7 +148,6 @@ export default function ProfilePanel({ isOwner = true }: { isOwner?: boolean }) 
           <h3 id="panel-education" className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0F172A]">
             <GraduationCap className="h-4 w-4 text-indigo-600" strokeWidth={2} aria-hidden="true" /> Education
           </h3>
-          <EditButton section="education" label="Edit education" />
         </div>
         <EntryList items={education} empty="Add your school, college or university." section="education" cta="Add education" />
       </section>
@@ -162,7 +157,6 @@ export default function ProfilePanel({ isOwner = true }: { isOwner?: boolean }) 
           <h3 id="panel-experience" className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0F172A]">
             <Briefcase className="h-4 w-4 text-indigo-600" strokeWidth={2} aria-hidden="true" /> Work Experience
           </h3>
-          <EditButton section="experience" label="Edit work experience" />
         </div>
         <EntryList items={experience} empty="Add your jobs, internships and projects." section="experience" cta="Add work experience" />
       </section>
@@ -172,7 +166,6 @@ export default function ProfilePanel({ isOwner = true }: { isOwner?: boolean }) 
           <h3 id="panel-certifications" className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0F172A]">
             <Award className="h-4 w-4 text-indigo-600" strokeWidth={2} aria-hidden="true" /> Certifications
           </h3>
-          <EditButton section="certifications" label="Edit certifications" />
         </div>
         {me && me.certifications.length > 0 ? (
           <ul className="space-y-3">
@@ -201,7 +194,6 @@ export default function ProfilePanel({ isOwner = true }: { isOwner?: boolean }) 
           <h3 id="panel-skills" className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0F172A]">
             <Sparkles className="h-4 w-4 text-indigo-600" strokeWidth={2} aria-hidden="true" /> Skills &amp; Links
           </h3>
-          <EditButton section="skills" label="Edit skills and links" />
         </div>
         {me && (me.skills.length > 0 || me.languages.some((l) => l.name) || me.linkedin || me.portfolio) ? (
           <div className="space-y-2.5">
@@ -226,10 +218,7 @@ export default function ProfilePanel({ isOwner = true }: { isOwner?: boolean }) 
             ) : null}
           </div>
         ) : (
-          <p className="text-[11px] text-slate-500">
-            Nothing here yet.{" "}
-            <button type="button" onClick={() => editProfileSection("skills")} className="cursor-pointer font-bold text-indigo-600 hover:underline">Add skills</button>
-          </p>
+          <p className="text-[11px] text-slate-500">Nothing here yet.</p>
         )}
       </section>
 

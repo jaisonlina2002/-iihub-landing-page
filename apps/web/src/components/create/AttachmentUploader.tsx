@@ -23,6 +23,11 @@ import {
  * attachments first — a resumed draft carries its references, not just its
  * text. Removing a stored row deletes it on the server; a local-only hide
  * would lie about what exists.
+ *
+ * Picking a PDF also reads its text layer (pdf.js, imported on demand) and
+ * hands it to the page through `onPdfUploaded`, which turns it into a
+ * Description draft. A scanned PDF or a failed load is silent — it just
+ * means no offer is made.
  */
 
 /** Mirror of attachment-policy.ts (the server stays the authority). */
@@ -62,7 +67,14 @@ function formatSize(bytes: number): string {
 
 let seq = 0;
 
-export default function AttachmentUploader({ postId }: { postId: string | null }) {
+export default function AttachmentUploader({
+  postId,
+  onPdfUploaded,
+}: {
+  postId: string | null;
+  /** A picked PDF's extracted text, so the page can offer it as the Description. */
+  onPdfUploaded?: (extractedText: string, fileName: string) => void;
+}) {
   const [items, setItems] = useState<Item[]>([]);
   const input = useRef<HTMLInputElement>(null);
   // Every queued item is started at most once, against the first id it sees.
@@ -142,12 +154,32 @@ export default function AttachmentUploader({ postId }: { postId: string | null }
     }
   }
 
+  /**
+   * A picked PDF's text layer goes to the page; pdf.js loads only now, so
+   * the create page's first paint never waits for it. An empty extraction
+   * (scanned PDF, no text layer) and any load failure are silent — the page
+   * just gets no Description offer.
+   */
+  function offerPdfText(file: File) {
+    if (!onPdfUploaded) return;
+    if (!file.name.toLowerCase().endsWith(".pdf")) return;
+    void import("@/lib/pdf/extract-text")
+      .then(({ extractPdfText }) => extractPdfText(file))
+      .then((text) => {
+        if (text) onPdfUploaded?.(text, file.name);
+      })
+      .catch(() => {
+        // Nothing extractable: no offer, no error shown.
+      });
+  }
+
   function onPick(list: FileList | null) {
     if (!list) return;
     const added: Item[] = [];
     for (const file of Array.from(list)) {
       const id = `f${++seq}`;
       const problem = checkFile(file);
+      if (!problem) offerPdfText(file);
       added.push({
         id,
         file,

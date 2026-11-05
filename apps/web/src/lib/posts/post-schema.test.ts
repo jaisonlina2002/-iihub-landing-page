@@ -9,6 +9,8 @@ import {
   formatDate,
   isChoiceOptions,
   schemaFor,
+  splitTeamMembers,
+  teamMembersOf,
 } from './post-schema';
 
 describe('post type schemas: every type asks its own fields', () => {
@@ -27,11 +29,11 @@ describe('post type schemas: every type asks its own fields', () => {
 
   it('keeps types of the same domain different too (UG, PG, thesis and paper are not one form)', () => {
     const academic = ['ug_stem_project', 'pg_project', 'thesis', 'research_paper'].map((id) => new Set(schemaFor(id).fields.map((f) => f.key)));
-    // Some fields may be shared (institution), but never most of them.
+    // Some fields may be shared (institution, the team list), but never most of them.
     for (let i = 0; i < academic.length; i++) {
       for (let j = i + 1; j < academic.length; j++) {
         const shared = Array.from(academic[i]).filter((k) => academic[j].has(k)).length;
-        expect(shared).toBeLessThanOrEqual(2);
+        expect(shared).toBeLessThanOrEqual(3);
       }
     }
   });
@@ -200,5 +202,47 @@ describe('how a published post shows its details', () => {
     expect(cardView('hackathon', null, today).stats).toEqual([]);
     expect(cardView('hackathon', { prize: 42, mode: { a: 1 } } as never, today).stats).toEqual([]);
     expect(cardView('made_up', { x: 'y' }, today)).toEqual({ sub: null, lead: null, badge: null, stats: [], facts: [], deadline: null, cta: null, layout: 'tiles', steps: null, badgeLabel: null });
+  });
+});
+
+describe('team members: how a post’s collaborators are read', () => {
+  it('asks for them on the project types, but never shows them on the feed card', () => {
+    expect(TYPE_SCHEMAS.ug_stem_project.fields.map((f) => f.key)).toContain('teamMembers');
+    expect(TYPE_SCHEMAS.pg_project.fields.map((f) => f.key)).toContain('teamMembers');
+    // They stay off the card (stats/facts/lead are the only card fields) and
+    // only the author & team panel reads them.
+    const view = cardView('ug_stem_project', {
+      institution: 'IIT Patna',
+      domain: 'Agriculture',
+      mentor: 'Dr K',
+      projectStatus: 'Prototype',
+      ip: 'Open source',
+      teamMembers: 'Rohan Sharma (Mechatronics)',
+    });
+    expect(JSON.stringify([...view.stats, ...view.facts, view.lead])).not.toContain('Rohan');
+  });
+
+  it('splits "Name (Role), Name" and keeps a comma that belongs to the role', () => {
+    expect(splitTeamMembers('Rohan Sharma (Mechatronics, IIT Patna), Vikram Malhotra')).toEqual([
+      { name: 'Rohan Sharma', role: 'Mechatronics, IIT Patna' },
+      { name: 'Vikram Malhotra', role: 'Team member' },
+    ]);
+    expect(splitTeamMembers('  Priya Nair (Firmware) ')).toEqual([{ name: 'Priya Nair', role: 'Firmware' }]);
+    expect(splitTeamMembers('')).toEqual([]);
+    expect(splitTeamMembers(' , , ')).toEqual([]);
+  });
+
+  it('reads teamMembers first, then the other name-list fields, and none when empty', () => {
+    expect(teamMembersOf({ teamMembers: 'A (Lead), B', coauthors: 'Z' })).toEqual([
+      { name: 'A', role: 'Lead' },
+      { name: 'B', role: 'Team member' },
+    ]);
+    expect(teamMembersOf({ coauthors: 'Zoya Khan (Second author)' })).toEqual([
+      { name: 'Zoya Khan', role: 'Second author' },
+    ]);
+    expect(teamMembersOf({ teamMembers: '   ' })).toEqual([]);
+    expect(teamMembersOf({})).toEqual([]);
+    expect(teamMembersOf(null)).toEqual([]);
+    expect(teamMembersOf({ teamMembers: 42 } as never)).toEqual([]);
   });
 });

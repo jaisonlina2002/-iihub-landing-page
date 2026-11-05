@@ -749,8 +749,24 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
           excerpt: string | null;
           tags: string | string[] | null;
           publishedAt: string;
-          author: { displayName: string; avatarUrl: string | null };
+          author: {
+            displayName: string;
+            avatarUrl: string | null;
+            /** Present for individuals with a public profile, absent for organisations. */
+            profile?: {
+              username: string;
+              bio: string | null;
+              location: string | null;
+              skills: string[];
+              portfolioUrl: string | null;
+              socialLinks: Record<string, string>;
+              roles: string[];
+              institution: string | null;
+              verified: boolean;
+            } | null;
+          };
           details: Record<string, string>;
+          mine: boolean;
         }[];
         total: number;
       };
@@ -898,6 +914,18 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       expect(hack?.author).toEqual({
         displayName: 'Posts feda',
         avatarUrl: `https://cdn.iihub.test/feed-a-${suffix}.png`,
+        // The individual's public profile rides along for the left drawer.
+        profile: {
+          username: `feda${suffix}.p`,
+          bio: null,
+          location: null,
+          skills: [],
+          portfolioUrl: null,
+          socialLinks: {},
+          roles: [],
+          institution: null,
+          verified: false,
+        },
       });
 
       const paper = body.posts.find((p) => p.title === `Paper ${suffix}`);
@@ -951,6 +979,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
         'details',
         'excerpt',
         'id',
+        'mine',
         'postType',
         'publishedAt',
         'stats',
@@ -960,7 +989,70 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       expect(Object.keys(first?.author as Record<string, unknown>).sort()).toEqual([
         'avatarUrl',
         'displayName',
+        'profile',
       ]);
+      // The embedded profile is the public half of the person's own profile:
+      // no contact data, only what the profile card shows.
+      expect(first?.author).toMatchObject({
+        profile: {
+          username: expect.any(String),
+          bio: null,
+          location: null,
+          skills: [],
+          portfolioUrl: null,
+          socialLinks: {},
+          roles: [],
+          institution: null,
+          verified: false,
+        },
+      });
+    });
+
+    it('embeds a public author profile, nulls it when the profile is private, and never for an organisation', async () => {
+      const authorOf = async (title: string) => {
+        const body = (await base()) as { posts: Record<string, unknown>[] };
+        return body.posts.find((p) => p.title === title)?.author as Record<string, unknown>;
+      };
+
+      // Individual, visibility public (the default): the whole block.
+      const individual = await authorOf(`Hack ${suffix}`);
+      expect(individual.profile).not.toBeNull();
+
+      // The same person flips their profile to private: the block goes null
+      // for everyone else, while name and picture stay as they were.
+      const user = await prisma.user.findUnique({ where: { id: feedUserA.userId } });
+      expect(user).not.toBeNull();
+      await prisma.user.update({ where: { id: feedUserA.userId }, data: { visibility: 'private' } });
+      try {
+        const hidden = await authorOf(`Hack ${suffix}`);
+        expect(hidden.profile).toBeNull();
+        expect(hidden.displayName).toBe('Posts feda');
+      } finally {
+        await prisma.user.update({ where: { id: feedUserA.userId }, data: { visibility: 'public' } });
+      }
+
+      // An organisation is not a person: no profile key at all.
+      const org = await authorOf(`Grant call ${suffix}`);
+      expect('profile' in org).toBe(false);
+    });
+
+    it('marks only the reader’s own posts with mine, in the list and in the single read', async () => {
+      // base() is reader B, who wrote none of the fixtures.
+      expect((await base()).posts.every((p) => p.mine === false)).toBe(true);
+
+      const asA = (await api().get('/api/feed').query({ limit: 100 }).set(bearer(feedUserA.token)).expect(200))
+        .body.posts as { title: string | null; mine: boolean }[];
+      expect(asA.find((p) => p.title === `Hack ${suffix}`)?.mine).toBe(true);
+      expect(asA.find((p) => p.title === `Paper ${suffix}`)?.mine).toBe(true);
+      // The organisation's post is not A's own, whoever pressed publish for it.
+      expect(asA.find((p) => p.title === `Grant call ${suffix}`)?.mine).toBe(false);
+
+      // The single-post read answers the same flag.
+      const hackId = (await base()).posts.find((p) => p.title === `Hack ${suffix}`)?.id ?? '';
+      const asOwner = (await api().get(`/api/feed/${hackId}`).set(bearer(feedUserA.token)).expect(200)).body.post;
+      expect(asOwner.mine).toBe(true);
+      const asReader = (await api().get(`/api/feed/${hackId}`).set(bearer(feedUserB.token)).expect(200)).body.post;
+      expect(asReader.mine).toBe(false);
     });
 
     it('filters by type and by domain, both honestly', async () => {
