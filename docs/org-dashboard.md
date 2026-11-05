@@ -93,7 +93,7 @@ resolves the posting account from the session (an active `org_members` /
 `institution_members` admin row); there is no organisation-specific posts
 endpoint, and another organisation's admin gets a 404 - never a 403 - for a
 post that is not theirs.
-| `/org/settings/account` | The organisation account (name, type, work domain and its verification, status, contact email) and the admin's own sign-in details - the same tiles individuals use, with the **email locked** (see security findings) |
+| `/org/settings/account` | The organisation account (name, type, work domain and its verification, status, contact email) and the admin's own sign-in details - the same tiles individuals use, with the **email locked** (may only move within the organisation's verified work domain - see security findings) |
 | `/org/settings/security` | The shared password card (`POST /api/account/password`; changing it signs out every other device), a note on signed-in devices, and the admin's real access and permissions |
 | `/org/verification` | Current status and the team's reason, how verification works (work-email domain, no documents), domain proof date, full history. Read-only: nothing on it can change the status |
 
@@ -139,17 +139,19 @@ role model lands).
 
 | Finding | Status |
 |---|---|
-| **An organisation admin can change their sign-in email to any address**, including a free-mail one or another domain, through `POST /api/account/contact/send-code` (reachable from the individual `/settings` page or the API). That email is the proof of the organisation's work domain. | The organisation settings page shows the email read-only (`emailLockedReason` on `AccountDetailsTiles`; individuals are unchanged). **The API itself is not restricted** - needs a product decision on the rule (for example: an organisation or institution admin may only move to another address on the organisation's verified domain), then a backend change in `src/account`. |
+| **An organisation admin can change their sign-in email to any address**, including a free-mail one or another domain, through `POST /api/account/contact/send-code` (reachable from the individual `/settings` page or the API). That email is the proof of the organisation's work domain. | **Fixed.** Decision: an organisation or institution admin may only move their sign-in email to another address on the organisation's verified work domain; with no verified domain there is no safe destination, so the change is refused. Enforced in `src/account` (`assertWorkDomainChangeAllowed`) and covered by `src/account/account.service.spec.ts`. Individuals are unaffected. The settings page still offers no self-service change; the locked tile states the rule. |
 
 ## Pending decisions
 
 | Item | Why it is pending |
 |---|---|
-| Team, invitations, roles | Product decision: one admin per organisation today. Building teams reverses it. |
+| Team, invitations, roles | Decided direction: owner + admin may post; the role model (owner/admin/member) arrives with Phase 5. A full teams UI is still unbuilt. |
 | Verification documents | Approved workflow is verification by work-email domain only (M2-5-02). |
-| Organisation documents, logo upload | Uploads stay unopenable until the malware-scanning service exists (see `post-attachments.md`). |
-| Notifications | No notification system exists in I2HUB yet. |
-| Applications | No application workflow exists in I2HUB yet. |
+| Organisation documents, logo upload | Logo upload is in scope via the attachment pipeline, stored and **never served until the scan reports clean** — but no malware scanner exists yet, so nothing becomes clean and nothing is served; uploads stay unopenable until it does. Other documents stay blocked. |
+| Sign-up type list (`incubator`, `industry_body`) | Decided: the web sign-up dropdown is left as-is; the two types remain API-only. |
+| Applications | In scope - LinkedIn-jobs-like, kept simple; the workflow is designed when its phase starts. |
+| Notifications | In scope - in-app only, minimal; the scope is designed when its phase starts. |
+| Departments, Courses & programmes | In scope - name + type + duration, public on the institution page; CRUD in the workspace; designed when its phase starts. |
 | TC_COL_002 student and mentor counts | Students are not linked to their institution yet (TC_COL_001). |
 
 ## Tests
@@ -166,6 +168,11 @@ role model lands).
 - Backend: `src/organisation/org-dashboard.http.spec.ts` - exact counts against
   inserted rows, no data from a second organisation, deleted posts/comments
   excluded, activity filtering and order, institution support, every access rule.
+- Backend: `src/account/account.service.spec.ts` - the work-domain gate: an
+  organisation or institution admin may only move their sign-in email to another
+  address on the verified work domain; refused off-domain, refused before the
+  domain is verified, refused without an active admin membership; individuals
+  and re-verifying the current address are unaffected.
 - Backend: `src/post/drafts/posts-published.http.spec.ts` - own published posts
   only (organisation vs. the admin's personal posts, other accounts), drafts and
   deleted posts/comments excluded, order, exact engagement, paging and total,

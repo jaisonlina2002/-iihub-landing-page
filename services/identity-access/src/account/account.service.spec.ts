@@ -10,6 +10,7 @@ import * as bcrypt from 'bcryptjs';
 
 import { OtpService } from '../otp/otp.service';
 import { AccountService, maskEmail, maskPhone, normalisePhone } from './account.service';
+import { ACCOUNT_MESSAGES } from './account.constants';
 
 /** The few Redis commands the service and OtpService use, held in memory. */
 class FakeRedis {
@@ -50,6 +51,22 @@ interface FakeUser {
   emailVerified: boolean;
   phoneVerified: boolean;
   passwordHash: string | null;
+  accountType?: string;
+}
+
+interface FakeMembership {
+  userId: string;
+  role: string;
+  status: string;
+  orgId?: string;
+  institutionId?: string;
+}
+
+interface FakeDomainRow {
+  id: string;
+  domain: string | null;
+  verified: boolean;
+  deletedAt?: Date | null;
 }
 
 const PASSWORD = 'Current@12345';
@@ -82,6 +99,13 @@ function setup(overrides: Partial<FakeUser> = {}) {
     },
   ];
 
+  // The work-domain gate (an org/institution admin may only move their
+  // email within the verified domain). Empty by default: individuals are
+  // unaffected unless a case adds a membership and its row.
+  const memberships: FakeMembership[] = [];
+  const orgs: FakeDomainRow[] = [];
+  const institutions: FakeDomainRow[] = [];
+
   const prisma = {
     user: {
       findUnique: jest.fn(async ({ where }: { where: { id: string } }) => users.find((u) => u.id === where.id) ?? null),
@@ -93,6 +117,30 @@ function setup(overrides: Partial<FakeUser> = {}) {
         Object.assign(user, data);
         return user;
       }),
+    },
+    orgMember: {
+      findFirst: jest.fn(
+        async ({ where }: { where: { userId: string; status: string; role: string } }) =>
+          memberships.find((m) => m.userId === where.userId && m.role === where.role && m.status === where.status && m.orgId) ?? null,
+      ),
+    },
+    institutionMember: {
+      findFirst: jest.fn(
+        async ({ where }: { where: { userId: string; status: string; role: string } }) =>
+          memberships.find((m) => m.userId === where.userId && m.role === where.role && m.status === where.status && m.institutionId) ?? null,
+      ),
+    },
+    organization: {
+      findFirst: jest.fn(
+        async ({ where }: { where: { id: string; deletedAt: null } }) =>
+          orgs.find((o) => o.id === where.id && !o.deletedAt) ?? null,
+      ),
+    },
+    institution: {
+      findFirst: jest.fn(
+        async ({ where }: { where: { id: string; deletedAt: null } }) =>
+          institutions.find((i) => i.id === where.id && !i.deletedAt) ?? null,
+      ),
     },
   };
 
@@ -113,7 +161,7 @@ function setup(overrides: Partial<FakeUser> = {}) {
   const audit = { logAction: jest.fn(async (_input: unknown): Promise<void> => undefined) };
 
   const service = new AccountService(prisma as never, otp, sessions as never, trustedDevices as never, audit as never, redis as never);
-  return { service, users, prisma, sent, redis, sessions, trustedDevices, audit };
+  return { service, users, prisma, sent, redis, sessions, trustedDevices, audit, memberships, orgs, institutions };
 }
 
 describe('AccountService', () => {
@@ -254,6 +302,108 @@ describe('AccountService', () => {
       await expect(
         service.sendContactCode('u1', { channel: 'email', value: 'new@example.in' }, ctx),
       ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+  });
+
+  describe('work-domain gate (the verified domain is the proof)', () => {
+    it('lets an organisation admin move to another address on the verified domain', async () => {
+      const s = setup({ accountType: 'organization', email: 'priya@acme.test' });
+      s.memberships.push({ userId: 'u1', role: 'admin', status: 'active', orgId: 'org-1' });
+      s.orgs.push({ id: 'org-1', domain: 'acme.test', verified: true });
+
+      const reply = await s.service.sendContactCode(
+        'u1',
+        { channel: 'email', value: 'hr@acme.test', password: PASSWORD },
+        ctx,
+      );
+      expect(reply).toMatchObject({ mode: 'change' });
+      expect(s.sent).toEqual([{ channel: 'email', to: 'hr@acme.test', code: expect.any(String) }]);
+    });
+
+    it('refuses a free-mail or off-domain move, and issues no code', async () => {
+      const s = setup({ accountType: 'organization', email: 'priya@acme.test' });
+      s.memberships.push({ userId: 'u1', role: 'admin', status: 'active', orgId: 'org-1' });
+      s.orgs.push({ id: 'org-1', domain: 'acme.test', verified: true });
+
+      for (const value of ['priya@gmail.com', 'hr@partner.test']) {
+        await expect(
+          s.service.sendContactCode('u1', { channel: 'email', value, password: PASSWORD }, ctx),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+      }
+      expect(s.sent).toHaveLength(0);
+    });
+
+    it('refuses even a same-domain move before the domain is verified', async () => {
+      const s = setup({ accountType: 'organization', email: 'priya@acme.test' });
+      s.memberships.push({ userId: 'u1', role: 'admin', status: 'active', orgId: 'org-1' });
+      s.orgs.push({ id: 'org-1', domain: 'acme.test', verified: false });
+
+      await expect(
+        s.service.sendContactCode('u1', { channel: 'email', value: 'hr@acme.test', password: PASSWORD }, ctx),
+      ).rejects.toMatchObject({ message: ACCOUNT_MESSAGES.NO_VERIFIED_WORK_DOMAIN });
+      expect(s.sent).toHaveLength(0);
+    });
+
+    it('allows an institution admin on its verified domain, refuses off it', async () => {
+      const s = setup({ accountType: 'institution', email: 'dean@college.edu.in' });
+      s.memberships.push({ userId: 'u1', role: 'admin', status: 'active', institutionId: 'inst-1' });
+      s.institutions.push({ id: 'inst-1', domain: 'college.edu.in', verified: true });
+
+      await s.service.sendContactCode(
+        'u1',
+        { channel: 'email', value: 'accounts@college.edu.in', password: PASSWORD },
+        ctx,
+      );
+      expect(s.sent).toHaveLength(1);
+
+      await expect(
+        s.service.sendContactCode('u1', { channel: 'email', value: 'dean@gmail.com', password: PASSWORD }, ctx),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('keeps the email of a bound account with no active admin membership fixed', async () => {
+      const s = setup({ accountType: 'organization', email: 'priya@acme.test' });
+      s.orgs.push({ id: 'org-1', domain: 'acme.test', verified: true });
+
+      await expect(
+        s.service.sendContactCode('u1', { channel: 'email', value: 'hr@acme.test', password: PASSWORD }, ctx),
+      ).rejects.toMatchObject({ message: ACCOUNT_MESSAGES.WORK_DOMAIN_ONLY });
+      expect(s.sent).toHaveLength(0);
+    });
+
+    it('ignores case and padding in the stored domain when matching', async () => {
+      const s = setup({ accountType: 'organization', email: 'priya@acme.test' });
+      s.memberships.push({ userId: 'u1', role: 'admin', status: 'active', orgId: 'org-1' });
+      s.orgs.push({ id: 'org-1', domain: ' ACME.test ', verified: true });
+
+      await s.service.sendContactCode(
+        'u1',
+        { channel: 'email', value: 'hr@acme.test', password: PASSWORD },
+        ctx,
+      );
+      expect(s.sent).toHaveLength(1);
+    });
+
+    it('leaves an individual account free to move anywhere', async () => {
+      const s = setup({ accountType: 'individual' });
+
+      const reply = await s.service.sendContactCode(
+        'u1',
+        { channel: 'email', value: 'elsewhere@other.test', password: PASSWORD },
+        ctx,
+      );
+      expect(reply).toMatchObject({ mode: 'change' });
+    });
+
+    it('does not block re-verifying the current address', async () => {
+      const s = setup({ accountType: 'organization', email: 'priya@acme.test', emailVerified: false });
+
+      const reply = await s.service.sendContactCode(
+        'u1',
+        { channel: 'email' },
+        ctx,
+      );
+      expect(reply).toMatchObject({ mode: 'verify' });
     });
   });
 
