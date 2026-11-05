@@ -47,7 +47,10 @@ const BASE_NAV: readonly OrgNavGroup[] = [
   {
     key: 'overview',
     label: 'Overview',
-    items: [{ key: 'dashboard', label: 'Dashboard', icon: ICON.network, href: '/org/dashboard' }],
+    items: [
+      { key: 'dashboard', label: 'Dashboard', icon: ICON.network, href: '/org/dashboard' },
+      { key: 'feed', label: 'Feed', icon: ICON.chat, href: '/org/feed' },
+    ],
   },
   {
     key: 'organisation',

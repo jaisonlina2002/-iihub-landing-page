@@ -48,7 +48,7 @@ const post = (overrides: Record<string, unknown> = {}) => ({
   excerpt: 'A low-cost solar dryer for small farms.',
   tags: ['thesis', 'energy'],
   publishedAt: '2026-10-01T10:00:00.000Z',
-  author: { displayName: 'Asha K', avatarUrl: null },
+  author: { displayName: 'Asha K', avatarUrl: null, logoUrl: null, verified: false },
   details: { summary: 'Airflow study' },
   stats: { likes: 3, comments: 1, reshares: 0 },
   ...overrides,

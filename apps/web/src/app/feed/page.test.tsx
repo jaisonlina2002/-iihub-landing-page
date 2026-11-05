@@ -87,7 +87,7 @@ const feedPost: FeedPost = {
   excerpt: 'A 24-hour build.',
   tags: ['ev', 'ct'],
   publishedAt: new Date(Date.UTC(2026, 9, 30, 10, 0)).toISOString(),
-  author: { displayName: 'Asha Rao', avatarUrl: null },
+  author: { displayName: 'Asha Rao', avatarUrl: null, logoUrl: null, verified: false },
   details: {},
     stats: { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false },
 };

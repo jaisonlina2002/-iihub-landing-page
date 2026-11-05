@@ -9,6 +9,7 @@ const hrefsOf = (kind?: OrgKind) =>
 /** The pages the workspace sidebar can actually open, in sidebar order. */
 const BUILT_PAGES = [
   '/org/dashboard',
+  '/org/feed',
   '/org/profile',
   '/org/verification',
   '/org/posts',
