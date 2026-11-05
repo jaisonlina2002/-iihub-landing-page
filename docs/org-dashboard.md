@@ -15,6 +15,7 @@ reason, never as working pages.
 | 5 - Posts | My posts and Drafts lists; creating, editing and publishing as the organisation goes through the shared composer (`/create`), which resolves the account from the session | ✅ built |
 | Feed | `/org/feed`: the account's own posts (`account=mine`, keyset cursor, no total) and the platform's global feed as "All posts" | ✅ built |
 | 7 - Settings | Account and security settings (no backend change: reuses `/api/org/profile`, `/api/auth/me` and `/api/account/*`) | ✅ built (preferences pending) |
+| 6 - Academic (institutions) | Departments and Courses & programmes for the institution workspace: `GET/POST/PATCH/DELETE /api/institution/academic/*`, 50 departments / 200 courses (server-enforced), programmes public on the institution's About tab | ✅ built |
 | Team, documents, notifications, applications | see "Pending decisions" | blocked |
 
 ## Layout
@@ -24,10 +25,12 @@ reason, never as working pages.
 responses, Communication, Settings) **inside** `<AppShell variant="org">`, so
 the top bar and every individual user's screen are unchanged. Groups collapse;
 below the `lg` breakpoint the sidebar becomes a "Dashboard menu" toggle. Only
-built pages are links (today: Dashboard, Feed, Organisation profile, Verification
-status, Create post, My posts, Drafts, Account settings, Security settings); each
-pending item is disabled, badged "Pending" and carries its reason for screen
-readers.
+built pages are links. Organisations: Dashboard, Feed, Organisation profile,
+Verification status, Create post, My posts, Drafts, Account settings, Security
+settings. Institutions additionally get an Academic group after the profile
+pages: Departments (`/org/departments`) and Courses & programmes
+(`/org/courses`). Each pending item is disabled, badged "Pending" and carries
+its reason for screen readers.
 
 ## API: `GET /api/org/dashboard`
 
@@ -95,7 +98,17 @@ endpoint, and another organisation's admin gets a 404 - never a 403 - for a
 post that is not theirs.
 | `/org/settings/account` | The organisation account (name, type, work domain and its verification, status, contact email) and the admin's own sign-in details - the same tiles individuals use, with the **email locked** (may only move within the organisation's verified work domain - see security findings) |
 | `/org/settings/security` | The shared password card (`POST /api/account/password`; changing it signs out every other device), a note on signed-in devices, and the admin's real access and permissions |
+| `/org/departments` | Institutions only (organisations see a locked card and the API answers 403): list, add, rename and remove departments (code + name, unique code per institution, 409 on a clash, 50 max). Removing one leaves its courses untouched - they become institution-wide |
+| `/org/courses` | Institutions only: list, add, edit and remove programmes (name, type: degree \| diploma \| certificate \| doctoral \| fellowship, duration from the approved fixed list, 200 max), optionally linked to a department; deleting a course is final |
 | `/org/verification` | Current status and the team's reason, how verification works (work-email domain, no documents), domain proof date, full history. Read-only: nothing on it can change the status |
+
+**Public pages** — an institution page (`/institution/<slug>`) additionally
+lists its programmes on the **About tab**, grouped under a department
+(institution-wide programmes last, name-sorted); only name, type and duration
+are shown. The admin's own landing view renders the same block. The
+`GET /api/org/profile` owner view and `GET /api/pages/:kind/:slug` public view
+both carry the list (capped at 200, sorted by department then name);
+organisations carry an empty list. Departments are never listed publicly.
 
 ## API: `GET /api/org/verification`
 
@@ -132,6 +145,7 @@ role model lands).
 | View the dashboard and its figures | ✅ own organisation only | ❌ 403 | ❌ (own `/api/platform/*` routes) |
 | Edit the organisation profile | ✅ own | ❌ | ❌ |
 | Create, edit and publish posts | ✅ own organisation only | ✅ own | ❌ |
+| Manage departments and programmes (institutions) | ✅ institution kind only (organisations: 403) | ❌ | ❌ |
 | Change verification status | ❌ | ❌ | ✅ approve / reject / suspend / reinstate |
 | Invite or manage members, roles | ❌ not built (pending decision) | ❌ | ❌ |
 
@@ -151,7 +165,6 @@ role model lands).
 | Sign-up type list (`incubator`, `industry_body`) | Decided: the web sign-up dropdown is left as-is; the two types remain API-only. |
 | Applications | In scope - LinkedIn-jobs-like, kept simple; the workflow is designed when its phase starts. |
 | Notifications | In scope - in-app only, minimal; the scope is designed when its phase starts. |
-| Departments, Courses & programmes | In scope - name + type + duration, public on the institution page; CRUD in the workspace; designed when its phase starts. |
 | TC_COL_002 student and mentor counts | Students are not linked to their institution yet (TC_COL_001). |
 
 ## Tests
@@ -168,6 +181,13 @@ role model lands).
 - Backend: `src/organisation/org-dashboard.http.spec.ts` - exact counts against
   inserted rows, no data from a second organisation, deleted posts/comments
   excluded, activity filtering and order, institution support, every access rule.
+- Backend: `src/academic/institution-academic.service.spec.ts` - 19 cases: the
+  admin gate inputs, caps (50/200), 409 on a code clash, cross-institution
+  404, department-deletion unlinks courses, department re-link rules.
+- Backend: `src/academic/institution-academic.http.spec.ts` - the same flow
+  over real HTTP with a second institution as the outsider, plus the public
+  programmes list on the approved institution page. Requires Postgres and
+  Redis; skipped locally, runs in CI.
 - Backend: `src/account/account.service.spec.ts` - the work-domain gate: an
   organisation or institution admin may only move their sign-in email to another
   address on the verified work domain; refused off-domain, refused before the
@@ -193,7 +213,13 @@ role model lands).
   security: password change through the shared card, disabled until the
   account is known, access and permissions) and
   `src/components/org/OrgWorkspace.test.tsx` (navigation: active page,
-  pending items never links, collapsible groups, mobile toggle).
+  pending items never links, collapsible groups, mobile toggle),
+  `src/app/org/departments/page.test.tsx` and
+  `src/app/org/courses/page.test.tsx` (institution CRUD: list, add with
+  normalised fields, inline edit, two-step delete, empty/loading/error
+  states, 403 for organisations) and
+  `src/components/org/PublicOrgPage.test.tsx` (institution About tab lists
+  the programmes grouped under departments; hidden when absent).
 
 Preview without a backend: `/org/dashboard?preview=1&filled=1` (also
 `/org/profile?preview=1` and `/org/verification?preview=1`)
