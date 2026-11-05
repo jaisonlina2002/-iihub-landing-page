@@ -349,6 +349,7 @@ decision on privacy changes it in one place and nowhere else.
 | Endpoint | Answers |
 |---|---|
 | `GET /api/feed?limit=&offset=&domain=&type=` | The published-feed page |
+| `GET /api/feed?account=mine&limit=&cursor=` | One account's own posts (see below) |
 | `GET /api/feed/:postId` | One published post, full body + attachment metadata |
 | `GET /api/feed/:postId/attachments/:attachmentId/file` | The file itself, only after a clean scan |
 
@@ -357,9 +358,11 @@ decision on privacy changes it in one place and nowhere else.
 | Name | Rule |
 |---|---|
 | `limit` | Whole number; values outside `1..50` are clamped into `1..50` (`limit=0` serves one row, `limit=500` behaves as 50). |
-| `offset` | Whole number, default `0`; negative behaves as `0`. |
+| `offset` | Whole number, default `0`; negative behaves as `0`. Only the global page uses it. |
 | `domain` | Optional; must be a real catalog domain id (`academic_research`, `ventures_innovation`, `talent_opportunities`, `ecosystem_enablement`) or `400`. Filters the post types that belong to the domain. |
 | `type` | Optional; must be a real post type code or `400`. |
+| `account` | Optional; only `mine` is accepted, anything else is `400`. Scopes the page to the viewer's own account. |
+| `cursor` | Optional opaque keyset cursor from a previous `account=mine` page, max 120 chars. **Only valid with `account=mine`** — sent anywhere else it is `400`, never silently ignored. A cursor this endpoint did not issue is also `400`. |
 
 Anything not declared above (`accountId`, `authorId`, …) is rejected `400` by
 the same forbid-non-whitelisted rule as credits/check.
@@ -368,7 +371,7 @@ the same forbid-non-whitelisted rule as credits/check.
 
 `total` is the count of published posts matching the filters, across all pages;
 "load more" stops at it. Posts are **newest first** (`published_at` desc, the
-existing `posts_type_published_idx` serves this directly).
+`posts_feed_published_idx` serves this directly).
 
 | FeedItem field | Shape |
 |---|---|
@@ -378,14 +381,39 @@ existing `posts_type_published_idx` serves this directly).
 | `title`, `excerpt` | `string \| null`. `excerpt` is the body shortened to 280 characters (an ellipsis marks truncation); the full body only comes back per post. |
 | `tags` | `string[] \| string \| null` — **as saved**. The web reads it with `tagsOf()` (`apps/web/src/lib/posts/api.ts`), which already handles both a list and the comma-joined string the create page writes. |
 | `publishedAt` | ISO timestamp |
-| `author` | `{ displayName: string, avatarUrl: string \| null }` |
+| `author` | `{ displayName: string, avatarUrl: string \| null, logoUrl: string \| null, verified: boolean }` |
 
 ### `author` resolution
 
-An **individual** post carries the person's full name and avatar. An
-**organisation** or **institution** post carries the body's display name
-(organisation legal name / institution name) and no avatar — never the name of
-the person who pressed publish.
+An **individual** post carries the person's full name and avatar, with
+`logoUrl: null` and `verified: false` — a person has no entity verification.
+An **organisation** or **institution** post carries the body's display name
+(organisation legal name / institution name), no avatar, the body's `logoUrl`,
+and `verified` read from `organizations.verified` / `institutions.verified`
+(the work-email domain approval). The web draws the verified tick from this
+field alone — never from "the author is an organisation".
+
+### The account's own feed — `GET /api/feed?account=mine`
+
+Answers `200 { posts: FeedItem[], nextCursor: string | null }` — **no
+`total`**. The page is one account's published posts (a person's own, or their
+organisation's / institution's), newest first, walked by keyset cursor:
+
+- The account is resolved from the session alone (active membership of any
+  role for an organisation/institution; never from the query string). No row
+  to read as — deleted user, removed membership — is `403`, not a silent empty
+  page.
+- `nextCursor` is an opaque `base64url("<epoch ms>|<post id>")` naming the
+  last row served; the next request with it returns rows strictly after that
+  position in `(published_at desc, id desc)`. `null` means no more rows.
+- "Is there more?" is the one row beyond `limit` (`take: limit + 1`), so the
+  route never runs a `count(*)`. Served by `posts_account_published_idx`
+  (migration `20261105100000`): equality prefix + partial predicate + full
+  `ORDER BY` including the `id` tie-break, so each page is an index scan with
+  no sort node. **Scale note: `EXPLAIN (ANALYZE, BUFFERS)` at ≥ 1M rows was
+  not measured for this index.**
+- `domain`/`type` filters work here too; `offset` does not (it is ignored by
+  this scope — cursor only).
 
 ### Single post — `GET /api/feed/:postId`
 
