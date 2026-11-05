@@ -21,7 +21,7 @@ export interface PostAttachment {
 /** The multipart field the backend expects (attachment-policy.ts: FIELD). */
 const FIELD = 'file';
 
-/** The shared 10 s timeout is too tight for a 50 MB file on a slow link. */
+/** The shared 10 s timeout is too tight for a 20 MB file on a slow link. */
 const UPLOAD_TIMEOUT_MS = 5 * 60 * 1000;
 
 /** `GET /api/posts/:postId/attachments` — every attachment of one post. */
@@ -55,6 +55,10 @@ export async function uploadPostAttachment(
       `/api/posts/${postId}/attachments`,
       body,
       {
+        // The client defaults to application/json; for a FormData body the
+        // browser must set the multipart header and boundary itself, or the
+        // server's multer sees no file at all ("Choose a file to upload.").
+        headers: { "Content-Type": undefined },
         timeout: UPLOAD_TIMEOUT_MS,
         onUploadProgress: (event) => {
           if (!onProgress || !event.total) return;

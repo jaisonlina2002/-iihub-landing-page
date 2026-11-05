@@ -6,6 +6,8 @@ import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "rea
 import type { FeedPost } from "@/lib/api/feed";
 import { teamMembersOf } from "@/lib/posts/post-schema";
 
+import CodeDocumentHub from "./CodeDocumentHub";
+
 /**
  * The five-tab project workspace under a feed card, laid out like the
  * prototype's "PROJECT MULTI-TAB PORTAL WORKSPACE" (home.html,
@@ -15,7 +17,8 @@ import { teamMembersOf } from "@/lib/posts/post-schema";
  *   💬 Public Reviews        everyone reads and sends observations
  *   🔒 Team Live Chat        author + tagged team only; a locked notice otherwise
  *   📝 Research Blogs        blog / notes links from the post, team can log milestones
- *   📁 Code & Document Hub   repo, document and CAD/BOM links from the post
+ *   📁 Code & Document Hub   research PDF, GitHub / Drive and demo video, locked
+ *                            behind an NDA for patented / ready-for-patent work
  *   📣 Share & Promote       a ready post draft, copy button and share links
  *
  * The whole block sits above the card's stretched title link (relative z-10)
@@ -61,8 +64,6 @@ const isHttp = (v: unknown): v is string => typeof v === "string" && /^https?:\/
 
 /** Links the card already turns into its own button (Register, Apply…). */
 const CTA_KEY = /register|apply|ctalink|booking/i;
-const CODE_KEY = /git(hub|lab)?|repo|code|source/i;
-const CAD_KEY = /cad|bom|drawing|schematic|blueprint/i;
 const BLOG_KEY = /blog|notes?|milestone|update|journal|medium|substack/i;
 
 const LABELS: Record<string, string> = {
@@ -196,11 +197,6 @@ export default function PostCardTabs({ post, viewerName }: { post: FeedPost; vie
 
   const links = postLinks(post);
   const blogLinks = links.filter((l) => BLOG_KEY.test(l.key));
-  const hubLinks = links.filter((l) => !BLOG_KEY.test(l.key));
-  const codeLinks = hubLinks.filter((l) => CODE_KEY.test(l.key));
-  const cadLinks = hubLinks.filter((l) => !CODE_KEY.test(l.key) && CAD_KEY.test(l.key));
-  const docLinks = hubLinks.filter((l) => !CODE_KEY.test(l.key) && !CAD_KEY.test(l.key));
-  const files = post.attachmentCount ?? 0;
 
   const title = post.title ?? "my project";
   const postPath = `/post/${post.id}`;
@@ -289,13 +285,7 @@ export default function PostCardTabs({ post, viewerName }: { post: FeedPost; vie
               aria-selected={on}
               aria-controls={panelId(tab.key)}
               tabIndex={on ? 0 : -1}
-              onClick={(e) => {
-                // Every tab stops the click here: it must not fall through
-                // to the card or its stretched title link.
-                e.stopPropagation();
-                e.preventDefault();
-                setActive(tab.key);
-              }}
+              onClick={() => setActive(tab.key)}
               onKeyDown={(e) => onTabKey(e, index)}
               className={`shrink-0 cursor-pointer whitespace-nowrap px-3 py-1 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3525cd] ${
                 on ? "border-b border-[#4f46e5] text-[#4f46e5]" : "border-b border-transparent hover:text-[#0b1c30]"
@@ -460,90 +450,8 @@ export default function PostCardTabs({ post, viewerName }: { post: FeedPost; vie
           </>
         ) : null}
 
-        {/* 📁 Code & Document Hub */}
-        {active === "hub" ? (
-          <div className="space-y-3">
-            {hubLinks.length === 0 && files === 0 ? (
-              <Empty>No code repositories, documents or CAD/BOM files are linked to this post yet.</Empty>
-            ) : null}
-            {codeLinks.length > 0 ? (
-              <div className="space-y-1.5">
-                <span className={sectionLabel}>Active repositories</span>
-                <ul className="flex flex-col gap-2">
-                  {codeLinks.map((l) => (
-                    <li key={l.key}>
-                      <a
-                        href={l.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center justify-between gap-2 rounded-lg bg-[#0F172A] px-3 py-2 text-left font-bold text-white shadow transition-colors hover:bg-[#1E293B]"
-                      >
-                        <span className="shrink-0">{l.label}</span>
-                        <span className="truncate font-mono text-[9px] text-slate-300">{hostOf(l.href)}</span>
-                        <span className="sr-only"> (opens in a new tab)</span>
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-            {docLinks.length > 0 || files > 0 ? (
-              <div className="space-y-1.5">
-                <span className={sectionLabel}>Documents</span>
-                <ul className="flex flex-col gap-2">
-                  {docLinks.map((l) => (
-                    <li key={l.key}>
-                      <a
-                        href={l.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white p-2.5 transition-colors hover:border-[#c3c0ff]"
-                      >
-                        <span className="text-xs font-bold text-[#0b1c30]">{l.label}</span>
-                        <span className="truncate font-mono text-[9px] text-[#777587]">{hostOf(l.href)}</span>
-                        <span className="sr-only"> (opens in a new tab)</span>
-                      </a>
-                    </li>
-                  ))}
-                  {files > 0 ? (
-                    <li>
-                      <Link
-                        href={postPath}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white p-2.5 transition-colors hover:border-[#c3c0ff]"
-                      >
-                        <span className="text-xs font-bold text-[#0b1c30]">
-                          {files} {files === 1 ? "file" : "files"} attached
-                        </span>
-                        <span className="text-[10px] font-semibold text-[#3525cd]">Open post to download</span>
-                      </Link>
-                    </li>
-                  ) : null}
-                </ul>
-              </div>
-            ) : null}
-            {cadLinks.length > 0 ? (
-              <div className="space-y-1.5">
-                <span className={sectionLabel}>CAD &amp; BOM</span>
-                <ul className="flex flex-col gap-2">
-                  {cadLinks.map((l) => (
-                    <li key={l.key}>
-                      <a
-                        href={l.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white p-2.5 transition-colors hover:border-[#c3c0ff]"
-                      >
-                        <span className="text-xs font-bold text-[#0b1c30]">{l.label}</span>
-                        <span className="truncate font-mono text-[9px] text-[#777587]">{hostOf(l.href)}</span>
-                        <span className="sr-only"> (opens in a new tab)</span>
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+        {/* 📁 Code & Document Hub — its own component: links, demo player and the patent / NDA lock. */}
+        {active === "hub" ? <CodeDocumentHub post={post} /> : null}
 
         {/* 📣 Share & Promote */}
         {active === "promote" ? (

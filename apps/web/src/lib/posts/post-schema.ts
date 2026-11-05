@@ -132,7 +132,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     fields: [
       { key: 'institution', label: 'College / institution', kind: 'text', required: true, placeholder: 'e.g., IIT Patna, Dept. of Electrical Engineering' },
       { key: 'domain', label: 'Domain / subject area', kind: 'text', required: true, placeholder: 'e.g., Agriculture and drone systems' },
-      { key: 'mentor', label: 'Faculty mentor', kind: 'text', required: true, placeholder: 'Name and affiliation, e.g., Dr. K. Venkataraman (IISc)' },
+      { key: 'mentor', label: 'Faculty mentor', kind: 'text', required: false, placeholder: 'Name and affiliation, e.g., Dr. K. Venkataraman (IISc)' },
       {
         key: 'teamMembers',
         label: 'Team members',
@@ -163,7 +163,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       badge: 'ip',
       stats: ['institution', 'mentor', 'projectStatus'],
       facts: ['domain'],
-      cta: [{ key: 'repo', label: 'View repository' }],
+      cta: [],
     },
   },
   pg_project: {

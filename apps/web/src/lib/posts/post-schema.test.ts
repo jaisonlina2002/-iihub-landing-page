@@ -97,8 +97,10 @@ describe('post type schemas: every type asks its own fields', () => {
 describe('what a type needs before it can be published', () => {
   it('lists every empty required field of that type, and nothing a draft would need', () => {
     const errors = detailErrors('ug_stem_project', {});
-    expect(Object.keys(errors).sort()).toEqual(['domain', 'institution', 'ip', 'mentor', 'projectStatus']);
-    expect(errors.mentor).toBe('Faculty mentor is required to publish.');
+    expect(Object.keys(errors).sort()).toEqual(['domain', 'institution', 'ip', 'projectStatus']);
+    // Mentor and team members are optional: a solo project publishes clean.
+    expect(errors.mentor).toBeUndefined();
+    expect(errors.teamMembers).toBeUndefined();
     // The optional repository link is not in the list.
     expect(errors.repo).toBeUndefined();
   });

@@ -2,6 +2,11 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import type { FeedPost } from "@/lib/api/feed";
 import { cardView, fieldText, teamMembersOf, type TeamMember } from "@/lib/posts/post-schema";
+// The author's "Show to other users" switches (Settings → Profile section
+// visibility). Until the profile API carries the author's preference, the
+// switches stored in this browser are honoured here, exactly like the NDA
+// ledger's local stage (lib/posts/nda.ts).
+import { isSectionPublic } from "@/lib/profile/sectionVisibility";
 import { initialsOf } from "@/lib/text";
 
 import Glyph from "./Glyph";
@@ -171,7 +176,7 @@ function AuthorProfile({ post, look }: { post: FeedPost; look: Look }) {
         </p>
       ) : (
         <>
-          {profile?.bio || individual ? (
+          {(profile?.bio || individual) && isSectionPublic("about") ? (
             <Section title="About">
               <p className="break-words text-sm leading-relaxed text-[#464555]">
                 {profile?.bio || "No bio shared yet."}
@@ -188,7 +193,7 @@ function AuthorProfile({ post, look }: { post: FeedPost; look: Look }) {
             </Section>
           ) : null}
 
-          {profile && profile.skills.length > 0 ? (
+          {profile && profile.skills.length > 0 && isSectionPublic("skills") ? (
             <Section title="Skills">
               <ul className="flex flex-wrap gap-1.5">
                 {profile.skills.map((skill) => (

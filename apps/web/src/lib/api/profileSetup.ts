@@ -181,6 +181,17 @@ function mapStep2(p: ProfileStep2Payload) {
       // Still works here: no end date is sent.
       endYear: e.current ? undefined : yearOf(e.end),
       endMonth: e.current ? undefined : monthOf(e.end),
+      // Projects worked on at this organisation; only filled ones ride along.
+      projects: (e.projects ?? [])
+        .filter((project) => project.projectName.trim() !== "")
+        .map((project) => ({
+          projectName: project.projectName.trim(),
+          projectRole: project.projectRole.trim() || undefined,
+          techStack: project.techStack.trim() || undefined,
+          projectDescription: project.projectDescription.trim() || undefined,
+          projectUrl: project.projectUrl.trim() || undefined,
+          githubUrl: project.githubUrl.trim() || undefined,
+        })),
     })),
   };
 }
@@ -252,6 +263,19 @@ function fromApi(response: any): ProfileSetupData {
       end: monthYearFrom(exp.endMonth, exp.endYear),
       // No end date saved = current role.
       current: Boolean(exp.startYear) && !exp.endYear,
+      // Projects under this role, when the server stored them.
+      projects: Array.isArray(exp.projects)
+        ? exp.projects
+            .filter((p: any) => str(p?.projectName) !== "")
+            .map((p: any) => ({
+              projectName: str(p?.projectName),
+              projectRole: str(p?.projectRole),
+              techStack: str(p?.techStack),
+              projectDescription: str(p?.projectDescription),
+              projectUrl: str(p?.projectUrl),
+              githubUrl: str(p?.githubUrl),
+            }))
+        : undefined,
     })),
     skills: Array.isArray(raw.skills) ? raw.skills.map(String) : [],
     languages: Array.isArray(raw.languages)

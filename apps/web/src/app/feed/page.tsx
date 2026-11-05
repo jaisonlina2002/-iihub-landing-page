@@ -9,7 +9,7 @@ import Avatar from "@/components/app/Avatar";
 import CoverPicker from "@/components/app/CoverPicker";
 import {
   Briefcase, Building2, ChevronRight, CircleCheck, CircleHelp, CirclePlus, FileText, Flame, FlaskConical, GraduationCap,
-  Heart, LayoutGrid, MapPin, Network, Plus, Repeat2, Rocket, Settings, Trophy, type LucideIcon,
+  Heart, LayoutGrid, MapPin, Network, Plus, Repeat2, Rocket, Settings, Trophy, Zap, type LucideIcon,
 } from "lucide-react";
 import PostModal from "@/components/app/PostModal";
 import { fetchProfileMetrics, type PostStats, type ProfileMetrics } from "@/lib/api/engagement";
@@ -219,7 +219,7 @@ export default function HomePage() {
 
   return (
     <AppShell credits={balance}>
-      <div className="mx-auto grid max-w-[1240px] gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[17rem_minmax(0,1fr)_17.5rem]">
+      <div className="mx-auto grid max-w-[1440px] gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[17rem_minmax(0,1fr)_17.5rem]">
         <aside aria-label="Your profile" className="order-2 space-y-5 lg:order-none lg:col-start-2 lg:row-start-1 xl:sticky xl:top-[88px] xl:col-start-1 xl:max-h-[calc(100vh-104px)] xl:self-start no-scrollbar xl:overflow-y-auto xl:overscroll-contain xl:pb-2">
           {/* The profile card, as in the design: cover with the photo on its edge, name, handle, place, school, roles, links */}
           <section aria-label="Your profile card" className="rounded-2xl border border-[#c3ceec] bg-white shadow-card">
@@ -359,6 +359,42 @@ export default function HomePage() {
               <Link href="/login" className="font-semibold underline">Log in</Link>
             </p>
           ) : null}
+
+          {/* The prototype's action strip: post, the wallet ledger, recharge. */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/create"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#3525cd] px-4 py-2 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+            >
+              <Plus className="h-4 w-4" strokeWidth={2.4} aria-hidden="true" />
+              Post
+            </Link>
+            <span
+              role="status"
+              aria-live="polite"
+              title="Publishing a post spends one credit"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#e5eeff] px-4 py-2 text-sm font-bold tabular-nums text-[#3525cd]"
+            >
+              Wallet Token Ledger: <span aria-hidden="true">🪙</span> {balance ?? "…"}
+            </span>
+            {topUp ? (
+              <a
+                href={topUp}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#FF9933] px-4 py-2 text-sm font-bold text-[#0F172A] shadow-sm transition-colors hover:bg-[#F59E0B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF9933]"
+              >
+                <Zap className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
+                Recharge UPI
+              </a>
+            ) : (
+              <span
+                title="Top up is coming soon."
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF9933]/60 px-4 py-2 text-sm font-bold text-[#0F172A]"
+              >
+                <Zap className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
+                Recharge UPI
+              </span>
+            )}
+          </div>
 
           {/* Composer, as in the design */}
           <section aria-label="Create a post" className="flex flex-col gap-3.5 rounded-2xl border border-[#c3ceec] bg-white p-4 shadow-card sm:p-5">

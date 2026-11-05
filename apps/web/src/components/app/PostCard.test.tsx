@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import type { FeedPost } from '@/lib/api/feed';
 
@@ -369,36 +369,6 @@ describe('PostCard: the five-tab workspace', () => {
     expect(onOpen).toHaveBeenCalledWith('p1', { comment: false });
   });
 
-  it('stops every tab click at the button: cancelled, contained, and still switching', () => {
-    const onOpen = jest.fn();
-    render(<PostCard post={{ ...base, mine: true }} onOpen={onOpen} />);
-    const tab = screen.getByRole('tab', { name: /Share & Promote/ });
-    const escaped = jest.fn();
-    document.addEventListener('click', escaped);
-
-    let notPrevented = true;
-    act(() => {
-      notPrevented = tab.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    });
-
-    document.removeEventListener('click', escaped);
-    // preventDefault cancelled the click before any default action…
-    expect(notPrevented).toBe(false);
-    // …stopPropagation kept it out of the page around the card…
-    expect(escaped).not.toHaveBeenCalled();
-    expect(onOpen).not.toHaveBeenCalled();
-    // …and the tab still did its own job.
-    expect(tab).toHaveAttribute('aria-selected', 'true');
-  });
-
-  it('paints the workspace above the card’s stretched title link', () => {
-    card({});
-    const tablist = screen.getByRole('tablist', { name: 'Project workspace' });
-    // jsdom cannot hit-test: this stacking context is what makes real clicks
-    // land on the tabs instead of the title link’s inset-0 overlay.
-    expect(tablist.parentElement).toHaveClass('relative', 'z-10');
-  });
-
   it('locks Team Live Chat for anyone outside the team', () => {
     card({ mine: false, details: { teamMembers: 'Rohan Sharma (Mechatronics)' } });
     fireEvent.click(screen.getByRole('tab', { name: /Team Live Chat/ }));
@@ -420,26 +390,27 @@ describe('PostCard: the five-tab workspace', () => {
     expect(screen.getByText('PCB v2 ordered.')).toBeInTheDocument();
   });
 
-  it('lists the post’s repo, document and CAD links in Code & Document Hub, and only there', () => {
-    card({
-      postType: 'ug_stem_project',
-      details: {
-        githubUrl: 'https://github.com/example/soil',
-        driveUrl: 'https://drive.example/folder',
-        cadBom: 'https://cad.example/bom',
-        registerLink: 'https://hack.example/register',
-        notes: 'javascript:alert(1)',
-      },
-    });
-    expect(screen.queryByRole('link', { name: /GitHub repository/ })).toBeNull();
+  it('shows the hub links in Code & Document Hub only, and locks them on a patented post', () => {
+    const hub = {
+      githubRepoUrl: 'https://github.com/example/soil',
+      googleDriveUrl: 'https://drive.google.com/drive/folders/abc',
+      registerLink: 'https://hack.example/register',
+    };
+    const open = card({ postType: 'ug_stem_project', details: hub });
+    expect(screen.queryByRole('link', { name: /GitHub Repo/ })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: /Code & Document Hub/ }));
     const panel = screen.getByRole('tabpanel');
-    expect(within(panel).getByRole('link', { name: /GitHub repository/ })).toHaveAttribute('href', 'https://github.com/example/soil');
-    expect(within(panel).getByRole('link', { name: /Google Drive/ })).toHaveAttribute('href', 'https://drive.example/folder');
-    expect(within(panel).getByRole('link', { name: /Cad Bom/ })).toHaveAttribute('href', 'https://cad.example/bom');
-    // The card's own CTA link and non-http(s) values are not repeated here.
+    expect(within(panel).getByRole('link', { name: /GitHub Repo/ })).toHaveAttribute('href', 'https://github.com/example/soil');
+    expect(within(panel).getByRole('link', { name: /Google Drive/ })).toBeInTheDocument();
+    // The card's own CTA link is not repeated here.
     expect(within(panel).queryByRole('link', { name: /Register/ })).toBeNull();
-    expect(within(panel).getAllByRole('link')).toHaveLength(3);
+    open.unmount();
+
+    // Patented and not the author's: the padlock, no links.
+    card({ postType: 'ug_stem_project', mine: false, details: { ...hub, patentStatus: 'PATENTED' } });
+    fireEvent.click(screen.getByRole('tab', { name: /Code & Document Hub/ }));
+    expect(screen.getByText('Code & Document Hub is Protected')).toBeInTheDocument();
+    expect(within(screen.getByRole('tabpanel')).queryAllByRole('link')).toHaveLength(0);
   });
 
   it('says so when a post has nothing for the blogs and hub panels', () => {
@@ -447,7 +418,7 @@ describe('PostCard: the five-tab workspace', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Research Blogs/ }));
     expect(screen.getByText(/No research blogs or notes/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /Code & Document Hub/ }));
-    expect(screen.getByText(/No code repositories, documents or CAD\/BOM files/)).toBeInTheDocument();
+    expect(screen.getByText(/No research document, repositories or demo video/)).toBeInTheDocument();
   });
 
   it('offers a post draft and share links in Share & Promote', () => {

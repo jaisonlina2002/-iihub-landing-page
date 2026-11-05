@@ -49,6 +49,8 @@ jest.mock('@/lib/api/activity', () => ({
 // Unless a test says otherwise, the person has no activity yet.
 beforeEach(() => {
   mockFetchActivity.mockReset().mockResolvedValue([]);
+  // Visibility switches live in localStorage; every test starts neutral.
+  window.localStorage.clear();
 });
 
 describe('Profile panel', () => {
@@ -59,10 +61,10 @@ describe('Profile panel', () => {
     // The export previews also print the headline, so look in the profile card itself.
     expect(within(screen.getByRole('region', { name: 'Profile' })).getByText('Robotics Intern · IIT Patna Agritech Lab')).toBeInTheDocument();
     expect(screen.getByText(/lightweight electronic telemetry/)).toBeInTheDocument();
-    // One Edit Profile option for every section, and none goes to the setup wizard.
+    // One global "Edit Profile" option, plus a dedicated Edit button per card.
     expect(screen.getAllByRole('button', { name: 'Edit Profile' })).toHaveLength(1);
-    for (const name of ['Edit about me', 'Edit career timeline', 'Edit skills and links']) {
-      expect(screen.queryByRole('button', { name })).toBeNull();
+    for (const name of ['Edit about me', 'Edit education', 'Edit work experience', 'Edit certifications', 'Edit skills and links']) {
+      expect(screen.getAllByRole('button', { name })).toHaveLength(1);
     }
     expect(screen.queryByRole('link', { name: /edit/i })).toBeNull();
   });
@@ -97,11 +99,52 @@ describe('Profile panel', () => {
     expect(links[0]).toHaveAttribute('rel', expect.stringContaining('noopener'));
   });
 
-  it('opens the PDF export from the profile card', () => {
+  it('opens the editor straight on a section from that card’s own Edit button', () => {
+    const heard: unknown[] = [];
+    const listen = (e: Event) => heard.push((e as CustomEvent<string>).detail);
+    window.addEventListener('iihub:edit-profile', listen);
     render(<ProfilePanel />);
-    expect(screen.queryByRole('dialog', { name: 'Export profile as PDF' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Export as PDF' }));
-    expect(screen.getByRole('dialog', { name: 'Export profile as PDF' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit education' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit skills and links' }));
+    expect(heard).toEqual(['education', 'skills']);
+    window.removeEventListener('iihub:edit-profile', listen);
+  });
+
+  describe('section visibility (privacy)', () => {
+    const store = 'iihub:profile:section-visibility';
+    const setState = (partial: Record<string, boolean>) =>
+      window.localStorage.setItem(
+        store,
+        JSON.stringify({ about: true, skills: true, education: true, experience: true, certifications: true, ...partial }),
+      );
+
+    it('shows the owner every section, each marked Public or Hidden', () => {
+      setState({ about: false, certifications: false });
+      render(<ProfilePanel />);
+      expect(screen.getAllByText('Hidden')).toHaveLength(2);
+      expect(screen.getAllByText('Public')).toHaveLength(3);
+      // The owner still sees the sections they hid.
+      expect(screen.getByRole('region', { name: 'Certifications' })).toBeInTheDocument();
+      expect(screen.getByText(/lightweight electronic telemetry/)).toBeInTheDocument();
+    });
+
+    it("renders only the public sections on anyone else's profile view", () => {
+      setState({ skills: false, education: false });
+      render(<ProfilePanel isOwner={false} />);
+      expect(screen.queryByRole('region', { name: 'Education' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Skills & Links' })).toBeNull();
+      expect(screen.getByRole('region', { name: 'Work Experience' })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Certifications' })).toBeInTheDocument();
+      // No privacy pills on someone else's profile.
+      expect(screen.queryByText('Hidden')).toBeNull();
+      expect(screen.queryByText('Public')).toBeNull();
+    });
+
+    it('defaults every section to public', () => {
+      render(<ProfilePanel />);
+      expect(screen.getAllByText('Public')).toHaveLength(5);
+      expect(screen.queryByText('Hidden')).toBeNull();
+    });
   });
 
   describe("Activity: the owner's own log, hidden from everyone else", () => {

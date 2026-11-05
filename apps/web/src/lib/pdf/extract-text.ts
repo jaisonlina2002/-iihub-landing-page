@@ -8,6 +8,15 @@
  * text layer and come back as "".
  */
 export async function extractPdfText(file: File, maxPages = 8): Promise<string> {
+  // A damaged PDF can leave the parser waiting forever; fail honestly after
+  // 20s (the row shows "failed", the upload itself is never affected).
+  return Promise.race([
+    readPdfText(file, maxPages),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("PDF parsing timed out")), 20_000)),
+  ]);
+}
+
+async function readPdfText(file: File, maxPages: number): Promise<string> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   // One shared worker, bundled by webpack as a real module worker.
   if (!pdfjs.GlobalWorkerOptions.workerPort) {

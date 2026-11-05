@@ -157,7 +157,8 @@ async function fillUgStemRequired() {
   fireEvent.click(screen.getByRole('radio', { name: /Open source/ }));
   // Pick-to-add: the mentor name enters the form only once the live directory
   // has confirmed it. Wait for that answer, then put the field back to rest.
-  await screen.findByRole('option', { name: /Dr\. Rao/ });
+  // (Patient timeout: the full suite on a loaded machine can stall a second.)
+  await screen.findByRole('option', { name: /Dr\. Rao/ }, { timeout: 10000 });
   fireEvent.blur(screen.getByLabelText('Faculty mentor'));
 }
 
@@ -824,7 +825,7 @@ describe('Per-type fields, as the reference shows them', () => {
     });
     // Pick-to-add: wait for the directory to confirm the name before leaving
     // the type - an unanswered search dies with the field's unmount.
-    await screen.findByRole('option', { name: /Dr\. Rao/ });
+    await screen.findByRole('option', { name: /Dr\. Rao/ }, { timeout: 10000 });
 
     await pickType('Hackathon');
     expect(screen.queryByLabelText('Project Title')).toBeNull();

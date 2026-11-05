@@ -35,18 +35,42 @@ import {
   type FieldErrors,
 } from "@/lib/posts/post-form";
 import { detailErrors, detailsFromValues, type DetailErrors } from "@/lib/posts/post-schema";
-import { generateSummary } from "@/lib/pdf/summary";
+import { autofillFromText, HUB_KEYS, type HubKey } from "@/lib/autofill/autofill";
+import { fieldsForAutofill } from "@/lib/autofill/fields";
+import { summaryCategoryOf } from "@/lib/pdf/summary";
 import TypeFields from "@/components/create/TypeFields";
 
+/** The Code & Document Hub inputs, in the order the form shows them. */
+const HUB_LINKS: readonly { key: Exclude<HubKey, "patentStatus">; label: string; placeholder: string }[] = [
+  { key: "documentPdfUrl", label: "Research document (PDF link)", placeholder: "https://…/report.pdf" },
+  { key: "githubRepoUrl", label: "GitHub repository", placeholder: "https://github.com/your-team/project" },
+  { key: "googleDriveUrl", label: "Google Drive folder", placeholder: "https://drive.google.com/drive/folders/…" },
+  { key: "demoVideoUrl", label: "Demo video", placeholder: "YouTube, Vimeo, Google Drive or .mp4 link" },
+];
+
+const HUB_LABEL: Record<HubKey, string> = {
+  documentPdfUrl: "Research document",
+  githubRepoUrl: "GitHub repository",
+  googleDriveUrl: "Google Drive folder",
+  demoVideoUrl: "Demo video",
+  patentStatus: "Patent status",
+};
+
+const isHttpUrl = (v: string) => /^https?:\/\/\S+$/i.test(v);
+
 /**
- * What the Description says about the last PDF picked: it filled an empty
- * box, it found text but the box already had some (the person chooses), or
- * it found no text to use.
+ * What the last attachment filled in: the field labels it filled, the ones it
+ * left alone because they were already typed, and what Undo puts back.
  */
-type PdfNote =
-  | { kind: "filled"; fileName: string }
-  | { kind: "offer"; fileName: string; text: string }
-  | { kind: "empty"; fileName: string };
+type DocNote =
+  | {
+      kind: "filled";
+      fileName: string;
+      filled: string[];
+      kept: string[];
+      undo: { typeId: string; values: Record<string, string>; tags: string | null };
+    }
+  | { kind: "nothing"; fileName: string; kept: string[] };
 
 /**
  * Create post as a two-step wizard inside milestone-2's dialog chrome.
@@ -209,7 +233,9 @@ function CreatePostForm() {
   const [editingPublished, setEditingPublished] = useState(false);
   const [catalogState, setCatalogState] = useState<CatalogState>({ status: "loading" });
   const [catalogAttempt, setCatalogAttempt] = useState(0);
-  const [pdfNote, setPdfNote] = useState<PdfNote | null>(null);
+  const [docNote, setDocNote] = useState<DocNote | null>(null);
+  // Hub links that are not http(s), by key, shown under each input.
+  const [hubErrs, setHubErrs] = useState<Partial<Record<HubKey, string>>>({});
   const mounted = useRef(true);
   const scrollArea = useRef<HTMLDivElement>(null);
 
@@ -225,12 +251,22 @@ function CreatePostForm() {
     if (scrollArea.current) scrollArea.current.scrollTop = 0;
   }, [step]);
 
-  // One check ask: the balance and whether the credit action is open.
+  // The balance in the header: read on open, and again whenever the person
+  // comes back to this tab (a top-up in the wallet tab shows at once).
   useEffect(() => {
     let alive = true;
-    fetchCreditState().then((s) => alive && setCreditState(s));
+    const refresh = () => {
+      if (document.visibilityState === "visible") {
+        fetchCreditState().then((s) => alive && setCreditState(s));
+      }
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
       alive = false;
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
     };
   }, []);
 
@@ -361,6 +397,9 @@ function CreatePostForm() {
   const bodyFieldLabel = bodyField
     ? formCfg.fields.find((f) => f.key === bodyField)?.label ?? "field above"
     : null;
+  // Patent status belongs to projects, research and startups only.
+  const category = typeId ? summaryCategoryOf(typeId) : null;
+  const showPatent = category === "research" || category === "venture";
 
   function setValue(key: string, value: string) {
     setValuesByType((previous) => ({
@@ -395,33 +434,90 @@ function CreatePostForm() {
   }
 
   /**
-   * A picked PDF's text: an empty Description is filled with a summary shaped
-   * for the selected post type (research sections for a project, value
-   * proposition / market / model for a startup, role / duties / skills for a
-   * job, theme / timeline / judging for an event — or the plain abstract when
-   * the PDF has none of those headings). Typed text is never overwritten —
-   * the person gets a "Replace description" choice instead.
+   * An attachment's text fills the form: title, Description (sectioned for
+   * this type's domain), the type's own fields, tags and the hub links /
+   * patent status. Only EMPTY inputs are filled — anything already typed is
+   * kept and listed — and every filled value stays editable. Undo clears
+   * exactly what was filled, as long as it has not been edited since.
    */
-  function handlePdfText(extractedText: string, fileName: string) {
+  function handleDocumentText(extractedText: string, fileName: string) {
     if (!typeId) return;
-    const summary = generateSummary(extractedText, typeId);
-    if (!summary) {
-      setPdfNote({ kind: "empty", fileName });
+    const fields = fieldsForAutofill(typeId);
+    const found = autofillFromText(extractedText, typeId, fields);
+    const current = valuesByType[typeId] ?? {};
+    const next: Record<string, string> = {};
+    const filled: string[] = [];
+    const kept: string[] = [];
+
+    const offer = (key: string, label: string, value: string | undefined) => {
+      if (!value) return;
+      const have = (current[key] ?? "").trim();
+      if (have) {
+        if (have !== value) kept.push(label);
+        return;
+      }
+      next[key] = value;
+      filled.push(label);
+    };
+
+    offer("title", formCfg.titleLabel || "Title", found.title);
+    for (const field of fields) offer(field.key, field.label, found.fields[field.key]);
+    offer("body", "Description", found.body);
+    for (const key of HUB_KEYS) {
+      if (key === "patentStatus" && !showPatent) continue;
+      offer(key, HUB_LABEL[key], found.hub[key]);
+    }
+    const foundTags = found.tags.join(", ");
+    const fillTags = foundTags !== "" && tags.trim() === "";
+    if (fillTags) filled.push("Tags");
+    else if (foundTags && tags.trim() !== foundTags) kept.push("Tags");
+
+    if (filled.length === 0) {
+      setDocNote({ kind: "nothing", fileName, kept });
       return;
     }
-    if (body.trim() === "") {
-      setValue("body", summary);
-      clearField("description");
-      setPdfNote({ kind: "filled", fileName });
-    } else {
-      setPdfNote({ kind: "offer", fileName, text: summary });
-    }
+    setValuesByType((previous) => ({ ...previous, [typeId]: { ...previous[typeId], ...next } }));
+    if (fillTags) setTags(foundTags);
+    setDetailErrs((previous) => {
+      const rest = { ...previous };
+      for (const key of Object.keys(next)) delete rest[key];
+      return rest;
+    });
+    if (next.title) clearField("title");
+    if (next.body) clearField("description");
+    setDocNote({
+      kind: "filled",
+      fileName,
+      filled,
+      kept,
+      undo: { typeId, values: next, tags: fillTags ? foundTags : null },
+    });
   }
 
-  function applyPdfSummary(text: string, fileName: string) {
-    setValue("body", text);
-    clearField("description");
-    setPdfNote({ kind: "filled", fileName });
+  function undoAutofill() {
+    if (docNote?.kind !== "filled") return;
+    const { typeId: undoType, values: filledValues, tags: filledTags } = docNote.undo;
+    setValuesByType((previous) => {
+      const row = { ...previous[undoType] };
+      for (const [key, value] of Object.entries(filledValues)) {
+        if (row[key] === value) row[key] = "";
+      }
+      return { ...previous, [undoType]: row };
+    });
+    if (filledTags !== null && tags === filledTags) setTags("");
+    setDocNote(null);
+  }
+
+  /** Hub links that were typed but are not http(s) links; null when all are fine. */
+  function hubLinkProblem(): string | null {
+    const errs: Partial<Record<HubKey, string>> = {};
+    for (const { key, label } of HUB_LINKS) {
+      const v = (values[key] ?? "").trim();
+      if (v && !isHttpUrl(v)) errs[key] = `${label} must be a full link starting with https://`;
+    }
+    setHubErrs(errs);
+    const bad = HUB_LINKS.filter((l) => errs[l.key]).map((l) => l.label);
+    return bad.length ? `Fix these links before saving: ${bad.join(", ")}.` : null;
   }
 
   /** Step 1 → step 2: a pill picks the type and opens its form at once. */
@@ -439,8 +535,16 @@ function CreatePostForm() {
 
   /** This type's own fields as the draft's `details`: only the ones filled in, plus the tags. */
   function detailsFor(): Record<string, string> {
+    const hub: Record<string, string> = {};
+    for (const key of HUB_KEYS) {
+      if (key === "patentStatus" && !showPatent) continue;
+      const v = (values[key] ?? "").trim();
+      if (v) hub[key] = v;
+    }
     return {
       ...detailsFromValues(typeId, values),
+      // The Code & Document Hub links and the patent status ride in details too.
+      ...hub,
       // The API has no tags column; the parsed tags ride inside details so
       // nothing typed here is dropped on the way to the server.
       tags: parseTags(tags).join(', '),
@@ -527,6 +631,8 @@ function CreatePostForm() {
       setFieldErrors(result.errors);
       if (result.first) return setError(result.first);
     }
+    const linkProblem = hubLinkProblem();
+    if (linkProblem) return setError(linkProblem);
     setError(null);
     setSaving(true);
     try {
@@ -567,6 +673,8 @@ function CreatePostForm() {
     if (missingLabels.length > 0) {
       return setError(`Complete the required fields before publishing: ${missingLabels.join(", ")}.`);
     }
+    const linkProblem = hubLinkProblem();
+    if (linkProblem) return setError(linkProblem);
     if (publishBlocked) {
       setError("No credits left to publish. Top up and try again.");
       return;
@@ -659,15 +767,29 @@ function CreatePostForm() {
                 Create a Post
               </h1>
             </div>
-            <Link
-              href="/feed"
-              aria-label="Close"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
-            >
-              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-                <path d="M6 6l12 12M18 6 6 18" />
-              </svg>
-            </Link>
+            <div className="flex shrink-0 items-center gap-2">
+              {/* The wallet's credit balance, live: re-read on focus and after a refused publish. */}
+              <span
+                role="status"
+                aria-live="polite"
+                title="Publishing a post spends one credit"
+                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-bold tabular-nums ${
+                  outOfCredits ? "border-rose-200 bg-rose-50 text-rose-700" : "border-amber-200 bg-amber-50 text-[#92400E]"
+                }`}
+              >
+                Wallet Token: <span aria-hidden="true">🪙</span>{" "}
+                {balance !== null ? balance : creditState.status === "loading" ? "…" : "—"}
+              </span>
+              <Link
+                href="/feed"
+                aria-label="Close"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+              >
+                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6 6 18" />
+                </svg>
+              </Link>
+            </div>
           </div>
           <div
             ref={scrollArea}
@@ -791,6 +913,60 @@ function CreatePostForm() {
                   : "Step 2 of 2 · Fill in the details."}
             </p>
 
+            {/* Attachments first: a PDF, Word file or flyer image fills the form
+                below. PST-03 uploads take the real server post id from the PST-05
+                draft response; files picked before the first save start on it. */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
+              <AttachmentUploader postId={draft?.id ?? null} onDocumentText={handleDocumentText} />
+
+              {docNote ? (
+                <div
+                  role="status"
+                  className={`mt-3 rounded-lg border px-3 py-2 text-xs ${
+                    docNote.kind === "filled"
+                      ? "border-indigo-100 bg-indigo-50 text-indigo-800"
+                      : "border-slate-200 bg-slate-50 text-slate-600"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <p className="min-w-0">
+                      {docNote.kind === "filled" ? (
+                        <>
+                          <strong className="font-bold">Filled from {docNote.fileName}:</strong> {docNote.filled.join(", ")}. Check each
+                          one and edit as you like.
+                        </>
+                      ) : (
+                        <>Nothing new to fill from {docNote.fileName} — the empty fields were not found in it.</>
+                      )}
+                    </p>
+                    <span className="flex shrink-0 items-center gap-1">
+                      {docNote.kind === "filled" ? (
+                        <button
+                          type="button"
+                          onClick={undoAutofill}
+                          className="inline-flex min-h-[28px] cursor-pointer items-center rounded-lg border border-indigo-200 bg-white px-2.5 font-bold text-indigo-700 hover:bg-indigo-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                        >
+                          Undo
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => setDocNote(null)}
+                        className="inline-flex min-h-[28px] cursor-pointer items-center rounded-lg px-2 font-semibold text-slate-500 hover:bg-white hover:text-slate-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                      >
+                        Dismiss
+                      </button>
+                    </span>
+                  </div>
+                  {docNote.kept.length > 0 ? (
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Kept what you had already typed in: {docNote.kept.join(", ")}.
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+
             {/* The selected type's fields, rendered by the one schema renderer:
                 title, the type's own fields and the Description box. */}
             {selectedType ? (
@@ -830,12 +1006,8 @@ function CreatePostForm() {
               </p>
             ) : null}
 
-            {/* PST-03 uploads take the real server post id from the PST-05 draft
-                response; files picked before the first save start on it. */}
-            <AttachmentUploader postId={draft?.id ?? null} onPdfUploaded={handlePdfText} />
-
-            {/* The Description, below the attachments: a picked PDF can fill
-                it (abstract or opening text), and it stays fully editable. */}
+            {/* The Description: an attachment can fill it (sectioned for this
+                type's domain), and it stays fully editable. */}
             {selectedType ? (
               <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
                 <label htmlFor="post-body" className="block text-xs font-bold uppercase tracking-wide text-slate-600">
@@ -846,7 +1018,7 @@ function CreatePostForm() {
                   rows={7}
                   value={body}
                   maxLength={5000}
-                  placeholder="Describe the details, requirements, or breakthroughs... or attach a PDF above to fill this in."
+                  placeholder="Describe the details, requirements, or breakthroughs... or attach a document above to fill this in."
                   aria-invalid={fieldErrors.description ? true : undefined}
                   aria-describedby={fieldErrors.description ? "description-error" : undefined}
                   onChange={(e) => {
@@ -861,43 +1033,6 @@ function CreatePostForm() {
                   </p>
                 ) : null}
 
-                {pdfNote ? (
-                  <div
-                    role="status"
-                    className={`mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
-                      pdfNote.kind === "empty"
-                        ? "border-slate-200 bg-slate-50 text-slate-600"
-                        : "border-indigo-100 bg-indigo-50 text-indigo-800"
-                    }`}
-                  >
-                    <span className="min-w-0">
-                      {pdfNote.kind === "filled"
-                        ? `Filled from ${pdfNote.fileName}. Check it and edit as you like.`
-                        : pdfNote.kind === "offer"
-                          ? `${pdfNote.fileName} has a summary you can use. Your current text is kept unless you replace it.`
-                          : `No readable text found in ${pdfNote.fileName} (a scanned PDF has none), so the description was left as it is.`}
-                    </span>
-                    <span className="flex shrink-0 items-center gap-2">
-                      {pdfNote.kind === "offer" ? (
-                        <button
-                          type="button"
-                          onClick={() => applyPdfSummary(pdfNote.text, pdfNote.fileName)}
-                          className="inline-flex min-h-[28px] cursor-pointer items-center rounded-lg border border-indigo-200 bg-white px-2.5 font-bold text-indigo-700 hover:bg-indigo-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
-                        >
-                          Replace description
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        onClick={() => setPdfNote(null)}
-                        className="inline-flex min-h-[28px] cursor-pointer items-center rounded-lg px-2 font-semibold text-slate-500 hover:bg-white hover:text-slate-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
-                      >
-                        Dismiss
-                      </button>
-                    </span>
-                  </div>
-                ) : null}
-
                 {bodyFieldLabel ? (
                   <p className="mt-1 text-xs text-slate-500">
                     Optional for this type — if you leave this empty, your {bodyFieldLabel} above is used as the description.
@@ -907,8 +1042,51 @@ function CreatePostForm() {
               </div>
             ) : null}
 
-            {/* Milestone-2's Tags box, below the attachments. PST-05 has no
-                tags column, so the tags ride inside the draft's `details`. */}
+            {/* Code & Document Hub: what the post's hub tab shows. Its links
+                land in `details`. */}
+            {selectedType ? (
+              <section aria-labelledby="hub-heading" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
+                <div>
+                  <h2 id="hub-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
+                    Code &amp; Document Hub
+                  </h2>
+                  <p className="mt-0.5 text-[11px] text-slate-500">Optional. These links appear in your post&apos;s Code &amp; Document Hub tab.</p>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {HUB_LINKS.map(({ key, label, placeholder }) => (
+                    <div key={key} className="min-w-0">
+                      <label htmlFor={`hub-${key}`} className={labelCls}>
+                        {label}
+                      </label>
+                      <input
+                        id={`hub-${key}`}
+                        type="url"
+                        inputMode="url"
+                        value={values[key] ?? ""}
+                        maxLength={500}
+                        placeholder={placeholder}
+                        aria-invalid={hubErrs[key] ? true : undefined}
+                        aria-describedby={hubErrs[key] ? `hub-${key}-error` : undefined}
+                        onChange={(e) => {
+                          setValue(key, e.target.value);
+                          setError(null);
+                          setHubErrs((previous) => (previous[key] ? { ...previous, [key]: undefined } : previous));
+                        }}
+                        className={`mt-1 ${titleInput}`}
+                      />
+                      {hubErrs[key] ? (
+                        <p id={`hub-${key}-error`} className="mt-1 text-xs font-medium text-rose-600">
+                          {hubErrs[key]}
+                        </p>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            {/* Milestone-2's Tags box. PST-05 has no tags column, so the tags
+                ride inside the draft's `details`. */}
             <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2">
               <label htmlFor="post-tags" className="shrink-0 text-[10px] font-bold uppercase text-slate-500">
                 Tags

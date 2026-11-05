@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getErrorMessage } from "@/lib/api/client";
+import { documentKindOf, extractDocumentText } from "@/lib/autofill/extract-document";
 import {
   listPostAttachments,
   removePostAttachment,
@@ -11,7 +12,7 @@ import {
 
 /**
  * PST-03 attachment uploader: picks files, checks them against the
- * TC_POST_007 rules (allowlist + 50 MB) before a byte leaves the browser,
+ * TC_POST_007 rules (allowlist; the create form caps files at 20 MB) before a byte leaves the browser,
  * and shows one of queued / uploading (progress) / uploaded / failed per
  * file. Uploads target a post that already exists on the server — the page
  * passes the id from the PST-05 draft response. Files picked before the
@@ -24,16 +25,19 @@ import {
  * text. Removing a stored row deletes it on the server; a local-only hide
  * would lie about what exists.
  *
- * Picking a PDF also reads its text layer (pdf.js, imported on demand) and
- * hands it to the page through `onPdfUploaded`, which turns it into a
- * Description draft. A scanned PDF or a failed load is silent — it just
- * means no offer is made.
+ * Picking a PDF, a DOCX or an image (flyer / poster) also reads its text in
+ * the browser — pdf.js, mammoth or OCR, each imported only when needed — and
+ * hands it to the page through `onDocumentText`, which auto-fills the form.
+ * The row shows "Reading…", then whether text was found. A file that cannot
+ * be read just fills nothing; the upload itself is never affected.
  */
 
 /** Mirror of attachment-policy.ts (the server stays the authority). */
-const ALLOWED = [".pdf", ".docx", ".pptx", ".xlsx", ".png", ".jpg", ".jpeg", ".zip"];
-const MAX_BYTES = 50 * 1024 * 1024;
-const ACCEPT = ALLOWED.join(",");
+const ALLOWED = [".pdf", ".docx", ".pptx", ".xlsx", ".png", ".jpg", ".jpeg", ".webp", ".zip"];
+const MAX_BYTES = 20 * 1024 * 1024;
+// Extensions plus the explicit PDF MIME: some browsers report application/pdf
+// without a usable extension, and the picker should accept both shapes.
+const ACCEPT = [...ALLOWED, "application/pdf"].join(",");
 
 type ItemStatus = "queued" | "uploading" | "done" | "failed";
 
@@ -48,15 +52,17 @@ interface Item {
   message?: string;
   /** Set when the server holds this file (uploaded now or in an earlier visit). */
   attachment?: PostAttachment;
+  /** Reading the file's text for auto-fill. */
+  reading?: "busy" | "found" | "none" | "failed";
 }
 
 function checkFile(file: File): string | null {
   const lower = file.name.toLowerCase();
   if (!ALLOWED.some((ext) => lower.endsWith(ext))) {
-    return "That file type is not allowed. Use PDF, DOCX, PPTX, XLSX, PNG, JPG or ZIP.";
+    return "That file type is not allowed. Use PDF, DOCX, PPTX, XLSX, PNG, JPG, WEBP or ZIP.";
   }
   if (file.size === 0) return "That file is empty.";
-  if (file.size > MAX_BYTES) return "Files can be up to 50 MB.";
+  if (file.size > MAX_BYTES) return "File size must not exceed 20MB.";
   return null;
 }
 
@@ -69,13 +75,19 @@ let seq = 0;
 
 export default function AttachmentUploader({
   postId,
-  onPdfUploaded,
+  onDocumentText,
 }: {
   postId: string | null;
-  /** A picked PDF's extracted text, so the page can offer it as the Description. */
-  onPdfUploaded?: (extractedText: string, fileName: string) => void;
+  /** The text read from a picked PDF / DOCX / image, so the page can auto-fill the form. */
+  onDocumentText?: (extractedText: string, fileName: string) => void;
 }) {
   const [items, setItems] = useState<Item[]>([]);
+  // Reading (OCR above all) takes a while: the latest callback is called when
+  // it ends, so the page fills against what is on screen then.
+  const onText = useRef(onDocumentText);
+  useEffect(() => {
+    onText.current = onDocumentText;
+  });
   const input = useRef<HTMLInputElement>(null);
   // Every queued item is started at most once, against the first id it sees.
   const flushed = useRef<Set<string>>(new Set());
@@ -154,23 +166,20 @@ export default function AttachmentUploader({
     }
   }
 
-  /**
-   * A picked PDF's text layer goes to the page; pdf.js loads only now, so
-   * the create page's first paint never waits for it. An empty extraction
-   * (scanned PDF, no text layer) and any load failure are silent — the page
-   * just gets no Description offer.
-   */
-  function offerPdfText(file: File) {
-    if (!onPdfUploaded) return;
-    if (!file.name.toLowerCase().endsWith(".pdf")) return;
-    void import("@/lib/pdf/extract-text")
-      .then(({ extractPdfText }) => extractPdfText(file))
-      .then((text) => {
-        if (text) onPdfUploaded?.(text, file.name);
-      })
-      .catch(() => {
-        // Nothing extractable: no offer, no error shown.
-      });
+  /** Reads a picked document's text for the page; never blocks or fails the upload. */
+  async function readText(id: string, file: File) {
+    if (!onText.current || !documentKindOf(file.name)) return;
+    update(id, { reading: "busy" });
+    try {
+      const text = await extractDocumentText(file);
+      const found = text.trim() !== "";
+      update(id, { reading: found ? "found" : "none" });
+      if (found) onText.current?.(text, file.name);
+    } catch {
+      // Damaged or protected file, or the reader could not load (offline,
+      // blocked CDN for OCR): nothing to fill, and the row says so honestly.
+      update(id, { reading: "failed" });
+    }
   }
 
   function onPick(list: FileList | null) {
@@ -179,7 +188,6 @@ export default function AttachmentUploader({
     for (const file of Array.from(list)) {
       const id = `f${++seq}`;
       const problem = checkFile(file);
-      if (!problem) offerPdfText(file);
       added.push({
         id,
         file,
@@ -196,6 +204,9 @@ export default function AttachmentUploader({
       for (const item of added) {
         if (!item.message) void upload(item, postId);
       }
+    }
+    for (const item of added) {
+      if (!item.message && item.file) void readText(item.id, item.file);
     }
   }
 
@@ -225,7 +236,7 @@ export default function AttachmentUploader({
           Attachments
         </h2>
         <span className="text-[11px] text-slate-500">
-          PDF, DOCX, PPTX, XLSX, PNG, JPG, ZIP · up to 50 MB
+          PDF, DOCX, PPTX, XLSX, PNG, JPG, WEBP, ZIP · up to 20 MB
         </span>
       </div>
 
@@ -244,6 +255,11 @@ export default function AttachmentUploader({
       >
         Choose files
       </label>
+      {onDocumentText ? (
+        <p className="text-[11px] text-slate-500">
+          Add a PDF, Word (.docx) file or a flyer image and the form below fills itself in — check and edit anything it fills.
+        </p>
+      ) : null}
       <p role="note" className="text-[11px] text-slate-500">
         {postId
           ? "Files upload to this post as you add them."
@@ -284,7 +300,20 @@ export default function AttachmentUploader({
                   <p className="truncate text-sm font-semibold text-slate-700">
                     {item.name}
                   </p>
-                  <p className="text-[11px] text-slate-500">{formatSize(item.size)}</p>
+                  <p className="text-[11px] text-slate-500">
+                    {formatSize(item.size)}
+                    {item.reading === "busy"
+                      ? documentKindOf(item.name) === "image"
+                        ? " · Reading the image (this can take a few seconds)…"
+                        : " · Reading the document…"
+                      : item.reading === "found"
+                        ? " · Used to fill the form"
+                        : item.reading === "none"
+                          ? " · No readable text found"
+                          : item.reading === "failed"
+                            ? " · Could not read this file to fill the form"
+                            : ""}
+                  </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   {item.status === "queued" ? (

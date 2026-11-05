@@ -74,4 +74,17 @@ describe('Resume card', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('education and work could not be added'));
     expect(screen.getByText('cv.pdf')).toBeInTheDocument();
   });
+
+  it('shows the active file with Replace and Remove, and opens the template picker from Export CV / PDF', async () => {
+    (getStoredResume as jest.Mock).mockResolvedValue(stored);
+    render(<ResumeCard compact fullName="Asha K" />);
+
+    expect(await screen.findByText('cv.pdf')).toBeInTheDocument();
+    expect(screen.getByText(/328 B • Active Profile|2.0 KB • Active Profile|Active Profile/)).toBeInTheDocument();
+
+    const exportButton = screen.getByRole('button', { name: /Export CV \/ PDF/ });
+    expect(exportButton).toBeEnabled();
+    fireEvent.click(exportButton);
+    expect(await screen.findByRole('dialog', { name: 'Export profile as PDF' })).toBeInTheDocument();
+  });
 });
