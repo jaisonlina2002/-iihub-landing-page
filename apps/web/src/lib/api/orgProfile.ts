@@ -5,8 +5,10 @@
  */
 
 import { API_BASE_URL } from './client';
+import type { OrgKind } from '@/lib/org/kind';
 
-export type OrgKind = 'organization' | 'institution';
+/** The one definition of the account kind lives in lib/org/kind.ts. */
+export type { OrgKind };
 
 export interface OrgProfileFields {
   about: string | null;
