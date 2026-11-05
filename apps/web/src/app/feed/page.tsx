@@ -9,7 +9,7 @@ import Avatar from "@/components/app/Avatar";
 import CoverPicker from "@/components/app/CoverPicker";
 import {
   Briefcase, Building2, ChevronRight, CircleCheck, CircleHelp, CirclePlus, FileText, Flame, FlaskConical, GraduationCap,
-  Heart, LayoutGrid, MapPin, Network, Plus, Repeat2, Rocket, Settings, Trophy, Zap, type LucideIcon,
+  Heart, LayoutGrid, MapPin, Network, Plus, Repeat2, Rocket, Settings, Trophy, type LucideIcon,
 } from "lucide-react";
 import PostModal from "@/components/app/PostModal";
 import { fetchProfileMetrics, type PostStats, type ProfileMetrics } from "@/lib/api/engagement";
@@ -359,42 +359,6 @@ export default function HomePage() {
               <Link href="/login" className="font-semibold underline">Log in</Link>
             </p>
           ) : null}
-
-          {/* The prototype's action strip: post, the wallet ledger, recharge. */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Link
-              href="/create"
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#3525cd] px-4 py-2 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
-            >
-              <Plus className="h-4 w-4" strokeWidth={2.4} aria-hidden="true" />
-              Post
-            </Link>
-            <span
-              role="status"
-              aria-live="polite"
-              title="Publishing a post spends one credit"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#e5eeff] px-4 py-2 text-sm font-bold tabular-nums text-[#3525cd]"
-            >
-              Wallet Token Ledger: <span aria-hidden="true">🪙</span> {balance ?? "…"}
-            </span>
-            {topUp ? (
-              <a
-                href={topUp}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#FF9933] px-4 py-2 text-sm font-bold text-[#0F172A] shadow-sm transition-colors hover:bg-[#F59E0B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF9933]"
-              >
-                <Zap className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
-                Recharge UPI
-              </a>
-            ) : (
-              <span
-                title="Top up is coming soon."
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF9933]/60 px-4 py-2 text-sm font-bold text-[#0F172A]"
-              >
-                <Zap className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
-                Recharge UPI
-              </span>
-            )}
-          </div>
 
           {/* Composer, as in the design */}
           <section aria-label="Create a post" className="flex flex-col gap-3.5 rounded-2xl border border-[#c3ceec] bg-white p-4 shadow-card sm:p-5">
