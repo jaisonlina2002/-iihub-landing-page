@@ -51,6 +51,7 @@ describe('OrgWorkspace', () => {
       '/org/feed',
       '/org/profile',
       '/org/verification',
+      '/create',
       '/org/posts',
       '/org/drafts',
       '/org/settings/account',

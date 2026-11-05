@@ -61,13 +61,13 @@ function PostRow({ post }: { post: OrgDashboardPost }) {
   return (
     <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 py-3">
       <div className="min-w-0 flex-1">
-        {published ? (
-          <Link href={`/post/${post.id}`} className={`break-words text-sm font-semibold text-slate-900 hover:underline ${focus}`}>
-            {title}
-          </Link>
-        ) : (
-          <p className="break-words text-sm font-semibold text-slate-900">{title}</p>
-        )}
+        {/* A draft resumes in the composer; a published post opens its page. */}
+        <Link
+          href={published ? `/post/${post.id}` : `/create?draft=${post.id}`}
+          className={`break-words text-sm font-semibold text-slate-900 hover:underline ${focus}`}
+        >
+          {title}
+        </Link>
         <p className="mt-0.5 text-xs text-slate-500">
           {postTypeLabel(post.postType)} ·{' '}
           {published && post.publishedAt
@@ -345,8 +345,14 @@ export default function OrgDashboardPage() {
             </h2>
             <div className="mt-3 flex flex-col gap-2">
               <Link
-                href="/org/profile-setup"
+                href="/create"
                 className={`inline-flex min-h-[44px] items-center justify-center rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white shadow-md shadow-indigo-600/25 hover:bg-indigo-700 ${focus}`}
+              >
+                Create post
+              </Link>
+              <Link
+                href="/org/profile-setup"
+                className={`inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-800 hover:bg-slate-50 ${focus}`}
               >
                 Edit profile
               </Link>

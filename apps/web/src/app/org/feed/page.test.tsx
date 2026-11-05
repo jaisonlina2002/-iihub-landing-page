@@ -162,6 +162,14 @@ describe('org feed page (Phase 2: account=mine + the global feed)', () => {
     }
   });
 
+  it('offers a way to create a post from the header', () => {
+    setState();
+    // Posting opens in the shared composer; the account comes from the
+    // session. (The sidebar offers the same destination to this test's page.)
+    const creates = screen.getAllByRole('link', { name: 'Create post' });
+    expect(creates.some((a) => a.getAttribute('href') === '/create')).toBe(true);
+  });
+
   it('shows a skeleton, not an empty feed, while the own feed is loading', () => {
     setState();
     expect(screen.getByTestId('org-feed-loading')).toHaveAttribute('aria-busy', 'true');

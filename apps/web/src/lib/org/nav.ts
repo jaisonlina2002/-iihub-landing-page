@@ -35,7 +35,6 @@ export interface OrgNavGroup {
 export const ORG_PENDING = {
   team: 'Waiting on a product decision: organisations have one admin today.',
   documents: 'Waiting on the malware-scanning service: uploaded files cannot be opened yet.',
-  posting: 'Posting as an organisation is not switched on yet.',
   applications: 'Applications are not part of I2HUB yet.',
   notifications: 'Notifications are not part of I2HUB yet.',
   departments: 'Departments are not part of I2HUB yet.',
@@ -74,7 +73,7 @@ const BASE_NAV: readonly OrgNavGroup[] = [
     key: 'posts',
     label: 'Posts & activities',
     items: [
-      { key: 'create', label: 'Create post', icon: ICON.plus, pending: ORG_PENDING.posting },
+      { key: 'create', label: 'Create post', icon: ICON.plus, href: '/create' },
       { key: 'my-posts', label: 'My posts', icon: ICON.file, href: '/org/posts' },
       { key: 'drafts', label: 'Drafts', icon: ICON.edit, href: '/org/drafts' },
     ],

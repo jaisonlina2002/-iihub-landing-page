@@ -111,20 +111,29 @@ describe('OrgPostList', () => {
       path = '/org/drafts';
     });
 
-    it('lists drafts without edit links, and says why', async () => {
+    it('lists drafts that resume in the composer', async () => {
       mockedDrafts.mockResolvedValue({
         drafts: [record({ id: 'd1', status: 'draft', title: null, postType: 'job_opening', publishedAt: null })],
         total: 1,
       });
       render(<OrgPostList mode="drafts" />);
 
-      expect(await screen.findByText('Untitled draft')).toBeInTheDocument();
+      const resume = await screen.findByRole('link', { name: 'Untitled draft' });
+      expect(resume).toHaveAttribute('href', '/create?draft=d1');
       expect(within(list()).getByText(/Job Opening · Edited/)).toBeInTheDocument();
-      expect(within(list()).queryByRole('link')).toBeNull();
-      expect(screen.getByText('Editing drafts as an organisation is not switched on yet.')).toBeInTheDocument();
       expect(screen.getByText('1 draft')).toBeInTheDocument();
       expect(mockedDrafts).toHaveBeenCalledWith(PAGE_SIZE, 0);
       expect(mockedPublished).not.toHaveBeenCalled();
+    });
+
+    it('offers a Create post button into the shared composer', async () => {
+      mockedDrafts.mockResolvedValue({ drafts: [], total: 0 });
+      render(<OrgPostList mode="drafts" />);
+
+      expect(await screen.findByText('No drafts.')).toBeInTheDocument();
+      // The sidebar offers the same destination; the header button does too.
+      const creates = screen.getAllByRole('link', { name: 'Create post' });
+      expect(creates.some((a) => a.getAttribute('href') === '/create')).toBe(true);
     });
 
     it('says so when there are no drafts', async () => {

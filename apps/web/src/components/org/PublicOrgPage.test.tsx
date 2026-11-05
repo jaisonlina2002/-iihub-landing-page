@@ -49,11 +49,11 @@ describe('Public organisation page', () => {
     expect(screen.queryByText(/% complete/)).not.toBeInTheDocument();
     // The review status is for the owner only.
     expect(screen.queryByText('Approved')).not.toBeInTheDocument();
-    // So are the admin view and the disabled post box.
+    // So are the admin view and the owner's post box.
     expect(screen.queryByText(/This is your page/)).not.toBeInTheDocument();
     expect(screen.queryByText('Organisation Console')).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Admin tools' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /start a post/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /start a post/i })).not.toBeInTheDocument();
   });
 
   it('shows the size and the founded year in the header facts', async () => {

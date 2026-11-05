@@ -400,8 +400,8 @@ const comingSoon =
 
 /**
  * "Start a post" box at the top of the owner's Home tab, as on a company page
- * elsewhere. Posting for organisations is not built yet, so it is disabled and
- * says so.
+ * elsewhere. It opens the shared composer: the server resolves the posting
+ * account from the session, so the page's own admin posts as this page.
  */
 function PostComposer({ page }: { page: OrgPageData }) {
   return (
@@ -417,15 +417,13 @@ function PostComposer({ page }: { page: OrgPageData }) {
           >
             {initials(page.name)}
           </span>
-          <button
-            type="button"
-            disabled
-            className="min-h-[44px] min-w-0 flex-1 cursor-not-allowed truncate rounded-xl border border-slate-200 bg-slate-50 px-4 text-left text-sm font-semibold text-slate-400"
+          <Link
+            href="/create"
+            className="min-h-[44px] min-w-0 flex-1 truncate rounded-xl border border-slate-200 bg-slate-50 px-4 text-left text-sm font-semibold text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/40"
           >
             Start a post as {page.name}
-          </button>
+          </Link>
         </div>
-        <span className={comingSoon}>Coming soon</span>
       </div>
       <p className="mt-3 text-xs text-slate-500">
         Openings, challenges and updates you post will show on this page.

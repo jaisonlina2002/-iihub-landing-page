@@ -91,13 +91,21 @@ export default function OrgFeedPage() {
 
   return (
     <OrgShell>
-      <header className={`${card} p-5 sm:p-6`}>
-        <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">Feed</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          {tab === 'own'
-            ? 'Posts published by this account, newest first.'
-            : 'Every published post on the platform.'}
-        </p>
+      <header className={`${card} flex flex-wrap items-start justify-between gap-3 p-5 sm:p-6`}>
+        <div className="min-w-0">
+          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">Feed</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            {tab === 'own'
+              ? 'Posts published by this account, newest first.'
+              : 'Every published post on the platform.'}
+          </p>
+        </div>
+        <Link
+          href="/create"
+          className={`inline-flex min-h-[40px] items-center rounded-xl bg-[#3525cd] px-4 text-sm font-semibold text-white shadow-md shadow-[#3525cd]/25 hover:bg-[#2b1ea8] ${focus}`}
+        >
+          Create post
+        </Link>
       </header>
 
       <div role="tablist" aria-label="Feed" className="flex gap-1.5">

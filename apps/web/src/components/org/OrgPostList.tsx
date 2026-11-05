@@ -17,15 +17,16 @@ import { postTypeLabel } from '@/lib/posts/types';
  * "My posts" and "Drafts" in the organisation workspace. Both read the
  * existing posts service (GET /api/posts/published and /api/posts/drafts),
  * which finds the organisation's account from the session - there is no
- * second posts module. Read-only for now: creating and editing as an
- * organisation is not switched on yet, so drafts have no edit link.
+ * second posts module. Drafts resume in the shared composer (/create), the
+ * same screen individuals use: the server resolves the posting account from
+ * the session, so there is nothing organisation-specific to build here.
  */
 
 export const PAGE_SIZE = 20;
 
 type Mode = 'published' | 'drafts';
 
-const COPY: Record<Mode, { title: string; count: (n: number) => string; empty: string; note?: string }> = {
+const COPY: Record<Mode, { title: string; count: (n: number) => string; empty: string }> = {
   published: {
     title: 'My posts',
     count: (n) => `${n} published post${n === 1 ? '' : 's'}`,
@@ -35,7 +36,6 @@ const COPY: Record<Mode, { title: string; count: (n: number) => string; empty: s
     title: 'Drafts',
     count: (n) => `${n} draft${n === 1 ? '' : 's'}`,
     empty: 'No drafts.',
-    note: 'Editing drafts as an organisation is not switched on yet.',
   },
 };
 
@@ -55,7 +55,12 @@ function Row({ post, mode }: { post: PostRecord | PublishedPostRecord; mode: Mod
   if (mode === 'drafts') {
     return (
       <li className="py-3">
-        <p className="break-words text-sm font-semibold text-slate-900">{title}</p>
+        <Link
+          href={`/create?draft=${post.id}`}
+          className={`break-words text-sm font-semibold text-slate-900 hover:underline ${focus}`}
+        >
+          {title}
+        </Link>
         <p className="mt-0.5 text-xs text-slate-500">
           {type} · Edited {formatDate(post.updatedAt)}
         </p>
@@ -113,9 +118,18 @@ export default function OrgPostList({ mode }: { mode: Mode }) {
   return (
     <OrgShell>
       <header className={`${card} p-5 sm:p-6`}>
-        <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">{copy.title}</h1>
-        <p className="mt-1 text-sm text-slate-600">{data ? copy.count(data.total) : ' '}</p>
-        {copy.note ? <p className="mt-2 text-xs text-slate-500">{copy.note}</p> : null}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">{copy.title}</h1>
+            <p className="mt-1 text-sm text-slate-600">{data ? copy.count(data.total) : ' '}</p>
+          </div>
+          <Link
+            href="/create"
+            className={`inline-flex min-h-[40px] items-center rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white shadow-md shadow-indigo-600/25 hover:bg-indigo-700 ${focus}`}
+          >
+            Create post
+          </Link>
+        </div>
       </header>
 
       <section className={`${card} p-5 sm:p-6`} aria-labelledby="post-list-heading">

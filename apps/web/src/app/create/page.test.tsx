@@ -992,3 +992,69 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(removePostAttachment).toHaveBeenLastCalledWith('post-1', 'att-9');
   });
 });
+
+/**
+ * An organisation/institution session posts as its own account, in the same
+ * composer. The page learns the session kind from the credit check it always
+ * runs, so no extra request is made: until that check answers, the person's
+ * routes stand (covered above), and once it answers "organisation" the top
+ * bar, the Close link and the save/publish destinations all follow the org
+ * workspace.
+ */
+describe('Create post as an organisation', () => {
+  beforeEach(resetMocks);
+
+  const orgReady = {
+    status: 'ready',
+    summary: { accountType: 'organization', balance: 5, canPublish: true },
+  };
+
+  it('opens with the org top bar and org routes once the check answers', async () => {
+    fetchState.mockResolvedValue(orgReady);
+    render(<CreatePostPage />);
+
+    expect(await screen.findByText('Organization balance: 5 credits.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Close' })).toHaveAttribute('href', '/org/feed');
+    const bar = screen.getByRole('navigation', { name: 'Main' });
+    expect(within(bar).getAllByRole('link').map((l) => l.textContent)).toEqual([
+      'My page',
+      'Dashboard',
+      'Edit page',
+    ]);
+  });
+
+  it('saves the draft to the organisation workspace instead of the person’s feed', async () => {
+    fetchState.mockResolvedValue(orgReady);
+    render(<CreatePostPage />);
+    await chooseTypeAndWrite();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/org/drafts'));
+    expect(push).not.toHaveBeenCalledWith('/feed');
+    expect(createDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it('publishes back to the organisation feed', async () => {
+    fetchState.mockResolvedValue(orgReady);
+    render(<CreatePostPage />);
+    await chooseTypeAndWrite();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/org/feed'));
+    expect(push).not.toHaveBeenCalledWith('/feed');
+    expect(publishDraft).toHaveBeenCalledWith('post-1');
+  });
+
+  it('gives an institution session the same org routes', async () => {
+    fetchState.mockResolvedValue({
+      status: 'ready',
+      summary: { accountType: 'institution', balance: 3, canPublish: true },
+    });
+    render(<CreatePostPage />);
+
+    expect(await screen.findByText('Institution balance: 3 credits.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Close' })).toHaveAttribute('href', '/org/feed');
+  });
+});
