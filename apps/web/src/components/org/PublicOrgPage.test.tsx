@@ -86,6 +86,53 @@ describe('Public organisation page', () => {
     expect(screen.queryByRole('tab', { name: 'Dashboard' })).not.toBeInTheDocument();
   });
 
+  it('lists the programmes on an institution’s About tab, grouped under departments', async () => {
+    fetchMock.mockReturnValueOnce(
+      reply(200, {
+        ...page({
+          kind: 'institution',
+          slug: 'city-college',
+          name: 'City College',
+          type: 'college',
+          profile: {
+            about: 'A city college.', city: 'Kochi', website: null,
+            linkedinUrl: null, contactEmail: null, tagline: null,
+            industry: null, sizeBand: null, foundedYear: null, address: null,
+            state: 'Kerala', establishedYear: 1960, accreditation: 'NAAC-A',
+          },
+          courses: [
+            { name: 'B.Tech CSE', type: 'degree', duration: '4 years', department: 'Engineering' },
+            { name: 'M.Tech CSE', type: 'degree', duration: '2 years', department: 'Engineering' },
+            { name: 'B.Sc Physics', type: 'degree', duration: '3 years', department: 'Science' },
+            { name: 'Entrepreneurship Certificate', type: 'certificate', duration: '6 months', department: null },
+          ],
+        }),
+        kind: 'institution',
+      }),
+    );
+    render(<PublicOrgPage kind="institution" slug="city-college" />);
+    await screen.findByRole('heading', { name: 'City College' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'About' }));
+
+    expect(screen.getByRole('heading', { name: 'Programmes & courses' })).toBeInTheDocument();
+    expect(screen.getByText('Engineering')).toBeInTheDocument();
+    expect(screen.getByText('Science')).toBeInTheDocument();
+    expect(screen.getByText('Institution-wide')).toBeInTheDocument();
+    expect(screen.getByText('B.Tech CSE')).toBeInTheDocument();
+    expect(screen.getAllByText(/Degree · 4 years|Degree · 2 years/).length).toBeGreaterThan(0);
+    expect(screen.getByText('Certificate · 6 months')).toBeInTheDocument();
+  });
+
+  it('shows no programmes block for an institution with none, or for an organisation', async () => {
+    fetchMock.mockReturnValueOnce(reply(200, page({ courses: [] })));
+    render(<PublicOrgPage kind="organization" slug="acme-labs" />);
+    await screen.findByRole('heading', { name: 'Acme Labs' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'About' }));
+    expect(screen.queryByRole('heading', { name: 'Programmes & courses' })).not.toBeInTheDocument();
+  });
+
   it('asks a signed-out visitor to log in', async () => {
     fetchMock.mockReturnValueOnce(reply(401, { message: 'Authentication required' }));
     render(<PublicOrgPage kind="institution" slug="city-college" />);

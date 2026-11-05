@@ -4,7 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 
-import type { OrgKind, OrgProfileFields } from '@/lib/api/orgProfile';
+import type { OrgKind, OrgProfileFields, PublicCourse } from '@/lib/api/orgProfile';
 
 /**
  * An organisation or institution page.
@@ -25,6 +25,8 @@ export interface OrgPageData {
   verified: boolean;
   slug: string | null;
   profile: OrgProfileFields;
+  /** Institution pages only: the programmes listed on the About tab. */
+  courses?: PublicCourse[];
 }
 
 export interface OrgPageManage {
@@ -597,6 +599,55 @@ function AboutDetails({ page }: { page: OrgPageData }) {
   );
 }
 
+const COURSE_TYPE_LABEL: Record<string, string> = {
+  degree: 'Degree',
+  diploma: 'Diploma',
+  certificate: 'Certificate',
+  doctoral: 'Doctoral',
+  fellowship: 'Fellowship',
+};
+
+/**
+ * The programmes an institution offers, on the About tab. Grouped under each
+ * department in server order (department name ascending, institution-wide
+ * programmes last), with the type and duration a visitor scanning for a
+ * programme wants first. Departments are not listed separately.
+ */
+function Programmes({ courses }: { courses: PublicCourse[] }) {
+  const groups: { name: string; items: PublicCourse[] }[] = [];
+  for (const course of courses) {
+    const name = course.department ?? 'Institution-wide';
+    const last = groups[groups.length - 1];
+    if (last && last.name === name) {
+      last.items.push(course);
+    } else {
+      groups.push({ name, items: [course] });
+    }
+  }
+  return (
+    <div className="mt-7 border-t border-slate-100 pt-5">
+      <h3 className="text-sm font-bold text-slate-900">Programmes &amp; courses</h3>
+      <div className="mt-3 space-y-4">
+        {groups.map((group) => (
+          <div key={group.name}>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{group.name}</p>
+            <ul className="mt-1.5 divide-y divide-slate-100">
+              {group.items.map((course) => (
+                <li key={`${course.name}|${course.type}|${course.duration}`} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2">
+                  <span className="break-words text-sm font-medium text-slate-900">{course.name}</span>
+                  <span className="shrink-0 text-xs text-slate-500">
+                    {COURSE_TYPE_LABEL[course.type] ?? course.type} · {course.duration}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* The page                                                            */
 /* ------------------------------------------------------------------ */
@@ -770,6 +821,9 @@ export default function OrgPage({
                 ) : null}
                 <h3 className="mt-7 border-t border-slate-100 pt-5 text-sm font-bold text-slate-900">Details</h3>
                 <AboutDetails page={page} />
+                {page.kind === 'institution' && page.courses && page.courses.length > 0 ? (
+                  <Programmes courses={page.courses} />
+                ) : null}
               </div>
             ) : null}
 

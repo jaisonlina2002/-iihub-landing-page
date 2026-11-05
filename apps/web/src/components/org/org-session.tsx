@@ -42,7 +42,17 @@ const OPEN_PAGES = ['/org/login', '/org/signup', '/org/landing', '/org/profile-s
  * The pages this guard owns. `/org/profile` matches exactly so that
  * `/org/profile-setup` (an OPEN_PAGE) is not swallowed by the prefix.
  */
-const GUARDED_PAGES = ['/org/dashboard', '/org/feed', '/org/profile', '/org/verification', '/org/posts', '/org/drafts', '/org/settings'];
+const GUARDED_PAGES = [
+  '/org/dashboard',
+  '/org/feed',
+  '/org/profile',
+  '/org/verification',
+  '/org/posts',
+  '/org/drafts',
+  '/org/settings',
+  '/org/departments',
+  '/org/courses',
+];
 
 const matchesPage = (path: string, pages: readonly string[]) =>
   pages.some((href) => path === href || path.startsWith(`${href}/`));

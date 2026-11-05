@@ -37,8 +37,6 @@ export const ORG_PENDING = {
   documents: 'Waiting on the malware-scanning service: uploaded files cannot be opened yet.',
   applications: 'Applications are not part of I2HUB yet.',
   notifications: 'Notifications are not part of I2HUB yet.',
-  departments: 'Departments are not part of I2HUB yet.',
-  courses: 'Courses and programmes are not part of I2HUB yet.',
 } as const;
 
 /** The shared sidebar, used as-is for organisations (companies, NGOs, ...). */
@@ -133,8 +131,8 @@ const INSTITUTION_NAV: readonly OrgNavGroup[] = (() => {
     key: 'academic',
     label: 'Academic',
     items: [
-      { key: 'departments', label: 'Departments', icon: ICON.database, pending: ORG_PENDING.departments },
-      { key: 'courses', label: 'Courses & programmes', icon: ICON.academic, pending: ORG_PENDING.courses },
+      { key: 'departments', label: 'Departments', icon: ICON.database, href: '/org/departments' },
+      { key: 'courses', label: 'Courses & programmes', icon: ICON.academic, href: '/org/courses' },
     ],
   };
 

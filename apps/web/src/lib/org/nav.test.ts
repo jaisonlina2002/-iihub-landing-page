@@ -30,8 +30,14 @@ describe('orgNavFor', () => {
     expect(orgNavFor(undefined)).toBe(ORG_NAV);
   });
 
-  it('builds the same pages for an institution as for an organisation', () => {
-    expect(hrefsOf('institution')).toEqual(BUILT_PAGES);
+  it('builds the same core pages for an institution as for an organisation', () => {
+    // The Academic group sits right after the profile pages, for institutions only.
+    expect(hrefsOf('institution')).toEqual([
+      ...BUILT_PAGES.slice(0, 4),
+      '/org/departments',
+      '/org/courses',
+      ...BUILT_PAGES.slice(4),
+    ]);
   });
 
   it('gives an institution its own labels and an Academic group after Institution', () => {

@@ -39,6 +39,8 @@ export interface OrgProfileView {
   statusReason: string | null;
   profile: OrgProfileFields;
   completeness: { percent: number; missing: string[] };
+  /** Institution pages only; empty for organisations. */
+  courses?: PublicCourse[];
 }
 
 /** What a save sends: text fields as strings (empty clears), years as numbers. */
@@ -183,6 +185,15 @@ export interface OrgVerification {
 export const getOrgVerification = () =>
   call<OrgVerification>('GET', undefined, '/api/org/verification');
 
+/** One public programme row on an institution page. */
+export interface PublicCourse {
+  name: string;
+  type: string;
+  duration: string;
+  /** The department's name, or null for an institution-wide programme. */
+  department: string | null;
+}
+
 /** What every signed-in user sees of a page. No dashboard data. */
 export interface PublicPage {
   kind: OrgKind;
@@ -195,6 +206,8 @@ export interface PublicPage {
   profile: OrgProfileFields;
   /** True when the viewer is this page's own admin. */
   canManage: boolean;
+  /** Institution pages only; empty for organisations. */
+  courses: PublicCourse[];
 }
 
 export const getPublicPage = (kind: OrgKind, slug: string) =>
