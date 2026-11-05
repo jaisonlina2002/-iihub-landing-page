@@ -1211,4 +1211,102 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
     const noSuchDeleted = async () =>
       prisma.post.findFirst({ where: { deletedAt: { not: null }, id: { in: feedPostIds } }, select: { id: true } });
   });
+
+  /**
+   * Phase 3: an organisation/institution session posts as its own account,
+   * through the same routes individuals use - the server resolves the
+   * account from the session, so there is no org-only endpoint. This publish
+   * is quarantined like `fedatt`'s: the -1 ledger row it writes points at the
+   * post, so the post can never be hard-deleted and is deliberately not in
+   * feedPostIds. Its publishedAt (now) sorts below the future-stamped feed
+   * fixtures, and its title carries this run's suffix like every other post
+   * the suite creates.
+   */
+  describe('organisation posting over HTTP (Phase 3)', () => {
+    /** The post this run creates, publishes and quarantines. */
+    let orgPostId: string;
+
+    it('creates a draft as the organisation, not as the admin', async () => {
+      const membership = await prisma.orgMember.findFirst({
+        where: { userId: orgA.userId, status: 'active' },
+        select: { orgId: true },
+      });
+      expect(membership).not.toBeNull();
+
+      const { body } = await api()
+        .post('/api/posts/drafts')
+        .set(bearer(orgA.token))
+        .send({
+          postType: 'hackathon',
+          title: `Org release ${suffix}`,
+          body: 'A long enough description.',
+        })
+        .expect(201);
+
+      expect(body.post.accountType).toBe('organization');
+      expect(body.post.accountId).toBe(membership?.orgId);
+      expect(body.post.status).toBe('draft');
+      orgPostId = body.post.id as string;
+    });
+
+    it('lists the draft to the organisation, typed to its own account', async () => {
+      const { body } = await api()
+        .get('/api/posts/drafts')
+        .query({ limit: 20, offset: 0 })
+        .set(bearer(orgA.token))
+        .expect(200);
+
+      const draft = (body.drafts as { id: string; accountType: string }[]).find((d) => d.id === orgPostId);
+      expect(draft).toBeDefined();
+      expect(draft?.accountType).toBe('organization');
+    });
+
+    it('answers 404 - never 403 - to another organisation’s admin', async () => {
+      await api()
+        .patch(`/api/posts/${orgPostId}`)
+        .set(bearer(orgB.token))
+        .send({ expectedVersion: 1, title: 'Stolen' })
+        .expect(404);
+    });
+
+    it('edits with the issued version, and refuses a stale write with 409', async () => {
+      const patched = await api()
+        .patch(`/api/posts/${orgPostId}`)
+        .set(bearer(orgA.token))
+        .send({ expectedVersion: 1, title: `Org release ${suffix} - edited` })
+        .expect(200);
+      expect(patched.body.post.version).toBe(2);
+
+      await api()
+        .patch(`/api/posts/${orgPostId}`)
+        .set(bearer(orgA.token))
+        .send({ expectedVersion: 1, title: 'A stale write must not win' })
+        .expect(409);
+    });
+
+    it('publishes, charges the organisation, and drops its balance by one', async () => {
+      const published = await api()
+        .post(`/api/posts/${orgPostId}/publish`)
+        .set(bearer(orgA.token))
+        .expect(200);
+      expect(published.body.charged).toBe(true);
+      expect(published.body.post.accountType).toBe('organization');
+      expect(published.body.post.status).toBe('published');
+
+      const check = await api()
+        .get('/api/posts/credits/check')
+        .set(bearer(orgA.token))
+        .expect(200);
+      // 5 dev_seed credited in beforeAll; the publish spent one.
+      expect(check.body.balance).toBe(4);
+    });
+
+    it('spends nothing from the organisation that did not publish', async () => {
+      const check = await api()
+        .get('/api/posts/credits/check')
+        .set(bearer(orgB.token))
+        .expect(200);
+      expect(check.body.balance).toBe(0);
+    });
+  });
 });
