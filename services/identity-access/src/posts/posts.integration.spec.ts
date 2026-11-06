@@ -916,6 +916,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
         avatarUrl: `https://cdn.iihub.test/feed-a-${suffix}.png`,
         // The individual's public profile rides along for the left drawer.
         profile: {
+          id: expect.stringMatching(/^[0-9a-f-]{36}$/),
           username: `feda${suffix}.p`,
           bio: null,
           location: null,
@@ -925,6 +926,11 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
           roles: [],
           institution: null,
           verified: false,
+          // The feed now embeds the public parts of the profile so the
+          // side drawer can show a full academic picture with one request.
+          education: [],
+          experience: [],
+          certifications: [],
         },
       });
 
