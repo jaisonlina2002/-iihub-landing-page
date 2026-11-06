@@ -129,9 +129,12 @@ services:
       # Media storage (M2-5-PST-03): the dedicated media disk mounted on the
       # VM at /srv/media and passed to the container as /app/media - space
       # separate from the boot disk, so uploads can never fill the filesystem
-      # of everything else. /srv/media gets the bind mount when the compose
-      # change deploys; see the volumes section below.
-      MEDIA_ROOT: /app/media
+      # of everything else. The mount is only effective when the app reads the
+      # same path: storage.module.ts reads POST_ATTACHMENTS_DIR (MEDIA_ROOT
+      # was never read by the code -- the disk was mounted but unused). The
+      # container writes to /srv/media through this variable; see volumes
+      # below.
+      POST_ATTACHMENTS_DIR: /app/media
       # Staging lets testers use open mailboxes such as name@yopmail.com for
       # organisation sign-up. Production must not: it sets APP_ENV=production
       # and no TEST_EMAIL_DOMAINS. Set TEST_EMAIL_DOMAINS= (empty) in the VM
