@@ -3,7 +3,7 @@
  * the system, as opposed to what their profile says. Read-only.
  */
 
-import { API_BASE_URL } from './client';
+import { apiClient, API_BASE_URL } from './client';
 
 export interface AccountDetails {
   fullName: string;
@@ -116,3 +116,43 @@ export const verifyContact = (channel: ContactChannel, otp: string) =>
     '/api/account/contact/verify',
     { channel, otp },
   );
+
+/* ----------------------------------------------------------- typeahead */
+
+/** One platform member the create form's team-member field can tag. */
+export interface AccountSuggestion {
+  username: string;
+  fullName: string;
+  avatarUrl: string | null;
+  /** The institution they study or work at; null when the profile does not say. */
+  affiliation: string | null;
+}
+
+/**
+ * Platform members matching `query` (`GET /api/account/suggest`), for the
+ * create form's person typeahead (Team members, Faculty mentor, Thesis
+ * guide). A blank or one-character query never reaches the server, and any
+ * failure answers with an empty list - the field then shows "No users found"
+ * and keeps nothing it could not confirm.
+ */
+export async function suggestAccounts(query: string): Promise<AccountSuggestion[]> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+  try {
+    const { data } = await apiClient.get<{ results?: unknown }>('/api/account/suggest', {
+      params: { q },
+    });
+    const rows = Array.isArray(data?.results) ? data.results : [];
+    return rows
+      .filter((row): row is Record<string, unknown> => typeof row === 'object' && row !== null)
+      .map((row) => ({
+        username: typeof row.username === 'string' ? row.username : '',
+        fullName: typeof row.fullName === 'string' ? row.fullName : '',
+        avatarUrl: typeof row.avatarUrl === 'string' ? row.avatarUrl : null,
+        affiliation: typeof row.affiliation === 'string' ? row.affiliation : null,
+      }))
+      .filter((row) => row.fullName !== '');
+  } catch {
+    return [];
+  }
+}

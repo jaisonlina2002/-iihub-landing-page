@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 
 import { PrismaService } from '../../prisma/prisma.service';
 import { parseResumeText, type ParsedResume } from './resume-parser';
@@ -39,6 +39,11 @@ function safeFileName(name: string): string {
  */
 @Injectable()
 export class ResumeService {
+  // A resume the parser cannot read shows the user nothing, so an unreadable
+  // file is never invisible here either. The log carries only the file kind,
+  // its size, counts and timing - never the resume's content.
+  private readonly logger = new Logger(ResumeService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   /** Parses the file and, only if it is a readable resume, stores it (replacing any earlier one). */
@@ -48,9 +53,51 @@ export class ResumeService {
   ): Promise<{ fields: ParsedResume; file: ResumeInfo }> {
     // Throws a 400 for a missing, empty, unsupported or unreadable file, so
     // nothing unreadable is ever stored.
-    const fields = parseResumeText(await extractResumeText(file));
+    const startedAt = Date.now();
     const upload = file as UploadedResume;
+    // detectKind is safe to call even on a broken file; it just reports null.
+    const kindLog = detectKind(upload) ?? 'unknown';
+    const bytes = upload?.buffer?.length ?? 0;
+    let text: string;
+    try {
+      text = await extractResumeText(file);
+    } catch (error) {
+      this.logger.warn(
+        `resume.parse.unreadable reason=${(error as Error).message.slice(0, 80)} kind=${kindLog} bytes=${bytes} ms=${Date.now() - startedAt}`,
+      );
+      throw error;
+    }
+    // extractResumeText only returns when the file is a recognised kind.
     const kind = detectKind(upload)!;
+    let fields: ParsedResume;
+    try {
+      fields = parseResumeText(text);
+    } catch (error) {
+      this.logger.error(
+        `resume.parse.error kind=${kind} bytes=${bytes} ms=${Date.now() - startedAt} message=${(error as Error).message.slice(0, 200)}`,
+      );
+      throw error;
+    }
+    const counts = {
+      education: fields.education.length,
+      experience: fields.experience.length,
+      skills: fields.skills.length,
+      languages: fields.languages.length,
+    };
+    const total =
+      counts.education + counts.experience + counts.skills + counts.languages;
+    if (total === 0) {
+      // The file stored nothing usable - a person always deserves this in
+      // the log so the team can tell a real bug from a strange format at a
+      // glance. No name, email or resume body is logged.
+      this.logger.warn(
+        `resume.parse.empty kind=${kind} bytes=${bytes} ms=${Date.now() - startedAt}`,
+      );
+    } else {
+      this.logger.log(
+        `resume.parse.ok kind=${kind} bytes=${bytes} education=${counts.education} experience=${counts.experience} skills=${counts.skills} languages=${counts.languages} ms=${Date.now() - startedAt}`,
+      );
+    }
 
     const data = {
       fileName: safeFileName(upload.originalname),

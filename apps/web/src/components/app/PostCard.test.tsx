@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import type { FeedPost } from '@/lib/api/feed';
 
@@ -123,5 +123,331 @@ describe('PostCard: a published post drawn by its type', () => {
   it('copes with an unknown type', () => {
     card({ postType: 'made_up_type', details: { x: 'y' } });
     expect(screen.getByText('AgriTech Sprint')).toBeInTheDocument();
+  });
+});
+
+describe('PostCard: Edit Project, only for the post’s own author', () => {
+  it('is shown to the author with the editor link, and never to anyone else', () => {
+    const other = card({});
+    expect(screen.queryByRole('link', { name: /Edit Project/ })).toBeNull();
+    other.unmount();
+
+    const own = card({ mine: true });
+    const edit = screen.getByRole('link', { name: 'Edit Project' });
+    expect(edit).toHaveAttribute('href', '/create?draft=p1');
+    // The tags keep their place; the button sits at the right of the row.
+    expect(within(edit.closest('div') as HTMLElement).getByRole('list', { name: 'Tags' })).toBeInTheDocument();
+    own.unmount();
+
+    // The server's explicit "not yours" hides it the same way.
+    card({ mine: false });
+    expect(screen.queryByRole('link', { name: /Edit Project/ })).toBeNull();
+  });
+});
+
+describe('PostCard: the left profile drawer', () => {
+  const project: Partial<FeedPost> = {
+    postType: 'ug_stem_project',
+    mine: true,
+    author: {
+      displayName: 'Asha Rao',
+      avatarUrl: null,
+      profile: {
+        username: 'asha.r',
+        bio: 'Builds soil sensors for small farms.',
+        location: 'Patna',
+        skills: ['IoC', 'LoRaWAN'],
+        portfolioUrl: 'https://asha.example',
+        socialLinks: { linkedin: 'https://linkedin.com/in/asha' },
+        roles: ['Student & Researcher'],
+        institution: 'IIT Patna',
+        verified: false,
+      },
+    },
+    details: {
+      institution: 'IIT Patna',
+      domain: 'Agriculture and drone systems',
+      mentor: 'Dr. K. Venkataraman (IISc)',
+      projectStatus: 'Prototype',
+      ip: 'Open source',
+      teamMembers: 'Rohan Sharma (Mechatronics, IIT Patna), Vikram Malhotra',
+    },
+  };
+
+  it('opens from the author block straight into the author’s full profile (Case A)', () => {
+    card(project);
+    // Nothing is open until the author's avatar / profile is clicked.
+    expect(screen.queryByRole('dialog', { name: 'Author profile' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'About Asha Rao' }));
+    const drawer = screen.getByRole('dialog', { name: 'Author profile' });
+
+    // Identity: name, the role the person picked, handle and location.
+    expect(within(drawer).getByText('Asha Rao')).toBeInTheDocument();
+    expect(within(drawer).getByText('Student & Researcher')).toBeInTheDocument();
+    expect(within(drawer).getByText('@asha.r · Patna')).toBeInTheDocument();
+
+    // The full profile itself: bio, affiliation, skills and the links.
+    expect(within(drawer).getByText('Builds soil sensors for small farms.')).toBeInTheDocument();
+    expect(within(drawer).getByText('IIT Patna')).toBeInTheDocument();
+    expect(within(drawer).getByText('LoRaWAN')).toBeInTheDocument();
+    expect(within(drawer).getByRole('link', { name: /LinkedIn/ })).toHaveAttribute(
+      'href',
+      'https://linkedin.com/in/asha',
+    );
+    // Case A is the profile alone - the team belongs to the Team Project badge.
+    expect(within(drawer).queryByText('Team members')).toBeNull();
+
+    // The ✕ closes it…
+    fireEvent.click(screen.getByRole('button', { name: 'Close profile panel' }));
+    expect(screen.queryByRole('dialog', { name: 'Author profile' })).toBeNull();
+
+    // …and so does Esc.
+    fireEvent.click(screen.getByRole('button', { name: 'About Asha Rao' }));
+    expect(screen.getByRole('dialog', { name: 'Author profile' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Author profile' })).toBeNull();
+  });
+
+  it('opens a several-member team as stacked cards, then a member’s profile with Back (Case B)', () => {
+    card(project);
+    fireEvent.click(screen.getByRole('button', { name: /Team Project: Rohan Sharma, Vikram Malhotra/ }));
+    const list = screen.getByRole('dialog', { name: 'Team members' });
+
+    // One stacked compact card per member: initials, name, project role.
+    const members = within(list).getAllByRole('listitem');
+    expect(members).toHaveLength(2);
+    expect(members[0]).toHaveTextContent('Rohan Sharma');
+    expect(members[0]).toHaveTextContent('Mechatronics, IIT Patna'); // the role keeps its inner comma
+    expect(members[1]).toHaveTextContent('Vikram Malhotra');
+    expect(members[1]).toHaveTextContent('Team member'); // no role saved → the default tag
+
+    // A member card opens that member's full profile inside the drawer…
+    fireEvent.click(within(list).getByRole('button', { name: 'View profile of Rohan Sharma' }));
+    const profile = screen.getByRole('dialog', { name: 'Team member profile' });
+    expect(within(profile).getByText('Rohan Sharma')).toBeInTheDocument();
+    expect(within(profile).getByText('Mechatronics, IIT Patna')).toBeInTheDocument();
+
+    // …and Back returns to the stacked member list.
+    fireEvent.click(screen.getByRole('button', { name: 'Back to previous view' }));
+    expect(screen.getByRole('dialog', { name: 'Team members' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Team member profile' })).toBeNull();
+  });
+
+  it('takes a single-member team straight to that member’s profile (Case B, one member)', () => {
+    card({ ...project, details: { ...project.details, teamMembers: 'Rohan Sharma (Mechatronics)' } });
+    fireEvent.click(screen.getByRole('button', { name: /Team Project: Rohan Sharma/ }));
+    const profile = screen.getByRole('dialog', { name: 'Team member profile' });
+    expect(within(profile).getByText('Rohan Sharma')).toBeInTheDocument();
+    expect(within(profile).getByText('Mechatronics')).toBeInTheDocument();
+
+    // Back from there walks to the author's profile, never a dead end.
+    fireEvent.click(screen.getByRole('button', { name: 'Back to previous view' }));
+    expect(screen.getByRole('dialog', { name: 'Author profile' })).toBeInTheDocument();
+  });
+
+  it('shows the author without any team badge or section when the post carries no team', () => {
+    card({ details: {} });
+    expect(screen.queryByRole('button', { name: /Team Project/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'About Asha Rao' }));
+    const drawer = screen.getByRole('dialog', { name: 'Author profile' });
+    expect(within(drawer).getByText('Asha Rao')).toBeInTheDocument();
+    expect(within(drawer).getByText('No bio shared yet.')).toBeInTheDocument();
+    expect(within(drawer).queryByText('Team members')).toBeNull();
+    expect(within(drawer).queryAllByRole('listitem')).toHaveLength(0);
+  });
+});
+
+describe('PostCard: the mentor pill and the Team Project badge', () => {
+  const teamPost: Partial<FeedPost> = {
+    postType: 'ug_stem_project',
+    details: {
+      institution: 'IIT Patna',
+      domain: 'Agriculture and drone systems',
+      mentor: 'Dr. K. Venkataraman (IISc)',
+      projectStatus: 'Prototype',
+      teamMembers: 'Rohan Sharma (Mechatronics), Vikram Malhotra',
+    },
+  };
+
+  it('puts the mentor pill on the left and the Team Project badge on the right of one row', () => {
+    card(teamPost);
+    const badge = screen.getByRole('button', { name: /Team Project: Rohan Sharma, Vikram Malhotra/ });
+    const mentor = screen.getByText('Mentor:');
+    expect(mentor).toBeInTheDocument();
+
+    // Same row: the mentor pill first (left), the badge last (right).
+    const row = badge.parentElement as HTMLElement;
+    expect(row).toContainElement(mentor);
+    expect(row.firstElementChild).toHaveTextContent('Mentor:');
+    expect(row.lastElementChild).toBe(badge);
+
+    // The strip no longer repeats the mentor the pill already prints.
+    expect(screen.getAllByText(/Venkataraman/)).toHaveLength(1);
+  });
+
+  it('says Guide for a guided project', () => {
+    card({ postType: 'pg_project', details: { guide: 'Prof. A. Nair', teamMembers: 'Ravi Kumar (CS)' } });
+    expect(screen.getByText('Guide:')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Team Project: Ravi Kumar/ })).toBeInTheDocument();
+  });
+
+  it('prints no row at all when there is neither mentor nor team', () => {
+    const job = card({ postType: 'job_opening', details: { company: 'Acme' } });
+    expect(screen.queryByText(/Mentor:/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Team Project/ })).toBeNull();
+    job.unmount();
+
+    // A hackathon has team size, not a team list: still no badge.
+    card({ details: { teamSize: '2–4' } });
+    expect(screen.queryByRole('button', { name: /Team Project/ })).toBeNull();
+  });
+});
+
+describe('PostCard: the five-tab workspace', () => {
+  it('carries the five prototype tabs, defaulting to Public Reviews with its observation input', () => {
+    card({});
+    const tablist = screen.getByRole('tablist', { name: 'Project workspace' });
+    const tabs = within(tablist).getAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      '💬 Public Reviews',
+      '🔒 Team Live Chat',
+      '📝 Research Blogs',
+      '📁 Code & Document Hub',
+      '📣 Share & Promote',
+    ]);
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+
+    // The default panel is Public Reviews, with its input field.
+    expect(screen.getByRole('textbox', { name: 'Post a peer review observation' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send review' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Type team sync updates' })).toBeNull();
+  });
+
+  it('switches the panel below on click and keeps what each panel was given', () => {
+    // The author: Team Live Chat is open to them.
+    card({ mine: true });
+    const type = 'Crisp RF budget for the array.';
+
+    fireEvent.click(screen.getByRole('tab', { name: /Team Live Chat/ }));
+    expect(screen.getByRole('tab', { name: /Team Live Chat/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /Public Reviews/ })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.queryByRole('textbox', { name: 'Post a peer review observation' })).toBeNull();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Type team sync updates' }), {
+      target: { value: 'Motor drivers arrived.' },
+    });
+
+    // Back to Public Reviews: the chat kept its text, the input is back.
+    fireEvent.click(screen.getByRole('tab', { name: /Public Reviews/ }));
+    expect(screen.queryByRole('textbox', { name: 'Type team sync updates' })).toBeNull();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Post a peer review observation' }), {
+      target: { value: type },
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /Team Live Chat/ }));
+    expect(screen.getByRole('textbox', { name: 'Type team sync updates' })).toHaveValue('Motor drivers arrived.');
+    fireEvent.click(screen.getByRole('tab', { name: /Public Reviews/ }));
+    expect(screen.getByRole('textbox', { name: 'Post a peer review observation' })).toHaveValue(type);
+
+    // An observation is sent from the one input and listed above it.
+    fireEvent.click(screen.getByRole('button', { name: 'Send review' }));
+    const sent = screen.getByText('Crisp RF budget for the array.');
+    expect(sent.closest('li')).toHaveTextContent('You:');
+    expect(screen.getByRole('textbox', { name: 'Post a peer review observation' })).toHaveValue('');
+  });
+
+  it('never opens the post when a tab, a panel or its input is clicked', () => {
+    const onOpen = jest.fn();
+    render(<PostCard post={{ ...base, mine: true }} onOpen={onOpen} />);
+    for (const name of [/Team Live Chat/, /Research Blogs/, /Code & Document Hub/, /Share & Promote/, /Public Reviews/]) {
+      fireEvent.click(screen.getByRole('tab', { name }));
+    }
+    fireEvent.click(screen.getByRole('textbox', { name: 'Post a peer review observation' }));
+    expect(onOpen).not.toHaveBeenCalled();
+    // The title still opens it.
+    fireEvent.click(screen.getByRole('link', { name: 'AgriTech Sprint' }));
+    expect(onOpen).toHaveBeenCalledWith('p1', { comment: false });
+  });
+
+  it('locks Team Live Chat for anyone outside the team', () => {
+    card({ mine: false, details: { teamMembers: 'Rohan Sharma (Mechatronics)' } });
+    fireEvent.click(screen.getByRole('tab', { name: /Team Live Chat/ }));
+    expect(screen.getByText('Team Live Chat is private')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Type team sync updates' })).toBeNull();
+  });
+
+  it('opens Team Live Chat to a tagged team member', () => {
+    render(
+      <PostCard
+        post={{ ...base, mine: false, details: { teamMembers: 'Rohan Sharma (Mechatronics), Vikram Malhotra' } }}
+        viewerName="vikram malhotra"
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /Team Live Chat/ }));
+    expect(screen.queryByText('Team Live Chat is private')).toBeNull();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Type team sync updates' }), { target: { value: 'PCB v2 ordered.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send team update' }));
+    expect(screen.getByText('PCB v2 ordered.')).toBeInTheDocument();
+  });
+
+  it('shows the hub links in Code & Document Hub only, and locks them on a patented post', () => {
+    const hub = {
+      githubRepoUrl: 'https://github.com/example/soil',
+      googleDriveUrl: 'https://drive.google.com/drive/folders/abc',
+      registerLink: 'https://hack.example/register',
+    };
+    const open = card({ postType: 'ug_stem_project', details: hub });
+    expect(screen.queryByRole('link', { name: /GitHub Repo/ })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /Code & Document Hub/ }));
+    const panel = screen.getByRole('tabpanel');
+    expect(within(panel).getByRole('link', { name: /GitHub Repo/ })).toHaveAttribute('href', 'https://github.com/example/soil');
+    expect(within(panel).getByRole('link', { name: /Google Drive/ })).toBeInTheDocument();
+    // The card's own CTA link is not repeated here.
+    expect(within(panel).queryByRole('link', { name: /Register/ })).toBeNull();
+    open.unmount();
+
+    // Patented and not the author's: the padlock, no links.
+    card({ postType: 'ug_stem_project', mine: false, details: { ...hub, patentStatus: 'PATENTED' } });
+    fireEvent.click(screen.getByRole('tab', { name: /Code & Document Hub/ }));
+    expect(screen.getByText('Code & Document Hub is Protected')).toBeInTheDocument();
+    expect(within(screen.getByRole('tabpanel')).queryAllByRole('link')).toHaveLength(0);
+  });
+
+  it('says so when a post has nothing for the blogs and hub panels', () => {
+    card({ details: {} });
+    fireEvent.click(screen.getByRole('tab', { name: /Research Blogs/ }));
+    expect(screen.getByText(/No research blogs or notes/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /Code & Document Hub/ }));
+    expect(screen.getByText(/No research document, repositories or demo video/)).toBeInTheDocument();
+  });
+
+  it('offers a post draft and share links in Share & Promote', () => {
+    card({});
+    fireEvent.click(screen.getByRole('tab', { name: /Share & Promote/ }));
+    expect((screen.getByRole('textbox', { name: 'Post draft to share' }) as HTMLTextAreaElement).value).toContain(
+      '"AgriTech Sprint"',
+    );
+    expect(screen.getByRole('link', { name: /LinkedIn/ }).getAttribute('href')).toMatch(/^https:\/\/www\.linkedin\.com\//);
+    expect(screen.getByRole('link', { name: /WhatsApp/ }).getAttribute('href')).toMatch(/^https:\/\/wa\.me\//);
+  });
+
+  it('moves between tabs with the arrow keys', () => {
+    card({});
+    const first = screen.getByRole('tab', { name: /Public Reviews/ });
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowLeft' });
+    const last = screen.getByRole('tab', { name: /Share & Promote/ });
+    expect(last).toHaveAttribute('aria-selected', 'true');
+    expect(last).toHaveFocus();
+  });
+});
+
+describe('PostCard: no legacy action buttons', () => {
+  it('has no Endorse, Discuss, Reshare or Share button, only the counts', () => {
+    card({ stats: { likes: 3, comments: 2, reshares: 1, liked: false, reshared: false } });
+    for (const name of [/^Endorse/i, /^Discuss/i, /^Reshare/i, /^Share$/i]) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    expect(screen.getByText('3 likes · 2 comments · 1 reshare')).toBeInTheDocument();
   });
 });

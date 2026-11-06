@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { getProfileSetup, saveProfileStep } from '@/lib/api/profileSetup';
 
@@ -45,7 +45,7 @@ describe('Profile editor', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('edits About me, saves only that step without touching the username, and announces the change', async () => {
+  it('edits the whole profile, saves every step without touching the username, and announces the change', async () => {
     const updated = jest.fn();
     window.addEventListener(PROFILE_UPDATED_EVENT, updated);
     render(<ProfileEditor />);
@@ -61,7 +61,9 @@ describe('Profile editor', () => {
     expect(document.getElementById('edit-about-count')).toHaveTextContent('25/3000');
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
-    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
+    // One save writes all three steps: about, timeline, then skills.
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(3));
+    expect(saveMock.mock.calls.map((call) => call[0])).toEqual([1, 2, 3]);
     const [step, payload] = saveMock.mock.calls[0];
     expect(step).toBe(1);
     expect(payload).toMatchObject({ about: 'Builds robots and drones.', location: 'Chennai', personas: ['Student'] });
@@ -71,6 +73,20 @@ describe('Profile editor', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(updated).toHaveBeenCalled();
     window.removeEventListener(PROFILE_UPDATED_EVENT, updated);
+  });
+
+  it('opens with the saved career timeline and saves it as step 2', async () => {
+    render(<ProfileEditor />);
+    act(() => editProfileSection('about'));
+    await screen.findByLabelText('About me');
+
+    expect(await screen.findByRole('dialog', { name: 'Edit profile info' })).toBeInTheDocument();
+    // The timeline has a rail section of its own now: the rail takes you there.
+    fireEvent.click(screen.getByRole('button', { name: 'Work experience' }));
+    expect(await screen.findByDisplayValue('Acme Labs')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(saveMock).toHaveBeenCalledWith(2, expect.objectContaining({ experience: expect.any(Array) })));
   });
 
   it('shows the photo controls, the location help and the persona toggles of the redesigned about form', async () => {
@@ -89,46 +105,23 @@ describe('Profile editor', () => {
     expect(screen.getByRole('button', { name: 'Mentor' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('opens work experience on its own, without the education list, and saves it as step 2', async () => {
-    render(<ProfileEditor />);
-    act(() => editProfileSection('experience'));
-
-    expect(await screen.findByRole('dialog', { name: 'Edit work experience' })).toBeInTheDocument();
-    expect(await screen.findByDisplayValue('Acme Labs')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Education' })).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    await waitFor(() => expect(saveMock).toHaveBeenCalledWith(2, expect.objectContaining({ experience: expect.any(Array) })));
-  });
-
-  it('opens education on its own, without the work list', async () => {
-    render(<ProfileEditor />);
-    act(() => editProfileSection('education'));
-
-    expect(await screen.findByRole('dialog', { name: 'Edit education' })).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: 'Education' })).toBeInTheDocument();
-    expect(screen.queryByDisplayValue('Acme Labs')).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Work experience' })).toBeNull();
-  });
-
-  it('edits certifications on their own and saves only them as step 3', async () => {
+  it('edits certifications in the combined editor and saves them along with every step', async () => {
     render(<ProfileEditor />);
     act(() => editProfileSection('certifications'));
 
-    expect(await screen.findByRole('dialog', { name: 'Edit certifications' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Edit profile info' })).toBeInTheDocument();
     expect(await screen.findByDisplayValue('AWS Cloud Practitioner')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Education' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Add certification' }));
     typeInto('cert-1-name', 'NPTEL Python');
     typeInto('cert-1-issuer', 'IIT Madras');
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
-    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(1));
-    const [step, payload] = saveMock.mock.calls[0];
-    expect(step).toBe(3);
-    expect(Object.keys(payload)).toEqual(['certifications']);
-    expect(payload.certifications.map((c: { name: string }) => c.name)).toEqual(['AWS Cloud Practitioner', 'NPTEL Python']);
+    // One save still writes all three steps; the new row travels with step 3.
+    await waitFor(() => expect(saveMock).toHaveBeenCalledTimes(3));
+    expect(saveMock.mock.calls[2][0]).toBe(3);
+    const step3 = saveMock.mock.calls[2][1];
+    expect(step3.certifications.map((c: { name: string }) => c.name)).toEqual(['AWS Cloud Practitioner', 'NPTEL Python']);
   });
 
   it('refuses a bad year or link, and a row with only half filled in, without saving', async () => {
@@ -162,9 +155,67 @@ describe('Profile editor', () => {
   it('closes on Cancel without saving', async () => {
     render(<ProfileEditor />);
     act(() => editProfileSection('skills'));
-    await screen.findByRole('dialog', { name: 'Edit skills & links' });
+    await screen.findByRole('dialog', { name: 'Edit profile info' });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(saveMock).not.toHaveBeenCalled();
+  });
+
+  it('offers the five sections on the left rail and swaps the pane to the one picked', async () => {
+    render(<ProfileEditor />);
+    act(() => editProfileSection('about'));
+    await screen.findByLabelText('About me');
+
+    const rail = within(screen.getByRole('navigation', { name: 'Profile sections' }));
+    expect(rail.getAllByRole('button').map((button) => button.textContent?.trim())).toEqual([
+      'About you',
+      'Education',
+      'Work experience',
+      'Certifications',
+      'Skills & links',
+    ]);
+    expect(rail.getByRole('button', { name: 'About you' })).toHaveAttribute('aria-current', 'true');
+
+    // Each click draws only that section's own fields.
+    fireEvent.click(rail.getByRole('button', { name: 'Education' }));
+    expect(await screen.findByRole('button', { name: 'Add another education' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('About me')).toBeNull();
+
+    fireEvent.click(rail.getByRole('button', { name: 'Work experience' }));
+    expect(await screen.findByDisplayValue('Acme Labs')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add another education' })).toBeNull();
+
+    fireEvent.click(rail.getByRole('button', { name: 'Skills & links' }));
+    expect(await screen.findByLabelText('Key skills')).toBeInTheDocument();
+
+    fireEvent.click(rail.getByRole('button', { name: 'About you' }));
+    expect(await screen.findByLabelText('About me')).toBeInTheDocument();
+    expect(rail.getByRole('button', { name: 'About you' })).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('opens on the section the request asked for', async () => {
+    render(<ProfileEditor />);
+    act(() => editProfileSection('certifications'));
+
+    expect(await screen.findByRole('dialog', { name: 'Edit profile info' })).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('AWS Cloud Practitioner')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Certifications' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.queryByLabelText('About me')).toBeNull();
+  });
+
+  it('takes Save to the section whose field is invalid', async () => {
+    render(<ProfileEditor />);
+    act(() => editProfileSection('certifications'));
+    await screen.findByDisplayValue('AWS Cloud Practitioner');
+
+    typeInto('cert-0-year', '1900');
+    // Wander off: the message belongs to Certifications, so Save goes there.
+    fireEvent.click(screen.getByRole('button', { name: 'About you' }));
+    await screen.findByLabelText('About me');
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText(/Enter a year between 1950 and 2100/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Certifications' })).toHaveAttribute('aria-current', 'true');
     expect(saveMock).not.toHaveBeenCalled();
   });
 });

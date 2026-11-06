@@ -118,16 +118,21 @@ export default function IndividualSignupForm({
       ? validateNamePart(values.lastName, 'Last name')
       : undefined;
 
+  /**
+   * Values change (a real interaction) - that is when a field counts as
+   * touched. Un-touched fields never show an error before the user types.
+   */
   function set<Field extends SignupField>(
     field: Field,
     value: SignupValues[Field]
   ) {
     setValues((previous) => ({ ...previous, [field]: value }));
     setFormError(null);
-  }
-
-  function touch(field: SignupField) {
-    setTouched((previous) => ({ ...previous, [field]: true }));
+    // A change means the person interacted, so the field is "touched" and
+    // live validation can speak. Blur alone never flags an empty field.
+    setTouched((previous) =>
+      previous[field] ? previous : { ...previous, [field]: true }
+    );
   }
 
   /**
@@ -279,7 +284,6 @@ export default function IndividualSignupForm({
               error={fieldError('email')}
               required
               onChange={(value) => set('email', value)}
-              onBlur={() => touch('email')}
             />
 
             <div>
@@ -326,7 +330,6 @@ export default function IndividualSignupForm({
                       event.target.value.replace(/\D/g, '').slice(0, MOBILE_LENGTH)
                     )
                   }
-                  onBlur={() => touch('mobile')}
                   className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-brand-navy focus:outline-none focus:ring-4 focus:ring-brand-navy/10 sm:text-sm"
                 />
               </div>
@@ -399,7 +402,6 @@ export default function IndividualSignupForm({
                   onToggle: () => setShowPassword((value) => !value),
                 }}
                 onChange={(value) => set('password', value)}
-                onBlur={() => touch('password')}
               />
               {values.password ? (
                 <StrengthMeter password={values.password} />
@@ -420,7 +422,6 @@ export default function IndividualSignupForm({
                 onToggle: () => setShowConfirmPassword((value) => !value),
               }}
               onChange={(value) => set('confirmPassword', value)}
-              onBlur={() => touch('confirmPassword')}
             />
 
             <div className="space-y-1.5">
@@ -440,7 +441,6 @@ export default function IndividualSignupForm({
                     fieldError('terms') ? 'signup-terms-error' : undefined
                   }
                   onChange={(event) => set('terms', event.target.checked)}
-                  onBlur={() => touch('terms')}
                   className="mt-0.5 h-4 w-4 rounded border-slate-300 text-orange-700 focus:ring-brand-orange"
                 />
                 <span>

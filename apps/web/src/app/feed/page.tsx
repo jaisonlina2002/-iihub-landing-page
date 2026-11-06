@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAccountDetails } from "@/components/account/AccountSections";
 import AppShell from "@/components/app/AppShell";
+import { OrgProfileCard, OrgStrengthCard, useOrgSummary } from "@/components/org/OrgFeedCards";
 import Avatar from "@/components/app/Avatar";
 import CoverPicker from "@/components/app/CoverPicker";
 import {
@@ -149,6 +150,9 @@ export default function HomePage() {
     };
   }, []);
 
+  // An organisation or institute sees its own page and settings here, not a person's profile.
+  const isOrg = details?.accountType === "organization" || details?.accountType === "institution";
+  const org = useOrgSummary(isOrg);
   const steps = me ? profileSteps(me) : [];
   const percent = steps.length ? Math.round((steps.filter((s) => s.done).length / steps.length) * 100) : 0;
   const todo = steps.filter((s) => !s.done);
@@ -218,71 +222,75 @@ export default function HomePage() {
   }
 
   return (
-    <AppShell credits={balance}>
+    <AppShell variant={isOrg ? "org" : "person"} credits={balance}>
       <div className="mx-auto grid max-w-[1240px] gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[17rem_minmax(0,1fr)_17.5rem]">
         <aside aria-label="Your profile" className="order-2 space-y-5 lg:order-none lg:col-start-2 lg:row-start-1 xl:sticky xl:top-[88px] xl:col-start-1 xl:max-h-[calc(100vh-104px)] xl:self-start no-scrollbar xl:overflow-y-auto xl:overscroll-contain xl:pb-2">
           {/* The profile card, as in the design: cover with the photo on its edge, name, handle, place, school, roles, links */}
-          <section aria-label="Your profile card" className="rounded-2xl border border-[#c3ceec] bg-white shadow-card">
-            <div className="relative aspect-[4/1] w-full">
-              <div aria-hidden="true" className="absolute inset-0 overflow-hidden rounded-t-2xl" style={coverStyle(me?.coverUrl)} />
-              <CoverPicker current={me?.coverUrl ?? ""} />
-              {me?.avatarUrl ? (
-                <Avatar src={me.avatarUrl} name={name} size={56} className="absolute -bottom-7 left-5 shadow-md ring-[3px] ring-white" />
-              ) : (
-                <span aria-hidden="true" className={`${HEADING} absolute -bottom-7 left-5 flex h-14 w-14 items-center justify-center rounded-full bg-[#FF9933] text-xl font-bold uppercase text-[#0F172A] shadow-md ring-[3px] ring-white`}>
-                  {(fullName || name).slice(0, 2) || "·"}
-                </span>
-              )}
-            </div>
-            <div className="flex flex-col px-5 pb-5 pt-10">
-              <div className="flex items-center gap-1.5">
-                <span className={`${HEADING} min-w-0 truncate text-xl font-semibold leading-7 text-[#0b1c30]`}>{fullName || (name ? `@${name}` : "Your profile")}</span>
-                {details?.emailVerified ? (
-                  <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[#128807]" fill="currentColor" role="img" aria-label="Verified">
-                    <title>Email verified</title>
-                    <path d="M23 12l-2.44-2.79.34-3.69-3.61-.82-1.89-3.2L12 2.96 8.6 1.5 6.71 4.69 3.1 5.5l.34 3.7L1 12l2.44 2.79-.34 3.7 3.61.82L8.6 22.5l3.4-1.47 3.4 1.46 1.89-3.19 3.61-.82-.34-3.69L23 12zm-12.91 4.72l-3.8-3.81 1.48-1.48 2.32 2.33 5.85-5.87 1.48 1.48-7.33 7.35z" />
-                  </svg>
-                ) : null}
+          {isOrg ? (
+            <OrgProfileCard org={org} />
+          ) : (
+            <section aria-label="Your profile card" className="rounded-2xl border border-[#c3ceec] bg-white shadow-card">
+              <div className="relative aspect-[4/1] w-full">
+                <div aria-hidden="true" className="absolute inset-0 overflow-hidden rounded-t-2xl" style={coverStyle(me?.coverUrl)} />
+                <CoverPicker current={me?.coverUrl ?? ""} />
+                {me?.avatarUrl ? (
+                  <Avatar src={me.avatarUrl} name={name} size={56} className="absolute -bottom-7 left-5 shadow-md ring-[3px] ring-white" />
+                ) : (
+                  <span aria-hidden="true" className={`${HEADING} absolute -bottom-7 left-5 flex h-14 w-14 items-center justify-center rounded-full bg-[#FF9933] text-xl font-bold uppercase text-[#0F172A] shadow-md ring-[3px] ring-white`}>
+                    {(fullName || name).slice(0, 2) || "·"}
+                  </span>
+                )}
               </div>
-              {fullName && name ? <span className="text-[13px] text-[#464555]">@{name}</span> : null}
-              <span className="mt-1 flex items-center gap-1 text-[13px] text-[#565e74]">
-                <MapPin className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-                <span className="truncate">{me?.location || "Add your location"}</span>
-              </span>
-              {school ? <p className="mt-2 text-[13px] font-medium text-[#0b1c30]">{school}</p> : null}
-              {me && me.personas.length > 0 ? (
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {me.personas.slice(0, 3).map((persona, index) => (
-                    <span key={persona} className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${index === 0 ? "bg-[#e5eeff] text-[#3525cd]" : "bg-[#dae2fd] text-[#5c647a]"}`}>
-                      {persona}
-                    </span>
-                  ))}
+              <div className="flex flex-col px-5 pb-5 pt-10">
+                <div className="flex items-center gap-1.5">
+                  <span className={`${HEADING} min-w-0 truncate text-xl font-semibold leading-7 text-[#0b1c30]`}>{fullName || (name ? `@${name}` : "Your profile")}</span>
+                  {details?.emailVerified ? (
+                    <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[#128807]" fill="currentColor" role="img" aria-label="Verified">
+                      <title>Email verified</title>
+                      <path d="M23 12l-2.44-2.79.34-3.69-3.61-.82-1.89-3.2L12 2.96 8.6 1.5 6.71 4.69 3.1 5.5l.34 3.7L1 12l2.44 2.79-.34 3.7 3.61.82L8.6 22.5l3.4-1.47 3.4 1.46 1.89-3.19 3.61-.82-.34-3.69L23 12zm-12.91 4.72l-3.8-3.81 1.48-1.48 2.32 2.33 5.85-5.87 1.48 1.48-7.33 7.35z" />
+                    </svg>
+                  ) : null}
                 </div>
-              ) : null}
-              <dl className="mt-4 flex items-stretch border-y border-[#e8edfb] py-2.5 text-[#0b1c30]" aria-label="Your numbers">
-                {[
-                  { label: "Posts", value: metrics?.posts, Icon: FileText, tone: "text-[#3525cd]" },
-                  { label: "Likes", value: metrics?.likes, Icon: Heart, tone: "text-[#e11d48]" },
-                  { label: "Reshares", value: metrics?.reshares, Icon: Repeat2, tone: "text-[#128807]" },
-                ].map((item, index) => (
-                  <div key={item.label} title={item.label} className={`flex flex-1 items-center justify-center gap-1.5 ${index > 0 ? "border-l border-[#e8edfb]" : ""}`}>
-                    <item.Icon className={`h-4 w-4 ${item.tone}`} strokeWidth={2} aria-hidden="true" />
-                    <dd className="font-heading text-sm font-bold leading-5">{item.value ?? "—"}</dd>
-                    <dt className="sr-only">{item.label}</dt>
+                {fullName && name ? <span className="text-[13px] text-[#464555]">@{name}</span> : null}
+                <span className="mt-1 flex items-center gap-1 text-[13px] text-[#565e74]">
+                  <MapPin className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                  <span className="truncate">{me?.location || "Add your location"}</span>
+                </span>
+                {school ? <p className="mt-2 text-[13px] font-medium text-[#0b1c30]">{school}</p> : null}
+                {me && me.personas.length > 0 ? (
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {me.personas.slice(0, 3).map((persona, index) => (
+                      <span key={persona} className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${index === 0 ? "bg-[#e5eeff] text-[#3525cd]" : "bg-[#dae2fd] text-[#5c647a]"}`}>
+                        {persona}
+                      </span>
+                    ))}
                   </div>
-                ))}
-              </dl>
-              <div className="mt-4 flex items-center justify-between pt-3 text-xs">
-                <button type="button" onClick={openProfilePanel} className="cursor-pointer font-semibold text-[#3525cd] transition-colors hover:text-[#4338CA]">
-                  View full profile
-                </button>
-                <Link href="/settings" className="flex items-center gap-1 text-[#464555] transition-colors hover:text-[#0b1c30]">
-                  <Settings className="h-[15px] w-[15px]" strokeWidth={1.9} aria-hidden="true" />
-                  Settings
-                </Link>
+                ) : null}
+                <dl className="mt-4 flex items-stretch border-y border-[#e8edfb] py-2.5 text-[#0b1c30]" aria-label="Your numbers">
+                  {[
+                    { label: "Posts", value: metrics?.posts, Icon: FileText, tone: "text-[#3525cd]" },
+                    { label: "Likes", value: metrics?.likes, Icon: Heart, tone: "text-[#e11d48]" },
+                    { label: "Reshares", value: metrics?.reshares, Icon: Repeat2, tone: "text-[#128807]" },
+                  ].map((item, index) => (
+                    <div key={item.label} title={item.label} className={`flex flex-1 items-center justify-center gap-1.5 ${index > 0 ? "border-l border-[#e8edfb]" : ""}`}>
+                      <item.Icon className={`h-4 w-4 ${item.tone}`} strokeWidth={2} aria-hidden="true" />
+                      <dd className="font-heading text-sm font-bold leading-5">{item.value ?? "—"}</dd>
+                      <dt className="sr-only">{item.label}</dt>
+                    </div>
+                  ))}
+                </dl>
+                <div className="mt-4 flex items-center justify-between pt-3 text-xs">
+                  <button type="button" onClick={openProfilePanel} className="cursor-pointer font-semibold text-[#3525cd] transition-colors hover:text-[#4338CA]">
+                    View full profile
+                  </button>
+                  <Link href="/settings" className="flex items-center gap-1 text-[#464555] transition-colors hover:text-[#0b1c30]">
+                    <Settings className="h-[15px] w-[15px]" strokeWidth={1.9} aria-hidden="true" />
+                    Settings
+                  </Link>
+                </div>
               </div>
-            </div>
-          </section>
+            </section>
+          )}
 
           {pagesList.length > 0 ? (
             <section aria-label="Institutes and Labs" className="rounded-2xl border border-[#c3ceec] bg-gradient-to-b from-white to-[#F8FAFF] p-5 shadow-card">
@@ -563,6 +571,7 @@ export default function HomePage() {
                           key={`${p.id}:${fresh[p.id] ? JSON.stringify(fresh[p.id]) : ""}`}
                           post={fresh[p.id] ? { ...p, stats: fresh[p.id] } : p}
                           onOpen={(id, o) => setOpened({ id, comment: o?.comment === true })}
+                          viewerName={fullName || me?.username || ""}
                         />
                       ))}
                     </div>
@@ -594,45 +603,51 @@ export default function HomePage() {
         </div>
 
         <aside aria-label="Side panels" className="order-3 flex flex-col gap-5 lg:order-none lg:col-start-2 lg:row-start-2 xl:sticky xl:top-[88px] xl:col-start-3 xl:row-start-1 xl:max-h-[calc(100vh-104px)] xl:self-start no-scrollbar xl:overflow-y-auto xl:overscroll-contain xl:pb-2">
-          {/* Strengthen Profile: the one place profile strength is shown */}
-          <div className="flex flex-col gap-3 rounded-2xl border border-[#c3ceec] bg-white p-5 shadow-card">
-            <div className="flex items-center justify-between">
-              <span className={`${HEADING} text-[15px] font-bold text-[#0b1c30]`}>Strengthen Profile</span>
-              <span className="text-xs font-bold tracking-[0.025em] text-[#128807]">{me ? `${percent}% Complete` : "…"}</span>
-            </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[#e5eeff]" role="progressbar" aria-label="Profile strength" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-              <div className="h-full rounded-full bg-[#128807] transition-all duration-700" style={{ width: `${percent}%` }} />
-            </div>
-            <div className="mt-1 flex flex-col gap-2">
-              {me && percent < 100 && steps.some((s) => s.done) ? (
-                <div className="flex items-center gap-2 text-[13px] font-medium text-[#128807]">
-                  <CircleCheck className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} aria-hidden="true" />
-                  <span className="truncate">{steps.filter((s) => s.done).length} of {steps.length} profile steps done</span>
+          {isOrg ? (
+            <OrgStrengthCard org={org} />
+          ) : (
+            <>
+              {/* Strengthen Profile: the one place profile strength is shown */}
+              <div className="flex flex-col gap-3 rounded-2xl border border-[#c3ceec] bg-white p-5 shadow-card">
+                <div className="flex items-center justify-between">
+                  <span className={`${HEADING} text-[15px] font-bold text-[#0b1c30]`}>Strengthen Profile</span>
+                  <span className="text-xs font-bold tracking-[0.025em] text-[#128807]">{me ? `${percent}% Complete` : "…"}</span>
                 </div>
-              ) : null}
-              {me && todo.length > 0
-                ? todo.slice(0, 3).map((s) => (
-                    <div key={s.label} className="flex items-center justify-between gap-2 text-[13px] text-[#464555]">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <CirclePlus className="h-[18px] w-[18px] shrink-0 text-[#565e74]" strokeWidth={1.9} aria-hidden="true" />
-                        <span className="truncate">Add your {s.label.toLowerCase()}</span>
-                      </span>
-                      <AddProfileItem label={s.label} />
-                    </div>
-                  ))
-                : me ? (
-                    <p className="flex items-center gap-2 text-[13px] font-medium text-[#128807]">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[#e5eeff]" role="progressbar" aria-label="Profile strength" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+                  <div className="h-full rounded-full bg-[#128807] transition-all duration-700" style={{ width: `${percent}%` }} />
+                </div>
+                <div className="mt-1 flex flex-col gap-2">
+                  {me && percent < 100 && steps.some((s) => s.done) ? (
+                    <div className="flex items-center gap-2 text-[13px] font-medium text-[#128807]">
                       <CircleCheck className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} aria-hidden="true" />
-                      Your profile is complete.
-                    </p>
+                      <span className="truncate">{steps.filter((s) => s.done).length} of {steps.length} profile steps done</span>
+                    </div>
                   ) : null}
-            </div>
-            {me && percent < 100 ? (
-              <button type="button" onClick={openProfilePanel} className="cursor-pointer self-end rounded-lg bg-[#ECFDF5] px-3 py-1.5 text-right text-xs font-bold text-[#128807] transition-colors hover:bg-[#D1FAE5] hover:underline">
-                Complete profile →
-              </button>
-            ) : null}
-          </div>
+                  {me && todo.length > 0
+                    ? todo.slice(0, 3).map((s) => (
+                        <div key={s.label} className="flex items-center justify-between gap-2 text-[13px] text-[#464555]">
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <CirclePlus className="h-[18px] w-[18px] shrink-0 text-[#565e74]" strokeWidth={1.9} aria-hidden="true" />
+                            <span className="truncate">Add your {s.label.toLowerCase()}</span>
+                          </span>
+                          <AddProfileItem label={s.label} />
+                        </div>
+                      ))
+                    : me ? (
+                        <p className="flex items-center gap-2 text-[13px] font-medium text-[#128807]">
+                          <CircleCheck className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} aria-hidden="true" />
+                          Your profile is complete.
+                        </p>
+                      ) : null}
+                </div>
+                {me && percent < 100 ? (
+                  <button type="button" onClick={openProfilePanel} className="cursor-pointer self-end rounded-lg bg-[#ECFDF5] px-3 py-1.5 text-right text-xs font-bold text-[#128807] transition-colors hover:bg-[#D1FAE5] hover:underline">
+                    Complete profile →
+                  </button>
+                ) : null}
+              </div>
+            </>
+          )}
 
           {/* What You Can Post */}
           <div className="flex flex-col gap-3 rounded-2xl border border-[#c3ceec] bg-white p-5 shadow-card">

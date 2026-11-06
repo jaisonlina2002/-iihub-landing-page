@@ -112,6 +112,23 @@ export const listDrafts = (limit = 20, offset = 0) =>
     `/api/posts/drafts?limit=${limit}&offset=${offset}`,
   );
 
+/** A published post with its engagement, from `GET /api/posts/published`. */
+export interface PublishedPostRecord extends PostRecord {
+  likes: number;
+  comments: number;
+  reshares: number;
+}
+
+/**
+ * The account's own published posts, newest first, paged like listDrafts
+ * (`limit` capped at 50, `total` for the pager).
+ */
+export const listPublished = (limit = 20, offset = 0) =>
+  call<{ posts: PublishedPostRecord[]; total: number }>(
+    'GET',
+    `/api/posts/published?limit=${limit}&offset=${offset}`,
+  );
+
 export const discardDraft = async (id: string) => {
   await call<null>('DELETE', `/api/posts/${id}`);
 };

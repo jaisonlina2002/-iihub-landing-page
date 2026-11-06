@@ -76,7 +76,28 @@ export interface ExperienceFields {
   end: MonthYear;
   /** Still works here: the end date is not asked for and not saved. */
   current: boolean;
+  /** Projects worked on at this organisation. */
+  projects?: ExperienceProject[];
 }
+
+/** One project under a work experience entry. */
+export interface ExperienceProject {
+  projectName: string;
+  projectRole: string;
+  techStack: string;
+  projectDescription: string;
+  projectUrl: string;
+  githubUrl: string;
+}
+
+export const emptyExperienceProject = (): ExperienceProject => ({
+  projectName: '',
+  projectRole: '',
+  techStack: '',
+  projectDescription: '',
+  projectUrl: '',
+  githubUrl: '',
+});
 
 export const emptyEducation = (): EducationFields => ({
   institution: '',

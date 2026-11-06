@@ -15,7 +15,7 @@ import type { OrgSignupValues } from '@/lib/validation/org';
  * which apply to a person joining on their own behalf.
  *
  * On success the administrator is routed to `/otp` to enter the code sent to
- * their work email; once it is verified they land on `/org/landing`.
+ * their work email; once it is verified they see `/org/welcome`, then the profile steps and the feed.
  */
 
 export default function OrgSignupPage() {

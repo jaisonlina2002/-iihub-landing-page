@@ -482,6 +482,21 @@ than a download link. Full contract, errors and open decisions:
 
 ---
 
+## 8. Organisation dashboard: `GET /api/org/dashboard` and `GET /api/org/verification` — ✅ built (backend)
+
+Same access rule as `/api/org/profile` (an active organisation or institution
+admin; no identifier accepted). Returns the signed-in admin's name and role,
+the member count, post and draft counts, engagement totals, credit balance and
+recent credit entries, the ten most recently changed posts, and a recent
+activity feed built from `audit_log` and published posts. Everything is counted
+for the caller's own account. `GET /api/org/verification` (same access rule)
+returns the status, the team's reason, the verification method (work-email
+domain), the first domain proof and the full decision history - read-only.
+Full contracts, sources and pending decisions:
+[org-dashboard.md](org-dashboard.md).
+
+---
+
 ## Known local-only issue (not blocking)
 
 The Compose `identity-access` service passes `DATABASE_URL` through from the

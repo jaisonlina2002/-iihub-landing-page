@@ -64,7 +64,7 @@ export default function LandingNav() {
             : 'border-white/70 bg-white/70 shadow-[0_6px_20px_-12px_rgba(15,23,42,0.18)]'
         }`}
       >
-        <div className="flex h-[3.75rem] items-center justify-between gap-3 pl-4 pr-2.5 sm:pl-5">
+        <div className="flex h-[3.75rem] items-center justify-between gap-2 pl-4 pr-2.5 sm:pl-5">
           <Link href="/" className={`shrink-0 rounded ${FOCUS}`} aria-label="I2HUB home">
             <Image
               src="/iihub-wordmark-dark.png"
@@ -72,7 +72,7 @@ export default function LandingNav() {
               width={1418}
               height={392}
               priority
-              className="h-10 w-auto"
+              className="h-8 w-auto sm:h-10"
             />
           </Link>
 
@@ -99,13 +99,18 @@ export default function LandingNav() {
           <div className="flex items-center gap-1.5">
             <Link
               href="/login"
-              className={`hidden min-h-[44px] items-center rounded-xl px-4 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 sm:inline-flex ${FOCUS}`}
+              className={`group inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full border border-indigo-200 bg-white/80 px-3 text-sm font-semibold text-indigo-700 shadow-sm transition-all hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 hover:shadow sm:px-4 ${FOCUS}`}
             >
               Log in
+              <svg viewBox="0 0 24 24" className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 max-[400px]:hidden" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+                <path d="M10 17l5-5-5-5" />
+                <path d="M15 12H3" />
+              </svg>
             </Link>
             <Link
               href="/signup"
-              className={`inline-flex min-h-[44px] items-center whitespace-nowrap rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white shadow-md shadow-indigo-600/25 transition-colors duration-200 hover:bg-indigo-700 ${FOCUS}`}
+              className={`inline-flex min-h-[40px] items-center whitespace-nowrap rounded-xl bg-indigo-600 px-3 text-sm font-semibold text-white shadow-md shadow-indigo-600/25 transition-colors duration-200 hover:bg-indigo-700 sm:px-4 ${FOCUS}`}
             >
               Sign up free
             </Link>
@@ -159,15 +164,6 @@ export default function LandingNav() {
                   </a>
                 </li>
               ))}
-              <li className="pt-1 sm:hidden">
-                <Link
-                  href="/login"
-                  onClick={() => setMenuOpen(false)}
-                  className={`flex min-h-[48px] items-center rounded-xl px-4 text-base font-semibold text-slate-900 hover:bg-slate-50 ${FOCUS}`}
-                >
-                  Log in
-                </Link>
-              </li>
             </ul>
           </nav>
         ) : null}

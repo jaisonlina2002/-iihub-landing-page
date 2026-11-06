@@ -24,6 +24,8 @@ export interface OrgPageData {
   domain: string | null;
   verified: boolean;
   slug: string | null;
+  logoUrl?: string | null;
+  coverUrl?: string | null;
   profile: OrgProfileFields;
 }
 
@@ -235,7 +237,7 @@ function Glance({ icon, label, children }: { icon: keyof typeof ICON_PATHS; labe
   );
 }
 
-const externalLink = (href: string | null) =>
+const externalLink = (href: string | null | undefined) =>
   href ? (
     <a href={href} target="_blank" rel="noopener noreferrer" className="text-indigo-700 hover:underline">
       {websiteLabel(href)}
@@ -411,12 +413,17 @@ function PostComposer({ page }: { page: OrgPageData }) {
           Start a post
         </h2>
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="font-heading flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-slate-800 to-indigo-900 text-sm font-black text-white"
-          >
-            {initials(page.name)}
-          </span>
+          {page.logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={page.logoUrl} alt="" className="h-11 w-11 shrink-0 rounded-xl object-cover" />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="font-heading flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-slate-800 to-indigo-900 text-sm font-black text-white"
+            >
+              {initials(page.name)}
+            </span>
+          )}
           <button
             type="button"
             disabled
@@ -576,7 +583,16 @@ function AboutDetails({ page }: { page: OrgPageData }) {
     { label: f.yearLabel, value: f.year },
     { label: 'Location', value: f.location },
     { label: 'Address', value: page.kind === 'organization' ? p.address : null },
+    { label: 'PIN code', value: p.pincode },
+    { label: 'Funding stage', value: page.kind === 'organization' ? p.fundingStage : null },
+    { label: 'Business model', value: page.kind === 'organization' ? p.businessModel : null },
+    { label: 'Affiliated to', value: page.kind === 'institution' ? p.affiliation : null },
+    { label: page.kind === 'organization' ? 'Careers' : 'Admissions', value: externalLink(p.applyUrl) },
     { label: 'LinkedIn', value: externalLink(p.linkedinUrl) },
+    { label: 'X (Twitter)', value: externalLink(p.twitterUrl) },
+    { label: 'Instagram', value: externalLink(p.instagramUrl) },
+    { label: 'YouTube', value: externalLink(p.youtubeUrl) },
+    { label: 'Phone', value: p.contactPhone ? <a href={`tel:+91${p.contactPhone}`} className="text-indigo-700 hover:underline">{p.contactPhone}</a> : null },
     {
       label: 'Contact',
       value: p.contactEmail ? (
@@ -637,26 +653,42 @@ export default function OrgPage({
 
         <header className={`${card} anim-rise overflow-hidden`}>
           <div className="relative h-36 overflow-hidden bg-gradient-to-br from-indigo-700 via-indigo-600 to-sky-500 sm:h-48" aria-hidden="true">
-            <div
-              className="absolute inset-0 opacity-60"
-              style={{
-                backgroundImage: 'radial-gradient(rgba(255,255,255,0.28) 1px, transparent 1px)',
-                backgroundSize: '22px 22px',
-              }}
-            />
-            <div className="absolute -right-16 -top-20 h-64 w-64 rounded-full bg-white/10 blur-2xl" />
-            <div className="absolute -bottom-24 left-1/4 h-56 w-56 rounded-full bg-sky-300/20 blur-2xl" />
+            {page.coverUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={page.coverUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
+            ) : (
+              <>
+                <div
+                  className="absolute inset-0 opacity-60"
+                  style={{
+                    backgroundImage: 'radial-gradient(rgba(255,255,255,0.28) 1px, transparent 1px)',
+                    backgroundSize: '22px 22px',
+                  }}
+                />
+                <div className="absolute -right-16 -top-20 h-64 w-64 rounded-full bg-white/10 blur-2xl" />
+                <div className="absolute -bottom-24 left-1/4 h-56 w-56 rounded-full bg-sky-300/20 blur-2xl" />
+              </>
+            )}
           </div>
 
           <div className="px-5 sm:px-8">
             <div className="-mt-12 flex items-end justify-between gap-4 sm:-mt-14">
-              <span
-                role="img"
-                aria-label={`${page.name} logo`}
-                className="font-heading relative z-10 flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-800 to-indigo-900 text-3xl font-black text-white shadow-xl ring-4 ring-white sm:h-28 sm:w-28 sm:text-4xl"
-              >
-                {initials(page.name)}
-              </span>
+              {page.logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={page.logoUrl}
+                  alt={`${page.name} logo`}
+                  className="relative z-10 h-24 w-24 shrink-0 rounded-2xl bg-white object-cover shadow-xl ring-4 ring-white sm:h-28 sm:w-28"
+                />
+              ) : (
+                <span
+                  role="img"
+                  aria-label={`${page.name} logo`}
+                  className="font-heading relative z-10 flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-800 to-indigo-900 text-3xl font-black text-white shadow-xl ring-4 ring-white sm:h-28 sm:w-28 sm:text-4xl"
+                >
+                  {initials(page.name)}
+                </span>
+              )}
               <div className="relative z-10 flex flex-wrap justify-end gap-2 pb-1">
                 {manage ? (
                   <Link href="/org/profile-setup" className={primaryButton}>
@@ -769,6 +801,18 @@ export default function OrgPage({
                 <h2 className="font-heading text-lg font-bold text-slate-900">About {page.name}</h2>
                 {p.about ? (
                   <p className="mt-3 whitespace-pre-line text-[15px] leading-7 text-slate-700">{p.about}</p>
+                ) : null}
+                {p.mission ? (
+                  <>
+                    <h3 className="mt-6 text-sm font-bold text-slate-900">Our mission</h3>
+                    <p className="mt-1 whitespace-pre-line text-[15px] leading-7 text-slate-700">{p.mission}</p>
+                  </>
+                ) : null}
+                {p.offerings ? (
+                  <>
+                    <h3 className="mt-6 text-sm font-bold text-slate-900">{page.kind === 'organization' ? 'Products and services' : 'Programmes and courses'}</h3>
+                    <p className="mt-1 whitespace-pre-line text-[15px] leading-7 text-slate-700">{p.offerings}</p>
+                  </>
                 ) : null}
                 <h3 className="mt-7 border-t border-slate-100 pt-5 text-sm font-bold text-slate-900">Details</h3>
                 <AboutDetails page={page} />

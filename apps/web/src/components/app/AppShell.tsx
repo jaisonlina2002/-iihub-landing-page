@@ -15,8 +15,10 @@ import NotificationBell from './NotificationBell';
 import ProfileDrawer from './ProfileDrawer';
 import ProfileEditor from './ProfileEditor';
 import { OPEN_PROFILE_EVENT } from './profileEvents';
+import PostButton from './PostButton';
 import SiteSearch from './SiteSearch';
 import { useMe } from './useMe';
+import { useOrgSummary } from '@/components/org/OrgFeedCards';
 import { useSessionKeepAlive } from './useSessionKeepAlive';
 import UserMenu, { type UserMenuItem } from './UserMenu';
 
@@ -54,6 +56,7 @@ const PERSON_NAV: readonly NavItem[] = [];
 
 /** Organisations and institutes manage a page instead. */
 const ORG_NAV: readonly NavItem[] = [
+  { key: 'feed', href: '/feed', label: 'Feed', icon: ICON.network },
   { key: 'page', href: '/org/landing', label: 'My page', icon: HOME_ICON },
   { key: 'dashboard', href: '/org/dashboard', label: 'Dashboard', icon: ICON.network },
   { key: 'edit', href: '/org/profile-setup', label: 'Edit page', icon: ICON.edit },
@@ -78,6 +81,7 @@ export default function AppShell({
   const NAV = isOrg ? ORG_NAV : PERSON_NAV;
   const [profileOpen, setProfileOpen] = useState(false);
   const { me } = useMe();
+  const orgSummary = useOrgSummary(variant === 'org');
   useSessionKeepAlive();
   const [loadedCredits, setLoadedCredits] = useState<number | null>(null);
 
@@ -138,7 +142,10 @@ export default function AppShell({
   };
 
   const menuItems: UserMenuItem[] = isOrg
-    ? ORG_NAV.map((item) => ({ key: item.key, label: item.label, icon: item.icon, href: item.href, current: onPage(item.href) }))
+    ? [
+        ...ORG_NAV.map((item) => ({ key: item.key, label: item.label, icon: item.icon, href: item.href, current: onPage(item.href) })),
+        { key: 'settings', label: 'Account & security', icon: ICON.sliders, href: '/org/settings/account', current: onPage('/org/settings') },
+      ]
     : [
         { key: 'profile', label: 'My profile', icon: ICON.user, onSelect: () => setProfileOpen(true) },
         { key: 'settings', label: 'Settings & privacy', icon: ICON.sliders, href: '/settings', current: onPage('/settings') },
@@ -205,14 +212,15 @@ export default function AppShell({
                   </span>
                 </Link>
               )}
+              {isOrg ? null : <PostButton tone="saffron" size="md" />}
               <MessagesMenu />
               <NotificationBell />
               <UserMenu
                 items={menuItems}
                 signOut={signOut}
-                avatarUrl={isOrg ? undefined : me?.avatarUrl || undefined}
-                name={isOrg ? undefined : me?.username || undefined}
-                caption={isOrg ? undefined : me?.location || 'Signed in'}
+                avatarUrl={isOrg ? orgSummary?.logoUrl || undefined : me?.avatarUrl || undefined}
+                name={isOrg ? orgSummary?.name || undefined : me?.username || undefined}
+                caption={isOrg ? (orgSummary ? (orgSummary.kind === 'institution' ? 'Institute' : 'Organisation') : 'Signed in') : me?.location || 'Signed in'}
               />
             </div>
           </div>

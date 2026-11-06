@@ -82,7 +82,17 @@ model Institution {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
   slug            String?   @unique @db.VarChar(120)
   domain          String?   @db.VarChar(150)
-  logoUrl         String?   @map("logo_url") @db.VarChar(500)
+  logoUrl         String?   @map("logo_url") @db.Text
+  coverUrl        String?   @map("cover_url") @db.Text
+  mission         String?   @db.VarChar(500)
+  offerings       String?   @db.VarChar(1000)
+  pincode         String?   @db.VarChar(6)
+  contactPhone    String?   @map("contact_phone") @db.VarChar(10)
+  twitterUrl      String?   @map("twitter_url") @db.VarChar(255)
+  instagramUrl    String?   @map("instagram_url") @db.VarChar(255)
+  youtubeUrl      String?   @map("youtube_url") @db.VarChar(255)
+  applyUrl        String?   @map("apply_url") @db.VarChar(255)
+  affiliation     String?   @db.VarChar(150)
   about           String?   @db.Text
   website         String?   @db.VarChar(255)
   rejectionReason String?   @map("rejection_reason") @db.Text
@@ -163,7 +173,18 @@ model Organization {
   linkedinUrl     String?   @map("linkedin_url") @db.VarChar(255)
   contactEmail    String?   @map("contact_email") @db.VarChar(150)
   slug            String?   @unique @db.VarChar(120)
-  logoUrl         String?   @map("logo_url") @db.VarChar(500)
+  logoUrl         String?   @map("logo_url") @db.Text
+  coverUrl        String?   @map("cover_url") @db.Text
+  mission         String?   @db.VarChar(500)
+  offerings       String?   @db.VarChar(1000)
+  pincode         String?   @db.VarChar(6)
+  contactPhone    String?   @map("contact_phone") @db.VarChar(10)
+  twitterUrl      String?   @map("twitter_url") @db.VarChar(255)
+  instagramUrl    String?   @map("instagram_url") @db.VarChar(255)
+  youtubeUrl      String?   @map("youtube_url") @db.VarChar(255)
+  applyUrl        String?   @map("apply_url") @db.VarChar(255)
+  fundingStage    String?   @map("funding_stage") @db.VarChar(30)
+  businessModel   String?   @map("business_model") @db.VarChar(30)
 
   members OrgMember[]
   userEmployment UserEmployment[]
@@ -276,6 +297,7 @@ model UserEmployment {
   organizationId    String?   @map("organization_id") @db.Uuid
   institutionId     String?   @map("institution_id") @db.Uuid
   title             String    @db.VarChar(150)
+  projects          Json?
   description       String?   @db.Text
   employmentType    String?   @map("employment_type") @db.VarChar(30)
   startYear         Int?      @map("start_year") @db.Integer

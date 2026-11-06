@@ -12,7 +12,10 @@ import { POST_TYPES, type PostDomainId } from './post-types.constants';
  * M2-5-PST-09: the feed of published posts. A published post is readable by
  * every signed-in member, whoever wrote it; drafts stay private through the
  * drafts routes. The response carries no contact data and no internal account
- * identifiers.
+ * identifiers - only `mine`, the server's own answer to "did this reader
+ * write it", which the web uses to offer Edit to the author alone, and the
+ * author's own public profile block (`profile`) for the left drawer, which
+ * is as public as the profile's visibility switch says.
  */
 
 /** Most posts one feed page may return. Same cap as every other list route. */
@@ -21,11 +24,45 @@ export const FEED_MAX_LIMIT = 50;
 /** Longest body an item keeps; the full body only comes back per post. */
 const EXCERPT_MAX = 280;
 
+/** Caps on the embedded author profile, so one page of feed stays small. */
+const PROFILE_BIO_MAX = 500;
+const PROFILE_SKILLS_MAX = 12;
+const PROFILE_LINKS_MAX = 8;
+const PROFILE_ROLES_MAX = 5;
+
+/**
+ * The author's public profile, embedded so the card's left drawer can open
+ * straight into a full profile (bio, role, affiliation, links) with no second
+ * request. It is only ever as public as the profile's own visibility switch:
+ * a `public` profile comes back as an object (empty fields stay null/empty),
+ * any other visibility as `null`, and an organisation or institution - not a
+ * user profile at all - never carries the key. No contact data (email, phone)
+ * is ever part of it, whatever the account's hideContactInfo says.
+ */
+export interface FeedAuthorProfile {
+  username: string | null;
+  bio: string | null;
+  location: string | null;
+  skills: string[];
+  portfolioUrl: string | null;
+  /** Step-3 profile links, e.g. { linkedin: "https://..." }. */
+  socialLinks: Record<string, string>;
+  /** The personas the person picked in profile setup ("role" on the drawer). */
+  roles: string[];
+  institution: string | null;
+  verified: boolean;
+}
+
 export interface FeedAuthor {
   /** The person's name, or the organisation's / institution's display name. */
   displayName: string;
   /** Profile picture of a person; null for an organisation or institution. */
   avatarUrl: string | null;
+  /**
+   * Present on individual accounts: the public profile object, `null` when
+   * the person's profile is not public, absent for organisations/institutions.
+   */
+  profile?: FeedAuthorProfile | null;
 }
 
 export interface FeedItem {
@@ -51,6 +88,13 @@ export interface FeedItem {
   attachmentCount: number;
   /** The attachment to show as the card's picture (a clean PNG or JPG), or null. */
   coverId: string | null;
+  /**
+   * True when the reader wrote this post (the server's own
+   * `currentUserId === post.authorId`, decided where both ids exist). The
+   * response never carries either id, so this flag is the only ownership
+   * signal the feed gives - and only the author ever sees Edit on the card.
+   */
+  mine: boolean;
 }
 
 export interface FeedDetail extends Omit<FeedItem, 'excerpt' | 'attachmentCount' | 'coverId'> {
@@ -171,6 +215,7 @@ export class FeedService {
           postType: true,
           accountType: true,
           accountId: true,
+          authorId: true,
           title: true,
           body: true,
           details: true,
@@ -206,6 +251,8 @@ export class FeedService {
         stats: stats.get(row.id)!,
         attachmentCount: covers.get(row.id)?.count ?? 0,
         coverId: covers.get(row.id)?.coverId ?? null,
+        // The reader's own post, computed here where both ids live.
+        mine: row.authorId === viewerUserId,
       })),
       total,
     };
@@ -223,6 +270,7 @@ export class FeedService {
         postType: true,
         accountType: true,
         accountId: true,
+        authorId: true,
         status: true,
         deletedAt: true,
         title: true,
@@ -256,6 +304,8 @@ export class FeedService {
         },
         details: publicDetails(row.details),
         stats: await this.engagement.statsOne(postId, viewerUserId),
+        // The reader's own post, computed here where both ids live.
+        mine: row.authorId === viewerUserId,
         // Metadata only, with the scan status; the file itself comes from
         // downloadForFeed, clean files only.
         attachments: await this.attachments.listForFeed(postId),
@@ -305,7 +355,21 @@ export class FeedService {
       individuals.size
         ? this.prisma.user.findMany({
             where: { id: { in: [...individuals] } },
-            select: { id: true, fullName: true, avatarUrl: true },
+            select: {
+              id: true,
+              fullName: true,
+              avatarUrl: true,
+              username: true,
+              bio: true,
+              location: true,
+              skills: true,
+              portfolioUrl: true,
+              socialLinks: true,
+              accountRole: true,
+              visibility: true,
+              verificationBadge: true,
+              institution: { select: { name: true } },
+            },
           })
         : Promise.resolve([]),
       organisations.size
@@ -324,7 +388,11 @@ export class FeedService {
 
     const map = new Map<string, FeedAuthor>();
     for (const user of users) {
-      map.set(user.id, { displayName: user.fullName, avatarUrl: user.avatarUrl ?? null });
+      map.set(user.id, {
+        displayName: user.fullName,
+        avatarUrl: user.avatarUrl ?? null,
+        profile: feedProfileOf(user),
+      });
     }
     for (const org of orgRows) {
       map.set(org.id, { displayName: org.legalName, avatarUrl: null });
@@ -334,4 +402,45 @@ export class FeedService {
     }
     return map;
   }
+}
+
+/**
+ * The public half of one person's profile, or `null` when the visibility
+ * switch is anything but `public` (private/custom stay private in the feed
+ * too; the audience rules of `custom` are not re-evaluated per reader here,
+ * which errs on showing less, never more).
+ */
+function feedProfileOf(user: {
+  username: string;
+  bio: string | null;
+  location: string | null;
+  skills: string[];
+  portfolioUrl: string | null;
+  socialLinks: unknown;
+  accountRole: string[];
+  visibility: string;
+  verificationBadge: boolean;
+  institution: { name: string } | null;
+}): FeedAuthorProfile | null {
+  if (user.visibility !== 'public') return null;
+  const links: Record<string, string> = {};
+  if (user.socialLinks && typeof user.socialLinks === 'object' && !Array.isArray(user.socialLinks)) {
+    for (const [key, value] of Object.entries(user.socialLinks as Record<string, unknown>)) {
+      // Only https URLs make it out, whatever was stored.
+      if (typeof value !== 'string' || !value.startsWith('https://')) continue;
+      links[key] = value;
+      if (Object.keys(links).length >= PROFILE_LINKS_MAX) break;
+    }
+  }
+  return {
+    username: user.username || null,
+    bio: user.bio ? user.bio.slice(0, PROFILE_BIO_MAX) : null,
+    location: user.location || null,
+    skills: user.skills.slice(0, PROFILE_SKILLS_MAX),
+    portfolioUrl: user.portfolioUrl || null,
+    socialLinks: links,
+    roles: user.accountRole.slice(0, PROFILE_ROLES_MAX),
+    institution: user.institution?.name ?? null,
+    verified: user.verificationBadge,
+  };
 }

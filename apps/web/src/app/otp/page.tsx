@@ -59,9 +59,10 @@ function OtpScreen() {
         typeof result.accountState === 'string' ? result.accountState : '';
 
       // An organisation or institute admin who has proved the work-email domain
-      // is approved and signed in: straight to their organisation page.
+      // is approved and signed in: the verified screen, which leads into
+      // the profile steps (and on to the feed).
       if (isOrg) {
-        router.push(accountState === 'active' ? '/org/landing' : '/org/login');
+        router.push(accountState === 'active' ? '/org/welcome' : '/org/login');
         return;
       }
 

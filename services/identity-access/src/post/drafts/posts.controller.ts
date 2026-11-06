@@ -24,6 +24,7 @@ import { PostsService } from './posts.service';
  *
  *   POST   /api/posts/drafts           create a draft
  *   GET    /api/posts/drafts           the account's own drafts
+ *   GET    /api/posts/published        the account's own published posts
  *   GET    /api/posts/:postId          one post of the account
  *   PATCH  /api/posts/:postId          edit a draft (needs expectedVersion)
  *   DELETE /api/posts/:postId          throw a draft away (a published post stays)
@@ -46,6 +47,16 @@ export class PostsController {
     @Query('offset', new ParseIntPipe({ optional: true })) offset?: number,
   ) {
     return this.posts.listDrafts(session.userId, { limit, offset });
+  }
+
+  // Also declared before ':postId'.
+  @Get('published')
+  async listPublished(
+    @CurrentSession() session: SessionPrincipal,
+    @Query('limit', new ParseIntPipe({ optional: true })) limit?: number,
+    @Query('offset', new ParseIntPipe({ optional: true })) offset?: number,
+  ) {
+    return this.posts.listPublished(session.userId, { limit, offset });
   }
 
   @Get(':postId')

@@ -306,8 +306,10 @@ export default function ForgotPasswordForm({
             value={identifier}
             error={identifierError}
             required
-            onChange={(value) => setIdentifier(value)}
-            onBlur={() => setTouched(true)}
+            onChange={(value) => {
+              setIdentifier(value);
+              setTouched(true);
+            }}
           />
 
           <button

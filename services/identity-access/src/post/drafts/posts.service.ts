@@ -56,6 +56,13 @@ export interface PostView {
   updatedAt: Date;
 }
 
+/** A published post with its engagement, for the "my posts" list. */
+export interface PublishedPostView extends PostView {
+  likes: number;
+  comments: number;
+  reshares: number;
+}
+
 export interface PublishResult {
   post: PostView;
   /** True only on the call that actually spent the credit. A repeat is false. */
@@ -121,26 +128,52 @@ export class PostsService {
     await this.access.findManageablePost(userId, postId);
     this.checkDetails(dto.details);
 
+    const current = await this.prisma.post.findFirst({ where: { id: postId, deletedAt: null } });
+    if (!current) throw new NotFoundException(POST_NOT_FOUND);
+
     const data: Record<string, unknown> = {};
     if (dto.postType !== undefined) data.postType = dto.postType;
     if (dto.title !== undefined) data.title = dto.title || null;
     if (dto.body !== undefined) data.body = dto.body || null;
     if (dto.details !== undefined) data.details = dto.details;
 
-    // One statement decides: only a draft at the version the editor saw may
-    // change. A second tab, or a retry after a publish, matches no row.
+    // A live post keeps the bar it passed at publish: the edit may change the
+    // words, but it cannot blank the title or body the feed shows.
+    if (current.status === 'published') {
+      const merged = { ...current, ...data } as Record<string, unknown>;
+      const missing = publishRequiredFields(current.postType).filter(
+        (field) => !String(merged[field] ?? '').trim(),
+      );
+      if (missing.length > 0) {
+        throw new UnprocessableEntityException({
+          message: 'This post is not complete enough to publish.',
+          missing,
+        });
+      }
+    }
+
+    // One statement decides: a post at the version the editor saw may change,
+    // a draft and a live post alike. A second tab, or a retry after a publish,
+    // matches no row. (The post_version trigger bumps the version.)
     const changed = await this.prisma.post.updateMany({
-      where: { id: postId, deletedAt: null, status: 'draft', version: dto.expectedVersion },
+      where: {
+        id: postId,
+        deletedAt: null,
+        status: { in: ['draft', 'published'] },
+        version: dto.expectedVersion,
+      },
       data,
     });
-    const current = await this.prisma.post.findFirst({ where: { id: postId, deletedAt: null } });
-    if (!current) throw new NotFoundException(POST_NOT_FOUND);
     if (changed.count === 0) {
       throw new ConflictException(
-        current.status === 'published' ? POST_ERRORS.PUBLISHED_LOCKED : POST_ERRORS.STALE,
+        current.status === 'draft' || current.status === 'published'
+          ? POST_ERRORS.STALE
+          : POST_ERRORS.PUBLISHED_LOCKED,
       );
     }
-    return toView(current);
+    const saved = await this.prisma.post.findFirst({ where: { id: postId, deletedAt: null } });
+    if (!saved) throw new NotFoundException(POST_NOT_FOUND);
+    return toView(saved);
   }
 
   async getPost(userId: string, postId: string): Promise<PostView> {
@@ -185,6 +218,47 @@ export class PostsService {
       this.prisma.post.count({ where }),
     ]);
     return { drafts: rows.map(toView), total };
+  }
+
+  /**
+   * The account's own published posts, newest first, with their likes,
+   * comments (not deleted) and reshares. The sibling of listDrafts: the same
+   * account rule (from the session only) and the same paging.
+   */
+  async listPublished(
+    userId: string,
+    options: { limit?: number; offset?: number } = {},
+  ): Promise<{ posts: PublishedPostView[]; total: number }> {
+    const account = await this.resolveAccount(userId);
+    const where = {
+      accountType: account.accountType,
+      accountId: account.accountId,
+      status: 'published',
+      deletedAt: null,
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.post.findMany({
+        where,
+        orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+        take: Math.min(Math.max(options.limit ?? 20, 1), LIST_MAX),
+        skip: Math.max(options.offset ?? 0, 0),
+        include: {
+          _count: {
+            select: { likes: true, reshares: true, comments: { where: { deletedAt: null } } },
+          },
+        },
+      }),
+      this.prisma.post.count({ where }),
+    ]);
+    return {
+      posts: rows.map(({ _count, ...post }) => ({
+        ...toView(post),
+        likes: _count.likes,
+        comments: _count.comments,
+        reshares: _count.reshares,
+      })),
+      total,
+    };
   }
 
   async publish(userId: string, postId: string): Promise<PublishResult> {

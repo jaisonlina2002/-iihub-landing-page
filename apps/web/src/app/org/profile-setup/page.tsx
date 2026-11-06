@@ -7,6 +7,8 @@ import { LogoMark } from '@/components/auth/LoginView';
 import { MESH_BG, MeshOrbs } from '@/components/auth/MeshBackground';
 import {
   OrgProfileError,
+  BUSINESS_MODELS,
+  FUNDING_STAGES,
   SIZE_BANDS,
   getOrgProfile,
   saveOrgProfile,
@@ -14,6 +16,8 @@ import {
   type OrgProfileView,
 } from '@/lib/api/orgProfile';
 import { orgPreview } from '@/lib/org/preview';
+import OrgImagePicker from '@/components/org/OrgImagePicker';
+import { inputClass as fieldInput, labelClass, sectionCard } from '@/app/profile-setup/ui';
 import BrandName from '@/components/auth/BrandName';
 
 /**
@@ -41,6 +45,17 @@ const EMPTY: Draft = {
   state: '',
   establishedYear: '',
   accreditation: '',
+  mission: '',
+  offerings: '',
+  pincode: '',
+  contactPhone: '',
+  twitterUrl: '',
+  instagramUrl: '',
+  youtubeUrl: '',
+  applyUrl: '',
+  fundingStage: '',
+  businessModel: '',
+  affiliation: '',
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -65,11 +80,13 @@ const toDraft = (profile: OrgProfileFields): Draft => {
 const FIELDS_BY_KIND = {
   organization: [
     'about', 'city', 'website', 'linkedinUrl', 'contactEmail',
-    'tagline', 'industry', 'sizeBand', 'foundedYear', 'address',
+    'mission', 'offerings', 'pincode', 'contactPhone', 'twitterUrl', 'instagramUrl', 'youtubeUrl', 'applyUrl',
+    'tagline', 'industry', 'sizeBand', 'foundedYear', 'address', 'fundingStage', 'businessModel',
   ],
   institution: [
     'about', 'city', 'website', 'linkedinUrl', 'contactEmail',
-    'state', 'establishedYear', 'accreditation',
+    'mission', 'offerings', 'pincode', 'contactPhone', 'twitterUrl', 'instagramUrl', 'youtubeUrl', 'applyUrl',
+    'state', 'establishedYear', 'accreditation', 'affiliation',
   ],
 } as const;
 
@@ -112,12 +129,13 @@ const SLIDE_CSS = `
 @media (prefers-reduced-motion: reduce) { .os-fwd, .os-back { animation: none; } }
 `;
 
-const inputClass =
-  'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30';
+const inputClass = fieldInput();
+/** A text area grows with its rows instead of taking the single-line height. */
+const textareaClass = inputClass.replace('h-11', 'py-2.5');
 const ghostButton =
-  'h-10 rounded-xl border border-slate-300 bg-white px-4 sm:h-11 sm:px-5 text-sm font-semibold text-slate-700 transition duration-200 hover:bg-slate-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 disabled:opacity-50';
+  'h-10 rounded-xl border border-slate-300 bg-white px-4 sm:h-11 sm:px-5 text-sm font-semibold text-slate-700 transition duration-200 hover:bg-slate-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-navy/25 disabled:opacity-50';
 const primaryButton =
-  'flex h-10 items-center gap-2 rounded-xl bg-indigo-600 px-5 sm:h-11 sm:px-6 text-sm font-semibold text-white shadow-md shadow-indigo-600/25 transition duration-200 hover:bg-indigo-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/40 disabled:opacity-60';
+  'flex h-10 items-center gap-2 rounded-xl bg-brand-navy px-5 sm:h-11 sm:px-6 text-sm font-semibold text-white shadow-md shadow-brand-navy/25 transition duration-200 hover:bg-brand-ink focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 disabled:opacity-60';
 
 function rememberStep(step: number | null) {
   try {
@@ -137,6 +155,7 @@ const ICON_PATHS = {
   users: 'M16 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.500 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM21 20v-1a4 4 0 0 0-3-3.900M16 4.100a3.500 3.500 0 0 1 0 6.800',
   calendar: 'M4 7h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM3 11h18M8 3v4M16 3v4',
   check: 'M5 12.500l4.500 4.500L19 7.500',
+  phone: 'M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z',
 } as const;
 
 function Icon({ name, className = 'h-4 w-4' }: { name: keyof typeof ICON_PATHS; className?: string }) {
@@ -172,8 +191,8 @@ function Field({
 }) {
   return (
     <div>
-      <div className="mb-1 flex items-baseline justify-between gap-3">
-        <label htmlFor={id} className="block text-sm font-semibold text-slate-700">
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor={id} className={labelClass}>
           {label}
         </label>
         {counter ? <span className="text-xs tabular-nums text-slate-400">{counter}</span> : null}
@@ -201,6 +220,31 @@ function IconInput({
 }
 
 /** Company size as selectable chips; pressing the chosen one again clears it. */
+/** A pick list as chips; pressing the chosen one again clears it. */
+function ChoiceChips({ label, options, value, onChange }: { label: string; options: readonly string[]; value: string; onChange: (value: string) => void }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
+      {options.map((option) => {
+        const on = option === value;
+        return (
+          <button
+            key={option}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(on ? '' : option)}
+            className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-navy/25 ${
+              on ? 'border-brand-navy bg-brand-navy text-white shadow-sm shadow-brand-navy/25' : 'border-slate-300 bg-white text-slate-700 hover:border-brand-navy/40 hover:bg-brand-mist'
+            }`}
+          >
+            {option}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function SizeChips({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
     <div role="radiogroup" aria-label="Company size" className="flex flex-wrap gap-2">
@@ -213,10 +257,10 @@ function SizeChips({ value, onChange }: { value: string; onChange: (value: strin
             role="radio"
             aria-checked={on}
             onClick={() => onChange(on ? '' : band)}
-            className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/30 ${
+            className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-navy/25 ${
               on
-                ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm shadow-indigo-600/25'
-                : 'border-slate-300 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50'
+                ? 'border-brand-navy bg-brand-navy text-white shadow-sm shadow-brand-navy/25'
+                : 'border-slate-300 bg-white text-slate-700 hover:border-brand-navy/40 hover:bg-brand-mist'
             }`}
           >
             {band}
@@ -224,14 +268,6 @@ function SizeChips({ value, onChange }: { value: string; onChange: (value: strin
         );
       })}
     </div>
-  );
-}
-
-function ComingSoon() {
-  return (
-    <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">
-      Coming soon
-    </span>
   );
 }
 
@@ -266,6 +302,11 @@ export default function OrgProfileSetupPage() {
         if (cancelled) return;
         setView(data);
         setDraft(toDraft(data.profile));
+        const wanted = Number(new URLSearchParams(window.location.search).get('step'));
+        if (wanted >= 1 && wanted <= 3) {
+          setStep(wanted);
+          return;
+        }
         try {
           const last = Number(window.localStorage.getItem(STEP_KEY));
           if (last >= 1 && last <= 3) setStep(last);
@@ -291,6 +332,14 @@ export default function OrgProfileSetupPage() {
     setDraft((current) => ({ ...current, [key]: value }));
     setSaved(false);
     setSaveError(null);
+  }
+
+  /** Starts a sentence in About, so a blank box is never the first thing to face. */
+  function addStarter(label: string) {
+    const text = draft.about.trimEnd();
+    if (text.toLowerCase().includes(label.toLowerCase())) return;
+    set('about', `${text}${text ? '\n\n' : ''}${label}: `.slice(0, 5000));
+    window.setTimeout(() => document.getElementById('about')?.focus(), 0);
   }
 
   // Saves the whole form. Returns true when it worked.
@@ -338,13 +387,13 @@ export default function OrgProfileSetupPage() {
   async function finish() {
     if (!(await save())) return;
     rememberStep(null);
-    if (!previewMode.current) router.push('/org/dashboard');
+    if (!previewMode.current) router.push('/feed');
     else setSaved(true);
   }
 
   const page = (children: React.ReactNode) => (
     <main
-      className={`os-root relative flex min-h-dvh w-full flex-col overflow-clip lg:h-dvh lg:overflow-hidden ${MESH_BG} px-0 py-0 sm:px-8 sm:py-5`}
+      className={`os-root app-theme relative flex min-h-dvh w-full flex-col overflow-clip lg:h-dvh lg:overflow-hidden ${MESH_BG} px-0 py-0 sm:px-8 sm:py-5`}
     >
       <MeshOrbs />
       <style>{SLIDE_CSS}</style>
@@ -360,7 +409,7 @@ export default function OrgProfileSetupPage() {
         </p>
         <Link
           href="/org/login"
-          className="inline-block rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+          className="inline-block rounded-xl bg-brand-navy px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-ink"
         >
           Organisation sign in
         </Link>
@@ -386,7 +435,8 @@ export default function OrgProfileSetupPage() {
     draft.website.trim() ? { icon: 'globe' as const, text: draft.website.trim() } : null,
     draft.linkedinUrl.trim() ? { icon: 'link' as const, text: draft.linkedinUrl.trim() } : null,
     draft.contactEmail.trim() ? { icon: 'mail' as const, text: draft.contactEmail.trim() } : null,
-  ].filter((link): link is { icon: 'globe' | 'link' | 'mail'; text: string } => link !== null);
+    draft.contactPhone.trim() ? { icon: 'phone' as const, text: draft.contactPhone.trim() } : null,
+  ].filter((link): link is { icon: 'globe' | 'link' | 'mail' | 'phone'; text: string } => link !== null);
   const checklist = (isOrg
     ? ['about', 'city', 'website', 'industry', 'sizeBand']
     : ['about', 'city', 'website', 'state']
@@ -406,7 +456,7 @@ export default function OrgProfileSetupPage() {
         <Link
           href="/org/landing"
           aria-label="I2Hub home"
-          className="flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          className="flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
         >
           <LogoMark />
           <span className="hidden font-heading text-lg font-bold tracking-tight sm:inline">
@@ -428,9 +478,9 @@ export default function OrgProfileSetupPage() {
                 aria-current={current ? 'step' : undefined}
                 className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition-all duration-200 ${
                   current
-                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                    ? 'bg-brand-navy text-white shadow-md shadow-brand-navy/30'
                     : finished
-                      ? 'text-indigo-700'
+                      ? 'text-brand-navy'
                       : 'text-slate-500'
                 }`}
               >
@@ -457,15 +507,29 @@ export default function OrgProfileSetupPage() {
         {/* The organisation page as visitors will see it. */}
         <aside
           aria-label="Page preview"
-          className="hidden min-h-0 flex-col overflow-hidden rounded-3xl bg-white shadow-[0_30px_70px_-25px_rgba(16,42,99,0.45)] ring-1 ring-slate-900/5 lg:flex"
+          className="hidden min-h-0 flex-col overflow-hidden rounded-3xl bg-white shadow-[0_30px_70px_-30px_rgba(15,23,42,0.35)] ring-1 ring-slate-200 lg:flex"
         >
-          <div className="h-24 shrink-0 bg-gradient-to-r from-slate-800 via-indigo-900 to-indigo-700" aria-hidden="true" />
-          <span
-            aria-hidden="true"
-            className="relative z-10 -mt-8 ml-5 flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-4 border-white bg-slate-200 text-2xl font-bold uppercase text-slate-600 shadow-sm"
-          >
-            {view.name.trim().charAt(0)}
-          </span>
+          <div className="relative h-24 shrink-0 overflow-hidden bg-gradient-to-r from-indigo-500 via-[#0D9488] to-emerald-500" aria-hidden="true">
+            {view.coverUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={view.coverUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
+            ) : null}
+          </div>
+          {view.logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={view.logoUrl}
+              alt=""
+              className="relative z-10 -mt-8 ml-5 h-16 w-16 shrink-0 rounded-2xl border-4 border-white bg-white object-cover shadow-sm"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="relative z-10 -mt-8 ml-5 flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-white bg-gradient-to-br from-indigo-400 to-indigo-600 text-2xl font-bold uppercase text-white shadow-sm"
+            >
+              {view.name.trim().charAt(0)}
+            </span>
+          )}
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-5 pt-3">
             <div>
               <p className="font-heading text-lg font-extrabold leading-tight text-slate-900">{view.name}</p>
@@ -485,7 +549,7 @@ export default function OrgProfileSetupPage() {
             {chips.length > 0 ? (
               <div className="flex flex-wrap gap-1.5">
                 {chips.map((chip) => (
-                  <span key={chip.text} className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-800">
+                  <span key={chip.text} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700">
                     <Icon name={chip.icon} className="h-3 w-3" />
                     {chip.text}
                   </span>
@@ -503,19 +567,45 @@ export default function OrgProfileSetupPage() {
               </ul>
             ) : null}
 
-            <div className="rounded-xl bg-slate-50 p-3.5">
-              <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-                <span>Profile {percent}% complete</span>
-              </div>
-              <div
-                role="progressbar"
-                aria-valuenow={percent}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label="Profile completeness"
-                className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200"
-              >
-                <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${percent}%` }} />
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
+              <div className="flex items-center gap-3.5">
+                <svg
+                  viewBox="0 0 64 64"
+                  className="h-14 w-14 shrink-0"
+                  role="progressbar"
+                  aria-valuenow={percent}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label="Profile completeness"
+                >
+                  <circle cx="32" cy="32" r="26" fill="none" stroke="#e2e8f0" strokeWidth="7" />
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r="26"
+                    fill="none"
+                    stroke={percent === 100 ? '#10b981' : 'url(#op-grad)'}
+                    strokeWidth="7"
+                    strokeLinecap="round"
+                    strokeDasharray={2 * Math.PI * 26}
+                    strokeDashoffset={2 * Math.PI * 26 * (1 - percent / 100)}
+                    transform="rotate(-90 32 32)"
+                    style={{ transition: 'stroke-dashoffset 0.5s ease' }}
+                  />
+                  <text x="32" y="36" textAnchor="middle" className="fill-[#0F172A] text-[14px] font-bold">
+                    {percent}%
+                  </text>
+                  <defs>
+                    <linearGradient id="op-grad" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0" stopColor="#FFB866" />
+                      <stop offset="1" stopColor="#FF9933" />
+                    </linearGradient>
+                  </defs>
+                </svg>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#0F172A]">{percent === 100 ? 'All set' : percent >= 50 ? 'Looking good' : 'Getting started'}</p>
+                  <p className="text-xs text-slate-500">Profile {percent}% complete</p>
+                </div>
               </div>
               {missing.length > 0 ? (
                 <p className="mt-2 text-xs text-slate-600">
@@ -536,22 +626,22 @@ export default function OrgProfileSetupPage() {
           </div>
         </aside>
 
-        <section className="mx-auto flex w-full min-w-0 max-w-3xl flex-col rounded-3xl lg:min-h-0 bg-gradient-to-b from-white via-white to-indigo-50/60 px-4 py-5 shadow-[0_30px_70px_-25px_rgba(16,42,99,0.45)] ring-1 ring-slate-900/5 max-sm:rounded-b-none max-sm:shadow-none max-sm:ring-0 sm:px-8 sm:py-7 lg:max-w-none">
+        <section className="mx-auto flex w-full min-w-0 max-w-3xl flex-col rounded-3xl lg:min-h-0 bg-gradient-to-b from-white via-white to-brand-mist px-4 py-5 shadow-[0_30px_70px_-25px_rgba(16,42,99,0.45)] ring-1 ring-slate-900/5 max-sm:rounded-b-none max-sm:shadow-none max-sm:ring-0 sm:px-8 sm:py-7 lg:max-w-none">
           <div className="mb-3 sm:hidden" aria-hidden="true">
             <p className="mb-1 text-xs font-semibold text-slate-500">Step {step} of 3</p>
             <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
-              <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${(step / 3) * 100}%` }} />
+              <div className="h-full rounded-full bg-brand-navy transition-all" style={{ width: `${(step / 3) * 100}%` }} />
             </div>
           </div>
           <header className="mb-4 flex shrink-0 items-center gap-3 sm:mb-5 sm:gap-4">
             <svg viewBox="0 0 56 56" className="h-12 w-12 shrink-0 max-sm:hidden sm:h-14 sm:w-14" role="img" aria-label={`Step ${step} of 3`}>
-              <circle cx="28" cy="28" r="23" fill="none" stroke="#e0e7ff" strokeWidth="5" />
+              <circle cx="28" cy="28" r="23" fill="none" stroke="#e3ebf8" strokeWidth="5" />
               <circle
                 cx="28"
                 cy="28"
                 r="23"
                 fill="none"
-                stroke="#4f46e5"
+                stroke="url(#hd-grad)"
                 strokeWidth="5"
                 strokeLinecap="round"
                 strokeDasharray={ringLength}
@@ -559,16 +649,22 @@ export default function OrgProfileSetupPage() {
                 transform="rotate(-90 28 28)"
                 style={{ transition: 'stroke-dashoffset 0.5s ease' }}
               />
-              <text x="28" y="33" textAnchor="middle" className="fill-indigo-900 text-[15px] font-extrabold">
+              <text x="28" y="33" textAnchor="middle" className="fill-brand-navy text-[15px] font-extrabold">
                 {step}/3
               </text>
+              <defs>
+                <linearGradient id="hd-grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stopColor="#0b52bd" />
+                  <stop offset="1" stopColor="#ff9933" />
+                </linearGradient>
+              </defs>
             </svg>
             <div className="min-w-0">
               <h1 className="font-heading text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
-                {view.name}
+                {STEP_TITLES[step - 1]}
               </h1>
               <p className="text-sm text-slate-500">
-                {STEP_TITLES[step - 1]}: {stepHelp[step - 1]}{' '}
+                {stepHelp[step - 1]}{' '}
                 <span className="font-medium text-emerald-700">Everything here is optional.</span>
               </p>
             </div>
@@ -585,34 +681,84 @@ export default function OrgProfileSetupPage() {
             <div key={step} className={`space-y-4 ${direction === 'fwd' ? 'os-fwd' : 'os-back'}`}>
               {step === 1 && (
                 <>
+                  {/* Who this page is, as the platform knows it: read-only, like the username on the individual setup. */}
+                  <div className={`flex items-center gap-4 ${sectionCard} p-3`}>
+                    {view.logoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={view.logoUrl} alt="" className="h-14 w-14 shrink-0 rounded-2xl object-cover shadow-md shadow-brand-navy/20 ring-4 ring-white" />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-navy to-[#0b52bd] text-lg font-bold uppercase text-white shadow-md shadow-brand-navy/30 ring-4 ring-white"
+                      >
+                        {view.name.trim().charAt(0)}
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-heading text-base font-bold text-slate-900">{view.name}</p>
+                      <p className="text-xs text-slate-500">
+                        {isOrg ? 'Organisation' : 'Institute'}
+                        {view.domain ? ` · ${view.domain}` : ''}
+                      </p>
+                    </div>
+                    {view.verified ? (
+                      <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">Verified</span>
+                    ) : (
+                      <span className="shrink-0 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">Awaiting approval</span>
+                    )}
+                  </div>
+
                   {isOrg ? (
-                    <Field id="tagline" label="Tagline" counter={`${draft.tagline.length}/300`} hint="One line that says what you do.">
-                      <input id="tagline" className={inputClass} maxLength={300} value={draft.tagline} onChange={(e) => set('tagline', e.target.value)} />
+                    <Field id="tagline" label="Tagline" counter={`${draft.tagline.length}/300`} hint="One line that says what you do. It sits under your name.">
+                      <input id="tagline" className={inputClass} maxLength={300} value={draft.tagline} onChange={(e) => set('tagline', e.target.value)} placeholder="For example Robots that scout crops for small farms" />
                     </Field>
                   ) : null}
-                  <Field id="about" label="About" counter={`${draft.about.length}/5000`}>
-                    <textarea id="about" rows={5} maxLength={5000} className={`${inputClass} resize-none`} value={draft.about} onChange={(e) => set('about', e.target.value)} placeholder="What you do and who you work with." />
-                  </Field>
+
                   <div>
-                    <div className="mb-1.5 flex items-center justify-between gap-3">
-                      <p className="text-sm font-semibold text-slate-700">Logo and cover photo</p>
-                      <ComingSoon />
-                    </div>
-                    <div className="grid grid-cols-[88px_minmax(0,1fr)] gap-3" aria-hidden="true">
-                      <div className="flex h-20 items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-white/60 text-slate-400">
-                        <Icon name="image" className="h-6 w-6" />
-                      </div>
-                      <div className="flex h-20 items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-white/60 text-xs font-medium text-slate-400">
-                        Cover photo
-                      </div>
+                    <Field id="about" label="About" counter={`${draft.about.length}/5000`}>
+                      <textarea id="about" rows={5} maxLength={5000} className={`${textareaClass} resize-none`} value={draft.about} onChange={(e) => set('about', e.target.value)} placeholder={isOrg ? 'What you do and who you work with.' : 'What you teach, research and who you serve.'} />
+                    </Field>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-medium text-slate-500">Need a start?</span>
+                      {(isOrg ? ['What we do', 'Who we serve', 'What makes us different'] : ['What we teach', 'Who we serve', 'What makes us different']).map((label) => (
+                        <button
+                          key={label}
+                          type="button"
+                          onClick={() => addStarter(label)}
+                          className="rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 transition hover:border-brand-navy/40 hover:bg-brand-mist focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-navy/25"
+                        >
+                          + {label}
+                        </button>
+                      ))}
                     </div>
                   </div>
+
+                  <Field id="mission" label="Our mission" counter={`${draft.mission.length}/500`} hint="Why you exist, in a few lines.">
+                    <textarea id="mission" rows={3} maxLength={500} className={`${textareaClass} resize-none`} value={draft.mission} onChange={(e) => set('mission', e.target.value)} placeholder={isOrg ? 'For example: make farming easier for small growers.' : 'For example: make hands-on engineering education reach every student.'} />
+                  </Field>
+
+                  <Field
+                    id="offerings"
+                    label={isOrg ? 'Products and services' : 'Programmes and courses'}
+                    counter={`${draft.offerings.length}/1000`}
+                    hint={isOrg ? 'What people can buy, use or work with you on.' : 'What you teach, and the levels you offer.'}
+                  >
+                    <textarea id="offerings" rows={4} maxLength={1000} className={`${textareaClass} resize-none`} value={draft.offerings} onChange={(e) => set('offerings', e.target.value)} placeholder={isOrg ? 'List your main products and services.' : 'List your main programmes and courses.'} />
+                  </Field>
+
+                  <OrgImagePicker
+                    name={view.name}
+                    logoUrl={view.logoUrl}
+                    coverUrl={view.coverUrl}
+                    preview={previewMode.current}
+                    onChange={(images) => setView((current) => (current ? { ...current, ...images } : current))}
+                  />
                 </>
               )}
 
               {step === 2 && (
                 <>
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className={`grid gap-4 sm:grid-cols-2 ${sectionCard}`}>
                     <Field id="city" label="City">
                       <IconInput icon="pin" id="city" value={draft.city} onChange={(e) => set('city', e.target.value)} />
                     </Field>
@@ -628,7 +774,7 @@ export default function OrgProfileSetupPage() {
                     {isOrg ? (
                       <>
                         <div className="sm:col-span-2">
-                          <p className="mb-1.5 text-sm font-semibold text-slate-700">Company size</p>
+                          <p className={labelClass}>Company size</p>
                           <SizeChips value={draft.sizeBand} onChange={(band) => set('sizeBand', band)} />
                           <p className="mt-1 text-xs text-slate-500">Number of people.</p>
                         </div>
@@ -647,26 +793,72 @@ export default function OrgProfileSetupPage() {
                       </>
                     )}
                   </div>
-                  {isOrg ? (
-                    <Field id="address" label="Address">
-                      <textarea id="address" rows={3} maxLength={1000} className={`${inputClass} resize-none`} value={draft.address} onChange={(e) => set('address', e.target.value)} />
+                  <div className={`grid gap-4 sm:grid-cols-2 ${sectionCard}`}>
+                    {isOrg ? (
+                      <div className="sm:col-span-2">
+                        <Field id="address" label="Address">
+                          <textarea id="address" rows={2} maxLength={1000} className={`${textareaClass} resize-none`} value={draft.address} onChange={(e) => set('address', e.target.value)} />
+                        </Field>
+                      </div>
+                    ) : null}
+                    <Field id="pincode" label="PIN code" hint="6 digits.">
+                      <IconInput icon="pin" id="pincode" inputMode="numeric" value={draft.pincode} onChange={(e) => set('pincode', e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="600001" />
                     </Field>
+                    {!isOrg ? (
+                      <Field id="affiliation" label="Affiliated to" hint="The university, if any.">
+                        <input id="affiliation" className={inputClass} maxLength={150} value={draft.affiliation} onChange={(e) => set('affiliation', e.target.value)} placeholder="For example Anna University" />
+                      </Field>
+                    ) : null}
+                  </div>
+                  {isOrg ? (
+                    <div className={`space-y-4 ${sectionCard}`}>
+                      <div>
+                        <p className={labelClass}>Funding stage</p>
+                        <ChoiceChips label="Funding stage" options={FUNDING_STAGES} value={draft.fundingStage} onChange={(value) => set('fundingStage', value)} />
+                      </div>
+                      <div>
+                        <p className={labelClass}>Business model</p>
+                        <ChoiceChips label="Business model" options={BUSINESS_MODELS} value={draft.businessModel} onChange={(value) => set('businessModel', value)} />
+                      </div>
+                    </div>
                   ) : null}
                 </>
               )}
 
               {step === 3 && (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field id="website" label="Website" hint="Include https://">
-                    <IconInput icon="globe" id="website" type="url" value={draft.website} onChange={(e) => set('website', e.target.value)} placeholder="https://" />
-                  </Field>
-                  <Field id="linkedinUrl" label="LinkedIn">
-                    <IconInput icon="link" id="linkedinUrl" type="url" value={draft.linkedinUrl} onChange={(e) => set('linkedinUrl', e.target.value)} placeholder="https://linkedin.com/company/…" />
-                  </Field>
-                  <Field id="contactEmail" label="Contact email">
-                    <IconInput icon="mail" id="contactEmail" type="email" value={draft.contactEmail} onChange={(e) => set('contactEmail', e.target.value)} />
-                  </Field>
-                </div>
+                <>
+                  <div className={`grid gap-4 sm:grid-cols-2 ${sectionCard}`}>
+                    <p className="text-sm font-bold text-slate-800 sm:col-span-2">Online presence</p>
+                    <Field id="website" label="Website" hint="Include https://">
+                      <IconInput icon="globe" id="website" type="url" value={draft.website} onChange={(e) => set('website', e.target.value)} placeholder="https://" />
+                    </Field>
+                    <Field id="linkedinUrl" label="LinkedIn">
+                      <IconInput icon="link" id="linkedinUrl" type="url" value={draft.linkedinUrl} onChange={(e) => set('linkedinUrl', e.target.value)} placeholder="https://linkedin.com/company/…" />
+                    </Field>
+                    <Field id="twitterUrl" label="X (Twitter)">
+                      <IconInput icon="link" id="twitterUrl" type="url" value={draft.twitterUrl} onChange={(e) => set('twitterUrl', e.target.value)} placeholder="https://x.com/…" />
+                    </Field>
+                    <Field id="instagramUrl" label="Instagram">
+                      <IconInput icon="link" id="instagramUrl" type="url" value={draft.instagramUrl} onChange={(e) => set('instagramUrl', e.target.value)} placeholder="https://instagram.com/…" />
+                    </Field>
+                    <Field id="youtubeUrl" label="YouTube">
+                      <IconInput icon="link" id="youtubeUrl" type="url" value={draft.youtubeUrl} onChange={(e) => set('youtubeUrl', e.target.value)} placeholder="https://youtube.com/@…" />
+                    </Field>
+                    <Field id="applyUrl" label={isOrg ? 'Careers page' : 'Admissions page'} hint={isOrg ? 'Where people can apply to work with you.' : 'Where students can apply.'}>
+                      <IconInput icon="globe" id="applyUrl" type="url" value={draft.applyUrl} onChange={(e) => set('applyUrl', e.target.value)} placeholder="https://" />
+                    </Field>
+                  </div>
+
+                  <div className={`grid gap-4 sm:grid-cols-2 ${sectionCard}`}>
+                    <p className="text-sm font-bold text-slate-800 sm:col-span-2">Contact</p>
+                    <Field id="contactEmail" label="Contact email">
+                      <IconInput icon="mail" id="contactEmail" type="email" value={draft.contactEmail} onChange={(e) => set('contactEmail', e.target.value)} />
+                    </Field>
+                    <Field id="contactPhone" label="Contact phone" hint="10-digit mobile number.">
+                      <IconInput icon="phone" id="contactPhone" type="tel" inputMode="numeric" value={draft.contactPhone} onChange={(e) => set('contactPhone', e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="9876543210" />
+                    </Field>
+                  </div>
+                </>
               )}
             </div>
 
@@ -684,14 +876,19 @@ export default function OrgProfileSetupPage() {
 
           <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-slate-100 pt-4 sm:pt-5 max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-4 max-sm:-mb-5 max-sm:bg-white/95 max-sm:px-4 max-sm:pb-4 max-sm:backdrop-blur">
             <Link
-              href="/org/landing"
-              className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              href="/feed"
+              className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
             >
               Skip for now
             </Link>
 
             <div className="flex items-center gap-3">
-              <button type="button" onClick={saveAndStay} disabled={saving} className={ghostButton}>
+              <button
+                type="button"
+                onClick={saveAndStay}
+                disabled={saving}
+                className="h-11 rounded-xl border border-brand-navy/30 bg-white px-5 text-sm font-semibold text-brand-navy transition duration-200 hover:bg-brand-mist focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 disabled:opacity-50"
+              >
                 {saving ? 'Saving…' : 'Save'}
               </button>
               {step > 1 && (

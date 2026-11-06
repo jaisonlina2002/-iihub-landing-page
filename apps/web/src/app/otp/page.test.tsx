@@ -35,13 +35,13 @@ describe('Code verification screen (/otp)', () => {
     search = '';
   });
 
-  it('an organisation admin who verifies the work-email code lands on the organisation page', async () => {
+  it('an organisation admin who verifies the work-email code sees the verified screen', async () => {
     search = 'identifier=asha%40acme.in&kind=org';
     verifyOtp.mockResolvedValueOnce({ accountState: 'active' });
     render(<OtpPage />);
 
     enterCode('123456');
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/org/landing'));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/org/welcome'));
     expect(verifyOtp).toHaveBeenCalledWith({ identifier: 'asha@acme.in', otp: '123456' });
   });
 

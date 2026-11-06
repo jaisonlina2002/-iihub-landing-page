@@ -80,6 +80,10 @@ export default function ResetPasswordForm({
     return touched[field] ? validation[field] : undefined;
   }
 
+  /**
+   * Interacting marks the field touched; un-touched fields never show an
+   * error before the person has typed.
+   */
   function touch(field: NewPasswordField) {
     setTouched((previous) => ({ ...previous, [field]: true }));
   }
@@ -169,8 +173,8 @@ export default function ResetPasswordForm({
             onChange={(value) => {
               setPassword(value);
               setFormError(null);
+              touch('password');
             }}
-            onBlur={() => touch('password')}
           />
 
           {password ? <StrengthMeter password={password} /> : null}
@@ -196,8 +200,8 @@ export default function ResetPasswordForm({
           onChange={(value) => {
             setConfirmPassword(value);
             setFormError(null);
+            touch('confirmPassword');
           }}
-          onBlur={() => touch('confirmPassword')}
         />
 
         {formError ? (

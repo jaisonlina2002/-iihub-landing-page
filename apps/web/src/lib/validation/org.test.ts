@@ -367,6 +367,16 @@ describe('validateOrgIdentifier', () => {
  * ======================================================================= */
 
 describe('sanitizeOrgSignupError', () => {
+  test('a 409 is told apart by its reason: mobile, email, or (default) domain', () => {
+    expect(sanitizeOrgSignupError({ status: 409, conflict: 'mobile' })).toBe(
+      'An account with this mobile number already exists. Use a different mobile number.',
+    );
+    expect(sanitizeOrgSignupError({ status: 409, conflict: 'email' })).toBe(
+      'An account with this email already exists. Sign in instead, or use a different work email.',
+    );
+    expect(sanitizeOrgSignupError({ status: 409, conflict: 'domain' })).toBe(DUPLICATE_DOMAIN_MESSAGE);
+  });
+
   test('409 is the duplicate-domain refusal', () => {
     expect(sanitizeOrgSignupError({ status: 409 })).toBe(DUPLICATE_DOMAIN_MESSAGE);
     expect(isDuplicateDomainError({ status: 409 })).toBe(true);

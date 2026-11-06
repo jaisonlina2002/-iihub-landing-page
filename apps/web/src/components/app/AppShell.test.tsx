@@ -12,6 +12,7 @@ jest.mock('next/navigation', () => ({
 const signOutOrg = jest.fn();
 jest.mock('@/lib/api/orgProfile', () => ({
   signOutOrg: (...args: unknown[]) => signOutOrg(...args),
+  getOrgProfile: () => Promise.reject(new Error('not needed here')),
 }));
 
 let me: { username: string; avatarUrl: string; location: string } | null = null;
@@ -64,10 +65,10 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
     expect(screen.queryByText('Beta')).toBeNull();
 
     // No second row of tabs and no row of links that repeats the wallet chip
-    // and the account menu. Posting starts from the feed's composer now, so the
-    // bar has no primary call to action of its own.
+    // and the account menu. Posting lives ON the bar now: one "+ Post" beside
+    // the bell and the account pill.
     expect(screen.queryByRole('navigation', { name: 'Sections' })).toBeNull();
-    expect(screen.queryByRole('link', { name: /Create (a )?post/i })).toBeNull();
+    expect(screen.getAllByRole('link', { name: /Create (a )?post/i })).toHaveLength(1);
     expect(screen.getAllByRole('link', { name: /^Wallet/ })).toHaveLength(1);
 
     expect(screen.getByRole('search', { name: 'Search I2HUB' })).toBeInTheDocument();
@@ -290,13 +291,13 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
     });
   });
 
-  it('never offers Post from the bar itself, on any page', async () => {
+  it('offers Post exactly once from the bar, on every page', async () => {
     for (const p of ['/feed', '/create', '/wallet', '/settings']) {
       path = p;
       const { unmount } = await renderShell();
-      // Posting is the feed composer's job; the bar keeps search, the bell and
-      // the account pill on every screen.
-      expect(screen.queryByRole('link', { name: /Create (a )?post/i })).toBeNull();
+      // One persistent "+ Post" beside the bell and the account pill, and no
+      // second one anywhere on the bar.
+      expect(screen.getAllByRole('link', { name: /Create (a )?post/i })).toHaveLength(1);
       expect(screen.getByRole('search', { name: 'Search I2HUB' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Messages' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
@@ -311,7 +312,7 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
 
       const bar = screen.getByRole('navigation', { name: 'Main' });
       expect(screen.queryByRole('navigation', { name: 'Sections' })).toBeNull();
-      expect(names(bar)).toEqual(['My page', 'Dashboard', 'Edit page']);
+      expect(names(bar)).toEqual(['Feed', 'My page', 'Dashboard', 'Edit page']);
       expect(within(bar).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
       expect(screen.queryByRole('link', { name: /Create (a )?post/i })).toBeNull();
       expect(screen.getByRole('search', { name: 'Search I2HUB' })).toBeInTheDocument();
@@ -320,6 +321,7 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
       expect(fetchCreditState).not.toHaveBeenCalled();
 
       openMenu();
+      expect(within(menuPanel()).getByRole('link', { name: 'Account & security' })).toHaveAttribute('href', '/org/settings/account');
       await act(async () => {
         fireEvent.click(within(menuPanel()).getByRole('button', { name: 'Sign out' }));
       });

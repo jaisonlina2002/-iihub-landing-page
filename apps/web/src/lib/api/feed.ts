@@ -11,8 +11,8 @@ import { parseStats, type PostStats } from '@/lib/api/engagement';
  *   GET /api/feed?limit=&offset=&domain=&type=
  *   200 { "posts": [{ "id", "postType", "accountType", "title", "excerpt",
  *                     "tags", "publishedAt", "author": { "displayName",
- *                     "avatarUrl" }, "details": { <text values> } }],
- *                     "total" }
+ *                     "avatarUrl", "profile" }, "mine",
+ *                     "details": { <text values> } }], "total" }
  *   401 when the session has ended. limit>50 is capped server-side; a bad
  *   domain or type is a 400 and this module only ever sends catalog ids.
  */
@@ -31,6 +31,27 @@ export type FeedDomainId = (typeof FEED_DOMAIN_IDS)[number];
 
 export type FeedAccountType = 'individual' | 'organization' | 'institution';
 
+/**
+ * The author's public profile, embedded in the feed so the card's left
+ * drawer opens straight into a full profile. Exactly as public as the
+ * profile's visibility switch: an object when public, `null` when the
+ * person set it to private/custom, absent for organisations/institutions
+ * and on older servers. Never any contact data (email, phone).
+ */
+export interface FeedAuthorProfile {
+  username: string | null;
+  bio: string | null;
+  location: string | null;
+  skills: string[];
+  portfolioUrl: string | null;
+  /** Step-3 profile links, e.g. { linkedin: "https://..." }. */
+  socialLinks: Record<string, string>;
+  /** The personas picked in profile setup — the "role" on the drawer. */
+  roles: string[];
+  institution: string | null;
+  verified: boolean;
+}
+
 /** One published post as the feed promises it. No email, phone or account ids. */
 export interface FeedPost {
   id: string;
@@ -45,6 +66,8 @@ export interface FeedPost {
   author: {
     displayName: string;
     avatarUrl: string | null;
+    /** Public profile block (object), private (`null`), or absent (older server / organisation). */
+    profile?: FeedAuthorProfile | null;
   };
   /**
    * The type-specific fields the author filled in, as text. Which key means
@@ -58,6 +81,13 @@ export interface FeedPost {
   attachmentCount?: number;
   /** The attachment to show as the card's picture (a clean PNG or JPG), or null. */
   coverId?: string | null;
+  /**
+   * True when the reader wrote this post: the server's own
+   * `currentUserId === post.authorId`, decided where both ids exist (the feed
+   * never carries either id). Only then does the card offer Edit Project.
+   * Older servers send none, and no post is treated as the reader's.
+   */
+  mine?: boolean;
 }
 
 /** Where an attachment's file is served from (the session cookie is sent with it). */
@@ -84,6 +114,47 @@ export type FeedState =
   | { status: 'unknown' };
 
 const ACCOUNT_TYPES = new Set<unknown>(['individual', 'organization', 'institution']);
+
+/** A profile text field, or null when it is missing/empty/not text. */
+function profileText(value: unknown): string | null {
+  return typeof value === 'string' && value !== '' ? value : null;
+}
+
+/** A profile string list (skills, roles); anything odd reads as none. */
+function profileList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((entry): entry is string => typeof entry === 'string' && entry !== '').slice(0, 30);
+}
+
+/**
+ * The embedded author profile. `null` (private) and an object (public) are
+ * both answers; anything else — an older server, an organisation, junk — is
+ * "no profile block", which the drawer reads as the compact author line.
+ * One odd field inside degrades to null/empty, never rejects the post.
+ */
+function parseAuthorProfile(raw: unknown): FeedAuthorProfile | null | undefined {
+  if (raw === null) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  const links: Record<string, string> = {};
+  const rawLinks = r['socialLinks'];
+  if (typeof rawLinks === 'object' && rawLinks !== null && !Array.isArray(rawLinks)) {
+    for (const [key, value] of Object.entries(rawLinks as Record<string, unknown>)) {
+      if (typeof value === 'string' && value.startsWith('https://')) links[key] = value;
+    }
+  }
+  return {
+    username: profileText(r['username']),
+    bio: profileText(r['bio']),
+    location: profileText(r['location']),
+    skills: profileList(r['skills']),
+    portfolioUrl: profileText(r['portfolioUrl']),
+    socialLinks: links,
+    roles: profileList(r['roles']),
+    institution: profileText(r['institution']),
+    verified: r['verified'] === true,
+  };
+}
 
 /** Validates one post; anything missing or mistyped rejects the whole page. */
 export function parsePost(raw: unknown): FeedPost | null {
@@ -113,6 +184,7 @@ export function parsePost(raw: unknown): FeedPost | null {
   const avatarUrl =
     a['avatarUrl'] === null ? null : typeof a['avatarUrl'] === 'string' ? a['avatarUrl'] : undefined;
   if (avatarUrl === undefined) return null;
+  const profile = parseAuthorProfile(a['profile']);
   // Only text values are kept; a missing, mistyped or odd `details` is no details.
   const details: Record<string, string> = {};
   if (typeof r['details'] === 'object' && r['details'] !== null && !Array.isArray(r['details'])) {
@@ -128,11 +200,14 @@ export function parsePost(raw: unknown): FeedPost | null {
     excerpt,
     tags,
     publishedAt: r['publishedAt'],
-    author: { displayName: a['displayName'], avatarUrl },
+    author: { displayName: a['displayName'], avatarUrl, profile },
     details,
     stats: parseStats(r['stats']),
     attachmentCount: typeof r['attachmentCount'] === 'number' && r['attachmentCount'] > 0 ? Math.floor(r['attachmentCount']) : 0,
     coverId: typeof r['coverId'] === 'string' && r['coverId'] !== '' ? r['coverId'] : null,
+    // Absent (undefined) on an older server, so every post reads as not mine
+    // and nobody but the author is ever offered Edit.
+    mine: r['mine'] === undefined ? undefined : r['mine'] === true,
   };
 }
 
