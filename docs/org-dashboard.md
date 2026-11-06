@@ -15,20 +15,22 @@ reason, never as working pages.
 | 5 - Posts | My posts and Drafts lists; creating, editing and publishing as the organisation goes through the shared composer (`/create`), which resolves the account from the session | ✅ built |
 | Feed | `/org/feed`: the account's own posts (`account=mine`, keyset cursor, no total) and the platform's global feed as "All posts" | ✅ built |
 | 7 - Settings | Account and security settings (no backend change: reuses `/api/org/profile`, `/api/auth/me` and `/api/account/*`) | ✅ built (preferences pending) |
+| 8 - Applications | In-app applications between individuals and entity posts: `POST/GET /api/applications/*`, free to apply, one per person per post, `submitted → shortlisted → rejected` (applicant withdraws; withdrawn never appears to the receiver), written contract in `docs/post-applications.md` | ✅ built |
 | 7 - Logo upload (organisations & institutions) | Settings → Account "Page logo" card: upload, status, remove; PNG/JPG ≤ 2 MB; bytes go through the same pipeline as attachments (quarantine → scan), never served anywhere until a scan reports clean; today's scanner is `UnavailableMalwareScanner`, so stored logos stay pending and pages keep the initials | ✅ built (waiting on scanner) |
 | 6 - Academic (institutions) | Departments and Courses & programmes for the institution workspace: `GET/POST/PATCH/DELETE /api/institution/academic/*`, 50 departments / 200 courses (server-enforced), programmes public on the institution's About tab | ✅ built |
-| Team, documents, notifications, applications | see "Pending decisions" | blocked |
+| Team, documents, notifications | see "Pending decisions" | blocked |
 
 ## Layout
 
 `apps/web/src/components/org/OrgWorkspace.tsx` renders the grouped sidebar
-(Overview, Organisation, Team management, Posts & activities, Applications &
-responses, Communication, Settings) **inside** `<AppShell variant="org">`, so
+(Overview, Organisation, Team management, Posts & activities, Applications,
+Communication, Settings) **inside** `<AppShell variant="org">`, so
 the top bar and every individual user's screen are unchanged. Groups collapse;
 below the `lg` breakpoint the sidebar becomes a "Dashboard menu" toggle. Only
 built pages are links. Organisations: Dashboard, Feed, Organisation profile,
-Verification status, Create post, My posts, Drafts, Account settings, Security
-settings. Institutions additionally get an Academic group after the profile
+Verification status, Create post, My posts, Drafts, Applications, Account
+settings, Security settings. Institutions additionally get an Academic group
+after the profile
 pages: Departments (`/org/departments`) and Courses & programmes
 (`/org/courses`). Each pending item is disabled, badged "Pending" and carries
 its reason for screen readers.
@@ -100,6 +102,7 @@ post that is not theirs.
 | `/org/settings/account` | The organisation account (name, type, work domain and its verification, status, contact email) and the admin's own sign-in details - the same tiles individuals use, with the **email locked** (may only move within the organisation's verified work domain - see security findings); plus the **Page logo** card: upload a PNG/JPG (≤ 2 MB), see its scan status, remove it. Stored but never shown while the malware scanner does not exist |
 | `/org/settings/security` | The shared password card (`POST /api/account/password`; changing it signs out every other device), a note on signed-in devices, and the admin's real access and permissions |
 | `/org/departments` | Institutions only (organisations see a locked card and the API answers 403): list, add, rename and remove departments (code + name, unique code per institution, 409 on a clash, 50 max). Removing one leaves its courses untouched - they become institution-wide |
+| `/org/applications` | Received applications for this account's posts, grouped by post: applicant name, note, live resume link, Shortlist / Reject. Withdrawn applications are never listed. Both account kinds (organisations, institutions); individuals get 403 |
 | `/org/courses` | Institutions only: list, add, edit and remove programmes (name, type: degree \| diploma \| certificate \| doctoral \| fellowship, duration from the approved fixed list, 200 max), optionally linked to a department; deleting a course is final |
 | `/org/verification` | Current status and the team's reason, how verification works (work-email domain, no documents), domain proof date, full history. Read-only: nothing on it can change the status |
 
@@ -139,6 +142,8 @@ platform team's `/api/platform/*` decision routes change the status.
 }
 ```
 
+| `/applications` (person app) | The individual's own applications, newest first: the post (linked), the owner, the note, the status, and Withdraw (two-step) while `submitted` or `shortlisted`; rejected or withdrawn are final |
+
 ## Role and permission matrix (today)
 
 Organisations have exactly **one admin** (enforced by the database since the
@@ -153,6 +158,8 @@ role model lands).
 | Edit the organisation profile | ✅ own | ❌ | ❌ |
 | Create, edit and publish posts | ✅ own organisation only | ✅ own | ❌ |
 | Manage departments and programmes (institutions) | ✅ institution kind only (organisations: 403) | ❌ | ❌ |
+| Apply to entity posts | ❌ | ✅ own applications, withdrawable | ❌ |
+| Shortlist / reject received applications | ✅ own organisation only | ❌ | ❌ |
 | Change verification status | ❌ | ❌ | ✅ approve / reject / suspend / reinstate |
 | Invite or manage members, roles | ❌ not built (pending decision) | ❌ | ❌ |
 
@@ -170,7 +177,6 @@ role model lands).
 | Verification documents | Approved workflow is verification by work-email domain only (M2-5-02). |
 | Organisation documents, logo upload | Logo upload is built (stored, never served until a scan reports clean) but today's `UnavailableMalwareScanner` means nothing is ever approved - the scanner is the remaining piece, alongside other documents staying blocked. |
 | Sign-up type list (`incubator`, `industry_body`) | Decided: the web sign-up dropdown is left as-is; the two types remain API-only. |
-| Applications | In scope - LinkedIn-jobs-like, kept simple; the workflow is designed when its phase starts. |
 | Notifications | In scope - in-app only, minimal; the scope is designed when its phase starts. |
 | TC_COL_002 student and mentor counts | Students are not linked to their institution yet (TC_COL_001). |
 
@@ -185,6 +191,12 @@ role model lands).
   organisation's is untouched. The published post carries a ledger row, so it
   is quarantined like the attachment fixture and never hard-deleted. Requires
   Postgres and Redis; skipped locally, runs in CI.
+- Backend: `src/applications/applications.service.spec.ts` - 27 cases: the
+  apply rule (entity post + published + individual), the applyBy cut-off,
+  resume requirement, duplicate handling, the sent/received lists, withdrawal
+  rules, status changes and audit; and the CI-only
+  `src/applications/applications.http.spec.ts` - the full apply -> receive ->
+  shortlist -> withdraw flow with a resume download.
 - Backend: `src/organisation/org-dashboard.http.spec.ts` - exact counts against
   inserted rows, no data from a second organisation, deleted posts/comments
   excluded, activity filtering and order, institution support, every access rule.
@@ -236,6 +248,11 @@ role model lands).
   `src/app/org/courses/page.test.tsx` (institution CRUD: list, add with
   normalised fields, inline edit, two-step delete, empty/loading/error
   states, 403 for organisations),
+  `src/components/app/ApplyButton.test.tsx` and
+  `src/app/applications/page.test.tsx` and
+  `src/app/org/applications/page.test.tsx` (the apply flow: applicable
+  states, dialog, resume requirement, applied/withdrawn pills, two-step
+  withdraw, grouped received list, shortlist/reject and load retry),
   `src/components/org/LogoCard.test.tsx` and `src/lib/api/logo.test.ts`
   (upload validation client-side, pending/clean/missing states, two-step
   remove, load retry, the 404-is-not-an-error status read) and
