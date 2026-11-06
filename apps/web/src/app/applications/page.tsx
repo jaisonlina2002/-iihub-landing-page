@@ -138,6 +138,7 @@ function ApplicationRow({
       onChanged();
     } catch (err) {
       setError(err instanceof ApplicationsError ? err.message : 'Something went wrong. Please try again.');
+    } finally {
       setBusy(false);
     }
   }

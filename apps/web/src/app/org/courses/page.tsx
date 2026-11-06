@@ -357,6 +357,7 @@ function CourseRow({
       onChanged();
     } catch (err) {
       setError(err instanceof AcademicError ? err.message : 'Something went wrong. Please try again.');
+    } finally {
       setBusy(false);
     }
   }

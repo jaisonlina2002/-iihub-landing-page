@@ -116,7 +116,8 @@ export default function OrgApplicationsPage() {
                 {group.postTitle?.trim() || 'Untitled post'}
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                {postTypeLabel(group.postType) ?? group.postType} · {group.items.length} application{group.items.length === 1 ? '' : 's'}
+                {postTypeLabel(group.postType) ?? group.postType} ·{' '}
+                {`${group.items.length} application${group.items.length === 1 ? '' : 's'}`}
               </p>
               <ul className="mt-4 divide-y divide-slate-100">
                 {group.items.map((application) => (
@@ -150,6 +151,7 @@ function ApplicationRow({
       onChanged();
     } catch (err) {
       setError(err instanceof ApplicationsError ? err.message : 'Something went wrong. Please try again.');
+    } finally {
       setBusy(false);
     }
   }

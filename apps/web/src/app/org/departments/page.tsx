@@ -234,6 +234,7 @@ function DepartmentRow({ department, onChanged }: { department: DepartmentRecord
       onChanged();
     } catch (err) {
       setError(err instanceof AcademicError ? err.message : 'Something went wrong. Please try again.');
+    } finally {
       setBusy(false);
     }
   }
