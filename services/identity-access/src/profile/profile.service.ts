@@ -560,6 +560,20 @@ export class ProfileService {
     return { coverUrl: updated.coverUrl };
   }
 
+  /**
+   * Another person's cover, only when their profile is public — the same
+   * asymmetry as the embedded feed profile: public cover, else null, never
+   * the existence of the row.
+   */
+  async publicCoverOf(userId: string): Promise<{ coverUrl: string | null }> {
+    const row = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { visibility: true, coverUrl: true },
+    });
+    if (!row || row.visibility !== 'public') return { coverUrl: null };
+    return { coverUrl: row.coverUrl };
+  }
+
   private presentSetup(row: SetupRow) {
     return {
       username: row.username,

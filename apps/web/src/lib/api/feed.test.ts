@@ -58,6 +58,7 @@ describe('feed client (M2-5-PST-09)', () => {
       // A public profile comes through field by field; junk inside a field
       // degrades to null/empty, never fails the whole page.
       const profile = {
+        id: 'u-1',
         username: 'asha.r',
         bio: 'Builds soil sensors',
         location: 'Patna',
@@ -69,6 +70,7 @@ describe('feed client (M2-5-PST-09)', () => {
         verified: true,
       };
       expect(parseFeedPage(withProfile(profile))?.posts[0]?.author.profile).toEqual({
+        id: 'u-1',
         username: 'asha.r',
         bio: 'Builds soil sensors',
         location: 'Patna',
@@ -78,6 +80,9 @@ describe('feed client (M2-5-PST-09)', () => {
         roles: ['Student & Researcher'],
         institution: 'IIT Patna',
         verified: true,
+        education: [],
+        experience: [],
+        certifications: [],
       });
       // Private: the server's null is kept, so the drawer can say so.
       expect(parseFeedPage(withProfile(null))?.posts[0]?.author.profile).toBeNull();

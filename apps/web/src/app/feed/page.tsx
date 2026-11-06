@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAccountDetails } from "@/components/account/AccountSections";
+import { personaMeta } from "@/lib/profile/persona";
 import AppShell from "@/components/app/AppShell";
 import { OrgProfileCard, OrgStrengthCard, useOrgSummary } from "@/components/org/OrgFeedCards";
 import Avatar from "@/components/app/Avatar";
 import CoverPicker from "@/components/app/CoverPicker";
 import {
-  Briefcase, Building2, ChevronRight, CircleCheck, CircleHelp, CirclePlus, FileText, Flame, FlaskConical, GraduationCap,
+  AtSign, Briefcase, Building2, ChevronRight, CircleCheck, CircleHelp, CirclePlus, FileText, Flame, FlaskConical, GraduationCap,
   Heart, LayoutGrid, MapPin, Network, Plus, Repeat2, Rocket, Settings, Trophy, type LucideIcon,
 } from "lucide-react";
 import PostModal from "@/components/app/PostModal";
@@ -113,6 +114,7 @@ export default function HomePage() {
   } = useDrafts();
   const feed = usePublishedFeed();
   const [tab, setTab] = useState<"all" | "drafts">("all");
+const draftsView = tab === "drafts";
   const [sortBy, setSortBy] = useState<"newest" | "liked">("newest");
   // The post opened as a card over the feed, and the counts changed inside it
   // (so the card behind shows the same numbers when it closes).
@@ -241,7 +243,7 @@ export default function HomePage() {
                   </span>
                 )}
               </div>
-              <div className="flex flex-col px-5 pb-5 pt-10">
+              <div className="flex flex-col gap-1.5 px-5 pb-5 pt-10">
                 <div className="flex items-center gap-1.5">
                   <span className={`${HEADING} min-w-0 truncate text-xl font-semibold leading-7 text-[#0b1c30]`}>{fullName || (name ? `@${name}` : "Your profile")}</span>
                   {details?.emailVerified ? (
@@ -251,19 +253,29 @@ export default function HomePage() {
                     </svg>
                   ) : null}
                 </div>
-                {fullName && name ? <span className="text-[13px] text-[#464555]">@{name}</span> : null}
-                <span className="mt-1 flex items-center gap-1 text-[13px] text-[#565e74]">
-                  <MapPin className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-                  <span className="truncate">{me?.location || "Add your location"}</span>
+                {fullName && name ? (
+                  <span className="flex items-center gap-1 self-start text-[13px]">
+                    <AtSign className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={2} aria-hidden="true" />
+                    <span className="truncate font-medium text-[#464555]">{name}</span>
+                  </span>
+                ) : null}
+                <span className="flex items-center gap-1 self-start text-[13px]">
+                  <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={1.9} aria-hidden="true" />
+                  {/* A location saved without a space after the comma ("Trichy,TamilNadu") still reads cleanly. */}
+                  <span className="truncate text-[#565e74]">{me?.location ? me.location.replace(/\s*,\s*/, ", ") : "Add your location"}</span>
                 </span>
-                {school ? <p className="mt-2 text-[13px] font-medium text-[#0b1c30]">{school}</p> : null}
+                {school ? <p className="text-[13px] font-medium text-[#0b1c30]">{school}</p> : null}
                 {me && me.personas.length > 0 ? (
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {me.personas.slice(0, 3).map((persona, index) => (
-                      <span key={persona} className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${index === 0 ? "bg-[#e5eeff] text-[#3525cd]" : "bg-[#dae2fd] text-[#5c647a]"}`}>
-                        {persona}
-                      </span>
-                    ))}
+                  <div className="flex flex-wrap gap-1.5" aria-label="Roles">
+                    {me.personas.slice(0, 3).map((persona) => {
+                      const meta = personaMeta(persona);
+                      return (
+                        <span key={persona} className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-bold text-[#3525cd]">
+                          <meta.Icon className="h-3 w-3" strokeWidth={2.2} aria-hidden="true" />
+                          {meta.label}
+                        </span>
+                      );
+                    })}
                   </div>
                 ) : null}
                 <dl className="mt-4 flex items-stretch border-y border-[#e8edfb] py-2.5 text-[#0b1c30]" aria-label="Your numbers">
@@ -410,23 +422,72 @@ export default function HomePage() {
           </section>
 
           <div className="space-y-4">
-            <div role="tablist" aria-label="Feed" className="sr-only">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "all"}
-                onClick={() => setTab("all")}
-              >
-                All posts
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === "drafts"}
-                onClick={() => setTab("drafts")}
-              >
-                My drafts{draftCount > 0 ? ` (${draftCount})` : ""}
-              </button>
+            {/* Feed Filter Ribbon (matches Stitch screen 93d35ba9662a461abec11089f1d95c54).
+                Shared by both views so the drafts switcher never disappears
+                after switching: it was sr-only - drafts were unreachable by
+                sight - and is now a real pill, first in the ribbon, with the
+                count when there are drafts. */}
+            <div className="flex flex-col gap-2.5">
+              <div className="flex flex-wrap items-center gap-2" data-testid="domain-pills">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={draftsView}
+                  onClick={() => setTab(draftsView ? "all" : "drafts")}
+                  data-testid="my-drafts-pill"
+                  className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                    draftsView
+                      ? "border-[#0D9488] bg-[#0D9488] text-white"
+                      : "border-[#c8ece4] bg-white text-[#0D9488] hover:bg-[#effcf9]"
+                  }`}
+                >
+                  <FileText className="h-4 w-4 opacity-80" strokeWidth={1.9} aria-hidden="true" />
+                  <span>My drafts</span>
+                  {draftCount > 0 ? <span className={`text-xs font-bold ${draftsView ? "text-white/80" : "text-[#0D9488]"}`}>{draftCount}</span> : null}
+                </button>
+                {[{ id: undefined, title: "All Activity", Icon: LayoutGrid }, ...STITCH_DOMAINS].map((d) => {
+                  const active = feed.domain === d.id;
+                  return (
+                    <button
+                      key={d.id ?? "all"}
+                      type="button"
+                      onClick={() => feed.setDomain(d.id === undefined || active ? undefined : d.id)}
+                      data-active={active}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                        active ? "border-[#3525cd] bg-[#3525cd] text-white" : "border-[#d5deff] bg-white text-[#2b3a55] hover:bg-[#f4f7ff]"
+                      }`}
+                    >
+                      <d.Icon className="h-4 w-4 opacity-80" strokeWidth={1.9} aria-hidden="true" />
+                      <span>{d.title}</span>
+                      {d.id && counts ? <span className={`text-xs font-bold ${active ? "text-white/80" : "text-[#7a859b]"}`}>{counts.domains[d.id as keyof typeof counts.domains] ?? 0}</span> : null}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Sorting: two real orders of the posts on screen */}
+              <div className="flex items-center justify-end gap-2.5 px-1 text-xs font-medium text-[#565e74]">
+                <span id="feed-sort-label">Sort by</span>
+                <div role="radiogroup" aria-labelledby="feed-sort-label" className="inline-flex rounded-full border border-[#c3ceec] bg-white p-0.5 shadow-sm">
+                  {([["newest", "Newest"], ["liked", "Most liked"]] as const).map(([value, label]) => {
+                    const on = sortBy === value;
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        onClick={() => setSortBy(value)}
+                        className={`min-h-[32px] cursor-pointer rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#4f46e5] ${
+                          on ? "bg-[#4f46e5] text-white" : "text-[#464555] hover:bg-[#eff4ff]"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             {tab === "drafts" ? (
@@ -436,13 +497,6 @@ export default function HomePage() {
                     <FileText className="h-5 w-5 text-[#3525cd]" strokeWidth={1.9} aria-hidden="true" />
                     <h2 className="font-semibold text-[#0b1c30]">My drafts {draftCount > 0 ? `(${draftCount})` : ""}</h2>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setTab("all")}
-                    className="cursor-pointer rounded-full bg-[#4f46e5] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#4338CA]"
-                  >
-                    Back to All Activity
-                  </button>
                 </div>
                 <FeedList
                   name={name}
@@ -459,54 +513,6 @@ export default function HomePage() {
             ) : (
               <>
                 <h2 className="sr-only">All activity</h2>
-
-                {/* Feed Filter Ribbon (matches Stitch screen 93d35ba9662a461abec11089f1d95c54) */}
-                <div className="flex flex-col gap-2.5">
-                  <div className="flex flex-wrap items-center gap-2" data-testid="domain-pills">
-                    {[{ id: undefined, title: "All Activity", Icon: LayoutGrid }, ...STITCH_DOMAINS].map((d) => {
-                      const active = feed.domain === d.id;
-                      return (
-                        <button
-                          key={d.id ?? "all"}
-                          type="button"
-                          onClick={() => feed.setDomain(d.id === undefined || active ? undefined : d.id)}
-                          data-active={active}
-                          className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
-                            active ? "border-[#3525cd] bg-[#3525cd] text-white" : "border-[#d5deff] bg-white text-[#2b3a55] hover:bg-[#f4f7ff]"
-                          }`}
-                        >
-                          <d.Icon className="h-4 w-4 opacity-80" strokeWidth={1.9} aria-hidden="true" />
-                          <span>{d.title}</span>
-                          {d.id && counts ? <span className={`text-xs font-bold ${active ? "text-white/80" : "text-[#7a859b]"}`}>{counts.domains[d.id as keyof typeof counts.domains] ?? 0}</span> : null}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Sorting: two real orders of the posts on screen */}
-                  <div className="flex items-center justify-end gap-2.5 px-1 text-xs font-medium text-[#565e74]">
-                    <span id="feed-sort-label">Sort by</span>
-                    <div role="radiogroup" aria-labelledby="feed-sort-label" className="inline-flex rounded-full border border-[#c3ceec] bg-white p-0.5 shadow-sm">
-                      {([["newest", "Newest"], ["liked", "Most liked"]] as const).map(([value, label]) => {
-                        const on = sortBy === value;
-                        return (
-                          <button
-                            key={value}
-                            type="button"
-                            role="radio"
-                            aria-checked={on}
-                            onClick={() => setSortBy(value)}
-                            className={`min-h-[32px] cursor-pointer rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#4f46e5] ${
-                              on ? "bg-[#4f46e5] text-white" : "text-[#464555] hover:bg-[#eff4ff]"
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
 
                 {/* The feed's states, one per situation. */}
                 {feed.status === "expired" ? (
