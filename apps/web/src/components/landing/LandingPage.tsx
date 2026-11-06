@@ -87,7 +87,7 @@ function Hero() {
         className="pointer-events-none absolute left-1/2 top-0 -z-10 h-[34rem] w-[60rem] -translate-x-1/2 rounded-full bg-indigo-200/40 blur-3xl"
       />
 
-      <div className={`${CONTAINER} pb-16 pt-16 text-center sm:pt-24`}>
+      <div className={`${CONTAINER} pb-14 pt-12 text-center sm:pb-16 sm:pt-24`}>
         <p
           className="lp-rise inline-block rounded-full border border-[#FF9933]/40 bg-[#FF9933]/10 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.18em] text-amber-800"
         >
@@ -95,7 +95,7 @@ function Hero() {
         </p>
 
         <h1
-          className="lp-rise font-heading mx-auto mt-7 max-w-4xl text-[2.6rem] font-extrabold leading-[1.05] tracking-tight text-slate-900 text-balance sm:text-6xl lg:text-7xl"
+          className="lp-rise font-heading mx-auto mt-6 max-w-4xl text-[2.3rem] font-extrabold leading-[1.06] tracking-tight text-slate-900 text-balance sm:text-6xl lg:text-7xl"
           style={{ animationDelay: '0.08s' }}
         >
           Where India&rsquo;s Next Innovators{' '}
@@ -120,11 +120,11 @@ function Hero() {
           className="lp-rise mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row"
           style={{ animationDelay: '0.24s' }}
         >
-          <Link href="/signup" className={`${BTN_PRIMARY} h-12 px-7 text-base`}>
+          <Link href="/signup" className={`${BTN_PRIMARY} h-12 px-6 text-base sm:px-7`}>
             Create your account
             <span aria-hidden="true">&rarr;</span>
           </Link>
-          <Link href="#ecosystem" className={`${BTN_OUTLINE} h-12 px-7 text-base`}>
+          <Link href="#ecosystem" className={`${BTN_OUTLINE} h-12 px-6 text-base sm:px-7`}>
             Explore the ecosystem
           </Link>
         </div>
