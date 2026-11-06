@@ -25,6 +25,18 @@ jest.mock('@/lib/posts/credits', () => ({
   fetchCreditState: (...args: unknown[]) => fetchCreditState(...args),
 }));
 
+const fetchUnreadCount = jest.fn();
+const fetchNotifications = jest.fn();
+jest.mock('@/lib/api/notifications', () => ({
+  fetchUnreadCount: (...args: unknown[]) => fetchUnreadCount(...args),
+  fetchNotifications: (...args: unknown[]) => fetchNotifications(...args),
+  markNotificationRead: jest.fn(),
+  markAllNotificationsRead: jest.fn(),
+}));
+jest.mock('@/lib/notifications/useNotificationsSocket', () => ({
+  useNotificationsSocket: () => undefined,
+}));
+
 // The profile side panel and editor fetch their own data; this test is about the bar.
 jest.mock('./ProfileDrawer', () => ({ __esModule: true, default: () => <div role="dialog" aria-label="My Profile" /> }));
 jest.mock('./ProfileEditor', () => ({ __esModule: true, default: () => null }));
@@ -53,6 +65,16 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
     signOutOrg.mockResolvedValue(undefined);
     fetchCreditState.mockReset();
     fetchCreditState.mockResolvedValue(ready(14));
+    fetchUnreadCount.mockReset();
+    fetchUnreadCount.mockResolvedValue(0);
+    fetchNotifications.mockReset();
+    fetchNotifications.mockResolvedValue({
+      items: [],
+      total: 0,
+      page: 1,
+      limit: 20,
+      unreadCount: 0,
+    });
     path = '/feed';
     me = { username: 'asha.k', avatarUrl: 'https://img.example/asha.jpg', location: 'Chennai' };
   });
@@ -142,7 +164,7 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
   describe('the notification bell', () => {
     const bell = () => screen.getByRole('button', { name: 'Notifications' });
 
-    it('opens an honest empty state, not a made-up unread count', async () => {
+    it('opens the empty state when there are no notifications', async () => {
       await renderShell();
       expect(bell()).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull();
@@ -151,12 +173,16 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
 
       expect(bell()).toHaveAttribute('aria-expanded', 'true');
       const panel = within(screen.getByRole('dialog', { name: 'Notifications' }));
-      expect(panel.getByText("You're all caught up")).toBeInTheDocument();
+      expect(await panel.findByText("You're all caught up")).toBeInTheDocument();
+      expect(panel.getByRole('link', { name: 'Show all' })).toHaveAttribute(
+        'href',
+        '/notifications',
+      );
       expect(panel.getByRole('link', { name: 'Notification settings' })).toHaveAttribute(
         'href',
         '/settings#notifications-alerts',
       );
-      // No badge anywhere: there is no notifications service yet.
+      // The fake service is empty in this test, so no badge appears.
       expect(panel.queryByText(/^\d+$/)).toBeNull();
     });
 

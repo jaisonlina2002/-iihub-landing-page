@@ -19,6 +19,7 @@ import { PostsController as DraftPostsController } from '../post/drafts/posts.co
 import { PlatformController } from '../platform/platform.controller';
 import { PostsController as CatalogPostsController } from '../posts/posts.controller';
 import { ProfileController } from '../profile/profile.controller';
+import { NotificationsController } from '../notifications/notifications.controller';
 import { AuthController } from './auth.controller';
 import { GoogleAuthController } from './google/google-auth.controller';
 import { OrgAuthController } from './org-auth.controller';
@@ -128,6 +129,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'platform.controller.ts', controller: PlatformController },
   { file: 'pages.controller.ts', controller: PagesController },
   { file: 'account.controller.ts', controller: AccountController },
+  { file: 'notifications.controller.ts', controller: NotificationsController },
   // Two controllers share this basename on disk (src/post/drafts and
   // src/posts), so both are audited under the same file name.
   { file: 'posts.controller.ts', controller: DraftPostsController },
@@ -226,6 +228,12 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/me/activity': 'session',
   // Own sign-in details: signed-in only; each route acts on the session's own user,
   // and changes need the current password or a code sent to the new address.
+  'GET /api/notifications/': 'session',
+  'GET /api/notifications/unread-count': 'session',
+  'GET /api/notifications/preferences': 'session',
+  'PUT /api/notifications/preferences': 'session',
+  'POST /api/notifications/mark-all-read': 'session',
+  'PUT /api/notifications/:id/read': 'session',
   'PATCH /api/account/name': 'session',
   'POST /api/account/password': 'session',
   'POST /api/account/contact/send-code': 'session',
