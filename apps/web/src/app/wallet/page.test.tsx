@@ -17,6 +17,25 @@ jest.mock('@/lib/api/client', () => ({
   apiClient: { get: jest.fn() },
 }));
 
+jest.mock('@/lib/api/notifications', () => ({
+  fetchNotifications: jest.fn().mockResolvedValue({
+    items: [],
+    total: 0,
+    page: 1,
+    limit: 20,
+    unreadCount: 0,
+  }),
+  fetchUnreadCount: jest.fn().mockResolvedValue(0),
+  markNotificationRead: jest.fn(),
+  markAllNotificationsRead: jest.fn(),
+  fetchNotificationPreferences: jest.fn(),
+  updateNotificationPreferences: jest.fn(),
+}));
+
+jest.mock('@/lib/notifications/useNotificationsSocket', () => ({
+  useNotificationsSocket: () => undefined,
+}));
+
 import { apiClient, ApiError } from '@/lib/api/client';
 
 /**

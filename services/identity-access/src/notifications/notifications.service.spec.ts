@@ -52,8 +52,8 @@ function setup() {
       }),
       update: jest.fn(async ({ where, data }: { where: { userId: string }; data: Partial<FakePreference> }) => {
         const preference = preferences.find((item) => item.userId === where.userId);
-        Object.assign(preference, data);
-        return preference;
+        if (!preference) throw new Error('Preference not found');
+        return Object.assign(preference, data);
       }),
     },
     notification: {
@@ -95,8 +95,8 @@ function setup() {
       findUnique: jest.fn(async ({ where }: { where: { id: string } }) => notifications.find((item) => item.id === where.id) ?? null),
       update: jest.fn(async ({ where, data }: { where: { id: string }; data: Partial<FakeNotification> }) => {
         const item = notifications.find((notification) => notification.id === where.id);
-        Object.assign(item, data);
-        return item;
+        if (!item) throw new Error('Notification not found');
+        return Object.assign(item, data);
       }),
       updateMany: jest.fn(async ({ where, data }: { where: Record<string, unknown>; data: Partial<FakeNotification> }) => {
         const matching = notifications.filter((item) => Object.entries(where).every(([key, value]) => {
