@@ -46,9 +46,13 @@ describeStack('Profile setup (HTTP)', () => {
 
   const as = (token: string) => ({
     get: (path: string) =>
-      request(app.getHttpServer()).get(path).set('Authorization', `Bearer ${token}`),
+      request(app.getHttpServer())
+        .get(path)
+        .set('Authorization', `Bearer ${token}`),
     delete: (path: string) =>
-      request(app.getHttpServer()).delete(path).set('Authorization', `Bearer ${token}`),
+      request(app.getHttpServer())
+        .delete(path)
+        .set('Authorization', `Bearer ${token}`),
     put: (path: string, body: Record<string, unknown>) =>
       request(app.getHttpServer())
         .put(path)
@@ -150,15 +154,28 @@ describeStack('Profile setup (HTTP)', () => {
       visibilityPeople: ['ravi.s'],
       hideContactInfo: false,
     });
-    expect((await as(tokenB).get('/api/profile/privacy').expect(200)).body).toEqual(custom.body);
+    expect(
+      (await as(tokenB).get('/api/profile/privacy').expect(200)).body,
+    ).toEqual(custom.body);
 
     // One control on its own leaves the rest alone.
-    const toggled = await as(tokenB).put('/api/profile/privacy', { hideContactInfo: true }).expect(200);
-    expect(toggled.body).toMatchObject({ visibility: 'custom', visibilityAudience: ['college', 'work'] });
+    const toggled = await as(tokenB)
+      .put('/api/profile/privacy', { hideContactInfo: true })
+      .expect(200);
+    expect(toggled.body).toMatchObject({
+      visibility: 'custom',
+      visibilityAudience: ['college', 'work'],
+    });
 
     // Going private clears the audience.
-    const priv = await as(tokenB).put('/api/profile/privacy', { visibility: 'private' }).expect(200);
-    expect(priv.body).toMatchObject({ visibility: 'private', visibilityAudience: [], visibilityPeople: [] });
+    const priv = await as(tokenB)
+      .put('/api/profile/privacy', { visibility: 'private' })
+      .expect(200);
+    expect(priv.body).toMatchObject({
+      visibility: 'private',
+      visibilityAudience: [],
+      visibilityPeople: [],
+    });
 
     // Rules.
     for (const body of [
@@ -173,11 +190,16 @@ describeStack('Profile setup (HTTP)', () => {
     }
 
     // Step 3 no longer takes visibility.
-    await as(tokenB).put('/api/profile/setup/step-3', { visibility: 'public' }).expect(400);
+    await as(tokenB)
+      .put('/api/profile/setup/step-3', { visibility: 'public' })
+      .expect(400);
 
     // Only with a session.
     await request(app.getHttpServer()).get('/api/profile/privacy').expect(401);
-    await request(app.getHttpServer()).put('/api/profile/privacy').send({}).expect(401);
+    await request(app.getHttpServer())
+      .put('/api/profile/privacy')
+      .send({})
+      .expect(401);
   });
 
   describe('resume (POST/GET/DELETE /api/profile/resume)', () => {
@@ -205,8 +227,16 @@ describeStack('Profile setup (HTTP)', () => {
         .upload('/api/profile/resume', Buffer.from(RESUME), 'cv.txt')
         .expect(200);
 
-      expect(res.body.education[0]).toMatchObject({ level: 'bachelor', startMonth: 8, endYear: 2021 });
-      expect(res.body.experience[0]).toMatchObject({ title: 'Software Engineer', organisation: 'Infosys', startMonth: 7 });
+      expect(res.body.education[0]).toMatchObject({
+        level: 'bachelor',
+        startMonth: 8,
+        endYear: 2021,
+      });
+      expect(res.body.experience[0]).toMatchObject({
+        title: 'Software Engineer',
+        organisation: 'Infosys',
+        startMonth: 7,
+      });
       expect(res.body.skills).toEqual(['Java', 'SQL', 'AWS']);
 
       const after = await as(tokenA).get('/api/profile/setup').expect(200);
@@ -215,11 +245,18 @@ describeStack('Profile setup (HTTP)', () => {
 
     it('stores the file for its owner, replaces it on a second upload, and deletes it', async () => {
       await as(tokenA).delete('/api/profile/resume').expect(204);
-      expect((await as(tokenA).get('/api/profile/resume').expect(200)).body).toEqual({ file: null });
+      expect(
+        (await as(tokenA).get('/api/profile/resume').expect(200)).body,
+      ).toEqual({ file: null });
       await as(tokenA).get('/api/profile/resume/file').expect(404);
 
-      const first = await as(tokenA).upload('/api/profile/resume', Buffer.from(RESUME), 'cv.txt').expect(200);
-      expect(first.body.file).toMatchObject({ fileName: 'cv.txt', sizeBytes: RESUME.length });
+      const first = await as(tokenA)
+        .upload('/api/profile/resume', Buffer.from(RESUME), 'cv.txt')
+        .expect(200);
+      expect(first.body.file).toMatchObject({
+        fileName: 'cv.txt',
+        sizeBytes: RESUME.length,
+      });
 
       const file = await as(tokenA).get('/api/profile/resume/file').expect(200);
       expect(file.headers['content-type']).toMatch(/^text\/plain/);
@@ -228,12 +265,20 @@ describeStack('Profile setup (HTTP)', () => {
       expect(file.text).toBe(RESUME);
 
       // someone else sees none of it
-      expect((await as(tokenB).get('/api/profile/resume').expect(200)).body).toEqual({ file: null });
+      expect(
+        (await as(tokenB).get('/api/profile/resume').expect(200)).body,
+      ).toEqual({ file: null });
       await as(tokenB).get('/api/profile/resume/file').expect(404);
 
       // a new upload replaces the old one
-      await as(tokenA).upload('/api/profile/resume', Buffer.from(`${RESUME}
-Python`), 'cv-2.txt').expect(200);
+      await as(tokenA)
+        .upload(
+          '/api/profile/resume',
+          Buffer.from(`${RESUME}
+Python`),
+          'cv-2.txt',
+        )
+        .expect(200);
       const info = await as(tokenA).get('/api/profile/resume').expect(200);
       expect(info.body.file.fileName).toBe('cv-2.txt');
 
@@ -242,13 +287,25 @@ Python`), 'cv-2.txt').expect(200);
     });
 
     it('keeps nothing when the file is refused', async () => {
-      await as(tokenB).upload('/api/profile/resume', Buffer.from([0x89, 0x50, 0x4e, 0x47]), 'cv.png').expect(400);
-      expect((await as(tokenB).get('/api/profile/resume').expect(200)).body).toEqual({ file: null });
+      await as(tokenB)
+        .upload(
+          '/api/profile/resume',
+          Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+          'cv.png',
+        )
+        .expect(400);
+      expect(
+        (await as(tokenB).get('/api/profile/resume').expect(200)).body,
+      ).toEqual({ file: null });
     });
 
     it('refuses an unsupported file with a plain message', async () => {
       const res = await as(tokenA)
-        .upload('/api/profile/resume', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]), 'cv.png')
+        .upload(
+          '/api/profile/resume',
+          Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]),
+          'cv.png',
+        )
         .expect(400);
       expect(res.body.message).toMatch(/PDF, Word/);
     });
@@ -262,7 +319,11 @@ Python`), 'cv-2.txt').expect(200);
 
     it('answers 413 for a file over 5 MB', async () => {
       await as(tokenA)
-        .upload('/api/profile/resume', Buffer.alloc(5 * 1024 * 1024 + 1024, 65), 'cv.txt')
+        .upload(
+          '/api/profile/resume',
+          Buffer.alloc(5 * 1024 * 1024 + 1024, 65),
+          'cv.txt',
+        )
         .expect(413);
     });
   });
@@ -315,23 +376,44 @@ Python`), 'cv-2.txt').expect(200);
   });
 
   it('the cover: a built-in cover or a small image can be saved, reloaded and removed, and nothing else is accepted', async () => {
-    const preset = await as(tokenA).put('/api/profile/cover', { cover: 'preset:ocean' }).expect(200);
+    const preset = await as(tokenA)
+      .put('/api/profile/cover', { cover: 'preset:ocean' })
+      .expect(200);
     expect(preset.body).toEqual({ coverUrl: 'preset:ocean' });
-    expect((await as(tokenA).get('/api/profile/setup').expect(200)).body.coverUrl).toBe('preset:ocean');
+    expect(
+      (await as(tokenA).get('/api/profile/setup').expect(200)).body.coverUrl,
+    ).toBe('preset:ocean');
 
     const image = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
-    expect((await as(tokenA).put('/api/profile/cover', { cover: image }).expect(200)).body).toEqual({ coverUrl: image });
+    expect(
+      (await as(tokenA).put('/api/profile/cover', { cover: image }).expect(200))
+        .body,
+    ).toEqual({ coverUrl: image });
 
-    for (const bad of ['https://example.org/c.png', 'javascript:alert(1)', 'preset:Bad Name', 'data:text/html;base64,AAAA', 42]) {
+    for (const bad of [
+      'https://example.org/c.png',
+      'javascript:alert(1)',
+      'preset:Bad Name',
+      'data:text/html;base64,AAAA',
+      42,
+    ]) {
       await as(tokenA).put('/api/profile/cover', { cover: bad }).expect(400);
     }
 
     // Another person's cover is theirs alone.
-    expect((await as(tokenB).get('/api/profile/setup').expect(200)).body.coverUrl).toBeNull();
+    expect(
+      (await as(tokenB).get('/api/profile/setup').expect(200)).body.coverUrl,
+    ).toBeNull();
 
     // An empty value goes back to the default cover.
-    expect((await as(tokenA).put('/api/profile/cover', { cover: '' }).expect(200)).body).toEqual({ coverUrl: null });
-    await request(app.getHttpServer()).put('/api/profile/cover').send({ cover: 'preset:ocean' }).expect(401);
+    expect(
+      (await as(tokenA).put('/api/profile/cover', { cover: '' }).expect(200))
+        .body,
+    ).toEqual({ coverUrl: null });
+    await request(app.getHttpServer())
+      .put('/api/profile/cover')
+      .send({ cover: 'preset:ocean' })
+      .expect(401);
   });
 
   it('step 1 validates username, personas and About-me length', async () => {
@@ -405,32 +487,79 @@ Python`), 'cv-2.txt').expect(200);
     const saved = await as(tokenA)
       .put('/api/profile/setup/step-2', {
         education: [
-          { institution: 'IIT Madras', level: 'bachelor', startYear: 2016, startMonth: 8, endYear: 2020, endMonth: 5 },
-          { institution: 'IISc', level: 'master', startYear: 2020, startMonth: 8 },
+          {
+            institution: 'IIT Madras',
+            level: 'bachelor',
+            startYear: 2016,
+            startMonth: 8,
+            endYear: 2020,
+            endMonth: 5,
+          },
+          {
+            institution: 'IISc',
+            level: 'master',
+            startYear: 2020,
+            startMonth: 8,
+          },
         ],
         experience: [
-          { organisation: 'Acme Labs', title: 'Intern', startYear: 2019, startMonth: 6, endYear: 2019, endMonth: 8 },
-          { organisation: 'Globex', title: 'Engineer', startYear: 2022, startMonth: 9 },
+          {
+            organisation: 'Acme Labs',
+            title: 'Intern',
+            startYear: 2019,
+            startMonth: 6,
+            endYear: 2019,
+            endMonth: 8,
+          },
+          {
+            organisation: 'Globex',
+            title: 'Engineer',
+            startYear: 2022,
+            startMonth: 9,
+          },
           { organisation: 'Initech', title: 'Lead', startYear: 2024 },
         ],
       })
       .expect(200);
 
     expect(saved.body.education).toHaveLength(2);
-    expect(saved.body.education[0]).toMatchObject({ institution: 'IIT Madras', startMonth: 8, endMonth: 5 });
-    expect(saved.body.education[1]).toMatchObject({ institution: 'IISc', startMonth: 8, endYear: null, endMonth: null });
+    expect(saved.body.education[0]).toMatchObject({
+      institution: 'IIT Madras',
+      startMonth: 8,
+      endMonth: 5,
+    });
+    expect(saved.body.education[1]).toMatchObject({
+      institution: 'IISc',
+      startMonth: 8,
+      endYear: null,
+      endMonth: null,
+    });
     expect(saved.body.experience).toHaveLength(3);
-    expect(saved.body.experience[2]).toMatchObject({ organisation: 'Initech', startMonth: null });
+    expect(saved.body.experience[2]).toMatchObject({
+      organisation: 'Initech',
+      startMonth: null,
+    });
 
     // A month outside 1-12 is refused, and so is an end before the start.
     await as(tokenA)
       .put('/api/profile/setup/step-2', {
-        experience: [{ organisation: 'X', title: 'Y', startYear: 2022, startMonth: 13 }],
+        experience: [
+          { organisation: 'X', title: 'Y', startYear: 2022, startMonth: 13 },
+        ],
       })
       .expect(400);
     await as(tokenA)
       .put('/api/profile/setup/step-2', {
-        experience: [{ organisation: 'X', title: 'Y', startYear: 2022, startMonth: 9, endYear: 2022, endMonth: 2 }],
+        experience: [
+          {
+            organisation: 'X',
+            title: 'Y',
+            startYear: 2022,
+            startMonth: 9,
+            endYear: 2022,
+            endMonth: 2,
+          },
+        ],
       })
       .expect(400);
   });
@@ -439,32 +568,79 @@ Python`), 'cv-2.txt').expect(200);
     const saved = await as(tokenA)
       .put('/api/profile/setup/step-2', {
         education: [
-          { institution: 'IIT Madras', level: 'bachelor', startYear: 2016, startMonth: 8, endYear: 2020, endMonth: 5 },
-          { institution: 'IISc', level: 'master', startYear: 2020, startMonth: 8 },
+          {
+            institution: 'IIT Madras',
+            level: 'bachelor',
+            startYear: 2016,
+            startMonth: 8,
+            endYear: 2020,
+            endMonth: 5,
+          },
+          {
+            institution: 'IISc',
+            level: 'master',
+            startYear: 2020,
+            startMonth: 8,
+          },
         ],
         experience: [
-          { organisation: 'Acme Labs', title: 'Intern', startYear: 2019, startMonth: 6, endYear: 2019, endMonth: 8 },
-          { organisation: 'Globex', title: 'Engineer', startYear: 2022, startMonth: 9 },
+          {
+            organisation: 'Acme Labs',
+            title: 'Intern',
+            startYear: 2019,
+            startMonth: 6,
+            endYear: 2019,
+            endMonth: 8,
+          },
+          {
+            organisation: 'Globex',
+            title: 'Engineer',
+            startYear: 2022,
+            startMonth: 9,
+          },
           { organisation: 'Initech', title: 'Lead', startYear: 2024 },
         ],
       })
       .expect(200);
 
     expect(saved.body.education).toHaveLength(2);
-    expect(saved.body.education[0]).toMatchObject({ institution: 'IIT Madras', startMonth: 8, endMonth: 5 });
-    expect(saved.body.education[1]).toMatchObject({ institution: 'IISc', startMonth: 8, endYear: null, endMonth: null });
+    expect(saved.body.education[0]).toMatchObject({
+      institution: 'IIT Madras',
+      startMonth: 8,
+      endMonth: 5,
+    });
+    expect(saved.body.education[1]).toMatchObject({
+      institution: 'IISc',
+      startMonth: 8,
+      endYear: null,
+      endMonth: null,
+    });
     expect(saved.body.experience).toHaveLength(3);
-    expect(saved.body.experience[2]).toMatchObject({ organisation: 'Initech', startMonth: null });
+    expect(saved.body.experience[2]).toMatchObject({
+      organisation: 'Initech',
+      startMonth: null,
+    });
 
     // A month outside 1-12 is refused, and so is an end before the start.
     await as(tokenA)
       .put('/api/profile/setup/step-2', {
-        experience: [{ organisation: 'X', title: 'Y', startYear: 2022, startMonth: 13 }],
+        experience: [
+          { organisation: 'X', title: 'Y', startYear: 2022, startMonth: 13 },
+        ],
       })
       .expect(400);
     await as(tokenA)
       .put('/api/profile/setup/step-2', {
-        experience: [{ organisation: 'X', title: 'Y', startYear: 2022, startMonth: 9, endYear: 2022, endMonth: 2 }],
+        experience: [
+          {
+            organisation: 'X',
+            title: 'Y',
+            startYear: 2022,
+            startMonth: 9,
+            endYear: 2022,
+            endMonth: 2,
+          },
+        ],
       })
       .expect(400);
   });
@@ -512,6 +688,8 @@ Python`), 'cv-2.txt').expect(200);
         startMonth: null,
         endYear: null,
         endMonth: null,
+        // Experience projects (S5): linked separately, empty after a parse.
+        projects: [],
       },
     ]);
 
@@ -525,7 +703,9 @@ Python`), 'cv-2.txt').expect(200);
     // Invalid values: end before start, bad level, unknown field.
     await as(tokenA)
       .put('/api/profile/setup/step-2', {
-        education: [{ institution: 'X', level: 'master', startYear: 2021, endYear: 2019 }],
+        education: [
+          { institution: 'X', level: 'master', startYear: 2021, endYear: 2019 },
+        ],
       })
       .expect(400);
     await as(tokenA)
@@ -556,7 +736,9 @@ Python`), 'cv-2.txt').expect(200);
       { name: 'Tamil', level: 'native' },
       { name: 'English', level: 'professional' },
     ]);
-    expect(saved.body.linkedin).toBe('https://www.linkedin.com/in/profile-spec');
+    expect(saved.body.linkedin).toBe(
+      'https://www.linkedin.com/in/profile-spec',
+    );
     expect(saved.body.portfolio).toBe('https://example.com/portfolio');
 
     // Reload from the database.
@@ -572,7 +754,9 @@ Python`), 'cv-2.txt').expect(200);
 
     // Invalid values.
     await as(tokenA)
-      .put('/api/profile/setup/step-3', { skills: Array.from({ length: 31 }, (_, i) => `skill-${i}`) })
+      .put('/api/profile/setup/step-3', {
+        skills: Array.from({ length: 31 }, (_, i) => `skill-${i}`),
+      })
       .expect(400);
     await as(tokenA)
       .put('/api/profile/setup/step-3', {

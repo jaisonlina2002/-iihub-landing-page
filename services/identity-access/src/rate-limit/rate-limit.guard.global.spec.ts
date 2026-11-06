@@ -1,5 +1,5 @@
 import { ExecutionContext } from '@nestjs/common';
-import { Request, Response } from 'express';
+import { Response } from 'express';
 
 import type { AuthenticatedRequest } from '../auth/session/session.types';
 import { RateLimitService } from './rate-limit.service';
@@ -224,7 +224,9 @@ describe('RateLimitGuard', () => {
     });
 
     const { context } = makeContext(
-      requestFor('/api/auth/login', { body: { loginIdentifier: 'a@b.co' } } as never),
+      requestFor('/api/auth/login', {
+        body: { loginIdentifier: 'a@b.co' },
+      } as never),
     );
 
     await expect(guard.canActivate(context)).resolves.toBe(true);
@@ -246,7 +248,11 @@ describe('RateLimitGuard', () => {
 
     await expect(guard.canActivate(context)).rejects.toMatchObject({
       status: 429,
-      response: { statusCode: 429, message: 'Too many requests', retryAfter: 33 },
+      response: {
+        statusCode: 429,
+        message: 'Too many requests',
+        retryAfter: 33,
+      },
     } as never);
     expect(headers['Retry-After']).toBe('33');
   });

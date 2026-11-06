@@ -21,7 +21,8 @@ export const RESUME_MESSAGES = {
   EMPTY: 'That file is empty.',
   NO_TEXT:
     'We could not read any text in that file. If it is a scanned image, upload a text-based PDF or a .docx instead.',
-  UNREADABLE: 'We could not open that file. Try saving it again and re-uploading.',
+  UNREADABLE:
+    'We could not open that file. Try saving it again and re-uploading.',
   MISSING: 'Choose a resume file to upload.',
 } as const;
 
@@ -36,18 +37,28 @@ export const RESUME_CONTENT_TYPES: Record<ResumeKind, string> = {
 
 /** Decides what a file really is from its first bytes, not its name or type. */
 export function detectKind(file: UploadedResume): ResumeKind | null {
+  // No file (or a bodyless upload): nothing to sniff, the caller's own
+  // missing-file guard answers 400.
+  if (!file?.buffer) return null;
   const { buffer } = file;
   const name = file.originalname.toLowerCase();
 
   if (buffer.subarray(0, 5).toString('latin1') === '%PDF-') return 'pdf';
 
   // A .docx is a zip archive; the ".doc" format is not, and is not supported.
-  if (buffer.length > 4 && buffer[0] === 0x50 && buffer[1] === 0x4b && buffer[2] === 0x03 && buffer[3] === 0x04) {
+  if (
+    buffer.length > 4 &&
+    buffer[0] === 0x50 &&
+    buffer[1] === 0x4b &&
+    buffer[2] === 0x03 &&
+    buffer[3] === 0x04
+  ) {
     return name.endsWith('.docx') ? 'docx' : null;
   }
 
   // Plain text: a .txt name, and no NUL bytes in the first chunk.
-  if (name.endsWith('.txt') && !buffer.subarray(0, 4096).includes(0)) return 'txt';
+  if (name.endsWith('.txt') && !buffer.subarray(0, 4096).includes(0))
+    return 'txt';
 
   return null;
 }
@@ -60,7 +71,8 @@ async function readPdf(buffer: Buffer): Promise<string> {
   // The inner file avoids the package index, which tries to open a sample
   // PDF from disk when it is loaded.
   const loaded = await import('pdf-parse/lib/pdf-parse.js');
-  const pdfParse = unwrap<(data: Uint8Array) => Promise<{ text: string }>>(loaded);
+  const pdfParse =
+    unwrap<(data: Uint8Array) => Promise<{ text: string }>>(loaded);
   // A plain Uint8Array, not the Buffer subclass: the PDF engine type-checks
   // its input and rejects a Buffer created in another JavaScript realm.
   return (await pdfParse(new Uint8Array(buffer))).text;
@@ -75,7 +87,9 @@ async function readDocx(buffer: Buffer): Promise<string> {
 }
 
 /** The plain text of a PDF, .docx or .txt resume. Throws a 400 with a clear message. */
-export async function extractResumeText(file: UploadedResume | undefined): Promise<string> {
+export async function extractResumeText(
+  file: UploadedResume | undefined,
+): Promise<string> {
   if (!file) throw new BadRequestException(RESUME_MESSAGES.MISSING);
   if (file.size === 0 || file.buffer.length === 0) {
     throw new BadRequestException(RESUME_MESSAGES.EMPTY);

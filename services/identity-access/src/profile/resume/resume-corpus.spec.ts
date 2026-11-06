@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import { describe, expect, it } from '@jest/globals';
 
@@ -14,8 +14,18 @@ import { parseResumeText, RESUME_LIMITS } from './resume-parser';
 // real upload (or a hand-typed paste) is exercised. PDF quirks are covered
 // by the pdf-parse + resume-text unit tests instead.
 
-const FIXTURES = join(__dirname, '__fixtures__');
-const parse = (name: string) => parseResumeText(readFileSync(join(FIXTURES, name), 'utf8'));
+// ESM mode (jest runs with --experimental-vm-modules): there is no
+// __dirname here, so resolve like the route-audit spec does - jest runs
+// with cwd at the package root.
+const FIXTURES = path.resolve(
+  process.cwd(),
+  'src',
+  'profile',
+  'resume',
+  '__fixtures__',
+);
+const parse = (name: string) =>
+  parseResumeText(fs.readFileSync(path.join(FIXTURES, name), 'utf8'));
 
 describe('resume corpus: real-world format families', () => {
   describe('modern clean format', () => {
@@ -52,7 +62,12 @@ describe('resume corpus: real-world format families', () => {
 
     it('reads skills and keeps the summary, without the headings', () => {
       expect(parsed.skills).toEqual(
-        expect.arrayContaining(['Node.js', 'PostgreSQL', 'Docker', 'TypeScript']),
+        expect.arrayContaining([
+          'Node.js',
+          'PostgreSQL',
+          'Docker',
+          'TypeScript',
+        ]),
       );
       expect(parsed.about).toBeDefined();
       expect(parsed.about).toContain('Backend engineer');
@@ -97,9 +112,16 @@ describe('resume corpus: real-world format families', () => {
 
     it('keeps the bulleted skills and drops the prose lines', () => {
       expect(parsed.skills).toEqual(
-        expect.arrayContaining(['AutoCAD', 'MS Office', 'FoxPro', 'Quick Learner']),
+        expect.arrayContaining([
+          'AutoCAD',
+          'MS Office',
+          'FoxPro',
+          'Quick Learner',
+        ]),
       );
-      expect(JSON.stringify(parsed.skills)).not.toContain('instrumentation installation');
+      expect(JSON.stringify(parsed.skills)).not.toContain(
+        'instrumentation installation',
+      );
       expect(JSON.stringify(parsed.skills)).not.toContain('Example Plant');
     });
   });
@@ -353,7 +375,10 @@ describe('resume corpus: real-world format families', () => {
     it('keeps the start and drops the end', () => {
       const parsed = parse('reversed-dates.txt');
       expect(parsed.experience).toHaveLength(1);
-      expect(parsed.experience[0]).toMatchObject({ startYear: 2022, startMonth: 9 });
+      expect(parsed.experience[0]).toMatchObject({
+        startYear: 2022,
+        startMonth: 9,
+      });
       expect(parsed.experience[0].endYear).toBeUndefined();
     });
   });
@@ -362,7 +387,9 @@ describe('resume corpus: real-world format families', () => {
     it('reads them without guessing an address', () => {
       const parsed = parse('caps-school-names.txt');
       expect(parsed.education).toHaveLength(2);
-      expect(parsed.education[0].institution).toBe('EXAMPLE INSTITUTE OF ENGINEERING');
+      expect(parsed.education[0].institution).toBe(
+        'EXAMPLE INSTITUTE OF ENGINEERING',
+      );
       expect(parsed.education[1].level).toBe('higher_secondary');
     });
   });
@@ -384,7 +411,11 @@ describe('resume corpus: real-world format families', () => {
     it('does not split inside the parentheses', () => {
       const parsed = parse('paren-skills.txt');
       expect(parsed.skills).toEqual(
-        expect.arrayContaining(['AWS (EC2, S3, IAM)', 'Docker', 'CI/CD Pipelines (GitHub Actions)']),
+        expect.arrayContaining([
+          'AWS (EC2, S3, IAM)',
+          'Docker',
+          'CI/CD Pipelines (GitHub Actions)',
+        ]),
       );
     });
   });
@@ -406,7 +437,9 @@ describe('resume corpus: real-world format families', () => {
   describe('a giant skills list', () => {
     it('caps the reported skills at the upload limit', () => {
       const parsed = parse('overlong-skills.txt');
-      expect(parsed.skills.length).toBeLessThanOrEqual(RESUME_LIMITS.SKILLS_MAX);
+      expect(parsed.skills.length).toBeLessThanOrEqual(
+        RESUME_LIMITS.SKILLS_MAX,
+      );
       expect(parsed.skills).toContain('Skill0');
     });
   });

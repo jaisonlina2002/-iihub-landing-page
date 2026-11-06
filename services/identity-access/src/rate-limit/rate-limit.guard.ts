@@ -5,7 +5,6 @@ import {
   HttpStatus,
   Injectable,
 } from '@nestjs/common';
-import { Request } from 'express';
 
 import type { AuthenticatedRequest } from '../auth/session/session.types';
 import { RateLimitService } from './rate-limit.service';
