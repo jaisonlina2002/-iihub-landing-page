@@ -29,6 +29,9 @@ const PROFILE_BIO_MAX = 500;
 const PROFILE_SKILLS_MAX = 12;
 const PROFILE_LINKS_MAX = 8;
 const PROFILE_ROLES_MAX = 5;
+const PROFILE_EDUCATION_MAX = 10;
+const PROFILE_EMPLOYMENT_MAX = 10;
+const PROFILE_CERTIFICATIONS_MAX = 10;
 
 /**
  * The author's public profile, embedded so the card's left drawer can open
@@ -40,6 +43,7 @@ const PROFILE_ROLES_MAX = 5;
  * is ever part of it, whatever the account's hideContactInfo says.
  */
 export interface FeedAuthorProfile {
+  id: string;
   username: string | null;
   bio: string | null;
   location: string | null;
@@ -51,6 +55,28 @@ export interface FeedAuthorProfile {
   roles: string[];
   institution: string | null;
   verified: boolean;
+  /** The person's degree rows, as saved in profile setup (schools they attended). */
+  education: {
+    institutionName: string;
+    qualificationLevel: string;
+    degreeField: string | null;
+    startYear: number | null;
+    endYear: number | null;
+    grade: string | null;
+  }[];
+  /** Where they work, step 2 of profile setup. */
+  experience: {
+    organisationName: string;
+    title: string;
+    startYear: number | null;
+    endYear: number | null;
+  }[];
+  /** Step-3 certifications, trimmed for the feed. */
+  certifications: {
+    name: string;
+    issuer: string | null;
+    year: number | null;
+  }[];
 }
 
 export interface FeedAuthor {
@@ -369,6 +395,27 @@ export class FeedService {
               visibility: true,
               verificationBadge: true,
               institution: { select: { name: true } },
+              educations: {
+                orderBy: { startYear: 'asc' as const },
+                select: {
+                  institutionName: true,
+                  qualificationLevel: true,
+                  degreeField: true,
+                  startYear: true,
+                  endYear: true,
+                  grade: true,
+                },
+              },
+              employment: {
+                orderBy: { startYear: 'asc' as const },
+                select: {
+                  organisationName: true,
+                  title: true,
+                  startYear: true,
+                  endYear: true,
+                },
+              },
+              certifications: true,
             },
           })
         : Promise.resolve([]),
@@ -393,8 +440,7 @@ export class FeedService {
         avatarUrl: user.avatarUrl ?? null,
         profile: feedProfileOf(user),
       });
-    }
-    for (const org of orgRows) {
+    }    for (const org of orgRows) {
       map.set(org.id, { displayName: org.legalName, avatarUrl: null });
     }
     for (const inst of instRows) {
@@ -411,6 +457,7 @@ export class FeedService {
  * which errs on showing less, never more).
  */
 function feedProfileOf(user: {
+  id: string;
   username: string;
   bio: string | null;
   location: string | null;
@@ -421,6 +468,21 @@ function feedProfileOf(user: {
   visibility: string;
   verificationBadge: boolean;
   institution: { name: string } | null;
+  educations: {
+    institutionName: string;
+    qualificationLevel: string;
+    degreeField: string | null;
+    startYear: number | null;
+    endYear: number | null;
+    grade: string | null;
+  }[];
+  employment: {
+    organisationName: string;
+    title: string;
+    startYear: number | null;
+    endYear: number | null;
+  }[];
+  certifications: unknown;
 }): FeedAuthorProfile | null {
   if (user.visibility !== 'public') return null;
   const links: Record<string, string> = {};
@@ -432,7 +494,30 @@ function feedProfileOf(user: {
       if (Object.keys(links).length >= PROFILE_LINKS_MAX) break;
     }
   }
+  // Certifications are stored as free-form JSON (set by profile setup);
+  // keep only the few fields that are safe to render publicly.
+  const certifications: FeedAuthorProfile['certifications'] = Array.isArray(user.certifications)
+    ? (user.certifications as unknown[])
+        .slice(0, PROFILE_CERTIFICATIONS_MAX)
+        .flatMap((entry) => {
+          if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
+          const c = entry as Record<string, unknown>;
+          if (typeof c.name !== 'string' || c.name.trim() === '') return [];
+          const year = typeof c.year === 'number'
+            ? c.year
+            : typeof c.year === 'string' && /^\d{4}$/.test(c.year)
+              ? Number(c.year)
+              : null;
+          return [{
+            name: c.name.slice(0, 120),
+            issuer: typeof c.issuer === 'string' ? c.issuer.slice(0, 120) : null,
+            year,
+          }];
+        })
+    : [];
+
   return {
+    id: user.id,
     username: user.username || null,
     bio: user.bio ? user.bio.slice(0, PROFILE_BIO_MAX) : null,
     location: user.location || null,
@@ -442,5 +527,20 @@ function feedProfileOf(user: {
     roles: user.accountRole.slice(0, PROFILE_ROLES_MAX),
     institution: user.institution?.name ?? null,
     verified: user.verificationBadge,
+    education: user.educations.slice(0, PROFILE_EDUCATION_MAX).map((e) => ({
+      institutionName: e.institutionName,
+      qualificationLevel: e.qualificationLevel,
+      degreeField: e.degreeField,
+      startYear: e.startYear,
+      endYear: e.endYear,
+      grade: e.grade,
+    })),
+    experience: user.employment.slice(0, PROFILE_EMPLOYMENT_MAX).map((e) => ({
+      organisationName: e.organisationName,
+      title: e.title,
+      startYear: e.startYear,
+      endYear: e.endYear,
+    })),
+    certifications,
   };
 }

@@ -38,7 +38,34 @@ export type FeedAccountType = 'individual' | 'organization' | 'institution';
  * person set it to private/custom, absent for organisations/institutions
  * and on older servers. Never any contact data (email, phone).
  */
+/** One row of the embedded public education, as saved in profile setup. */
+export interface FeedEducationEntry {
+  institutionName: string;
+  qualificationLevel: string;
+  degreeField: string | null;
+  startYear: number | null;
+  endYear: number | null;
+  grade: string | null;
+}
+
+/** One row of the embedded public employment. */
+export interface FeedExperienceEntry {
+  organisationName: string;
+  title: string;
+  startYear: number | null;
+  endYear: number | null;
+}
+
+/** One certification as the public profile carries it. */
+export interface FeedCertificationEntry {
+  name: string;
+  issuer: string | null;
+  year: number | null;
+}
+
 export interface FeedAuthorProfile {
+  /** The author's account id, for the public cover endpoint. */
+  id: string;
   username: string | null;
   bio: string | null;
   location: string | null;
@@ -50,6 +77,10 @@ export interface FeedAuthorProfile {
   roles: string[];
   institution: string | null;
   verified: boolean;
+  /** The public half of their profile, as embedded by the feed. */
+  education: FeedEducationEntry[];
+  experience: FeedExperienceEntry[];
+  certifications: FeedCertificationEntry[];
 }
 
 /** One published post as the feed promises it. No email, phone or account ids. */
@@ -120,6 +151,60 @@ function profileText(value: unknown): string | null {
   return typeof value === 'string' && value !== '' ? value : null;
 }
 
+/** A profile number, or null when it is missing/not an integer. */
+function profileYear(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) ? value : null;
+}
+
+/** The embedded education rows; anything odd degrades to empty, never rejects the post. */
+function profileEducation(value: unknown): FeedEducationEntry[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 30).flatMap((entry) => {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return [];
+    const e = entry as Record<string, unknown>;
+    if (typeof e['institutionName'] !== 'string' || e['institutionName'] === '') return [];
+    return [{
+      institutionName: e['institutionName'],
+      qualificationLevel: typeof e['qualificationLevel'] === 'string' ? e['qualificationLevel'] : '',
+      degreeField: typeof e['degreeField'] === 'string' ? e['degreeField'] : null,
+      startYear: profileYear(e['startYear']),
+      endYear: profileYear(e['endYear']),
+      grade: typeof e['grade'] === 'string' ? e['grade'] : null,
+    }];
+  });
+}
+
+/** The embedded employment rows; anything odd degrades to empty, never rejects the post. */
+function profileExperience(value: unknown): FeedExperienceEntry[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 30).flatMap((entry) => {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return [];
+    const e = entry as Record<string, unknown>;
+    if (typeof e['organisationName'] !== 'string' || e['organisationName'] === '') return [];
+    return [{
+      organisationName: e['organisationName'],
+      title: typeof e['title'] === 'string' ? e['title'] : '',
+      startYear: profileYear(e['startYear']),
+      endYear: profileYear(e['endYear']),
+    }];
+  });
+}
+
+/** The embedded certifications; anything odd degrades to empty. */
+function profileCertifications(value: unknown): FeedCertificationEntry[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 30).flatMap((entry) => {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return [];
+    const c = entry as Record<string, unknown>;
+    if (typeof c['name'] !== 'string' || c['name'] === '') return [];
+    return [{
+      name: c['name'],
+      issuer: typeof c['issuer'] === 'string' ? c['issuer'] : null,
+      year: profileYear(c['year']),
+    }];
+  });
+}
+
 /** A profile string list (skills, roles); anything odd reads as none. */
 function profileList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -143,7 +228,10 @@ function parseAuthorProfile(raw: unknown): FeedAuthorProfile | null | undefined 
       if (typeof value === 'string' && value.startsWith('https://')) links[key] = value;
     }
   }
+  const id = profileText(r['id']);
+  if (id === null) return undefined;
   return {
+    id,
     username: profileText(r['username']),
     bio: profileText(r['bio']),
     location: profileText(r['location']),
@@ -153,6 +241,9 @@ function parseAuthorProfile(raw: unknown): FeedAuthorProfile | null | undefined 
     roles: profileList(r['roles']),
     institution: profileText(r['institution']),
     verified: r['verified'] === true,
+    education: profileEducation(r['education']),
+    experience: profileExperience(r['experience']),
+    certifications: profileCertifications(r['certifications']),
   };
 }
 

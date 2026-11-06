@@ -480,7 +480,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
 
       {/* The active resume: what the copilot works from. */}
       {file ? (
-        <div className="flex items-center gap-2.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5">
           <Glyph d={ICON.file} className="h-5 w-5 shrink-0 text-indigo-600" />
           <div className="min-w-0 flex-1">
             <a href={RESUME_DOWNLOAD_URL} title="Download" className="block truncate text-sm font-semibold text-[#0F172A] hover:text-indigo-700 hover:underline">
@@ -559,19 +559,22 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
           <button
             type="button"
             onClick={analyzeReadiness}
-            className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-3 text-left transition-colors hover:bg-amber-100/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500"
+            className="flex w-full cursor-pointer items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-3 text-left transition-colors hover:bg-amber-100/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500"
           >
             <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100">
               <Star className="h-5 w-5 text-amber-600" strokeWidth={1.9} aria-hidden="true" />
             </span>
+            {/* The badge sits under the title, not beside it: at drawer
+                width (~320px) a right-side badge steals the title's width
+                and it collapses into one word per line. */}
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-bold text-[#0F172A]">Run Skill Gap Analysis</span>
-              <span className="block text-[11px] text-slate-500">
+              <span className="mt-0.5 block text-[11px] text-slate-500">
                 {match === null ? "Match against Target JD" : "Based on your resume and profile"}
               </span>
-            </span>
-            <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-[#b45309]">
-              {match === null ? "Analyze Readiness" : `Match ${match}%`}
+              <span className="mt-1.5 inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-[#b45309]">
+                {match === null ? "Analyze Readiness" : `Match ${match}%`}
+              </span>
             </span>
           </button>
         </li>
@@ -584,11 +587,13 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
             <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100">
               <Mic className="h-5 w-5 text-emerald-600" strokeWidth={1.9} aria-hidden="true" />
             </span>
+            {/* Same badge-under-title fix as the readiness card: a right-side
+                badge steals the title's width at drawer width. */}
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-bold text-[#0F172A]">Launch Mock Interview</span>
-              <span className="block text-[11px] text-slate-500">AI roleplay &amp; live rubric score</span>
+              <span className="mt-0.5 block text-[11px] text-slate-500">AI roleplay &amp; live rubric score</span>
+              <span className="mt-1.5 inline-block rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-[#128807]">Live</span>
             </span>
-            <span className="shrink-0 rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-[#128807]">Live</span>
           </button>
         </li>
       </ul>

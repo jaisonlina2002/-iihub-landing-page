@@ -54,17 +54,19 @@ beforeEach(() => {
 });
 
 describe('Profile panel', () => {
-  it('shows the name, headline, about text and one Edit Profile button', () => {
+  it('shows the name, headline, about text and a cover picker instead of a profile-wide Edit', () => {
     render(<ProfilePanel />);
     expect(screen.getByRole('heading', { name: /Abhishek Patel/ })).toBeInTheDocument();
     expect(screen.getByLabelText('Verified')).toBeInTheDocument();
     // The export previews also print the headline, so look in the profile card itself.
     expect(within(screen.getByRole('region', { name: 'Profile' })).getByText('Robotics Intern · IIT Patna Agritech Lab')).toBeInTheDocument();
     expect(screen.getByText(/lightweight electronic telemetry/)).toBeInTheDocument();
-    // One global "Edit Profile" option, plus a dedicated Edit button per card.
-    expect(screen.getAllByRole('button', { name: 'Edit Profile' })).toHaveLength(1);
-    for (const name of ['Edit about me', 'Edit education', 'Edit work experience', 'Edit certifications', 'Edit skills and links']) {
-      expect(screen.getAllByRole('button', { name })).toHaveLength(1);
+    // The cover's own picker changes the cover picture; the profile-wide
+    // editor is only launched from Settings' profile card.
+    expect(screen.queryByRole('button', { name: /Edit Profile/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /cover/i })).toBeInTheDocument();
+    for (const name of ['Edit about me', 'Edit education', 'Edit work experience', 'Edit certifications', 'Edit skills and links'] as const) {
+      expect(screen.getAllByRole('button', { name }).length).toBeGreaterThanOrEqual(1);
     }
     expect(screen.queryByRole('link', { name: /edit/i })).toBeNull();
   });
@@ -105,7 +107,7 @@ describe('Profile panel', () => {
     window.addEventListener('iihub:edit-profile', listen);
     render(<ProfilePanel />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit education' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Edit skills and links' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit skills and links' })[0]);
     expect(heard).toEqual(['education', 'skills']);
     window.removeEventListener('iihub:edit-profile', listen);
   });
@@ -132,7 +134,8 @@ describe('Profile panel', () => {
       setState({ skills: false, education: false });
       render(<ProfilePanel isOwner={false} />);
       expect(screen.queryByRole('region', { name: 'Education' })).toBeNull();
-      expect(screen.queryByRole('region', { name: 'Skills & Links' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Skills' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Links' })).toBeNull();
       expect(screen.getByRole('region', { name: 'Work Experience' })).toBeInTheDocument();
       expect(screen.getByRole('region', { name: 'Certifications' })).toBeInTheDocument();
       // No privacy pills on someone else's profile.
@@ -191,17 +194,29 @@ describe('Profile panel', () => {
   });
 });
 
-describe('Edit Profile', () => {
-  it('is the single option and asks the editor to open', () => {
+describe('Edit entry points', () => {
+  it('the card Edit buttons ask the editor to open on their section; no profile-wide Edit exists', () => {
     const heard: unknown[] = [];
     const listen = (e: Event) => heard.push((e as CustomEvent<string>).detail);
     window.addEventListener('iihub:edit-profile', listen);
     render(<ProfilePanel />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit Profile' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit about me' }));
+    // A section hint: the editor shows only that section.
+    expect(heard).toEqual(['about']);
+    window.removeEventListener('iihub:edit-profile', listen);
+  });
 
-    // No section hint: one combined editor handles every part of the profile.
-    expect(heard).toEqual([null]);
+  it('the cover picker changes the cover, not the profile sections', () => {
+    const heard: unknown[] = [];
+    const listen = (e: Event) => heard.push((e as CustomEvent<string>).detail);
+    window.addEventListener('iihub:edit-profile', listen);
+    render(<ProfilePanel />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change cover' }));
+    // The cover picker opened - no edit-profile event was sent at all.
+    expect(heard).toEqual([]);
+    expect(screen.getByRole('dialog', { name: 'Change cover' })).toBeInTheDocument();
     window.removeEventListener('iihub:edit-profile', listen);
   });
 });

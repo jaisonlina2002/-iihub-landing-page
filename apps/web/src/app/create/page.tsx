@@ -1132,8 +1132,8 @@ function CreatePostForm() {
                       id="publish-button"
                       aria-disabled={publishBlocked || publishing || saving}
                       aria-describedby="publish-reason"
-                      onClick={attemptPublish}
-                      className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-bold text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white"
+                       onClick={attemptPublish}
+                        className="inline-flex min-h-[40px] cursor-pointer items-center rounded-xl bg-gradient-to-r from-[#FF9933] to-amber-600 px-5 text-sm font-bold text-white shadow-md transition hover:brightness-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:brightness-100"
                     >
                       {publishing ? 'Publishing…' : 'Publish'}
                     </button>
@@ -1142,7 +1142,7 @@ function CreatePostForm() {
                     type="button"
                     aria-disabled={saving || publishing}
                     onClick={submit}
-                    className="inline-flex min-h-[40px] cursor-pointer items-center rounded-xl bg-gradient-to-r from-[#FF9933] to-amber-600 px-6 text-sm font-bold text-white shadow-md transition hover:brightness-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
+                    className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-300 bg-white px-6 text-sm font-bold text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white"
                   >
                     {saving ? 'Saving…' : editingPublished ? 'Save changes' : 'Save draft'}
                   </button>

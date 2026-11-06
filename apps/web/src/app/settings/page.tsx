@@ -183,11 +183,6 @@ export default function SettingsPage() {
               tile="bg-[#dfe3ff] text-[#3525cd]"
               title="Account details"
               text="Your name, email and mobile number. Changing the email or mobile is confirmed with a code."
-              action={
-                <button type="button" onClick={() => editProfileSection("all")} className={`${rowButton} !bg-[#e5eeff] !ring-0`}>
-                  Edit profile info <Pencil className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
-                </button>
-              }
             >
               <AccountDetailsTiles details={details} />
             </SettingsCard>

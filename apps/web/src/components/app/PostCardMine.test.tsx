@@ -1,0 +1,47 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+
+import PostCard from './PostCard';
+import type { FeedPost } from '@/lib/api/feed';
+
+// The owner panel fetches its own data; this test only cares which variant
+// the drawer gets. ./ProfilePanel renders either variant per its props.
+jest.mock('./ProfilePanel', () => (props: { user?: unknown }) =>
+  <div data-testid={props.user ? 'other-panel' : 'owner-panel'} />,
+);
+
+const cardWithMine = (mine: boolean | undefined): FeedPost =>
+  ({
+    id: '1',
+    postType: 'ug_stem_project',
+    accountType: 'individual',
+    title: 'Solar pump controller',
+    excerpt: 'Kickstarter-level summary',
+    tags: ['agriculture'],
+    publishedAt: '2026-10-01T00:00:00.000Z',
+    author: {
+      displayName: 'Asha Rao',
+      avatarUrl: null,
+      profile: null,
+    },
+    details: { institution: 'IIT Patna' },
+    attachmentCount: 0,
+    stats: { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false },
+    mine,
+  } as unknown as FeedPost);
+
+describe('author drawer on one\'s own post', () => {
+  it('opens the owner profile panel when the post is mine', () => {
+    render(<PostCard post={cardWithMine(true)} viewerName="Asha Rao" />);
+    fireEvent.click(screen.getByRole('button', { name: /About Asha Rao/i }));
+    expect(screen.getByTestId('owner-panel')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: "Asha Rao's profile" })).toBeNull();
+  });
+
+  it('opens the other-profile drawer when the post is not mine', () => {
+    render(<PostCard post={cardWithMine(false)} viewerName="Asha Rao" />);
+    fireEvent.click(screen.getByRole('button', { name: /About Asha Rao/i }));
+    expect(screen.queryByTestId('owner-panel')).toBeNull();
+    expect(screen.getByTestId('other-panel')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: "Asha Rao's profile" })).toBeInTheDocument();
+  });
+});

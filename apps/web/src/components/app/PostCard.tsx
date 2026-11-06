@@ -8,6 +8,7 @@ import { postTypeLabel } from "@/lib/posts/types";
 import { initialsOf } from "@/lib/text";
 
 import Glyph from "./Glyph";
+import ProfileDrawer from "./ProfileDrawer";
 import PostAuthorsDrawer from "./PostAuthorsDrawer";
 import PostCardTabs from "./PostCardTabs";
 import { ArrowRight, CalendarDays, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Paperclip, Timer, Users } from "lucide-react";
@@ -612,16 +613,51 @@ export default function PostCard({
         </div>
       ) : null}
 
-      {/* The left slide-over: the author's full profile, or the team side
-          (one member opens straight, several open the member list). It is
-          portalled to <body>, so the card's overflow-hidden, rounded corners
-          and stacking can never clip it or pull it out of line with the
-          page; it only opens after a click, so `document` always exists. */}
+      {/* The left slide-over: the ONE profile drawer (the same one the
+          header's "My Profile" opens). Clicking the author shows their
+          public details in that panel - the Resume copilot and the
+          Activity log are the owner's private cards there. Only the
+          team-related screens (the team list / one member) keep their own
+          drawer, because those flows are not profiles of a person.
+          Portalled to <body> so the card's overflow-hidden, rounded corners
+          and stacking can never clip it; it only opens after a click, so
+          `document` always exists. */}
       {drawer && typeof document !== "undefined"
-        ? createPortal(
-            <PostAuthorsDrawer post={post} look={look} initial={drawer} onClose={() => setDrawer(null)} />,
-            document.body,
-          )
+        ? drawer === "author"
+          ? createPortal(
+              // My own post's author: the real "My Profile" panel (editor,
+              // resume, activity). Anyone else's: the public-details view —
+              // same panel, no editing, no resume, no activity log.
+              post.mine === true ? (
+                <ProfileDrawer onClose={() => setDrawer(null)} />
+              ) : (
+                <ProfileDrawer
+                  user={{
+                    id: post.author.profile?.id ?? "",
+                    name: post.author.displayName,
+                    username: post.author.profile?.username ?? null,
+                    avatarUrl: post.author.avatarUrl,
+                    bio: post.author.profile?.bio ?? null,
+                    location: post.author.profile?.location ?? null,
+                    skills: post.author.profile?.skills ?? [],
+                    portfolioUrl: post.author.profile?.portfolioUrl ?? null,
+                    socialLinks: post.author.profile?.socialLinks ?? {},
+                    roles: post.author.profile?.roles ?? [],
+                    institution: post.author.profile?.institution ?? null,
+                    verified: post.author.profile?.verified === true,
+                    education: post.author.profile?.education ?? [],
+                    experience: post.author.profile?.experience ?? [],
+                    certifications: post.author.profile?.certifications ?? [],
+                  }}
+                  onClose={() => setDrawer(null)}
+                />
+              ),
+              document.body,
+            )
+          : createPortal(
+              <PostAuthorsDrawer post={post} look={look} initial={drawer} onClose={() => setDrawer(null)} />,
+              document.body,
+            )
         : null}
     </article>
   );

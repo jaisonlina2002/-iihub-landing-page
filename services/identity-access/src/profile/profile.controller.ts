@@ -5,6 +5,8 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Param,
+  ParseUUIDPipe,
   Post,
   Put,
   Query,
@@ -44,6 +46,12 @@ export class ProfileController {
   @Get('setup')
   setup(@CurrentSession() session: SessionPrincipal) {
     return this.profileService.getSetup(session.userId);
+  }
+
+  /** Another person's cover, for signed-in readers, only when their profile is public; anything else answers null - never the row. */
+  @Get('users/:userId/cover')
+  publicCover(@Param('userId', ParseUUIDPipe) userId: string) {
+    return this.profileService.publicCoverOf(userId);
   }
 
   /** The picture across the top of the person's profile card. */

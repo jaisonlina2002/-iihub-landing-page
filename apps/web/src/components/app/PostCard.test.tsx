@@ -148,7 +148,9 @@ describe('PostCard: Edit Project, only for the post’s own author', () => {
 describe('PostCard: the left profile drawer', () => {
   const project: Partial<FeedPost> = {
     postType: 'ug_stem_project',
-    mine: true,
+    // Someone else's post: the Case A / Case B card fixture exercises the
+    // author drawer, which only shows the limited public-details view.
+    mine: false,
     author: {
       displayName: 'Asha Rao',
       avatarUrl: null,
@@ -157,11 +159,15 @@ describe('PostCard: the left profile drawer', () => {
         bio: 'Builds soil sensors for small farms.',
         location: 'Patna',
         skills: ['IoC', 'LoRaWAN'],
+        id: 'u-asha',
         portfolioUrl: 'https://asha.example',
         socialLinks: { linkedin: 'https://linkedin.com/in/asha' },
         roles: ['Student & Researcher'],
         institution: 'IIT Patna',
         verified: false,
+        education: [],
+        experience: [],
+        certifications: [],
       },
     },
     details: {
@@ -174,39 +180,45 @@ describe('PostCard: the left profile drawer', () => {
     },
   };
 
-  it('opens from the author block straight into the author’s full profile (Case A)', () => {
+  it("opens from the author block into the same profile drawer, details only (Case A)", () => {
     card(project);
     // Nothing is open until the author's avatar / profile is clicked.
-    expect(screen.queryByRole('dialog', { name: 'Author profile' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: "Asha Rao's profile" })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'About Asha Rao' }));
-    const drawer = screen.getByRole('dialog', { name: 'Author profile' });
+    const drawer = screen.getByRole('dialog', { name: "Asha Rao's profile" });
 
-    // Identity: name, the role the person picked, handle and location.
+    // Identity: name, the role the person picked, handle and location with icons.
     expect(within(drawer).getByText('Asha Rao')).toBeInTheDocument();
     expect(within(drawer).getByText('Student & Researcher')).toBeInTheDocument();
-    expect(within(drawer).getByText('@asha.r · Patna')).toBeInTheDocument();
+    expect(within(drawer).getByText('asha.r')).toBeInTheDocument();
+    expect(within(drawer).getByText('Patna')).toBeInTheDocument();
 
-    // The full profile itself: bio, affiliation, skills and the links.
+    // The public details: bio, handle, skills and the links. The institution
+    // is the headline's fallback only - with a role picked, it is not shown.
     expect(within(drawer).getByText('Builds soil sensors for small farms.')).toBeInTheDocument();
-    expect(within(drawer).getByText('IIT Patna')).toBeInTheDocument();
+    expect(within(drawer).queryByText('IIT Patna')).toBeNull();
     expect(within(drawer).getByText('LoRaWAN')).toBeInTheDocument();
     expect(within(drawer).getByRole('link', { name: /LinkedIn/ })).toHaveAttribute(
       'href',
       'https://linkedin.com/in/asha',
     );
+    // The owner's private cards are never here: no Resume copilot, no
+    // activity log, and no edit buttons on someone else's profile.
+    expect(within(drawer).queryByText('Resume')).toBeNull();
+    expect(within(drawer).queryByText('Activity log')).toBeNull();
     // Case A is the profile alone - the team belongs to the Team Project badge.
     expect(within(drawer).queryByText('Team members')).toBeNull();
 
     // The ✕ closes it…
     fireEvent.click(screen.getByRole('button', { name: 'Close profile panel' }));
-    expect(screen.queryByRole('dialog', { name: 'Author profile' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: "Asha Rao's profile" })).toBeNull();
 
     // …and so does Esc.
     fireEvent.click(screen.getByRole('button', { name: 'About Asha Rao' }));
-    expect(screen.getByRole('dialog', { name: 'Author profile' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: "Asha Rao's profile" })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: 'Author profile' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: "Asha Rao's profile" })).toBeNull();
   });
 
   it('opens a several-member team as stacked cards, then a member’s profile with Back (Case B)', () => {
@@ -250,9 +262,9 @@ describe('PostCard: the left profile drawer', () => {
     card({ details: {} });
     expect(screen.queryByRole('button', { name: /Team Project/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'About Asha Rao' }));
-    const drawer = screen.getByRole('dialog', { name: 'Author profile' });
+    const drawer = screen.getByRole('dialog', { name: "Asha Rao's profile" });
     expect(within(drawer).getByText('Asha Rao')).toBeInTheDocument();
-    expect(within(drawer).getByText('No bio shared yet.')).toBeInTheDocument();
+    expect(within(drawer).getByText('No about text shared yet.')).toBeInTheDocument();
     expect(within(drawer).queryByText('Team members')).toBeNull();
     expect(within(drawer).queryAllByRole('listitem')).toHaveLength(0);
   });

@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+
 import Glyph from './Glyph';
 import ProfilePanel from './ProfilePanel';
 
@@ -5,14 +7,30 @@ import ProfilePanel from './ProfilePanel';
  * The prototype's profile side panel: slides in from the left over a dimmed
  * backdrop. The shell owns open/closed and Esc; this draws it and closes on
  * the X or a click outside.
+ *
+ * With no `user` it is the account's own panel. With `user` it shows another
+ * person's profile in the exact same drawer - the one panel style everywhere:
+ * their details only, the Resume copilot and the Activity log stay private
+ * (ProfilePanel renders those exclusively for the owner).
  */
-export default function ProfileDrawer({ onClose }: { onClose: () => void }) {
+export default function ProfileDrawer(
+  { onClose, user }: { onClose: () => void; user?: import('./ProfilePanel').DrawerUser },
+) {
+  // Esc closes it here too, not just in the shell: the drawer is also opened
+  // standalone (the post card's author drawer), where no shell listens.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   return (
     <>
       <div aria-hidden="true" onClick={onClose} className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-sm" />
       <aside
         role="dialog"
-        aria-label="My Profile"
+        aria-label={user ? `${user.name}'s profile` : 'My Profile'}
         className="app-drawer-in fixed left-0 top-0 z-[70] flex h-full w-80 max-w-[85vw] flex-col gap-4 overflow-y-auto bg-slate-50 p-4 shadow-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         <div className="flex items-center justify-between pb-1">
@@ -20,7 +38,7 @@ export default function ProfileDrawer({ onClose }: { onClose: () => void }) {
             <svg viewBox="0 0 24 24" className="h-4 w-4 text-indigo-600" fill="currentColor" aria-hidden="true">
               <path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm6 4a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zm-4 9h8v-.5A3.5 3.5 0 0 0 12.5 12h-1A3.5 3.5 0 0 0 8 15.5V16z" />
             </svg>
-            My Profile
+            {user ? 'Profile' : 'My Profile'}
           </span>
           <button
             type="button"
@@ -31,7 +49,7 @@ export default function ProfileDrawer({ onClose }: { onClose: () => void }) {
             <Glyph d="M6 6l12 12M18 6L6 18" className="h-4 w-4" />
           </button>
         </div>
-        <ProfilePanel />
+        {user ? <ProfilePanel user={user} /> : <ProfilePanel />}
       </aside>
     </>
   );

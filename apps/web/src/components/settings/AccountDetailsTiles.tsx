@@ -10,10 +10,10 @@ import { AccountError, updateName, type AccountDetails, type ContactChannel } fr
 import { rowButton } from "./SettingsCard";
 
 /**
- * The account details as four tiles, as in the prototype: full name, email,
- * mobile number and the account type. Each tile carries its own labelled
- * action (Edit, Verify, Change, Add) instead of an unlabelled icon, and the
- * email and mobile tiles say whether they are verified.
+ * The account details as one list, one detail per row: full name, email,
+ * mobile number and the account type. No boxes - the rows are separated by
+ * hairline dividers. Each row keeps its labelled action (Edit, Verify,
+ * Change, Add) and the email and mobile rows say whether they are verified.
  */
 
 export const ACCOUNT_TYPES: Record<string, string> = {
@@ -22,17 +22,17 @@ export const ACCOUNT_TYPES: Record<string, string> = {
   institution: "Institute",
 };
 
-function Tile({ label, badge, children, actions }: { label: string; badge?: ReactNode; children: ReactNode; actions?: ReactNode }) {
+function Row({ label, badge, children, actions }: { label: string; badge?: ReactNode; children: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#e3e9fb] bg-white p-4 shadow-[0_1px_2px_rgba(30,27,75,0.04)]">
-      <div>
-        <div className="flex items-center justify-between gap-2">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-slate-200/80 py-3.5 last:border-b-0">
+      <div className="min-w-0">
+        <div className="flex items-center gap-2">
           <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#565e74]">{label}</p>
           {badge}
         </div>
-        <div className="mt-1.5 break-words text-[17px] font-semibold leading-snug text-[#0b1c30]">{children}</div>
+        <div className="mt-1 break-words text-[16px] font-semibold leading-snug text-[#0b1c30]">{children}</div>
       </div>
-      {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
   );
 }
@@ -52,7 +52,15 @@ const small = `${rowButton} !min-h-[34px] !px-3 !text-[13px]`;
 const field =
   "h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100";
 
-function NameTile({ fullName }: { fullName: string }) {
+const editingRowButton = (saving: boolean) =>
+  `min-h-[34px] cursor-pointer rounded-lg bg-[#3525cd] px-4 text-[13px] font-bold text-white hover:bg-[#2b1ea8] disabled:cursor-wait disabled:opacity-60`;
+
+/**
+ * The Full name row's inline edit: swaps the row's value for two fields with
+ * Save / Cancel. The API takes first / last name separately, so the saved
+ * name splits on the first space.
+ */
+function NameRow({ fullName }: { fullName: string }) {
   const [editing, setEditing] = useState(false);
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
@@ -84,13 +92,13 @@ function NameTile({ fullName }: { fullName: string }) {
 
   if (!editing) {
     return (
-      <Tile label="Full name" actions={<button type="button" onClick={start} className={small}>Edit name</button>}>
+      <Row label="Full name" actions={<button type="button" onClick={start} className={small}>Edit name</button>}>
         {fullName || <span className="text-[#777587]">Not set</span>}
-      </Tile>
+      </Row>
     );
   }
   return (
-    <div className="rounded-2xl border border-[#c3c0ff] bg-white p-4 shadow-[0_1px_2px_rgba(30,27,75,0.04)]">
+    <div className="border-b border-slate-200/80 py-3.5">
       <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#565e74]">Full name</p>
       <form
         onSubmit={(e) => {
@@ -105,7 +113,7 @@ function NameTile({ fullName }: { fullName: string }) {
         </div>
         {error ? <p role="alert" className="text-xs font-medium text-rose-600">{error}</p> : null}
         <div className="flex gap-2">
-          <button type="submit" disabled={saving} className="min-h-[34px] cursor-pointer rounded-lg bg-[#3525cd] px-4 text-[13px] font-bold text-white hover:bg-[#2b1ea8] disabled:cursor-wait disabled:opacity-60">
+          <button type="submit" disabled={saving} className={editingRowButton(saving)}>
             {saving ? "Saving…" : "Save name"}
           </button>
           <button type="button" disabled={saving} onClick={() => setEditing(false)} className="min-h-[34px] cursor-pointer rounded-lg px-3 text-[13px] font-bold text-slate-600 hover:bg-slate-100">
@@ -138,10 +146,10 @@ export default function AccountDetailsTiles({
 
   return (
     <>
-      <div className="grid gap-3.5 sm:grid-cols-2">
-        <NameTile fullName={details.fullName} />
+      <div>
+        <NameRow fullName={details.fullName} />
 
-        <Tile
+        <Row
           label="Email address"
           badge={details.emailVerified ? <Verified /> : <NotVerified />}
           actions={
@@ -155,9 +163,9 @@ export default function AccountDetailsTiles({
         >
           {details.email}
           {emailLockedReason ? <span className="mt-1 block text-xs font-normal text-[#565e74]">{emailLockedReason}</span> : null}
-        </Tile>
+        </Row>
 
-        <Tile
+        <Row
           label="Mobile number"
           badge={details.phone ? details.phoneVerified ? <Verified /> : <NotVerified /> : null}
           actions={
@@ -168,16 +176,16 @@ export default function AccountDetailsTiles({
           }
         >
           {details.phone || <span className="text-[#777587]">Not added</span>}
-        </Tile>
+        </Row>
 
-        <Tile label="Account">
+        <Row label="Account">
           {ACCOUNT_TYPES[details.accountType] ?? details.accountType}
           {since && !Number.isNaN(since.getTime()) ? (
             <span className="mt-1 block text-[13px] font-normal text-[#565e74]">
               Member since {since.toLocaleDateString(undefined, { month: "long", year: "numeric" })}
             </span>
           ) : null}
-        </Tile>
+        </Row>
       </div>
 
       {dialog ? (

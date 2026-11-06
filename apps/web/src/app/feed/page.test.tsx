@@ -142,11 +142,12 @@ describe('feed page (M2-5-PST-09)', () => {
 
   it('renders each published post as a card with type, title, excerpt, tags, author and date', () => {
     setState({ posts: [feedPost], total: 1, status: 'ready' });
-    expect(screen.getByRole('tab', { name: 'All posts' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('Campus hackathon')).toBeInTheDocument();
     expect(screen.getByText('A 24-hour build.')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Tags' })).toHaveTextContent('#ev#ct');
     expect(screen.getByText('Asha Rao')).toBeInTheDocument();
+    // The drafts switcher is a real pill now (was sr-only), inactive by default.
+    expect(screen.getByTestId('my-drafts-pill')).toHaveAttribute('aria-selected', 'false');
   });
 
   it('has the three columns: profile on the left, the feed, and the side panels on the right', () => {
@@ -389,8 +390,10 @@ describe('feed page (M2-5-PST-09)', () => {
     setState({ posts: [feedPost], total: 1, status: 'ready' });
     expect(screen.queryByText('My drafts', { selector: 'h2' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('tab', { name: /My drafts/ }));
-    await waitFor(() => expect(screen.getByRole('tab', { name: /My drafts/ })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.getByTestId('my-drafts-pill')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('my-drafts-pill'));
+    await waitFor(() => expect(screen.getByTestId('my-drafts-pill')).toHaveAttribute('aria-selected', 'true'));
     // The published feed is out of the way; the drafts list is shown.
     expect(screen.queryAllByTestId('feed-post')).toHaveLength(0);
   });

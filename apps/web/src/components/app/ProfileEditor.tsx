@@ -92,6 +92,12 @@ export default function ProfileEditor() {
   const [open, setOpen] = useState(false);
   /** Which section of the five the left rail has picked. */
   const [section, setSection] = useState<EditorSection>("about");
+  /**
+   * A specific "Edit" (one card's or one list's) opens in locked mode: only
+   * that section is shown, no section rail. The rail appears only for the
+   * full-profile edit, which is launched from Settings' profile card.
+   */
+  const [locked, setLocked] = useState(false);
   const [form, setForm] = useState<ProfileForm | null>(null);
   const [errors, setErrors] = useState<FormErrors>({});
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -111,7 +117,9 @@ export default function ProfileEditor() {
   useEffect(() => {
     const openDialog = (event: Event) => {
       const hint = (event as CustomEvent<ProfileSection | undefined>).detail;
-      setSection(hint && hint !== "all" ? hint : "about");
+      const one = hint && hint !== "all" ? (hint as EditorSection) : null;
+      setLocked(one !== null);
+      setSection(one ?? "about");
       setOpen(true);
       setForm(null);
       setErrors({});
@@ -359,15 +367,17 @@ export default function ProfileEditor() {
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-      <div role="dialog" aria-modal="true" aria-label={TITLE} className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label={locked ? `Edit ${active.label}` : TITLE} className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div className="flex min-w-0 items-center gap-3">
             <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e5e8ff] text-[#3525cd]">
               <User className="h-5 w-5" strokeWidth={2} />
             </span>
             <div className="min-w-0">
-              <h2 className="text-base font-extrabold text-[#0F172A]">{TITLE}</h2>
-              <p className="mt-0.5 text-xs leading-5 text-[#565e74]">Everything other members see on your profile.</p>
+              <h2 className="text-base font-extrabold text-[#0F172A]">{locked ? `Edit ${active.label}` : TITLE}</h2>
+              <p className="mt-0.5 text-xs leading-5 text-[#565e74]">
+                {locked ? "Only this section is being edited here." : "Everything other members see on your profile."}
+              </p>
             </div>
           </div>
           <button
@@ -382,12 +392,14 @@ export default function ProfileEditor() {
         </div>
 
         {/* The left rail picks the section; the pane on the right draws only
-            that one. A row of pills on small screens, a sidebar from sm up. */}
+            that one. A row of pills on small screens, a sidebar from sm up.
+            In locked mode (a single card's Edit) there is no rail at all. */}
         <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-          <nav
-            aria-label="Profile sections"
-            className="flex shrink-0 gap-1 overflow-x-auto border-b border-slate-200 px-3 py-2 sm:w-56 sm:flex-col sm:gap-1 sm:overflow-visible sm:border-b-0 sm:border-r sm:px-3 sm:py-4"
-          >
+          {locked ? null : (
+            <nav
+              aria-label="Profile sections"
+              className="flex shrink-0 gap-1 overflow-x-auto border-b border-slate-200 px-3 py-2 sm:w-56 sm:flex-col sm:gap-1 sm:overflow-visible sm:border-b-0 sm:border-r sm:px-3 sm:py-4"
+            >
             {SECTIONS.map((item) => {
               const on = item.id === section;
               return (
@@ -405,7 +417,8 @@ export default function ProfileEditor() {
                 </button>
               );
             })}
-          </nav>
+            </nav>
+          )}
 
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
             {loadError ? (
@@ -437,7 +450,7 @@ export default function ProfileEditor() {
         <div className="border-t border-slate-200 px-5 py-3">
           {saveError ? <p role="alert" className="mb-2 text-sm font-medium text-rose-700">{saveError}</p> : null}
           <div className="flex items-center justify-between gap-3">
-            <p className="hidden text-xs text-[#565e74] sm:block">Every section saves together.</p>
+            <p className="hidden text-xs text-[#565e74] sm:block">{locked ? null : "Every section saves together."}</p>
             <div className="ml-auto flex w-full gap-2 sm:w-auto">
               <button type="button" onClick={close} disabled={saving} className="min-h-[44px] flex-1 cursor-pointer whitespace-nowrap rounded-xl px-4 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3525cd] sm:flex-none">
                 Cancel
