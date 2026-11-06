@@ -380,6 +380,8 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
     });
     await prisma.orgMember.deleteMany({ where: { orgId: { in: orgIds } } });
     await prisma.organization.deleteMany({ where: { id: { in: orgIds } } });
+    // Likes, comments and publishes now notify their author; those rows point at the users.
+    await prisma.notification.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.user.deleteMany({
       where: {
         id: {

@@ -12,10 +12,13 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { jest } from '@jest/globals';
 
 import { RbacService } from '../../auth/rbac/rbac.service';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationType } from '../../notifications/notification-types';
+import type { NotificationsService } from '../../notifications/notifications.service';
 import { PostAccessService } from '../attachments/post-access.service';
 import { InsufficientCreditsException, PostsService } from './posts.service';
 
@@ -388,6 +391,88 @@ describeDb('PostsService drafts and publish (M2-5-PST-05)', () => {
         posts.updateDraft(user, id, { expectedVersion: edited.version, title: '' }),
       ).rejects.toBeInstanceOf(UnprocessableEntityException);
       expect((await posts.getPost(user, id)).title).toBe('A better title');
+    });
+  });
+
+  describe('publish notification', () => {
+    /** The same service, with a stand-in for the notification writer. */
+    const withNotifier = (write: unknown) => {
+      const notifier = {
+        write,
+        eventIdFor: (...parts: string[]) => parts.join('|'),
+      } as unknown as NotificationsService;
+      return new PostsService(prisma, module.get(RbacService), module.get(PostAccessService), notifier);
+    };
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+    it('tells the publisher once, and only after the publish has been saved', async () => {
+      let statusSeen: string | undefined;
+      let seen: () => void = () => undefined;
+      const finished = new Promise<void>((resolve) => {
+        seen = resolve;
+      });
+      const write = jest.fn(async (input: { entityId: string }) => {
+        statusSeen = (await prisma.post.findUniqueOrThrow({ where: { id: input.entityId } })).status;
+        seen();
+      });
+      const service = withNotifier(write);
+      const user = await newUser();
+      await withCredits(user, 2);
+      const id = await ready(user);
+
+      await service.publish(user, id);
+      await finished;
+
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(write).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: user,
+          type: NotificationType.WALLET_CHANGE,
+          entityType: 'post',
+          entityId: id,
+          eventId: `wallet_change|publish|${id}`,
+        }),
+      );
+      expect(statusSeen).toBe('published'); // the notification saw the finished publish
+    });
+
+    it('does not notify again for a repeated publish', async () => {
+      const write = jest.fn(async () => undefined);
+      const service = withNotifier(write);
+      const user = await newUser();
+      await withCredits(user, 2);
+      const id = await ready(user);
+
+      await service.publish(user, id);
+      await service.publish(user, id);
+      await settle();
+
+      expect(write).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not notify when the publish is refused for lack of credits', async () => {
+      const write = jest.fn(async () => undefined);
+      const service = withNotifier(write);
+      const user = await newUser();
+      const id = await ready(user);
+
+      await expect(service.publish(user, id)).rejects.toBeInstanceOf(InsufficientCreditsException);
+      await settle();
+
+      expect(write).not.toHaveBeenCalled();
+    });
+
+    it('keeps the publish when the notification cannot be written', async () => {
+      const write = jest.fn(async () => Promise.reject(new Error('database down')));
+      const service = withNotifier(write);
+      const user = await newUser();
+      await withCredits(user, 2);
+      const id = await ready(user);
+
+      await expect(service.publish(user, id)).resolves.toMatchObject({ charged: true });
+      await settle();
+
+      expect(await balance(user)).toBe(1);
     });
   });
 });

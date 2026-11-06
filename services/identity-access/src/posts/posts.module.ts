@@ -2,6 +2,7 @@
 
 import { AuthModule } from '../auth/auth.module';
 import { PostModule } from '../post/post.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { EngagementService } from './engagement.service';
 import { FeedController } from './feed.controller';
 import { FeedService } from './feed.service';
@@ -21,7 +22,7 @@ import { PostsService } from './posts.service';
  * reader may receive a file. PrismaService is global and needs no import.
  */
 @Module({
-  imports: [AuthModule, PostModule],
+  imports: [AuthModule, PostModule, NotificationsModule],
   controllers: [PostsController, FeedController, ProfileStatsController],
   providers: [PostsService, FeedService, EngagementService, ActivityService],
 })
