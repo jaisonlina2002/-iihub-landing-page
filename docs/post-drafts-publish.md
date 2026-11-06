@@ -10,8 +10,8 @@ send an account id or a balance.
 | POST | `/api/posts/drafts` | Create a draft. Only `postType` is required. |
 | GET | `/api/posts/drafts?limit=20&offset=0` | The account's own drafts, newest edit first (`limit` max 50). |
 | GET | `/api/posts/published?limit=20&offset=0` | The account's own published posts, newest first, each with `likes`, `comments` (not deleted) and `reshares`; answers `{ posts, total }`, paged like drafts. |
-| GET | `/api/posts/:postId` | One post of the account (resume a draft). |
-| PATCH | `/api/posts/:postId` | Edit a draft. `expectedVersion` is required. |
+| GET | `/api/posts/:postId` | One post of the account (resume a draft, or open a published post to edit it). |
+| PATCH | `/api/posts/:postId` | Edit a draft **or the account's own published post** (the live post changes in place). `expectedVersion` is required. |
 | DELETE | `/api/posts/:postId` | Throw a draft away (204). Only a draft can go; a published post answers 409. |
 | POST | `/api/posts/:postId/publish` | Publish and spend exactly one credit. |
 
@@ -30,12 +30,18 @@ send an account id or a balance.
 
 Draft list: `{ "drafts": [post, ...], "total": 3 }`.
 
-## Editing a draft
+## Editing a draft or a published post
 
 Send the `version` you loaded as `expectedVersion`. Each save raises the
-version by one. If the draft changed elsewhere (another tab, a publish) the
+version by one. If the post changed elsewhere (another tab, a publish) the
 answer is **409** and nothing is overwritten: reload, then re-apply. Keep what
 the person typed on screen while you do.
+
+A published post edits the same way and stays published: the change is live at
+once, `publishedAt` keeps its original time, and **no credit is spent** (only
+the publish moment spends one). A live post keeps the bar it passed at
+publish: blanking `title` or `body` is answered **422** with the same
+`{ message, missing }` shape as publish, and the post keeps its old words.
 
 ## Publishing
 
@@ -48,11 +54,11 @@ same post with `"charged": false` and no second debit.
 | 402 | `{ code: "insufficient_credits", balance }` | Zero-credit state and top-up; the draft stays a draft. |
 | 422 | `{ message, missing: ["title" \| "body"] }` | Which fields to complete. |
 | 404 | Not found, or not this account's post | Treat as missing. |
-| 409 | Edit conflict, edit after publish, or deleting a published post | Reload. |
+| 409 | Edit conflict (the version moved), or deleting a published post | Reload. |
 
-Saving, editing and resuming a draft never touch credits. Publish writes the
-status change and the ledger row (`amount -1`, `reason publish`) in one
-transaction: a failure rolls both back.
+Saving, editing and resuming a draft — and editing a published post — never
+touch credits. Publish writes the status change and the ledger row
+(`amount -1`, `reason publish`) in one transaction: a failure rolls both back.
 
 ## Open points
 

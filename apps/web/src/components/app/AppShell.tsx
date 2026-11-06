@@ -15,6 +15,7 @@ import NotificationBell from './NotificationBell';
 import ProfileDrawer from './ProfileDrawer';
 import ProfileEditor from './ProfileEditor';
 import { OPEN_PROFILE_EVENT } from './profileEvents';
+import PostButton from './PostButton';
 import SiteSearch from './SiteSearch';
 import { useMe } from './useMe';
 import { useOrgSummary } from '@/components/org/OrgFeedCards';
@@ -211,6 +212,7 @@ export default function AppShell({
                   </span>
                 </Link>
               )}
+              {isOrg ? null : <PostButton tone="saffron" size="md" />}
               <MessagesMenu />
               <NotificationBell />
               <UserMenu

@@ -5,8 +5,10 @@ import {
   EDUCATION_LEVELS,
   emptyEducation,
   emptyExperience,
+  emptyExperienceProject,
   type EducationFields,
   type ExperienceFields,
+  type ExperienceProject,
 } from "@/lib/profile/entries";
 import {
   MAX_ENTRIES,
@@ -128,6 +130,11 @@ export default function StepBackground({
   function removeExperience(index: number) {
     const rest = form.experience.filter((_, i) => i !== index);
     patch({ experience: rest.length > 0 ? rest : [emptyExperience()] });
+  }
+
+  /** The projects worked on at one organisation. */
+  function updateProjects(index: number, projects: ExperienceProject[]) {
+    updateExperience(index, { projects });
   }
 
   return (
@@ -353,6 +360,120 @@ export default function StepBackground({
                 />
                 I currently work here
               </label>
+
+              {/* Projects worked on at this organisation. */}
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                  Projects at {entry.organisation.trim() || "this organisation"}
+                </p>
+                {(entry.projects ?? []).map((project, pIndex) => {
+                  const setProject = (change: Partial<ExperienceProject>) =>
+                    updateProjects(
+                      index,
+                      (entry.projects ?? []).map((p, i) => (i === pIndex ? { ...p, ...change } : p)),
+                    );
+                  return (
+                    <div key={pIndex} className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-slate-700">Project {pIndex + 1}</p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateProjects(index, (entry.projects ?? []).filter((_, i) => i !== pIndex))
+                          }
+                          className="cursor-pointer text-[11px] font-bold text-rose-600 hover:text-rose-800"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div>
+                          <label htmlFor={`exp-${index}-proj-${pIndex}-name`} className={labelClass}>
+                            Project name
+                          </label>
+                          <input
+                            id={`exp-${index}-proj-${pIndex}-name`}
+                            value={project.projectName}
+                            onChange={(event) => setProject({ projectName: event.target.value })}
+                            placeholder="e.g., Fleet telemetry dashboard"
+                            className={inputClass()}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor={`exp-${index}-proj-${pIndex}-role`} className={labelClass}>
+                            Your role
+                          </label>
+                          <input
+                            id={`exp-${index}-proj-${pIndex}-role`}
+                            value={project.projectRole}
+                            onChange={(event) => setProject({ projectRole: event.target.value })}
+                            placeholder="e.g., Lead firmware engineer"
+                            className={inputClass()}
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label htmlFor={`exp-${index}-proj-${pIndex}-stack`} className={labelClass}>
+                          Tech stack
+                        </label>
+                        <input
+                          id={`exp-${index}-proj-${pIndex}-stack`}
+                          value={project.techStack}
+                          onChange={(event) => setProject({ techStack: event.target.value })}
+                          placeholder="Comma separated: STM32, CAN bus, React"
+                          className={inputClass()}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`exp-${index}-proj-${pIndex}-desc`} className={labelClass}>
+                          What you built
+                        </label>
+                        <textarea
+                          id={`exp-${index}-proj-${pIndex}-desc`}
+                          value={project.projectDescription}
+                          onChange={(event) => setProject({ projectDescription: event.target.value })}
+                          rows={3}
+                          placeholder="One or two lines on the project and your part in it"
+                          className={inputClass()}
+                        />
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div>
+                          <label htmlFor={`exp-${index}-proj-${pIndex}-url`} className={labelClass}>
+                            Project link (optional)
+                          </label>
+                          <input
+                            id={`exp-${index}-proj-${pIndex}-url`}
+                            type="url"
+                            value={project.projectUrl}
+                            onChange={(event) => setProject({ projectUrl: event.target.value })}
+                            placeholder="https://…"
+                            className={inputClass()}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor={`exp-${index}-proj-${pIndex}-github`} className={labelClass}>
+                            GitHub link (optional)
+                          </label>
+                          <input
+                            id={`exp-${index}-proj-${pIndex}-github`}
+                            type="url"
+                            value={project.githubUrl}
+                            onChange={(event) => setProject({ githubUrl: event.target.value })}
+                            placeholder="https://github.com/…"
+                            className={inputClass()}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                <AddButton
+                  label="Add project"
+                  disabled={(entry.projects ?? []).length >= MAX_ENTRIES}
+                  onClick={() => updateProjects(index, [...(entry.projects ?? []), emptyExperienceProject()])}
+                />
+              </div>
             </div>
           );
         })}

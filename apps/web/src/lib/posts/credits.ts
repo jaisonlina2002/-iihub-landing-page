@@ -63,11 +63,18 @@ export type CreditState =
 
 /** Dev-only stand-in so development and tests never need a live API. */
 async function mockedCreditCheck(): Promise<CreditState> {
-  const balance = Number(process.env.NEXT_PUBLIC_MOCK_CREDIT_BALANCE ?? 0);
+  // An unset (or unparseable) var must not read as an EMPTY wallet — that was
+  // the "ledger holds 5 credits, publish refused" false negative. The
+  // stand-in ledger holds the prototype's 5 credits until a session sets its
+  // own number; an explicit number is honoured as-is (0 stays 0, negatives
+  // clamp to 0).
+  const raw = process.env.NEXT_PUBLIC_MOCK_CREDIT_BALANCE?.trim();
+  const parsed = raw ? Number(raw) : Number.NaN;
+  const balance = Number.isInteger(parsed) ? (parsed >= 0 ? parsed : 0) : 5;
   const summary: CreditSummary = {
     accountType: 'individual',
-    balance: Number.isInteger(balance) && balance >= 0 ? balance : 0,
-    canPublish: Number.isInteger(balance) && balance > 0,
+    balance,
+    canPublish: balance > 0,
   };
   // A short delay keeps the loading state real in dev; tests are instant.
   const delay = process.env.NODE_ENV === 'development' ? 200 : 0;

@@ -13,6 +13,7 @@ import {
   plainZip,
   PNG,
   SHELL_SCRIPT,
+  WEBP,
 } from '../../../test/support/attachment-fixtures';
 import {
   ATTACHMENT_MESSAGES,
@@ -61,6 +62,7 @@ describe('attachment policy', () => {
       ['photo.png', MIME.png, () => PNG, 'image/png'],
       ['photo.jpg', MIME.jpg, () => JPG, 'image/jpeg'],
       ['photo.JPEG', MIME.jpg, () => JPG, 'image/jpeg'],
+      ['flyer.webp', MIME.webp, () => WEBP, 'image/webp'],
       ['notes.docx', MIME.docx, () => officeFile('word'), MIME.docx],
       ['deck.pptx', MIME.pptx, () => officeFile('ppt'), MIME.pptx],
       ['sheet.xlsx', MIME.xlsx, () => officeFile('xl'), MIME.xlsx],

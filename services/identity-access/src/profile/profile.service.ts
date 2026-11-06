@@ -43,6 +43,7 @@ interface SetupRow {
   employment: {
     id: string;
     organisationName: string;
+    projects: unknown;
     title: string;
     startYear: number | null;
     startMonth: number | null;
@@ -83,6 +84,7 @@ const SETUP_SELECT = {
     select: {
       id: true,
       organisationName: true,
+      projects: true,
       title: true,
       startYear: true,
       startMonth: true,
@@ -147,6 +149,25 @@ export const asCertificationList = (certifications: unknown): CertificationView[
  * SessionGuard and writes only the signed-in person's own row - there is no
  * userId in any path, so one person can never reach another's profile.
  */
+/** Coerces the JSONB projects column into the API shape, dropping junk rows. */
+function asProjectList(value: unknown): Array<Record<string, string>> {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(
+      (project): project is Record<string, unknown> =>
+        typeof project === 'object' && project !== null && typeof project.projectName === 'string',
+    )
+    .map((project) => ({
+      projectName: String(project.projectName),
+      projectRole: typeof project.projectRole === 'string' ? project.projectRole : '',
+      techStack: typeof project.techStack === 'string' ? project.techStack : '',
+      projectDescription: typeof project.projectDescription === 'string' ? project.projectDescription : '',
+      projectUrl: typeof project.projectUrl === 'string' ? project.projectUrl : '',
+      githubUrl: typeof project.githubUrl === 'string' ? project.githubUrl : '',
+    }));
+}
+
+
 @Injectable()
 export class ProfileService {
   constructor(private readonly prisma: PrismaService) {}
@@ -290,6 +311,7 @@ export class ProfileService {
             data: dto.experience.map((entry) => ({
               userId,
               organisationName: entry.organisation,
+              projects: entry.projects ? (entry.projects as unknown as Prisma.InputJsonValue) : undefined,
               title: entry.title,
               startYear: entry.startYear ?? null,
               startMonth: entry.startMonth ?? null,
@@ -518,6 +540,7 @@ export class ProfileService {
       })),
       experience: row.employment.map((entry) => ({
         organisation: entry.organisationName,
+        projects: asProjectList(entry.projects),
         title: entry.title,
         startYear: entry.startYear,
         startMonth: entry.startMonth,

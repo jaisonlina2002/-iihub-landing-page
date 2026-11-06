@@ -48,6 +48,10 @@ jest.mock('@/lib/api/post-attachments', () => ({
   removePostAttachment: jest.fn(),
 }));
 
+// The person fields (Team members, Faculty mentor) only ever suggest real
+// platform accounts from `GET /api/account/suggest`; this is that directory.
+jest.mock('@/lib/api/account', () => ({ suggestAccounts: jest.fn() }));
+
 // The real page fetch calls land here; tests choose the credit answer per case.
 const fetchState = jest.requireMock('@/lib/posts/credits').fetchCreditState as jest.Mock;
 const maybeRoute = jest.requireMock('@/lib/posts/credits').topUpRoute as jest.Mock;
@@ -62,6 +66,14 @@ const listPostAttachments = jest.requireMock('@/lib/api/post-attachments')
   .listPostAttachments as jest.Mock;
 const removePostAttachment = jest.requireMock('@/lib/api/post-attachments')
   .removePostAttachment as jest.Mock;
+const suggestAccounts = jest.requireMock('@/lib/api/account').suggestAccounts as jest.Mock;
+
+/** The platform directory the person fields search - real accounts only. */
+const DIRECTORY = [
+  { username: 'dr.rao', fullName: 'Dr. Rao', avatarUrl: null, affiliation: 'IISc' },
+  { username: 'asha.rao', fullName: 'Asha Rao', avatarUrl: null, affiliation: 'IIT Madras' },
+  { username: 'rohan.sharma', fullName: 'Rohan Sharma', avatarUrl: null, affiliation: 'NIT Trichy' },
+];
 
 const CATALOG = {
   types: [
@@ -105,35 +117,49 @@ const SERVER_POST = {
 };
 
 /**
- * The catalog tiles live in milestone-2's radiogroup; waiting for it also
- * waits for the fetch (and the preselect). The type's own <select> fields
- * carry options too, so tile queries must stay scoped or they resolve
- * against the wrong widget.
+ * Step 1 is one card per domain (role="group", named by the domain) with a
+ * pill button per post type (aria-pressed) inside the "Post type" region.
+ * Waiting for the pills also waits for the catalog fetch; the type's own
+ * <select> fields carry options too, so tile queries must stay scoped or
+ * they resolve against the wrong widget.
  */
-async function typeTiles() {
-  const group = await screen.findByRole('radiogroup', { name: 'Post type' });
-  return within(group).getAllByRole('radio');
+async function typeTiles(): Promise<HTMLElement[]> {
+  const step1 = await screen.findByRole('region', { name: 'Post type' });
+  let pills: HTMLElement[] = [];
+  await waitFor(() => {
+    pills = within(step1)
+      .getAllByRole('button')
+      .filter((button) => button.hasAttribute('aria-pressed'));
+    expect(pills).not.toHaveLength(0);
+  });
+  return pills;
 }
 
-
-/** Choose a category card, then the type pill inside it (types are shown per category). */
+/**
+ * Pick a type by its pill; the click moves to step 2 by itself. The cards
+ * are gone once a type is chosen — Back returns to step 1 first.
+ */
 async function pickType(label: string) {
-  await typeTiles();
-  const type = CATALOG.types.find((t) => t.label === label)!;
-  const domain = CATALOG.domains.find((d) => d.id === type.domain)!;
-  const categories = screen.getByRole('radiogroup', { name: 'Post category' });
-  fireEvent.click(within(categories).getByRole('radio', { name: domain.label }));
-  const group = screen.getByRole('radiogroup', { name: 'Post type' });
-  fireEvent.click(within(group).getByRole('radio', { name: label }));
+  if (!screen.queryByRole('region', { name: 'Post type' })) {
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  }
+  const pill = (await typeTiles()).find((node) => node.textContent?.trim() === label);
+  if (!pill) throw new Error(`no post-type pill labelled "${label}"`);
+  fireEvent.click(pill);
 }
 
 /** The fields UG STEM Project needs before it can be published. */
-function fillUgStemRequired() {
+async function fillUgStemRequired() {
   fireEvent.change(screen.getByLabelText('College / institution'), { target: { value: 'IIT Patna' } });
   fireEvent.change(screen.getByLabelText('Domain / subject area'), { target: { value: 'Agriculture' } });
   fireEvent.change(screen.getByLabelText('Faculty mentor'), { target: { value: 'Dr. Rao (IISc)' } });
   fireEvent.change(screen.getByLabelText('Project status'), { target: { value: 'Prototype' } });
   fireEvent.click(screen.getByRole('radio', { name: /Open source/ }));
+  // Pick-to-add: the mentor name enters the form only once the live directory
+  // has confirmed it. Wait for that answer, then put the field back to rest.
+  // (Patient timeout: the full suite on a loaded machine can stall a second.)
+  await screen.findByRole('option', { name: /Dr\. Rao/ }, { timeout: 10000 });
+  fireEvent.blur(screen.getByLabelText('Faculty mentor'));
 }
 
 /** Pick the first catalog tile, then fill the fields several cases share. */
@@ -142,7 +168,7 @@ async function chooseTypeAndWrite() {
   fireEvent.change(screen.getByLabelText('Project Title'), {
     target: { value: 'My project' },
   });
-  fillUgStemRequired();
+  await fillUgStemRequired();
   await waitFor(() =>
     fireEvent.change(screen.getByLabelText('Description'), {
       target: { value: 'My project\nA long enough description.' },
@@ -177,6 +203,12 @@ function resetMocks() {
   listPostAttachments.mockResolvedValue([]);
   removePostAttachment.mockReset();
   removePostAttachment.mockResolvedValue(undefined);
+  // The person fields ask the directory for matches, never a hardcoded list.
+  suggestAccounts.mockReset();
+  suggestAccounts.mockImplementation(async (query: string) => {
+    const needle = query.trim().toLowerCase();
+    return DIRECTORY.filter((row) => row.fullName.toLowerCase().includes(needle));
+  });
 }
 
 describe('Create post', () => {
@@ -184,10 +216,12 @@ describe('Create post', () => {
 
   it('asks for a post type, then for some text, before saving', async () => {
     render(<CreatePostPage />);
-    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Choose what you are posting.');
+    // Step 1 asks for the type: one card per domain, and no saving yet.
+    const tiles = await typeTiles();
+    expect(screen.queryByRole('button', { name: 'Save draft' })).toBeNull();
 
-    fireEvent.click((await typeTiles())[0]);
+    // Picking a type opens the form; saving still needs some text.
+    fireEvent.click(tiles[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     expect(screen.getByRole('alert')).toHaveTextContent(/at least 10/);
     expect(push).not.toHaveBeenCalled();
@@ -221,10 +255,9 @@ describe('Create post', () => {
     render(<CreatePostPage />);
     expect(screen.getByRole('heading', { name: 'Create a Post' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Close' })).toHaveAttribute('href', '/feed');
-    expect(await typeTiles()).toHaveLength(4);
-    expect(
-      within(screen.getByRole('radiogroup', { name: 'Post category' })).getAllByRole('radio'),
-    ).toHaveLength(4);
+    expect(await typeTiles()).toHaveLength(15); // one pill per type, the agreed catalog
+    const step1 = screen.getByRole('region', { name: 'Post type' });
+    expect(within(step1).getAllByRole('group')).toHaveLength(4); // one card per domain
   });
 
   it('shows the checking state first, and stays out of credit things while the API is silent', async () => {
@@ -233,6 +266,8 @@ describe('Create post', () => {
       () => new Promise((resolve) => (answer = resolve as typeof answer)),
     );
     render(<CreatePostPage />);
+    // The credit strip lives in the step-2 footer: pick a type to see it.
+    fireEvent.click((await typeTiles())[0]);
     expect(screen.getByText('Checking your credit balance…')).toBeInTheDocument();
 
     await act(async () => {
@@ -249,8 +284,11 @@ describe('Create post', () => {
       summary: { accountType: 'individual', balance: 5, canPublish: true },
     });
     render(<CreatePostPage />);
+    fireEvent.click((await typeTiles())[0]);
     await waitFor(() =>
-      expect(screen.getByText('Individual balance: 5 credits.')).toBeInTheDocument(),
+      expect(
+        screen.getByText('You have 5 credits. Publishing spends one; saving drafts is free.'),
+      ).toBeInTheDocument(),
     );
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Publish' })).toHaveAttribute(
@@ -259,14 +297,22 @@ describe('Create post', () => {
     );
   });
 
-  it('names the account side so the two balances never mix (TC_POST_007 per-side balance)', async () => {
+  it('counts the account side’s own balance, never the other one (TC_POST_007 per-side balance)', async () => {
     fetchState.mockResolvedValue({
       status: 'ready',
       summary: { accountType: 'organization', balance: 2, canPublish: true },
     });
     render(<CreatePostPage />);
+    fireEvent.click((await typeTiles())[0]);
+    // The organization side's balance is the one on screen, and it frees Publish.
     await waitFor(() =>
-      expect(screen.getByText('Organization balance: 2 credits.')).toBeInTheDocument(),
+      expect(
+        screen.getByText('You have 2 credits. Publishing spends one; saving drafts is free.'),
+      ).toBeInTheDocument(),
+    );
+    expect(screen.getByRole('button', { name: 'Publish' })).toHaveAttribute(
+      'aria-disabled',
+      'false',
     );
   });
 
@@ -277,7 +323,7 @@ describe('Create post', () => {
     });
     render(<CreatePostPage />);
 
-    expect((await typeTiles()).length).toBeGreaterThan(2);
+    fireEvent.click((await typeTiles())[0]);
 
     await waitFor(() => expect(screen.getByLabelText('Credits')).toBeInTheDocument());
     expect(screen.getByText('You are out of credits')).toBeInTheDocument();
@@ -285,8 +331,8 @@ describe('Create post', () => {
     expect(screen.getByText('Top up is coming soon.'));
 
     // The credit action is disabled and explained; drafting itself still works.
-    // The first type is preselected like milestone-2's modal, so Save draft
-    // runs and stops on the description rule instead of on the type.
+    // The first type is picked from step 1, so Save draft runs and stops on
+    // the description rule instead of on the type.
     expect(screen.getByRole('button', { name: 'Publish' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText('You are out of credits — publishing needs a credit.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
@@ -301,6 +347,7 @@ describe('Create post', () => {
     });
     maybeRoute.mockReturnValue('/credits/top-up');
     render(<CreatePostPage />);
+    fireEvent.click((await typeTiles())[0]);
     const link = await screen.findByRole('link', { name: 'Top up credits' });
     expect(link).toHaveAttribute('href', '/credits/top-up');
   });
@@ -312,6 +359,7 @@ describe('Create post', () => {
     });
     maybeRoute.mockReturnValue(null);
     render(<CreatePostPage />);
+    fireEvent.click((await typeTiles())[0]);
     await waitFor(() => expect(screen.getByLabelText('Credits')).toBeInTheDocument());
     expect(screen.queryByRole('link', { name: /top up/i })).not.toBeInTheDocument();
     expect(screen.getByText('Top up is coming soon.')).toBeInTheDocument();
@@ -323,13 +371,17 @@ describe('Create post', () => {
       .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 0, canPublish: false } });
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
-    await waitFor(() => expect(screen.getByText('Individual balance: 2 credits.')).toBeInTheDocument());
+    await waitFor(() =>
+      expect(
+        screen.getByText('You have 2 credits. Publishing spends one; saving drafts is free.'),
+      ).toBeInTheDocument(),
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
 
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(
-        /No credits left to publish.*Your text is safe;/i,
+        /No credits left to publish.*Your text is safe/i,
       ),
     );
     // Nothing the person typed was discarded, and no publish call went out.
@@ -392,6 +444,7 @@ describe('Create post', () => {
   it('names a session-expired check without blocking the composer', async () => {
     fetchState.mockResolvedValue({ status: 'expired' });
     render(<CreatePostPage />);
+    fireEvent.click((await typeTiles())[0]);
     expect(
       await screen.findByText('Your session has ended. Sign in again to see your credit balance.'),
     ).toBeInTheDocument();
@@ -404,6 +457,7 @@ describe('Create post', () => {
       message: 'Cannot reach the API',
     });
     render(<CreatePostPage />);
+    fireEvent.click((await typeTiles())[0]);
     expect(
       await screen.findByText('Could not check credits — the API cannot be reached right now.'),
     ).toBeInTheDocument();
@@ -416,6 +470,7 @@ describe('Create post', () => {
       message: 'API responded with 500 Server stopped',
     });
     render(<CreatePostPage />);
+    fireEvent.click((await typeTiles())[0]);
     expect(
       await screen.findByText('Could not check credits: API responded with 500 Server stopped'),
     ).toBeInTheDocument();
@@ -477,7 +532,7 @@ describe('Create post', () => {
 
   it('keeps the Tags box below the attachments and carries the tags into details', async () => {
     render(<CreatePostPage />);
-    await typeTiles();
+    fireEvent.click((await typeTiles())[0]);
     const input = screen.getByLabelText('Tags');
     expect(input).toHaveAttribute('placeholder', 'robotics, iot, agriculture');
 
@@ -768,6 +823,9 @@ describe('Per-type fields, as the reference shows them', () => {
     fireEvent.change(screen.getByLabelText('Faculty mentor'), {
       target: { value: 'Dr. Rao' },
     });
+    // Pick-to-add: wait for the directory to confirm the name before leaving
+    // the type - an unanswered search dies with the field's unmount.
+    await screen.findByRole('option', { name: /Dr\. Rao/ }, { timeout: 10000 });
 
     await pickType('Hackathon');
     expect(screen.queryByLabelText('Project Title')).toBeNull();
@@ -934,15 +992,52 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(createDraft).not.toHaveBeenCalled();
   });
 
-  it('refuses to open a post that is already published', async () => {
+  it('opens the author’s published post for editing: Save changes, no Publish, no credit rows', async () => {
     search = '?draft=post-1';
-    getPost.mockResolvedValue({ ...SERVER_POST, status: 'published' });
+    getPost.mockResolvedValue({
+      ...SERVER_POST,
+      status: 'published',
+      title: 'Live title',
+      body: 'Live body, long enough to keep.',
+      details: {
+        institution: 'IIT Patna',
+        domain: 'Agriculture & drone systems',
+        mentor: 'Dr. K. Venkataraman (IISc)',
+        projectStatus: 'Prototype',
+        ip: 'Open source',
+        teamMembers: 'Rohan Sharma (Mechatronics)',
+        tags: 'robotics',
+      },
+    });
     render(<CreatePostPage />);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('That post is already published.');
-    // The form stays empty — nothing of a published post is put back on screen.
-    expect(screen.getByLabelText('Project Title')).toHaveValue('');
-    expect(getPost).toHaveBeenCalledWith('post-1');
+    // The live post fills the form exactly like a draft, new field included.
+    expect(await screen.findByLabelText('Project Title')).toHaveValue('Live title');
+    expect(screen.getByLabelText('Description')).toHaveValue('Live body, long enough to keep.');
+    expect(screen.getByLabelText('Team members')).toHaveValue('Rohan Sharma (Mechatronics)');
+    expect(screen.getByText('Editing your published post — changes go live when you save.')).toBeInTheDocument();
+
+    // One action for a live post: Save changes. Publishing already happened,
+    // so there is no Publish button and no credit check rows.
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save draft' })).toBeNull();
+    expect(screen.queryByText(/Publishing spends one credit/)).toBeNull();
+    expect(
+      screen.getByText('Saving sends your changes straight to the live post. No credit is spent.'),
+    ).toBeInTheDocument();
+
+    // The save goes to the SAME post with its version; no create, no publish.
+    fireEvent.change(screen.getByLabelText('Project Title'), { target: { value: 'Better title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
+    expect(updateDraft).toHaveBeenCalledWith(
+      'post-1',
+      expect.objectContaining({ expectedVersion: 1, title: 'Better title' }),
+    );
+    expect(createDraft).not.toHaveBeenCalled();
+    expect(publishDraft).not.toHaveBeenCalled();
   });
 
   it('treats a missing draft as gone rather than showing a raw 404', async () => {
@@ -955,7 +1050,9 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'That draft is no longer available — it may have been deleted.',
     );
-    // Not a dead end: the composer still accepts a brand-new post.
+    // Not a dead end: the composer still accepts a brand-new post — the type
+    // picker is back, and the empty form appears as soon as a type is picked.
+    fireEvent.click((await typeTiles())[0]);
     expect(screen.getByLabelText('Project Title')).toHaveValue('');
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
   });

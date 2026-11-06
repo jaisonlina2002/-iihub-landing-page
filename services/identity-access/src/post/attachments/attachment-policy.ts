@@ -5,8 +5,9 @@ import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
 /**
  * Attachment rules. The allowlist and the 50 MB limit are TC_POST_007
  * (IIHUB_Test_Cases_v4.xlsx): "File types: PDF, DOCX, PPTX, XLSX, PNG, JPG,
- * ZIP; Max 50MB", executables (.exe, .sh, .bat) refused. Change them only
- * together with that test case.
+ * ZIP; Max 50MB", executables (.exe, .sh, .bat) refused. WEBP flyer images
+ * were added with the create-flow upgrade (the spec's flattened image
+ * flyers); change the list only together with that test case.
  */
 export const ATTACHMENT_UPLOAD = {
   /** The multipart field the file arrives in. */
@@ -14,7 +15,7 @@ export const ATTACHMENT_UPLOAD = {
   MAX_BYTES: 50 * 1024 * 1024,
 } as const;
 
-export type AttachmentKind = 'pdf' | 'docx' | 'pptx' | 'xlsx' | 'png' | 'jpg' | 'zip';
+export type AttachmentKind = 'pdf' | 'docx' | 'pptx' | 'xlsx' | 'png' | 'jpg' | 'webp' | 'zip';
 
 interface KindRule {
   extensions: readonly string[];
@@ -25,7 +26,19 @@ interface KindRule {
 }
 
 export const ATTACHMENT_KINDS: Record<AttachmentKind, KindRule> = {
-  pdf: { extensions: ['pdf'], declaredTypes: ['application/pdf'], contentType: 'application/pdf' },
+  pdf: {
+    extensions: ['pdf'],
+    // Browsers disagree on the declared type for PDFs (empty, x-pdf,
+    // force-download, generic octet-stream); the %PDF content sniff is the
+    // real authority, so every variant passes the declaration check.
+    declaredTypes: [
+      'application/pdf',
+      'application/x-pdf',
+      'application/force-download',
+      '',
+    ],
+    contentType: 'application/pdf',
+  },
   docx: {
     extensions: ['docx'],
     declaredTypes: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
@@ -43,6 +56,7 @@ export const ATTACHMENT_KINDS: Record<AttachmentKind, KindRule> = {
   },
   png: { extensions: ['png'], declaredTypes: ['image/png'], contentType: 'image/png' },
   jpg: { extensions: ['jpg', 'jpeg'], declaredTypes: ['image/jpeg'], contentType: 'image/jpeg' },
+  webp: { extensions: ['webp'], declaredTypes: ['image/webp'], contentType: 'image/webp' },
   zip: {
     extensions: ['zip'],
     // Windows browsers declare ZIPs as x-zip-compressed.
@@ -57,7 +71,7 @@ export const ATTACHMENT_MESSAGES = {
   TOO_LARGE: 'Files can be up to 50 MB.',
   BAD_NAME: 'That file name is not valid. Rename the file and try again.',
   UNSUPPORTED:
-    'Upload a PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), PNG, JPG or ZIP file.',
+    'Upload a PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), PNG, JPG, WEBP or ZIP file.',
   CONTENT_MISMATCH:
     'The file does not match its type. Save it again in a supported format and re-upload.',
 } as const;
@@ -141,6 +155,13 @@ export function contentMatches(kind: AttachmentKind, head: Buffer, tail: Buffer)
       return startsWith(PNG_SIGNATURE);
     case 'jpg':
       return head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+    case 'webp':
+      // RIFF….WEBP: "RIFF" at 0, "WEBP" at 8 (the size sits between them).
+      return (
+        head.length >= 12 &&
+        head.subarray(0, 4).toString('latin1') === 'RIFF' &&
+        head.subarray(8, 12).toString('latin1') === 'WEBP'
+      );
     case 'zip':
       return startsWith(ZIP_LOCAL_HEADER) || startsWith(ZIP_EMPTY_ARCHIVE);
     default:

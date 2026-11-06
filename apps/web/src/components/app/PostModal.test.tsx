@@ -67,9 +67,10 @@ describe('PostModal: a post opened as a card over the feed', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Solar Rover' })).toBeInTheDocument();
     expect(screen.getByText('First paragraph.')).toBeInTheDocument();
     expect(screen.getByText('Second paragraph.')).toBeInTheDocument();
-    // Fields as tiles, and the footer button of the type.
+    // Fields as tiles. The "View repository" CTA is gone — the Code &
+    // Document Hub tab owns repository links now.
     expect(screen.getByText('Robotics')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /View repository/ })).toHaveAttribute('href', 'https://example.org/repo');
+    expect(screen.queryByRole('link', { name: /View repository/ })).toBeNull();
   });
 
   it('shows attached pictures as a banner and the other files as a download list', async () => {

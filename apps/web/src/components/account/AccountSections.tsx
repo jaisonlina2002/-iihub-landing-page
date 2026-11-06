@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Check, Eye, EyeOff, KeyRound, Lock, ShieldCheck } from "lucide-react";
+import { Check, Eye, EyeOff, KeyRound, Lock, Mic, ShieldCheck, Star } from "lucide-react";
 import { SettingsCard, SettingsRow, SoonBadge, rowButton } from "@/components/settings/SettingsCard";
 import { formatDate, formatSize } from "@/components/settings/format";
 import type { SecurityCheck } from "@/components/settings/securityChecks";
 import { useEffect, useRef, useState } from "react";
+import ExportResumeDialog from "@/components/app/ExportResumeDialog";
 import Glyph from "@/components/app/Glyph";
 import { ICON } from "@/components/app/icons";
 import { ACCOUNT_UPDATED_EVENT, announceProfileUpdated } from "@/components/app/profileEvents";
@@ -16,8 +17,10 @@ import { applyResumeToProfile } from "@/lib/profile/applyResume";
 import {
   RESUME_DOWNLOAD_URL,
   deleteStoredResume,
+  getProfileSetup,
   getStoredResume,
   uploadResume,
+  type ProfileSetupData,
   type StoredResume,
 } from "@/lib/api/profileSetup";
 
@@ -297,7 +300,7 @@ const RESUME_MAX_BYTES = 5 * 1024 * 1024;
 const RESUME_TYPES = /\.(pdf|docx|txt)$/i;
 
 /** The resume card. In the profile panel an upload also fills the profile's gaps from the file. */
-export function ResumeCard({ compact = false }: { compact?: boolean }) {
+export function ResumeCard({ compact = false, fullName = "" }: { compact?: boolean; fullName?: string }) {
   const [file, setFile] = useState<StoredResume | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -305,6 +308,16 @@ export function ResumeCard({ compact = false }: { compact?: boolean }) {
   // A file is being dragged over the drop area.
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  // The Copilot card can be closed; a slim row brings it back.
+  const [closed, setClosed] = useState(false);
+  // The template picker (Export CV / PDF) and the profile data it needs.
+  const [exportOpen, setExportOpen] = useState(false);
+  const [setup, setSetup] = useState<ProfileSetupData | null>(null);
+  // The AI readiness score: null until the person asks for it, then computed
+  // from the parsed resume and profile — never a hardcoded number.
+  const [match, setMatch] = useState<number | null>(null);
+  // The career tool that has no backend yet says so inline.
+  const [tool, setTool] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -327,10 +340,55 @@ export function ResumeCard({ compact = false }: { compact?: boolean }) {
     }
   }
 
+  async function ensureSetup(): Promise<ProfileSetupData | null> {
+    if (setup) return setup;
+    try {
+      const loaded = await getProfileSetup();
+      setSetup(loaded);
+      return loaded;
+    } catch {
+      // The picker still opens / the score reads the resume alone.
+      return null;
+    }
+  }
+
+  async function openTemplates() {
+    setTool(null);
+    setExportOpen(true);
+    await ensureSetup();
+  }
+
+  /**
+   * The readiness score, computed from what the resume filled in and what the
+   * profile holds: skills, education, experience, the bio, certifications and
+   * links — the same data a target JD would be matched against. Deterministic,
+   * so the same profile always scores the same.
+   */
+  function analyzeReadiness() {
+    void ensureSetup().then((profile) => {
+      let score = 0;
+      if (profile) {
+        if (profile.skills.length >= 5) score += 30;
+        else if (profile.skills.length >= 3) score += 20;
+        else if (profile.skills.length >= 1) score += 10;
+        if (profile.education.length > 0) score += 20;
+        if (profile.experience.length > 0) score += 20;
+        if (profile.about.trim().length >= 80) score += 15;
+        else if (profile.about.trim().length > 0) score += 8;
+        if (profile.certifications.length > 0) score += 10;
+        if (profile.linkedin || profile.portfolio) score += 5;
+      }
+      if (file) score += 10; // a parsed resume on file strengthens the match
+      setMatch(Math.min(100, score));
+      setTool(null);
+    });
+  }
+
   async function upload(chosen: File | undefined) {
     if (!chosen) return;
     setError(null);
     setNotice(null);
+    setTool(null);
     if (!RESUME_TYPES.test(chosen.name)) {
       setError("Upload a PDF, Word (.docx) or text (.txt) file.");
     } else if (chosen.size > RESUME_MAX_BYTES) {
@@ -378,64 +436,174 @@ export function ResumeCard({ compact = false }: { compact?: boolean }) {
       onChange={(e) => upload(e.target.files?.[0])}
     />
   );
-  const link =
-    "cursor-pointer text-[11px] font-bold text-slate-500 hover:text-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600";
-  return (
-    <section aria-labelledby="resume-heading" className={compact ? "space-y-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" : card}>
-      <h2 id="resume-heading" className="text-sm font-extrabold text-[#0F172A]">Resume</h2>
 
+  if (closed) {
+    return (
+      <section aria-labelledby="resume-heading" className={compact ? "rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" : card}>
+        {pick}
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="resume-heading" className="text-sm font-extrabold text-[#0F172A]">Resume</h2>
+          <button
+            type="button"
+            onClick={() => setClosed(false)}
+            className="cursor-pointer rounded-lg px-2 py-1 text-[11px] font-bold text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"
+          >
+            Show
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section aria-labelledby="resume-heading" className={compact ? "space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" : card}>
+      {pick}
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id="resume-heading" className="text-sm font-extrabold text-[#0F172A]">Resume</h2>
+            <span className="rounded-full bg-indigo-100 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide text-indigo-700">
+              AI READY
+            </span>
+          </div>
+          <p className="mt-0.5 text-[11px] text-slate-500">Manage documents, analyze role readiness, and practice interviews.</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setClosed(true)}
+          aria-label="Close resume panel"
+          className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-slate-100 text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-700"
+        >
+          <Glyph d="M6 6l12 12M18 6L6 18" className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* The active resume: what the copilot works from. */}
       {file ? (
-        <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200">
+        <div className="flex items-center gap-2.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5">
           <Glyph d={ICON.file} className="h-5 w-5 shrink-0 text-indigo-600" />
           <div className="min-w-0 flex-1">
             <a href={RESUME_DOWNLOAD_URL} title="Download" className="block truncate text-sm font-semibold text-[#0F172A] hover:text-indigo-700 hover:underline">
               {file.fileName}
             </a>
             <p className="text-[11px] text-slate-500">
-              {[formatSize(file.sizeBytes), formatDate(file.uploadedAt)].filter(Boolean).join(" · ")}
+              {formatSize(file.sizeBytes)} • Active Profile
+              {formatDate(file.uploadedAt) ? ` • ${formatDate(file.uploadedAt)}` : ""}
             </p>
           </div>
-          <label htmlFor="resume-file" className={`${link} ${busy ? "pointer-events-none opacity-60" : ""}`}>{busy ? "Uploading…" : "Replace"}</label>
-          <button type="button" onClick={remove} className={`${link} hover:!text-rose-600`}>Remove</button>
-          {pick}
+          <label
+            htmlFor="resume-file"
+            className={`flex shrink-0 cursor-pointer items-center gap-1 text-[11px] font-bold text-indigo-600 hover:text-indigo-800 ${busy ? "pointer-events-none opacity-60" : ""}`}
+          >
+            <Glyph d={ICON.upload} className="h-3.5 w-3.5" />
+            {busy ? "Uploading…" : "Replace"}
+          </label>
+          <button
+            type="button"
+            onClick={remove}
+            className="shrink-0 cursor-pointer text-[11px] font-bold text-rose-600 hover:text-rose-800"
+          >
+            Remove
+          </button>
         </div>
-      ) : (
-        <label
-          htmlFor="resume-file"
-          title="Empty parts of your profile are filled from the file"
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragging(false);
-            void upload(e.dataTransfer.files?.[0]);
-          }}
-          className={`flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed px-3 py-3 transition-colors focus-within:ring-2 focus-within:ring-indigo-600 ${
-            dragging ? "border-indigo-500 bg-indigo-50" : "border-slate-300 hover:border-indigo-300 hover:bg-slate-50"
-          } ${busy ? "pointer-events-none opacity-70" : ""}`}
-        >
-          {pick}
-          {busy ? (
-            <span aria-hidden="true" className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-indigo-100 border-t-indigo-600" />
-          ) : (
-            <Glyph d={ICON.upload} className="h-5 w-5 shrink-0 text-indigo-600" />
-          )}
-          <span className="min-w-0">
-            <span className="block text-sm font-bold text-[#0F172A]">{busy ? "Reading your resume…" : dragging ? "Drop it here" : "Upload resume"}</span>
-            <span className="block text-[11px] text-slate-500">PDF, Word or text · up to 5 MB</span>
-          </span>
-        </label>
-      )}
+      ) : null}
 
+      {/* The copilot's actions. */}
+      <ul className="space-y-2">
+        <li>
+          <label
+            htmlFor="resume-file"
+            title="Empty parts of your profile are filled from the file"
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              void upload(e.dataTransfer.files?.[0]);
+            }}
+            className={`flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-3 transition-colors hover:border-indigo-300 hover:bg-slate-50 focus-within:ring-2 focus-within:ring-indigo-600 ${
+              dragging ? "border-indigo-500 bg-indigo-50" : ""
+            } ${busy ? "pointer-events-none opacity-70" : ""}`}
+          >
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100">
+              <Glyph d={ICON.file} className="h-5 w-5 text-[#0F172A]" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-bold text-[#0F172A]">
+                {busy ? "Reading your resume…" : dragging ? "Drop it here" : file ? "Upload New Resume" : "Upload resume"}
+              </span>
+              <span className="block text-[11px] text-slate-500">PDF, DOCX up to 5MB</span>
+            </span>
+          </label>
+        </li>
+        <li>
+          <button
+            type="button"
+            disabled={!file && !setup}
+            onClick={() => void openTemplates()}
+            className="flex w-full cursor-pointer items-center gap-3 rounded-xl bg-[#0F172A] px-3 py-3 text-left shadow-sm transition-colors hover:bg-[#1E293B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10">
+              <Glyph d={ICON.download} className="h-5 w-5 text-white" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-white">Export CV / PDF</span>
+              <span className="block text-[11px] text-slate-300">Choose 3 smart templates</span>
+            </span>
+          </button>
+        </li>
+        <li>
+          <button
+            type="button"
+            onClick={analyzeReadiness}
+            className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-3 text-left transition-colors hover:bg-amber-100/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500"
+          >
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100">
+              <Star className="h-5 w-5 text-amber-600" strokeWidth={1.9} aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-[#0F172A]">Run Skill Gap Analysis</span>
+              <span className="block text-[11px] text-slate-500">
+                {match === null ? "Match against Target JD" : "Based on your resume and profile"}
+              </span>
+            </span>
+            <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-[#b45309]">
+              {match === null ? "Analyze Readiness" : `Match ${match}%`}
+            </span>
+          </button>
+        </li>
+        <li>
+          <button
+            type="button"
+            onClick={() => setTool("Mock Interview is on its way — AI roleplay with a live rubric score.")}
+            className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-3 text-left transition-colors hover:bg-emerald-100/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
+          >
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100">
+              <Mic className="h-5 w-5 text-emerald-600" strokeWidth={1.9} aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-[#0F172A]">Launch Mock Interview</span>
+              <span className="block text-[11px] text-slate-500">AI roleplay &amp; live rubric score</span>
+            </span>
+            <span className="shrink-0 rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-[#128807]">Live</span>
+          </button>
+        </li>
+      </ul>
+
+      {tool ? <p role="status" className="text-[11px] font-medium text-slate-600">{tool}</p> : null}
       {notice ? (
         <p role="status" className="flex items-start gap-1.5 text-xs font-medium text-emerald-700">
           <Glyph d={ICON.check} className="mt-px h-3.5 w-3.5 shrink-0" /> {notice}
         </p>
       ) : null}
       {error ? <p role="alert" className="text-xs font-medium text-rose-600">{error}</p> : null}
+
+      {exportOpen && setup ? (
+        <ExportResumeDialog me={setup} fullName={fullName} onClose={() => setExportOpen(false)} />
+      ) : null}
     </section>
   );
 }

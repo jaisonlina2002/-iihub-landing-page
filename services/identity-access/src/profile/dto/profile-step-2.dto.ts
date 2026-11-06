@@ -89,6 +89,45 @@ export class EducationEntryDto {
 }
 
 /** One experience row (user_employment). */
+/** One project under an experience row (user_employment.projects JSONB). */
+export class ExperienceProjectDto {
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  projectName!: string;
+
+  @Transform(trimToUndefined)
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  projectRole?: string;
+
+  @Transform(trimToUndefined)
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  techStack?: string;
+
+  @Transform(trimToUndefined)
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  projectDescription?: string;
+
+  @Transform(trimToUndefined)
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  projectUrl?: string;
+
+  @Transform(trimToUndefined)
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  githubUrl?: string;
+}
+
 export class ExperienceEntryDto {
   @Transform(trim)
   @IsString()
@@ -113,6 +152,14 @@ export class ExperienceEntryDto {
   @Min(MONTH_MIN)
   @Max(MONTH_MAX)
   startMonth?: number;
+
+  // Projects worked on at this organisation (stored as JSONB).
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => ExperienceProjectDto)
+  projects?: ExperienceProjectDto[];
 
   // Absent for a current role ("Present" in the UI).
   @IsOptional()

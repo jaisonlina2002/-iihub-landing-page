@@ -17,6 +17,13 @@ export const JPG = Buffer.concat([
   Buffer.from('JFIF-and-the-rest'),
 ]);
 
+export const WEBP = Buffer.concat([
+  Buffer.from('RIFF'),
+  Buffer.from([0x24, 0x00, 0x00, 0x00]), // chunk size, any value passes the sniff
+  Buffer.from('WEBP'),
+  Buffer.from('VP8-and-the-rest'),
+]);
+
 /** A Windows executable header - what a renamed .exe looks like. */
 export const EXE = Buffer.concat([Buffer.from('MZ'), Buffer.alloc(64, 0x90)]);
 
@@ -43,5 +50,6 @@ export const MIME = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   png: 'image/png',
   jpg: 'image/jpeg',
+  webp: 'image/webp',
   zip: 'application/zip',
 } as const;

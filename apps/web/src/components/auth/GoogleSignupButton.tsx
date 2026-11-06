@@ -35,6 +35,14 @@ export default function GoogleSignupButton({
     // Guards a double click while the browser is already on its way out.
     if (redirecting) return;
     setRedirecting(true);
+    // A missing API base quietly starts OAuth against the wrong host (e.g.
+    // localhost on staging) and the redirect never comes back — say so.
+    if (!process.env.NEXT_PUBLIC_API_URL?.trim()) {
+      console.warn(
+        "[auth] NEXT_PUBLIC_API_URL is not set — 'Continue with Google' starts OAuth on the default API base " +
+          `(http://localhost:4000). Set NEXT_PUBLIC_API_URL to the deployed API origin so ${GOOGLE_START_PATH} can redirect back.`,
+      );
+    }
     navigate(`${API_BASE_URL}${GOOGLE_START_PATH}`);
   }
 
