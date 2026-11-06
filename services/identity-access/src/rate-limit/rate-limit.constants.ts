@@ -59,6 +59,12 @@ export const RATE_LIMITS = {
     maxAttempts: 600,
     windowSeconds: 60,
   },
+  // GET /api/notifications (Sprint 6 baseline: list 30/min). Per user; the
+  // bell badge uses the separate, cached unread-count route.
+  NOTIFICATION_LIST: {
+    maxAttempts: 30,
+    windowSeconds: 60,
+  },
   FAILED_LOGIN: {
     maxAttempts: 5,
     windowSeconds: 15 * 60,

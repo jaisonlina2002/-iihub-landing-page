@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   BadRequestException,
   ForbiddenException,
@@ -5,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client';
+import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationCacheService } from './notification-cache.service';
 import { NotificationsGateway } from './notifications.gateway';
@@ -17,6 +19,7 @@ export class NotificationsService {
     private readonly prisma: PrismaService,
     private readonly cache: NotificationCacheService,
     private readonly gateway: NotificationsGateway,
+    private readonly audit: AuditService,
   ) {}
 
   private async getOrCreatePreferences(userId: string) {
@@ -25,6 +28,15 @@ export class NotificationsService {
       create: { userId },
       update: {},
     });
+  }
+
+  eventIdFor(...parts: string[]): string {
+    const digest = createHash('sha256').update(parts.join(':')).digest();
+    const versioned = Buffer.from(digest.subarray(0, 16));
+    versioned[6] = (versioned[6] & 0x0f) | 0x40;
+    versioned[8] = (versioned[8] & 0x3f) | 0x80;
+    const hex = versioned.toString('hex');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   }
 
   async write(input: {
@@ -143,13 +155,20 @@ export class NotificationsService {
   }
 
   async markAllRead(userId: string) {
-    await this.prisma.notification.updateMany({
+    const { count: marked } = await this.prisma.notification.updateMany({
       where: {
         userId,
         isRead: false,
         deletedAt: null,
       },
       data: { isRead: true },
+    });
+    await this.audit.logAction({
+      actorId: userId,
+      actorType: 'user',
+      action: 'notification_mark_all_read',
+      entityType: 'notification',
+      newValue: { marked },
     });
 
     const count = await this.cache.refreshUnreadCount(userId);
@@ -172,10 +191,21 @@ export class NotificationsService {
     userId: string,
     dto: UpdateNotificationPreferencesDto,
   ) {
-    await this.getOrCreatePreferences(userId);
-    return this.prisma.notificationPreference.update({
+    const before = await this.preferences(userId);
+    await this.prisma.notificationPreference.update({
       where: { userId },
       data: dto,
     });
+    const after = await this.preferences(userId);
+    await this.audit.logAction({
+      actorId: userId,
+      actorType: 'user',
+      action: 'notification_pref_change',
+      entityType: 'notification_preferences',
+      entityId: userId,
+      oldValue: before,
+      newValue: after,
+    });
+    return after;
   }
 }

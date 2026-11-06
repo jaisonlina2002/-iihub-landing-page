@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { randomUUID } from 'node:crypto';
 
 import { Prisma } from '../generated/prisma/client';
+import type { AuditService } from '../audit/audit.service';
 import { NotificationCacheService } from './notification-cache.service';
 import { NotificationsGateway } from './notifications.gateway';
 import { NotificationsService } from './notifications.service';
@@ -121,14 +122,16 @@ function setup() {
   };
 
   const gateway = { emitToUser: jest.fn() };
+  const audit = { logAction: jest.fn(async (_input: Record<string, unknown>) => undefined) };
 
   const service = new NotificationsService(
     prisma as never,
     cache as unknown as NotificationCacheService,
     gateway as unknown as NotificationsGateway,
+    audit as unknown as AuditService,
   );
 
-  return { service, prisma, cache, gateway, notifications, preferences };
+  return { service, prisma, cache, gateway, audit, notifications, preferences };
 }
 
 describe('NotificationsService', () => {
@@ -208,5 +211,30 @@ describe('NotificationsService', () => {
       customJobs: true,
       customCity: false,
     });
+  });
+
+  it('records an audit row when everything is marked read', async () => {
+    const { service, audit, notifications } = setup();
+    notifications.push(
+      { id: 'n1', userId: 'u1', type: 'post_liked', title: 'A', isRead: false, eventId: 'e1', createdAt: new Date(), deletedAt: null },
+    );
+    await service.markAllRead('u1');
+    expect(audit.logAction).toHaveBeenCalledWith(
+      expect.objectContaining({ actorId: 'u1', actorType: 'user', action: 'notification_mark_all_read', newValue: { marked: 1 } }),
+    );
+  });
+
+  it('audits a preference change with the before and after, and returns the GET shape', async () => {
+    const { service, audit } = setup();
+    const result = await service.updatePreferences('u1', { customJobs: true });
+    expect(result).toEqual({ inApp: true, emailDigest: false, customJobs: true, customCity: false, customCollege: false });
+    expect(audit.logAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: 'u1',
+        action: 'notification_pref_change',
+        oldValue: expect.objectContaining({ customJobs: false }),
+        newValue: expect.objectContaining({ customJobs: true }),
+      }),
+    );
   });
 });

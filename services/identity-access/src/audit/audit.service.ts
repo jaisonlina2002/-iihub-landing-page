@@ -52,6 +52,9 @@ export const USER_ACTIONS = [
   'name_change',
   // M2-4-06: an organisation and its one admin sign up together.
   'org_register',
+  // Sprint 6 notifications: a person changing what the bell and email send them.
+  'notification_pref_change',
+  'notification_mark_all_read',
 ] as const;
 
 export type UserActionKind = (typeof USER_ACTIONS)[number];
