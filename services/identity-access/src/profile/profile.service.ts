@@ -148,6 +148,24 @@ export const asCertificationList = (certifications: unknown): CertificationView[
  * userId in any path, so one person can never reach another's profile.
  */
 @Injectable()
+/** Coerces the JSONB projects column into the API shape, dropping junk rows. */
+function asProjectList(value: unknown): Array<Record<string, string>> {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(
+      (project): project is Record<string, unknown> =>
+        typeof project === 'object' && project !== null && typeof project.projectName === 'string',
+    )
+    .map((project) => ({
+      projectName: project.projectName,
+      projectRole: typeof project.projectRole === 'string' ? project.projectRole : '',
+      techStack: typeof project.techStack === 'string' ? project.techStack : '',
+      projectDescription: typeof project.projectDescription === 'string' ? project.projectDescription : '',
+      projectUrl: typeof project.projectUrl === 'string' ? project.projectUrl : '',
+      githubUrl: typeof project.githubUrl === 'string' ? project.githubUrl : '',
+    }));
+}
+
 export class ProfileService {
   constructor(private readonly prisma: PrismaService) {}
 
@@ -290,6 +308,7 @@ export class ProfileService {
             data: dto.experience.map((entry) => ({
               userId,
               organisationName: entry.organisation,
+              projects: entry.projects ?? undefined,
               title: entry.title,
               startYear: entry.startYear ?? null,
               startMonth: entry.startMonth ?? null,
@@ -518,6 +537,7 @@ export class ProfileService {
       })),
       experience: row.employment.map((entry) => ({
         organisation: entry.organisationName,
+        projects: asProjectList(entry.projects),
         title: entry.title,
         startYear: entry.startYear,
         startMonth: entry.startMonth,

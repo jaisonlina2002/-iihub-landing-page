@@ -276,6 +276,7 @@ model UserEmployment {
   organizationId    String?   @map("organization_id") @db.Uuid
   institutionId     String?   @map("institution_id") @db.Uuid
   title             String    @db.VarChar(150)
+  projects          Json?
   description       String?   @db.Text
   employmentType    String?   @map("employment_type") @db.VarChar(30)
   startYear         Int?      @map("start_year") @db.Integer
