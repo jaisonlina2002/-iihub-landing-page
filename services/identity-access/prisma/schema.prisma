@@ -70,6 +70,7 @@ model User {
   postLikes       PostLike[]
   postReshares    PostReshare[]
   postComments    PostComment[]
+  postApplications PostApplication[]
   @@map("users")
 }
 
@@ -404,6 +405,7 @@ model Post {
   likes       PostLike[]
   reshares    PostReshare[]
   comments    PostComment[]
+  applications PostApplication[]
 
   // NOTE: the indexes that matter for the feed and the drafts list are PARTIAL,
   // and Prisma cannot express a partial index, so they live in raw SQL
@@ -448,6 +450,30 @@ model PostAttachment {
 
   @@unique([postId, storageRef])
   @@map("post_attachments")
+}
+
+// An application from an individual to a post published by an
+// organisation/institution account. The resume is never copied: the receiving
+// admin reads the applicant's live profile resume at view time. Free to
+// apply; one application per person per post.
+model PostApplication {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId      String   @map("post_id") @db.Uuid
+  applicantId String   @map("applicant_id") @db.Uuid
+  // Optional cover note. Never holds a file path or URL.
+  note        String?  @db.VarChar(2000)
+  // CHECK in the 20261106090000 migration: submitted | shortlisted | rejected | withdrawn
+  status      String   @db.VarChar(20)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @default(now()) @map("updated_at") @db.Timestamptz
+
+  post      Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  applicant User @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, applicantId])
+  @@index([postId])
+  @@index([applicantId])
+  @@map("post_applications")
 }
 
 // Append-only credit ledger (a DB trigger rejects UPDATE and DELETE, like

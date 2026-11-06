@@ -8,6 +8,7 @@ import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { AccountController } from '../account/account.controller';
 import { InstitutionAcademicController } from '../academic/institution-academic.controller';
 import { OrgLogoController } from '../logo/org-logo.controller';
+import { ApplicationsController } from '../applications/applications.controller';
 import { AppController } from '../app.controller';
 import { HealthController } from '../health/health.controller';
 import { OrganisationProfileController } from '../organisation/organisation-profile.controller';
@@ -115,6 +116,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'health.controller.ts', controller: HealthController },
   { file: 'institution-academic.controller.ts', controller: InstitutionAcademicController },
   { file: 'org-logo.controller.ts', controller: OrgLogoController },
+  { file: 'applications.controller.ts', controller: ApplicationsController },
   { file: 'auth.controller.ts', controller: AuthController },
   { file: 'google-auth.controller.ts', controller: GoogleAuthController },
   { file: 'org-auth.controller.ts', controller: OrgAuthController },
@@ -222,6 +224,15 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/account/password': 'session',
   'POST /api/account/contact/send-code': 'session',
   'POST /api/account/contact/verify': 'session',
+  // In-app applications: individuals apply and see their own; entity admins
+  // see their own account's received applications (bound to the post).
+  'POST /api/applications/': 'account-types:individual',
+  'GET /api/applications/state': 'account-types:individual',
+  'GET /api/applications/sent': 'account-types:individual',
+  'POST /api/applications/:id/withdraw': 'account-types:individual',
+  'GET /api/applications/received': 'account-types:institution+organization',
+  'PATCH /api/applications/:id': 'account-types:institution+organization',
+  'GET /api/applications/:id/resume': 'account-types:institution+organization',
   // Organisation and institution logos: the account is resolved from the
   // session (active admin of that account), individuals and non-admins 403.
   // The file is never served until a malware scan moves it to the clean area.
