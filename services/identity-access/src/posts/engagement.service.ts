@@ -1,6 +1,8 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../notifications/notification-types';
 
 /** Longest comment, same as the database column. */
 export const COMMENT_MAX = 1000;
@@ -32,7 +34,12 @@ const EMPTY: PostStats = { likes: 0, comments: 0, reshares: 0, liked: false, res
  */
 @Injectable()
 export class EngagementService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(EngagementService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly notifications?: NotificationsService,
+  ) {}
 
   /** Counts and the reader's own state for many posts, in four queries. */
   async statsFor(postIds: string[], viewerId: string): Promise<Map<string, PostStats>> {
@@ -82,13 +89,14 @@ export class EngagementService {
   }
 
   async setLike(viewerId: string, postId: string, on: boolean): Promise<PostStats> {
-    await this.requirePublished(postId);
+    const post = await this.requirePublished(postId);
     if (on) {
       await this.prisma.postLike.upsert({
         where: { postId_userId: { postId, userId: viewerId } },
         create: { postId, userId: viewerId },
         update: {},
       });
+      await this.notifyPostAuthor(post, viewerId, NotificationType.POST_LIKED, 'Someone liked your post');
     } else {
       await this.prisma.postLike.deleteMany({ where: { postId, userId: viewerId } });
     }
@@ -135,7 +143,7 @@ export class EngagementService {
   }
 
   async addComment(viewerId: string, postId: string, text: string): Promise<{ comment: CommentView }> {
-    await this.requirePublished(postId);
+    const post = await this.requirePublished(postId);
     const body = (text ?? '').trim();
     if (body.length === 0) throw new BadRequestException('Write something before posting.');
     if (body.length > COMMENT_MAX) {
@@ -150,6 +158,8 @@ export class EngagementService {
         author: { select: { fullName: true, avatarUrl: true } },
       },
     });
+    // Each comment is its own event, so the author hears about every one.
+    await this.notifyPostAuthor(post, viewerId, NotificationType.COMMENT, 'New comment on your post', row.id);
     return {
       comment: {
         id: row.id,
@@ -172,11 +182,39 @@ export class EngagementService {
     await this.prisma.postComment.update({ where: { id: commentId }, data: { deletedAt: new Date() } });
   }
 
-  private async requirePublished(postId: string): Promise<void> {
+  private async requirePublished(postId: string): Promise<{ id: string; authorId: string; title: string | null }> {
     const post = await this.prisma.post.findFirst({
       where: { id: postId, status: 'published', deletedAt: null },
-      select: { id: true },
+      select: { id: true, authorId: true, title: true },
     });
     if (!post) throw new NotFoundException('Post not found.');
+    return post;
+  }
+
+  private async notifyPostAuthor(
+    post: { id: string; authorId: string; title: string | null },
+    actorId: string,
+    type: string,
+    title: string,
+    discriminator?: string,
+  ): Promise<void> {
+    if (!this.notifications || post.authorId === actorId) return;
+    try {
+      await this.notifications.write({
+        userId: post.authorId,
+        type,
+        title,
+        body: post.title ?? undefined,
+        actorId,
+        entityType: 'post',
+        entityId: post.id,
+        // A like is one event per person and post, however often it is toggled.
+        // A comment adds its own id, so a second comment still notifies.
+        eventId: this.notifications.eventIdFor(...[type, post.id, actorId, discriminator].filter((part): part is string => Boolean(part))),
+      });
+    } catch (error) {
+      // The like or comment is already saved; a notification problem must not fail it.
+      this.logger.warn(`notification.engagement.failed type=${type} post=${post.id} reason=${(error as Error).message.slice(0, 80)}`);
+    }
   }
 }

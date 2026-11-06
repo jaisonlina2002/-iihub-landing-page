@@ -505,6 +505,7 @@ model Notification {
 
   @@index([userId, isRead, createdAt(sort: Desc)])
   @@index([userId, createdAt(sort: Desc)])
+  @@index([createdAt])
   @@map("notifications")
 }
 

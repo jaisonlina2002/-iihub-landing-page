@@ -3,7 +3,9 @@ import {
   ForbiddenException,
   HttpException,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { Post } from '../../generated/prisma/client';
@@ -13,6 +15,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { PostAccessService, POST_NOT_FOUND } from '../attachments/post-access.service';
 import { publishRequiredFields } from '../post-types';
 import type { CreateDraftDto, UpdateDraftDto } from './dto/draft.dto';
+import { NotificationsService } from '../../notifications/notifications.service';
+import { NotificationType } from '../../notifications/notification-types';
 
 export const POST_ERRORS = {
   NO_ACCOUNT: 'This account cannot create posts.',
@@ -101,10 +105,13 @@ function toView(post: Post): PostView {
  */
 @Injectable()
 export class PostsService {
+  private readonly logger = new Logger(PostsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly rbac: RbacService,
     private readonly access: PostAccessService,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   async createDraft(userId: string, dto: CreateDraftDto): Promise<PostView> {
@@ -264,7 +271,7 @@ export class PostsService {
   async publish(userId: string, postId: string): Promise<PublishResult> {
     const target = await this.access.findManageablePost(userId, postId);
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx): Promise<PublishResult> => {
       // Lock the post row: two publishes of the same post run one after the
       // other, and the second sees the first one's result.
       await tx.$queryRaw`SELECT id FROM posts WHERE id = ${postId}::uuid FOR UPDATE`;
@@ -308,6 +315,34 @@ export class PostsService {
       const published = await tx.post.findUniqueOrThrow({ where: { id: postId } });
       return { post: toView(published), charged: true };
     });
+
+    // After the commit, never inside it: a person is only told about a publish
+    // that really happened, and a notification problem cannot undo one. The
+    // event id is fixed by the post, so a replay cannot notify twice.
+    if (result.charged) this.notifyPublished(userId, postId, result.post.title);
+    return result;
+  }
+
+  /** Best effort: the publish is already done and paid for, so a failure here is only logged. */
+  private notifyPublished(userId: string, postId: string, title: string | null): void {
+    const notifications = this.notifications;
+    if (!notifications) return;
+    void Promise.resolve()
+      .then(() =>
+        notifications.write({
+          userId,
+          type: NotificationType.WALLET_CHANGE,
+          title: 'Credit charged to publish post',
+          body: title ?? 'Post published',
+          actorId: userId,
+          entityType: 'post',
+          entityId: postId,
+          eventId: notifications.eventIdFor('wallet_change', 'publish', postId),
+        }),
+      )
+      .catch((error: unknown) => {
+        this.logger.warn(`notification.publish.failed post=${postId} reason=${(error as Error).message.slice(0, 80)}`);
+      });
   }
 
   /**
