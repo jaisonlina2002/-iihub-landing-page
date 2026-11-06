@@ -20,10 +20,14 @@ describe('ProfileService', () => {
   const userFindUnique = jest.fn<(...args: unknown[]) => Promise<unknown>>();
   const userFindFirst = jest.fn<(...args: unknown[]) => Promise<unknown>>();
   const userUpdate = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-  const educationDeleteMany = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-  const educationCreateMany = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-  const employmentDeleteMany = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-  const employmentCreateMany = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const educationDeleteMany =
+    jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const educationCreateMany =
+    jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const employmentDeleteMany =
+    jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const employmentCreateMany =
+    jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
   const prisma = {
     user: {
@@ -39,18 +43,19 @@ describe('ProfileService', () => {
       deleteMany: employmentDeleteMany,
       createMany: employmentCreateMany,
     },
-    $transaction: jest.fn<(fn: (tx: unknown) => Promise<unknown>) => Promise<unknown>>(
-      async (fn) =>
-        fn({
-          userEducation: {
-            deleteMany: educationDeleteMany,
-            createMany: educationCreateMany,
-          },
-          userEmployment: {
-            deleteMany: employmentDeleteMany,
-            createMany: employmentCreateMany,
-          },
-        }),
+    $transaction: jest.fn<
+      (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown>
+    >(async (fn) =>
+      fn({
+        userEducation: {
+          deleteMany: educationDeleteMany,
+          createMany: educationCreateMany,
+        },
+        userEmployment: {
+          deleteMany: employmentDeleteMany,
+          createMany: employmentCreateMany,
+        },
+      }),
     ),
   };
 
@@ -130,7 +135,9 @@ describe('ProfileService', () => {
       await service.saveStep1(USER_ID, { username: 'new.handle' });
 
       expect(userUpdate).toHaveBeenCalledWith(
-        expect.objectContaining({ data: expect.objectContaining({ username: 'new.handle' }) }),
+        expect.objectContaining({
+          data: expect.objectContaining({ username: 'new.handle' }),
+        }),
       );
     });
 
@@ -148,7 +155,10 @@ describe('ProfileService', () => {
         freshUser({ usernameChangedAt: YESTERDAY }),
       );
 
-      await service.saveStep1(USER_ID, { username: 'asha.k', location: 'Kochi' });
+      await service.saveStep1(USER_ID, {
+        username: 'asha.k',
+        location: 'Kochi',
+      });
 
       expect(userUpdate).toHaveBeenCalledWith({
         where: { id: USER_ID },
@@ -163,7 +173,9 @@ describe('ProfileService', () => {
       await service.saveStep1(USER_ID, { avatarUrl });
 
       expect(userUpdate).toHaveBeenCalledWith(
-        expect.objectContaining({ data: expect.objectContaining({ avatarUrl }) }),
+        expect.objectContaining({
+          data: expect.objectContaining({ avatarUrl }),
+        }),
       );
     });
 
@@ -171,14 +183,18 @@ describe('ProfileService', () => {
       await service.saveStep1(USER_ID, { avatarUrl: null });
 
       expect(userUpdate).toHaveBeenCalledWith(
-        expect.objectContaining({ data: expect.objectContaining({ avatarUrl: null }) }),
+        expect.objectContaining({
+          data: expect.objectContaining({ avatarUrl: null }),
+        }),
       );
     });
 
     it('leaves the picture alone when the field is absent', async () => {
       await service.saveStep1(USER_ID, { location: 'Kochi' });
 
-      const data = (userUpdate.mock.calls[0][0] as { data: Record<string, unknown> }).data;
+      const data = (
+        userUpdate.mock.calls[0][0] as { data: Record<string, unknown> }
+      ).data;
       expect('avatarUrl' in data).toBe(false);
     });
   });
@@ -197,7 +213,9 @@ describe('ProfileService', () => {
         ],
       });
 
-      expect(educationDeleteMany).toHaveBeenCalledWith({ where: { userId: USER_ID } });
+      expect(educationDeleteMany).toHaveBeenCalledWith({
+        where: { userId: USER_ID },
+      });
       expect(educationCreateMany).toHaveBeenCalledWith({
         data: [
           {
@@ -221,38 +239,127 @@ describe('ProfileService', () => {
       await service.saveStep2(USER_ID, { experience: [] });
 
       expect(educationDeleteMany).not.toHaveBeenCalled();
-      expect(employmentDeleteMany).toHaveBeenCalledWith({ where: { userId: USER_ID } });
+      expect(employmentDeleteMany).toHaveBeenCalledWith({
+        where: { userId: USER_ID },
+      });
       expect(employmentCreateMany).not.toHaveBeenCalled();
+    });
+
+    it('stores nested projects exactly as sent (the read side drops malformed rows)', async () => {
+      // Write-path contract: experience.projects is passed straight through
+      // as the JSONB value - the write trusts the form's array - so whatever
+      // the client sent reaches the column. Dropping junk is the read
+      // side's job (presentSetup -> asProjectList), pinned in getSetup.
+      const valid = {
+        projectName: 'Campus Portal',
+        projectRole: 'Frontend lead',
+        techStack: 'Next.js',
+        projectDescription: 'Student portal.',
+        projectUrl: 'https://example.com/p',
+        githubUrl: 'https://github.com/example/portal',
+      };
+      // Casting: the form's DTO validates rows at the HTTP edge; here the
+      // JSONB write path must survive a malformed row and the read side
+      // must be the layer that drops it.
+      const junk = { no: 'name' } as never;
+      await service.saveStep2(USER_ID, {
+        experience: [
+          {
+            organisation: 'Acme',
+            title: 'Engineer',
+            projects: [valid, junk] as never,
+          },
+        ],
+      });
+
+      const experience = (
+        employmentCreateMany.mock.calls[0][0] as { data: unknown[] }
+      ).data;
+      expect(experience).toHaveLength(1);
+      expect(experience[0]).toMatchObject({
+        organisationName: 'Acme',
+        title: 'Engineer',
+        projects: [valid, junk],
+      });
     });
 
     it('stores several entries and their months', async () => {
       await service.saveStep2(USER_ID, {
         education: [
-          { institution: 'IITM', level: 'bachelor', startYear: 2018, startMonth: 8, endYear: 2022, endMonth: 5 },
-          { institution: 'IISc', level: 'master', startYear: 2022, startMonth: 8 },
+          {
+            institution: 'IITM',
+            level: 'bachelor',
+            startYear: 2018,
+            startMonth: 8,
+            endYear: 2022,
+            endMonth: 5,
+          },
+          {
+            institution: 'IISc',
+            level: 'master',
+            startYear: 2022,
+            startMonth: 8,
+          },
         ],
         experience: [
-          { organisation: 'Acme', title: 'Intern', startYear: 2021, startMonth: 6, endYear: 2021, endMonth: 8 },
-          { organisation: 'Globex', title: 'Engineer', startYear: 2022, startMonth: 9 },
+          {
+            organisation: 'Acme',
+            title: 'Intern',
+            startYear: 2021,
+            startMonth: 6,
+            endYear: 2021,
+            endMonth: 8,
+          },
+          {
+            organisation: 'Globex',
+            title: 'Engineer',
+            startYear: 2022,
+            startMonth: 9,
+          },
         ],
       });
 
-      const education = (educationCreateMany.mock.calls[0][0] as { data: unknown[] }).data;
+      const education = (
+        educationCreateMany.mock.calls[0][0] as { data: unknown[] }
+      ).data;
       expect(education).toHaveLength(2);
-      expect(education[0]).toMatchObject({ startYear: 2018, startMonth: 8, endYear: 2022, endMonth: 5 });
-      expect(education[1]).toMatchObject({ startYear: 2022, startMonth: 8, endYear: null, endMonth: null });
+      expect(education[0]).toMatchObject({
+        startYear: 2018,
+        startMonth: 8,
+        endYear: 2022,
+        endMonth: 5,
+      });
+      expect(education[1]).toMatchObject({
+        startYear: 2022,
+        startMonth: 8,
+        endYear: null,
+        endMonth: null,
+      });
 
-      const experience = (employmentCreateMany.mock.calls[0][0] as { data: unknown[] }).data;
+      const experience = (
+        employmentCreateMany.mock.calls[0][0] as { data: unknown[] }
+      ).data;
       expect(experience).toHaveLength(2);
       expect(experience[0]).toMatchObject({ startMonth: 6, endMonth: 8 });
-      expect(experience[1]).toMatchObject({ startMonth: 9, endYear: null, endMonth: null });
+      expect(experience[1]).toMatchObject({
+        startMonth: 9,
+        endYear: null,
+        endMonth: null,
+      });
     });
 
     it('refuses an end month before the start month in the same year', async () => {
       await expect(
         service.saveStep2(USER_ID, {
           experience: [
-            { organisation: 'X', title: 'Y', startYear: 2022, startMonth: 9, endYear: 2022, endMonth: 3 },
+            {
+              organisation: 'X',
+              title: 'Y',
+              startYear: 2022,
+              startMonth: 9,
+              endYear: 2022,
+              endMonth: 3,
+            },
           ],
         }),
       ).rejects.toMatchObject({ status: 400 });
@@ -263,7 +370,14 @@ describe('ProfileService', () => {
       await expect(
         service.saveStep2(USER_ID, {
           experience: [
-            { organisation: 'A', title: 'B', startYear: 2022, startMonth: 5, endYear: 2022, endMonth: 5 },
+            {
+              organisation: 'A',
+              title: 'B',
+              startYear: 2022,
+              startMonth: 5,
+              endYear: 2022,
+              endMonth: 5,
+            },
             { organisation: 'C', title: 'D', startYear: 2022, endYear: 2022 },
           ],
         }),
@@ -273,31 +387,80 @@ describe('ProfileService', () => {
     it('stores several entries and their months', async () => {
       await service.saveStep2(USER_ID, {
         education: [
-          { institution: 'IITM', level: 'bachelor', startYear: 2018, startMonth: 8, endYear: 2022, endMonth: 5 },
-          { institution: 'IISc', level: 'master', startYear: 2022, startMonth: 8 },
+          {
+            institution: 'IITM',
+            level: 'bachelor',
+            startYear: 2018,
+            startMonth: 8,
+            endYear: 2022,
+            endMonth: 5,
+          },
+          {
+            institution: 'IISc',
+            level: 'master',
+            startYear: 2022,
+            startMonth: 8,
+          },
         ],
         experience: [
-          { organisation: 'Acme', title: 'Intern', startYear: 2021, startMonth: 6, endYear: 2021, endMonth: 8 },
-          { organisation: 'Globex', title: 'Engineer', startYear: 2022, startMonth: 9 },
+          {
+            organisation: 'Acme',
+            title: 'Intern',
+            startYear: 2021,
+            startMonth: 6,
+            endYear: 2021,
+            endMonth: 8,
+          },
+          {
+            organisation: 'Globex',
+            title: 'Engineer',
+            startYear: 2022,
+            startMonth: 9,
+          },
         ],
       });
 
-      const education = (educationCreateMany.mock.calls[0][0] as { data: unknown[] }).data;
+      const education = (
+        educationCreateMany.mock.calls[0][0] as { data: unknown[] }
+      ).data;
       expect(education).toHaveLength(2);
-      expect(education[0]).toMatchObject({ startYear: 2018, startMonth: 8, endYear: 2022, endMonth: 5 });
-      expect(education[1]).toMatchObject({ startYear: 2022, startMonth: 8, endYear: null, endMonth: null });
+      expect(education[0]).toMatchObject({
+        startYear: 2018,
+        startMonth: 8,
+        endYear: 2022,
+        endMonth: 5,
+      });
+      expect(education[1]).toMatchObject({
+        startYear: 2022,
+        startMonth: 8,
+        endYear: null,
+        endMonth: null,
+      });
 
-      const experience = (employmentCreateMany.mock.calls[0][0] as { data: unknown[] }).data;
+      const experience = (
+        employmentCreateMany.mock.calls[0][0] as { data: unknown[] }
+      ).data;
       expect(experience).toHaveLength(2);
       expect(experience[0]).toMatchObject({ startMonth: 6, endMonth: 8 });
-      expect(experience[1]).toMatchObject({ startMonth: 9, endYear: null, endMonth: null });
+      expect(experience[1]).toMatchObject({
+        startMonth: 9,
+        endYear: null,
+        endMonth: null,
+      });
     });
 
     it('refuses an end month before the start month in the same year', async () => {
       await expect(
         service.saveStep2(USER_ID, {
           experience: [
-            { organisation: 'X', title: 'Y', startYear: 2022, startMonth: 9, endYear: 2022, endMonth: 3 },
+            {
+              organisation: 'X',
+              title: 'Y',
+              startYear: 2022,
+              startMonth: 9,
+              endYear: 2022,
+              endMonth: 3,
+            },
           ],
         }),
       ).rejects.toMatchObject({ status: 400 });
@@ -308,7 +471,14 @@ describe('ProfileService', () => {
       await expect(
         service.saveStep2(USER_ID, {
           experience: [
-            { organisation: 'A', title: 'B', startYear: 2022, startMonth: 5, endYear: 2022, endMonth: 5 },
+            {
+              organisation: 'A',
+              title: 'B',
+              startYear: 2022,
+              startMonth: 5,
+              endYear: 2022,
+              endMonth: 5,
+            },
             { organisation: 'C', title: 'D', startYear: 2022, endYear: 2022 },
           ],
         }),
@@ -319,7 +489,12 @@ describe('ProfileService', () => {
       await expect(
         service.saveStep2(USER_ID, {
           education: [
-            { institution: 'X', level: 'master', startYear: 2020, endYear: 2019 },
+            {
+              institution: 'X',
+              level: 'master',
+              startYear: 2020,
+              endYear: 2019,
+            },
           ],
         }),
       ).rejects.toMatchObject({ status: 400 });
@@ -368,7 +543,12 @@ describe('ProfileService', () => {
     it('stores certifications as { name, issuer, year, credential_url }, and leaves the rest alone', async () => {
       await service.saveStep3(USER_ID, {
         certifications: [
-          { name: 'AWS Cloud Practitioner', issuer: 'Amazon', year: 2025, credentialUrl: 'https://aws.amazon.com/v/1' },
+          {
+            name: 'AWS Cloud Practitioner',
+            issuer: 'Amazon',
+            year: 2025,
+            credentialUrl: 'https://aws.amazon.com/v/1',
+          },
           { name: 'NPTEL Python', issuer: 'IIT Madras' },
         ],
       });
@@ -377,8 +557,18 @@ describe('ProfileService', () => {
         where: { id: USER_ID },
         data: {
           certifications: [
-            { name: 'AWS Cloud Practitioner', issuer: 'Amazon', year: 2025, credential_url: 'https://aws.amazon.com/v/1' },
-            { name: 'NPTEL Python', issuer: 'IIT Madras', year: null, credential_url: null },
+            {
+              name: 'AWS Cloud Practitioner',
+              issuer: 'Amazon',
+              year: 2025,
+              credential_url: 'https://aws.amazon.com/v/1',
+            },
+            {
+              name: 'NPTEL Python',
+              issuer: 'IIT Madras',
+              year: null,
+              credential_url: null,
+            },
           ],
         },
       });
@@ -386,13 +576,16 @@ describe('ProfileService', () => {
 
     it('an empty list clears the certifications', async () => {
       await service.saveStep3(USER_ID, { certifications: [] });
-      expect(userUpdate).toHaveBeenCalledWith({ where: { id: USER_ID }, data: { certifications: [] } });
+      expect(userUpdate).toHaveBeenCalledWith({
+        where: { id: USER_ID },
+        data: { certifications: [] },
+      });
     });
 
     describe('savePrivacy (visibility and contact privacy)', () => {
       const updated = () => {
         const call = userUpdate.mock.calls[0];
-        return (call ? (call[0] as { data: Record<string, unknown> }).data : {});
+        return call ? (call[0] as { data: Record<string, unknown> }).data : {};
       };
 
       beforeEach(() => {
@@ -415,14 +608,21 @@ describe('ProfileService', () => {
 
       it('refuses a custom profile that names nobody', async () => {
         await expect(
-          service.savePrivacy(USER_ID, { visibility: 'custom', visibilityAudience: [] }),
+          service.savePrivacy(USER_ID, {
+            visibility: 'custom',
+            visibilityAudience: [],
+          }),
         ).rejects.toMatchObject({ status: 400 });
         expect(userUpdate).not.toHaveBeenCalled();
       });
 
       it('clears the audience when the profile goes back to public or private', async () => {
         userFindUnique.mockResolvedValue(
-          freshUser({ visibility: 'custom', visibilityAudience: ['college'], visibilityPeople: ['ravi.s'] }),
+          freshUser({
+            visibility: 'custom',
+            visibilityAudience: ['college'],
+            visibilityPeople: ['ravi.s'],
+          }),
         );
         await service.savePrivacy(USER_ID, { visibility: 'private' });
 
@@ -435,7 +635,11 @@ describe('ProfileService', () => {
 
       it('keeps the saved audience when only one part of a custom choice changes', async () => {
         userFindUnique.mockResolvedValue(
-          freshUser({ visibility: 'custom', visibilityAudience: ['school'], visibilityPeople: [] }),
+          freshUser({
+            visibility: 'custom',
+            visibilityAudience: ['school'],
+            visibilityPeople: [],
+          }),
         );
         await service.savePrivacy(USER_ID, { visibilityPeople: ['ravi.s'] });
 
@@ -481,7 +685,12 @@ describe('ProfileService', () => {
         skills: ['react'],
         languages: [{ language: 'Tamil', level: 'native' }],
         certifications: [
-          { name: 'AWS Cloud Practitioner', issuer: 'Amazon', year: 2025, credential_url: 'https://aws.amazon.com/v/1' },
+          {
+            name: 'AWS Cloud Practitioner',
+            issuer: 'Amazon',
+            year: 2025,
+            credential_url: 'https://aws.amazon.com/v/1',
+          },
           { issuer: 'No name, so left out' },
         ],
         socialLinks: { linkedin: 'https://linkedin.com/in/asha' },
@@ -536,11 +745,54 @@ describe('ProfileService', () => {
         skills: ['react'],
         languages: [{ name: 'Tamil', level: 'native' }],
         certifications: [
-          { name: 'AWS Cloud Practitioner', issuer: 'Amazon', year: 2025, credentialUrl: 'https://aws.amazon.com/v/1' },
+          {
+            name: 'AWS Cloud Practitioner',
+            issuer: 'Amazon',
+            year: 2025,
+            credentialUrl: 'https://aws.amazon.com/v/1',
+          },
         ],
         linkedin: 'https://linkedin.com/in/asha',
         portfolio: 'https://asha.dev',
       });
+    });
+
+    it('drops malformed project rows instead of trusting the column', async () => {
+      const valid = {
+        projectName: 'Campus Portal',
+        projectRole: 'Frontend lead',
+        techStack: 'Next.js',
+        projectDescription: 'Student portal.',
+        projectUrl: 'https://example.com/p',
+        githubUrl: 'https://github.com/example/portal',
+      };
+      userFindUnique.mockResolvedValue({
+        username: 'asha.k',
+        usernameChangedAt: null,
+        location: null,
+        bio: null,
+        avatarUrl: null,
+        accountRole: null,
+        skills: [],
+        languages: [],
+        certifications: [],
+        socialLinks: {},
+        portfolioUrl: null,
+        educations: [],
+        employment: [
+          {
+            id: 'x1',
+            organisationName: 'Acme',
+            title: 'Engineer',
+            startYear: 2022,
+            endYear: null,
+            projects: [valid, { no: 'name' }, 'junk', 42],
+          },
+        ],
+      });
+
+      const presented = await service.getSetup(USER_ID);
+      expect(presented.experience[0].projects).toEqual([valid]);
     });
 
     it('answers 404 when the account row is gone', async () => {
