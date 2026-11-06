@@ -11,7 +11,8 @@
 
 export interface ParsedEducation {
   institution: string;
-  level: 'school' | 'higher_secondary' | 'diploma' | 'bachelor' | 'master' | 'phd';
+  level:
+    'school' | 'higher_secondary' | 'diploma' | 'bachelor' | 'master' | 'phd';
   degree?: string;
   startYear?: number;
   startMonth?: number;
@@ -235,15 +236,22 @@ const DEGREES: { pattern: RegExp; level: ParsedEducation['level'] }[] = [
     level: 'higher_secondary',
   },
   {
-    pattern: /\b(sslc|ssc|10th|class x\b|matriculation|secondary school|high school|cbse|icse)\b/i,
+    pattern:
+      /\b(sslc|ssc|10th|class x\b|matriculation|secondary school|high school|cbse|icse)\b/i,
     level: 'school',
   },
 ];
 
 const SPOKEN_LEVELS: { pattern: RegExp; level: string }[] = [
   { pattern: /native|mother\s*tongue|bilingual/i, level: 'Native' },
-  { pattern: /fluent|proficient|professional|advanced|full\s+working/i, level: 'Fluent' },
-  { pattern: /conversational|intermediate|working|good/i, level: 'Conversational' },
+  {
+    pattern: /fluent|proficient|professional|advanced|full\s+working/i,
+    level: 'Fluent',
+  },
+  {
+    pattern: /conversational|intermediate|working|good/i,
+    level: 'Conversational',
+  },
   { pattern: /basic|beginner|elementary|limited|read|write/i, level: 'Basic' },
 ];
 
@@ -317,7 +325,10 @@ const stripRange = (text: string) => text.replace(RANGE_GLOBAL, ' ');
 
 /** A short, all-capitals line with no sentence punctuation reads as a heading. */
 function looksLikeUnknownHeading(line: string): boolean {
-  const cleaned = line.replace(/[:—–|_#*=•]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const cleaned = line
+    .replace(/[:—–|_#*=•]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   if (cleaned.length < 3 || cleaned.length > 40) return false;
   if (/\d|[.,;@]/.test(cleaned)) return false;
   const words = cleaned.split(' ').filter(Boolean);
@@ -335,58 +346,229 @@ function looksLikeUnknownHeading(line: string): boolean {
  * title or a company name in capitals as the next section.
  */
 const HEADING_WORDS = new Set([
-  'summary', 'profile', 'about', 'me', 'objective', 'career',
-  'education', 'educational', 'academic', 'academics', 'qualification',
-  'qualifications', 'background', 'details', 'detail', 'training',
-  'work', 'experience', 'history', 'employment', 'internship', 'internships',
-  'job', 'jobs', 'professional', 'relevant', 'industry',
-  'skills', 'skill', 'technical', 'soft', 'software', 'computer',
-  'programming', 'core', 'key', 'competencies', 'competency', 'expertise',
-  'proficiency', 'proficiencies', 'areas', 'area',
-  'tools', 'tool', 'technologies', 'technology', 'equipment', 'instruments',
-  'instrument', 'lab', 'laboratory', 'techniques', 'technique', 'analysis',
-  'simulation', 'design', 'engineering', 'drafting', 'digital', 'clinical',
-  'research', 'creative',
-  'languages', 'language', 'known', 'spoken',
-  'projects', 'project', 'certifications', 'certification', 'certificates',
-  'certificate', 'achievements', 'achievement', 'awards', 'award',
-  'publications', 'publication', 'interests', 'interest', 'hobbies', 'hobby',
-  'references', 'reference', 'declaration', 'personal', 'information',
-  'extracurricular', 'curricular', 'volunteer', 'volunteering', 'activities',
-  'activity', 'courses', 'course', 'coursework', 'workshops', 'workshop',
-  'positions', 'position', 'responsibility', 'responsibilities',
-  'memberships', 'membership', 'strengths', 'strength',
-  'secondary', 'higher', 'senior', 'primary', 'school', 'schooling',
-  'matriculation', 'board', 'examination', 'examinations', 'level', 'levels',
-  'and', 'or', 'the', 'in', 'of',
+  'summary',
+  'profile',
+  'about',
+  'me',
+  'objective',
+  'career',
+  'education',
+  'educational',
+  'academic',
+  'academics',
+  'qualification',
+  'qualifications',
+  'background',
+  'details',
+  'detail',
+  'training',
+  'work',
+  'experience',
+  'history',
+  'employment',
+  'internship',
+  'internships',
+  'job',
+  'jobs',
+  'professional',
+  'relevant',
+  'industry',
+  'skills',
+  'skill',
+  'technical',
+  'soft',
+  'software',
+  'computer',
+  'programming',
+  'core',
+  'key',
+  'competencies',
+  'competency',
+  'expertise',
+  'proficiency',
+  'proficiencies',
+  'areas',
+  'area',
+  'tools',
+  'tool',
+  'technologies',
+  'technology',
+  'equipment',
+  'instruments',
+  'instrument',
+  'lab',
+  'laboratory',
+  'techniques',
+  'technique',
+  'analysis',
+  'simulation',
+  'design',
+  'engineering',
+  'drafting',
+  'digital',
+  'clinical',
+  'research',
+  'creative',
+  'languages',
+  'language',
+  'known',
+  'spoken',
+  'projects',
+  'project',
+  'certifications',
+  'certification',
+  'certificates',
+  'certificate',
+  'achievements',
+  'achievement',
+  'awards',
+  'award',
+  'publications',
+  'publication',
+  'interests',
+  'interest',
+  'hobbies',
+  'hobby',
+  'references',
+  'reference',
+  'declaration',
+  'personal',
+  'information',
+  'extracurricular',
+  'curricular',
+  'volunteer',
+  'volunteering',
+  'activities',
+  'activity',
+  'courses',
+  'course',
+  'coursework',
+  'workshops',
+  'workshop',
+  'positions',
+  'position',
+  'responsibility',
+  'responsibilities',
+  'memberships',
+  'membership',
+  'strengths',
+  'strength',
+  'secondary',
+  'higher',
+  'senior',
+  'primary',
+  'school',
+  'schooling',
+  'matriculation',
+  'board',
+  'examination',
+  'examinations',
+  'level',
+  'levels',
+  'and',
+  'or',
+  'the',
+  'in',
+  'of',
 ]);
 
 /** A compound heading the exact patterns above did not name, e.g. "TECHNICAL AND SOFTWARE SKILLS". */
-function headingKeyFromWords(cleaned: string): Exclude<SectionKey, 'header'> | null {
+function headingKeyFromWords(
+  cleaned: string,
+): Exclude<SectionKey, 'header'> | null {
   // A heading is not a sentence or a dated line.
   if (/[.,;@\d]/.test(cleaned)) return null;
-  const words = cleaned.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  const words = cleaned
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter(Boolean);
   if (words.length === 0 || words.length > 6) return null;
   if (!words.every((word) => HEADING_WORDS.has(word))) return null;
 
-  const has = (...needles: string[]) => needles.some((word) => words.includes(word));
+  const has = (...needles: string[]) =>
+    needles.some((word) => words.includes(word));
   // "PROGRAMMING LANGUAGES" is caught by the exact skills pattern first.
   if (has('languages', 'language')) return 'languages';
-  if (has('education', 'educational', 'academic', 'academics', 'qualification',
-    'qualifications', 'school', 'schooling', 'matriculation')) return 'education';
-  if (has('experience', 'employment', 'internship', 'internships', 'history')) return 'experience';
-  if (has('skills', 'skill', 'expertise', 'competencies', 'competency',
-    'proficiency', 'proficiencies', 'tools', 'tool', 'technologies',
-    'technology', 'equipment', 'instruments', 'instrument', 'techniques',
-    'technique', 'software')) return 'skills';
-  if (has('projects', 'project', 'certifications', 'certification',
-    'certificates', 'certificate', 'achievements', 'achievement', 'awards',
-    'award', 'publications', 'publication', 'interests', 'interest', 'hobbies',
-    'hobby', 'references', 'reference', 'declaration', 'extracurricular',
-    'volunteer', 'volunteering', 'activities', 'activity', 'courses', 'course',
-    'coursework', 'workshops', 'workshop', 'positions', 'position',
-    'responsibility', 'responsibilities', 'memberships', 'membership',
-    'strengths', 'strength')) return 'other';
+  if (
+    has(
+      'education',
+      'educational',
+      'academic',
+      'academics',
+      'qualification',
+      'qualifications',
+      'school',
+      'schooling',
+      'matriculation',
+    )
+  )
+    return 'education';
+  if (has('experience', 'employment', 'internship', 'internships', 'history'))
+    return 'experience';
+  if (
+    has(
+      'skills',
+      'skill',
+      'expertise',
+      'competencies',
+      'competency',
+      'proficiency',
+      'proficiencies',
+      'tools',
+      'tool',
+      'technologies',
+      'technology',
+      'equipment',
+      'instruments',
+      'instrument',
+      'techniques',
+      'technique',
+      'software',
+    )
+  )
+    return 'skills';
+  if (
+    has(
+      'projects',
+      'project',
+      'certifications',
+      'certification',
+      'certificates',
+      'certificate',
+      'achievements',
+      'achievement',
+      'awards',
+      'award',
+      'publications',
+      'publication',
+      'interests',
+      'interest',
+      'hobbies',
+      'hobby',
+      'references',
+      'reference',
+      'declaration',
+      'extracurricular',
+      'volunteer',
+      'volunteering',
+      'activities',
+      'activity',
+      'courses',
+      'course',
+      'coursework',
+      'workshops',
+      'workshop',
+      'positions',
+      'position',
+      'responsibility',
+      'responsibilities',
+      'memberships',
+      'membership',
+      'strengths',
+      'strength',
+    )
+  )
+    return 'other';
   return null;
 }
 
@@ -399,7 +581,9 @@ function headingKey(line: string): Exclude<SectionKey, 'header'> | null {
   // "Job Responsibilities:" labels a part of the entry it follows; treating
   // it as a section heading would end the experience section after the first
   // job and every later job would be lost.
-  if (/^(?:job\s+|key\s+)?(roles?\s+and\s+)?responsibilities?$/i.test(cleaned)) {
+  if (
+    /^(?:job\s+|key\s+)?(roles?\s+and\s+)?responsibilities?$/i.test(cleaned)
+  ) {
     return null;
   }
   for (const { key, pattern } of HEADINGS) {
@@ -416,9 +600,10 @@ function splitTrailingHeading(
   // would let the engine repartition an ALL-CAPS run ("VENKATADRI
   // INSTRUMENTATION ... SUPPLY") in exponentially many ways whenever the
   // match ultimately fails, hanging the parser on ordinary resumes.
-  const match = /^(.*[.!?])\s+([A-Z][A-Z0-9&/'-]*(?:\s+[A-Z][A-Z0-9&/'-]*)+):?$/.exec(
-    line.trim(),
-  );
+  const match =
+    /^(.*[.!?])\s+([A-Z][A-Z0-9&/'-]*(?:\s+[A-Z][A-Z0-9&/'-]*)+):?$/.exec(
+      line.trim(),
+    );
   if (!match) return null;
   const heading = match[2].trim();
   if (!headingKey(heading)) return null;
@@ -603,7 +788,8 @@ function parseSkills(lines: string[]): string[] {
     if (!line) continue;
     const stripped = stripBullet(line);
     const bulleted = hasBullet(line);
-    const ownHeading = bulleted || NUMBERED_ITEM.test(line) || labelHead.test(stripped);
+    const ownHeading =
+      bulleted || NUMBERED_ITEM.test(line) || labelHead.test(stripped);
     const prev = items[items.length - 1];
     const continues =
       prev !== undefined &&
@@ -647,9 +833,7 @@ function parseSkills(lines: string[]): string[] {
     if (
       parts.length > 1 &&
       sectionUsesBullets &&
-      parts.some(
-        (part) => collapse(stripBullet(part)).split(/\s+/).length >= 5,
-      )
+      parts.some((part) => collapse(stripBullet(part)).split(/\s+/).length >= 5)
     ) {
       continue;
     }
@@ -692,7 +876,10 @@ function parseLanguages(lines: string[]): { name: string; level: string }[] {
 }
 
 function parseGrade(text: string): string | undefined {
-  const cgpa = /(?:cgpa|gpa)\s*(?:of|is)?\s*[:-]?\s*(\d{1,2}(?:\.\d{1,2})?)(?:\s*\/\s*(?:10|4))?/i.exec(text);
+  const cgpa =
+    /(?:cgpa|gpa)\s*(?:of|is)?\s*[:-]?\s*(\d{1,2}(?:\.\d{1,2})?)(?:\s*\/\s*(?:10|4))?/i.exec(
+      text,
+    );
   if (cgpa) return `${cgpa[1]} CGPA`;
   const reverse = /(\d{1,2}(?:\.\d{1,2})?)\s*(?:\/\s*10\s*)?cgpa/i.exec(text);
   if (reverse) return `${reverse[1]} CGPA`;
@@ -710,8 +897,9 @@ function parseEducation(lines: string[]): ParsedEducation[] {
 
   /** A sentence or a work line is never an institution name. */
   const looksLikeProse = (segment: string) =>
-    /\b(?:knowledge|worked|working|responsible|handled|basic|ability)\b/i.test(segment) ||
-    /[.!?]\s+\S/.test(segment);
+    /\b(?:knowledge|worked|working|responsible|handled|basic|ability)\b/i.test(
+      segment,
+    ) || /[.!?]\s+\S/.test(segment);
 
   for (const block of toBlocks(lines)) {
     const text = block.join(' ');
@@ -722,7 +910,9 @@ function parseEducation(lines: string[]): ParsedEducation[] {
     // was already rejoined in splitSections.)
     const segments = block
       .flatMap((line) =>
-        stripRange(stripBullet(line.replace(NUMBERED_ITEM, ''))).split(/\s[|–—-]\s|,\s*(?=[A-Z0-9])|\s\|\s/),
+        stripRange(stripBullet(line.replace(NUMBERED_ITEM, ''))).split(
+          /\s[|–—-]\s|,\s*(?=[A-Z0-9])|\s\|\s/,
+        ),
       )
       .map((segment) =>
         collapse(segment)
@@ -766,7 +956,8 @@ function parseEducation(lines: string[]): ParsedEducation[] {
     const fromIndex = institution.lastIndexOf(' from ');
     const fromCut =
       fromIndex >= 0 ? institution.slice(fromIndex + 6).trim() : institution;
-    const name = fromCut && fromCut.split(' ').length <= 12 ? fromCut : institution;
+    const name =
+      fromCut && fromCut.split(' ').length <= 12 ? fromCut : institution;
 
     const entry: ParsedEducation = {
       institution: collapse(name).slice(0, 200),
@@ -837,7 +1028,9 @@ function isDatePart(part: string): boolean {
     /^(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+)?(?:19|20)\d{2}$/i.test(
       part,
     ) ||
-    /^(?:present|current|currently|now|ongoing|till\s+date|to\s+date)\b/i.test(part)
+    /^(?:present|current|currently|now|ongoing|till\s+date|to\s+date)\b/i.test(
+      part,
+    )
   );
 }
 
@@ -874,13 +1067,31 @@ function pickOrganisation(
 /** The employer from a line that is not a "Title at Org" sentence. */
 function fallbackOrganisation(line: string): string | undefined {
   if (isDatePart(line)) return undefined;
-  const parts = line.replace(NUMBERED_ITEM, '')
+  const parts = line
+    .replace(NUMBERED_ITEM, '')
     .split(/\s+(?:at|@)\s+|\s[|–—-]\s|,\s+/i)
     .map((part) => collapse(part))
     .filter(Boolean);
   if (parts.length === 0) return undefined;
   if (parts.length < 2) return isLocationPart(line) ? undefined : parts[0];
   return pickOrganisation(parts, -1);
+}
+
+/**
+ * Trims a narration sentence that a joined line glued onto the employer:
+ * "Example Systems Maintains infrastructure for the billing platform." ->
+ * "Example Systems". A company name never continues with one of these verbs,
+ * and companies whose names do contain them ("Maintains Media"?) are rare
+ * enough that the join fallback only ever runs when the per-line split
+ * missed.
+ */
+function cutNarration(organisation: string): string {
+  const cut =
+    /\s+(?:maintains?|responsible\b|supervis\w*|ensures?|assists?|oversees?|overseeing|leads?|develops?|developing|work\w*|handled?|handling|supports?|coordinat\w*|manages?|operat\w*)\b/.exec(
+      organisation,
+    );
+  if (!cut) return organisation;
+  return collapse(organisation.slice(0, cut.index)).replace(/[.,;]+$/, '');
 }
 
 /**
@@ -895,7 +1106,10 @@ function stripTitleTail(text: string): string {
   // "Oct 2025 Junior Business Data Analyst". A title never begins with one.
   for (;;) {
     const stripped = cut.replace(
-      new RegExp(`^(?:(?:present|now|current(?:ly)?)|${month}(?:19|20)\\d{2})\\s+`, 'i'),
+      new RegExp(
+        `^(?:(?:present|now|current(?:ly)?)|${month}(?:19|20)\\d{2})\\s+`,
+        'i',
+      ),
       '',
     );
     if (stripped === cut) break;
@@ -910,9 +1124,10 @@ function stripTitleTail(text: string): string {
   );
 }
 
-function splitTitleAndOrganisation(
-  line: string,
-): { title?: string; organisation?: string } {
+function splitTitleAndOrganisation(line: string): {
+  title?: string;
+  organisation?: string;
+} {
   // Numbered "Worked at"-style lines ("2. Worked at ...") are ordinary
   // entries; the leading index is a part of the enumeration, not of the
   // sentence.
@@ -951,7 +1166,8 @@ function splitTitleAndOrganisation(
     }
   }
 
-  const parts = line.replace(NUMBERED_ITEM, '')
+  const parts = line
+    .replace(NUMBERED_ITEM, '')
     .split(/\s+(?:at|@)\s+|\s[|–—-]\s|,\s+/i)
     .map((part) => collapse(part))
     .filter(Boolean);
@@ -970,17 +1186,53 @@ function splitTitleAndOrganisation(
 
 /** Where a "City, Country" tail ends; the employer name never includes it. */
 const COUNTRY_TAIL = new Set([
-  'india', 'usa', 'us', 'uk', 'united states', 'united kingdom', 'uae',
-  'singapore', 'malaysia', 'canada', 'australia', 'germany', 'sri lanka',
-  'bangladesh', 'nepal', 'qatar', 'saudi arabia', 'oman', 'kuwait',
-  'bahrain', 'philippines', 'new zealand', 'ireland', 'netherlands',
-  'france', 'japan', 'china',
+  'india',
+  'usa',
+  'us',
+  'uk',
+  'united states',
+  'united kingdom',
+  'uae',
+  'singapore',
+  'malaysia',
+  'canada',
+  'australia',
+  'germany',
+  'sri lanka',
+  'bangladesh',
+  'nepal',
+  'qatar',
+  'saudi arabia',
+  'oman',
+  'kuwait',
+  'bahrain',
+  'philippines',
+  'new zealand',
+  'ireland',
+  'netherlands',
+  'france',
+  'japan',
+  'china',
 ]);
 
 /** Company suffixes that must never be dropped as if they were a city. */
 const NOT_A_CITY = new Set([
-  'inc', 'ltd', 'llc', 'llp', 'gmbh', 'corp', 'co', 'plc', 'pvt', 'pte',
-  'srl', 'bv', 'ag', 'sa', 'private', 'limited',
+  'inc',
+  'ltd',
+  'llc',
+  'llp',
+  'gmbh',
+  'corp',
+  'co',
+  'plc',
+  'pvt',
+  'pte',
+  'srl',
+  'bv',
+  'ag',
+  'sa',
+  'private',
+  'limited',
 ]);
 
 /**
@@ -1052,6 +1304,11 @@ function parseExperience(lines: string[]): ParsedExperience[] {
     }
     if (!title || !organisation) {
       take(splitTitleAndOrganisation(opening.slice(0, 4).join(' ')));
+      // The join can still glue the next line's narration onto the employer
+      // ("Example Systems Maintains infrastructure for the billing
+      // platform."). A company never continues with a narration verb, so cut
+      // the sentence off where it starts.
+      if (organisation) organisation = cutNarration(organisation);
     }
     // A lone word like "Systems" is often a wrapped fragment of the role
     // ("... as an ECIL" / "Consultant Engineer through ..."); when the joined
@@ -1125,7 +1382,11 @@ function parseAbout(lines: string[]): string | undefined {
   if (text.length <= RESUME_LIMITS.ABOUT_PARSED_MAX) return text;
 
   const head = text.slice(0, RESUME_LIMITS.ABOUT_PARSED_MAX);
-  const lastStop = Math.max(head.lastIndexOf('. '), head.lastIndexOf('! '), head.lastIndexOf('? '));
+  const lastStop = Math.max(
+    head.lastIndexOf('. '),
+    head.lastIndexOf('! '),
+    head.lastIndexOf('? '),
+  );
   if (lastStop >= 80) return head.slice(0, lastStop + 1);
   // No sentence end in reach: cut at a word boundary instead.
   return head.slice(0, head.lastIndexOf(' ')).trimEnd();
@@ -1134,16 +1395,24 @@ function parseAbout(lines: string[]): string | undefined {
 function parseLinks(text: string): { linkedin?: string; portfolio?: string } {
   const links: { linkedin?: string; portfolio?: string } = {};
 
-  const linkedin = /(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/in\/[\w\-%.]+/i.exec(text);
+  const linkedin =
+    /(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/in\/[\w\-%.]+/i.exec(text);
   if (linkedin) {
-    links.linkedin = /^https?:/i.test(linkedin[0]) ? linkedin[0] : `https://${linkedin[0]}`;
+    links.linkedin = /^https?:/i.test(linkedin[0])
+      ? linkedin[0]
+      : `https://${linkedin[0]}`;
   }
 
   const github = /(?:https?:\/\/)?(?:www\.)?github\.com\/[\w\-.]+/i.exec(text);
   if (github) {
-    links.portfolio = /^https?:/i.test(github[0]) ? github[0] : `https://${github[0]}`;
+    links.portfolio = /^https?:/i.test(github[0])
+      ? github[0]
+      : `https://${github[0]}`;
   } else {
-    const labelled = /(?:portfolio|website|blog|web)\s*[:-]\s*(https?:\/\/[^\s)]+)/i.exec(text);
+    const labelled =
+      /(?:portfolio|website|blog|web)\s*[:-]\s*(https?:\/\/[^\s)]+)/i.exec(
+        text,
+      );
     if (labelled) links.portfolio = labelled[1];
   }
   return links;
@@ -1153,15 +1422,26 @@ function parseLocation(lines: string[]): string | undefined {
   const head = lines.slice(0, 14);
 
   for (const line of head) {
-    const labelled = /^(?:location|address|city|based in)\s*[:-]\s*(.+)$/i.exec(line.trim());
-    if (labelled) return collapse(labelled[1]).slice(0, RESUME_LIMITS.LOCATION_MAX);
+    const labelled = /^(?:location|address|city|based in)\s*[:-]\s*(.+)$/i.exec(
+      line.trim(),
+    );
+    if (labelled)
+      return collapse(labelled[1]).slice(0, RESUME_LIMITS.LOCATION_MAX);
   }
 
-  const states = INDIAN_STATES.map((state) => state.replace(/ /g, '\\s+')).join('|');
-  const cityState = new RegExp(`([A-Z][A-Za-z.]+(?:\\s[A-Z][A-Za-z.]+)?),\\s*(${states})\\b`);
+  const states = INDIAN_STATES.map((state) => state.replace(/ /g, '\\s+')).join(
+    '|',
+  );
+  const cityState = new RegExp(
+    `([A-Z][A-Za-z.]+(?:\\s[A-Z][A-Za-z.]+)?),\\s*(${states})\\b`,
+  );
   for (const line of head) {
     const match = cityState.exec(line);
-    if (match) return `${match[1]}, ${collapse(match[2])}`.slice(0, RESUME_LIMITS.LOCATION_MAX);
+    if (match)
+      return `${match[1]}, ${collapse(match[2])}`.slice(
+        0,
+        RESUME_LIMITS.LOCATION_MAX,
+      );
   }
   // "Bangalore, India": resumes abroad (or in any country) name the country
   // instead of a state.
@@ -1174,7 +1454,11 @@ function parseLocation(lines: string[]): string | undefined {
   );
   for (const line of head) {
     const match = cityCountry.exec(line);
-    if (match) return `${match[1]}, ${collapse(match[2])}`.slice(0, RESUME_LIMITS.LOCATION_MAX);
+    if (match)
+      return `${match[1]}, ${collapse(match[2])}`.slice(
+        0,
+        RESUME_LIMITS.LOCATION_MAX,
+      );
   }
   return undefined;
 }
@@ -1206,7 +1490,9 @@ export function parseResumeText(input: string): ParsedResume {
   const email = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(text);
   if (email) result.email = email[0].toLowerCase();
 
-  const location = parseLocation(sections.header.length ? sections.header : lines);
+  const location = parseLocation(
+    sections.header.length ? sections.header : lines,
+  );
   if (location) result.location = location;
 
   const about = parseAbout(sections.about);
