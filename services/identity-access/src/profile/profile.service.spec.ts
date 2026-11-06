@@ -530,6 +530,7 @@ describe('ProfileService', () => {
             title: 'Engineer',
             startYear: 2022,
             endYear: null,
+            projects: [],
           },
         ],
         skills: ['react'],

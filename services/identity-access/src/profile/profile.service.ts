@@ -43,6 +43,7 @@ interface SetupRow {
   employment: {
     id: string;
     organisationName: string;
+    projects: unknown;
     title: string;
     startYear: number | null;
     startMonth: number | null;
@@ -83,6 +84,7 @@ const SETUP_SELECT = {
     select: {
       id: true,
       organisationName: true,
+      projects: true,
       title: true,
       startYear: true,
       startMonth: true,
@@ -147,7 +149,6 @@ export const asCertificationList = (certifications: unknown): CertificationView[
  * SessionGuard and writes only the signed-in person's own row - there is no
  * userId in any path, so one person can never reach another's profile.
  */
-@Injectable()
 /** Coerces the JSONB projects column into the API shape, dropping junk rows. */
 function asProjectList(value: unknown): Array<Record<string, string>> {
   if (!Array.isArray(value)) return [];
@@ -157,7 +158,7 @@ function asProjectList(value: unknown): Array<Record<string, string>> {
         typeof project === 'object' && project !== null && typeof project.projectName === 'string',
     )
     .map((project) => ({
-      projectName: project.projectName,
+      projectName: String(project.projectName),
       projectRole: typeof project.projectRole === 'string' ? project.projectRole : '',
       techStack: typeof project.techStack === 'string' ? project.techStack : '',
       projectDescription: typeof project.projectDescription === 'string' ? project.projectDescription : '',
@@ -166,6 +167,8 @@ function asProjectList(value: unknown): Array<Record<string, string>> {
     }));
 }
 
+
+@Injectable()
 export class ProfileService {
   constructor(private readonly prisma: PrismaService) {}
 
@@ -308,7 +311,7 @@ export class ProfileService {
             data: dto.experience.map((entry) => ({
               userId,
               organisationName: entry.organisation,
-              projects: entry.projects ?? undefined,
+              projects: entry.projects ? (entry.projects as unknown as Prisma.InputJsonValue) : undefined,
               title: entry.title,
               startYear: entry.startYear ?? null,
               startMonth: entry.startMonth ?? null,
