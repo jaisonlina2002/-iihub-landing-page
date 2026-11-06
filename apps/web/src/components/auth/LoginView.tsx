@@ -212,10 +212,8 @@ export default function LoginView({
                 onChange={(value) => {
                   setIdentifier(value);
                   setFormError(null);
+                  setTouched((prev) => ({ ...prev, identifier: true }));
                 }}
-                onBlur={() =>
-                  setTouched((prev) => ({ ...prev, identifier: true }))
-                }
               />
               <Field
                 id="login-password"
@@ -230,8 +228,8 @@ export default function LoginView({
                 onChange={(value) => {
                   setPassword(value);
                   setFormError(null);
+                  setTouched((prev) => ({ ...prev, password: true }));
                 }}
-                onBlur={() => setTouched((prev) => ({ ...prev, password: true }))}
               />
             </div>
 

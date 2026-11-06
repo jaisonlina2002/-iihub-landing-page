@@ -47,6 +47,8 @@ const view: OrgProfileView = {
   status: 'approved',
   verified: true,
   statusReason: null,
+  logoUrl: null,
+  coverUrl: null,
   profile: {
     about: null, city: null, website: null, linkedinUrl: null, contactEmail: 'hello@acme.test',
     tagline: null, industry: null, sizeBand: null, foundedYear: null, address: null,

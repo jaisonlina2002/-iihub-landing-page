@@ -22,6 +22,17 @@ export interface OrganisationProfile {
   website: string | null;
   linkedinUrl: string | null;
   contactEmail: string | null;
+  mission: string | null;
+  offerings: string | null;
+  pincode: string | null;
+  contactPhone: string | null;
+  twitterUrl: string | null;
+  instagramUrl: string | null;
+  youtubeUrl: string | null;
+  applyUrl: string | null;
+  fundingStage: string | null;
+  businessModel: string | null;
+  affiliation: string | null;
   tagline: string | null;
   industry: string | null;
   sizeBand: string | null;
@@ -45,6 +56,9 @@ export interface OrganisationProfileView {
   verified: boolean;
   /** Why the platform rejected or suspended it, when it did. */
   statusReason: string | null;
+  /** Small image data URLs the admin uploaded; null until they do. */
+  logoUrl: string | null;
+  coverUrl: string | null;
   profile: OrganisationProfile;
   completeness: { percent: number; missing: string[] };
 }
@@ -93,6 +107,14 @@ export class OrganisationProfileService {
       website: dto.website,
       linkedinUrl: dto.linkedinUrl,
       contactEmail: dto.contactEmail,
+      mission: dto.mission,
+      offerings: dto.offerings,
+      pincode: dto.pincode,
+      contactPhone: dto.contactPhone,
+      twitterUrl: dto.twitterUrl,
+      instagramUrl: dto.instagramUrl,
+      youtubeUrl: dto.youtubeUrl,
+      applyUrl: dto.applyUrl,
     };
 
     if (target.kind === 'organization') {
@@ -105,6 +127,8 @@ export class OrganisationProfileService {
           sizeBand: dto.sizeBand,
           foundedYear: dto.foundedYear,
           address: dto.address,
+          fundingStage: dto.fundingStage,
+          businessModel: dto.businessModel,
         },
       });
     } else {
@@ -115,7 +139,29 @@ export class OrganisationProfileService {
           state: dto.state,
           establishedYear: dto.establishedYear,
           accreditation: dto.accreditation,
+          affiliation: dto.affiliation,
         },
+      });
+    }
+    return this.view(await this.load(userId));
+  }
+
+  /** Sets or clears the logo or the cover of the page the admin runs. */
+  async setImage(
+    userId: string,
+    field: 'logoUrl' | 'coverUrl',
+    image: string | null,
+  ): Promise<OrganisationProfileView> {
+    const target = await this.load(userId);
+    if (target.kind === 'organization') {
+      await this.prisma.organization.update({
+        where: { id: target.id },
+        data: { [field]: image },
+      });
+    } else {
+      await this.prisma.institution.update({
+        where: { institutionId: target.id },
+        data: { [field]: image },
       });
     }
     return this.view(await this.load(userId));
@@ -155,6 +201,17 @@ export class OrganisationProfileService {
       website: row.website ?? null,
       linkedinUrl: row.linkedinUrl ?? null,
       contactEmail: row.contactEmail ?? null,
+      mission: row.mission ?? null,
+      offerings: row.offerings ?? null,
+      pincode: row.pincode ?? null,
+      contactPhone: row.contactPhone ?? null,
+      twitterUrl: row.twitterUrl ?? null,
+      instagramUrl: row.instagramUrl ?? null,
+      youtubeUrl: row.youtubeUrl ?? null,
+      applyUrl: row.applyUrl ?? null,
+      fundingStage: org?.fundingStage ?? null,
+      businessModel: org?.businessModel ?? null,
+      affiliation: inst?.affiliation ?? null,
       tagline: org?.tagline ?? null,
       industry: org?.industry ?? null,
       sizeBand: org?.sizeBand ?? null,
@@ -183,6 +240,8 @@ export class OrganisationProfileService {
       status: row.status,
       verified: row.verified,
       statusReason: row.rejectionReason ?? null,
+      logoUrl: row.logoUrl ?? null,
+      coverUrl: row.coverUrl ?? null,
       profile,
       completeness: { percent, missing: [...missing] },
     };

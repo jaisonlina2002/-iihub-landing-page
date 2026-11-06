@@ -781,7 +781,14 @@ function parseEducation(lines: string[]): ParsedEducation[] {
       for (const segment of degreeSegments) {
         if (detail.length >= 2) break;
         if (detail.length > 0 && INSTITUTION_WORDS.test(segment)) break;
-        detail.push(collapse(segment.split(/\s+with\s+/i)[0]).replace(/\.$/, ''));
+        // A wrapped line carries the school's name itself
+        // ("B.E in Electrical Engineering from Example Institute ..."):
+        // the degree is what precedes it.
+        detail.push(
+          collapse(
+            segment.split(/\s+with\s+/i)[0].split(/\s+from\s+/i)[0],
+          ).replace(/\.$/, ''),
+        );
       }
       entry.degree = detail.join(', ').slice(0, RESUME_LIMITS.DEGREE_MAX);
     }
@@ -867,7 +874,7 @@ function pickOrganisation(
 /** The employer from a line that is not a "Title at Org" sentence. */
 function fallbackOrganisation(line: string): string | undefined {
   if (isDatePart(line)) return undefined;
-  const parts = line
+  const parts = line.replace(NUMBERED_ITEM, '')
     .split(/\s+(?:at|@)\s+|\s[|–—-]\s|,\s+/i)
     .map((part) => collapse(part))
     .filter(Boolean);
@@ -906,12 +913,13 @@ function stripTitleTail(text: string): string {
 function splitTitleAndOrganisation(
   line: string,
 ): { title?: string; organisation?: string } {
-  // Prose entries ("1. Worked at B.S. Venkatadri Instruments as Service
-  // Engineer") have no "Title at Org" shape, but they do name both parts.
-  // "Presently working at ..." is the same shape with an adverb in front.
+  // Numbered "Worked at"-style lines ("2. Worked at ...") are ordinary
+  // entries; the leading index is a part of the enumeration, not of the
+  // sentence.
+  const cleaned = line.replace(NUMBERED_ITEM, '');
   const worked =
     /^(?:(?:presently|currently|recently)\s+)?(?:worked|working|interned|interning|served|serving|employed|joined)\b(.*)$/i.exec(
-      line,
+      cleaned,
     );
   if (worked) {
     const rest = collapse(worked[1]);
@@ -943,7 +951,7 @@ function splitTitleAndOrganisation(
     }
   }
 
-  const parts = line
+  const parts = line.replace(NUMBERED_ITEM, '')
     .split(/\s+(?:at|@)\s+|\s[|–—-]\s|,\s+/i)
     .map((part) => collapse(part))
     .filter(Boolean);
@@ -1032,14 +1040,27 @@ function parseExperience(lines: string[]): ParsedExperience[] {
       }
     };
 
-    // The entry often wraps across lines ("Worked at "ORG" in Tamil Nadu.
-    // As an ECIL Consultant Engineer through T&M ..."), so the opening lines
-    // are tried as one sentence before each line alone. Either attempt may
-    // supply the title or the employer the other one missed.
-    take(splitTitleAndOrganisation(opening.slice(0, 4).join(' ')));
+    // Each line is tried alone first: when one does yield both parts it is
+    // precise, and trying the join first would glue the next line's
+    // description onto a single-line employer. The join is then used only
+    // for what is still missing - the entry often wraps across lines
+    // ("Worked at "ORG" in Tamil Nadu." + "As an ECIL Consultant Engineer
+    // through T&M ..." on the next line).
     for (const line of heading.slice(0, 3)) {
       if (title && organisation) break;
       take(splitTitleAndOrganisation(line));
+    }
+    if (!title || !organisation) {
+      take(splitTitleAndOrganisation(opening.slice(0, 4).join(' ')));
+    }
+    // A lone word like "Systems" is often a wrapped fragment of the role
+    // ("... as an ECIL" / "Consultant Engineer through ..."); when the joined
+    // attempt yields the full role, prefer it.
+    if (title && title.split(' ').length === 1) {
+      const richer = splitTitleAndOrganisation(opening.slice(0, 4).join(' '));
+      if (richer.title && richer.title.split(' ').length > 1) {
+        title = richer.title;
+      }
     }
 
     // "Freelance Software Engineer | Bangalore, India | Nov 2025 - Present"

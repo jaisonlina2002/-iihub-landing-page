@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Field, Spinner } from './AuthField';
 import {
   hasOrgErrors,
@@ -9,6 +9,26 @@ import {
   validateOrgLogin,
   type OrgLoginFailure,
 } from '@/lib/validation/org';
+
+/** The one thing "Remember me" keeps: the sign-in email, on this browser only. Never the password. */
+const REMEMBERED_KEY = 'i2hub.orgLogin.identifier';
+
+function readRemembered(): string {
+  try {
+    return window.localStorage.getItem(REMEMBERED_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function writeRemembered(value: string | null) {
+  try {
+    if (value) window.localStorage.setItem(REMEMBERED_KEY, value);
+    else window.localStorage.removeItem(REMEMBERED_KEY);
+  } catch {
+    // Storage blocked: the sign-in itself is unaffected.
+  }
+}
 
 export interface OrgLoginFormProps {
   /** Called once the form is valid. The page owns the API call and redirect. */
@@ -44,10 +64,20 @@ export default function OrgLoginForm({
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
   const [touched, setTouched] = useState({ identifier: false, password: false });
   const [showErrors, setShowErrors] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [failure, setFailure] = useState<OrgLoginFailure | null>(null);
+
+  // A remembered email is filled in on arrival, with the box already ticked.
+  useEffect(() => {
+    const saved = readRemembered();
+    if (saved) {
+      setIdentifier(saved);
+      setRememberMe(true);
+    }
+  }, []);
 
   const errors = validateOrgLogin({ identifier, password });
   const canSubmit = !hasOrgErrors(errors) && !submitting;
@@ -72,6 +102,7 @@ export default function OrgLoginForm({
     setSubmitting(true);
     try {
       await onSubmit(identifier.trim(), password);
+      writeRemembered(rememberMe ? identifier.trim() : null);
     } catch (error) {
       // 403 -> wrong portal, 423/429 -> locked, otherwise one identical
       // credential message so the screen cannot confirm which addresses
@@ -104,8 +135,8 @@ export default function OrgLoginForm({
           onChange={(value) => {
             setIdentifier(value);
             setFailure(null);
+            setTouched((prev) => ({ ...prev, identifier: true }));
           }}
-          onBlur={() => setTouched((prev) => ({ ...prev, identifier: true }))}
         />
         <Field
           id="org-login-password"
@@ -120,13 +151,26 @@ export default function OrgLoginForm({
           onChange={(value) => {
             setPassword(value);
             setFailure(null);
+            setTouched((prev) => ({ ...prev, password: true }));
           }}
-          onBlur={() => setTouched((prev) => ({ ...prev, password: true }))}
         />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <span aria-hidden="true" />
+        <label
+          htmlFor="org-login-remember"
+          className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-600"
+        >
+          <input
+            id="org-login-remember"
+            name="remember"
+            type="checkbox"
+            checked={rememberMe}
+            onChange={(event) => setRememberMe(event.target.checked)}
+            className="h-4 w-4 cursor-pointer rounded border-slate-300 text-brand-navy focus:ring-brand-orange focus:ring-offset-1"
+          />
+          Remember me
+        </label>
         <Link
           href={forgotPasswordHref}
           className="rounded text-sm font-semibold text-brand-navy underline-offset-4 transition-colors hover:text-brand-orange hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"

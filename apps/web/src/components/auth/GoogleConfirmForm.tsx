@@ -174,8 +174,8 @@ export default function GoogleConfirmForm({
                   event.target.value.replace(/\D/g, '').slice(0, MOBILE_LENGTH)
                 );
                 setFormError(null);
+                setMobileTouched(true);
               }}
-              onBlur={() => setMobileTouched(true)}
               className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-brand-navy focus:outline-none focus:ring-4 focus:ring-brand-navy/10 sm:text-sm"
             />
           </div>

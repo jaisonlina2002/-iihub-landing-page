@@ -18,6 +18,7 @@ import {
   NETWORK_ERROR_MESSAGE,
   sanitizeOrgLoginError,
   sanitizeOrgSignupError,
+  type OrgConflict,
   type OrgLoginFailure,
 } from '../validation/org';
 
@@ -86,12 +87,36 @@ export interface OrgApiResponse {
  */
 export class OrgApiError extends Error {
   readonly status?: number;
+  /** For a 409 only: which uniqueness rule was broken. */
+  readonly conflict?: OrgConflict;
 
-  constructor(message: string, options: { status?: number } = {}) {
+  constructor(
+    message: string,
+    options: { status?: number; conflict?: OrgConflict } = {}
+  ) {
     super(message);
     this.name = 'OrgApiError';
     this.status = options.status;
+    this.conflict = options.conflict;
   }
+}
+
+/**
+ * Sorts a 409 into one of three fixed reasons. Only the kind is taken from
+ * the body, by keyword; the server's own text is never shown or kept.
+ */
+async function readConflict(response: Response): Promise<OrgConflict> {
+  try {
+    const body: unknown = await response.clone().json();
+    const raw = (body as { message?: unknown }).message;
+    const text = (Array.isArray(raw) ? raw.join(' ') : String(raw ?? '')).toLowerCase();
+    if (text.includes('domain')) return 'domain';
+    if (text.includes('mobile') || text.includes('phone')) return 'mobile';
+    if (text.includes('email')) return 'email';
+  } catch {
+    // Unreadable body: fall through to the long-standing default.
+  }
+  return 'domain';
 }
 
 /** The only paths this module is allowed to call. */
@@ -162,8 +187,10 @@ async function postJson(
   if (!response.ok) {
     // The status alone picks the wording - the body is never read, so a
     // stack trace or SQL error in it cannot reach the UI.
-    throw new OrgApiError(sanitizeOrgSignupError(response), {
+    const conflict = response.status === 409 ? await readConflict(response) : undefined;
+    throw new OrgApiError(sanitizeOrgSignupError({ status: response.status, conflict }), {
       status: response.status,
+      conflict,
     });
   }
 

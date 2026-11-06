@@ -22,6 +22,8 @@ export interface PublicPageView {
   type: string;
   domain: string | null;
   verified: boolean;
+  logoUrl: string | null;
+  coverUrl: string | null;
   profile: OrganisationProfile;
   /** True when the caller is this page's own admin, so the UI can point them at their dashboard. */
   canManage: boolean;
@@ -104,6 +106,8 @@ export class PagesService {
         type: org.orgType,
         domain: org.domain,
         verified: org.verified,
+        logoUrl: org.logoUrl,
+        coverUrl: org.coverUrl,
         canManage: admin !== null,
         profile: {
           about: org.about,
@@ -111,6 +115,17 @@ export class PagesService {
           website: org.website,
           linkedinUrl: org.linkedinUrl,
           contactEmail: org.contactEmail,
+          mission: org.mission,
+          offerings: org.offerings,
+          pincode: org.pincode,
+          contactPhone: org.contactPhone,
+          twitterUrl: org.twitterUrl,
+          instagramUrl: org.instagramUrl,
+          youtubeUrl: org.youtubeUrl,
+          applyUrl: org.applyUrl,
+          fundingStage: org.fundingStage,
+          businessModel: org.businessModel,
+          affiliation: null,
           tagline: org.tagline,
           industry: org.industry,
           sizeBand: org.sizeBand,
@@ -145,6 +160,8 @@ export class PagesService {
       type: inst.type,
       domain: inst.domain,
       verified: inst.verified,
+      logoUrl: inst.logoUrl,
+      coverUrl: inst.coverUrl,
       canManage: admin !== null,
       profile: {
         about: inst.about,
@@ -152,6 +169,17 @@ export class PagesService {
         website: inst.website,
         linkedinUrl: inst.linkedinUrl,
         contactEmail: inst.contactEmail,
+        mission: inst.mission,
+        offerings: inst.offerings,
+        pincode: inst.pincode,
+        contactPhone: inst.contactPhone,
+        twitterUrl: inst.twitterUrl,
+        instagramUrl: inst.instagramUrl,
+        youtubeUrl: inst.youtubeUrl,
+        applyUrl: inst.applyUrl,
+        fundingStage: null,
+        businessModel: null,
+        affiliation: inst.affiliation,
         tagline: null,
         industry: null,
         sizeBand: null,

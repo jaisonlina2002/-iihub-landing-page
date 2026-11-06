@@ -31,6 +31,8 @@ const view: OrgProfileView = {
   status: 'pending_approval',
   verified: true,
   statusReason: null,
+  logoUrl: null,
+  coverUrl: null,
   profile: {
     about: null, city: null, website: null, linkedinUrl: null, contactEmail: null,
     tagline: null, industry: null, sizeBand: null, foundedYear: null, address: null,

@@ -122,14 +122,19 @@ export default function OrgSignupForm({
     setFormError(null);
   }
 
+  /**
+   * Values change (a real interaction) - that is when a field counts as
+   * touched. Un-touched fields never show an error before the user types.
+   */
   function set<K extends keyof OrgSignupValues>(key: K, value: OrgSignupValues[K]) {
     setValues((current) => ({ ...current, [key]: value }));
     // A new value invalidates the previous form-level failure.
     setFormError(null);
-  }
-
-  function touch(key: keyof OrgSignupValues) {
-    setTouched((current) => ({ ...current, [key]: true }));
+    // A change means the person interacted, so the field is "touched" and
+    // live validation can speak. Blur alone never flags an empty field.
+    setTouched((current) =>
+      current[key] ? current : { ...current, [key]: true }
+    );
   }
 
   function fieldError(key: keyof OrgSignupValues): string | undefined {
@@ -234,7 +239,6 @@ export default function OrgSignupForm({
               error={fieldError('organisationName')}
               required
               onChange={(value) => set('organisationName', value)}
-              onBlur={() => touch('organisationName')}
             />
 
             <SelectField
@@ -246,7 +250,6 @@ export default function OrgSignupForm({
               error={fieldError('organisationType')}
               required
               onChange={(value) => set('organisationType', value)}
-              onBlur={() => touch('organisationType')}
             />
 
             <Field
@@ -258,7 +261,6 @@ export default function OrgSignupForm({
               autoComplete="url"
               error={fieldError('website')}
               onChange={(value) => set('website', value)}
-              onBlur={() => touch('website')}
             />
           </section>
         )}
@@ -277,7 +279,6 @@ export default function OrgSignupForm({
               error={fieldError('contactPersonName')}
               required
               onChange={(value) => set('contactPersonName', value)}
-              onBlur={() => touch('contactPersonName')}
             />
 
             <Field
@@ -291,7 +292,6 @@ export default function OrgSignupForm({
               error={fieldError('designation')}
               required
               onChange={(value) => set('designation', value)}
-              onBlur={() => touch('designation')}
             />
           </section>
         )}
@@ -315,7 +315,6 @@ export default function OrgSignupForm({
               }
               required
               onChange={(value) => set('workEmail', value)}
-              onBlur={() => touch('workEmail')}
             />
 
             <Field
@@ -331,7 +330,6 @@ export default function OrgSignupForm({
               error={fieldError('mobile')}
               required
               onChange={(value) => set('mobile', value)}
-              onBlur={() => touch('mobile')}
             />
           </section>
         )}
@@ -354,10 +352,9 @@ export default function OrgSignupForm({
                   onToggle: () => setShowPassword((shown) => !shown),
                 }}
                 onChange={(value) => set('password', value)}
-                onBlur={() => touch('password')}
               />
 
-              <StrengthMeter password={values.password} />
+              {values.password ? <StrengthMeter password={values.password} /> : null}
             </div>
 
             <Field
@@ -370,7 +367,6 @@ export default function OrgSignupForm({
               error={fieldError('confirmPassword')}
               required
               onChange={(value) => set('confirmPassword', value)}
-              onBlur={() => touch('confirmPassword')}
             />
 
             <div className="space-y-1.5">
@@ -388,7 +384,6 @@ export default function OrgSignupForm({
                   aria-invalid={fieldError('terms') ? true : undefined}
                   aria-describedby={fieldError('terms') ? 'org-terms-error' : undefined}
                   onChange={(event) => set('terms', event.target.checked)}
-                  onBlur={() => touch('terms')}
                   className="mt-0.5 h-4 w-4 rounded border-slate-300 text-orange-700 focus:ring-brand-orange"
                 />
                 <span>

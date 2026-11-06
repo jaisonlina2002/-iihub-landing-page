@@ -22,8 +22,7 @@ describe('OrgLoginForm (same layout as the member sign-in)', () => {
 
     expect(screen.getByLabelText(/official email or username/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^password/i)).toBeInTheDocument();
-    // The organisation sign-in has no "remember this device" (member sign-in only).
-    expect(screen.queryByLabelText(/remember/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/remember me/i)).not.toBeChecked();
     expect(screen.getByRole('link', { name: /forgot password/i })).toHaveAttribute(
       'href',
       '/forgot-password?portal=org',
@@ -51,14 +50,23 @@ describe('OrgLoginForm (same layout as the member sign-in)', () => {
     expect(button).toBeEnabled();
   });
 
-  it('shows a field error only after the field has been left', async () => {
+  it('never flags a field just for being visited — typing is what arms it', async () => {
     const user = userEvent.setup();
     render(<OrgLoginForm onSubmit={jest.fn()} />);
 
     const message = /enter your official email address or username/i;
     expect(screen.queryByText(message)).not.toBeInTheDocument();
+
+    // Visiting and leaving an untouched field must stay silent: no red
+    // error before the person has typed anything.
     await user.click(screen.getByLabelText(/official email or username/i));
     await user.tab();
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+
+    // A real edit arms validation - type, then clear, and the now-empty
+    // field speaks because the person interacted with it.
+    await user.type(screen.getByLabelText(/official email or username/i), 'x');
+    await user.clear(screen.getByLabelText(/official email or username/i));
     expect(await screen.findByText(message)).toBeInTheDocument();
   });
 
@@ -133,6 +141,43 @@ describe('OrgLoginForm (same layout as the member sign-in)', () => {
 
       await user.type(screen.getByLabelText(/^password/i), '!');
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Remember me', () => {
+    beforeEach(() => window.localStorage.clear());
+
+    it('keeps the email, never the password, when ticked', async () => {
+      const user = userEvent.setup();
+      render(<OrgLoginForm onSubmit={jest.fn().mockResolvedValue(undefined)} />);
+      await fillValid(user);
+      await user.click(screen.getByLabelText(/remember me/i));
+      await user.click(screen.getByRole('button', { name: 'Sign In' }));
+
+      await waitFor(() =>
+        expect(window.localStorage.getItem('i2hub.orgLogin.identifier')).toBe(GOOD_IDENTIFIER),
+      );
+      expect(JSON.stringify(window.localStorage)).not.toContain(GOOD_PASSWORD);
+    });
+
+    it('fills the email in next time, with the box ticked', () => {
+      window.localStorage.setItem('i2hub.orgLogin.identifier', GOOD_IDENTIFIER);
+      render(<OrgLoginForm onSubmit={jest.fn()} />);
+      expect(screen.getByLabelText(/official email or username/i)).toHaveValue(GOOD_IDENTIFIER);
+      expect(screen.getByLabelText(/remember me/i)).toBeChecked();
+    });
+
+    it('forgets the email when the box is cleared and the form is submitted', async () => {
+      window.localStorage.setItem('i2hub.orgLogin.identifier', GOOD_IDENTIFIER);
+      const user = userEvent.setup();
+      render(<OrgLoginForm onSubmit={jest.fn().mockResolvedValue(undefined)} />);
+      await user.type(screen.getByLabelText(/^password/i), GOOD_PASSWORD);
+      await user.click(screen.getByLabelText(/remember me/i));
+      await user.click(screen.getByRole('button', { name: 'Sign In' }));
+
+      await waitFor(() =>
+        expect(window.localStorage.getItem('i2hub.orgLogin.identifier')).toBeNull(),
+      );
     });
   });
 });

@@ -165,6 +165,15 @@ export const WORK_EMAIL_MESSAGE =
  * merge - the person reading it has not proved they control the domain yet,
  * and telling them who does would leak that to anyone typing an address.
  */
+/** Which of the three sign-up uniqueness rules a 409 broke. */
+export type OrgConflict = 'domain' | 'mobile' | 'email';
+
+export const DUPLICATE_MOBILE_MESSAGE =
+  'An account with this mobile number already exists. Use a different mobile number.';
+
+export const DUPLICATE_EMAIL_MESSAGE =
+  'An account with this email already exists. Sign in instead, or use a different work email.';
+
 export const DUPLICATE_DOMAIN_MESSAGE =
   'That email domain is already registered to another organisation. If you believe this is your organisation, ask an existing administrator to invite you.';
 
@@ -604,7 +613,15 @@ export function sanitizeOrgSignupError(error: unknown): string {
 
   if (status === undefined) return NETWORK_ERROR_MESSAGE;
   // The domain is already on another organisation's account.
-  if (status === 409) return DUPLICATE_DOMAIN_MESSAGE;
+  // A uniqueness refusal. The API client has already sorted it into one of
+  // three fixed reasons, so no server text reaches the screen; an unsorted
+  // 409 is read as the domain one, as before.
+  if (status === 409) {
+    const conflict = (error as { conflict?: unknown }).conflict;
+    if (conflict === 'mobile') return DUPLICATE_MOBILE_MESSAGE;
+    if (conflict === 'email') return DUPLICATE_EMAIL_MESSAGE;
+    return DUPLICATE_DOMAIN_MESSAGE;
+  }
   if (status === 429) {
     return 'Too many attempts. Please wait a moment and try again.';
   }

@@ -400,4 +400,52 @@ describe('feed page (M2-5-PST-09)', () => {
     expect(screen.getByText('Log in')).toHaveAttribute('href', '/login');
     expect(screen.queryByTestId('domain-pills')).toBeNull();
   });
+  describe('for an organisation account', () => {
+    const originalFetch = global.fetch;
+    const orgView = {
+      kind: 'organization',
+      id: 'o1',
+      slug: 'acme-labs',
+      name: 'Acme Labs',
+      type: 'startup',
+      domain: 'acme.in',
+      status: 'approved',
+      verified: true,
+      statusReason: null,
+      logoUrl: null,
+      coverUrl: null,
+      profile: { about: null, city: 'Chennai', website: null, linkedinUrl: null, contactEmail: null, tagline: 'Robots for farms', industry: null, sizeBand: null, foundedYear: null, address: null, state: null, establishedYear: null, accreditation: null },
+      completeness: { percent: 20, missing: ['about', 'website', 'industry', 'sizeBand'] },
+    };
+
+    beforeEach(() => {
+      global.fetch = jest.fn((url: string) => {
+        const json = (data: unknown) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(data) } as Response);
+        if (String(url).includes('/api/auth/me')) {
+          return json({ fullName: 'Priya', email: 'priya@acme.in', phone: '', accountType: 'organization', emailVerified: true, phoneVerified: false, createdAt: '' });
+        }
+        if (String(url).includes('/api/org/profile')) return json(orgView);
+        return Promise.reject(new Error('not mocked'));
+      }) as unknown as typeof fetch;
+    });
+    afterEach(() => {
+      global.fetch = originalFetch;
+    });
+
+    it("shows the organisation's own card and page strength, not a person's profile", async () => {
+      setState({ posts: [feedPost], total: 1, status: 'ready' });
+
+      expect(await screen.findByRole('region', { name: 'Your organisation' })).toBeInTheDocument();
+      expect(await screen.findByText('Acme Labs')).toBeInTheDocument();
+      expect(screen.getByText('Strengthen your page')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/org/settings/account');
+      expect(screen.getByRole('link', { name: 'View my page' })).toHaveAttribute('href', '/company/acme-labs');
+      // A person's profile card and "Strengthen Profile" are not shown.
+      expect(screen.queryByRole('region', { name: 'Your profile card' })).toBeNull();
+      expect(screen.queryByText('Strengthen Profile')).toBeNull();
+      // Each missing item points at the right step of the page setup.
+      expect(screen.getAllByRole('link', { name: 'Add' })[0]).toHaveAttribute('href', '/org/profile-setup?step=1');
+    });
+  });
+
 });

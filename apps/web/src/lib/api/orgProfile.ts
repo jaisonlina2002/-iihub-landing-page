@@ -22,6 +22,18 @@ export interface OrgProfileFields {
   state: string | null;
   establishedYear: number | null;
   accreditation: string | null;
+  // Added later, so optional: older responses and fixtures simply do not have them.
+  mission?: string | null;
+  offerings?: string | null;
+  pincode?: string | null;
+  contactPhone?: string | null;
+  twitterUrl?: string | null;
+  instagramUrl?: string | null;
+  youtubeUrl?: string | null;
+  applyUrl?: string | null;
+  fundingStage?: string | null;
+  businessModel?: string | null;
+  affiliation?: string | null;
 }
 
 export interface OrgProfileView {
@@ -35,6 +47,9 @@ export interface OrgProfileView {
   status: string;
   verified: boolean;
   statusReason: string | null;
+  /** Small image data URLs the admin uploaded; null until they do. */
+  logoUrl: string | null;
+  coverUrl: string | null;
   profile: OrgProfileFields;
   completeness: { percent: number; missing: string[] };
 }
@@ -47,6 +62,8 @@ export type OrgProfilePayload = Partial<{
 }>;
 
 export const SIZE_BANDS = ['1-10', '11-50', '51-200', '201-500', '501-1000', '1000+'];
+export const FUNDING_STAGES = ['Bootstrapped', 'Pre-seed', 'Seed', 'Series A', 'Series B+', 'Profitable', 'Not applicable'];
+export const BUSINESS_MODELS = ['B2B', 'B2C', 'B2B2C', 'Marketplace', 'Non-profit', 'Government'];
 
 export class OrgProfileError extends Error {
   readonly status?: number;
@@ -65,7 +82,7 @@ const FALLBACKS: Record<number, string> = {
 
 async function call<T = OrgProfileView>(
   method: 'GET' | 'PUT',
-  body?: OrgProfilePayload,
+  body?: OrgProfilePayload | { image: string | null },
   path = '/api/org/profile',
 ): Promise<T> {
   let response: Response;
@@ -101,6 +118,10 @@ async function call<T = OrgProfileView>(
 }
 
 export const getOrgProfile = () => call('GET');
+
+/** Sets (or, with null, removes) the page's logo or cover banner. */
+export const saveOrgLogo = (image: string | null) => call('PUT', { image }, '/api/org/profile/logo');
+export const saveOrgCover = (image: string | null) => call('PUT', { image }, '/api/org/profile/cover');
 
 /** One of the organisation's own posts, as the dashboard lists it. */
 export interface OrgDashboardPost {
@@ -190,6 +211,8 @@ export interface PublicPage {
   type: string;
   domain: string | null;
   verified: boolean;
+  logoUrl: string | null;
+  coverUrl: string | null;
   profile: OrgProfileFields;
   /** True when the viewer is this page's own admin. */
   canManage: boolean;

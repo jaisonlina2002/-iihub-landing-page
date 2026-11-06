@@ -6,12 +6,18 @@ import {
   IsOptional,
   IsString,
   IsUrl,
+  Matches,
   Max,
   MaxLength,
   Min,
 } from 'class-validator';
 
-import { FOUNDED_YEAR_MIN, SIZE_BANDS } from '../organisation.constants';
+import {
+  BUSINESS_MODELS,
+  FOUNDED_YEAR_MIN,
+  FUNDING_STAGES,
+  SIZE_BANDS,
+} from '../organisation.constants';
 
 const currentYear = () => new Date().getUTCFullYear();
 
@@ -62,7 +68,66 @@ export class OrganisationProfileDto {
   @MaxLength(150)
   contactEmail?: string | null;
 
+  /** Why it exists, in a few lines. */
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  mission?: string | null;
+
+  /** Products and services (company) or programmes and courses (institute). */
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  offerings?: string | null;
+
+  @Transform(trimOrNull)
+  @IsOptional()
+  @Matches(/^\d{6}$/, { message: 'PIN code must be 6 digits' })
+  pincode?: string | null;
+
+  @Transform(trimOrNull)
+  @IsOptional()
+  @Matches(/^[6-9]\d{9}$/, { message: 'Contact phone must be a 10-digit Indian mobile number' })
+  contactPhone?: string | null;
+
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsUrl(URL_OPTIONS)
+  @MaxLength(255)
+  twitterUrl?: string | null;
+
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsUrl(URL_OPTIONS)
+  @MaxLength(255)
+  instagramUrl?: string | null;
+
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsUrl(URL_OPTIONS)
+  @MaxLength(255)
+  youtubeUrl?: string | null;
+
+  /** Careers page for a company, admissions page for an institute. */
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsUrl(URL_OPTIONS)
+  @MaxLength(255)
+  applyUrl?: string | null;
+
   // ---- company only
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsIn([...FUNDING_STAGES])
+  fundingStage?: string | null;
+
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsIn([...BUSINESS_MODELS])
+  businessModel?: string | null;
+
   @Transform(trimOrNull)
   @IsOptional()
   @IsString()
@@ -109,5 +174,11 @@ export class OrganisationProfileDto {
   @IsOptional()
   @IsString()
   @MaxLength(100)
+  affiliation?: string | null;
+
+  @Transform(trimOrNull)
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
   accreditation?: string | null;
 }

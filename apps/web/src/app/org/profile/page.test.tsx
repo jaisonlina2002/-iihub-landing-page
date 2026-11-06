@@ -24,6 +24,8 @@ const company: OrgProfileView = {
   status: 'approved',
   verified: true,
   statusReason: null,
+  logoUrl: null,
+  coverUrl: null,
   profile: {
     about: 'We build sensors.', city: 'Chennai', website: 'https://acme.test', linkedinUrl: null,
     contactEmail: 'hello@acme.test', tagline: 'Sensing the soil', industry: 'AgriTech', sizeBand: '11-50',

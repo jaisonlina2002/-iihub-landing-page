@@ -12,6 +12,7 @@ jest.mock('next/navigation', () => ({
 const signOutOrg = jest.fn();
 jest.mock('@/lib/api/orgProfile', () => ({
   signOutOrg: (...args: unknown[]) => signOutOrg(...args),
+  getOrgProfile: () => Promise.reject(new Error('not needed here')),
 }));
 
 let me: { username: string; avatarUrl: string; location: string } | null = null;
@@ -311,7 +312,7 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
 
       const bar = screen.getByRole('navigation', { name: 'Main' });
       expect(screen.queryByRole('navigation', { name: 'Sections' })).toBeNull();
-      expect(names(bar)).toEqual(['My page', 'Dashboard', 'Edit page']);
+      expect(names(bar)).toEqual(['Feed', 'My page', 'Dashboard', 'Edit page']);
       expect(within(bar).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
       expect(screen.queryByRole('link', { name: /Create (a )?post/i })).toBeNull();
       expect(screen.getByRole('search', { name: 'Search I2HUB' })).toBeInTheDocument();
@@ -320,6 +321,7 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
       expect(fetchCreditState).not.toHaveBeenCalled();
 
       openMenu();
+      expect(within(menuPanel()).getByRole('link', { name: 'Account & security' })).toHaveAttribute('href', '/org/settings/account');
       await act(async () => {
         fireEvent.click(within(menuPanel()).getByRole('button', { name: 'Sign out' }));
       });

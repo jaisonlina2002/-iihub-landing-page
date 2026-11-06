@@ -49,6 +49,8 @@ export function orgPreview(search: string): OrgProfileView | null {
     status,
     verified: true,
     statusReason: status === 'rejected' || status === 'suspended' ? 'Sample reason shown in preview.' : null,
+    logoUrl: null,
+    coverUrl: null,
     profile,
     completeness: filled
       ? { percent: 100, missing: [] }

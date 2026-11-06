@@ -15,6 +15,8 @@ const view = (overrides: Record<string, unknown> = {}) => ({
   status: 'approved',
   verified: true,
   statusReason: null,
+  logoUrl: null,
+  coverUrl: null,
   profile: {
     about: null, city: null, website: null, linkedinUrl: null, contactEmail: null,
     tagline: null, industry: null, sizeBand: null, foundedYear: null, address: null,
@@ -42,14 +44,19 @@ describe('Organisation profile setup', () => {
     fetchMock.mockReturnValueOnce(reply(200, view()));
     render(<OrgProfileSetupPage />);
 
-    expect(await screen.findByRole('heading', { name: 'Acme Labs' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'About' })).toBeInTheDocument();
     expect(screen.getByText(/Profile 0% complete/)).toBeInTheDocument();
     expect(screen.getByText(/Missing: About, City, Website, Industry, Company size/)).toBeInTheDocument();
     expect(screen.getByLabelText('Tagline')).toBeInTheDocument();
+    expect(screen.getByLabelText('Our mission')).toBeInTheDocument();
+    expect(screen.getByLabelText('Products and services')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '+ What we do' })).toBeInTheDocument();
     expect(screen.queryByLabelText('City')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Accreditation')).not.toBeInTheDocument();
     expect(screen.getByText(/Domain verified: acme.test/)).toBeInTheDocument();
-    expect(screen.getByText('Logo and cover photo')).toBeInTheDocument();
+    expect(screen.getByText('Logo and cover banner')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Upload logo' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add a cover banner/ })).toBeInTheDocument();
   });
 
   it('shows the institute fields instead for an institute', async () => {
@@ -60,10 +67,34 @@ describe('Organisation profile setup', () => {
 
     await screen.findByLabelText('About');
     expect(screen.queryByLabelText('Tagline')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Programmes and courses')).toBeInTheDocument();
     next();
     expect(await screen.findByLabelText('Accreditation')).toBeInTheDocument();
+    expect(screen.getByLabelText('Affiliated to')).toBeInTheDocument();
+    expect(screen.getByLabelText('PIN code')).toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: 'Funding stage' })).not.toBeInTheDocument();
     expect(screen.getByLabelText('State')).toBeInTheDocument();
     expect(screen.queryByLabelText('Company size')).not.toBeInTheDocument();
+  });
+
+  it('a company has funding stage and business model on the details step, and links and a phone on the last', async () => {
+    fetchMock.mockReturnValueOnce(reply(200, view())).mockReturnValueOnce(reply(200, view())).mockReturnValueOnce(reply(200, view()));
+    render(<OrgProfileSetupPage />);
+
+    await screen.findByLabelText('About');
+    next();
+    expect(await screen.findByRole('radiogroup', { name: 'Funding stage' })).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: 'Business model' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'Seed' }));
+    expect(screen.getByRole('radio', { name: 'Seed' })).toBeChecked();
+    fireEvent.change(screen.getByLabelText('PIN code'), { target: { value: '6000a01' } });
+    expect(screen.getByLabelText('PIN code')).toHaveValue('600001');
+    next();
+    for (const label of ['Website', 'LinkedIn', 'X (Twitter)', 'Instagram', 'YouTube', 'Careers page', 'Contact email', 'Contact phone']) {
+      expect(await screen.findByLabelText(label)).toBeInTheDocument();
+    }
+    fireEvent.change(screen.getByLabelText('Contact phone'), { target: { value: '98765-43210' } });
+    expect(screen.getByLabelText('Contact phone')).toHaveValue('9876543210');
   });
 
   it('saves the whole form for the kind, with empty text sent to clear, and moves on', async () => {
@@ -116,7 +147,7 @@ describe('Organisation profile setup', () => {
     expect(screen.getByLabelText('Contact email')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/org/dashboard'));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
   });
 
   it('comes back to the step it was left on', async () => {
