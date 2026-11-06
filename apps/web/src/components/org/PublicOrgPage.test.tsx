@@ -133,6 +133,29 @@ describe('Public organisation page', () => {
     expect(screen.queryByRole('heading', { name: 'Programmes & courses' })).not.toBeInTheDocument();
   });
 
+  it('shows the logo image in the header when the page has one, and the initials when not', async () => {
+    fetchMock.mockReturnValueOnce(
+      reply(200, page({
+        kind: 'institution',
+        slug: 'city-college',
+        name: 'City College',
+        logoUrl: '/api/pages/institution/city-college/logo',
+      })),
+    );
+    const { unmount } = render(<PublicOrgPage kind="institution" slug="city-college" />);
+
+    const logo = await screen.findByRole('img', { name: 'City College logo' });
+    expect(logo).toHaveAttribute('src', '/api/pages/institution/city-college/logo');
+    // The alt text plays the role-img part, so the tile's aria-label is not duplicated.
+    expect(screen.queryByText('CC')).not.toBeInTheDocument();
+
+    unmount();
+    fetchMock.mockReturnValueOnce(reply(200, page({ kind: 'institution', slug: 'city-college', name: 'City College' })));
+    render(<PublicOrgPage kind="institution" slug="city-college" />);
+    await screen.findByRole('heading', { name: 'City College' });
+    expect(screen.getByRole('img', { name: 'City College logo' })).toHaveTextContent('CC');
+  });
+
   it('asks a signed-out visitor to log in', async () => {
     fetchMock.mockReturnValueOnce(reply(401, { message: 'Authentication required' }));
     render(<PublicOrgPage kind="institution" slug="city-college" />);

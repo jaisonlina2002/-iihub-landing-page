@@ -23,6 +23,8 @@ export interface OrgPageData {
   type: string;
   domain: string | null;
   verified: boolean;
+  /** Stable URL while a clean logo is stored; null (or absent) shows initials. */
+  logoUrl?: string | null;
   slug: string | null;
   profile: OrgProfileFields;
   /** Institution pages only: the programmes listed on the About tab. */
@@ -699,13 +701,22 @@ export default function OrgPage({
 
           <div className="px-5 sm:px-8">
             <div className="-mt-12 flex items-end justify-between gap-4 sm:-mt-14">
-              <span
-                role="img"
-                aria-label={`${page.name} logo`}
-                className="font-heading relative z-10 flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-800 to-indigo-900 text-3xl font-black text-white shadow-xl ring-4 ring-white sm:h-28 sm:w-28 sm:text-4xl"
-              >
-                {initials(page.name)}
-              </span>
+              {page.logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element -- our own API route, not a remote image
+                <img
+                  src={page.logoUrl}
+                  alt={`${page.name} logo`}
+                  className="font-heading relative z-10 h-24 w-24 shrink-0 rounded-2xl object-cover shadow-xl ring-4 ring-white sm:h-28 sm:w-28"
+                />
+              ) : (
+                <span
+                  role="img"
+                  aria-label={`${page.name} logo`}
+                  className="font-heading relative z-10 flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-800 to-indigo-900 text-3xl font-black text-white shadow-xl ring-4 ring-white sm:h-28 sm:w-28 sm:text-4xl"
+                >
+                  {initials(page.name)}
+                </span>
+              )}
               <div className="relative z-10 flex flex-wrap justify-end gap-2 pb-1">
                 {manage ? (
                   <Link href="/org/profile-setup" className={primaryButton}>

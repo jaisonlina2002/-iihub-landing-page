@@ -37,6 +37,8 @@ export interface OrgProfileView {
   status: string;
   verified: boolean;
   statusReason: string | null;
+  /** Stable URL while a clean logo is stored; null shows initials. */
+  logoUrl?: string | null;
   profile: OrgProfileFields;
   completeness: { percent: number; missing: string[] };
   /** Institution pages only; empty for organisations. */
@@ -203,6 +205,8 @@ export interface PublicPage {
   type: string;
   domain: string | null;
   verified: boolean;
+  /** Stable URL while a clean logo is stored; null shows initials. */
+  logoUrl?: string | null;
   profile: OrgProfileFields;
   /** True when the viewer is this page's own admin. */
   canManage: boolean;
