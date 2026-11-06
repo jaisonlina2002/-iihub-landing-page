@@ -5,9 +5,12 @@ import type { FeedPost } from '@/lib/api/feed';
 
 // The owner panel fetches its own data; this test only cares which variant
 // the drawer gets. ./ProfilePanel renders either variant per its props.
-jest.mock('./ProfilePanel', () => (props: { user?: unknown }) =>
-  <div data-testid={props.user ? 'other-panel' : 'owner-panel'} />,
-);
+jest.mock('./ProfilePanel', () => {
+  function ProfilePanelMock(props: { user?: unknown }) {
+    return <div data-testid={props.user ? 'other-panel' : 'owner-panel'} />;
+  }
+  return ProfilePanelMock;
+});
 
 const cardWithMine = (mine: boolean | undefined): FeedPost =>
   ({

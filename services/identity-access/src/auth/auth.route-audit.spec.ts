@@ -159,6 +159,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/profile/resume/file': 'session',
   'GET /api/profile/setup': 'session',
   'GET /api/profile/username-available': 'session',
+  'GET /api/profile/users/:userId/cover': 'session',
   'GET /api/posts/types': 'public',
   'GET /api/posts/credits/check':
     'account-types:individual+institution+organization',

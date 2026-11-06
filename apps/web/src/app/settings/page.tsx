@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  ArrowUpRight, Bell, Coins, Download, Eye, FileText, IdCard, LifeBuoy, MonitorSmartphone, Pencil,
+  ArrowUpRight, Bell, Coins, Download, Eye, FileText, IdCard, LifeBuoy, MonitorSmartphone,
   ScrollText, ShieldCheck, SlidersHorizontal, Trash2, TriangleAlert, Lock, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -10,7 +10,7 @@ import { useEffect, useState } from "react";
 import { SecurityCard, useAccountDetails } from "@/components/account/AccountSections";
 import PrivacySection from "@/components/account/PrivacySection";
 import AppShell from "@/components/app/AppShell";
-import { editProfileSection, openProfilePanel } from "@/components/app/profileEvents";
+import { openProfilePanel } from "@/components/app/profileEvents";
 import { useMe } from "@/components/app/useMe";
 import AccountDetailsTiles from "@/components/settings/AccountDetailsTiles";
 import SectionVisibilityCard from "@/components/settings/SectionVisibilityCard";

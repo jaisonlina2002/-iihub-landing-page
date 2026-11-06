@@ -52,8 +52,9 @@ const small = `${rowButton} !min-h-[34px] !px-3 !text-[13px]`;
 const field =
   "h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100";
 
-const editingRowButton = (saving: boolean) =>
-  `min-h-[34px] cursor-pointer rounded-lg bg-[#3525cd] px-4 text-[13px] font-bold text-white hover:bg-[#2b1ea8] disabled:cursor-wait disabled:opacity-60`;
+// One shape for the Save-name button; the busy state is handled by `disabled`.
+const editingRowButton =
+  "min-h-[34px] cursor-pointer rounded-lg bg-[#3525cd] px-4 text-[13px] font-bold text-white hover:bg-[#2b1ea8] disabled:cursor-wait disabled:opacity-60";
 
 /**
  * The Full name row's inline edit: swaps the row's value for two fields with
@@ -113,7 +114,7 @@ function NameRow({ fullName }: { fullName: string }) {
         </div>
         {error ? <p role="alert" className="text-xs font-medium text-rose-600">{error}</p> : null}
         <div className="flex gap-2">
-          <button type="submit" disabled={saving} className={editingRowButton(saving)}>
+          <button type="submit" disabled={saving} className={editingRowButton}>
             {saving ? "Saving…" : "Save name"}
           </button>
           <button type="button" disabled={saving} onClick={() => setEditing(false)} className="min-h-[34px] cursor-pointer rounded-lg px-3 text-[13px] font-bold text-slate-600 hover:bg-slate-100">

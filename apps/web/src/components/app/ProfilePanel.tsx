@@ -132,7 +132,6 @@ function OtherProfilePanel({ user }: { user: DrawerUser }) {
       alive = false;
     };
   }, [user.id]);
-  const headline = user.roles.length > 0 ? user.roles.join(" · ") : user.institution;
   const links: { label: string; url: string }[] = [
     ...(user.portfolioUrl ? [{ label: user.socialLinks.portfolio ? "Portfolio" : "Website", url: user.portfolioUrl }] : []),
     ...Object.entries(user.socialLinks)
@@ -423,14 +422,23 @@ function EntryList({ items, empty, section, cta }: { items: TimelineItem[]; empt
 }
 
 /**
+ * Another person's profile if `user` is passed, the owner's own profile
+ * otherwise. Each branch is its own component so hooks never run
+ * conditionally inside one of them; React sees the exact same hook order
+ * on every render within a branch.
+ */
+export default function ProfilePanel({ isOwner = true, user }: { isOwner?: boolean; user?: DrawerUser }) {
+  if (user) return <OtherProfilePanel user={user} />;
+  return <OwnerProfilePanel isOwner={isOwner} />;
+}
+
+/**
  * `isOwner` is true for the person looking at their own profile (the slide-over
  * from the header, the /profile page). It is false for anyone else's profile:
  * the Activity log is private to its owner, and only the sections the author
  * left public ("Show to other users: ON") are rendered at all.
  */
-export default function ProfilePanel({ isOwner = true, user }: { isOwner?: boolean; user?: DrawerUser }) {
-  // Another person's profile: the same drawer, their public details only.
-  if (user) return <OtherProfilePanel user={user} />;
+function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
   const { me, error } = useMe();
   const details = useAccountDetails();
   const visibility = useSectionVisibility();
