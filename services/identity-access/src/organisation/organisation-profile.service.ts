@@ -46,6 +46,8 @@ export interface OrganisationProfileView {
   verified: boolean;
   /** Why the platform rejected or suspended it, when it did. */
   statusReason: string | null;
+  /** Stable URL for the logo, set only while a clean logo is stored; null otherwise. */
+  logoUrl: string | null;
   profile: OrganisationProfile;
   completeness: { percent: number; missing: string[] };
   /**
@@ -195,6 +197,7 @@ export class OrganisationProfileService {
       status: row.status,
       verified: row.verified,
       statusReason: row.rejectionReason ?? null,
+      logoUrl: row.logoUrl ?? null,
       profile,
       completeness: { percent, missing: [...missing] },
       courses,

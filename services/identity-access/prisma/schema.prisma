@@ -66,6 +66,7 @@ model User {
   employment UserEmployment[]
   posts           Post[]
   postAttachments PostAttachment[]
+  orgLogos        OrgLogo[]
   postLikes       PostLike[]
   postReshares    PostReshare[]
   postComments    PostComment[]
@@ -308,6 +309,26 @@ model InstitutionDepartment {
   @@unique([institutionId, code])
   @@index([institutionId])
   @@map("institution_departments")
+}
+
+// One current logo per organisation or institution account. Stored in object
+// storage; the org page keeps showing initials until a malware scan moves the
+// file to the clean area (the area IS the scan state, like the attachments) -
+// today's scanner answers "unavailable", so nothing ever goes live yet.
+model OrgLogo {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountType  String   @map("account_type") @db.VarChar(20)
+  accountId    String   @map("account_id") @db.Uuid
+  storageRef   String   @map("storage_ref") @db.VarChar(500) @unique
+  fileName     String   @map("file_name") @db.VarChar(255)
+  contentType  String   @map("content_type") @db.VarChar(100)
+  sizeBytes    Int      @map("size_bytes")
+  uploadedBy   String   @map("uploaded_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  uploader User @relation(fields: [uploadedBy], references: [id])
+  @@unique([accountType, accountId])
+  @@map("org_logos")
 }
 
 // Courses and programmes the institution offers; publicly listed on its

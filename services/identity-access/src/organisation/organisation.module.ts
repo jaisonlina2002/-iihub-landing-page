@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { LogoModule } from '../logo/logo.module';
 import { PagesController } from './pages.controller';
 import { PagesService } from './pages.service';
 import { OrgDashboardController } from './org-dashboard.controller';
@@ -17,5 +18,6 @@ import { OrganisationProfileService } from './organisation-profile.service';
     PagesController,
   ],
   providers: [OrganisationProfileService, OrgDashboardService, PagesService],
+  imports: [LogoModule],
 })
 export class OrganisationModule {}

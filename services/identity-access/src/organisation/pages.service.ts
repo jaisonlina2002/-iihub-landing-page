@@ -23,6 +23,8 @@ export interface PublicPageView {
   type: string;
   domain: string | null;
   verified: boolean;
+  /** Stable URL for the logo, set only while a clean logo is stored; null otherwise (the page shows initials). */
+  logoUrl: string | null;
   profile: OrganisationProfile;
   /** True when the caller is this page's own admin, so the UI can point them at their dashboard. */
   canManage: boolean;
@@ -110,6 +112,7 @@ export class PagesService {
         type: org.orgType,
         domain: org.domain,
         verified: org.verified,
+        logoUrl: org.logoUrl,
         canManage: admin !== null,
         profile: {
           about: org.about,
@@ -155,6 +158,7 @@ export class PagesService {
       type: inst.type,
       domain: inst.domain,
       verified: inst.verified,
+      logoUrl: inst.logoUrl,
       canManage: admin !== null,
       profile: {
         about: inst.about,

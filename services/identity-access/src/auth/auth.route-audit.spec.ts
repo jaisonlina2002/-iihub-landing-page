@@ -7,6 +7,7 @@ import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 
 import { AccountController } from '../account/account.controller';
 import { InstitutionAcademicController } from '../academic/institution-academic.controller';
+import { OrgLogoController } from '../logo/org-logo.controller';
 import { AppController } from '../app.controller';
 import { HealthController } from '../health/health.controller';
 import { OrganisationProfileController } from '../organisation/organisation-profile.controller';
@@ -113,6 +114,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'app.controller.ts', controller: AppController },
   { file: 'health.controller.ts', controller: HealthController },
   { file: 'institution-academic.controller.ts', controller: InstitutionAcademicController },
+  { file: 'org-logo.controller.ts', controller: OrgLogoController },
   { file: 'auth.controller.ts', controller: AuthController },
   { file: 'google-auth.controller.ts', controller: GoogleAuthController },
   { file: 'org-auth.controller.ts', controller: OrgAuthController },
@@ -178,6 +180,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/org/verification/': 'account-types:institution+organization',
   'GET /api/pages/': 'session',
   'GET /api/pages/:kind/:slug': 'session',
+  'GET /api/pages/:kind/:slug/logo': 'session',
   'GET /api/platform/organisations': 'platform-admin',
   'POST /api/platform/login': 'public',
   'POST /api/platform/logout': 'platform-admin',
@@ -219,6 +222,12 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/account/password': 'session',
   'POST /api/account/contact/send-code': 'session',
   'POST /api/account/contact/verify': 'session',
+  // Organisation and institution logos: the account is resolved from the
+  // session (active admin of that account), individuals and non-admins 403.
+  // The file is never served until a malware scan moves it to the clean area.
+  'GET /api/org/logo/': 'account-types:institution+organization',
+  'POST /api/org/logo/': 'account-types:institution+organization',
+  'DELETE /api/org/logo/': 'account-types:institution+organization',
   // Institution academic lists (departments and courses & programmes): the
   // institution comes from the session; individuals get 403, as do organisations.
   'GET /api/institution/academic/': 'institution-admin',

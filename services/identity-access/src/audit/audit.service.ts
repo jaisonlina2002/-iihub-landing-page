@@ -50,6 +50,8 @@ export const USER_ACTIONS = [
   'contact_verify',
   'contact_change',
   'name_change',
+  'logo_upload',
+  'logo_delete',
   // M2-4-06: an organisation and its one admin sign up together.
   'org_register',
 ] as const;
