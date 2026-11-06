@@ -15,6 +15,7 @@ reason, never as working pages.
 | 5 - Posts | My posts and Drafts lists; creating, editing and publishing as the organisation goes through the shared composer (`/create`), which resolves the account from the session | ✅ built |
 | Feed | `/org/feed`: the account's own posts (`account=mine`, keyset cursor, no total) and the platform's global feed as "All posts" | ✅ built |
 | 7 - Settings | Account and security settings (no backend change: reuses `/api/org/profile`, `/api/auth/me` and `/api/account/*`) | ✅ built (preferences pending) |
+| 7 - Logo upload (organisations & institutions) | Settings → Account "Page logo" card: upload, status, remove; PNG/JPG ≤ 2 MB; bytes go through the same pipeline as attachments (quarantine → scan), never served anywhere until a scan reports clean; today's scanner is `UnavailableMalwareScanner`, so stored logos stay pending and pages keep the initials | ✅ built (waiting on scanner) |
 | 6 - Academic (institutions) | Departments and Courses & programmes for the institution workspace: `GET/POST/PATCH/DELETE /api/institution/academic/*`, 50 departments / 200 courses (server-enforced), programmes public on the institution's About tab | ✅ built |
 | Team, documents, notifications, applications | see "Pending decisions" | blocked |
 
@@ -96,19 +97,25 @@ resolves the posting account from the session (an active `org_members` /
 `institution_members` admin row); there is no organisation-specific posts
 endpoint, and another organisation's admin gets a 404 - never a 403 - for a
 post that is not theirs.
-| `/org/settings/account` | The organisation account (name, type, work domain and its verification, status, contact email) and the admin's own sign-in details - the same tiles individuals use, with the **email locked** (may only move within the organisation's verified work domain - see security findings) |
+| `/org/settings/account` | The organisation account (name, type, work domain and its verification, status, contact email) and the admin's own sign-in details - the same tiles individuals use, with the **email locked** (may only move within the organisation's verified work domain - see security findings); plus the **Page logo** card: upload a PNG/JPG (≤ 2 MB), see its scan status, remove it. Stored but never shown while the malware scanner does not exist |
 | `/org/settings/security` | The shared password card (`POST /api/account/password`; changing it signs out every other device), a note on signed-in devices, and the admin's real access and permissions |
 | `/org/departments` | Institutions only (organisations see a locked card and the API answers 403): list, add, rename and remove departments (code + name, unique code per institution, 409 on a clash, 50 max). Removing one leaves its courses untouched - they become institution-wide |
 | `/org/courses` | Institutions only: list, add, edit and remove programmes (name, type: degree \| diploma \| certificate \| doctoral \| fellowship, duration from the approved fixed list, 200 max), optionally linked to a department; deleting a course is final |
 | `/org/verification` | Current status and the team's reason, how verification works (work-email domain, no documents), domain proof date, full history. Read-only: nothing on it can change the status |
 
-**Public pages** — an institution page (`/institution/<slug>`) additionally
-lists its programmes on the **About tab**, grouped under a department
-(institution-wide programmes last, name-sorted); only name, type and duration
-are shown. The admin's own landing view renders the same block. The
-`GET /api/org/profile` owner view and `GET /api/pages/:kind/:slug` public view
-both carry the list (capped at 200, sorted by department then name);
-organisations carry an empty list. Departments are never listed publicly.
+**Public pages** — an approved organisation or institution page shows its
+**logo in the header** (`logoUrl`, only while a clean logo is stored) instead
+of the initials tile; a pending or absent logo renders the initials. The
+institution page (`/institution/<slug>`) additionally lists its programmes
+on the **About tab**, grouped under a department (institution-wide
+programmes last, name-sorted); only name, type and duration are shown. The
+admin's own landing view renders the same block. The `GET /api/org/profile`
+owner view and `GET /api/pages/:kind/:slug` public view both carry the list
+(capped at 200, sorted by department then name); organisations carry an
+empty list. Departments are never listed publicly. Logos are served at
+`GET /api/pages/:kind/:slug/logo`, only once a malware scan reports clean —
+with today's `UnavailableMalwareScanner` every upload stays in quarantine
+and the initials stand.
 
 ## API: `GET /api/org/verification`
 
@@ -161,7 +168,7 @@ role model lands).
 |---|---|
 | Team, invitations, roles | Decided direction: owner + admin may post; the role model (owner/admin/member) arrives with Phase 5. A full teams UI is still unbuilt. |
 | Verification documents | Approved workflow is verification by work-email domain only (M2-5-02). |
-| Organisation documents, logo upload | Logo upload is in scope via the attachment pipeline, stored and **never served until the scan reports clean** — but no malware scanner exists yet, so nothing becomes clean and nothing is served; uploads stay unopenable until it does. Other documents stay blocked. |
+| Organisation documents, logo upload | Logo upload is built (stored, never served until a scan reports clean) but today's `UnavailableMalwareScanner` means nothing is ever approved - the scanner is the remaining piece, alongside other documents staying blocked. |
 | Sign-up type list (`incubator`, `industry_body`) | Decided: the web sign-up dropdown is left as-is; the two types remain API-only. |
 | Applications | In scope - LinkedIn-jobs-like, kept simple; the workflow is designed when its phase starts. |
 | Notifications | In scope - in-app only, minimal; the scope is designed when its phase starts. |
@@ -184,6 +191,17 @@ role model lands).
 - Backend: `src/academic/institution-academic.service.spec.ts` - 19 cases: the
   admin gate inputs, caps (50/200), 409 on a code clash, cross-institution
   404, department-deletion unlinks courses, department re-link rules.
+- Backend: `src/logo/org-logo.service.spec.ts` and `src/logo/logo-policy.spec.ts` -
+  18 cases: the upload gate (PNG/JPG by declared type and magic bytes, the
+  2 MB cap, cross-account resolution), pending-forever while the scanner is
+  unavailable, clean flips the page URL, infected refused and nothing stored,
+  re-upload discards the old object, delete removes rows/objects/URL and
+  audits.
+- Backend: `src/logo/org-logo.http.spec.ts` - the full pipeline over HTTP with
+  a programmable scanner: upload -> pending -> flip to clean on the next
+  upload -> the public logo route serves it; individuals 403; the institution
+  does not see the organisation's logo; delete then public 404. Requires
+  Postgres and Redis; skipped locally, runs in CI.
 - Backend: `src/academic/institution-academic.http.spec.ts` - the same flow
   over real HTTP with a second institution as the outsider, plus the public
   programmes list on the approved institution page. Requires Postgres and
@@ -217,9 +235,15 @@ role model lands).
   `src/app/org/departments/page.test.tsx` and
   `src/app/org/courses/page.test.tsx` (institution CRUD: list, add with
   normalised fields, inline edit, two-step delete, empty/loading/error
-  states, 403 for organisations) and
+  states, 403 for organisations),
+  `src/components/org/LogoCard.test.tsx` and `src/lib/api/logo.test.ts`
+  (upload validation client-side, pending/clean/missing states, two-step
+  remove, load retry, the 404-is-not-an-error status read) and
   `src/components/org/PublicOrgPage.test.tsx` (institution About tab lists
-  the programmes grouped under departments; hidden when absent).
+  the programmes grouped under departments; hidden when absent; header shows
+  the logo when `logoUrl` is set, initials otherwise) and
+  `src/app/org/settings/settings.test.tsx` (the account page renders the
+  Page logo card).
 
 Preview without a backend: `/org/dashboard?preview=1&filled=1` (also
 `/org/profile?preview=1` and `/org/verification?preview=1`)
