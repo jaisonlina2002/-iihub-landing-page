@@ -70,7 +70,9 @@ Recorded so future work does not "fix" what is correct.
 staging, blocked for go-live.** *(Decision: 2 Nov 2026 — local disk is
 staging-only; live moves to a cloud storage provider.)*
 `post-attachments.service.ts:118` → `storage/local-object-storage.ts`, root from
-`MEDIA_ROOT` (`storage/storage.module.ts:29`), backed in staging by the
+`POST_ATTACHMENTS_DIR` (`storage/storage.module.ts:29`; `MEDIA_ROOT` was never
+read by the code, so the disk was mounted but unused until the env var was
+aligned), backed in staging by the
 dedicated media disk `/srv/media:/app/media` (`docker-compose.staging.yml`) so
 uploads survive a redeploy and cannot fill the boot disk. `AWS_S3_BUCKET` /
 `AWS_ACCESS_KEY_ID` already exist in `.env.example` but nothing reads them.
@@ -91,8 +93,7 @@ the `ObjectStorage` interface so the swap is a new provider, not a rewrite.
 3. a lifecycle rule expires `quarantine/` objects after N days;
 4. the API is allowed to run more than one replica, proven by uploading on one
    and downloading on another;
-5. `MEDIA_ROOT` is removed from the production compose file so a misconfigured
-   deploy cannot silently fall back to local disk.
+5. `POST_ATTACHMENTS_DIR` points at the production object storage provider and no staging-style local-disk default can silently take over.
 
 **P0-2. Third-party calls run inline in the user's request.**
 `otp.service.ts:71` awaits `provider.sendEmail(...)` before the login response,
