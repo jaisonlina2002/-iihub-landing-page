@@ -8,10 +8,12 @@
 
 {$WEB_HOST} {
 	encode gzip
+	log
 	reverse_proxy web:3000
 }
 
 {$API_HOST} {
 	encode gzip
+	log
 	reverse_proxy identity-access:4000
 }
