@@ -40,7 +40,11 @@ interface RouteInfo {
 }
 
 /** Handler first, class second - the same precedence Reflector uses. */
-function meta<T>(key: string, handler: Function, klass: Function): T | undefined {
+function meta<T>(
+  key: string,
+  handler: Function,
+  klass: Function,
+): T | undefined {
   const onHandler = Reflect.getMetadata(key, handler) as T | undefined;
   if (onHandler !== undefined) return onHandler;
   return Reflect.getMetadata(key, klass) as T | undefined;
@@ -60,8 +64,7 @@ function classify(
   if (meta<boolean>(ORG_ADMIN_KEY, handler, klass)) {
     return { protection: 'org-admin', isPublic };
   }
-  const types =
-    meta<string[]>(REQUIRE_ACCOUNT_TYPES_KEY, handler, klass) ?? [];
+  const types = meta<string[]>(REQUIRE_ACCOUNT_TYPES_KEY, handler, klass) ?? [];
   if (types.length > 0) {
     return {
       protection: `account-types:${[...types].sort().join('+')}`,
@@ -79,11 +82,9 @@ function routesOf(controller: Function, prefix: string): RouteInfo[] {
     const handler = proto[name];
     if (typeof handler !== 'function') continue;
     const methodPath = Reflect.getMetadata(PATH_METADATA, handler) as
-      | string
-      | undefined;
+      string | undefined;
     const verbIndex = Reflect.getMetadata(METHOD_METADATA, handler) as
-      | number
-      | undefined;
+      number | undefined;
     if (methodPath === undefined || verbIndex === undefined) continue;
     const verb = RequestMethod[verbIndex] as string;
     const full =
@@ -115,16 +116,25 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'google-auth.controller.ts', controller: GoogleAuthController },
   { file: 'org-auth.controller.ts', controller: OrgAuthController },
   { file: 'profile.controller.ts', controller: ProfileController },
-  { file: 'organisation-profile.controller.ts', controller: OrganisationProfileController },
+  {
+    file: 'organisation-profile.controller.ts',
+    controller: OrganisationProfileController,
+  },
   { file: 'org-dashboard.controller.ts', controller: OrgDashboardController },
-  { file: 'org-verification.controller.ts', controller: OrgVerificationController },
+  {
+    file: 'org-verification.controller.ts',
+    controller: OrgVerificationController,
+  },
   { file: 'platform.controller.ts', controller: PlatformController },
   { file: 'pages.controller.ts', controller: PagesController },
   { file: 'account.controller.ts', controller: AccountController },
   // Two controllers share this basename on disk (src/post/drafts and
   // src/posts), so both are audited under the same file name.
   { file: 'posts.controller.ts', controller: DraftPostsController },
-  { file: 'post-attachments.controller.ts', controller: PostAttachmentsController },
+  {
+    file: 'post-attachments.controller.ts',
+    controller: PostAttachmentsController,
+  },
   { file: 'posts.controller.ts', controller: CatalogPostsController },
   { file: 'feed.controller.ts', controller: FeedController },
   { file: 'profile-stats.controller.ts', controller: ProfileStatsController },
@@ -181,6 +191,8 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/platform/logout': 'platform-admin',
   'POST /api/platform/organisations/:kind/:id/decision': 'platform-admin',
   'PUT /api/org/profile/': 'account-types:institution+organization',
+  'PUT /api/org/profile/cover': 'account-types:institution+organization',
+  'PUT /api/org/profile/logo': 'account-types:institution+organization',
   // M2-5-PST-03: signed-in only here; the service then requires the account
   // that owns the post (individual owner, or the org/institution's active admin).
   'POST /api/posts/:postId/attachments/': 'session',
