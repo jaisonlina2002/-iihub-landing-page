@@ -21,6 +21,7 @@ export default function BarPopover({
   title,
   children,
   footer,
+  badge,
 }: {
   /** The button's name, and the panel's accessible name. */
   label: string;
@@ -29,6 +30,8 @@ export default function BarPopover({
   title: string;
   children: ReactNode;
   footer?: ReactNode | ((close: () => void) => ReactNode);
+  /** Optional count shown on the button, for example the unread badge. */
+  badge?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -66,11 +69,16 @@ export default function BarPopover({
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((value) => !value)}
-        className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border bg-white/10 text-[#dad7ff] transition-colors hover:bg-white/20 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:h-10 sm:w-10 ${
+        className={`relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border bg-white/10 text-[#dad7ff] transition-colors hover:bg-white/20 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:h-10 sm:w-10 ${
           open ? 'border-white/60 bg-white/20 text-white' : 'border-white/25'
         }`}
       >
         <Icon className="h-[20px] w-[20px]" strokeWidth={2} aria-hidden="true" />
+        {badge ? (
+          <span className="absolute -right-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-[#ff4d6d] px-1 text-[10px] font-bold leading-none text-white shadow-sm">
+            {badge}
+          </span>
+        ) : null}
       </button>
 
       {open ? (
