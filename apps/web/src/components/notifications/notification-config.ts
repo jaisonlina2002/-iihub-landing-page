@@ -1,0 +1,158 @@
+import {
+  AtSign,
+  Bell,
+  Briefcase,
+  CheckCircle2,
+  FileText,
+  GraduationCap,
+  MessageCircle,
+  MessageSquare,
+  ShieldCheck,
+  Trophy,
+  UserPlus,
+  UserCheck,
+  UserX,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
+
+import type { NotificationItem } from '@/lib/api/notifications';
+
+export interface NotificationPresentation {
+  label: string;
+  Icon: LucideIcon;
+  href: string;
+}
+
+const baseHref = (notification: NotificationItem) => {
+  switch (notification.entityType) {
+    case 'post':
+      return notification.entityId ? `/post/${notification.entityId}` : '/feed';
+    case 'user':
+      return notification.entityId
+        ? `/profile/${notification.entityId}`
+        : '/network';
+    default:
+      return '/feed';
+  }
+};
+
+export const NOTIFICATION_CONFIG: Record<
+  string,
+  (notification: NotificationItem) => NotificationPresentation
+> = {
+  connection_request: () => ({
+    label: 'Connection request',
+    Icon: UserPlus,
+    href: '/network',
+  }),
+  connection_accepted: (notification) => ({
+    label: 'Connection accepted',
+    Icon: UserCheck,
+    href: baseHref(notification),
+  }),
+  connection_declined: (notification) => ({
+    label: 'Connection declined',
+    Icon: UserX,
+    href: baseHref(notification),
+  }),
+  post_liked: (notification) => ({
+    label: 'Post liked',
+    Icon: FileText,
+    href: baseHref(notification),
+  }),
+  comment: (notification) => ({
+    label: 'New comment',
+    Icon: MessageCircle,
+    href: `${baseHref(notification)}#comment`,
+  }),
+  mention: (notification) => ({
+    label: 'You were mentioned',
+    Icon: AtSign,
+    href: `${baseHref(notification)}#comment`,
+  }),
+  post_published: (notification) => ({
+    label: 'New post',
+    Icon: FileText,
+    href: baseHref(notification),
+  }),
+  application_accepted: () => ({
+    label: 'Application accepted',
+    Icon: CheckCircle2,
+    href: '/applications',
+  }),
+  application_rejected: () => ({
+    label: 'Application rejected',
+    Icon: UserX,
+    href: '/applications',
+  }),
+  verification_approved: () => ({
+    label: 'Verification approved',
+    Icon: ShieldCheck,
+    href: '/settings/security',
+  }),
+  verification_rejected: () => ({
+    label: 'Verification rejected',
+    Icon: ShieldCheck,
+    href: '/settings/security',
+  }),
+  nda_request: (notification) => ({
+    label: 'NDA request',
+    Icon: FileText,
+    href: notification.entityId ? `/post/${notification.entityId}/nda` : '/feed',
+  }),
+  mentor_invite: (notification) => ({
+    label: 'Mentor invite',
+    Icon: Users,
+    href: baseHref(notification),
+  }),
+  mentor_invite_accepted: (notification) => ({
+    label: 'Mentor invite accepted',
+    Icon: Users,
+    href: baseHref(notification),
+  }),
+  group_invite: (notification) => ({
+    label: 'Group project invite',
+    Icon: Users,
+    href: baseHref(notification),
+  }),
+  college_announcement: () => ({
+    label: 'College announcement',
+    Icon: GraduationCap,
+    href: '/announcements',
+  }),
+  hackathon_reminder: (notification) => ({
+    label: 'Hackathon reminder',
+    Icon: Trophy,
+    href: notification.entityId ? `/events/${notification.entityId}` : '/feed',
+  }),
+  wallet_change: () => ({
+    label: 'Wallet update',
+    Icon: Wallet,
+    href: '/wallet',
+  }),
+  system_announcement: () => ({
+    label: 'System announcement',
+    Icon: Bell,
+    href: '/notifications',
+  }),
+  custom_match: (notification) => ({
+    label: 'New match',
+    Icon: Briefcase,
+    href: baseHref(notification),
+  }),
+};
+
+export function notificationPresentation(
+  notification: NotificationItem,
+): NotificationPresentation {
+  const presentation = NOTIFICATION_CONFIG[notification.type];
+  if (presentation) return presentation(notification);
+
+  return {
+    label: notification.title,
+    Icon: MessageSquare,
+    href: baseHref(notification),
+  };
+}

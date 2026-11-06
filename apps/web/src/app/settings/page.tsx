@@ -13,6 +13,7 @@ import AppShell from "@/components/app/AppShell";
 import { openProfilePanel } from "@/components/app/profileEvents";
 import { useMe } from "@/components/app/useMe";
 import AccountDetailsTiles from "@/components/settings/AccountDetailsTiles";
+import NotificationPreferencesCard from "@/components/settings/NotificationPreferencesCard";
 import SectionVisibilityCard from "@/components/settings/SectionVisibilityCard";
 import SettingsOverview from "@/components/settings/SettingsOverview";
 import { formatDate, formatSize } from "@/components/settings/format";
@@ -47,7 +48,7 @@ const NAV: readonly {
   { id: "resume-portfolio", label: "Resume & Portfolio", Icon: FileText },
   { id: "preferences", label: "Preferences", Icon: SlidersHorizontal },
   { id: "help-legal", label: "Help & Legal", Icon: LifeBuoy },
-  { id: "notifications-alerts", label: "Notifications", Icon: Bell, state: "soon" },
+  { id: "notifications-alerts", label: "Notifications", Icon: Bell },
   { id: "active-sessions", label: "Active Sessions", Icon: MonitorSmartphone, state: "soon" },
   { id: "danger-zone", label: "Account Deletion", Icon: Trash2, state: "danger" },
 ];
@@ -300,14 +301,15 @@ export default function SettingsPage() {
 
             <SettingsCard
               id="notifications-alerts"
-              Icon={SlidersHorizontal}
+              Icon={Bell}
               tile="bg-[#dce9ff] text-[#2b4a7d]"
-              title="Notifications & advanced controls"
-              text="Features on the way. None of these can be switched on yet."
+              title="Notifications"
+              text="In-app alerts and optional daily email digests."
             >
-              <div className="divide-y divide-[#e6ecfb]">
+              <NotificationPreferencesCard />
+
+              <div className="mt-5 divide-y divide-[#e6ecfb]">
                 {[
-                  { id: undefined, Icon: Bell, title: "Instant push & in-app notifications", text: "Alerts for replies, endorsements and deadlines." },
                   { id: "active-sessions", Icon: MonitorSmartphone, title: "Active sessions & remote sign-out", text: "See where you are signed in and end old sessions." },
                   { id: undefined, Icon: SlidersHorizontal, title: "Feed & curation controls", text: "Hide expired posts and choose what your feed shows." },
                   { id: undefined, Icon: Download, title: "Export all my data", text: "A download of your profile, posts and credit history." },
