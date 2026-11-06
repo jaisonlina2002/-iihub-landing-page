@@ -15,6 +15,7 @@ const BUILT_PAGES = [
   '/create',
   '/org/posts',
   '/org/drafts',
+  '/org/applications',
   '/org/settings/account',
   '/org/settings/security',
 ];

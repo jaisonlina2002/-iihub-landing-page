@@ -35,7 +35,6 @@ export interface OrgNavGroup {
 export const ORG_PENDING = {
   team: 'Waiting on a product decision: organisations have one admin today.',
   documents: 'Waiting on the malware-scanning service: uploaded files cannot be opened yet.',
-  applications: 'Applications are not part of I2HUB yet.',
   notifications: 'Notifications are not part of I2HUB yet.',
 } as const;
 
@@ -78,10 +77,9 @@ const BASE_NAV: readonly OrgNavGroup[] = [
   },
   {
     key: 'applications',
-    label: 'Applications & responses',
+    label: 'Applications',
     items: [
-      { key: 'received', label: 'Received applications', icon: ICON.download, pending: ORG_PENDING.applications },
-      { key: 'sent', label: 'Sent applications', icon: ICON.upload, pending: ORG_PENDING.applications },
+      { key: 'applications', label: 'Applications', icon: ICON.briefcase, href: '/org/applications' },
     ],
   },
   {

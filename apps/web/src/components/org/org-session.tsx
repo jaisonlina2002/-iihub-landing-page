@@ -52,6 +52,7 @@ const GUARDED_PAGES = [
   '/org/settings',
   '/org/departments',
   '/org/courses',
+  '/org/applications',
 ];
 
 const matchesPage = (path: string, pages: readonly string[]) =>

@@ -133,6 +133,13 @@ export default function AppShell({
     ? ORG_BAR_NAV.map((item) => ({ key: item.key, label: item.label, icon: item.icon, href: item.href, current: onPage(item.href) }))
     : [
         { key: 'profile', label: 'My profile', icon: ICON.user, onSelect: () => setProfileOpen(true) },
+        {
+          key: 'applications',
+          label: 'My applications',
+          icon: ICON.briefcase,
+          href: '/applications',
+          current: onPage('/applications'),
+        },
         { key: 'settings', label: 'Settings & privacy', icon: ICON.sliders, href: '/settings', current: onPage('/settings') },
         {
           key: 'wallet',
