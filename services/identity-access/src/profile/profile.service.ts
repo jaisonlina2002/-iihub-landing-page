@@ -11,10 +11,7 @@ import type { ProfileStep1Dto } from './dto/profile-step-1.dto';
 import type { ProfileStep2Dto } from './dto/profile-step-2.dto';
 import type { ProfilePrivacyDto } from './dto/profile-privacy.dto';
 import type { ProfileStep3Dto } from './dto/profile-step-3.dto';
-import {
-  PROFILE_LIMITS,
-  PROFILE_MESSAGES,
-} from './profile.constants';
+import { PROFILE_LIMITS, PROFILE_MESSAGES } from './profile.constants';
 
 interface SetupRow {
   username: string;
@@ -95,18 +92,28 @@ const SETUP_SELECT = {
 };
 
 const socialLinksLinkedin = (socialLinks: unknown): string | null => {
-  if (socialLinks && typeof socialLinks === 'object' && !Array.isArray(socialLinks)) {
+  if (
+    socialLinks &&
+    typeof socialLinks === 'object' &&
+    !Array.isArray(socialLinks)
+  ) {
     const linkedin = (socialLinks as { linkedin?: unknown }).linkedin;
     if (typeof linkedin === 'string' && linkedin) return linkedin;
   }
   return null;
 };
 
-const asLanguageList = (languages: unknown): { name: string; level: string }[] => {
+const asLanguageList = (
+  languages: unknown,
+): { name: string; level: string }[] => {
   if (!Array.isArray(languages)) return [];
   return languages.flatMap((entry) => {
     if (!entry || typeof entry !== 'object') return [];
-    const record = entry as { language?: unknown; name?: unknown; level?: unknown };
+    const record = entry as {
+      language?: unknown;
+      name?: unknown;
+      level?: unknown;
+    };
     const name =
       typeof record.language === 'string'
         ? record.language
@@ -130,43 +137,56 @@ export interface CertificationView {
  * [{ name, issuer, year, credential_url }]; anything that is not a well-formed
  * row is left out rather than guessed at. Only web links are passed on.
  */
-export const asCertificationList = (certifications: unknown): CertificationView[] => {
+export const asCertificationList = (
+  certifications: unknown,
+): CertificationView[] => {
   if (!Array.isArray(certifications)) return [];
   return certifications.flatMap((entry) => {
     if (!entry || typeof entry !== 'object') return [];
-    const r = entry as { name?: unknown; issuer?: unknown; year?: unknown; credential_url?: unknown };
+    const r = entry as {
+      name?: unknown;
+      issuer?: unknown;
+      year?: unknown;
+      credential_url?: unknown;
+    };
     const name = typeof r.name === 'string' ? r.name.trim() : '';
     const issuer = typeof r.issuer === 'string' ? r.issuer.trim() : '';
     if (!name || !issuer) return [];
-    const year = typeof r.year === 'number' && Number.isInteger(r.year) ? r.year : null;
-    const url = typeof r.credential_url === 'string' && /^https?:\/\//i.test(r.credential_url) ? r.credential_url : null;
+    const year =
+      typeof r.year === 'number' && Number.isInteger(r.year) ? r.year : null;
+    const url =
+      typeof r.credential_url === 'string' &&
+      /^https?:\/\//i.test(r.credential_url)
+        ? r.credential_url
+        : null;
     return [{ name, issuer, year, credentialUrl: url }];
   });
 };
 
-/**
- * M2-4-05: the profile-setup save API. Every route runs behind the global
- * SessionGuard and writes only the signed-in person's own row - there is no
- * userId in any path, so one person can never reach another's profile.
- */
 /** Coerces the JSONB projects column into the API shape, dropping junk rows. */
 function asProjectList(value: unknown): Array<Record<string, string>> {
   if (!Array.isArray(value)) return [];
   return value
     .filter(
       (project): project is Record<string, unknown> =>
-        typeof project === 'object' && project !== null && typeof project.projectName === 'string',
+        typeof project === 'object' &&
+        project !== null &&
+        typeof project.projectName === 'string',
     )
     .map((project) => ({
       projectName: String(project.projectName),
-      projectRole: typeof project.projectRole === 'string' ? project.projectRole : '',
+      projectRole:
+        typeof project.projectRole === 'string' ? project.projectRole : '',
       techStack: typeof project.techStack === 'string' ? project.techStack : '',
-      projectDescription: typeof project.projectDescription === 'string' ? project.projectDescription : '',
-      projectUrl: typeof project.projectUrl === 'string' ? project.projectUrl : '',
+      projectDescription:
+        typeof project.projectDescription === 'string'
+          ? project.projectDescription
+          : '',
+      projectUrl:
+        typeof project.projectUrl === 'string' ? project.projectUrl : '',
       githubUrl: typeof project.githubUrl === 'string' ? project.githubUrl : '',
     }));
 }
-
 
 @Injectable()
 export class ProfileService {
@@ -274,6 +294,11 @@ export class ProfileService {
    * wholesale; a block that is absent (persona unticked, hidden in the UI)
    * keeps its rows - "unticking a persona hides its block but keeps the data".
    */
+  /**
+   * M2-4-05: the profile-setup save API. Every route runs behind the global
+   * SessionGuard and writes only the signed-in person's own row - there is no
+   * userId in any path, so one person can never reach another's profile.
+   */
   async saveStep2(userId: string, dto: ProfileStep2Dto) {
     await this.assertOwnAccount(userId);
 
@@ -311,7 +336,9 @@ export class ProfileService {
             data: dto.experience.map((entry) => ({
               userId,
               organisationName: entry.organisation,
-              projects: entry.projects ? (entry.projects as unknown as Prisma.InputJsonValue) : undefined,
+              projects: entry.projects
+                ? (entry.projects as unknown as Prisma.InputJsonValue)
+                : undefined,
               title: entry.title,
               startYear: entry.startYear ?? null,
               startMonth: entry.startMonth ?? null,
@@ -407,7 +434,8 @@ export class ProfileService {
       visibilityPeople?: string[];
       hideContactInfo?: boolean;
     } = {};
-    if (dto.hideContactInfo !== undefined) data.hideContactInfo = dto.hideContactInfo;
+    if (dto.hideContactInfo !== undefined)
+      data.hideContactInfo = dto.hideContactInfo;
     Object.assign(data, await this.visibilityChanges(userId, dto));
 
     if (Object.keys(data).length > 0) {
@@ -439,7 +467,11 @@ export class ProfileService {
 
     const current = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { visibility: true, visibilityAudience: true, visibilityPeople: true },
+      select: {
+        visibility: true,
+        visibilityAudience: true,
+        visibilityPeople: true,
+      },
     });
     const visibility = dto.visibility ?? current?.visibility ?? 'public';
 
@@ -447,11 +479,16 @@ export class ProfileService {
       return { visibility, visibilityAudience: [], visibilityPeople: [] };
     }
 
-    const visibilityAudience = dto.visibilityAudience ?? current?.visibilityAudience ?? [];
-    const visibilityPeople = dto.visibilityPeople ?? current?.visibilityPeople ?? [];
+    const visibilityAudience =
+      dto.visibilityAudience ?? current?.visibilityAudience ?? [];
+    const visibilityPeople =
+      dto.visibilityPeople ?? current?.visibilityPeople ?? [];
     if (visibilityAudience.length === 0 && visibilityPeople.length === 0) {
       throw new HttpException(
-        { statusCode: HttpStatus.BAD_REQUEST, message: PROFILE_MESSAGES.CUSTOM_AUDIENCE_REQUIRED },
+        {
+          statusCode: HttpStatus.BAD_REQUEST,
+          message: PROFILE_MESSAGES.CUSTOM_AUDIENCE_REQUIRED,
+        },
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -511,7 +548,10 @@ export class ProfileService {
   }
 
   /** Sets (or clears, with null) the cover across the person's profile card. */
-  async saveCover(userId: string, cover: string | null | undefined): Promise<{ coverUrl: string | null }> {
+  async saveCover(
+    userId: string,
+    cover: string | null | undefined,
+  ): Promise<{ coverUrl: string | null }> {
     const updated = await this.prisma.user.update({
       where: { id: userId },
       data: { coverUrl: cover ?? null },
