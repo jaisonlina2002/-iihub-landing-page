@@ -1,0 +1,88 @@
+import {
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpException,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
+import type { Request, Response } from 'express';
+
+import { CurrentSession } from '../auth/session/session.decorators';
+import type { SessionPrincipal } from '../auth/session/session.types';
+import { RateLimitService } from '../rate-limit/rate-limit.service';
+import { PageQueryDto, PendingQueryDto } from './dto/page-query.dto';
+import { RelationshipsService } from './relationships.service';
+
+/** People-to-people connections and blocks. The caller is always the session user. */
+@Controller('api/relationships')
+export class RelationshipsController {
+  constructor(
+    private readonly relationships: RelationshipsService,
+    private readonly rateLimit: RateLimitService,
+  ) {}
+
+  @Get()
+  list(@CurrentSession() session: SessionPrincipal, @Query() query: PageQueryDto) {
+    return this.relationships.list(session.userId, query.cursor, query.limit);
+  }
+
+  @Get('pending')
+  pending(@CurrentSession() session: SessionPrincipal, @Query() query: PendingQueryDto) {
+    return this.relationships.pending(session.userId, query.direction, query.cursor, query.limit);
+  }
+
+  @Post('request/:userId')
+  async request(
+    @CurrentSession() session: SessionPrincipal,
+    @Param('userId', new ParseUUIDPipe()) userId: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const ip = req.ip ?? 'unknown';
+    const limit = await this.rateLimit.checkConnectionRequest(session.userId, ip);
+    if (!limit.allowed) {
+      res.header('Retry-After', String(limit.retryAfter));
+      throw new HttpException(
+        { statusCode: 429, message: 'Too many requests', retryAfter: limit.retryAfter },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    return this.relationships.request(session.userId, userId, ip);
+  }
+
+  @Post('block/:userId')
+  @HttpCode(200)
+  block(@CurrentSession() session: SessionPrincipal, @Param('userId', new ParseUUIDPipe()) userId: string) {
+    return this.relationships.block(session.userId, userId);
+  }
+
+  @Delete('block/:userId')
+  unblock(@CurrentSession() session: SessionPrincipal, @Param('userId', new ParseUUIDPipe()) userId: string) {
+    return this.relationships.unblock(session.userId, userId);
+  }
+
+  @Post(':id/accept')
+  @HttpCode(200)
+  accept(@CurrentSession() session: SessionPrincipal, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.relationships.accept(session.userId, id);
+  }
+
+  @Post(':id/decline')
+  @HttpCode(200)
+  decline(@CurrentSession() session: SessionPrincipal, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.relationships.decline(session.userId, id);
+  }
+
+  @Post(':id/withdraw')
+  @HttpCode(200)
+  withdraw(@CurrentSession() session: SessionPrincipal, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.relationships.withdraw(session.userId, id);
+  }
+}

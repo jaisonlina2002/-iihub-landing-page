@@ -1,0 +1,16 @@
+import { Module } from '@nestjs/common';
+
+import { NotificationsModule } from '../notifications/notifications.module';
+import { RateLimitModule } from '../rate-limit/rate-limit.module';
+import { OrgFollowController } from './org-follow.controller';
+import { OrgFollowService } from './org-follow.service';
+import { RelationshipsController } from './relationships.controller';
+import { RelationshipsService } from './relationships.service';
+
+@Module({
+  imports: [NotificationsModule, RateLimitModule],
+  controllers: [RelationshipsController, OrgFollowController],
+  providers: [RelationshipsService, OrgFollowService],
+  exports: [RelationshipsService],
+})
+export class RelationshipsModule {}

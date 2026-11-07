@@ -15,6 +15,7 @@ import { PostModule } from './post/post.module';
 import { ProfileModule } from './profile/profile.module';
 import { PostsModule } from './posts/posts.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { RelationshipsModule } from './relationships/relationships.module';
 import { RedisModule } from './redis/redis.module';
 import { RateLimitModule } from './rate-limit/rate-limit.module';
 
@@ -58,6 +59,7 @@ const observeModule = observeEnabled
     PostModule,
     AccountModule,
     NotificationsModule,
+    RelationshipsModule,
     RedisModule,
     RateLimitModule,
   ],
