@@ -7,23 +7,33 @@ import AppShell from '@/components/app/AppShell';
 import { getErrorMessage } from '@/lib/api/client';
 import {
   acceptConnection,
+  blockPerson,
   declineConnection,
+  fetchBlocked,
   fetchConnections,
   fetchFollowing,
   fetchPending,
+  fetchSuggestions,
+  sendConnectionRequest,
+  unblockPerson,
   unfollowOrg,
   withdrawConnection,
   type NetworkPage,
   type NetworkPerson,
+  type Suggestion,
+  type SuggestionReason,
+  type Suggestions,
 } from '@/lib/api/network';
 import { initialsOf } from '@/lib/text';
 
-type Tab = 'connections' | 'requests' | 'following';
+type Tab = 'connections' | 'requests' | 'suggestions' | 'following' | 'blocked';
 
 const TABS: ReadonlyArray<readonly [Tab, string]> = [
   ['connections', 'Connections'],
   ['requests', 'Requests'],
+  ['suggestions', 'People you may know'],
   ['following', 'Following'],
+  ['blocked', 'Blocked'],
 ];
 
 const BUTTON =
@@ -159,12 +169,53 @@ const loadFollowing = (cursor?: string | null) => fetchFollowing(cursor);
 
 function ConnectionsTab() {
   const state = usePagedList(loadConnections);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const block = (connectionId: string, userId: string) => {
+    setError(null);
+    blockPerson(userId)
+      .then(() => {
+        setConfirming(null);
+        state.remove(connectionId);
+      })
+      .catch((cause: unknown) => setError(getErrorMessage(cause)));
+  };
+
   return (
-    <List state={state} empty="No connections yet. Open a profile from the feed to connect.">
-      {state.items.map((c) => (
-        <Row key={c.id} name={c.user.fullName} avatarUrl={c.user.avatarUrl} sub={personSub(c.user)} />
-      ))}
-    </List>
+    <>
+      {error ? (
+        <p role="alert" className="px-5 pt-3 text-sm text-[#b00020]">
+          {error}
+        </p>
+      ) : null}
+      <List state={state} empty="No connections yet. Open a profile from the feed to connect, or see People you may know.">
+        {state.items.map((c) => (
+          <Row
+            key={c.id}
+            name={c.user.fullName}
+            avatarUrl={c.user.avatarUrl}
+            sub={personSub(c.user)}
+            actions={
+              confirming === c.id ? (
+                <>
+                  <button type="button" className={PRIMARY} onClick={() => block(c.id, c.user.id)}>
+                    Confirm block
+                  </button>
+                  <button type="button" className={QUIET} onClick={() => setConfirming(null)}>
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <button type="button" className={QUIET} onClick={() => setConfirming(c.id)}>
+                  Block
+                </button>
+              )
+            }
+          />
+        ))}
+      </List>
+    </>
   );
 }
 
@@ -288,6 +339,142 @@ function FollowingTab() {
   );
 }
 
+const REASON_LABEL: Record<SuggestionReason, string> = {
+  school: 'Same college or school',
+  org: 'Same organisation',
+  mutual: 'Mutual connections',
+  city: 'Same city',
+};
+
+const NO_SUGGESTIONS: Record<NonNullable<Suggestions['reason']>, ReactNode> = {
+  no_dob: (
+    <>
+      Add your date of birth to see people you may know.{' '}
+      <Link href="/settings#account-details" className="font-semibold text-[#3525cd] hover:underline">
+        Add it in Settings
+      </Link>
+    </>
+  ),
+  age: 'People you may know is not available for accounts under 18.',
+  unavailable: 'People you may know is not available for this account.',
+};
+
+/** People you may know: up to 10, ranked by what you share. */
+function SuggestionsTab() {
+  const [data, setData] = useState<Suggestions | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<ReadonlySet<string>>(new Set());
+  const [busy, setBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchSuggestions()
+      .then((next) => {
+        if (!cancelled) setData(next);
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) setError(getErrorMessage(cause));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const connect = (item: Suggestion) => {
+    setBusy(item.user.id);
+    setError(null);
+    sendConnectionRequest(item.user.id)
+      .then(() => setSent((current) => new Set(current).add(item.user.id)))
+      .catch((cause: unknown) => setError(getErrorMessage(cause)))
+      .finally(() => setBusy(null));
+  };
+
+  if (error && !data) {
+    return (
+      <p role="alert" className="px-5 py-8 text-center text-sm text-[#b00020]">
+        {error}
+      </p>
+    );
+  }
+  if (!data) return <p className="px-5 py-8 text-center text-sm text-slate-500">Loading...</p>;
+  if (data.items.length === 0) {
+    return (
+      <p className="px-5 py-8 text-center text-sm text-slate-500">
+        {data.reason ? NO_SUGGESTIONS[data.reason] : 'No suggestions yet. Add your college or workplace to your profile to see people you may know.'}
+      </p>
+    );
+  }
+  return (
+    <>
+      {error ? (
+        <p role="alert" className="px-5 pt-3 text-sm text-[#b00020]">
+          {error}
+        </p>
+      ) : null}
+      <ul className="divide-y divide-slate-100">
+        {data.items.map((item) => (
+          <Row
+            key={item.user.id}
+            name={item.user.fullName}
+            avatarUrl={item.user.avatarUrl}
+            sub={item.reasons.map((reason) => REASON_LABEL[reason]).join(' \u00b7 ') || personSub(item.user)}
+            actions={
+              sent.has(item.user.id) ? (
+                <span className={`${BUTTON} inline-flex cursor-default items-center border border-[#c3ceec] bg-[#eef2ff] text-[#3525cd]`}>Request sent</span>
+              ) : (
+                <button type="button" disabled={busy === item.user.id} className={PRIMARY} onClick={() => connect(item)}>
+                  Connect
+                </button>
+              )
+            }
+          />
+        ))}
+      </ul>
+    </>
+  );
+}
+
+const loadBlocked = (cursor?: string | null) => fetchBlocked(cursor);
+
+/** People you blocked, so a block can be undone. */
+function BlockedTab() {
+  const state = usePagedList(loadBlocked);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      {error ? (
+        <p role="alert" className="px-5 pt-3 text-sm text-[#b00020]">
+          {error}
+        </p>
+      ) : null}
+      <List state={state} empty="You have not blocked anyone.">
+        {state.items.map((b) => (
+          <Row
+            key={b.id}
+            name={b.user.fullName}
+            avatarUrl={b.user.avatarUrl}
+            sub={personSub(b.user)}
+            actions={
+              <button
+                type="button"
+                className={QUIET}
+                onClick={() => {
+                  setError(null);
+                  unblockPerson(b.user.id)
+                    .then(() => state.remove(b.id))
+                    .catch((cause: unknown) => setError(getErrorMessage(cause)));
+                }}
+              >
+                Unblock
+              </button>
+            }
+          />
+        ))}
+      </List>
+    </>
+  );
+}
+
 export default function NetworkPage() {
   const [tab, setTab] = useState<Tab>('connections');
   return (
@@ -304,7 +491,7 @@ export default function NetworkPage() {
             <p className="mt-1 text-sm text-slate-500">People you are connected with and organisations you follow.</p>
           </div>
 
-          <div role="tablist" aria-label="Network" className="flex items-end gap-1 border-b border-slate-100 px-5">
+          <div role="tablist" aria-label="Network" className="no-scrollbar flex items-end gap-1 overflow-x-auto border-b border-slate-100 px-5">
             {TABS.map(([value, label]) => (
               <button
                 key={value}
@@ -312,7 +499,7 @@ export default function NetworkPage() {
                 role="tab"
                 aria-selected={tab === value}
                 onClick={() => setTab(value)}
-                className={`relative min-h-[44px] cursor-pointer px-3 pt-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                className={`relative min-h-[44px] shrink-0 cursor-pointer whitespace-nowrap px-3 pt-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
                   tab === value ? 'text-[#3525cd]' : 'text-slate-500 hover:text-[#3525cd]'
                 }`}
               >
@@ -324,7 +511,9 @@ export default function NetworkPage() {
 
           {tab === 'connections' ? <ConnectionsTab /> : null}
           {tab === 'requests' ? <RequestsTab /> : null}
+          {tab === 'suggestions' ? <SuggestionsTab /> : null}
           {tab === 'following' ? <FollowingTab /> : null}
+          {tab === 'blocked' ? <BlockedTab /> : null}
 
           <div className="border-t border-slate-100 px-5 py-4">
             <Link href="/feed" className="text-sm font-semibold text-[#3525cd] hover:underline">

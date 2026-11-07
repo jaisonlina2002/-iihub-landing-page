@@ -4,13 +4,14 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { RateLimitModule } from '../rate-limit/rate-limit.module';
 import { OrgFollowController } from './org-follow.controller';
 import { OrgFollowService } from './org-follow.service';
+import { OrgPostFanoutService } from './org-post-fanout.service';
 import { RelationshipsController } from './relationships.controller';
 import { RelationshipsService } from './relationships.service';
 
 @Module({
   imports: [NotificationsModule, RateLimitModule],
   controllers: [RelationshipsController, OrgFollowController],
-  providers: [RelationshipsService, OrgFollowService],
-  exports: [RelationshipsService],
+  providers: [RelationshipsService, OrgFollowService, OrgPostFanoutService],
+  exports: [RelationshipsService, OrgPostFanoutService],
 })
 export class RelationshipsModule {}

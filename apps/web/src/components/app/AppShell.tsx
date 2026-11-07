@@ -173,7 +173,8 @@ export default function AppShell({
 
         <div className="w-full border-b border-white/10 bg-gradient-to-r from-[#0F172A] to-[#1E1B4B] text-white shadow-[0_2px_12px_rgba(15,23,42,0.18)]">
           <div className="flex h-[60px] w-full items-center justify-between gap-2 px-3 sm:h-[76px] sm:gap-4 sm:px-6">
-            <div className="flex h-full min-w-0 items-center gap-2 sm:gap-4">
+            {/* On a phone the logo takes the free space, so the search icon sits with the other icons on the right (from sm up the search field has its own space). */}
+            <div className="flex h-full min-w-0 items-center gap-2 max-sm:flex-1 sm:gap-4">
               {/* The complete logo straight on the bar, in its light version (white lettering, saffron and green kept). */}
               <Link
                 href={isOrg ? '/org/landing' : '/feed'}
@@ -181,7 +182,7 @@ export default function AppShell({
                 className={`flex h-full shrink-0 items-center rounded-lg py-2 ${focusOnDark}`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/iihub-logo-light.png" alt="I2HUB - Indian Innovators Hub" className="h-7 w-auto object-contain sm:h-full" />
+                <img src="/iihub-logo-light.png" alt="I2HUB - Indian Innovators Hub" className="h-10 w-auto object-contain sm:h-full" />
               </Link>
 
               <nav aria-label="Main" className={`hidden items-center gap-1 lg:flex ${barItems.length === 0 ? "lg:hidden" : ""}`}>
