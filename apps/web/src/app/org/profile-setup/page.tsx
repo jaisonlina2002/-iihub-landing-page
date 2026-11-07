@@ -262,10 +262,10 @@ function Field({
       <div className="mb-1 flex items-baseline justify-between gap-3">
         <label htmlFor={id} className="block text-sm font-semibold text-slate-700">
           {label}
-          {recommended ? (
-            <span className="ml-2 text-[11px] font-medium text-indigo-600">Recommended</span>
-          ) : null}
         </label>
+        {recommended ? (
+          <span className="ml-2 text-[11px] font-medium text-indigo-600">Recommended</span>
+        ) : null}
         {counter ? <span className="text-xs tabular-nums text-slate-400">{counter}</span> : null}
       </div>
       {children}

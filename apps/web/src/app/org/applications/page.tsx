@@ -117,7 +117,7 @@ export default function OrgApplicationsPage() {
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
                 {postTypeLabel(group.postType) ?? group.postType} ·{' '}
-                {`${group.items.length} application${group.items.length === 1 ? '' : 's'}`}
+                <span>{`${group.items.length} application${group.items.length === 1 ? '' : 's'}`}</span>
               </p>
               <ul className="mt-4 divide-y divide-slate-100">
                 {group.items.map((application) => (
