@@ -1,0 +1,338 @@
+'use client';
+
+import Link from 'next/link';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+
+import AppShell from '@/components/app/AppShell';
+import { getErrorMessage } from '@/lib/api/client';
+import {
+  acceptConnection,
+  declineConnection,
+  fetchConnections,
+  fetchFollowing,
+  fetchPending,
+  unfollowOrg,
+  withdrawConnection,
+  type NetworkPage,
+  type NetworkPerson,
+} from '@/lib/api/network';
+import { initialsOf } from '@/lib/text';
+
+type Tab = 'connections' | 'requests' | 'following';
+
+const TABS: ReadonlyArray<readonly [Tab, string]> = [
+  ['connections', 'Connections'],
+  ['requests', 'Requests'],
+  ['following', 'Following'],
+];
+
+const BUTTON =
+  'min-h-[36px] cursor-pointer rounded-full px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-60';
+const PRIMARY = `${BUTTON} bg-[#3525cd] text-white hover:bg-[#2b1ea8]`;
+const QUIET = `${BUTTON} border border-[#c3ceec] bg-white text-[#2b3a55] hover:bg-[#f4f7ff]`;
+
+function Avatar({ name, url }: { name: string; url: string | null }) {
+  return url ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={url} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover" />
+  ) : (
+    <span
+      aria-hidden="true"
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#eef2ff] text-sm font-bold text-[#3525cd]"
+    >
+      {initialsOf(name)}
+    </span>
+  );
+}
+
+function Row({
+  name,
+  avatarUrl,
+  sub,
+  actions,
+}: {
+  name: string;
+  avatarUrl: string | null;
+  sub: string | null;
+  actions?: ReactNode;
+}) {
+  return (
+    <li className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+      <Avatar name={name} url={avatarUrl} />
+      <div className="min-w-0 flex-1">
+        <p className="break-words text-sm font-bold text-[#0b1c30]">{name}</p>
+        {sub ? <p className="break-words text-xs text-slate-500">{sub}</p> : null}
+      </div>
+      {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
+    </li>
+  );
+}
+
+const personSub = (p: NetworkPerson) => [`@${p.username}`, p.location].filter(Boolean).join(' · ');
+
+interface Paged<T> {
+  items: T[];
+  next: string | null;
+  loading: boolean;
+  error: string | null;
+  more: () => Promise<void>;
+  remove: (id: string) => void;
+}
+
+/** A cursor-paged list that remembers what it has loaded. */
+function usePagedList<T extends { id: string }>(load: (cursor?: string | null) => Promise<NetworkPage<T>>): Paged<T> {
+  const [items, setItems] = useState<T[]>([]);
+  const [next, setNext] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    load()
+      .then((page) => {
+        if (cancelled) return;
+        setItems(page.items);
+        setNext(page.nextCursor);
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) setError(getErrorMessage(cause));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [load]);
+
+  const more = useCallback(async () => {
+    if (!next) return;
+    try {
+      const page = await load(next);
+      setItems((current) => [...current, ...page.items]);
+      setNext(page.nextCursor);
+    } catch (cause) {
+      setError(getErrorMessage(cause));
+    }
+  }, [load, next]);
+
+  const remove = (id: string) => setItems((current) => current.filter((item) => item.id !== id));
+  return { items, next, loading, error, more, remove };
+}
+
+function List<T extends { id: string }>({
+  state,
+  empty,
+  children,
+}: {
+  state: Paged<T>;
+  empty: string;
+  children: ReactNode;
+}) {
+  if (state.loading) return <p className="px-5 py-8 text-center text-sm text-slate-500">Loading...</p>;
+  if (state.error) {
+    return (
+      <p role="alert" className="px-5 py-8 text-center text-sm text-[#b00020]">
+        {state.error}
+      </p>
+    );
+  }
+  if (state.items.length === 0) return <p className="px-5 py-8 text-center text-sm text-slate-500">{empty}</p>;
+  return (
+    <>
+      <ul className="divide-y divide-slate-100">{children}</ul>
+      {state.next ? (
+        <div className="flex justify-center border-t border-slate-100 px-5 py-4">
+          <button type="button" onClick={() => void state.more()} className={QUIET}>
+            Load more
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+const loadConnections = (cursor?: string | null) => fetchConnections(cursor);
+const loadIncoming = (cursor?: string | null) => fetchPending('incoming', cursor);
+const loadOutgoing = (cursor?: string | null) => fetchPending('outgoing', cursor);
+const loadFollowing = (cursor?: string | null) => fetchFollowing(cursor);
+
+function ConnectionsTab() {
+  const state = usePagedList(loadConnections);
+  return (
+    <List state={state} empty="No connections yet. Open a profile from the feed to connect.">
+      {state.items.map((c) => (
+        <Row key={c.id} name={c.user.fullName} avatarUrl={c.user.avatarUrl} sub={personSub(c.user)} />
+      ))}
+    </List>
+  );
+}
+
+function RequestsTab() {
+  const incoming = usePagedList(loadIncoming);
+  const outgoing = usePagedList(loadOutgoing);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const act = async (id: string, action: () => Promise<unknown>, done: () => void) => {
+    setBusy(id);
+    setError(null);
+    try {
+      await action();
+      done();
+    } catch (cause) {
+      setError(getErrorMessage(cause));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div>
+      {error ? (
+        <p role="alert" className="px-5 pt-3 text-sm text-[#b00020]">
+          {error}
+        </p>
+      ) : null}
+      <h2 className="px-5 pt-4 text-xs font-bold uppercase tracking-wide text-slate-500">Received</h2>
+      <List state={incoming} empty="No requests waiting for you.">
+        {incoming.items.map((r) => (
+          <Row
+            key={r.id}
+            name={r.user.fullName}
+            avatarUrl={r.user.avatarUrl}
+            sub={personSub(r.user)}
+            actions={
+              <>
+                <button
+                  type="button"
+                  disabled={busy === r.id}
+                  className={PRIMARY}
+                  onClick={() => void act(r.id, () => acceptConnection(r.id), () => incoming.remove(r.id))}
+                >
+                  Accept
+                </button>
+                <button
+                  type="button"
+                  disabled={busy === r.id}
+                  className={QUIET}
+                  onClick={() => void act(r.id, () => declineConnection(r.id), () => incoming.remove(r.id))}
+                >
+                  Decline
+                </button>
+              </>
+            }
+          />
+        ))}
+      </List>
+      <h2 className="border-t border-slate-100 px-5 pt-4 text-xs font-bold uppercase tracking-wide text-slate-500">Sent</h2>
+      <List state={outgoing} empty="You have no pending requests.">
+        {outgoing.items.map((r) => (
+          <Row
+            key={r.id}
+            name={r.user.fullName}
+            avatarUrl={r.user.avatarUrl}
+            sub={personSub(r.user)}
+            actions={
+              <button
+                type="button"
+                disabled={busy === r.id}
+                className={QUIET}
+                onClick={() => void act(r.id, () => withdrawConnection(r.id), () => outgoing.remove(r.id))}
+              >
+                Withdraw
+              </button>
+            }
+          />
+        ))}
+      </List>
+    </div>
+  );
+}
+
+function FollowingTab() {
+  const state = usePagedList(loadFollowing);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      {error ? (
+        <p role="alert" className="px-5 pt-3 text-sm text-[#b00020]">
+          {error}
+        </p>
+      ) : null}
+      <List state={state} empty="You are not following any organisations yet.">
+        {state.items.map((f) => (
+          <Row
+            key={f.id}
+            name={f.org.name}
+            avatarUrl={f.org.logoUrl}
+            sub={f.org.tagline}
+            actions={
+              <button
+                type="button"
+                className={QUIET}
+                onClick={() => {
+                  setError(null);
+                  unfollowOrg(f.org.id)
+                    .then(() => state.remove(f.id))
+                    .catch((cause: unknown) => setError(getErrorMessage(cause)));
+                }}
+              >
+                Unfollow
+              </button>
+            }
+          />
+        ))}
+      </List>
+    </>
+  );
+}
+
+export default function NetworkPage() {
+  const [tab, setTab] = useState<Tab>('connections');
+  return (
+    <AppShell>
+      <div className="mx-auto w-full max-w-3xl space-y-4 px-4 py-6 sm:px-6">
+        <section
+          aria-labelledby="network-heading"
+          className="overflow-hidden rounded-2xl border border-[#c3ceec] bg-white shadow-card"
+        >
+          <div className="border-b border-slate-100 px-5 py-4">
+            <h1 id="network-heading" className="text-xl font-black text-[#0b1c30]">
+              My network
+            </h1>
+            <p className="mt-1 text-sm text-slate-500">People you are connected with and organisations you follow.</p>
+          </div>
+
+          <div role="tablist" aria-label="Network" className="flex items-end gap-1 border-b border-slate-100 px-5">
+            {TABS.map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={tab === value}
+                onClick={() => setTab(value)}
+                className={`relative min-h-[44px] cursor-pointer px-3 pt-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                  tab === value ? 'text-[#3525cd]' : 'text-slate-500 hover:text-[#3525cd]'
+                }`}
+              >
+                {label}
+                {tab === value ? <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#3525cd]" /> : null}
+              </button>
+            ))}
+          </div>
+
+          {tab === 'connections' ? <ConnectionsTab /> : null}
+          {tab === 'requests' ? <RequestsTab /> : null}
+          {tab === 'following' ? <FollowingTab /> : null}
+
+          <div className="border-t border-slate-100 px-5 py-4">
+            <Link href="/feed" className="text-sm font-semibold text-[#3525cd] hover:underline">
+              Find people in the feed
+            </Link>
+          </div>
+        </section>
+      </div>
+    </AppShell>
+  );
+}

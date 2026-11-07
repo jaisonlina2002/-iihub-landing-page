@@ -9,6 +9,7 @@ import { cardView, fieldText, teamMembersOf, type TeamMember } from "@/lib/posts
 import { isSectionPublic } from "@/lib/profile/sectionVisibility";
 import { initialsOf } from "@/lib/text";
 
+import ConnectButton from "./ConnectButton";
 import Glyph from "./Glyph";
 import type { Look } from "./PostCard";
 
@@ -163,6 +164,10 @@ function AuthorProfile({ post, look }: { post: FeedPost; look: Look }) {
           </span>
         </div>
       </div>
+
+      {/* Connect is offered for other people with a public profile; the id
+          only comes with a public profile, and the server hides blocks. */}
+      {individual && !post.mine && profile?.id ? <ConnectButton userId={profile.id} /> : null}
 
       {view.sub && view.sub !== affiliation ? (
         <p className="break-words text-xs text-[#565e74]">{view.sub}</p>

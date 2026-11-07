@@ -35,6 +35,14 @@ export class OrgFollowService {
     return { following: true, changed: created };
   }
 
+  async isFollowing(userId: string, orgId: string) {
+    const row = await this.prisma.orgFollow.findUnique({
+      where: { userId_orgId: { userId, orgId } },
+      select: { id: true },
+    });
+    return { following: row !== null };
+  }
+
   async unfollow(userId: string, orgId: string) {
     const changed = await this.prisma.$transaction(async (tx) => {
       const result = await tx.orgFollow.deleteMany({ where: { userId, orgId } });

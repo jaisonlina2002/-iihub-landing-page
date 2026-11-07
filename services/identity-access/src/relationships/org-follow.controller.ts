@@ -16,6 +16,11 @@ export class OrgFollowController {
     return this.follows.following(session.userId, query.cursor, query.limit);
   }
 
+  @Get(':orgId/follow')
+  isFollowing(@CurrentSession() session: SessionPrincipal, @Param('orgId', new ParseUUIDPipe()) orgId: string) {
+    return this.follows.isFollowing(session.userId, orgId);
+  }
+
   @Post(':orgId/follow')
   @HttpCode(200)
   follow(@CurrentSession() session: SessionPrincipal, @Param('orgId', new ParseUUIDPipe()) orgId: string) {
