@@ -29,6 +29,8 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
 export type ProfileStep1Payload = {
   username?: string;
   location?: string;
+  /** "YYYY-MM-DD"; private. Left out when empty. */
+  dateOfBirth?: string;
   about?: string;
   /** A small image data URL or https link; "" removes the picture. */
   avatarUrl?: string;
@@ -62,6 +64,8 @@ export type ProfileStep3Payload = {
 export type ProfileSetupData = {
   username: string;
   location: string;
+  /** "YYYY-MM-DD", or "" when not added. Only ever the signed-in person's own. */
+  dateOfBirth: string;
   about: string;
   avatarUrl: string;
   /** The profile card cover: "preset:<id>", a small image data URL, or "" for the default. */
@@ -148,6 +152,7 @@ function mapStep1(p: ProfileStep1Payload) {
   return {
     username: p.username,
     location: p.location,
+    dateOfBirth: p.dateOfBirth || undefined,
     about: p.about,
     avatarUrl: p.avatarUrl,
     personas: p.personas.map(toApiPersona),
@@ -240,6 +245,7 @@ function fromApi(response: any): ProfileSetupData {
   return {
     username: str(raw.username),
     location: str(raw.location),
+    dateOfBirth: str(raw.dateOfBirth),
     about: str(raw.about),
     avatarUrl: str(raw.avatarUrl),
     coverUrl: str(raw.coverUrl),

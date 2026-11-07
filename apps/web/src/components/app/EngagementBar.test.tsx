@@ -18,10 +18,10 @@ describe('EngagementBar: like, comment, reshare, share', () => {
     setReshare.mockReset();
   });
 
-  it('shows the counts and links Comment to the post', () => {
+  it('shows the counts and links Review to the post', () => {
     render(<EngagementBar postId="p1" title="T" initial={stats()} />);
     expect(screen.getByRole('button', { name: 'Like, 2' })).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByRole('link', { name: 'Comment, 3' })).toHaveAttribute('href', '/post/p1#comments');
+    expect(screen.getByRole('link', { name: 'Review, 3' })).toHaveAttribute('href', '/post/p1#comments');
     expect(screen.getByRole('button', { name: 'Reshare, 1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
   });
@@ -70,10 +70,10 @@ describe('EngagementBar: like, comment, reshare, share', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Link copied');
   });
 
-  it('uses a button, not a link, for Comment on the detail page', () => {
+  it('uses a button, not a link, for Review on the detail page', () => {
     const onComment = jest.fn();
     render(<EngagementBar postId="p1" title="T" initial={stats()} onCommentClick={onComment} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Comment, 3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review, 3' }));
     expect(onComment).toHaveBeenCalled();
   });
 });

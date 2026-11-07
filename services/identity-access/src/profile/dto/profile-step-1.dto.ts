@@ -62,6 +62,13 @@ export class ProfileStep1Dto {
   @MaxLength(PROFILE_LIMITS.ABOUT_MAX, { message: PROFILE_MESSAGES.ABOUT_MAX })
   about?: string | null;
 
+  // Private; used only to know whether the person is under 18. "YYYY-MM-DD".
+  // Empty leaves it as it is (it cannot be cleared); the service checks the day.
+  @Transform(trimOrNull)
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Date of birth must look like 2008-04-23.' })
+  dateOfBirth?: string | null;
+
   // The profile picture: a small data URL the browser built, or an https link.
   // Empty / null removes it; absent leaves it as is.
   @Transform(trimOrNull)

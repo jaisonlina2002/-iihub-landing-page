@@ -31,11 +31,13 @@ export default function PostButton({
   size?: keyof typeof SIZES;
 }) {
   const rounded = tone === "saffron" ? "rounded-xl" : "rounded-md";
+  // The header button is not shown on a phone (the feed has its own Post button); it appears from sm up.
+  const phone = tone === "saffron" ? "max-sm:hidden" : "";
   return (
     <Link
       href="/create"
       aria-label="Create a post"
-      className={`inline-flex shrink-0 items-center justify-center gap-1 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${rounded} ${SIZES[size]} ${TONES[tone]}`}
+      className={`inline-flex shrink-0 items-center justify-center gap-1 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${rounded} ${SIZES[size]} ${phone} ${TONES[tone]}`}
     >
       {tone === "saffron" ? <Glyph d="M12 5v14M5 12h14" className="h-[18px] w-[18px]" /> : null}
       Post

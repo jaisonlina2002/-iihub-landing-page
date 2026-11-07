@@ -6,6 +6,7 @@ import { MulterModule } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 
 import { AuthModule } from '../auth/auth.module';
+import { AlertsModule } from '../alerts/alerts.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { STORAGE_CONFIG, type StorageConfig, StorageModule } from '../storage/storage.module';
 import { AttachmentCleanupService } from './attachments/attachment-cleanup.service';
@@ -26,6 +27,7 @@ import { PostAttachmentsService } from './attachments/post-attachments.service';
     AuthModule, // RbacService for account ownership
     StorageModule,
     NotificationsModule,
+    AlertsModule,
     // Uploads stream to disk, not memory (50 MB each). Names are random so
     // the client's file name never reaches the filesystem. One part only.
     MulterModule.registerAsync({

@@ -32,6 +32,31 @@ Non-negotiable consequences:
 Claiming something scales requires `EXPLAIN (ANALYZE, BUFFERS)` on ≥ 1M seeded
 rows, or an explicit note that it was not measured.
 
+## Standing legal requirement (India)
+
+**Every feature that touches personal data follows Indian law**: the Digital
+Personal Data Protection Act 2023 and Rules 2025, the IT Act 2000 / SPDI Rules
+2011 until they are replaced, and the IT Rules 2021 for a social platform. The
+research, the duty-by-duty status and the gap list are in
+**`docs/legal/india-privacy-baseline.md`** (engineering guidance, not legal
+advice; have counsel confirm it).
+
+Before building, answer the nine questions in that file's "Rules for every
+feature" in the pull request. In short:
+
+1. **Consent is explicit, specific and optional**, off by default, one switch per
+   purpose, withdrawable in one step from the same place.
+2. **Use only the data the feature needs**, and for another person's data only
+   what they made public; never data from a private profile.
+3. **Children (under 18)**: no tracking, behavioural profiling or targeted
+   advertising; do not profile people whose age is unknown.
+4. **Every table has a retention rule**, and account deletion must reach it.
+5. **Any vendor that receives personal data is a processor** with a contract;
+   record where the data goes.
+6. **Consent changes and other state changes write an `audit_log` row.**
+7. **Say it in plain words at the point of choice**, with a link to the privacy
+   notice.
+
 ## Repo conventions
 
 - Backend: `services/identity-access` (NestJS + Prisma + Redis). Web:

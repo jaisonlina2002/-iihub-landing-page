@@ -240,6 +240,35 @@ export default function PrivacySection({ values, onChange, error }: PrivacySecti
           />
         </button>
       </div>
+
+      <div className="flex items-start justify-between gap-4 rounded-2xl bg-[#eff4ff] px-4 py-3.5">
+        <div>
+          <p id="alert-matching-label" className="text-[15px] font-semibold text-[#0b1c30]">
+            Let others&apos; alerts find my posts by who I am
+          </p>
+          <p id="alert-matching-hint" className="mt-0.5 text-[13px] leading-5 text-[#565e74]">
+            People can set an alert such as &quot;posts from people at my school&quot;. When this is on, your public school, organisation, city and skills can make your new posts match those alerts. Turn it off and only what a post says (its type, tags and words) can match. It never applies while your profile is private.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={values.allowAlertMatching}
+          aria-labelledby="alert-matching-label"
+          aria-describedby="alert-matching-hint"
+          onClick={() => onChange({ allowAlertMatching: !values.allowAlertMatching })}
+          className={`relative mt-0.5 h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 ${
+            values.allowAlertMatching ? "bg-[#3525cd]" : "bg-slate-300"
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ${
+              values.allowAlertMatching ? "translate-x-5" : ""
+            }`}
+          />
+        </button>
+      </div>
     </div>
   );
 }

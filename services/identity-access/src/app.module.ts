@@ -14,6 +14,7 @@ import { AccountModule } from './account/account.module';
 import { PostModule } from './post/post.module';
 import { ProfileModule } from './profile/profile.module';
 import { PostsModule } from './posts/posts.module';
+import { AlertsModule } from './alerts/alerts.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { RelationshipsModule } from './relationships/relationships.module';
 import { RedisModule } from './redis/redis.module';
@@ -59,6 +60,7 @@ const observeModule = observeEnabled
     PostModule,
     AccountModule,
     NotificationsModule,
+    AlertsModule,
     RelationshipsModule,
     RedisModule,
     RateLimitModule,

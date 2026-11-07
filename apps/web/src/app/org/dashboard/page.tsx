@@ -100,7 +100,7 @@ function PostRow({ post }: { post: OrgDashboardPost }) {
         </p>
         {published ? (
           <p className="mt-1 text-xs text-slate-600">
-            {formatNumber(post.likes)} likes · {formatNumber(post.comments)} comments ·{' '}
+            {formatNumber(post.likes)} likes · {formatNumber(post.comments)} reviews ·{' '}
             {formatNumber(post.reshares)} reshares
           </p>
         ) : null}
@@ -368,7 +368,7 @@ export default function OrgDashboardPage() {
             ) : (
               <p className="mt-2 text-sm text-slate-600">
                 No posts yet. Openings, challenges and updates your organisation publishes will appear
-                here with their likes, comments and reshares.
+                here with their likes, reviews and reshares.
               </p>
             )}
           </section>
@@ -425,7 +425,7 @@ export default function OrgDashboardPage() {
                   {formatNumber(figures.engagement.likes + figures.engagement.comments + figures.engagement.reshares)}
                 </p>
                 <p className="mt-1 text-xs text-slate-600">
-                  {formatNumber(figures.engagement.likes)} likes · {formatNumber(figures.engagement.comments)} comments ·{' '}
+                  {formatNumber(figures.engagement.likes)} likes · {formatNumber(figures.engagement.comments)} reviews ·{' '}
                   {formatNumber(figures.engagement.reshares)} reshares
                 </p>
               </section>

@@ -14,6 +14,8 @@ export interface AccountDetails {
   /** Sign-up only verifies the email, so this starts false. */
   phoneVerified: boolean;
   createdAt: string;
+  /** "YYYY-MM-DD", or "" when not added. Private to the person. */
+  dateOfBirth: string;
 }
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -33,6 +35,7 @@ export async function getAccountDetails(): Promise<AccountDetails | null> {
       emailVerified: data.emailVerified === true,
       phoneVerified: data.phoneVerified === true,
       createdAt: text(data.createdAt),
+      dateOfBirth: text(data.dateOfBirth),
     };
   } catch {
     return null;
@@ -51,7 +54,7 @@ export class AccountError extends Error {
   }
 }
 
-async function post<T>(method: 'POST' | 'PATCH', path: string, body: object): Promise<T> {
+async function post<T>(method: 'POST' | 'PATCH' | 'PUT', path: string, body: object): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
@@ -98,6 +101,14 @@ export const updateName = (firstName: string, lastName: string) =>
     firstName,
     ...(lastName.trim() ? { lastName } : {}),
   });
+
+/** Sets the date of birth ("YYYY-MM-DD"). The server locks it after the first week. */
+export const setDateOfBirth = (dateOfBirth: string) =>
+  post<{ dateOfBirth: string }>('PUT', '/api/account/date-of-birth', { dateOfBirth });
+
+/** Erases the account for good. Needs the word DELETE, and the password when the account has one. */
+export const deleteAccount = (password?: string) =>
+  post<{ deleted: boolean }>('POST', '/api/account/delete', { confirm: 'DELETE', ...(password ? { password } : {}) });
 
 export const changePassword = (currentPassword: string, newPassword: string) =>
   post<{ message: string }>('POST', '/api/account/password', { currentPassword, newPassword });

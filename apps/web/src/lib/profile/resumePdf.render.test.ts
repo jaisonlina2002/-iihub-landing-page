@@ -11,6 +11,7 @@ const empty = { month: '', year: '' };
 const me: ProfileSetupData = {
   username: 'asha',
   location: 'Chennai, Tamil Nadu',
+  dateOfBirth: '',
   about: 'Builds robots and drones.',
   avatarUrl: '',
   coverUrl: '',

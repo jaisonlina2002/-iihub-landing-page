@@ -16,6 +16,7 @@ jest.mock('@/lib/profile/resumePdf', () => ({
 
 const me = {
   username: 'asha', location: '', about: '', avatarUrl: '', coverUrl: '', personas: [],
+  dateOfBirth: '',
   education: [], experience: [], skills: [], languages: [], certifications: [], linkedin: '', portfolio: '',
 };
 

@@ -20,6 +20,7 @@ import { PlatformController } from '../platform/platform.controller';
 import { PostsController as CatalogPostsController } from '../posts/posts.controller';
 import { ProfileController } from '../profile/profile.controller';
 import { NotificationsController } from '../notifications/notifications.controller';
+import { AlertsController } from '../alerts/alerts.controller';
 import { OrgFollowController } from '../relationships/org-follow.controller';
 import { RelationshipsController } from '../relationships/relationships.controller';
 import { AuthController } from './auth.controller';
@@ -134,6 +135,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'notifications.controller.ts', controller: NotificationsController },
   { file: 'relationships.controller.ts', controller: RelationshipsController },
   { file: 'org-follow.controller.ts', controller: OrgFollowController },
+  { file: 'alerts.controller.ts', controller: AlertsController },
   // Two controllers share this basename on disk (src/post/drafts and
   // src/posts), so both are audited under the same file name.
   { file: 'posts.controller.ts', controller: DraftPostsController },
@@ -248,10 +250,17 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/relationships/:id/decline': 'session',
   'POST /api/relationships/:id/withdraw': 'session',
   'GET /api/orgs/following': 'session',
+  'GET /api/notification-rules/': 'session',
+  'GET /api/notification-rules/lookup': 'session',
+  'POST /api/notification-rules/': 'session',
+  'PUT /api/notification-rules/:id': 'session',
+  'DELETE /api/notification-rules/:id': 'session',
   'GET /api/orgs/:orgId/follow': 'session',
   'POST /api/orgs/:orgId/follow': 'session',
   'DELETE /api/orgs/:orgId/follow': 'session',
   'PATCH /api/account/name': 'session',
+  'PUT /api/account/date-of-birth': 'session',
+  'POST /api/account/delete': 'session',
   'POST /api/account/password': 'session',
   'POST /api/account/contact/send-code': 'session',
   'POST /api/account/contact/verify': 'session',

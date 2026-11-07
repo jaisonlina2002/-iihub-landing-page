@@ -13,6 +13,7 @@ import AppShell from "@/components/app/AppShell";
 import { openProfilePanel } from "@/components/app/profileEvents";
 import { useMe } from "@/components/app/useMe";
 import AccountDetailsTiles from "@/components/settings/AccountDetailsTiles";
+import DeleteAccountCard from "@/components/settings/DeleteAccountCard";
 import NotificationPreferencesCard from "@/components/settings/NotificationPreferencesCard";
 import SectionVisibilityCard from "@/components/settings/SectionVisibilityCard";
 import SettingsOverview from "@/components/settings/SettingsOverview";
@@ -112,9 +113,9 @@ export default function SettingsPage() {
           <span className="font-bold text-[#3525cd]">My Account</span>
         </nav>
 
-        <div className="grid items-start gap-6 lg:grid-cols-[18.5rem_minmax(0,1fr)]">
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[18.5rem_minmax(0,1fr)]">
           {/* ---------------------------------------------- left: Account Center */}
-          <aside aria-label="Settings sections" className="space-y-4 lg:sticky lg:top-[96px]">
+          <aside aria-label="Settings sections" className="min-w-0 space-y-4 lg:sticky lg:top-[96px]">
             <div className="rounded-3xl border border-[#dde5fa] bg-white p-2 shadow-card lg:p-5">
               <p className="hidden font-heading text-xl font-bold text-[#0b1c30] lg:block">Account Center</p>
               <p className="mt-0.5 hidden text-[13px] text-[#565e74] lg:block">Manage identity, privacy &amp; credentials</p>
@@ -307,8 +308,16 @@ export default function SettingsPage() {
               text="In-app alerts and optional daily email digests."
             >
               <NotificationPreferencesCard />
+            </SettingsCard>
 
-              <div className="mt-5 divide-y divide-[#e6ecfb]">
+            <SettingsCard
+              id="account-data"
+              Icon={MonitorSmartphone}
+              tile="bg-[#e8f0ff] text-[#2b4a7d]"
+              title="Sessions and your data"
+              text="Where you are signed in, what your feed shows, and a copy of your data."
+            >
+              <div className="divide-y divide-[#e6ecfb]">
                 {[
                   { id: "active-sessions", Icon: MonitorSmartphone, title: "Active sessions & remote sign-out", text: "See where you are signed in and end old sessions." },
                   { id: undefined, Icon: SlidersHorizontal, title: "Feed & curation controls", text: "Hide expired posts and choose what your feed shows." },
@@ -327,15 +336,16 @@ export default function SettingsPage() {
                 ))}
               </div>
 
-              <div id="danger-zone" className="mt-4 flex scroll-mt-28 flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#fff3f2] px-4 py-4">
-                <div className="min-w-0">
-                  <p className="text-[15px] font-bold text-[#b3261e]">Delete account</p>
-                  <p className="text-[13px] text-[#565e74]">Permanently remove your account and its data. Not available yet; to ask for deletion now, contact support.</p>
-                </div>
-                <button type="button" disabled className="inline-flex min-h-[40px] shrink-0 cursor-not-allowed items-center rounded-xl bg-white px-4 text-sm font-bold text-[#b3261e] opacity-70 ring-1 ring-[#f5c6c2]">
-                  Request deletion
-                </button>
-              </div>
+            </SettingsCard>
+
+            <SettingsCard
+              id="danger-zone"
+              Icon={Trash2}
+              tile="bg-[#ffe9e6] text-[#b3261e]"
+              title="Account deletion"
+              text="Permanently remove your account."
+            >
+              <DeleteAccountCard />
             </SettingsCard>
           </div>
         </div>

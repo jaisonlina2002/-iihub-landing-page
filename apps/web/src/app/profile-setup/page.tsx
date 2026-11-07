@@ -67,6 +67,7 @@ const STEP_DESCRIPTIONS = [
 const EMPTY_FORM: ProfileForm = {
   username: "",
   location: "",
+  dateOfBirth: "",
   about: "",
   avatarUrl: "",
   personas: [],
@@ -323,7 +324,15 @@ export default function ProfileSetupPage() {
     const next: FormErrors = {};
     const value = form.username.trim();
 
-    // Nothing is compulsory, so an empty username is allowed.
+    // The date of birth is the one required answer: the law treats under-18s
+    // differently, so we must know. It stays private.
+    if (form.dateOfBirth === "") {
+      next.dateOfBirth = "Enter your date of birth.";
+    } else if (form.dateOfBirth > new Date().toISOString().slice(0, 10)) {
+      next.dateOfBirth = "Your date of birth cannot be in the future.";
+    }
+
+    // An empty username is allowed.
     if (value !== "" && !usernameRegex.test(value)) {
       next.username =
         "Use 3–30 characters, start with a letter, and use only a-z, 0-9, dot or underscore.";
@@ -377,6 +386,7 @@ export default function ProfileSetupPage() {
         // Empty username is not sent (it would count as a username change).
         username: form.username.trim() || undefined,
         location: form.location.trim(),
+        dateOfBirth: form.dateOfBirth || undefined,
         about: form.about.trim(),
         // "" removes the picture; undefined leaves it as saved.
         avatarUrl: avatarTouched ? form.avatarUrl : undefined,
@@ -421,6 +431,7 @@ export default function ProfileSetupPage() {
             ...current,
             username: fresh.username,
             location: fresh.location,
+            dateOfBirth: fresh.dateOfBirth,
             about: fresh.about,
             avatarUrl: fresh.avatarUrl,
             personas: fresh.personas,

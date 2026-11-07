@@ -75,7 +75,15 @@ export default function BarPopover({
       >
         <Icon className="h-[20px] w-[20px]" strokeWidth={2} aria-hidden="true" />
         {badge ? (
-          <span className="absolute -right-0.5 -top-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-[#ff4d6d] px-1 text-[10px] font-bold leading-none text-white shadow-sm">
+          // A soft red dot on the button's corner. The ring is the header's own
+          // colour, so the badge reads as cut out of the bar (the pattern LinkedIn
+          // and Facebook use). One digit is a circle; more stretch it into a pill.
+          // It pops in gently when the number changes (key = the number). Explicit
+          // pixel sizes, because Tailwind has no h-4.5.
+          <span
+            key={typeof badge === "string" || typeof badge === "number" ? badge : undefined}
+            className="badge-pop pointer-events-none absolute -right-1.5 -top-1.5 flex h-[19px] min-w-[19px] items-center justify-center rounded-full bg-gradient-to-b from-[#ff5d62] to-[#e5383b] px-[6px] text-[11px] font-bold leading-none tabular-nums text-white shadow-[0_2px_6px_rgba(229,56,59,0.45)] ring-2 ring-[#1E1B4B]"
+          >
             {badge}
           </span>
         ) : null}
@@ -86,7 +94,8 @@ export default function BarPopover({
           id={panelId}
           role="dialog"
           aria-label={label}
-          className="absolute right-0 top-full z-50 mt-3 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
+          // On a phone the bell sits in the middle of the bar, so a panel hung from it would run off the left edge: there it spans the screen under the bar. From sm up it hangs under the button.
+          className="fixed inset-x-3 top-[68px] z-50 max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-3 sm:max-h-[calc(100dvh-7rem)] sm:w-80"
         >
           <div className="border-b border-slate-100 px-4 py-3">
             <p className="text-sm font-bold text-[#0F172A]">{title}</p>

@@ -60,7 +60,7 @@ describe('OrgPostList', () => {
       const link = await screen.findByRole('link', { name: 'Post 1' });
       expect(link).toHaveAttribute('href', '/post/p1');
       expect(within(list()).getByText(/Internship Opening · Published/)).toBeInTheDocument();
-      expect(within(list()).getByText('3 likes · 2 comments · 1 reshares')).toBeInTheDocument();
+      expect(within(list()).getByText('3 likes · 2 reviews · 1 reshares')).toBeInTheDocument();
       expect(screen.getByText('1 published post')).toBeInTheDocument();
       expect(screen.queryByRole('navigation', { name: 'Pages' })).toBeNull();
       expect(mockedPublished).toHaveBeenCalledWith(PAGE_SIZE, 0);

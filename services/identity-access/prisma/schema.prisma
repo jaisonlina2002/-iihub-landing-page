@@ -10,6 +10,7 @@ datasource db {
 }
 
 model User {
+  notificationRules   NotificationRule[] @relation("AlertOwner")
   connectionsSent     UserConnection[] @relation("ConnectionRequester")
   connectionsReceived UserConnection[] @relation("ConnectionAddressee")
   orgFollows          OrgFollow[]      @relation("OrgFollower")
@@ -59,6 +60,12 @@ model User {
   termsVersion      String?  @map("terms_version") @db.VarChar(20)   // which T&C text was accepted at sign-up
   lastLoginAt       DateTime? @map("last_login_at") @db.Timestamptz
   deletedAt         DateTime? @map("deleted_at") @db.Timestamptz
+  // Private: never shown to other people or in any list. Used to know whether the
+  // person is under 18 (DPDP Act s.9). Null for accounts that have not added it yet.
+  dateOfBirth       DateTime? @map("date_of_birth") @db.Date
+  // Whether custom alerts built by others may use this person's public profile
+  // (school, organisation, city, skills). Alerts on what a post says never need it.
+  allowAlertMatching Boolean  @default(true) @map("allow_alert_matching")
   institution Institution? @relation(fields: [institutionId], references: [institutionId])
   orgMemberships OrgMember[]
   institutionMemberships InstitutionMember[]
@@ -551,6 +558,40 @@ model OrgFollow {
   @@map("org_follows")
 }
 
+/// A custom alert a person built: "tell me when someone from this organisation
+/// who studied at my school posts". The conditions are JSON (see
+/// src/alerts/alert-conditions.ts); the anchors table is how a new post finds
+/// the few rules it could match without scanning them all.
+model NotificationRule {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  name       String   @db.VarChar(60)
+  enabled    Boolean  @default(true)
+  bell       Boolean  @default(true)
+  email      Boolean  @default(false)
+  conditions Json
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  user    User                    @relation("AlertOwner", fields: [userId], references: [id], onDelete: Cascade)
+  anchors NotificationRuleAnchor[]
+
+  @@index([userId])
+  @@map("notification_rules")
+}
+
+model NotificationRuleAnchor {
+  ruleId String @map("rule_id") @db.Uuid
+  facet  String @db.VarChar(12)
+  value  String @db.VarChar(80)
+
+  rule NotificationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@id([facet, value, ruleId])
+  @@index([ruleId])
+  @@map("notification_rule_anchors")
+}
+
 model NotificationPreference {
   id            String   @id @default(uuid()) @db.Uuid
   userId        String   @unique @map("user_id") @db.Uuid
@@ -559,6 +600,16 @@ model NotificationPreference {
   customJobs    Boolean  @default(false) @map("custom_jobs")
   customCity    Boolean  @default(false) @map("custom_city")
   customCollege Boolean  @default(false) @map("custom_college")
+  // Which kinds of activity reach the bell (all on by default). Critical events
+  // - application decisions, verification results - ignore every one of these.
+  inAppLikes       Boolean @default(true) @map("in_app_likes")
+  inAppComments    Boolean @default(true) @map("in_app_comments")
+  inAppConnections Boolean @default(true) @map("in_app_connections")
+  inAppFollowing   Boolean @default(true) @map("in_app_following")
+  inAppWallet      Boolean @default(true) @map("in_app_wallet")
+  // What goes into the daily email digest, per kind of activity (all off until
+  // chosen), and the hour it is sent, in Indian Standard Time (0-23, CHECKed).
+  digestHour       Int     @default(9) @map("digest_hour") @db.SmallInt
   updatedAt     DateTime @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
