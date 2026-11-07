@@ -65,6 +65,18 @@ export const RATE_LIMITS = {
     maxAttempts: 30,
     windowSeconds: 60,
   },
+  // POST /api/relationships/request/:userId. The control is per person: 3 a
+  // minute. The baseline also asks for 5/min per IP, but a campus is one IP and
+  // AGENTS.md says authenticated routes are limited per user, so the IP bucket is
+  // only a flood tripwire (like LOGIN_IP).
+  CONNECTION_REQUEST: {
+    maxAttempts: 3,
+    windowSeconds: 60,
+  },
+  CONNECTION_REQUEST_IP: {
+    maxAttempts: 600,
+    windowSeconds: 60,
+  },
   FAILED_LOGIN: {
     maxAttempts: 5,
     windowSeconds: 15 * 60,

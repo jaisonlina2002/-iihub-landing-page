@@ -113,6 +113,13 @@ export class RateLimitService {
     return this.check(`rate:user:${userId}`, RATE_LIMITS.USER);
   }
 
+  /** Connection requests: 3/min per person plus a loose per-IP tripwire. */
+  async checkConnectionRequest(userId: string, ip: string) {
+    const user = await this.check(`rate:conn-request:${userId}`, RATE_LIMITS.CONNECTION_REQUEST);
+    if (!user.allowed) return user;
+    return this.check(`rate:conn-request-ip:${ip}`, RATE_LIMITS.CONNECTION_REQUEST_IP);
+  }
+
   /** Notification list, keyed by the person (30/min). */
   async checkNotificationList(userId: string) {
     return this.check(`rate:notif-list:${userId}`, RATE_LIMITS.NOTIFICATION_LIST);

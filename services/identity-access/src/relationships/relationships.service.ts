@@ -1,0 +1,408 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
+
+import { AuditService, type AuditActionKind } from '../audit/audit.service';
+import { decodeCursor, encodeCursor } from '../common/keyset-cursor';
+import { Prisma } from '../generated/prisma/client';
+import { NotificationType } from '../notifications/notification-types';
+import { NotificationsService } from '../notifications/notifications.service';
+import { PrismaService } from '../prisma/prisma.service';
+
+/** A request nobody answered in this long is treated as expired. */
+export const PENDING_TTL_DAYS = 10;
+/** After a decline the requester waits this long before asking again. */
+export const DECLINE_COOLDOWN_DAYS = 30;
+export const MAX_PAGE = 50;
+const DAY_MS = 86_400_000;
+
+const PERSON_SELECT = {
+  id: true,
+  fullName: true,
+  username: true,
+  avatarUrl: true,
+  location: true,
+} as const;
+
+type Person = Prisma.UserGetPayload<{ select: typeof PERSON_SELECT }>;
+
+interface Row {
+  id: string;
+  requesterId: string;
+  addresseeId: string;
+  status: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+/**
+ * Connections between people (Sprint 6, M2-6-03).
+ *
+ * One row per pair, whichever side asked first (a database index guarantees
+ * it, so two simultaneous requests cannot both win). Every state change is
+ * written to the audit log in the same transaction as the change; the
+ * notification goes out afterwards and can fail without undoing anything.
+ */
+@Injectable()
+export class RelationshipsService {
+  private readonly logger = new Logger(RelationshipsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    @Optional() private readonly notifications?: NotificationsService,
+  ) {}
+
+  // --- lifecycle ---------------------------------------------------------
+
+  async request(userId: string, targetId: string, ip?: string) {
+    if (userId === targetId) throw new BadRequestException('You cannot connect with yourself');
+
+    const target = await this.prisma.user.findUnique({
+      where: { id: targetId },
+      select: { id: true, accountType: true, accountState: true },
+    });
+    if (!target || target.accountType !== 'individual' || target.accountState !== 'active') {
+      throw new NotFoundException('Person not found');
+    }
+
+    const now = new Date();
+    try {
+      const row = await this.prisma.$transaction(async (tx) => {
+        const existing = await tx.userConnection.findFirst({
+          where: {
+            OR: [
+              { requesterId: userId, addresseeId: targetId },
+              { requesterId: targetId, addresseeId: userId },
+            ],
+          },
+        });
+
+        let saved: Row;
+        if (!existing) {
+          saved = await tx.userConnection.create({
+            data: { requesterId: userId, addresseeId: targetId },
+          });
+        } else {
+          this.assertCanRequest(existing, userId, now);
+          // Re-asking after a decline or an expiry reuses the row, so the
+          // pair index is never violated and the history stays in the audit.
+          saved = await tx.userConnection.update({
+            where: { id: existing.id },
+            data: {
+              requesterId: userId,
+              addresseeId: targetId,
+              status: 'pending',
+              createdAt: now,
+              updatedAt: now,
+            },
+          });
+        }
+
+        await this.audit.logAction(
+          {
+            actorId: userId,
+            actorType: 'user',
+            action: 'connection_request',
+            entityType: 'user_connection',
+            entityId: saved.id,
+            newValue: { addresseeId: targetId },
+            ipAddress: ip,
+          },
+          tx,
+        );
+        return saved;
+      });
+
+      this.notify(row.addresseeId, userId, NotificationType.CONNECTION_REQUEST, 'New connection request', row);
+      return { id: row.id, status: row.status };
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('A request between you already exists');
+      }
+      throw error;
+    }
+  }
+
+  async accept(userId: string, id: string) {
+    const row = await this.loadParty(userId, id);
+    if (row.addresseeId !== userId) throw new ForbiddenException('Only the receiver can accept');
+    this.assertPending(row);
+
+    const saved = await this.change(userId, row, 'accepted', 'connection_accept');
+    this.notify(row.requesterId, userId, NotificationType.CONNECTION_ACCEPTED, 'Connection request accepted', saved);
+    return { id: saved.id, status: saved.status };
+  }
+
+  async decline(userId: string, id: string) {
+    const row = await this.loadParty(userId, id);
+    if (row.addresseeId !== userId) throw new ForbiddenException('Only the receiver can decline');
+    this.assertPending(row);
+
+    const saved = await this.change(userId, row, 'declined', 'connection_decline');
+    this.notify(row.requesterId, userId, NotificationType.CONNECTION_DECLINED, 'Connection request declined', saved);
+    return { id: saved.id, status: saved.status };
+  }
+
+  async withdraw(userId: string, id: string) {
+    const row = await this.loadParty(userId, id);
+    if (row.requesterId !== userId) throw new ForbiddenException('Only the sender can withdraw');
+    if (row.status !== 'pending') throw new ConflictException('This request is no longer pending');
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.userConnection.delete({ where: { id } });
+      await this.audit.logAction(
+        { actorId: userId, actorType: 'user', action: 'connection_withdraw', entityType: 'user_connection', entityId: id },
+        tx,
+      );
+    });
+    return { id, status: 'withdrawn' };
+  }
+
+  // --- block -------------------------------------------------------------
+
+  async block(userId: string, targetId: string) {
+    if (userId === targetId) throw new BadRequestException('You cannot block yourself');
+    const target = await this.prisma.user.findUnique({ where: { id: targetId }, select: { id: true } });
+    if (!target) throw new NotFoundException('Person not found');
+
+    const now = new Date();
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.userConnection.findFirst({
+        where: {
+          OR: [
+            { requesterId: userId, addresseeId: targetId },
+            { requesterId: targetId, addresseeId: userId },
+          ],
+        },
+      });
+      // They blocked you: say nothing that reveals it.
+      if (existing?.status === 'blocked' && existing.requesterId !== userId) {
+        throw new NotFoundException('Person not found');
+      }
+      if (existing?.status === 'blocked') return { id: existing.id, status: 'blocked' };
+
+      const saved = existing
+        ? await tx.userConnection.update({
+            where: { id: existing.id },
+            data: { requesterId: userId, addresseeId: targetId, status: 'blocked', updatedAt: now },
+          })
+        : await tx.userConnection.create({
+            data: { requesterId: userId, addresseeId: targetId, status: 'blocked' },
+          });
+      await this.audit.logAction(
+        {
+          actorId: userId,
+          actorType: 'user',
+          action: 'connection_block',
+          entityType: 'user_connection',
+          entityId: saved.id,
+          oldValue: existing ? { status: existing.status } : undefined,
+          newValue: { blockedId: targetId },
+        },
+        tx,
+      );
+      return { id: saved.id, status: 'blocked' };
+    });
+  }
+
+  async unblock(userId: string, targetId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const row = await tx.userConnection.findFirst({
+        where: { requesterId: userId, addresseeId: targetId, status: 'blocked' },
+      });
+      if (!row) throw new NotFoundException('You have not blocked this person');
+      await tx.userConnection.delete({ where: { id: row.id } });
+      await this.audit.logAction(
+        {
+          actorId: userId,
+          actorType: 'user',
+          action: 'connection_unblock',
+          entityType: 'user_connection',
+          entityId: row.id,
+          newValue: { unblockedId: targetId },
+        },
+        tx,
+      );
+      return { id: row.id, status: 'unblocked' };
+    });
+  }
+
+  // --- lists (keyset paged, newest first) --------------------------------
+
+  async list(userId: string, cursor?: string, limit = 20): Promise<Page<{ id: string; since: Date; user: Person }>> {
+    const rows = await this.page(
+      {
+        status: 'accepted',
+        OR: [{ requesterId: userId }, { addresseeId: userId }],
+      },
+      cursor,
+      limit,
+    );
+    const people = await this.people(
+      rows.items.map((r) => (r.requesterId === userId ? r.addresseeId : r.requesterId)),
+    );
+    return {
+      nextCursor: rows.nextCursor,
+      items: rows.items.flatMap((r) => {
+        const user = people.get(r.requesterId === userId ? r.addresseeId : r.requesterId);
+        return user ? [{ id: r.id, since: r.updatedAt, user }] : [];
+      }),
+    };
+  }
+
+  async pending(
+    userId: string,
+    direction: 'incoming' | 'outgoing' = 'incoming',
+    cursor?: string,
+    limit = 20,
+  ): Promise<Page<{ id: string; requestedAt: Date; user: Person }>> {
+    const incoming = direction === 'incoming';
+    const rows = await this.page(
+      {
+        status: 'pending',
+        createdAt: { gte: new Date(Date.now() - PENDING_TTL_DAYS * DAY_MS) },
+        ...(incoming ? { addresseeId: userId } : { requesterId: userId }),
+      },
+      cursor,
+      limit,
+    );
+    const people = await this.people(rows.items.map((r) => (incoming ? r.requesterId : r.addresseeId)));
+    return {
+      nextCursor: rows.nextCursor,
+      items: rows.items.flatMap((r) => {
+        const user = people.get(incoming ? r.requesterId : r.addresseeId);
+        return user ? [{ id: r.id, requestedAt: r.createdAt, user }] : [];
+      }),
+    };
+  }
+
+  // --- helpers -----------------------------------------------------------
+
+  private assertCanRequest(existing: Row, userId: string, now: Date): void {
+    const mine = existing.requesterId === userId;
+    if (existing.status === 'blocked') {
+      // If they blocked you, nothing may reveal it.
+      if (!mine) throw new NotFoundException('Person not found');
+      throw new ConflictException('Unblock this person before connecting');
+    }
+    if (existing.status === 'accepted') throw new ConflictException('You are already connected');
+    if (existing.status === 'pending') {
+      const expired = now.getTime() - existing.createdAt.getTime() > PENDING_TTL_DAYS * DAY_MS;
+      if (expired) return;
+      throw new ConflictException(mine ? 'Request already sent' : 'This person already sent you a request');
+    }
+    // declined: only the original requester has to wait.
+    if (mine && now.getTime() - existing.updatedAt.getTime() < DECLINE_COOLDOWN_DAYS * DAY_MS) {
+      throw new ConflictException('This request was declined recently');
+    }
+  }
+
+  private assertPending(row: Row): void {
+    if (row.status !== 'pending') throw new ConflictException('This request is no longer pending');
+    if (Date.now() - row.createdAt.getTime() > PENDING_TTL_DAYS * DAY_MS) {
+      throw new ConflictException('This request has expired');
+    }
+  }
+
+  /** 404 when missing, 403 when the caller is not one of the two people. */
+  private async loadParty(userId: string, id: string): Promise<Row> {
+    const row = await this.prisma.userConnection.findUnique({ where: { id } });
+    if (!row) throw new NotFoundException('Connection not found');
+    if (row.requesterId !== userId && row.addresseeId !== userId) {
+      throw new ForbiddenException('Not your connection');
+    }
+    return row;
+  }
+
+  private async change(userId: string, row: Row, status: 'accepted' | 'declined', action: AuditActionKind) {
+    return this.prisma.$transaction(async (tx) => {
+      const saved = await tx.userConnection.update({
+        where: { id: row.id },
+        data: { status, updatedAt: new Date() },
+      });
+      await this.audit.logAction(
+        {
+          actorId: userId,
+          actorType: 'user',
+          action,
+          entityType: 'user_connection',
+          entityId: row.id,
+          oldValue: { status: row.status },
+          newValue: { status },
+        },
+        tx,
+      );
+      return saved;
+    });
+  }
+
+  private async page(where: Prisma.UserConnectionWhereInput, cursor: string | undefined, limit: number) {
+    const take = Math.min(Math.max(limit, 1), MAX_PAGE);
+    const after = cursor ? decodeCursor(cursor) : null;
+    const rows = await this.prisma.userConnection.findMany({
+      where: {
+        AND: [
+          where,
+          ...(after
+            ? [
+                {
+                  OR: [
+                    { updatedAt: { lt: after.at } },
+                    { updatedAt: after.at, id: { lt: after.id } },
+                  ],
+                },
+              ]
+            : []),
+        ],
+      },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      take: take + 1,
+    });
+    const items = rows.slice(0, take);
+    const last = items[items.length - 1];
+    return {
+      items,
+      nextCursor: rows.length > take && last ? encodeCursor(last.updatedAt, last.id) : null,
+    };
+  }
+
+  private async people(ids: string[]): Promise<Map<string, Person>> {
+    if (ids.length === 0) return new Map();
+    const users = await this.prisma.user.findMany({ where: { id: { in: ids } }, select: PERSON_SELECT });
+    return new Map(users.map((u) => [u.id, u]));
+  }
+
+  /** Fire and forget: a failed notification never undoes the connection. */
+  private notify(userId: string, actorId: string, type: string, title: string, row: Row): void {
+    if (!this.notifications) return;
+    const notifications = this.notifications;
+    void Promise.resolve()
+      .then(() =>
+        notifications.write({
+          userId,
+          type,
+          title,
+          actorId,
+          entityType: 'user',
+          entityId: actorId,
+          // The attempt's start time keeps a later re-request a new event.
+          eventId: notifications.eventIdFor(type, row.id, String(row.createdAt.getTime()), String(row.updatedAt.getTime())),
+        }),
+      )
+      .catch((error: unknown) =>
+        this.logger.warn(`notification.connection.failed ${error instanceof Error ? error.message : 'unknown'}`),
+      );
+  }
+}

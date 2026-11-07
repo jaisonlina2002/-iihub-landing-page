@@ -20,6 +20,8 @@ import { PlatformController } from '../platform/platform.controller';
 import { PostsController as CatalogPostsController } from '../posts/posts.controller';
 import { ProfileController } from '../profile/profile.controller';
 import { NotificationsController } from '../notifications/notifications.controller';
+import { OrgFollowController } from '../relationships/org-follow.controller';
+import { RelationshipsController } from '../relationships/relationships.controller';
 import { AuthController } from './auth.controller';
 import { GoogleAuthController } from './google/google-auth.controller';
 import { OrgAuthController } from './org-auth.controller';
@@ -130,6 +132,8 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'pages.controller.ts', controller: PagesController },
   { file: 'account.controller.ts', controller: AccountController },
   { file: 'notifications.controller.ts', controller: NotificationsController },
+  { file: 'relationships.controller.ts', controller: RelationshipsController },
+  { file: 'org-follow.controller.ts', controller: OrgFollowController },
   // Two controllers share this basename on disk (src/post/drafts and
   // src/posts), so both are audited under the same file name.
   { file: 'posts.controller.ts', controller: DraftPostsController },
@@ -234,6 +238,17 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'PUT /api/notifications/preferences': 'session',
   'POST /api/notifications/mark-all-read': 'session',
   'PUT /api/notifications/:id/read': 'session',
+  'GET /api/relationships/': 'session',
+  'GET /api/relationships/pending': 'session',
+  'POST /api/relationships/request/:userId': 'session',
+  'POST /api/relationships/block/:userId': 'session',
+  'DELETE /api/relationships/block/:userId': 'session',
+  'POST /api/relationships/:id/accept': 'session',
+  'POST /api/relationships/:id/decline': 'session',
+  'POST /api/relationships/:id/withdraw': 'session',
+  'GET /api/orgs/following': 'session',
+  'POST /api/orgs/:orgId/follow': 'session',
+  'DELETE /api/orgs/:orgId/follow': 'session',
   'PATCH /api/account/name': 'session',
   'POST /api/account/password': 'session',
   'POST /api/account/contact/send-code': 'session',

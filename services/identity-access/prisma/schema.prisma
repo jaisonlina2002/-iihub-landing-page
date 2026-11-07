@@ -10,6 +10,9 @@ datasource db {
 }
 
 model User {
+  connectionsSent     UserConnection[] @relation("ConnectionRequester")
+  connectionsReceived UserConnection[] @relation("ConnectionAddressee")
+  orgFollows          OrgFollow[]      @relation("OrgFollower")
   id                String   @id @default(uuid()) @map("user_id") @db.Uuid
   fullName          String   @map("full_name") @db.VarChar(150)
   firstName         String   @map("first_name") @db.VarChar(75)   // first token of full_name; the OTP email greets with this
@@ -190,6 +193,7 @@ model Organization {
   businessModel   String?   @map("business_model") @db.VarChar(30)
 
   members OrgMember[]
+  followers OrgFollow[]
   userEmployment UserEmployment[]
   creator User? @relation("OrganizationCreatedBy", fields: [createdBy], references: [id])
   @@map("organizations")
@@ -507,6 +511,44 @@ model Notification {
   @@index([userId, createdAt(sort: Desc)])
   @@index([createdAt])
   @@map("notifications")
+}
+
+/// A connection between two people, or a block. One row per pair whichever
+/// side asked first (a unique index on LEAST/GREATEST of the two ids is in the
+/// migration - Prisma cannot express it). pending | accepted | declined |
+/// blocked; a withdrawn request deletes the row. For 'blocked' the requester
+/// is the person who blocked.
+model UserConnection {
+  id          String   @id @default(uuid()) @db.Uuid
+  requesterId String   @map("requester_id") @db.Uuid
+  addresseeId String   @map("addressee_id") @db.Uuid
+  status      String   @default("pending") @db.VarChar(12)
+  source      String   @default("profile") @db.VarChar(20)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  requester User @relation("ConnectionRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee User @relation("ConnectionAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+  @@index([requesterId, status])
+  @@index([addresseeId, status])
+  @@map("user_connections")
+}
+
+/// A person following an organisation. No accept step.
+model OrgFollow {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user User         @relation("OrgFollower", fields: [userId], references: [id], onDelete: Cascade)
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, orgId])
+  @@index([orgId])
+  @@map("org_follows")
 }
 
 model NotificationPreference {
