@@ -16,6 +16,7 @@ import { PostAccessService, POST_NOT_FOUND } from '../attachments/post-access.se
 import { publishRequiredFields } from '../post-types';
 import type { CreateDraftDto, UpdateDraftDto } from './dto/draft.dto';
 import { AlertMatcherService } from '../../alerts/alert-matcher.service';
+import { OrgPostFanoutService } from '../../relationships/org-post-fanout.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { NotificationType } from '../../notifications/notification-types';
 
@@ -114,6 +115,7 @@ export class PostsService {
     private readonly access: PostAccessService,
     @Optional() private readonly notifications?: NotificationsService,
     @Optional() private readonly alerts?: AlertMatcherService,
+    @Optional() private readonly followFanout?: OrgPostFanoutService,
   ) {}
 
   async createDraft(userId: string, dto: CreateDraftDto): Promise<PostView> {
@@ -325,6 +327,8 @@ export class PostsService {
       this.notifyPublished(userId, postId, result.post.title);
       // People whose custom alerts match this post hear about it (fire and forget).
       this.alerts?.onPublished(postId);
+      // Followers of an organisation hear when it publishes (fire and forget).
+      this.followFanout?.onPublished(postId);
     }
     return result;
   }

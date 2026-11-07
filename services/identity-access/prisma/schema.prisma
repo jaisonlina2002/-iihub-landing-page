@@ -82,6 +82,7 @@ model User {
   notifications          Notification[]          @relation("NotificationRecipient")
 notificationsFromActor Notification[]          @relation("NotificationActor")
 notificationPreference NotificationPreference?
+  @@index([institutionId])
   @@map("users")
 }
 

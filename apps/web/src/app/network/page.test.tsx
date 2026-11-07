@@ -8,6 +8,11 @@ const fetchPending = jest.fn();
 const fetchFollowing = jest.fn();
 const acceptConnection = jest.fn();
 const unfollowOrg = jest.fn();
+const fetchSuggestions = jest.fn();
+const fetchBlocked = jest.fn();
+const blockPerson = jest.fn();
+const unblockPerson = jest.fn();
+const sendConnectionRequest = jest.fn();
 jest.mock('@/lib/api/network', () => ({
   fetchConnections: (...a: unknown[]) => fetchConnections(...a),
   fetchPending: (...a: unknown[]) => fetchPending(...a),
@@ -16,6 +21,11 @@ jest.mock('@/lib/api/network', () => ({
   declineConnection: jest.fn(),
   withdrawConnection: jest.fn(),
   unfollowOrg: (...a: unknown[]) => unfollowOrg(...a),
+  fetchSuggestions: (...a: unknown[]) => fetchSuggestions(...a),
+  fetchBlocked: (...a: unknown[]) => fetchBlocked(...a),
+  blockPerson: (...a: unknown[]) => blockPerson(...a),
+  unblockPerson: (...a: unknown[]) => unblockPerson(...a),
+  sendConnectionRequest: (...a: unknown[]) => sendConnectionRequest(...a),
 }));
 jest.mock('@/components/app/AppShell', () => ({
   __esModule: true,
@@ -26,7 +36,9 @@ const person = (n: number) => ({ id: `u${n}`, fullName: `Person ${n}`, username:
 
 describe('My network page', () => {
   beforeEach(() => {
-    [fetchConnections, fetchPending, fetchFollowing, acceptConnection, unfollowOrg].forEach((fn) => fn.mockReset());
+    [fetchConnections, fetchPending, fetchFollowing, acceptConnection, unfollowOrg, fetchSuggestions, fetchBlocked, blockPerson, unblockPerson, sendConnectionRequest].forEach((fn) => fn.mockReset());
+    fetchSuggestions.mockResolvedValue({ items: [] });
+    fetchBlocked.mockResolvedValue({ items: [], nextCursor: null });
     fetchConnections.mockResolvedValue({ items: [], nextCursor: null });
     fetchPending.mockResolvedValue({ items: [], nextCursor: null });
     fetchFollowing.mockResolvedValue({ items: [], nextCursor: null });
@@ -75,5 +87,62 @@ describe('My network page', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Unfollow' }));
     expect(unfollowOrg).toHaveBeenCalledWith('o1');
     await waitFor(() => expect(screen.queryByText('Acme Labs')).not.toBeInTheDocument());
+  });
+
+  it('blocks a connection in two steps and takes them off the list', async () => {
+    fetchConnections.mockResolvedValue({ items: [{ id: 'c1', since: '', user: person(1) }], nextCursor: null });
+    blockPerson.mockResolvedValue({});
+    render(<NetworkPage />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Block' }));
+    expect(blockPerson).not.toHaveBeenCalled(); // the first tap only asks
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm block' }));
+
+    expect(blockPerson).toHaveBeenCalledWith('u1');
+    await waitFor(() => expect(screen.queryByText('Person 1')).not.toBeInTheDocument());
+  });
+
+  it('shows people you may know with why, and sends a request from the row', async () => {
+    fetchSuggestions.mockResolvedValue({
+      items: [{ user: person(7), reasons: ['school', 'mutual'] }],
+    });
+    sendConnectionRequest.mockResolvedValue({ id: 'r1', status: 'pending' });
+    render(<NetworkPage />);
+
+    await userEvent.click(screen.getByRole('tab', { name: 'People you may know' }));
+    expect(await screen.findByText('Person 7')).toBeInTheDocument();
+    expect(screen.getByText('Same college or school \u00b7 Mutual connections')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(sendConnectionRequest).toHaveBeenCalledWith('u7');
+    expect(await screen.findByText('Request sent')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Connect' })).not.toBeInTheDocument();
+  });
+
+  it('explains an empty suggestions list: no date of birth, or under 18', async () => {
+    fetchSuggestions.mockResolvedValueOnce({ items: [], reason: 'no_dob' });
+    const { unmount } = render(<NetworkPage />);
+    await userEvent.click(screen.getByRole('tab', { name: 'People you may know' }));
+    expect(await screen.findByText(/Add your date of birth to see people you may know/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Add it in Settings' })).toHaveAttribute('href', '/settings#account-details');
+    unmount();
+
+    fetchSuggestions.mockResolvedValueOnce({ items: [], reason: 'age' });
+    render(<NetworkPage />);
+    await userEvent.click(screen.getByRole('tab', { name: 'People you may know' }));
+    expect(await screen.findByText(/not available for accounts under 18/)).toBeInTheDocument();
+  });
+
+  it('lists blocked people and unblocks one', async () => {
+    fetchBlocked.mockResolvedValue({ items: [{ id: 'b1', since: '', user: person(9) }], nextCursor: null });
+    unblockPerson.mockResolvedValue({});
+    render(<NetworkPage />);
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Blocked' }));
+    expect(await screen.findByText('Person 9')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Unblock' }));
+
+    expect(unblockPerson).toHaveBeenCalledWith('u9');
+    await waitFor(() => expect(screen.queryByText('Person 9')).not.toBeInTheDocument());
   });
 });

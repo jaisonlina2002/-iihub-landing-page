@@ -35,12 +35,13 @@ export class OrgFollowService {
     return { following: true, changed: created };
   }
 
+  /** Whether the caller follows the page, and whether they may (only individual accounts follow). */
   async isFollowing(userId: string, orgId: string) {
-    const row = await this.prisma.orgFollow.findUnique({
-      where: { userId_orgId: { userId, orgId } },
-      select: { id: true },
-    });
-    return { following: row !== null };
+    const [row, user] = await Promise.all([
+      this.prisma.orgFollow.findUnique({ where: { userId_orgId: { userId, orgId } }, select: { id: true } }),
+      this.prisma.user.findUnique({ where: { id: userId }, select: { accountType: true } }),
+    ]);
+    return { following: row !== null, canFollow: user?.accountType === 'individual' };
   }
 
   async unfollow(userId: string, orgId: string) {
