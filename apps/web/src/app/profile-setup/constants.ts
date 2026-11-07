@@ -8,6 +8,8 @@ import type {
 export interface ProfileForm {
   username: string;
   location: string;
+  /** "YYYY-MM-DD"; private, used to know whether the person is under 18. */
+  dateOfBirth: string;
   about: string;
   /** A small image data URL or an https link; "" = no picture. */
   avatarUrl: string;

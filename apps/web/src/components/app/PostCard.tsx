@@ -183,7 +183,7 @@ export default function PostCard({
   // The footer's plain-text engagement counts (no buttons any more).
   const summary = [
     post.stats.likes > 0 ? `${post.stats.likes} ${post.stats.likes === 1 ? "like" : "likes"}` : "",
-    commentCount > 0 ? `${commentCount} ${commentCount === 1 ? "comment" : "comments"}` : "",
+    commentCount > 0 ? `${commentCount} ${commentCount === 1 ? "review" : "reviews"}` : "",
     post.stats.reshares > 0 ? `${post.stats.reshares} ${post.stats.reshares === 1 ? "reshare" : "reshares"}` : "",
   ]
     .filter(Boolean)

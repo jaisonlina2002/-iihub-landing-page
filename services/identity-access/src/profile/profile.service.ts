@@ -7,6 +7,7 @@ import {
 
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertCanChangeDateOfBirth, formatDateOfBirth, parseDateOfBirth } from '../common/age';
 import type { ProfileStep1Dto } from './dto/profile-step-1.dto';
 import type { ProfileStep2Dto } from './dto/profile-step-2.dto';
 import type { ProfilePrivacyDto } from './dto/profile-privacy.dto';
@@ -17,6 +18,7 @@ interface SetupRow {
   username: string;
   usernameChangedAt: Date | null;
   location: string | null;
+  dateOfBirth: Date | null;
   bio: string | null;
   avatarUrl: string | null;
   coverUrl: string | null;
@@ -53,6 +55,7 @@ const SETUP_SELECT = {
   username: true,
   usernameChangedAt: true,
   location: true,
+  dateOfBirth: true,
   bio: true,
   avatarUrl: true,
   coverUrl: true,
@@ -217,7 +220,7 @@ export class ProfileService {
   async saveStep1(userId: string, dto: ProfileStep1Dto) {
     const current = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { username: true, usernameChangedAt: true },
+      select: { username: true, usernameChangedAt: true, dateOfBirth: true, createdAt: true },
     });
 
     if (!current) {
@@ -234,6 +237,7 @@ export class ProfileService {
       bio?: string | null;
       avatarUrl?: string | null;
       accountRole?: string[];
+      dateOfBirth?: Date;
     } = {};
 
     if (dto.username !== undefined && dto.username !== current.username) {
@@ -264,6 +268,11 @@ export class ProfileService {
       data.usernameChangedAt = new Date();
     }
 
+    if (dto.dateOfBirth) {
+      const dateOfBirth = parseDateOfBirth(dto.dateOfBirth);
+      assertCanChangeDateOfBirth(current, dateOfBirth);
+      data.dateOfBirth = dateOfBirth;
+    }
     if (dto.location !== undefined) data.location = dto.location;
     if (dto.about !== undefined) data.bio = dto.about;
     if (dto.avatarUrl !== undefined) data.avatarUrl = dto.avatarUrl;
@@ -413,6 +422,7 @@ export class ProfileService {
         visibilityAudience: true,
         visibilityPeople: true,
         hideContactInfo: true,
+        allowAlertMatching: true,
       },
     });
     if (!row) {
@@ -433,9 +443,12 @@ export class ProfileService {
       visibilityAudience?: string[];
       visibilityPeople?: string[];
       hideContactInfo?: boolean;
+      allowAlertMatching?: boolean;
     } = {};
     if (dto.hideContactInfo !== undefined)
       data.hideContactInfo = dto.hideContactInfo;
+    if (dto.allowAlertMatching !== undefined)
+      data.allowAlertMatching = dto.allowAlertMatching;
     Object.assign(data, await this.visibilityChanges(userId, dto));
 
     if (Object.keys(data).length > 0) {
@@ -578,6 +591,7 @@ export class ProfileService {
     return {
       username: row.username,
       location: row.location,
+      dateOfBirth: formatDateOfBirth(row.dateOfBirth),
       about: row.bio,
       avatarUrl: row.avatarUrl,
       coverUrl: row.coverUrl,

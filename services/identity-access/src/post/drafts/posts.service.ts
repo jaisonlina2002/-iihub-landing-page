@@ -15,6 +15,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { PostAccessService, POST_NOT_FOUND } from '../attachments/post-access.service';
 import { publishRequiredFields } from '../post-types';
 import type { CreateDraftDto, UpdateDraftDto } from './dto/draft.dto';
+import { AlertMatcherService } from '../../alerts/alert-matcher.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { NotificationType } from '../../notifications/notification-types';
 
@@ -112,6 +113,7 @@ export class PostsService {
     private readonly rbac: RbacService,
     private readonly access: PostAccessService,
     @Optional() private readonly notifications?: NotificationsService,
+    @Optional() private readonly alerts?: AlertMatcherService,
   ) {}
 
   async createDraft(userId: string, dto: CreateDraftDto): Promise<PostView> {
@@ -319,7 +321,11 @@ export class PostsService {
     // After the commit, never inside it: a person is only told about a publish
     // that really happened, and a notification problem cannot undo one. The
     // event id is fixed by the post, so a replay cannot notify twice.
-    if (result.charged) this.notifyPublished(userId, postId, result.post.title);
+    if (result.charged) {
+      this.notifyPublished(userId, postId, result.post.title);
+      // People whose custom alerts match this post hear about it (fire and forget).
+      this.alerts?.onPublished(postId);
+    }
     return result;
   }
 

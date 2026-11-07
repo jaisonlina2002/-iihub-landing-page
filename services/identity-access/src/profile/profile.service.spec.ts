@@ -679,6 +679,7 @@ describe('ProfileService', () => {
         username: 'asha.k',
         usernameChangedAt: null,
         location: 'Kochi',
+        dateOfBirth: new Date('2001-05-14'),
         bio: 'About text',
         avatarUrl: 'https://lh3.googleusercontent.com/a/asha',
         accountRole: ['student'],
@@ -720,6 +721,7 @@ describe('ProfileService', () => {
       await expect(service.getSetup(USER_ID)).resolves.toEqual({
         username: 'asha.k',
         location: 'Kochi',
+        dateOfBirth: '2001-05-14',
         about: 'About text',
         avatarUrl: 'https://lh3.googleusercontent.com/a/asha',
         personas: ['student'],
@@ -801,6 +803,40 @@ describe('ProfileService', () => {
       await expect(service.getSetup(USER_ID)).rejects.toBeInstanceOf(
         HttpException,
       );
+    });
+  });
+
+  describe('date of birth (private)', () => {
+    const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
+
+    it('saves a valid date from step 1 as a plain date', async () => {
+      userFindUnique.mockResolvedValue(freshUser({ dateOfBirth: null, createdAt: daysAgo(400) }));
+      await service.saveStep1(USER_ID, { dateOfBirth: '2001-05-14' });
+      expect(userUpdate).toHaveBeenCalledWith({
+        where: { id: USER_ID },
+        data: expect.objectContaining({ dateOfBirth: new Date('2001-05-14T00:00:00Z') }),
+      });
+    });
+
+    it('refuses a day that does not exist or is in the future', async () => {
+      userFindUnique.mockResolvedValue(freshUser({ dateOfBirth: null, createdAt: daysAgo(1) }));
+      await expect(service.saveStep1(USER_ID, { dateOfBirth: '2001-02-30' })).rejects.toThrow();
+      await expect(service.saveStep1(USER_ID, { dateOfBirth: '9999-01-01' })).rejects.toThrow();
+      expect(userUpdate).not.toHaveBeenCalled();
+    });
+
+    it('lets the same date be saved again, but locks a different one after the first week', async () => {
+      userFindUnique.mockResolvedValue(freshUser({ dateOfBirth: new Date('2010-01-01'), createdAt: daysAgo(30) }));
+      await expect(service.saveStep1(USER_ID, { dateOfBirth: '2010-01-01' })).resolves.toBeDefined();
+      await expect(service.saveStep1(USER_ID, { dateOfBirth: '1990-01-01' })).rejects.toThrow('locked');
+    });
+
+    it('leaves the date alone when the screen sends none', async () => {
+      userFindUnique.mockResolvedValue(freshUser({ dateOfBirth: new Date('2010-01-01'), createdAt: daysAgo(30) }));
+      await service.saveStep1(USER_ID, { location: 'Pune' });
+      const [firstCall] = userUpdate.mock.calls;
+      const data = (firstCall?.[0] as { data: Record<string, unknown> } | undefined)?.data ?? {};
+      expect(data).not.toHaveProperty('dateOfBirth');
     });
   });
 });

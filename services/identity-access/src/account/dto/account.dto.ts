@@ -71,3 +71,20 @@ export class UpdateNameDto {
   @MaxLength(75)
   lastName?: string;
 }
+
+/** The date of birth, "YYYY-MM-DD". The service checks that it is a real, past day. */
+export class UpdateDateOfBirthDto {
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Date of birth must look like 2008-04-23.' })
+  dateOfBirth!: string;
+}
+
+/** Erasing the account: the word DELETE, and the password when the account has one. */
+export class DeleteAccountDto {
+  @IsIn(['DELETE'], { message: 'Type DELETE to confirm.' })
+  confirm!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  password?: string;
+}

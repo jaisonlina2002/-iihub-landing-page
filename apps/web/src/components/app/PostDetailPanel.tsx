@@ -92,10 +92,10 @@ export default function PostDetailPanel({
     <div className={`flex w-full flex-col overflow-hidden rounded-2xl bg-white shadow-[0_20px_25px_-5px_rgba(15,23,42,0.18),0_8px_10px_-6px_rgba(15,23,42,0.08)] ${scrollBody ? "max-h-[calc(100dvh-3rem)]" : ""}`}>
       {/* Header */}
       <div className="flex items-center justify-between gap-3 border-b border-[#E2E8F0] bg-white px-4 py-3.5 sm:px-6 sm:py-4">
-        <div className="flex min-w-0 items-center gap-2">
-          {domainTitle ? <span className="truncate text-xs font-semibold uppercase tracking-wider text-[#3525cd]">{domainTitle}</span> : null}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          {domainTitle ? <span className="break-words text-xs font-semibold uppercase tracking-wider text-[#3525cd]">{domainTitle}</span> : null}
           {domainTitle && status ? <span aria-hidden="true" className="text-[#565e74]">•</span> : null}
-          {status ? <span className={`truncate rounded px-2 py-0.5 tabular-nums text-[11px] font-bold uppercase ${TONE[look.pill.tone]}`}>{status}</span> : null}
+          {status ? <span className={`max-w-full break-words rounded px-2 py-0.5 tabular-nums text-[11px] font-bold uppercase ${TONE[look.pill.tone]}`}>{status}</span> : null}
         </div>
         {onClose ? (
           <div className="flex shrink-0 items-center gap-2">

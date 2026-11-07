@@ -14,12 +14,14 @@ describe('privacy settings', () => {
         visibilityAudience: ['College', 'Workplace', 'School'],
         visibilityPeople: ['ravi.s'],
         hideContactInfo: false,
+        allowAlertMatching: true,
       }),
     ).toEqual({
       visibility: 'custom',
       visibilityAudience: ['college', 'work', 'school'],
       visibilityPeople: ['ravi.s'],
       hideContactInfo: false,
+      allowAlertMatching: true,
     });
   });
 
@@ -36,6 +38,7 @@ describe('privacy settings', () => {
       visibilityAudience: ['Workplace', 'College'],
       visibilityPeople: ['ravi.s'],
       hideContactInfo: false,
+      allowAlertMatching: true, // on unless the server says it was turned off
     });
   });
 

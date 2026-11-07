@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 
 import ContactDialog from "@/components/account/ContactDialog";
 import { announceAccountUpdated } from "@/components/app/profileEvents";
-import { AccountError, updateName, type AccountDetails, type ContactChannel } from "@/lib/api/account";
+import { AccountError, setDateOfBirth, updateName, type AccountDetails, type ContactChannel } from "@/lib/api/account";
 
 import { rowButton } from "./SettingsCard";
 
@@ -126,6 +126,92 @@ function NameRow({ fullName }: { fullName: string }) {
   );
 }
 
+/** "2008-04-23" as "23 April 2008". */
+function longDate(value: string) {
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+}
+
+/**
+ * The date of birth row. Private: it is never shown to anyone else, and it is
+ * used only to know whether the person is under 18. It can be set once and
+ * corrected in the first week; the server explains when it is locked.
+ */
+function DateOfBirthRow({ value }: { value: string }) {
+  const [saved, setSaved] = useState(value);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const today = new Date().toISOString().slice(0, 10);
+
+  async function save() {
+    if (!draft) return setError("Enter your date of birth.");
+    if (draft > today) return setError("Your date of birth cannot be in the future.");
+    setSaving(true);
+    setError(null);
+    try {
+      const result = await setDateOfBirth(draft);
+      setSaved(result.dateOfBirth);
+      setEditing(false);
+    } catch (e) {
+      setError(e instanceof AccountError ? e.message : "Something went wrong. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!editing) {
+    return (
+      <Row
+        label="Date of birth"
+        badge={<span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">Private</span>}
+        actions={
+          <button
+            type="button"
+            onClick={() => {
+              setDraft(saved);
+              setError(null);
+              setEditing(true);
+            }}
+            className={small}
+          >
+            {saved ? "Edit" : "Add date of birth"}
+          </button>
+        }
+      >
+        {saved ? longDate(saved) : <span className="text-[#777587]">Not added</span>}
+        <span className="mt-1 block text-[13px] font-normal text-[#565e74]">
+          Only you can see it. We use it to know whether you are under 18.
+        </span>
+      </Row>
+    );
+  }
+  return (
+    <div className="border-b border-slate-200/80 py-3.5">
+      <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#565e74]">Date of birth</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+        className="mt-2 space-y-2"
+      >
+        <input aria-label="Date of birth" type="date" value={draft} min="1900-01-01" max={today} onChange={(e) => setDraft(e.target.value)} className={field} />
+        {error ? <p role="alert" className="text-xs font-medium text-rose-600">{error}</p> : null}
+        <div className="flex gap-2">
+          <button type="submit" disabled={saving} className={editingRowButton}>
+            {saving ? "Saving…" : "Save date of birth"}
+          </button>
+          <button type="button" disabled={saving} onClick={() => setEditing(false)} className="min-h-[34px] cursor-pointer rounded-lg px-3 text-[13px] font-bold text-slate-600 hover:bg-slate-100">
+            Cancel
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export default function AccountDetailsTiles({
   details,
   emailLockedReason,
@@ -178,6 +264,8 @@ export default function AccountDetailsTiles({
         >
           {details.phone || <span className="text-[#777587]">Not added</span>}
         </Row>
+
+        {details.accountType === "individual" ? <DateOfBirthRow value={details.dateOfBirth} /> : null}
 
         <Row label="Account">
           {ACCOUNT_TYPES[details.accountType] ?? details.accountType}

@@ -176,6 +176,11 @@ body {
 .app-drawer-in { animation: app-drawer-in 0.3s ease-in-out; }
 @media (prefers-reduced-motion: reduce) { .app-drawer-in { animation: none; } }
 
+/* The bell badge: a quick, soft pop when the number appears or changes. */
+@keyframes badge-pop { 0% { transform: scale(0.5); opacity: 0; } 65% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+.badge-pop { animation: badge-pop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@media (prefers-reduced-motion: reduce) { .badge-pop { animation: none; } }
+
 /* Phones: a field under 16px makes iOS Safari zoom the page in when it is tapped. */
 @media (max-width: 639px) {
   input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),

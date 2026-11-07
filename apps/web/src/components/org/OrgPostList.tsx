@@ -74,7 +74,7 @@ function Row({ post, mode }: { post: PostRecord | PublishedPostRecord; mode: Mod
         {published.publishedAt ? ` · Published ${formatDate(published.publishedAt)}` : ''}
       </p>
       <p className="mt-1 text-xs text-slate-600">
-        {published.likes} likes · {published.comments} comments · {published.reshares} reshares
+        {published.likes} likes · {published.comments} reviews · {published.reshares} reshares
       </p>
     </li>
   );

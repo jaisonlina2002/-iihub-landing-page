@@ -36,9 +36,11 @@ import type {
   ChangePasswordDto,
   ContactChannel,
   SendContactCodeDto,
+  UpdateDateOfBirthDto,
   UpdateNameDto,
   VerifyContactDto,
 } from './dto/account.dto';
+import { assertCanChangeDateOfBirth, formatDateOfBirth, parseDateOfBirth } from '../common/age';
 
 export interface RequestContext {
   sessionId: string;
@@ -99,6 +101,22 @@ export class AccountService {
     });
     await this.log(userId, 'name_change', ctx, { fullName });
     return { fullName, firstName: dto.firstName, lastName: dto.lastName ?? null, previous: before.firstName };
+  }
+
+  /** Sets the date of birth (private). See assertCanChangeDateOfBirth for when it can change. */
+  async updateDateOfBirth(userId: string, dto: UpdateDateOfBirthDto, ctx: RequestContext) {
+    const current = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { dateOfBirth: true, createdAt: true },
+    });
+    if (!current) throw new NotFoundException('Account not found');
+
+    const next = parseDateOfBirth(dto.dateOfBirth);
+    assertCanChangeDateOfBirth(current, next);
+    await this.prisma.user.update({ where: { id: userId }, data: { dateOfBirth: next } });
+    // The date itself is personal data, so the log records only that it was set.
+    await this.log(userId, 'dob_set', ctx, { changed: current.dateOfBirth !== null });
+    return { dateOfBirth: formatDateOfBirth(next) };
   }
 
   async changePassword(userId: string, dto: ChangePasswordDto, ctx: RequestContext) {
@@ -256,7 +274,7 @@ export class AccountService {
   }
 
   /** A wrong password counts against a short window; too many pause the checks. */
-  private async assertCurrentPassword(userId: string, hash: string, password: string) {
+  async assertCurrentPassword(userId: string, hash: string, password: string) {
     const failsKey = passwordFailKey(userId);
     const fails = Number((await this.redis.get(failsKey)) ?? 0);
     if (fails >= PASSWORD_ATTEMPTS.MAX) {

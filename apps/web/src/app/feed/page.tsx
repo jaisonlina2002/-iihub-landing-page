@@ -398,8 +398,8 @@ const draftsView = tab === "drafts";
                 Share an engineering project, thesis breakthrough, or open challenge...
               </Link>
             </div>
-            <div className="flex items-center justify-between gap-2 border-t border-[#e5eeff] pt-2">
-              <div className="flex min-w-0 flex-wrap items-center gap-x-0.5 gap-y-0.5">
+            <div className="flex flex-col gap-2 border-t border-[#e5eeff] pt-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="grid min-w-0 grid-cols-2 gap-0.5 sm:flex sm:flex-wrap sm:items-center sm:gap-x-0.5 sm:gap-y-0.5">
                 {SHORTCUTS.map((s) => (
                   <Link
                     key={s.label}
@@ -413,7 +413,7 @@ const draftsView = tab === "drafts";
               </div>
               <Link
                 href="/create"
-                className="flex shrink-0 items-center gap-1 self-center rounded-xl bg-[#FF9933] px-3.5 py-1.5 text-sm font-semibold text-[#0F172A] shadow-sm transition-colors hover:bg-[#F59E0B]"
+                className="flex shrink-0 items-center justify-center gap-1 rounded-xl bg-[#FF9933] px-3.5 py-2.5 text-sm font-semibold text-[#0F172A] shadow-sm transition-colors hover:bg-[#F59E0B] sm:self-center sm:py-1.5"
               >
                 <Plus className="h-[18px] w-[18px]" strokeWidth={2.2} aria-hidden="true" />
                 <span>Post</span>
@@ -428,14 +428,17 @@ const draftsView = tab === "drafts";
                 sight - and is now a real pill, first in the ribbon, with the
                 count when there are drafts. */}
             <div className="flex flex-col gap-2.5">
-              <div className="flex flex-wrap items-center gap-2" data-testid="domain-pills">
+              <div
+                className="-mx-1 flex flex-nowrap items-center gap-2 overflow-x-auto px-1 py-1 [-ms-overflow-style:none] [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:py-0 [&::-webkit-scrollbar]:hidden"
+                data-testid="domain-pills"
+              >
                 <button
                   type="button"
                   role="tab"
                   aria-selected={draftsView}
                   onClick={() => setTab(draftsView ? "all" : "drafts")}
                   data-testid="my-drafts-pill"
-                  className={`inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                  className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
                     draftsView
                       ? "border-[#0D9488] bg-[#0D9488] text-white"
                       : "border-[#c8ece4] bg-white text-[#0b6b5e] hover:bg-[#effcf9]"
@@ -461,7 +464,7 @@ const draftsView = tab === "drafts";
                       onClick={() => feed.setDomain(d.id === undefined || active ? undefined : d.id)}
                       data-active={active}
                       aria-pressed={active}
-                      className={`inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                      className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
                         active ? "border-[#3525cd] bg-[#3525cd] text-white" : "border-[#d5deff] bg-white text-[#2b3a55] hover:bg-[#f4f7ff] hover:text-[#3525cd]"
                       }`}
                     >

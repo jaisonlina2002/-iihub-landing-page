@@ -39,7 +39,7 @@ export default function CommentThread({
       setComments(list);
       setError("");
     } catch {
-      setError("Comments could not be loaded.");
+      setError("Reviews could not be loaded.");
     }
   }, [postId]);
 
@@ -60,7 +60,7 @@ export default function CommentThread({
       setText("");
       onCount?.(next.length);
     } catch {
-      setError("Your comment was not posted. Try again.");
+      setError("Your review was not posted. Try again.");
     } finally {
       setSending(false);
     }
@@ -73,7 +73,7 @@ export default function CommentThread({
       setComments(next);
       onCount?.(next.length);
     } catch {
-      setError("That comment could not be deleted.");
+      setError("That review could not be deleted.");
     }
   }
 
@@ -81,7 +81,7 @@ export default function CommentThread({
     <section id="comments" aria-labelledby="comments-heading" className="flex flex-col gap-4">
       <div className="border-b border-[#E2E8F0] pb-2">
         <h2 id="comments-heading" className="inline-flex items-center gap-1.5 text-sm font-bold text-[#3525cd]">
-          Comments
+          Public Reviews
           {comments ? <span className="rounded-full bg-[#3525cd]/10 px-2 py-0.5 tabular-nums text-[11px] text-[#3525cd]">{comments.length}</span> : null}
         </h2>
       </div>
@@ -89,9 +89,9 @@ export default function CommentThread({
       {error ? <p role="alert" className="text-sm font-medium text-rose-700">{error}</p> : null}
 
       {comments === null && !error ? (
-        <p className="text-sm text-[#565e74]">Loading comments…</p>
+        <p className="text-sm text-[#565e74]">Loading reviews…</p>
       ) : comments && comments.length === 0 ? (
-        <p className="text-sm text-[#565e74]">No comments yet. Be the first.</p>
+        <p className="text-sm text-[#565e74]">No reviews yet. Be the first.</p>
       ) : (
         <ul className="flex flex-col gap-3.5">
           {(comments ?? []).map((c) => (
@@ -124,7 +124,7 @@ export default function CommentThread({
       )}
 
       <form onSubmit={send} className="flex flex-col gap-2 pt-2">
-        <label htmlFor="comment-input" className="sr-only">Write a comment</label>
+        <label htmlFor="comment-input" className="sr-only">Write a review</label>
         <textarea
           id="comment-input"
           ref={ref}
@@ -132,7 +132,7 @@ export default function CommentThread({
           onChange={(e) => setText(e.target.value)}
           maxLength={COMMENT_MAX}
           rows={3}
-          placeholder="Add a comment or a technical question…"
+          placeholder="Add a review or a technical question…"
           className="w-full resize-none rounded-xl bg-[#F8FAFC] p-3 text-[13px] text-[#0b1c30] outline-none transition-colors placeholder:text-[#565e74] focus:bg-white focus:ring-2 focus:ring-[#4f46e5]"
         />
         <div className="flex items-center justify-between gap-3">
@@ -142,7 +142,7 @@ export default function CommentThread({
             disabled={sending || text.trim() === ""}
             className="cursor-pointer rounded-lg bg-[#3525cd] px-4 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-[#4338CA] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {sending ? "Posting…" : "Comment"}
+            {sending ? "Posting…" : "Post review"}
           </button>
         </div>
       </form>

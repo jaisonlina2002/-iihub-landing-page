@@ -146,7 +146,7 @@ describe('Organisation dashboard overview', () => {
     const posts = section('Your posts');
     expect(within(posts).getByRole('link', { name: 'Embedded Systems Intern' })).toHaveAttribute('href', '/post/p1');
     expect(within(posts).getByText(/Internship Opening · Published/)).toBeInTheDocument();
-    expect(within(posts).getByText('6 likes · 3 comments · 1 reshares')).toBeInTheDocument();
+    expect(within(posts).getByText('6 likes · 3 reviews · 1 reshares')).toBeInTheDocument();
     // Drafts are listed without a link (organisation posting is not open yet).
     expect(within(posts).getByText('Untitled draft').tagName).toBe('P');
 

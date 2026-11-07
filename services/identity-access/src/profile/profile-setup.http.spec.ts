@@ -138,6 +138,7 @@ describeStack('Profile setup (HTTP)', () => {
       visibilityAudience: [],
       visibilityPeople: [],
       hideContactInfo: true,
+      allowAlertMatching: true,
     });
 
     const custom = await as(tokenB)
@@ -153,6 +154,7 @@ describeStack('Profile setup (HTTP)', () => {
       visibilityAudience: ['college', 'work'],
       visibilityPeople: ['ravi.s'],
       hideContactInfo: false,
+      allowAlertMatching: true,
     });
     expect(
       (await as(tokenB).get('/api/profile/privacy').expect(200)).body,
@@ -166,6 +168,12 @@ describeStack('Profile setup (HTTP)', () => {
       visibility: 'custom',
       visibilityAudience: ['college', 'work'],
     });
+
+    // Whether others' alerts may use this profile is its own switch, saved apart from the rest.
+    const matching = await as(tokenB).put('/api/profile/privacy', { allowAlertMatching: false }).expect(200);
+    expect(matching.body).toMatchObject({ visibility: 'custom', allowAlertMatching: false });
+    await as(tokenB).put('/api/profile/privacy', { allowAlertMatching: 'yes' }).expect(400);
+    await as(tokenB).put('/api/profile/privacy', { allowAlertMatching: true }).expect(200);
 
     // Going private clears the audience.
     const priv = await as(tokenB)

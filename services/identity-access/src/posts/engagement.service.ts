@@ -4,6 +4,12 @@ import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/notification-types';
 
+/** The first words of a comment, on one line, for the notification preview. */
+export function previewOf(text: string, max = 140): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
+}
+
 /** Longest comment, same as the database column. */
 export const COMMENT_MAX = 1000;
 
@@ -159,7 +165,7 @@ export class EngagementService {
       },
     });
     // Each comment is its own event, so the author hears about every one.
-    await this.notifyPostAuthor(post, viewerId, NotificationType.COMMENT, 'New comment on your post', row.id);
+    await this.notifyPostAuthor(post, viewerId, NotificationType.COMMENT, 'New review on your post', row.id, previewOf(body));
     return {
       comment: {
         id: row.id,
@@ -197,6 +203,7 @@ export class EngagementService {
     type: string,
     title: string,
     discriminator?: string,
+    preview?: string,
   ): Promise<void> {
     if (!this.notifications || post.authorId === actorId) return;
     try {
@@ -204,7 +211,8 @@ export class EngagementService {
         userId: post.authorId,
         type,
         title,
-        body: post.title ?? undefined,
+        // A comment shows its own words; a like shows which post.
+        body: preview ?? post.title ?? undefined,
         actorId,
         entityType: 'post',
         entityId: post.id,

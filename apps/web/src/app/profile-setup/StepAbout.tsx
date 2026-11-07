@@ -196,6 +196,33 @@ export default function StepAbout({
       </div>
 
       <div>
+        <label htmlFor="dateOfBirth" className={labelClass}>
+          Date of birth <span className="font-normal text-slate-500">(required, only you can see it)</span>
+        </label>
+        <input
+          id="dateOfBirth"
+          type="date"
+          value={form.dateOfBirth}
+          min="1900-01-01"
+          max={new Date().toISOString().slice(0, 10)}
+          onChange={(event) => {
+            patch({ dateOfBirth: event.target.value });
+            clearError("dateOfBirth");
+          }}
+          aria-invalid={errors.dateOfBirth ? true : undefined}
+          aria-describedby="dateOfBirth-help"
+          className={inputClass(errors.dateOfBirth)}
+        />
+        {errors.dateOfBirth ? (
+          <FieldError message={errors.dateOfBirth} />
+        ) : (
+          <p id="dateOfBirth-help" className="mt-1 text-xs text-slate-500">
+            We use it only to know whether you are under 18, so we can protect your privacy as the law requires. It is never shown to anyone.
+          </p>
+        )}
+      </div>
+
+      <div>
         <label htmlFor="about" className={labelClass}>
           About me
         </label>

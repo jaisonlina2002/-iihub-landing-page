@@ -94,6 +94,7 @@ export class AuthService {
         phoneVerified: true,
         accountType: true,
         createdAt: true,
+        dateOfBirth: true,
       },
     });
   }

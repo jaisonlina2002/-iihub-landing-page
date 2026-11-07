@@ -1,12 +1,15 @@
-import { Body, Controller, HttpCode, HttpStatus, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, HttpCode, HttpStatus, Patch, Post, Put, Req } from '@nestjs/common';
 import type { Request } from 'express';
 
 import { CurrentSession } from '../auth/session/session.decorators';
 import type { SessionPrincipal } from '../auth/session/session.types';
+import { AccountDeletionService } from './account-deletion.service';
 import { AccountService, type RequestContext } from './account.service';
 import {
   ChangePasswordDto,
+  DeleteAccountDto,
   SendContactCodeDto,
+  UpdateDateOfBirthDto,
   UpdateNameDto,
   VerifyContactDto,
 } from './dto/account.dto';
@@ -22,7 +25,10 @@ import {
  */
 @Controller('api/account')
 export class AccountController {
-  constructor(private readonly account: AccountService) {}
+  constructor(
+    private readonly account: AccountService,
+    private readonly deletion: AccountDeletionService,
+  ) {}
 
   private context(session: SessionPrincipal, request: Request): RequestContext {
     return {
@@ -39,6 +45,26 @@ export class AccountController {
     @Req() request: Request,
   ) {
     return this.account.updateName(session.userId, dto, this.context(session, request));
+  }
+
+  @Put('date-of-birth')
+  updateDateOfBirth(
+    @CurrentSession() session: SessionPrincipal,
+    @Body() dto: UpdateDateOfBirthDto,
+    @Req() request: Request,
+  ) {
+    return this.account.updateDateOfBirth(session.userId, dto, this.context(session, request));
+  }
+
+  /** Erases the caller's own account (DPDP Act s.12). Needs the word DELETE, and the password if there is one. */
+  @Post('delete')
+  @HttpCode(HttpStatus.OK)
+  deleteAccount(
+    @CurrentSession() session: SessionPrincipal,
+    @Body() dto: DeleteAccountDto,
+    @Req() request: Request,
+  ) {
+    return this.deletion.deleteAccount(session.userId, dto, this.context(session, request));
   }
 
   @Post('password')
