@@ -96,11 +96,11 @@ export default function EngagementBar({
     }
   }
 
-  const commentLabel = `Comment${stats.comments ? `, ${stats.comments}` : ""}`;
+  const commentLabel = `Review${stats.comments ? `, ${stats.comments}` : ""}`;
   const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   const summary = [
     stats.likes > 0 ? plural(stats.likes, "like") : "",
-    stats.comments > 0 ? plural(stats.comments, "comment") : "",
+    stats.comments > 0 ? plural(stats.comments, "review") : "",
     stats.reshares > 0 ? plural(stats.reshares, "reshare") : "",
   ].filter(Boolean);
 
@@ -117,7 +117,7 @@ export default function EngagementBar({
           <span aria-hidden="true">{stats.likes}</span>
         </button>
         {onCommentClick ? (
-          <button type="button" onClick={onCommentClick} aria-label={commentLabel} title="Comment" className={chip}>
+          <button type="button" onClick={onCommentClick} aria-label={commentLabel} title="Review" className={chip}>
             <Ico icon={MessageCircle} />
             <span aria-hidden="true">{stats.comments}</span>
           </button>

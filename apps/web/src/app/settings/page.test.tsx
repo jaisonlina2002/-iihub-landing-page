@@ -61,7 +61,8 @@ describe('Settings page', () => {
     expect(screen.getAllByText('Soon').length).toBeGreaterThanOrEqual(3);
     // What has no service behind it cannot be switched on: the buttons are disabled, not fake toggles.
     expect(await screen.findByRole('button', { name: 'Configure 2FA' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Request deletion' })).toBeDisabled();
+    // Deleting the account is real now: its own card, with a button that opens the confirmation.
+    expect(screen.getByRole('button', { name: 'Delete my account' })).toBeEnabled();
     expect((await screen.findAllByText('2 credits')).length).toBeGreaterThan(0);
   });
 
@@ -143,6 +144,8 @@ describe('Settings page', () => {
 
     fireEvent.click(await screen.findByRole('switch', { name: 'Hide my contact details' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save privacy changes' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Each person must be a valid username');
+    // The notification card may also show its own alert here (its request is a 404 in this test).
+    await screen.findByText('Each person must be a valid username');
+    expect(screen.getAllByRole('alert').some((el) => /valid username/.test(el.textContent ?? ''))).toBe(true);
   });
 });

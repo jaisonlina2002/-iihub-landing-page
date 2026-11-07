@@ -11,6 +11,7 @@ import {
   Res,
 } from '@nestjs/common';
 
+import { formatDateOfBirth } from '../common/age';
 import { Request, Response } from 'express';
 
 import { AuditService } from '../audit/audit.service';
@@ -624,6 +625,8 @@ export class AuthController {
       phoneVerified: profile.phoneVerified,
       accountType: profile.accountType,
       createdAt: profile.createdAt,
+      // Private to the person: only their own session ever receives it.
+      dateOfBirth: formatDateOfBirth(profile.dateOfBirth),
     };
   }
 }

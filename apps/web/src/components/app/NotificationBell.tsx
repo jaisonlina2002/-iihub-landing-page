@@ -13,6 +13,7 @@ import {
 } from '@/lib/api/notifications';
 import { useNotificationsSocket, type NotificationSocketPayload } from '@/lib/notifications/useNotificationsSocket';
 import { notificationPresentation } from '@/components/notifications/notification-config';
+import NotificationContent from '@/components/notifications/NotificationContent';
 
 import BarPopover from './BarPopover';
 
@@ -165,7 +166,7 @@ export default function NotificationBell() {
             </span>
             <p className="mt-3 text-sm font-semibold text-[#0b1c30]">You&apos;re all caught up</p>
             <p className="mt-1 text-xs leading-5 text-slate-500">
-              Likes, comments and replies will show up here as they happen.
+              Likes, reviews and replies will show up here as they happen.
             </p>
           </div>
         ) : (
@@ -184,8 +185,6 @@ export default function NotificationBell() {
             </div>
             <ul className="divide-y divide-slate-100">
               {items.map((notification) => {
-                const presentation = notificationPresentation(notification);
-                const Icon = presentation.Icon;
                 return (
                   <li key={notification.id}>
                     <button
@@ -195,22 +194,14 @@ export default function NotificationBell() {
                         notification.isRead ? 'bg-white' : 'bg-[#f7f9ff]'
                       }`}
                     >
-                      <span aria-hidden="true" className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#eef2ff] text-[#3525cd]">
-                        <Icon className="h-4 w-4" strokeWidth={2} />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-semibold text-[#0b1c30]">
-                          {notification.title}
-                        </span>
-                        {notification.body ? (
-                          <span className="mt-0.5 line-clamp-2 block text-xs leading-5 text-slate-500">
-                            {notification.body}
+                      <NotificationContent
+                        notification={notification}
+                        footer={
+                          <span className="mt-1 block text-[11px] font-medium text-slate-400">
+                            {timeAgo(notification.createdAt)}
                           </span>
-                        ) : null}
-                        <span className="mt-1 block text-[11px] font-medium text-slate-400">
-                          {timeAgo(notification.createdAt)}
-                        </span>
-                      </span>
+                        }
+                      />
                       {!notification.isRead ? (
                         <span aria-label="Unread" className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#3525cd]" />
                       ) : null}

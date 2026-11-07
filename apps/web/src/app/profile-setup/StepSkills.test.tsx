@@ -7,6 +7,7 @@ import StepSkills from './StepSkills';
 const baseForm: ProfileForm = {
   username: '',
   location: '',
+  dateOfBirth: '',
   about: '',
   avatarUrl: '',
   personas: [],

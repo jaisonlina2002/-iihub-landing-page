@@ -64,6 +64,13 @@ export const USER_ACTIONS = [
   'connection_unblock',
   'org_follow',
   'org_unfollow',
+  // Custom alerts a person builds for themselves.
+  'alert_create',
+  'alert_update',
+  'alert_delete',
+  // Date of birth set or corrected, and a person erasing their own account.
+  'dob_set',
+  'account_delete',
 ] as const;
 
 export type UserActionKind = (typeof USER_ACTIONS)[number];

@@ -15,6 +15,8 @@ export interface PrivacyValues {
   visibilityPeople: string[];
   /** Keep the email address and mobile number off the profile. */
   hideContactInfo: boolean;
+  /** Let custom alerts built by others use your public profile (school, organisation, city, skills). */
+  allowAlertMatching: boolean;
 }
 
 export const DEFAULT_PRIVACY: PrivacyValues = {
@@ -22,6 +24,7 @@ export const DEFAULT_PRIVACY: PrivacyValues = {
   visibilityAudience: [],
   visibilityPeople: [],
   hideContactInfo: true,
+  allowAlertMatching: true,
 };
 
 export const VISIBILITY_OPTIONS = [
@@ -82,6 +85,7 @@ export function privacyToApi(values: PrivacyValues) {
       .filter(Boolean),
     visibilityPeople: values.visibilityPeople,
     hideContactInfo: values.hideContactInfo,
+    allowAlertMatching: values.allowAlertMatching,
   };
 }
 
@@ -98,5 +102,7 @@ export function privacyFromApi(raw: unknown): PrivacyValues {
     visibilityPeople: people.map(String),
     // Hidden unless the server says otherwise.
     hideContactInfo: data.hideContactInfo !== false,
+    // On unless the server says the person turned it off.
+    allowAlertMatching: data.allowAlertMatching !== false,
   };
 }

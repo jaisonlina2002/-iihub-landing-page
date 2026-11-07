@@ -73,4 +73,9 @@ export class ProfilePrivacyDto {
   @IsOptional()
   @IsBoolean()
   hideContactInfo?: boolean;
+
+  /** Whether custom alerts built by others may use this profile (school, organisation, city, skills). */
+  @IsOptional()
+  @IsBoolean()
+  allowAlertMatching?: boolean;
 }

@@ -40,7 +40,7 @@ describe('PostModal: a post opened as a card over the feed', () => {
     await act(async () => undefined);
     expect(screen.getByRole('heading', { level: 1, name: 'AgriTech Sprint' })).toBeInTheDocument();
     expect(screen.getByText('Full text of the post.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /^Comments/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Public Reviews/ })).toBeInTheDocument();
     expect(fetchPostDetail).toHaveBeenCalledWith('p1');
   });
 

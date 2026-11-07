@@ -10,9 +10,13 @@ import { AuditService } from '../audit/audit.service';
 import { decodeCursor, encodeCursor } from '../common/keyset-cursor';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationCacheService } from './notification-cache.service';
+import { CRITICAL_TYPES, PREFERENCE_FOR_TYPE, type PreferenceKey } from './notification-types';
 import { NotificationsGateway } from './notifications.gateway';
 import { ListNotificationsDto } from './dto/list-notifications.dto';
 import { UpdateNotificationPreferencesDto } from './dto/preferences.dto';
+
+/** The person behind a notification, as the bell shows it. */
+const ACTOR_SELECT = { id: true, fullName: true, username: true, avatarUrl: true } as const;
 
 @Injectable()
 export class NotificationsService {
@@ -24,11 +28,23 @@ export class NotificationsService {
   ) {}
 
   private async getOrCreatePreferences(userId: string) {
+    // A read first: almost every call is for someone who already has a row, and
+    // a write per notification would be wasted work at scale.
+    const existing = await this.prisma.notificationPreference.findUnique({ where: { userId } });
+    if (existing) return existing;
     return this.prisma.notificationPreference.upsert({
       where: { userId },
       create: { userId },
       update: {},
     });
+  }
+
+  /** Critical events always arrive; the rest follow the bell switch and their category switch. */
+  private allowed(type: string, preferences: Record<PreferenceKey | 'inApp', boolean>): boolean {
+    if (CRITICAL_TYPES.has(type)) return true;
+    if (!preferences.inApp) return false;
+    const key = (PREFERENCE_FOR_TYPE as Record<string, PreferenceKey | undefined>)[type];
+    return key ? preferences[key] : true;
   }
 
   eventIdFor(...parts: string[]): string {
@@ -51,7 +67,7 @@ export class NotificationsService {
     eventId: string;
   }) {
     const preferences = await this.getOrCreatePreferences(input.userId);
-    if (!preferences.inApp) return null;
+    if (!this.allowed(input.type, preferences)) return null;
 
     let notification;
     try {
@@ -77,11 +93,17 @@ export class NotificationsService {
       throw error;
     }
 
+    // One small lookup so the live push can say "Asha commented...", not just "New comment".
+    const actor = input.actorId
+      ? await this.prisma.user.findUnique({ where: { id: input.actorId }, select: ACTOR_SELECT })
+      : null;
+    const rich = { ...notification, actor };
+
     const count = await this.cache.adjustUnread(input.userId, 1);
-    await this.cache.setLatest(input.userId, notification);
+    await this.cache.setLatest(input.userId, rich);
     this.gateway.emitToUser(input.userId, {
       count,
-      latest: notification,
+      latest: rich,
     });
 
     return notification;
@@ -112,6 +134,8 @@ export class NotificationsService {
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
+      // The actor rides along in the same query (a join on the primary key).
+      include: { actor: { select: ACTOR_SELECT } },
     });
     const items = rows.slice(0, limit);
     const last = items[items.length - 1];
@@ -120,7 +144,8 @@ export class NotificationsService {
       items,
       nextCursor: rows.length > limit && last ? encodeCursor(last.createdAt, last.id) : null,
       limit,
-      unreadCount: await this.cache.getUnreadCount(userId),
+      // Opening the bell is a deliberate act, so it re-checks the real count.
+      unreadCount: await this.cache.refreshUnreadCount(userId),
     };
   }
 
@@ -141,17 +166,14 @@ export class NotificationsService {
       throw new ForbiddenException('Not your notification');
     }
 
-    // Only a row that was unread moves the counter, so a repeated click
-    // cannot drive it down twice.
-    const { count: changed } = await this.prisma.notification.updateMany({
+    await this.prisma.notification.updateMany({
       where: { id, userId, isRead: false },
       data: { isRead: true },
     });
     const updated = { ...notification, isRead: true };
-    const count =
-      changed > 0
-        ? await this.cache.adjustUnread(userId, -1)
-        : await this.cache.getUnreadCount(userId);
+    // Reading is a deliberate act, so the badge is recounted from the database:
+    // it can never drift, and a repeated click changes nothing.
+    const count = await this.cache.refreshUnreadCount(userId);
     this.gateway.emitToUser(userId, { count, latest: updated });
     return updated;
   }
@@ -173,7 +195,7 @@ export class NotificationsService {
       newValue: { marked },
     });
 
-    const count = marked > 0 ? await this.cache.adjustUnread(userId, -marked) : await this.cache.getUnreadCount(userId);
+    const count = await this.cache.refreshUnreadCount(userId);
     this.gateway.emitToUser(userId, { count, latest: null });
     return { count };
   }
@@ -186,6 +208,12 @@ export class NotificationsService {
       customJobs: preference.customJobs,
       customCity: preference.customCity,
       customCollege: preference.customCollege,
+      inAppLikes: preference.inAppLikes,
+      inAppComments: preference.inAppComments,
+      inAppConnections: preference.inAppConnections,
+      inAppFollowing: preference.inAppFollowing,
+      inAppWallet: preference.inAppWallet,
+      digestHour: preference.digestHour,
     };
   }
 

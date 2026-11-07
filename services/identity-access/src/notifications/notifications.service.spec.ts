@@ -29,6 +29,12 @@ interface FakePreference {
   customJobs: boolean;
   customCity: boolean;
   customCollege: boolean;
+  inAppLikes: boolean;
+  inAppComments: boolean;
+  inAppConnections: boolean;
+  inAppFollowing: boolean;
+  inAppWallet: boolean;
+  digestHour: number;
 }
 
 function setup() {
@@ -36,7 +42,11 @@ function setup() {
   const preferences: FakePreference[] = [];
 
   const prisma = {
+    user: {
+      findUnique: jest.fn(async ({ where }: { where: { id: string } }) => ({ id: where.id, fullName: 'Asha Rao', username: 'asha', avatarUrl: null })),
+    },
     notificationPreference: {
+      findUnique: jest.fn(async ({ where }: { where: { userId: string } }) => preferences.find((item) => item.userId === where.userId) ?? null),
       upsert: jest.fn(async ({ where, create }: { where: { userId: string }; create: Partial<FakePreference> & { userId: string } }) => {
         const existing = preferences.find((item) => item.userId === where.userId);
         if (existing) return existing;
@@ -46,6 +56,12 @@ function setup() {
           customJobs: false,
           customCity: false,
           customCollege: false,
+          inAppLikes: true,
+          inAppComments: true,
+          inAppConnections: true,
+          inAppFollowing: true,
+          inAppWallet: true,
+          digestHour: 9,
           ...create,
         };
         preferences.push(preference);
@@ -231,7 +247,7 @@ describe('NotificationsService', () => {
   it('audits a preference change with the before and after, and returns the GET shape', async () => {
     const { service, audit } = setup();
     const result = await service.updatePreferences('u1', { customJobs: true });
-    expect(result).toEqual({ inApp: true, emailDigest: false, customJobs: true, customCity: false, customCollege: false });
+    expect(result).toEqual({ inApp: true, emailDigest: false, customJobs: true, customCity: false, customCollege: false, inAppLikes: true, inAppComments: true, inAppConnections: true, inAppFollowing: true, inAppWallet: true, digestHour: 9 });
     expect(audit.logAction).toHaveBeenCalledWith(
       expect.objectContaining({
         actorId: 'u1',
@@ -253,7 +269,7 @@ describe('NotificationsService', () => {
     expect(prisma.notification.count).not.toHaveBeenCalled();
   });
 
-  it('moves the unread counter with one adjustment, and only for a row that was unread', async () => {
+  it('adds one in Redis for a new notification, and recounts from the database when read', async () => {
     const { service, cache, notifications } = setup();
     const created = await service.write({ userId: 'u1', type: 'comment', title: 'T', eventId: 'ev-1' });
     expect(cache.adjustUnread).toHaveBeenCalledWith('u1', 1);
@@ -261,11 +277,79 @@ describe('NotificationsService', () => {
 
     cache.adjustUnread.mockClear();
     await service.markRead('u1', created!.id);
-    expect(cache.adjustUnread).toHaveBeenCalledWith('u1', -1);
-
-    cache.adjustUnread.mockClear();
-    await service.markRead('u1', created!.id); // already read
+    expect(cache.refreshUnreadCount).toHaveBeenCalledWith('u1');
     expect(cache.adjustUnread).not.toHaveBeenCalled();
+
+    await service.markRead('u1', created!.id); // already read: same real count, no drift
     expect(notifications).toHaveLength(1);
+    expect(await service.unreadCount('u1')).toEqual({ count: 0 });
   });
+
+  it('repairs a wrong cached number when the bell is opened or everything is marked read', async () => {
+    const { service, cache, notifications } = setup();
+    notifications.push({ id: 'n1', userId: 'u1', type: 'comment', title: 'T', isRead: false, eventId: 'e1', createdAt: new Date(), deletedAt: null });
+    cache.getUnreadCount.mockResolvedValue(5); // a drifted cache
+
+    const page = await service.list('u1', {});
+    expect(page.unreadCount).toBe(1); // the database wins
+
+    expect((await service.markAllRead('u1')).count).toBe(0);
+  });
+
+  describe('what reaches the bell', () => {
+    const write = (service: ReturnType<typeof setup>['service'], type: string, n = 1) =>
+      service.write({ userId: 'u1', type, title: 'T', eventId: `${type}-${n}` });
+
+    it('drops only the kind of activity that was switched off', async () => {
+      const { service } = setup();
+      await service.updatePreferences('u1', { inAppLikes: false });
+
+      expect(await write(service, 'post_liked')).toBeNull();
+      expect(await write(service, 'comment')).not.toBeNull();
+      expect(await write(service, 'connection_request')).not.toBeNull();
+    });
+
+    it('maps mentions to comments and the three connection events to connections', async () => {
+      const { service } = setup();
+      await service.updatePreferences('u1', { inAppComments: false, inAppConnections: false });
+
+      expect(await write(service, 'mention')).toBeNull();
+      expect(await write(service, 'connection_accepted')).toBeNull();
+      expect(await write(service, 'connection_declined')).toBeNull();
+      expect(await write(service, 'wallet_change')).not.toBeNull();
+    });
+
+    it('stops everything but critical events when the bell is off', async () => {
+      const { service } = setup();
+      await service.updatePreferences('u1', { inApp: false });
+
+      expect(await write(service, 'comment')).toBeNull();
+      expect(await write(service, 'system_announcement')).toBeNull();
+      expect(await write(service, 'application_accepted')).not.toBeNull();
+      expect(await write(service, 'verification_rejected')).not.toBeNull();
+    });
+
+    it('never lets a critical event be switched off by a category', async () => {
+      const { service } = setup();
+      await service.updatePreferences('u1', { inApp: false, inAppComments: false, inAppLikes: false });
+      expect(await write(service, 'application_rejected')).not.toBeNull();
+    });
+
+    it('reads an existing preference row without writing one', async () => {
+      const { service, prisma } = setup();
+      await service.preferences('u1'); // creates it
+      prisma.notificationPreference.upsert.mockClear();
+      await write(service, 'comment', 7);
+      expect(prisma.notificationPreference.upsert).not.toHaveBeenCalled();
+    });
+  });
+
+  it('defaults the digest to 9 AM with nothing in it, and saves the hour and the choices', async () => {
+    const { service } = setup();
+    expect(await service.preferences('u1')).toMatchObject({ digestHour: 9, emailDigest: false });
+
+    const saved = await service.updatePreferences('u1', { digestHour: 18, emailDigest: true });
+    expect(saved).toMatchObject({ digestHour: 18, emailDigest: true });
+  });
+
 });

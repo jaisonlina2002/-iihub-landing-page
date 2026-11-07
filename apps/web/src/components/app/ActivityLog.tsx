@@ -22,7 +22,7 @@ const KIND: Record<ActivityKind, { verb: string; Icon: LucideIcon; tone: string 
   published: { verb: "Published", Icon: FileText, tone: "bg-indigo-50 text-indigo-600" },
   liked: { verb: "Liked", Icon: Heart, tone: "bg-rose-50 text-rose-600" },
   reshared: { verb: "Reshared", Icon: Repeat2, tone: "bg-emerald-50 text-emerald-600" },
-  commented: { verb: "Commented on", Icon: MessageCircle, tone: "bg-amber-50 text-amber-600" },
+  commented: { verb: "Reviewed", Icon: MessageCircle, tone: "bg-amber-50 text-amber-600" },
 };
 
 export default function ActivityLog() {

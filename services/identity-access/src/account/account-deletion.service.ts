@@ -1,0 +1,148 @@
+import { ConflictException, Inject, Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import type Redis from 'ioredis';
+
+import { AuditService } from '../audit/audit.service';
+import { Prisma } from '../generated/prisma/client';
+import { SessionService } from '../auth/session/session.service';
+import { TrustedDeviceService } from '../auth/session/trusted-device.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { REDIS_CLIENT } from '../redis/redis.constants';
+import { AccountService, type RequestContext } from './account.service';
+import type { DeleteAccountDto } from './dto/account.dto';
+
+/**
+ * A person erasing their own account (DPDP Act s.12, the right to erasure).
+ *
+ * What goes: the profile, education, work history, resume, posts' content and
+ * files, reviews, likes, reshares, connections, follows, alerts, preferences,
+ * notifications about or from them, and every sign-in session.
+ *
+ * What stays, because the law or the books need it: the credit ledger (a
+ * financial record) and the audit log (append-only, and what proves the erasure
+ * happened). Both point at the account row, so that row is kept but emptied:
+ * no name, email, phone, handle, photo, date of birth or password remains, and
+ * it can never sign in again.
+ *
+ * Posts are kept as emptied, removed rows titled "[deleted]" (the ledger points at them); their
+ * files are no longer referenced, so the orphan sweep removes them from storage.
+ */
+@Injectable()
+export class AccountDeletionService {
+  private readonly logger = new Logger(AccountDeletionService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly account: AccountService,
+    private readonly sessions: SessionService,
+    private readonly trustedDevices: TrustedDeviceService,
+    private readonly audit: AuditService,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+  ) {}
+
+  async deleteAccount(userId: string, dto: DeleteAccountDto, ctx: RequestContext) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { accountType: true, accountState: true, passwordHash: true },
+    });
+    if (!user || user.accountState === 'deleted') throw new NotFoundException('Account not found');
+    if (user.accountType !== 'individual') {
+      throw new ConflictException('Organisation accounts are removed through support. Please contact us.');
+    }
+    if (user.passwordHash) {
+      if (!dto.password) throw new BadRequestException('Enter your password to confirm.');
+      await this.account.assertCurrentPassword(userId, user.passwordHash, dto.password);
+    }
+
+    const now = new Date();
+    await this.prisma.$transaction(
+      async (tx) => {
+        // One erasure at a time for this person.
+        await tx.$queryRaw`SELECT user_id FROM users WHERE user_id = ${userId}::uuid FOR UPDATE`;
+
+        await tx.postAttachment.deleteMany({ where: { OR: [{ uploadedBy: userId }, { post: { authorId: userId } }] } });
+        await tx.post.updateMany({
+          where: { authorId: userId },
+          // A published post must keep a title (a database rule), so it gets a neutral
+          // one; the words, details and files are gone and the post is marked removed.
+          data: { deletedAt: now, title: '[deleted]', body: null, details: {} },
+        });
+        await tx.postComment.deleteMany({ where: { authorId: userId } });
+        await tx.postLike.deleteMany({ where: { userId } });
+        await tx.postReshare.deleteMany({ where: { userId } });
+
+        // Notifications they received, and ones that quote what they wrote for others.
+        await tx.notification.deleteMany({ where: { OR: [{ userId }, { actorId: userId }] } });
+        await tx.userConnection.deleteMany({ where: { OR: [{ requesterId: userId }, { addresseeId: userId }] } });
+        await tx.orgFollow.deleteMany({ where: { userId } });
+        await tx.notificationRule.deleteMany({ where: { userId } }); // their lookup rows go with them
+        await tx.notificationPreference.deleteMany({ where: { userId } });
+
+        await tx.userEducation.deleteMany({ where: { userId } });
+        await tx.userEmployment.deleteMany({ where: { userId } });
+        await tx.userResume.deleteMany({ where: { userId } });
+        await tx.institutionMember.deleteMany({ where: { userId } });
+        await tx.orgMember.deleteMany({ where: { userId } });
+
+        await tx.user.update({
+          where: { id: userId },
+          data: {
+            fullName: 'Deleted user',
+            firstName: 'Deleted',
+            lastName: null,
+            email: `deleted-${userId}@deleted.invalid`,
+            authProvider: 'email',
+            passwordHash: null,
+            oauthSub: null,
+            phone: null,
+            username: `deleted${userId.replace(/-/g, '').slice(0, 12)}`,
+            avatarUrl: null,
+            coverUrl: null,
+            bio: null,
+            location: null,
+            skills: [],
+            interests: [],
+            portfolioUrl: null,
+            socialLinks: Prisma.DbNull,
+            languages: [],
+            certifications: [],
+            accountRole: [],
+            dateOfBirth: null,
+            visibility: 'private',
+            visibilityAudience: [],
+            visibilityPeople: [],
+            verificationBadge: false,
+            emailVerified: false,
+            phoneVerified: false,
+            allowAlertMatching: false,
+            accountState: 'deleted',
+            deletedAt: now,
+          },
+        });
+
+        // The log says it happened and when; it holds no name, email or other detail.
+        await this.audit.logAction(
+          {
+            actorId: userId,
+            actorType: 'user',
+            action: 'account_delete',
+            entityType: 'user',
+            entityId: userId,
+            sessionId: ctx.sessionId,
+            ipAddress: ctx.ipAddress,
+            userAgent: ctx.userAgent,
+          },
+          tx,
+        );
+      },
+      { timeout: 60_000 },
+    );
+
+    // After the commit: no session or remembered device can come back, and the cached counters go.
+    await this.sessions.revokeAll(userId);
+    await this.trustedDevices.revokeAll(userId);
+    await this.redis.del(`notif:${userId}:count`, `notif:${userId}:latest`).catch((error: unknown) =>
+      this.logger.warn(`account.delete.cache ${error instanceof Error ? error.message : 'unknown'}`),
+    );
+    return { deleted: true };
+  }
+}

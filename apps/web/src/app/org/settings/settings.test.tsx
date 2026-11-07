@@ -35,6 +35,7 @@ const details: AccountDetails = {
   emailVerified: true,
   phoneVerified: false,
   createdAt: '2026-10-01T10:00:00.000Z',
+  dateOfBirth: '',
 };
 
 const view: OrgProfileView = {

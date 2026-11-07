@@ -789,6 +789,7 @@ describe('AuthController', () => {
         emailVerified: profile.emailVerified,
         accountType: profile.accountType,
         createdAt: profile.createdAt,
+        dateOfBirth: null, // private; none added yet
       });
     });
 

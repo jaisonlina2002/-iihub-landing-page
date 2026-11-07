@@ -98,4 +98,16 @@ describe("Privacy section", () => {
     expect(toggle).toHaveAttribute("aria-checked", "false");
     expect(state().hideContactInfo).toBe(false);
   });
+
+  it("has a switch for letting others' alerts use the profile, on by default", () => {
+    render(<Harness />);
+    const toggle = screen.getByRole("switch", { name: /Let others' alerts find my posts by who I am/ });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(state().allowAlertMatching).toBe(false);
+    // The other switch is a separate choice.
+    expect(state().hideContactInfo).toBe(true);
+  });
 });

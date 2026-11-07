@@ -181,7 +181,7 @@ export default function AppShell({
                 className={`flex h-full shrink-0 items-center rounded-lg py-2 ${focusOnDark}`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/iihub-logo-light.png" alt="I2HUB - Indian Innovators Hub" className="h-9 w-auto object-contain sm:h-full" />
+                <img src="/iihub-logo-light.png" alt="I2HUB - Indian Innovators Hub" className="h-7 w-auto object-contain sm:h-full" />
               </Link>
 
               <nav aria-label="Main" className={`hidden items-center gap-1 lg:flex ${barItems.length === 0 ? "lg:hidden" : ""}`}>
@@ -199,7 +199,7 @@ export default function AppShell({
 
             <SiteSearch />
 
-            <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
               {isOrg || balance === null ? null : (
                 <Link
                   href="/wallet"

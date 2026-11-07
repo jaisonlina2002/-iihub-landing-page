@@ -7,6 +7,7 @@ export function fromSetup(data: ProfileSetupData): ProfileForm {
   return {
     username: data.username,
     location: data.location,
+    dateOfBirth: data.dateOfBirth,
     about: data.about,
     avatarUrl: data.avatarUrl,
     personas: data.personas,

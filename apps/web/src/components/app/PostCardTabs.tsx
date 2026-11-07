@@ -237,7 +237,7 @@ export default function PostCardTabs({
       setReviewDraft("");
       onCommentAdded?.();
     } catch {
-      setReviewError("Your comment was not posted. Try again.");
+      setReviewError("Your review was not posted. Try again.");
     } finally {
       setReviewBusy(false);
     }
@@ -252,7 +252,7 @@ export default function PostCardTabs({
       setReviews(await fetchComments(post.id));
       setReviewsLoaded(true);
     } catch {
-      setReviewError("Comments could not be loaded.");
+      setReviewError("Reviews could not be loaded.");
     } finally {
       setReviewBusy(false);
     }
@@ -362,7 +362,7 @@ export default function PostCardTabs({
                 onClick={() => void showReviews()}
                 className="text-[11px] font-semibold text-[#3525cd] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:opacity-60"
               >
-                {`Show ${comments} ${comments === 1 ? "comment" : "comments"}`}
+                {`Show ${comments} ${comments === 1 ? "review" : "reviews"}`}
               </button>
             ) : null}
             {reviewError ? (
@@ -383,7 +383,7 @@ export default function PostCardTabs({
               className="inline-block text-[11px] font-semibold text-[#3525cd] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
             >
               {comments > 0
-                ? `See all ${comments} ${comments === 1 ? "comment" : "comments"}`
+                ? `See all ${comments} ${comments === 1 ? "review" : "reviews"}`
                 : "Open the full discussion"}
             </Link>
           </>

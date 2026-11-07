@@ -267,6 +267,7 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       phoneVerified: false,
       accountType: 'individual',
       createdAt: expect.any(String),
+      dateOfBirth: null, // private; none added yet
     });
 
     await request(app.getHttpServer())

@@ -399,7 +399,7 @@ describe('PostCard: the five-tab workspace', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Send review' }));
     });
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Your comment was not posted');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your review was not posted');
     expect(screen.queryByText('Will not save', { selector: 'li *, li' })).toBeNull();
     expect(screen.getByRole('textbox', { name: 'Post a peer review observation' })).toHaveValue('Will not save');
   });
@@ -408,14 +408,14 @@ describe('PostCard: the five-tab workspace', () => {
     addComment.mockReset();
     addComment.mockResolvedValue(saved('Counted'));
     card({});
-    expect(screen.queryByText('1 comment')).toBeNull();
+    expect(screen.queryByText('1 review')).toBeNull();
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Post a peer review observation' }), { target: { value: 'Counted' } });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Send review' }));
     });
 
-    expect(await screen.findByText('1 comment')).toBeInTheDocument();
+    expect(await screen.findByText('1 review')).toBeInTheDocument();
   });
 
   it('reads the saved comments only when asked, so a feed makes no extra requests', async () => {
@@ -424,11 +424,11 @@ describe('PostCard: the five-tab workspace', () => {
     card({ stats: { likes: 0, comments: 1, reshares: 0, liked: false, reshared: false } });
     expect(fetchComments).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show 1 comment' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1 review' }));
     await waitFor(() => expect(fetchComments).toHaveBeenCalledWith('p1'));
     const line = await screen.findByText('Great work');
     expect(line.closest('li')).toHaveTextContent('Rohan Sharma:');
-    expect(screen.queryByRole('button', { name: 'Show 1 comment' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Show 1 review' })).toBeNull();
   });
 
   it('never opens the post when a tab, a panel or its input is clicked', () => {
@@ -523,6 +523,6 @@ describe('PostCard: no legacy action buttons', () => {
     for (const name of [/^Endorse/i, /^Discuss/i, /^Reshare/i, /^Share$/i]) {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
-    expect(screen.getByText('3 likes · 2 comments · 1 reshare')).toBeInTheDocument();
+    expect(screen.getByText('3 likes · 2 reviews · 1 reshare')).toBeInTheDocument();
   });
 });

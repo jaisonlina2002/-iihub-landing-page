@@ -6,6 +6,7 @@ import { Bell } from 'lucide-react';
 
 import AppShell from '@/components/app/AppShell';
 import { notificationPresentation } from '@/components/notifications/notification-config';
+import NotificationContent from '@/components/notifications/NotificationContent';
 import {
   fetchNotifications,
   markAllNotificationsRead,
@@ -167,7 +168,6 @@ export default function NotificationsPage() {
             <ul className="divide-y divide-slate-100">
               {data.items.map((notification) => {
                 const presentation = notificationPresentation(notification);
-                const Icon = presentation.Icon;
                 return (
                   <li key={notification.id}>
                     <button
@@ -177,24 +177,17 @@ export default function NotificationsPage() {
                         notification.isRead ? 'bg-white' : 'bg-[#f7f9ff]'
                       }`}
                     >
-                      <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#eef2ff] text-[#3525cd]">
-                        <Icon className="h-5 w-5" strokeWidth={2} />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-bold text-[#0b1c30]">
-                          {notification.title}
-                        </span>
-                        {notification.body ? (
-                          <span className="mt-1 block text-sm leading-6 text-slate-500">
-                            {notification.body}
+                      <NotificationContent
+                        notification={notification}
+                        size="md"
+                        footer={
+                          <span className="mt-2 flex items-center gap-2 text-xs font-medium text-slate-400">
+                            <span>{timeAgo(notification.createdAt)}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{presentation.label}</span>
                           </span>
-                        ) : null}
-                        <span className="mt-2 flex items-center gap-2 text-xs font-medium text-slate-400">
-                          <span>{timeAgo(notification.createdAt)}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{presentation.label}</span>
-                        </span>
-                      </span>
+                        }
+                      />
                       {!notification.isRead ? (
                         <span aria-label="Unread" className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-[#3525cd]" />
                       ) : null}

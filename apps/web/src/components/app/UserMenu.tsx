@@ -98,9 +98,9 @@ export default function UserMenu({
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((value) => !value)}
-        className={`flex cursor-pointer items-center gap-2.5 rounded-full border bg-white/10 py-1 pl-3.5 pr-1 text-white transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${open ? 'border-white/60 bg-white/20' : 'border-white/25'}`}
+        className={`flex cursor-pointer items-center gap-2.5 rounded-full border bg-white/10 py-1 pl-1 pr-1 sm:pl-3.5 text-white transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${open ? 'border-white/60 bg-white/20' : 'border-white/25'}`}
       >
-        <Glyph d="M4 7h16M4 12h16M4 17h16" className="h-[20px] w-[20px] text-[#dad7ff]" />
+        <Glyph d="M4 7h16M4 12h16M4 17h16" className="hidden h-[20px] w-[20px] text-[#dad7ff] sm:block" />
         {photo('h-9 w-9')}
       </button>
 

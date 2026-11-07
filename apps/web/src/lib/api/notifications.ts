@@ -10,6 +10,8 @@ export interface NotificationItem {
   entityId: string | null;
   isRead: boolean;
   createdAt: string;
+  /** The person who caused it (a like, a comment, a request); null for system events. */
+  actor?: { id: string; fullName: string; username: string; avatarUrl: string | null } | null;
 }
 
 export interface NotificationsResponse {
@@ -26,6 +28,14 @@ export interface NotificationPreferences {
   customJobs: boolean;
   customCity: boolean;
   customCollege: boolean;
+  /** Which kinds of activity show in the bell. */
+  inAppLikes: boolean;
+  inAppComments: boolean;
+  inAppConnections: boolean;
+  inAppFollowing: boolean;
+  inAppWallet: boolean;
+  /** The hour the digest is sent, 0-23, Indian Standard Time. */
+  digestHour: number;
 }
 
 export async function fetchNotifications(unread = false, cursor?: string | null) {

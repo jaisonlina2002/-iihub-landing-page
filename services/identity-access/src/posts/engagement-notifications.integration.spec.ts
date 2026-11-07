@@ -102,6 +102,13 @@ describeDb('Engagement -> notification (real database and Redis)', () => {
     expect(rows.map((r) => r.type).sort()).toEqual(['comment', 'comment', 'post_liked']);
     expect(rows.every((r) => r.entityId === post.id && r.actorId === commenter && !r.isRead)).toBe(true);
 
+    // The bell reads like a social app: the comment's own words, and the person behind it.
+    const comment = rows.find((r) => r.type === 'comment' && r.body === 'Nice work');
+    expect(comment).toBeDefined();
+    expect(rows.find((r) => r.type === 'post_liked')?.body).toBe('Notify me');
+    const listed = await notifications.list(author, {});
+    expect(listed.items.every((i) => i.actor?.id === commenter && i.actor.fullName.startsWith('Eng '))).toBe(true);
+
     expect(await notifications.unreadCount(author)).toEqual({ count: 3 });
     expect(emit).toHaveBeenLastCalledWith(author, expect.objectContaining({ count: 3 }));
   });

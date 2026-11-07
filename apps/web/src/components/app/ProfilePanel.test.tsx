@@ -168,7 +168,7 @@ describe('Profile panel', () => {
       expect(within(section).getByText(/Published/)).toBeInTheDocument();
       // A post with no title is named by its type.
       expect(within(section).getByRole('link', { name: 'Hackathon' })).toHaveAttribute('href', '/post/p2');
-      expect(within(section).getByText(/Commented on/)).toBeInTheDocument();
+      expect(within(section).getByText(/Reviewed/)).toBeInTheDocument();
       expect(within(section).getByText('Only you can see this')).toBeInTheDocument();
       expect(screen.queryByText(/Ledger/i)).toBeNull();
       expect(screen.queryByText(/Credit balance/i)).toBeNull();

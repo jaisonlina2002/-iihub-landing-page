@@ -51,7 +51,8 @@ export class NotificationsGateway implements OnGatewayInit, OnGatewayConnection 
 
     client.data.userId = userId;
     await client.join(`notif:${userId}`);
-    const count = await this.cache.getUnreadCount(userId);
+    // A fresh connection (a page load) re-checks the real count.
+    const count = await this.cache.refreshUnreadCount(userId);
     client.emit('notification:count', { count });
   }
 

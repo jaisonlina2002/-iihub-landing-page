@@ -63,7 +63,7 @@ export const NOTIFICATION_CONFIG: Record<
     href: baseHref(notification),
   }),
   comment: (notification) => ({
-    label: 'New comment',
+    label: 'New review',
     Icon: MessageCircle,
     href: `${baseHref(notification)}#comment`,
   }),
@@ -155,4 +155,30 @@ export function notificationPresentation(
     Icon: MessageSquare,
     href: baseHref(notification),
   };
+}
+
+export interface NotificationHeadline {
+  /** Shown in bold before the text; null for events with no person behind them. */
+  actorName: string | null;
+  text: string;
+  /** Show the preview in quotation marks (it is what the person wrote). */
+  quote: boolean;
+}
+
+/** What the person did, in the words social apps use: "Asha commented on your post". */
+const ACTIONS: Record<string, { text: string; quote?: boolean }> = {
+  comment: { text: 'reviewed your post', quote: true },
+  mention: { text: 'mentioned you in a review', quote: true },
+  post_liked: { text: 'liked your post' },
+  post_published: { text: 'shared a new post' },
+  connection_request: { text: 'sent you a connection request' },
+  connection_accepted: { text: 'accepted your connection request' },
+  connection_declined: { text: 'declined your connection request' },
+};
+
+export function notificationHeadline(notification: NotificationItem): NotificationHeadline {
+  const action = ACTIONS[notification.type];
+  const name = notification.actor?.fullName ?? null;
+  if (action && name) return { actorName: name, text: action.text, quote: action.quote === true };
+  return { actorName: null, text: notification.title, quote: false };
 }

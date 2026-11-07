@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { AuthModule } from '../auth/auth.module';
 import { OtpModule } from '../otp/otp.module';
+import { AccountDeletionService } from './account-deletion.service';
 import { AccountController } from './account.controller';
 import { AccountService } from './account.service';
 
@@ -9,6 +10,6 @@ import { AccountService } from './account.service';
 @Module({
   imports: [AuthModule, OtpModule],
   controllers: [AccountController],
-  providers: [AccountService],
+  providers: [AccountService, AccountDeletionService],
 })
 export class AccountModule {}
