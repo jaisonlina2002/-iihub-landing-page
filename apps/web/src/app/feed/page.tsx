@@ -435,40 +435,54 @@ const draftsView = tab === "drafts";
                   aria-selected={draftsView}
                   onClick={() => setTab(draftsView ? "all" : "drafts")}
                   data-testid="my-drafts-pill"
-                  className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                  className={`inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
                     draftsView
                       ? "border-[#0D9488] bg-[#0D9488] text-white"
-                      : "border-[#c8ece4] bg-white text-[#0D9488] hover:bg-[#effcf9]"
+                      : "border-[#c8ece4] bg-white text-[#0b6b5e] hover:bg-[#effcf9]"
                   }`}
                 >
-                  <FileText className="h-4 w-4 opacity-80" strokeWidth={1.9} aria-hidden="true" />
+                  <FileText className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                   <span>My drafts</span>
-                  {draftCount > 0 ? <span className={`text-xs font-bold ${draftsView ? "text-white/80" : "text-[#0D9488]"}`}>{draftCount}</span> : null}
+                  {draftCount > 0 ? (
+                    <span className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums ${
+                      draftsView ? "bg-white/25 text-white" : "bg-[#0D9488] text-white"
+                    }`}>
+                      {draftCount}
+                    </span>
+                  ) : null}
                 </button>
                 {[{ id: undefined, title: "All Activity", Icon: LayoutGrid }, ...STITCH_DOMAINS].map((d) => {
                   const active = feed.domain === d.id;
+                  const count = d.id && counts ? counts.domains[d.id as keyof typeof counts.domains] ?? null : null;
                   return (
                     <button
                       key={d.id ?? "all"}
                       type="button"
                       onClick={() => feed.setDomain(d.id === undefined || active ? undefined : d.id)}
                       data-active={active}
-                      className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
-                        active ? "border-[#3525cd] bg-[#3525cd] text-white" : "border-[#d5deff] bg-white text-[#2b3a55] hover:bg-[#f4f7ff]"
+                      aria-pressed={active}
+                      className={`inline-flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                        active ? "border-[#3525cd] bg-[#3525cd] text-white" : "border-[#d5deff] bg-white text-[#2b3a55] hover:bg-[#f4f7ff] hover:text-[#3525cd]"
                       }`}
                     >
-                      <d.Icon className="h-4 w-4 opacity-80" strokeWidth={1.9} aria-hidden="true" />
+                      <d.Icon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                       <span>{d.title}</span>
-                      {d.id && counts ? <span className={`text-xs font-bold ${active ? "text-white/80" : "text-[#7a859b]"}`}>{counts.domains[d.id as keyof typeof counts.domains] ?? 0}</span> : null}
+                      {count !== null ? (
+                        <span className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums ${
+                          active ? "bg-white/25 text-white" : "bg-[#eef2ff] text-[#3525cd]"
+                        }`}>
+                          {count}
+                        </span>
+                      ) : null}
                     </button>
                   );
                 })}
               </div>
 
               {/* Sorting: two real orders of the posts on screen */}
-              <div className="flex items-center justify-end gap-2.5 px-1 text-xs font-medium text-[#565e74]">
-                <span id="feed-sort-label">Sort by</span>
-                <div role="radiogroup" aria-labelledby="feed-sort-label" className="inline-flex rounded-full border border-[#c3ceec] bg-white p-0.5 shadow-sm">
+              <div className="flex items-center justify-end gap-2 px-0.5 text-xs font-medium text-[#565e74]">
+                <span id="feed-sort-label" className="self-center leading-none">Sort by</span>
+                <div role="radiogroup" aria-labelledby="feed-sort-label" className="inline-flex h-9 items-center rounded-full border border-[#c3ceec] bg-white p-0.5 shadow-sm">
                   {([["newest", "Newest"], ["liked", "Most liked"]] as const).map(([value, label]) => {
                     const on = sortBy === value;
                     return (
@@ -478,7 +492,7 @@ const draftsView = tab === "drafts";
                         role="radio"
                         aria-checked={on}
                         onClick={() => setSortBy(value)}
-                        className={`min-h-[32px] cursor-pointer rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#4f46e5] ${
+                        className={`h-8 cursor-pointer rounded-full px-3.5 text-xs font-semibold leading-none transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#4f46e5] ${
                           on ? "bg-[#4f46e5] text-white" : "text-[#464555] hover:bg-[#eff4ff]"
                         }`}
                       >
