@@ -55,6 +55,15 @@ export const USER_ACTIONS = [
   // Sprint 6 notifications: a person changing what the bell and email send them.
   'notification_pref_change',
   'notification_mark_all_read',
+  // Sprint 6 networking: connections, blocks and organisation follows.
+  'connection_request',
+  'connection_accept',
+  'connection_decline',
+  'connection_withdraw',
+  'connection_block',
+  'connection_unblock',
+  'org_follow',
+  'org_unfollow',
 ] as const;
 
 export type UserActionKind = (typeof USER_ACTIONS)[number];
