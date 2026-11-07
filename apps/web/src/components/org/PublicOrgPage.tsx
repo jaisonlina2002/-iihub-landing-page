@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
+import FollowButton from '@/components/app/FollowButton';
+
 import OrgPage from './OrgPage';
 import {
   OrgProfileError,
@@ -96,6 +98,11 @@ export default function PublicOrgPage({ kind, slug }: { kind: OrgKind; slug: str
               Open your dashboard
             </Link>
           </p>
+        ) : page.kind === 'organization' ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm text-slate-700">
+            <span>Follow {page.name} to get its new posts in your notifications.</span>
+            <FollowButton orgId={page.id} />
+          </div>
         ) : null
       }
     />

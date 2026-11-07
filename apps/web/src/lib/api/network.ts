@@ -33,6 +33,32 @@ export interface FollowedOrg {
   org: { id: string; name: string; slug: string | null; logoUrl: string | null; tagline: string | null };
 }
 
+/** Why someone is suggested: a shared college, a shared organisation, a mutual connection, the same city. */
+export type SuggestionReason = 'school' | 'org' | 'mutual' | 'city';
+
+export interface Suggestion {
+  user: NetworkPerson;
+  reasons: SuggestionReason[];
+}
+
+/** `reason` is set when there are no suggestions for a known cause (no date of birth, under 18). */
+export interface Suggestions {
+  items: Suggestion[];
+  reason?: 'unavailable' | 'no_dob' | 'age';
+}
+
+export interface BlockedPerson {
+  id: string;
+  since: string;
+  user: NetworkPerson;
+}
+
+export interface FollowStatus {
+  following: boolean;
+  /** Only individual accounts can follow an organisation. */
+  canFollow: boolean;
+}
+
 /** Where the signed-in person stands with one other person. */
 export type RelationshipState = 'self' | 'none' | 'outgoing' | 'incoming' | 'connected' | 'blocked';
 
@@ -82,3 +108,21 @@ export const declineConnection = (id: string) => apiClient.post(`/api/relationsh
 export const withdrawConnection = (id: string) => apiClient.post(`/api/relationships/${id}/withdraw`);
 export const unfollowOrg = (orgId: string) => apiClient.delete(`/api/orgs/${orgId}/follow`);
 export const followOrg = (orgId: string) => apiClient.post(`/api/orgs/${orgId}/follow`);
+
+export async function fetchSuggestions() {
+  const { data } = await apiClient.get<Suggestions>('/api/relationships/suggestions?limit=10');
+  return data;
+}
+
+export async function fetchBlocked(cursor?: string | null) {
+  const { data } = await apiClient.get<NetworkPage<BlockedPerson>>(`/api/relationships/blocked?${params(cursor)}`);
+  return data;
+}
+
+export const blockPerson = (userId: string) => apiClient.post(`/api/relationships/block/${userId}`);
+export const unblockPerson = (userId: string) => apiClient.delete(`/api/relationships/block/${userId}`);
+
+export async function fetchFollowStatus(orgId: string) {
+  const { data } = await apiClient.get<FollowStatus>(`/api/orgs/${orgId}/follow`);
+  return data;
+}

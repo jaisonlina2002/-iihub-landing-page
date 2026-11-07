@@ -244,10 +244,10 @@ export default function PrivacySection({ values, onChange, error }: PrivacySecti
       <div className="flex items-start justify-between gap-4 rounded-2xl bg-[#eff4ff] px-4 py-3.5">
         <div>
           <p id="alert-matching-label" className="text-[15px] font-semibold text-[#0b1c30]">
-            Let others&apos; alerts find my posts by who I am
+            Let alerts and suggestions use my profile
           </p>
           <p id="alert-matching-hint" className="mt-0.5 text-[13px] leading-5 text-[#565e74]">
-            People can set an alert such as &quot;posts from people at my school&quot;. When this is on, your public school, organisation, city and skills can make your new posts match those alerts. Turn it off and only what a post says (its type, tags and words) can match. It never applies while your profile is private.
+            People can set an alert such as &quot;posts from people at my school&quot;, and we suggest people you may know to others who share your school or organisation. When this is on, your public school, organisation, city and skills can be used for both. Turn it off and only what a post says can match an alert, and you are not suggested to anyone. It never applies while your profile is private or if you are under 18.
           </p>
         </div>
         <button

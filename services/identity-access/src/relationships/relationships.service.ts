@@ -1,7 +1,9 @@
+import type Redis from 'ioredis';
 import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -9,17 +11,22 @@ import {
 } from '@nestjs/common';
 
 import { AuditService, type AuditActionKind } from '../audit/audit.service';
+import { isAdult } from '../common/age';
 import { decodeCursor, encodeCursor } from '../common/keyset-cursor';
 import { Prisma } from '../generated/prisma/client';
 import { NotificationType } from '../notifications/notification-types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { REDIS_CLIENT } from '../redis/redis.constants';
+import { findSuggestions, type SuggestionCandidate } from './suggestions.query';
 
 /** A request nobody answered in this long is treated as expired. */
 export const PENDING_TTL_DAYS = 10;
 /** After a decline the requester waits this long before asking again. */
 export const DECLINE_COOLDOWN_DAYS = 30;
 export const MAX_PAGE = 50;
+/** How long a person's suggestions are kept before they are worked out again. */
+export const SUGGESTIONS_TTL_SECONDS = 600;
 const DAY_MS = 86_400_000;
 
 const PERSON_SELECT = {
@@ -62,6 +69,7 @@ export class RelationshipsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     @Optional() private readonly notifications?: NotificationsService,
+    @Optional() @Inject(REDIS_CLIENT) private readonly redis?: Redis,
   ) {}
 
   // --- lifecycle ---------------------------------------------------------
@@ -126,6 +134,7 @@ export class RelationshipsService {
       });
 
       this.notify(row.addresseeId, userId, NotificationType.CONNECTION_REQUEST, 'New connection request', row);
+      await this.forget(userId, targetId);
       return { id: row.id, status: row.status };
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
@@ -167,6 +176,7 @@ export class RelationshipsService {
         tx,
       );
     });
+    await this.forget(row.requesterId, row.addresseeId);
     return { id, status: 'withdrawn' };
   }
 
@@ -209,7 +219,7 @@ export class RelationshipsService {
     if (!target) throw new NotFoundException('Person not found');
 
     const now = new Date();
-    return this.prisma.$transaction(async (tx) => {
+    const blocked = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.userConnection.findFirst({
         where: {
           OR: [
@@ -246,10 +256,12 @@ export class RelationshipsService {
       );
       return { id: saved.id, status: 'blocked' };
     });
+    await this.forget(userId, targetId);
+    return blocked;
   }
 
   async unblock(userId: string, targetId: string) {
-    return this.prisma.$transaction(async (tx) => {
+    const unblocked = await this.prisma.$transaction(async (tx) => {
       const row = await tx.userConnection.findFirst({
         where: { requesterId: userId, addresseeId: targetId, status: 'blocked' },
       });
@@ -268,6 +280,8 @@ export class RelationshipsService {
       );
       return { id: row.id, status: 'unblocked' };
     });
+    await this.forget(userId, targetId);
+    return unblocked;
   }
 
   // --- lists (keyset paged, newest first) --------------------------------
@@ -289,6 +303,66 @@ export class RelationshipsService {
       items: rows.items.flatMap((r) => {
         const user = people.get(r.requesterId === userId ? r.addresseeId : r.requesterId);
         return user ? [{ id: r.id, since: r.updatedAt, user }] : [];
+      }),
+    };
+  }
+
+  /** The people the caller has blocked, newest first (keyset paged), so they can be unblocked. */
+  async blocked(userId: string, cursor?: string, limit = 20): Promise<Page<{ id: string; since: Date; user: Person }>> {
+    const rows = await this.page({ status: 'blocked', requesterId: userId }, cursor, limit);
+    const people = await this.people(rows.items.map((r) => r.addresseeId));
+    return {
+      nextCursor: rows.nextCursor,
+      items: rows.items.flatMap((r) => {
+        const user = people.get(r.addresseeId);
+        return user ? [{ id: r.id, since: r.updatedAt, user }] : [];
+      }),
+    };
+  }
+
+  /**
+   * "People you may know" (Sprint 6): up to 10, best first, kept for 10 minutes.
+   *
+   * Suggestions profile people, so they are for adults only, in both directions:
+   * a viewer whose date of birth is unknown or under 18 gets none, and is never
+   * suggested to others. The reason says which, so the screen can ask for the
+   * date of birth. Everyone suggested is a public, adult, active individual who
+   * has not switched suggestions off and has no relationship row with the viewer.
+   */
+  async suggestions(userId: string, limit = 10) {
+    const take = Math.min(Math.max(limit, 1), 10);
+    const me = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { dateOfBirth: true, accountType: true, accountState: true },
+    });
+    if (!me || me.accountType !== 'individual' || me.accountState !== 'active') {
+      return { items: [] as { user: Person; reasons: string[] }[], reason: 'unavailable' as const };
+    }
+    if (!me.dateOfBirth) return { items: [], reason: 'no_dob' as const };
+    if (!isAdult(me.dateOfBirth)) return { items: [], reason: 'age' as const };
+
+    const key = `suggestions:${userId}`;
+    let candidates: SuggestionCandidate[] | null = null;
+    try {
+      const cached = this.redis ? await this.redis.get(key) : null;
+      if (cached) candidates = JSON.parse(cached) as SuggestionCandidate[];
+    } catch {
+      candidates = null; // a cache problem only means recomputing
+    }
+    if (!candidates) {
+      candidates = await findSuggestions(this.prisma, userId, 10);
+      try {
+        await this.redis?.set(key, JSON.stringify(candidates), 'EX', SUGGESTIONS_TTL_SECONDS);
+      } catch {
+        /* the cache is optional */
+      }
+    }
+
+    const people = await this.people(candidates.slice(0, take).map((c) => c.id));
+    return {
+      items: candidates.slice(0, take).flatMap((c) => {
+        const user = people.get(c.id);
+        return user ? [{ user, reasons: c.reasons as string[] }] : [];
       }),
     };
   }
@@ -320,6 +394,15 @@ export class RelationshipsService {
   }
 
   // --- helpers -----------------------------------------------------------
+
+  /** Drops the cached suggestions of both people when anything between them changes. */
+  private async forget(...userIds: string[]): Promise<void> {
+    try {
+      if (this.redis) await this.redis.del(...userIds.map((id) => `suggestions:${id}`));
+    } catch (error) {
+      this.logger.warn(`suggestions.forget.failed ${error instanceof Error ? error.message : 'unknown'}`);
+    }
+  }
 
   private assertCanRequest(existing: Row, userId: string, now: Date): void {
     const mine = existing.requesterId === userId;
@@ -358,7 +441,7 @@ export class RelationshipsService {
   }
 
   private async change(userId: string, row: Row, status: 'accepted' | 'declined', action: AuditActionKind) {
-    return this.prisma.$transaction(async (tx) => {
+    const done = await this.prisma.$transaction(async (tx) => {
       const saved = await tx.userConnection.update({
         where: { id: row.id },
         data: { status, updatedAt: new Date() },
@@ -377,6 +460,8 @@ export class RelationshipsService {
       );
       return saved;
     });
+    await this.forget(row.requesterId, row.addresseeId);
+    return done;
   }
 
   private async page(where: Prisma.UserConnectionWhereInput, cursor: string | undefined, limit: number) {

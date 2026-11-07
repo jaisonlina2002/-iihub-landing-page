@@ -15,7 +15,6 @@ import { useMe } from "@/components/app/useMe";
 import AccountDetailsTiles from "@/components/settings/AccountDetailsTiles";
 import DeleteAccountCard from "@/components/settings/DeleteAccountCard";
 import NotificationPreferencesCard from "@/components/settings/NotificationPreferencesCard";
-import SectionVisibilityCard from "@/components/settings/SectionVisibilityCard";
 import SettingsOverview from "@/components/settings/SettingsOverview";
 import { formatDate, formatSize } from "@/components/settings/format";
 import PreferencesCard from "@/components/settings/PreferencesCard";
@@ -224,16 +223,6 @@ export default function SettingsPage() {
                   </>
                 )}
               </div>
-            </SettingsCard>
-
-            <SettingsCard
-              id="section-visibility"
-              Icon={Eye}
-              tile="bg-[#e5eeff] text-[#3525cd]"
-              title="Profile section visibility"
-              text="Show or hide each profile card for other users."
-            >
-              <SectionVisibilityCard />
             </SettingsCard>
 
             <SecurityCard email={details?.email ?? null} checks={securityChecks(details, privacy.saved)} />

@@ -33,6 +33,16 @@ export class RelationshipsController {
     return this.relationships.list(session.userId, query.cursor, query.limit);
   }
 
+  @Get('suggestions')
+  suggestions(@CurrentSession() session: SessionPrincipal, @Query() query: PageQueryDto) {
+    return this.relationships.suggestions(session.userId, query.limit);
+  }
+
+  @Get('blocked')
+  blocked(@CurrentSession() session: SessionPrincipal, @Query() query: PageQueryDto) {
+    return this.relationships.blocked(session.userId, query.cursor, query.limit);
+  }
+
   @Get('pending')
   pending(@CurrentSession() session: SessionPrincipal, @Query() query: PendingQueryDto) {
     return this.relationships.pending(session.userId, query.direction, query.cursor, query.limit);
