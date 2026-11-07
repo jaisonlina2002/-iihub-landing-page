@@ -1,15 +1,15 @@
-import { IsOptional } from 'class-validator';
+import { IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class ListNotificationsDto {
   @IsOptional()
   unread?: string;
 
+  /** Opaque keyset cursor from the previous page's nextCursor. */
   @IsOptional()
-  page?: string;
+  @IsString()
+  @MaxLength(200)
+  cursor?: string;
 
   @IsOptional()
   limit?: string;
-
-  @IsOptional()
-  pageSize?: string;
 }
