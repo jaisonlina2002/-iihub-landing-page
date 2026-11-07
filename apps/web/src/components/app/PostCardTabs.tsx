@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
+import { addComment, fetchComments, type PostComment } from "@/lib/api/engagement";
 import type { FeedPost } from "@/lib/api/feed";
 import { teamMembersOf } from "@/lib/posts/post-schema";
 
@@ -24,9 +25,11 @@ import CodeDocumentHub from "./CodeDocumentHub";
  * The whole block sits above the card's stretched title link (relative z-10)
  * and stops click propagation, so using a tab never opens the post.
  *
- * Reviews, chat lines and milestones typed here are kept in this card's state
- * only — there are no workspace endpoints yet. Each panel's draft text is kept
- * while switching tabs.
+ * Public Reviews are the post's real comments: sending one saves it on the
+ * server (the post's author is notified) and "Show comments" reads them back.
+ * Chat lines and milestones typed here are kept in this card's state only —
+ * there are no workspace endpoints for them yet. Each panel's draft text is
+ * kept while switching tabs.
  */
 
 type TabKey = "reviews" | "chat" | "blogs" | "hub" | "promote";
@@ -171,14 +174,30 @@ function Composer({
 
 /* ------------------------------------------------------------ the tabs */
 
-export default function PostCardTabs({ post, viewerName }: { post: FeedPost; viewerName?: string }) {
+export default function PostCardTabs({
+  post,
+  viewerName,
+  commentCount,
+  onCommentAdded,
+}: {
+  post: FeedPost;
+  viewerName?: string;
+  /** The card's live comment count; falls back to the post's own. */
+  commentCount?: number;
+  /** Called once a review has been saved, so the card can raise its count. */
+  onCommentAdded?: () => void;
+}) {
+  const comments = commentCount ?? post.stats.comments;
   const baseId = useId();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [active, setActive] = useState<TabKey>("reviews");
   const nextId = useRef(1);
 
   // Each panel keeps its own lines and its own half-typed text.
-  const [reviews, setReviews] = useState<Line[]>([]);
+  const [reviews, setReviews] = useState<PostComment[]>([]);
+  const [reviewsLoaded, setReviewsLoaded] = useState(false);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewDraft, setReviewDraft] = useState("");
   const [chat, setChat] = useState<Line[]>([]);
   const [chatDraft, setChatDraft] = useState("");
@@ -206,11 +225,37 @@ export default function PostCardTabs({ post, viewerName }: { post: FeedPost; vie
 
   const next = () => nextId.current++;
 
-  function sendReview() {
+  /** Saves the comment on the server first; it is listed only once saved. */
+  async function sendReview() {
     const text = reviewDraft.trim();
-    if (!text) return;
-    setReviews((list) => [...list, { id: next(), who: "You", text }]);
-    setReviewDraft("");
+    if (!text || reviewBusy) return;
+    setReviewBusy(true);
+    setReviewError(null);
+    try {
+      const created = await addComment(post.id, text);
+      setReviews((list) => [...list, created]);
+      setReviewDraft("");
+      onCommentAdded?.();
+    } catch {
+      setReviewError("Your comment was not posted. Try again.");
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
+  /** Reads the saved comments on demand, so a feed of cards makes no extra requests. */
+  async function showReviews() {
+    if (reviewBusy) return;
+    setReviewBusy(true);
+    setReviewError(null);
+    try {
+      setReviews(await fetchComments(post.id));
+      setReviewsLoaded(true);
+    } catch {
+      setReviewError("Comments could not be loaded.");
+    } finally {
+      setReviewBusy(false);
+    }
   }
 
   function sendChat() {
@@ -305,25 +350,40 @@ export default function PostCardTabs({ post, viewerName }: { post: FeedPost; vie
               <ul className="space-y-1.5">
                 {reviews.map((r) => (
                   <li key={r.id} className="rounded-lg border border-[#E2E8F0] bg-white p-2 text-[#464555]">
-                    <strong className="text-[#0b1c30]">{r.who}:</strong> {r.text}
+                    <strong className="text-[#0b1c30]">{r.mine ? "You" : r.author.displayName}:</strong> {r.body}
                   </li>
                 ))}
               </ul>
+            ) : null}
+            {!reviewsLoaded && comments > reviews.length ? (
+              <button
+                type="button"
+                disabled={reviewBusy}
+                onClick={() => void showReviews()}
+                className="text-[11px] font-semibold text-[#3525cd] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:opacity-60"
+              >
+                {`Show ${comments} ${comments === 1 ? "comment" : "comments"}`}
+              </button>
+            ) : null}
+            {reviewError ? (
+              <p role="alert" className="text-[11px] font-medium text-[#b00020]">
+                {reviewError}
+              </p>
             ) : null}
             <Composer
               label="Post a peer review observation"
               placeholder="Post a peer review observation..."
               value={reviewDraft}
               onChange={setReviewDraft}
-              onSend={sendReview}
+              onSend={() => void sendReview()}
               sendLabel="Send review"
             />
             <Link
               href={`${postPath}#comments`}
               className="inline-block text-[11px] font-semibold text-[#3525cd] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
             >
-              {post.stats.comments > 0
-                ? `See all ${post.stats.comments} ${post.stats.comments === 1 ? "comment" : "comments"}`
+              {comments > 0
+                ? `See all ${comments} ${comments === 1 ? "comment" : "comments"}`
                 : "Open the full discussion"}
             </Link>
           </>

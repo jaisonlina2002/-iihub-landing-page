@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { attachmentUrl, feedTags, type FeedPost } from "@/lib/api/feed";
@@ -162,6 +162,10 @@ export default function PostCard({
   // that profile, several show the list). It closes on its ✕, a click
   // outside or Esc.
   const [drawer, setDrawer] = useState<null | "author" | "team" | "member">(null);
+  // The comment count, kept here so a review posted from the card's tab moves
+  // the count in the footer too. It follows the post again when the feed reloads.
+  const [commentCount, setCommentCount] = useState(post.stats.comments);
+  useEffect(() => setCommentCount(post.stats.comments), [post.stats.comments]);
   const PillIcon = look.pill.icon ? PILL_ICON[look.pill.icon] : null;
   const f = (key: string) => fieldText(post.postType, post.details, key);
   const team = teamMembersOf(post.details);
@@ -179,7 +183,7 @@ export default function PostCard({
   // The footer's plain-text engagement counts (no buttons any more).
   const summary = [
     post.stats.likes > 0 ? `${post.stats.likes} ${post.stats.likes === 1 ? "like" : "likes"}` : "",
-    post.stats.comments > 0 ? `${post.stats.comments} ${post.stats.comments === 1 ? "comment" : "comments"}` : "",
+    commentCount > 0 ? `${commentCount} ${commentCount === 1 ? "comment" : "comments"}` : "",
     post.stats.reshares > 0 ? `${post.stats.reshares} ${post.stats.reshares === 1 ? "reshare" : "reshares"}` : "",
   ]
     .filter(Boolean)
@@ -593,7 +597,7 @@ export default function PostCard({
             order and labels, defaulting to Public Reviews. It sits above the
             title's stretched link (relative z-10 inside PostCardTabs), so a
             tab click switches the panel and never opens the post. */}
-        <PostCardTabs post={post} viewerName={viewerName} />
+        <PostCardTabs post={post} viewerName={viewerName} commentCount={commentCount} onCommentAdded={() => setCommentCount((n) => n + 1)} />
       </div>
 
       {/* Engagement counts and the Connect CTA. The legacy action buttons -

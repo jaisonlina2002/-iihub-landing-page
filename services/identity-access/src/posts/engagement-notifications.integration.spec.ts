@@ -1,0 +1,129 @@
+/// <reference types="jest" />
+
+import 'dotenv/config';
+
+import { randomUUID } from 'node:crypto';
+
+import { jest } from '@jest/globals';
+import { ConfigModule } from '@nestjs/config';
+import { Test, TestingModule } from '@nestjs/testing';
+
+import { AuditService } from '../audit/audit.service';
+import { NotificationCacheService } from '../notifications/notification-cache.service';
+import { NotificationsGateway } from '../notifications/notifications.gateway';
+import { NotificationsService } from '../notifications/notifications.service';
+import { PrismaModule } from '../prisma/prisma.module';
+import { PrismaService } from '../prisma/prisma.service';
+import { RedisModule } from '../redis/redis.module';
+import { REDIS_CLIENT } from '../redis/redis.constants';
+import type Redis from 'ioredis';
+import { EngagementService } from './engagement.service';
+
+const databaseUrl = process.env.DATABASE_URL;
+const isCi =
+  process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true' || process.env.VERCEL === '1';
+if (!databaseUrl && isCi) throw new Error('engagement notification tests require DATABASE_URL.');
+const describeDb = databaseUrl ? describe : describe.skip;
+
+/**
+ * A like or a comment from one account reaches the post author's bell, end to
+ * end: the real engagement service, notification service, Postgres rows and
+ * Redis counter; only the WebSocket server is a stand-in.
+ */
+describeDb('Engagement -> notification (real database and Redis)', () => {
+  let module: TestingModule;
+  let prisma: PrismaService;
+  let engagement: EngagementService;
+  let notifications: NotificationsService;
+  let redis: Redis;
+  const emit = jest.fn();
+
+  const person = async () => {
+    const tag = randomUUID().slice(0, 8);
+    return (
+      await prisma.user.create({
+        data: {
+          fullName: `Eng ${tag}`,
+          firstName: 'Eng',
+          lastName: tag,
+          username: `eng${tag}`,
+          email: `eng-${tag}@iihub.test`,
+          consentAt: new Date(),
+          accountState: 'active',
+        },
+      })
+    ).id;
+  };
+
+  beforeAll(async () => {
+    module = await Test.createTestingModule({
+      imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, RedisModule],
+      providers: [
+        EngagementService,
+        NotificationsService,
+        NotificationCacheService,
+        AuditService,
+        { provide: NotificationsGateway, useValue: { emitToUser: emit } },
+      ],
+    }).compile();
+    prisma = module.get(PrismaService);
+    engagement = module.get(EngagementService);
+    notifications = module.get(NotificationsService);
+    redis = module.get(REDIS_CLIENT);
+  });
+
+  afterAll(async () => {
+    await module.close();
+    redis.disconnect();
+  });
+
+  it('a comment from another account notifies the post author, with the unread count', async () => {
+    const [author, commenter] = [await person(), await person()];
+    const post = await prisma.post.create({
+      data: {
+        authorId: author,
+        accountType: 'individual',
+        accountId: author,
+        postType: 'ug_stem_project',
+        status: 'published',
+        title: 'Notify me',
+        body: 'A long enough description.',
+        publishedAt: new Date(),
+      },
+      select: { id: true },
+    });
+
+    await engagement.addComment(commenter, post.id, 'Nice work');
+    await engagement.addComment(commenter, post.id, 'Second thought');
+    await engagement.setLike(commenter, post.id, true);
+    await engagement.setLike(commenter, post.id, true); // a repeat like is not a second event
+
+    const rows = await prisma.notification.findMany({ where: { userId: author }, orderBy: { createdAt: 'asc' } });
+    expect(rows.map((r) => r.type).sort()).toEqual(['comment', 'comment', 'post_liked']);
+    expect(rows.every((r) => r.entityId === post.id && r.actorId === commenter && !r.isRead)).toBe(true);
+
+    expect(await notifications.unreadCount(author)).toEqual({ count: 3 });
+    expect(emit).toHaveBeenLastCalledWith(author, expect.objectContaining({ count: 3 }));
+  });
+
+  it('does not notify you about your own comment or like', async () => {
+    const author = await person();
+    const post = await prisma.post.create({
+      data: {
+        authorId: author,
+        accountType: 'individual',
+        accountId: author,
+        postType: 'ug_stem_project',
+        status: 'published',
+        title: 'Mine',
+        body: 'A long enough description.',
+        publishedAt: new Date(),
+      },
+      select: { id: true },
+    });
+    await engagement.addComment(author, post.id, 'Talking to myself');
+    await engagement.setLike(author, post.id, true);
+
+    expect(await prisma.notification.count({ where: { userId: author } })).toBe(0);
+  });
+});
