@@ -14,8 +14,8 @@ export interface NotificationItem {
 
 export interface NotificationsResponse {
   items: NotificationItem[];
-  total: number;
-  page: number;
+  /** Pass back as \`cursor\` for the next (older) page; null on the last page. */
+  nextCursor: string | null;
   limit: number;
   unreadCount: number;
 }
@@ -28,11 +28,9 @@ export interface NotificationPreferences {
   customCollege: boolean;
 }
 
-export async function fetchNotifications(unread = false, page = 1) {
-  const params = new URLSearchParams({
-    page: String(page),
-    limit: '20',
-  });
+export async function fetchNotifications(unread = false, cursor?: string | null) {
+  const params = new URLSearchParams({ limit: '20' });
+  if (cursor) params.set('cursor', cursor);
   if (unread) params.set('unread', 'true');
 
   const { data } = await apiClient.get<NotificationsResponse>(

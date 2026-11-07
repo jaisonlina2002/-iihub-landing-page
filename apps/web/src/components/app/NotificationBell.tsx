@@ -51,7 +51,7 @@ export default function NotificationBell() {
   const loadLatest = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetchNotifications(false, 1);
+      const response = await fetchNotifications(false);
       setItems(response.items.slice(0, 5));
       setUnreadCount(response.unreadCount);
       setLoaded(true);
