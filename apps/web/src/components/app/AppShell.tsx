@@ -148,6 +148,7 @@ export default function AppShell({
       ]
     : [
         { key: 'profile', label: 'My profile', icon: ICON.user, onSelect: () => setProfileOpen(true) },
+        { key: 'network', label: 'My network', icon: ICON.network, href: '/network', current: onPage('/network') },
         { key: 'settings', label: 'Settings & privacy', icon: ICON.sliders, href: '/settings', current: onPage('/settings') },
         {
           key: 'wallet',
