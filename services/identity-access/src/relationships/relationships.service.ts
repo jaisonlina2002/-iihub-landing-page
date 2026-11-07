@@ -170,6 +170,37 @@ export class RelationshipsService {
     return { id, status: 'withdrawn' };
   }
 
+  /**
+   * How the caller stands with one person, for the Connect button:
+   * none | outgoing (you asked) | incoming (they asked) | connected | blocked
+   * (you blocked them). If they blocked you it reads as none, so a block is
+   * never revealed. Expired and declined requests read as none or outgoing/
+   * incoming only while still actionable.
+   */
+  async status(userId: string, targetId: string) {
+    if (userId === targetId) return { state: 'self' as const };
+    const row = await this.prisma.userConnection.findFirst({
+      where: {
+        OR: [
+          { requesterId: userId, addresseeId: targetId },
+          { requesterId: targetId, addresseeId: userId },
+        ],
+      },
+    });
+    if (!row) return { state: 'none' as const };
+    const mine = row.requesterId === userId;
+    if (row.status === 'accepted') return { state: 'connected' as const, id: row.id };
+    if (row.status === 'blocked') return mine ? { state: 'blocked' as const, id: row.id } : { state: 'none' as const };
+    if (row.status === 'pending') {
+      const expired = Date.now() - row.createdAt.getTime() > PENDING_TTL_DAYS * DAY_MS;
+      if (expired) return { state: 'none' as const };
+      return { state: mine ? ('outgoing' as const) : ('incoming' as const), id: row.id };
+    }
+    // declined: the person who declined sees none (they may ask); the sender
+    // sees none too, and a repeat request is refused with the cooldown message.
+    return { state: 'none' as const };
+  }
+
   // --- block -------------------------------------------------------------
 
   async block(userId: string, targetId: string) {

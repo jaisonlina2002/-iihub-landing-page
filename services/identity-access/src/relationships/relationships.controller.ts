@@ -38,6 +38,11 @@ export class RelationshipsController {
     return this.relationships.pending(session.userId, query.direction, query.cursor, query.limit);
   }
 
+  @Get('status/:userId')
+  status(@CurrentSession() session: SessionPrincipal, @Param('userId', new ParseUUIDPipe()) userId: string) {
+    return this.relationships.status(session.userId, userId);
+  }
+
   @Post('request/:userId')
   async request(
     @CurrentSession() session: SessionPrincipal,

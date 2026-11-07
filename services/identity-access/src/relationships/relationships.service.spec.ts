@@ -249,6 +249,25 @@ describeDb('Connections and follows (Sprint 6)', () => {
     });
   });
 
+  describe('status', () => {
+    it('reads where the caller stands for the Connect button, and hides a block by them', async () => {
+      const [a, b] = [await person(), await person()];
+      expect(await service.status(a, a)).toEqual({ state: 'self' });
+      expect(await service.status(a, b)).toEqual({ state: 'none' });
+
+      const { id } = await service.request(a, b);
+      expect(await service.status(a, b)).toEqual({ state: 'outgoing', id });
+      expect(await service.status(b, a)).toEqual({ state: 'incoming', id });
+
+      await service.accept(b, id);
+      expect(await service.status(a, b)).toEqual({ state: 'connected', id });
+
+      await service.block(b, a);
+      expect((await service.status(b, a)).state).toBe('blocked');
+      expect(await service.status(a, b)).toEqual({ state: 'none' });
+    });
+  });
+
   describe('organisation follow', () => {
     const org = async (status = 'approved') =>
       (
