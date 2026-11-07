@@ -1,8 +1,24 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import type { FeedPost } from '@/lib/api/feed';
 
 import PostCard from './PostCard';
+
+const addComment = jest.fn();
+const fetchComments = jest.fn();
+jest.mock('@/lib/api/engagement', () => ({
+  ...jest.requireActual('@/lib/api/engagement'),
+  addComment: (...a: unknown[]) => addComment(...a),
+  fetchComments: (...a: unknown[]) => fetchComments(...a),
+}));
+
+const saved = (body: string, mine = true, name = 'Asha Rao') => ({
+  id: 'c1',
+  body,
+  createdAt: '2026-11-07T06:00:00.000Z',
+  author: { displayName: name, avatarUrl: null },
+  mine,
+});
 
 const base: FeedPost = {
   id: 'p1',
@@ -336,7 +352,8 @@ describe('PostCard: the five-tab workspace', () => {
     expect(screen.queryByRole('textbox', { name: 'Type team sync updates' })).toBeNull();
   });
 
-  it('switches the panel below on click and keeps what each panel was given', () => {
+  it('switches the panel below on click and keeps what each panel was given', async () => {
+    addComment.mockResolvedValue(saved('Crisp RF budget for the array.'));
     // The author: Team Live Chat is open to them.
     card({ mine: true });
     const type = 'Crisp RF budget for the array.';
@@ -362,10 +379,56 @@ describe('PostCard: the five-tab workspace', () => {
     expect(screen.getByRole('textbox', { name: 'Post a peer review observation' })).toHaveValue(type);
 
     // An observation is sent from the one input and listed above it.
-    fireEvent.click(screen.getByRole('button', { name: 'Send review' }));
-    const sent = screen.getByText('Crisp RF budget for the array.');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Send review' }));
+    });
+    expect(addComment).toHaveBeenCalledWith('p1', 'Crisp RF budget for the array.');
+    const sent = await screen.findByText('Crisp RF budget for the array.');
     expect(sent.closest('li')).toHaveTextContent('You:');
     expect(screen.getByRole('textbox', { name: 'Post a peer review observation' })).toHaveValue('');
+  });
+
+  it('keeps a review out of the list, and the text in the box, when it could not be saved', async () => {
+    addComment.mockReset();
+    addComment.mockRejectedValue(new Error('Session expired'));
+    card({});
+    fireEvent.change(screen.getByRole('textbox', { name: 'Post a peer review observation' }), {
+      target: { value: 'Will not save' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Send review' }));
+    });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your comment was not posted');
+    expect(screen.queryByText('Will not save', { selector: 'li *, li' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Post a peer review observation' })).toHaveValue('Will not save');
+  });
+
+  it('raises the card comment count when a review is saved', async () => {
+    addComment.mockReset();
+    addComment.mockResolvedValue(saved('Counted'));
+    card({});
+    expect(screen.queryByText('1 comment')).toBeNull();
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Post a peer review observation' }), { target: { value: 'Counted' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Send review' }));
+    });
+
+    expect(await screen.findByText('1 comment')).toBeInTheDocument();
+  });
+
+  it('reads the saved comments only when asked, so a feed makes no extra requests', async () => {
+    fetchComments.mockReset();
+    fetchComments.mockResolvedValue([saved('Great work', false, 'Rohan Sharma')]);
+    card({ stats: { likes: 0, comments: 1, reshares: 0, liked: false, reshared: false } });
+    expect(fetchComments).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1 comment' }));
+    await waitFor(() => expect(fetchComments).toHaveBeenCalledWith('p1'));
+    const line = await screen.findByText('Great work');
+    expect(line.closest('li')).toHaveTextContent('Rohan Sharma:');
+    expect(screen.queryByRole('button', { name: 'Show 1 comment' })).toBeNull();
   });
 
   it('never opens the post when a tab, a panel or its input is clicked', () => {
