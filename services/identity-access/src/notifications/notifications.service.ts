@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client';
 import { AuditService } from '../audit/audit.service';
+import { decodeCursor, encodeCursor } from '../common/keyset-cursor';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationCacheService } from './notification-cache.service';
 import { NotificationsGateway } from './notifications.gateway';
@@ -76,7 +77,7 @@ export class NotificationsService {
       throw error;
     }
 
-    const count = await this.cache.refreshUnreadCount(input.userId);
+    const count = await this.cache.adjustUnread(input.userId, 1);
     await this.cache.setLatest(input.userId, notification);
     this.gateway.emitToUser(input.userId, {
       count,
@@ -95,35 +96,31 @@ export class NotificationsService {
       throw new BadRequestException('unread must be "true" or "false"');
     }
 
-    const page = Math.min(Math.max(Number(query.page || 1), 1), 1000);
-    const limit = Math.min(
-      Math.max(Number(query.limit || query.pageSize || 20), 1),
-      100,
-    );
+    const limit = Math.min(Math.max(Number(query.limit || 20) || 20, 1), 100);
+    const after = query.cursor ? decodeCursor(query.cursor) : null;
 
-    const where = {
-      userId,
-      deletedAt: null,
-      ...(unread !== undefined ? { isRead: !unread } : {}),
-    };
-
-    const [items, total, unreadCount] = await Promise.all([
-      this.prisma.notification.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      this.prisma.notification.count({ where }),
-      this.cache.getUnreadCount(userId),
-    ]);
+    // Keyset paging: "older than the last row seen". No OFFSET and no COUNT, so
+    // page 1 and page 10,000 cost the same.
+    const rows = await this.prisma.notification.findMany({
+      where: {
+        userId,
+        deletedAt: null,
+        ...(unread !== undefined ? { isRead: !unread } : {}),
+        ...(after
+          ? { OR: [{ createdAt: { lt: after.at } }, { createdAt: after.at, id: { lt: after.id } }] }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+    });
+    const items = rows.slice(0, limit);
+    const last = items[items.length - 1];
 
     return {
       items,
-      total,
-      page,
+      nextCursor: rows.length > limit && last ? encodeCursor(last.createdAt, last.id) : null,
       limit,
-      unreadCount,
+      unreadCount: await this.cache.getUnreadCount(userId),
     };
   }
 
@@ -144,12 +141,17 @@ export class NotificationsService {
       throw new ForbiddenException('Not your notification');
     }
 
-    const updated = await this.prisma.notification.update({
-      where: { id },
+    // Only a row that was unread moves the counter, so a repeated click
+    // cannot drive it down twice.
+    const { count: changed } = await this.prisma.notification.updateMany({
+      where: { id, userId, isRead: false },
       data: { isRead: true },
     });
-
-    const count = await this.cache.refreshUnreadCount(userId);
+    const updated = { ...notification, isRead: true };
+    const count =
+      changed > 0
+        ? await this.cache.adjustUnread(userId, -1)
+        : await this.cache.getUnreadCount(userId);
     this.gateway.emitToUser(userId, { count, latest: updated });
     return updated;
   }
@@ -171,9 +173,9 @@ export class NotificationsService {
       newValue: { marked },
     });
 
-    const count = await this.cache.refreshUnreadCount(userId);
+    const count = marked > 0 ? await this.cache.adjustUnread(userId, -marked) : await this.cache.getUnreadCount(userId);
     this.gateway.emitToUser(userId, { count, latest: null });
-    return { count: 0 };
+    return { count };
   }
 
   async preferences(userId: string) {

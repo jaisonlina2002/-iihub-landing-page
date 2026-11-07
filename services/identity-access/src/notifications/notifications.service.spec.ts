@@ -112,6 +112,9 @@ function setup() {
   };
 
   const cache = {
+    adjustUnread: jest.fn(async (userId: string, _delta?: number) =>
+      notifications.filter((item) => item.userId === userId && !item.isRead && !item.deletedAt).length,
+    ),
     refreshUnreadCount: jest.fn(async (userId: string) =>
       notifications.filter((item) => item.userId === userId && !item.isRead && !item.deletedAt).length,
     ),
@@ -178,7 +181,8 @@ describe('NotificationsService', () => {
     const unread = await service.list('u1', { unread: 'true' });
 
     expect(all.items.map((item) => item.id)).toEqual(['n1', 'n2']);
-    expect(all.total).toBe(2);
+    expect(all.items).toHaveLength(2);
+    expect(all.nextCursor).toBeNull();
     expect(unread.items.map((item) => item.id)).toEqual(['n1']);
   });
 
@@ -236,5 +240,32 @@ describe('NotificationsService', () => {
         newValue: expect.objectContaining({ customJobs: true }),
       }),
     );
+  });
+
+  it('hands out a cursor when more rows remain, and never counts rows to page', async () => {
+    const { service, prisma, notifications } = setup();
+    for (let i = 0; i < 3; i += 1) {
+      notifications.push({ id: randomUUID(), userId: 'u1', type: 'comment', title: 'T' + i, isRead: false, eventId: 'e' + i, createdAt: new Date(Date.now() - i * 1000), deletedAt: null });
+    }
+    const page = await service.list('u1', { limit: '2' });
+    expect(page.items).toHaveLength(2);
+    expect(page.nextCursor).toEqual(expect.any(String));
+    expect(prisma.notification.count).not.toHaveBeenCalled();
+  });
+
+  it('moves the unread counter with one adjustment, and only for a row that was unread', async () => {
+    const { service, cache, notifications } = setup();
+    const created = await service.write({ userId: 'u1', type: 'comment', title: 'T', eventId: 'ev-1' });
+    expect(cache.adjustUnread).toHaveBeenCalledWith('u1', 1);
+    expect(cache.refreshUnreadCount).not.toHaveBeenCalled();
+
+    cache.adjustUnread.mockClear();
+    await service.markRead('u1', created!.id);
+    expect(cache.adjustUnread).toHaveBeenCalledWith('u1', -1);
+
+    cache.adjustUnread.mockClear();
+    await service.markRead('u1', created!.id); // already read
+    expect(cache.adjustUnread).not.toHaveBeenCalled();
+    expect(notifications).toHaveLength(1);
   });
 });

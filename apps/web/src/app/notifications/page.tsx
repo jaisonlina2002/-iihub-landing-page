@@ -29,7 +29,7 @@ function timeAgo(value: string) {
 
 export default function NotificationsPage() {
   const [tab, setTab] = useState<'all' | 'unread'>('all');
-  const [page, setPage] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [data, setData] = useState<NotificationsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -38,17 +38,32 @@ export default function NotificationsPage() {
     setLoading(true);
     setError(null);
     try {
-      setData(await fetchNotifications(tab === 'unread', page));
+      setData(await fetchNotifications(tab === 'unread'));
     } catch {
       setError('Notifications could not be loaded.');
     } finally {
       setLoading(false);
     }
-  }, [page, tab]);
+  }, [tab]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const loadMore = async () => {
+    if (!data?.nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const next = await fetchNotifications(tab === 'unread', data.nextCursor);
+      setData((current) =>
+        current ? { ...next, items: [...current.items, ...next.items] } : next,
+      );
+    } catch {
+      setError('More notifications could not be loaded.');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const openNotification = async (notification: NotificationItem) => {
     if (!notification.isRead) {
@@ -115,10 +130,7 @@ export default function NotificationsPage() {
                 type="button"
                 role="tab"
                 aria-selected={tab === value}
-                onClick={() => {
-                  setTab(value);
-                  setPage(1);
-                }}
+                onClick={() => setTab(value)}
                 className={`relative min-h-[44px] cursor-pointer px-3 pt-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
                   tab === value ? 'text-[#3525cd]' : 'text-slate-500 hover:text-[#3525cd]'
                 }`}
@@ -193,26 +205,15 @@ export default function NotificationsPage() {
             </ul>
           )}
 
-          {data && data.total > data.limit ? (
-            <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-4">
+          {data?.nextCursor ? (
+            <div className="flex items-center justify-center border-t border-slate-100 px-5 py-4">
               <button
                 type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((value) => Math.max(1, value - 1))}
-                className="min-h-[40px] cursor-pointer rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={loadingMore}
+                onClick={() => void loadMore()}
+                className="min-h-[40px] cursor-pointer rounded-xl border border-slate-300 px-5 text-sm font-bold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Previous
-              </button>
-              <span className="text-xs font-semibold text-slate-500">
-                Page {data.page} of {Math.ceil(data.total / data.limit)}
-              </span>
-              <button
-                type="button"
-                disabled={page >= Math.ceil(data.total / data.limit)}
-                onClick={() => setPage((value) => value + 1)}
-                className="min-h-[40px] cursor-pointer rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Next
+                {loadingMore ? 'Loading...' : 'Load more'}
               </button>
             </div>
           ) : null}
