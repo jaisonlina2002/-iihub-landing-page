@@ -294,7 +294,7 @@ export default function SettingsPage() {
               Icon={Bell}
               tile="bg-[#dce9ff] text-[#2b4a7d]"
               title="Notifications"
-              text="In-app alerts and optional daily email digests."
+              text="What reaches your notifications and your email, including your custom alerts."
             >
               <NotificationPreferencesCard />
             </SettingsCard>

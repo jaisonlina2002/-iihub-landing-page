@@ -247,7 +247,7 @@ export default function PrivacySection({ values, onChange, error }: PrivacySecti
             Let alerts and suggestions use my profile
           </p>
           <p id="alert-matching-hint" className="mt-0.5 text-[13px] leading-5 text-[#565e74]">
-            People can set an alert such as &quot;posts from people at my school&quot;, and we suggest people you may know to others who share your school or organisation. When this is on, your public school, organisation, city and skills can be used for both. Turn it off and only what a post says can match an alert, and you are not suggested to anyone. It never applies while your profile is private or if you are under 18.
+            People can set an alert such as &quot;posts from people at my school&quot;, and we suggest people you may know to others who share your school or organisation. When this is on, your public school, organisation, city and skills can be used for both. Turn it off and only what a post says can match an alert, and you are not suggested to anyone. It never applies while your profile is private.
           </p>
         </div>
         <button

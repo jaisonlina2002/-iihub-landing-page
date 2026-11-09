@@ -21,6 +21,7 @@ import { PostsController as CatalogPostsController } from '../posts/posts.contro
 import { ProfileController } from '../profile/profile.controller';
 import { NotificationsController } from '../notifications/notifications.controller';
 import { AlertsController } from '../alerts/alerts.controller';
+import { PeopleController } from '../people/people.controller';
 import { OrgFollowController } from '../relationships/org-follow.controller';
 import { RelationshipsController } from '../relationships/relationships.controller';
 import { AuthController } from './auth.controller';
@@ -134,6 +135,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'account.controller.ts', controller: AccountController },
   { file: 'notifications.controller.ts', controller: NotificationsController },
   { file: 'relationships.controller.ts', controller: RelationshipsController },
+  { file: 'people.controller.ts', controller: PeopleController },
   { file: 'org-follow.controller.ts', controller: OrgFollowController },
   { file: 'alerts.controller.ts', controller: AlertsController },
   // Two controllers share this basename on disk (src/post/drafts and
@@ -234,6 +236,10 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/me/activity': 'session',
   // Own sign-in details: signed-in only; each route acts on the session's own user,
   // and changes need the current password or a code sent to the new address.
+  'POST /api/notifications/unsubscribe': 'public',
+  'GET /api/people/:username': 'session',
+  'GET /api/search/suggest': 'session',
+  'GET /api/search': 'session',
   'GET /api/notifications/': 'session',
   'GET /api/notifications/unread-count': 'session',
   'GET /api/notifications/preferences': 'session',
@@ -254,6 +260,8 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/orgs/following': 'session',
   'GET /api/notification-rules/': 'session',
   'GET /api/notification-rules/lookup': 'session',
+  'GET /api/notification-rules/history': 'session',
+  'POST /api/notification-rules/parse': 'session',
   'POST /api/notification-rules/': 'session',
   'PUT /api/notification-rules/:id': 'session',
   'DELETE /api/notification-rules/:id': 'session',

@@ -59,6 +59,11 @@ export const RATE_LIMITS = {
     maxAttempts: 600,
     windowSeconds: 60,
   },
+  // Search and the typeahead share one per-person bucket (120/min: typing fires a call per pause).
+  SEARCH: {
+    maxAttempts: 120,
+    windowSeconds: 60,
+  },
   // GET /api/notifications (Sprint 6 baseline: list 30/min). Per user; the
   // bell badge uses the separate, cached unread-count route.
   NOTIFICATION_LIST: {

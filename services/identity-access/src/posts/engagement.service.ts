@@ -11,7 +11,9 @@ export function previewOf(text: string, max = 140): string {
 }
 
 /** Longest comment, same as the database column. */
-export const COMMENT_MAX = 1000;
+export /** Most people one review can mention. */
+const MENTIONS_MAX = 5;
+const COMMENT_MAX = 1000;
 
 /** What the feed shows under a post: three counts and what this reader did. */
 export interface PostStats {
@@ -166,6 +168,7 @@ export class EngagementService {
     });
     // Each comment is its own event, so the author hears about every one.
     await this.notifyPostAuthor(post, viewerId, NotificationType.COMMENT, 'New review on your post', row.id, previewOf(body));
+    await this.notifyMentions(post, viewerId, row.id, body);
     return {
       comment: {
         id: row.id,
@@ -195,6 +198,48 @@ export class EngagementService {
     });
     if (!post) throw new NotFoundException('Post not found.');
     return post;
+  }
+
+  /**
+   * "@username" in a review tells that person. At most 5 people per review, never the writer,
+   * never the post's author (they already hear about the review), and never someone in a block
+   * with the writer. A failure never fails the review.
+   */
+  private async notifyMentions(post: { id: string; authorId: string }, writerId: string, commentId: string, body: string): Promise<void> {
+    if (!this.notifications) return;
+    const handles = [...new Set([...body.toLowerCase().matchAll(/(?:^|[^a-z0-9._])@([a-z][a-z0-9._]{2,29})/g)].map((m) => m[1]!))].slice(0, MENTIONS_MAX);
+    if (handles.length === 0) return;
+    try {
+      const people = await this.prisma.user.findMany({
+        where: {
+          username: { in: handles },
+          deletedAt: null,
+          accountState: 'active',
+          id: { notIn: [writerId, post.authorId] },
+          NOT: {
+            OR: [
+              { connectionsSent: { some: { addresseeId: writerId, status: 'blocked' } } },
+              { connectionsReceived: { some: { requesterId: writerId, status: 'blocked' } } },
+            ],
+          },
+        },
+        select: { id: true },
+      });
+      for (const person of people) {
+        await this.notifications.write({
+          userId: person.id,
+          type: NotificationType.MENTION,
+          title: 'You were mentioned in a review',
+          body: previewOf(body),
+          actorId: writerId,
+          entityType: 'post',
+          entityId: post.id,
+          eventId: this.notifications.eventIdFor('mention', commentId, person.id),
+        });
+      }
+    } catch (error) {
+      this.logger.warn(`notification.mention.failed post=${post.id} reason=${(error as Error).message.slice(0, 80)}`);
+    }
   }
 
   private async notifyPostAuthor(

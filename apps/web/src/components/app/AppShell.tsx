@@ -16,6 +16,7 @@ import ProfileDrawer from './ProfileDrawer';
 import ProfileEditor from './ProfileEditor';
 import { OPEN_PROFILE_EVENT } from './profileEvents';
 import PostButton from './PostButton';
+import AlertsModalHost from '@/components/alerts/AlertsModalHost';
 import SiteSearch from './SiteSearch';
 import { useMe } from './useMe';
 import { useOrgSummary } from '@/components/org/OrgFeedCards';
@@ -234,6 +235,7 @@ export default function AppShell({
 
       {profileOpen ? <ProfileDrawer onClose={() => setProfileOpen(false)} /> : null}
       {isOrg ? null : <ProfileEditor />}
+      {isOrg ? null : <AlertsModalHost />}
     </div>
   );
 }

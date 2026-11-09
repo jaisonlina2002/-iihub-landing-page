@@ -120,6 +120,11 @@ export class RateLimitService {
     return this.check(`rate:conn-request-ip:${ip}`, RATE_LIMITS.CONNECTION_REQUEST_IP);
   }
 
+  /** Search and typeahead, keyed by the person (120/min). */
+  async checkSearch(userId: string) {
+    return this.check(`rate:search:${userId}`, RATE_LIMITS.SEARCH);
+  }
+
   /** Notification list, keyed by the person (30/min). */
   async checkNotificationList(userId: string) {
     return this.check(`rate:notif-list:${userId}`, RATE_LIMITS.NOTIFICATION_LIST);

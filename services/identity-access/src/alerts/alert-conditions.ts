@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 
 import { ACCOUNT_ROLES } from '../auth/registration/registration.constants';
 import { POST_TYPES } from '../posts/post-types.constants';
+import { knownCity, stateOf } from './places';
 
 /**
  * What a custom alert can look at. Every condition is optional, all of them
@@ -11,29 +12,36 @@ import { POST_TYPES } from '../posts/post-types.constants';
  *
  *   school     the author studied at one of these institutions (or "my school")
  *   org        the author works at one of these organisations
+ *   place      where the POST is (its own location or venue), by city or state; when the
+ *              post names no place, the author's public city stands in
+ *   following  the post is by an organisation or institution the person follows
  *   city       the author's city (the first part of their location)
  *   roles      the author's personas (student, mentor, ...)
  *   skills     the author lists one of these skills
  *   postTypes  the post is one of these types
  *   tags       the post carries one of these tags
- *   keywords   the title or the start of the text contains one of these words
+ *   keywords   the title or the start of the text contains ANY of these words
+ *   keywordsAll the title or the start of the text contains ALL of these words
  */
 export interface AlertConditions {
   school?: { me?: boolean; ids?: string[] };
   org?: { ids: string[] };
+  place?: { cities?: string[]; states?: string[] };
+  following?: true;
   city?: { me?: boolean; names?: string[] };
   roles?: string[];
   skills?: string[];
   postTypes?: string[];
   tags?: string[];
   keywords?: string[];
+  keywordsAll?: string[];
 }
 
 export const MAX_ITEMS = 10;
 export const MAX_TEXT = 40;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const WORD = /^[\p{L}\p{N}]{3,30}$/u;
-const KNOWN = new Set(['school', 'org', 'city', 'roles', 'skills', 'postTypes', 'tags', 'keywords']);
+const KNOWN = new Set(['school', 'org', 'place', 'following', 'city', 'roles', 'skills', 'postTypes', 'tags', 'keywords', 'keywordsAll']);
 const POST_TYPE_IDS = new Set<string>(POST_TYPES.map((t) => t.id));
 
 /** The first part of a location: "Chennai, Tamil Nadu" -> "chennai". */
@@ -88,6 +96,27 @@ export function parseConditions(raw: unknown): AlertConditions {
     out.org = { ids };
   }
 
+  if (input.place !== undefined) {
+    const p = input.place as { cities?: unknown; states?: unknown };
+    if (typeof p !== 'object' || p === null) throw new BadRequestException('place must be an object');
+    const cities = p.cities === undefined ? [] : list(p.cities, 'place cities', (v) => {
+      const name = v.split(',')[0]!.trim().toLowerCase();
+      return knownCity(name)?.city ?? name;
+    });
+    const states = p.states === undefined ? [] : list(p.states, 'place states', (v) => {
+      const state = stateOf(v);
+      if (!state) throw new BadRequestException(`place: ${v} is not a state or union territory we know`);
+      return state;
+    });
+    if (cities.length === 0 && states.length === 0) throw new BadRequestException('place needs at least one city or state');
+    out.place = { ...(cities.length ? { cities } : {}), ...(states.length ? { states } : {}) };
+  }
+
+  if (input.following !== undefined) {
+    if (input.following !== true) throw new BadRequestException('following must be true');
+    out.following = true;
+  }
+
   if (input.city !== undefined) {
     const c = input.city as { me?: unknown; names?: unknown };
     const names = c.names === undefined ? [] : list(c.names, 'city', (v) => v.split(',')[0]!.trim().toLowerCase());
@@ -119,6 +148,14 @@ export function parseConditions(raw: unknown): AlertConditions {
     });
   }
 
+  if (input.keywordsAll !== undefined) {
+    out.keywordsAll = list(input.keywordsAll, 'keywordsAll', (v) => {
+      const word = v.toLowerCase();
+      if (!WORD.test(word)) throw new BadRequestException('keywordsAll: each must be one word of 3 to 30 letters or digits');
+      return word;
+    });
+  }
+
   for (const key of Object.keys(out) as (keyof AlertConditions)[]) {
     const v = out[key];
     if (Array.isArray(v) && v.length === 0) delete out[key];
@@ -128,7 +165,7 @@ export function parseConditions(raw: unknown): AlertConditions {
 }
 
 export interface Anchor {
-  facet: 'school' | 'org' | 'tag' | 'keyword' | 'skill' | 'city' | 'role' | 'type';
+  facet: 'school' | 'org' | 'tag' | 'keyword' | 'skill' | 'pcity' | 'pstate' | 'follow' | 'city' | 'role' | 'type';
   value: string;
 }
 
@@ -146,7 +183,11 @@ export function anchorsFor(c: AlertConditions): Anchor[] {
     pick('org', c.org?.ids) ??
     pick('tag', c.tags) ??
     pick('keyword', c.keywords) ??
+    pick('keyword', c.keywordsAll && c.keywordsAll.length ? [c.keywordsAll.reduce((a, b) => (b.length > a.length ? b : a))] : undefined) ??
     pick('skill', c.skills) ??
+    pick('pcity', c.place?.cities) ??
+    pick('pstate', c.place?.states) ??
+    (c.following ? [{ facet: 'follow' as const, value: '1' }] : null) ??
     pick('city', c.city?.names) ??
     pick('role', c.roles) ??
     pick('type', c.postTypes) ??
@@ -159,6 +200,10 @@ export interface PostFacts {
   postType: string;
   tags: ReadonlySet<string>;
   words: ReadonlySet<string>;
+  /** Where the post is: its own location, else (only if the author's profile is public) the author's city. */
+  place: { city: string | null; state: string | null };
+  /** The post was made as an organisation or an institution page, which a person can follow. */
+  byPage: boolean;
   author: {
     /** The author's profile is public; the profile conditions never match when it is not. */
     public: boolean;
@@ -184,25 +229,41 @@ export function wordsOf(...texts: (string | null | undefined)[]): Set<string> {
 
 const overlaps = (wanted: readonly string[], have: ReadonlySet<string>) => wanted.some((w) => have.has(w));
 
+/** What is known about the person who owns the rule, beyond the rule itself. */
+export interface RuleContext {
+  /** The person follows the page that made the post. */
+  follows: boolean;
+}
+
 /** True when the post satisfies every condition of the rule. */
-export function matches(c: AlertConditions, post: PostFacts): boolean {
+export function matches(c: AlertConditions, post: PostFacts, ctx: RuleContext = { follows: false }): boolean {
   const profile = c.school || c.org || c.city || c.roles || c.skills;
   if (profile && !post.author.public) return false;
 
   if (c.school && !overlaps(c.school.ids ?? [], post.author.schoolIds)) return false;
   if (c.org && !overlaps(c.org.ids, post.author.orgIds)) return false;
   if (c.city && !(post.author.city !== null && (c.city.names ?? []).includes(post.author.city))) return false;
+  if (c.place) {
+    const inCity = post.place.city !== null && (c.place.cities ?? []).includes(post.place.city);
+    const inState = post.place.state !== null && (c.place.states ?? []).includes(post.place.state);
+    if (!inCity && !inState) return false;
+  }
+  if (c.following && !(post.byPage && ctx.follows)) return false;
   if (c.roles && !overlaps(c.roles, post.author.roles)) return false;
   if (c.skills && !overlaps(c.skills, post.author.skills)) return false;
   if (c.postTypes && !c.postTypes.includes(post.postType)) return false;
   if (c.tags && !overlaps(c.tags, post.tags)) return false;
   if (c.keywords && !overlaps(c.keywords, post.words)) return false;
+  if (c.keywordsAll && !c.keywordsAll.every((w) => post.words.has(w))) return false;
   return true;
 }
 
 /** The facets of a post, in the same shape as anchors, for finding candidate rules. */
 export function facetsOf(post: PostFacts): Anchor[] {
   const out: Anchor[] = [{ facet: 'type', value: post.postType }];
+  if (post.place.city) out.push({ facet: 'pcity', value: post.place.city });
+  if (post.place.state) out.push({ facet: 'pstate', value: post.place.state });
+  if (post.byPage) out.push({ facet: 'follow', value: '1' });
   for (const v of post.tags) out.push({ facet: 'tag', value: v });
   for (const v of post.words) out.push({ facet: 'keyword', value: v });
   if (post.author.public) {

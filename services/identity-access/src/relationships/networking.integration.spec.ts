@@ -138,13 +138,11 @@ describeDb('Networking (real database)', () => {
       await relationships.block(viewer, blocked);
       const blockedBy = await person({ institutionId: s });
       await relationships.block(blockedBy, viewer);
-      const child = await person({ institutionId: s, dateOfBirth: yearsAgo(15) });
-      const unknownAge = await person({ institutionId: s, dateOfBirth: null });
       const privateProfile = await person({ institutionId: s, visibility: 'private' });
       const optedOut = await person({ institutionId: s, allowAlertMatching: false });
       const orgAccount = await person({ institutionId: s, accountType: 'organization' });
       const gone = await person({ institutionId: s, accountState: 'deleted' });
-      void [cityOnly, child, unknownAge, privateProfile, optedOut, orgAccount, gone];
+      void [cityOnly, privateProfile, optedOut, orgAccount, gone];
 
       const result = await relationships.suggestions(viewer);
       expect(result.items.map((i) => i.user.id)).toEqual([both, schoolCity, schoolOther, orgOnly, mutual]);
@@ -153,20 +151,20 @@ describeDb('Networking (real database)', () => {
       expect(result.items[4]!.reasons).toEqual(['mutual']);
 
       const listed = new Set(result.items.map((i) => i.user.id));
-      for (const out of [cityOnly, alreadyConnected, requested, blocked, blockedBy, child, unknownAge, privateProfile, optedOut, orgAccount, gone, friend, viewer]) {
+      for (const out of [cityOnly, alreadyConnected, requested, blocked, blockedBy, privateProfile, optedOut, orgAccount, gone, friend, viewer]) {
         expect(listed.has(out)).toBe(false);
       }
     });
 
-    it('gives nothing to someone whose age is unknown or under 18, and says why', async () => {
+    it('treats every age the same, and gives nothing to an organisation account', async () => {
       const s = await school();
-      await person({ institutionId: s });
+      const peer = await person({ institutionId: s });
+      const young = await person({ institutionId: s, dateOfBirth: yearsAgo(16) });
       const unknown = await person({ institutionId: s, dateOfBirth: null });
-      const child = await person({ institutionId: s, dateOfBirth: yearsAgo(16) });
       const orgAccount = await person({ accountType: 'organization' });
 
-      expect(await relationships.suggestions(unknown)).toEqual({ items: [], reason: 'no_dob' });
-      expect(await relationships.suggestions(child)).toEqual({ items: [], reason: 'age' });
+      expect((await relationships.suggestions(young)).items.map((i) => i.user.id)).toEqual(expect.arrayContaining([peer, unknown]));
+      expect((await relationships.suggestions(unknown)).items.map((i) => i.user.id)).toContain(young);
       expect(await relationships.suggestions(orgAccount)).toEqual({ items: [], reason: 'unavailable' });
     });
 

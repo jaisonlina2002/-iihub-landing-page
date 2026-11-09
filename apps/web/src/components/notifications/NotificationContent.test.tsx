@@ -44,3 +44,30 @@ describe('NotificationContent', () => {
     expect(screen.getByText('New comment on your post')).toBeInTheDocument();
   });
 });
+
+describe('NotificationContent for an alert match', () => {
+  it('shows the post title, who posted, when, a short description and the alert name', () => {
+    render(
+      <NotificationContent
+        notification={{
+          id: 'n1',
+          type: 'custom_match',
+          title: 'Data Analyst',
+          body: 'SQL and Python required',
+          actorId: 'u1',
+          entityType: 'post',
+          entityId: 'p1',
+          isRead: false,
+          createdAt: '2026-11-08T10:00:00.000Z',
+          actor: { id: 'u1', fullName: 'Asha Rao', username: 'asha', avatarUrl: null },
+          data: { alertName: 'Jobs in Trichy', source: 'Acme Labs', publishedAt: '2026-11-08T09:00:00.000Z' },
+        }}
+      />,
+    );
+
+    expect(screen.getByText('Data Analyst')).toBeInTheDocument();
+    expect(screen.getByText(/by Acme Labs · published/)).toBeInTheDocument();
+    expect(screen.getByText('SQL and Python required')).toBeInTheDocument();
+    expect(screen.getByText('Alert: Jobs in Trichy')).toBeInTheDocument();
+  });
+});

@@ -25,6 +25,8 @@ export interface PublishedFeed {
   setDomain: (domain: string | undefined) => void;
   /** Repeats the ask that failed. */
   retry: () => void;
+  /** Reads the first page again and swaps it in when it arrives, keeping the posts on screen meanwhile (pull to refresh). */
+  refresh: () => Promise<void>;
   /** Fetches the next page behind the posts already shown. */
   loadMore: () => void;
 }
@@ -46,10 +48,12 @@ export function usePublishedFeed(): PublishedFeed {
   const inflight = useRef(false);
 
   const load = useCallback(
-    (offset: number, domainArg: string | undefined): Promise<void> => {
+    (offset: number, domainArg: string | undefined, quiet = false): Promise<void> => {
       if (inflight.current) return Promise.resolve();
       inflight.current = true;
-      if (offset === 0) {
+      if (quiet) {
+        // a refresh: no skeleton, no emptied list
+      } else if (offset === 0) {
         setPosts(null);
         setStatus("loading");
       } else {
@@ -70,6 +74,8 @@ export function usePublishedFeed(): PublishedFeed {
               return [...base, ...result.page.posts.filter((p) => !have.has(p.id))];
             });
           } else {
+            // A failed refresh leaves the posts that are already there alone.
+            if (quiet) return;
             failedOffset.current = offset;
             setStatus(result.status);
             setMessage(result.status === "unreachable" || result.status === "error" ? result.message : undefined);
@@ -90,6 +96,8 @@ export function usePublishedFeed(): PublishedFeed {
 
   const retry = useCallback(() => void load(failedOffset.current, domain), [domain, load]);
 
+  const refresh = useCallback(() => load(0, domain, true), [domain, load]);
+
   const setDomain = useCallback(
     (next: string | undefined) => {
       setDomainState(next);
@@ -103,5 +111,5 @@ export function usePublishedFeed(): PublishedFeed {
     void load(posts.length, domain);
   }, [posts, status, total, domain, load]);
 
-  return { posts, status, message, total, loadingMore, domain, setDomain, retry, loadMore };
+  return { posts, status, message, total, loadingMore, domain, setDomain, retry, refresh, loadMore };
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { latestDateOfBirth } from "@/lib/age";
 import type { RefObject } from "react";
 import type { StoredResume } from "@/lib/api/profileSetup";
 import ResumeUpload, { type ResumeOutcome } from "./ResumeUpload";
@@ -204,7 +205,7 @@ export default function StepAbout({
           type="date"
           value={form.dateOfBirth}
           min="1900-01-01"
-          max={new Date().toISOString().slice(0, 10)}
+          max={latestDateOfBirth()}
           onChange={(event) => {
             patch({ dateOfBirth: event.target.value });
             clearError("dateOfBirth");
@@ -217,7 +218,7 @@ export default function StepAbout({
           <FieldError message={errors.dateOfBirth} />
         ) : (
           <p id="dateOfBirth-help" className="mt-1 text-xs text-slate-500">
-            We use it only to know whether you are under 18, so we can protect your privacy as the law requires. It is never shown to anyone.
+            You must be at least 13 to use I2HUB. We use your date of birth only to protect your privacy as the law requires (people under 18 need a parent&apos;s consent). It is never shown to anyone.
           </p>
         )}
       </div>

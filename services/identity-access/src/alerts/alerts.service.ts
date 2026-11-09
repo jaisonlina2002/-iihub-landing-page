@@ -9,7 +9,9 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { alertHistory } from './alerts.history';
 import { type AlertConditions, anchorsFor, cityOf, parseConditions } from './alert-conditions';
+import { parseAlertText } from './alert-parser';
 import type { CreateAlertDto, UpdateAlertDto } from './dto/alert.dto';
 
 /** Alerts that show in the bell, per person. */
@@ -24,6 +26,7 @@ interface Row {
   bell: boolean;
   email: boolean;
   conditions: Prisma.JsonValue;
+  originalQuery: string | null;
   createdAt: Date;
 }
 
@@ -34,8 +37,16 @@ const view = (r: Row) => ({
   bell: r.bell,
   email: r.email,
   conditions: r.conditions as unknown as AlertConditions,
+  originalQuery: r.originalQuery,
   createdAt: r.createdAt,
 });
+
+/** Every match is available in the person's notifications; email is only an extra. There is no email-only alert. */
+function assertInApp(bell: boolean | undefined) {
+  if (bell === false) {
+    throw new BadRequestException('Alerts always appear in your notifications. You can choose whether to also get them by email.');
+  }
+}
 
 /** A person's own custom alerts: build, list, switch, change and remove them. */
 @Injectable()
@@ -51,14 +62,63 @@ export class AlertsService {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: MAX_ALERTS + MAX_EMAIL_ALERTS, // a person can never hold more than this
     });
-    return { items: rows.map(view), limits: { alerts: MAX_ALERTS, email: MAX_EMAIL_ALERTS } };
+    // How many posts each alert has matched, and when it last did (one grouped read for all of them).
+    const stats = rows.length
+      ? await this.prisma.alertMatch.groupBy({
+          by: ['ruleId'],
+          where: { ruleId: { in: rows.map((r) => r.id) } },
+          _count: { _all: true },
+          _max: { matchedAt: true },
+        })
+      : [];
+    const statOf = new Map(stats.map((g) => [g.ruleId, g]));
+    const items = rows.map((r) => ({
+      ...view(r),
+      matchCount: statOf.get(r.id)?._count._all ?? 0,
+      lastMatchedAt: statOf.get(r.id)?._max.matchedAt ?? null,
+    }));
+
+    // The names behind the school and organisation ids, so the screen can say them in words.
+    const schoolIds = new Set<string>();
+    const orgIds = new Set<string>();
+    for (const item of items) {
+      item.conditions.school?.ids?.forEach((id) => schoolIds.add(id));
+      item.conditions.org?.ids?.forEach((id) => orgIds.add(id));
+    }
+    const [schools, orgs] = await Promise.all([
+      schoolIds.size
+        ? this.prisma.institution.findMany({ where: { institutionId: { in: [...schoolIds] } }, select: { institutionId: true, name: true } })
+        : Promise.resolve([]),
+      orgIds.size
+        ? this.prisma.organization.findMany({ where: { id: { in: [...orgIds] } }, select: { id: true, legalName: true } })
+        : Promise.resolve([]),
+    ]);
+
+    return {
+      items,
+      limits: { alerts: MAX_ALERTS, email: MAX_EMAIL_ALERTS },
+      labels: {
+        school: Object.fromEntries(schools.map((r) => [r.institutionId, r.name])),
+        org: Object.fromEntries(orgs.map((r) => [r.id, r.legalName])),
+      },
+    };
+  }
+
+  /** Reads a sentence into proposed conditions. Saves nothing. */
+  parse(text: string) {
+    return parseAlertText(text);
+  }
+
+  /** Posts that matched the person's alerts (all, or one alert's), newest first. */
+  history(userId: string, opts: { ruleId?: string; cursor?: string; limit?: number }) {
+    return alertHistory(this.prisma, userId, opts);
   }
 
   async create(userId: string, dto: CreateAlertDto) {
     const conditions = await this.resolve(userId, parseConditions(dto.conditions));
-    const bell = dto.bell ?? true;
+    assertInApp(dto.bell);
+    const bell = true;
     const email = dto.email ?? false;
-    if (!bell && !email) throw new BadRequestException('Choose the bell, the email digest, or both');
 
     return this.prisma.$transaction(async (tx) => {
       // Counted inside the transaction, and the person's row is locked first, so
@@ -74,7 +134,14 @@ export class AlertsService {
       }
 
       const row = await tx.notificationRule.create({
-        data: { userId, name: dto.name.trim(), bell, email, conditions: conditions as unknown as Prisma.InputJsonValue },
+        data: {
+          userId,
+          name: dto.name.trim(),
+          bell,
+          email,
+          conditions: conditions as unknown as Prisma.InputJsonValue,
+          originalQuery: dto.originalQuery?.trim() || null,
+        },
       });
       await this.writeAnchors(tx, row.id, conditions);
       await this.audit.logAction(
@@ -90,9 +157,9 @@ export class AlertsService {
     if (!existing) throw new NotFoundException('Alert not found');
 
     const conditions = dto.conditions ? await this.resolve(userId, parseConditions(dto.conditions)) : null;
-    const bell = dto.bell ?? existing.bell;
+    assertInApp(dto.bell);
+    const bell = true;
     const email = dto.email ?? existing.email;
-    if (!bell && !email) throw new BadRequestException('Choose the bell, the email digest, or both');
 
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT user_id FROM users WHERE user_id = ${userId}::uuid FOR UPDATE`;
@@ -107,6 +174,7 @@ export class AlertsService {
         data: {
           ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
           ...(dto.enabled !== undefined ? { enabled: dto.enabled } : {}),
+          ...(dto.originalQuery !== undefined ? { originalQuery: dto.originalQuery.trim() || null } : {}),
           bell,
           email,
           ...(conditions ? { conditions: conditions as unknown as Prisma.InputJsonValue } : {}),

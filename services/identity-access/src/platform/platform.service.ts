@@ -3,10 +3,13 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 
 import { AuditService } from '../audit/audit.service';
+import { NotificationType } from '../notifications/notification-types';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   DECISION_ACTIONS,
@@ -48,6 +51,7 @@ export class PlatformService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   /** The admin when the credentials are right and the account is active, else null. */
@@ -179,7 +183,39 @@ export class PlatformService {
       );
     });
 
+    await this.tellOwner(kind, id, rule.to, reason);
     return { kind, id, status: rule.to, statusReason: rule.needsReason ? reason : null };
+  }
+
+  /**
+   * The verification result is a critical notification (bell and an immediate email) to the
+   * account that registered the organisation. A failure here never undoes the decision.
+   */
+  private async tellOwner(kind: OrgKindParam, id: string, status: string, reason: string | null): Promise<void> {
+    const approved = status === 'approved';
+    const rejected = status === 'rejected';
+    if (!this.notifications || (!approved && !rejected)) return;
+    try {
+      const row =
+        kind === 'organization'
+          ? await this.prisma.organization.findUnique({ where: { id }, select: { createdBy: true, legalName: true } })
+          : await this.prisma.institution.findUnique({ where: { institutionId: id }, select: { createdBy: true, name: true } });
+      const owner = row?.createdBy;
+      if (!owner) return;
+      const name = row && 'legalName' in row ? row.legalName : (row as { name: string }).name;
+      const type = approved ? NotificationType.VERIFICATION_APPROVED : NotificationType.VERIFICATION_REJECTED;
+      await this.notifications.write({
+        userId: owner,
+        type,
+        title: approved ? `${name} is verified` : `${name} was not verified`,
+        body: approved ? undefined : (reason ?? undefined),
+        entityType: kind,
+        entityId: id,
+        eventId: this.notifications.eventIdFor(type, kind, id, String(Date.now())),
+      });
+    } catch {
+      // The decision is saved and audited; the heads-up is best effort.
+    }
   }
 
   private async currentStatus(kind: OrgKindParam, id: string): Promise<string | null> {

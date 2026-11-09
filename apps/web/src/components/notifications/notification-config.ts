@@ -30,8 +30,7 @@ const baseHref = (notification: NotificationItem) => {
     case 'post':
       return notification.entityId ? `/post/${notification.entityId}` : '/feed';
     case 'user':
-      // There is no page for another person's profile yet; /network is where the person is.
-      return '/network';
+      return notification.actor?.username ? `/profile/${encodeURIComponent(notification.actor.username)}` : '/network';
     default:
       return '/feed';
   }

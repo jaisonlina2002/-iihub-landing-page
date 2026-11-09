@@ -1,12 +1,13 @@
 'use client';
 
 import LegalPage, { legalFrom } from '@/components/auth/LegalPage';
+import { LEGAL_VERSION_LINE, grievanceContactText } from '@/lib/legal';
 
 /**
  * Terms & Conditions destination: the Indian Innovators Hub User Agreement &
- * Terms of Use, effective 11 October 2026. When the text changes, bump
- * TERMS_VERSION in the identity service so new sign-ups record the version
- * they accepted.
+ * Terms of Use. When the text changes, change LEGAL_VERSION in lib/legal.ts and
+ * TERMS_VERSION in the identity service together, so new sign-ups record the
+ * version they accepted.
  */
 export default function TermsPage({ searchParams }: { searchParams?: { from?: string } }) {
   return (
@@ -15,7 +16,7 @@ export default function TermsPage({ searchParams }: { searchParams?: { from?: st
       current="terms"
       title="Terms & Conditions"
       subtitle="Indian Innovators Hub (IIHub) User Agreement & Terms of Use."
-      version="Version 2026-10-11 · Effective 11 October 2026"
+      version={LEGAL_VERSION_LINE}
       sections={[
         {
           heading: 'Purpose of the Platform',
@@ -29,7 +30,7 @@ export default function TermsPage({ searchParams }: { searchParams?: { from?: st
           heading: 'Eligibility and account accuracy',
           body: [
             'You must give accurate, current and complete information when you register, including your name, email, mobile number, institution, role and any professional or academic details we ask for.',
-            'You are at least 18 years old. If you are below 18, you may use IIHub only with the knowledge and consent of a parent, guardian or authorised institution representative.',
+            'You are at least 13 years old. If you are below 18, you may use IIHub only with the consent of a parent or legal guardian, and we may ask you to show it. We do not show targeted advertising to anyone.',
             'You will not create duplicate, fake, impersonated or unauthorised accounts. You will keep your login credentials confidential and you are responsible for activity under your account. You will promptly update incorrect profile, project, institution or contact information.',
             'IIHub may suspend or remove accounts that give false information, misuse the Platform or break these Terms.',
           ],
@@ -77,6 +78,15 @@ export default function TermsPage({ searchParams }: { searchParams?: { from?: st
           ],
         },
         {
+          heading: 'Reviews, alerts, suggestions and notifications',
+          body: [
+            'A public review on a post is a comment, and it is public content under these Terms. Be honest and respectful: do not post fake, paid-for or abusive reviews.',
+            'You can create custom alerts (up to 10, and up to 5 of those by email) that tell you about new posts matching conditions you choose. An alert looks only at the post and at the public profile of its author, and only when that author has a public profile and allows it. You can change or delete an alert at any time.',
+            'We may suggest people and organisations you may know, using public profile details such as school, organisation and city. You can switch this off for your own profile in Settings. You can connect, follow, block and unblock other people. A blocked person cannot connect with you.',
+            'Notifications about account security and decisions on your applications or verification cannot be switched off. Everything else you control in Settings.',
+          ],
+        },
+        {
           heading: 'Collaboration, hiring and deals',
           body: [
             'IIHub may help Users find collaborators, freelancers, mentors, sponsors, institutions and enterprises. Any internship, job, freelance work, project partnership, sponsorship, investment, licensing or co-founder arrangement is solely between the Users taking part. IIHub is not a party to those agreements unless it signs a separate written agreement.',
@@ -110,7 +120,7 @@ export default function TermsPage({ searchParams }: { searchParams?: { from?: st
         {
           heading: 'Termination and suspension',
           body: [
-            'You may delete or deactivate your account, subject to the Platform\'s account-closure process.',
+            'You may delete your account yourself in Settings under "Account deletion". Deleting it removes your profile, posts and personal details as the Privacy Policy explains, cannot be undone, and ends any unused credits. We keep the record of credit movements, with your personal details removed, because it is a financial record.',
             'IIHub may suspend or end your account immediately if you break these Terms, upload infringing or unlawful content, misuse the Platform or endanger other Users, fail to pay applicable fees, or engage in fraudulent, abusive or security-threatening conduct.',
             'On termination, IIHub may keep certain data as required by law, dispute resolution, fraud prevention or legitimate business records.',
           ],
@@ -149,7 +159,14 @@ export default function TermsPage({ searchParams }: { searchParams?: { from?: st
         {
           heading: 'Contact',
           body: [
-            'For questions, content reports, IP complaints, account deletion or legal notices, contact Indian Innovators Hub through the contact details published on www.indianinnovatorshub.in.',
+            'For questions, content reports, IP complaints or legal notices, contact Indian Innovators Hub through the contact details published on www.indianinnovatorshub.in.',
+          ],
+        },
+        {
+          heading: 'Grievance redressal',
+          body: [
+            grievanceContactText(),
+            'Under the Information Technology (Intermediary Guidelines and Digital Media Ethics Code) Rules, 2021 we acknowledge a complaint within 24 hours and aim to resolve it within 15 days. Complaints about personal data are handled as the Privacy Policy describes.',
           ],
         },
       ]}

@@ -1,7 +1,9 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
+  HttpCode,
   HttpException,
   HttpStatus,
   Param,
@@ -13,7 +15,10 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 
-import { CurrentSession } from '../auth/session/session.decorators';
+import { ConfigService } from '@nestjs/config';
+
+import { CurrentSession, Public } from '../auth/session/session.decorators';
+import { verifyUnsubscribeToken } from '../mail/email-templates';
 import type { SessionPrincipal } from '../auth/session/session.types';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
 import { ListNotificationsDto } from './dto/list-notifications.dto';
@@ -25,7 +30,19 @@ export class NotificationsController {
   constructor(
     private readonly notifications: NotificationsService,
     private readonly rateLimit: RateLimitService,
+    private readonly config: ConfigService,
   ) {}
+
+  /** The one-click link in every digest. No sign-in: the signed token is the proof. */
+  @Public()
+  @Post('unsubscribe')
+  @HttpCode(200)
+  async unsubscribe(@Body() body: { token?: string }) {
+    const userId = typeof body?.token === 'string' ? verifyUnsubscribeToken(body.token, this.config.get<string>('JWT_SECRET', '')) : null;
+    if (!userId) throw new BadRequestException('This link is not valid. Switch the digest off in Settings instead.');
+    await this.notifications.unsubscribeDigest(userId);
+    return { ok: true };
+  }
 
   @Get()
   async list(
