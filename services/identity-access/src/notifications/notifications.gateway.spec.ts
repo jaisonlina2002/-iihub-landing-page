@@ -10,7 +10,6 @@ import { NotificationsGateway } from './notifications.gateway';
  */
 describe('NotificationsGateway', () => {
   const userId = '11111111-1111-4111-8111-111111111111';
-  const emit = jest.fn();
   const redis = { duplicate: jest.fn(() => ({})), eval: jest.fn(async () => 1) };
   const sessions = { authenticate: jest.fn(async (token: string) => {
     if (token === 'good-token') return { userId, sessionId: 's1' };

@@ -115,7 +115,6 @@ describeDb('Alert archive (real database)', () => {
   }, 60_000);
 
   it('a second delete is a 404 and the slot is freed for a new alert', async () => {
-    const author = await person();
     const sub = await person();
     const made = await alerts.create(sub, { name: 'Jobs', conditions: { postTypes: ['job_opening'] } });
     await alerts.remove(sub, made.id);

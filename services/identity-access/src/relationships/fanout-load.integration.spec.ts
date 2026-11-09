@@ -10,7 +10,6 @@ import { Test, TestingModule } from '@nestjs/testing';
 
 import { AuditService } from '../audit/audit.service';
 import { alertCeiling, AlertMatcherService } from '../alerts/alert-matcher.service';
-import { AlertsService } from '../alerts/alerts.service';
 import { NotificationCacheService } from '../notifications/notification-cache.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -23,7 +22,8 @@ import { fanoutCeiling, OrgPostFanoutService } from './org-post-fanout.service';
 const databaseUrl = process.env.DATABASE_URL;
 const isCi = process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true' || process.env.VERCEL === '1';
 if (!databaseUrl && isCi) throw new Error('fanout load tests require DATABASE_URL.');
-const describeDb = databaseUrl ? describe : describe.skip;
+// Opt-in: it needs ~12 minutes and a scale database. Run with RUN_LOAD_TESTS=1.
+const describeDb = databaseUrl && process.env.RUN_LOAD_TESTS === '1' ? describe : describe.skip;
 
 /**
  * A.3: fan-out under load. One org post with 50k followers, and one post with
@@ -49,13 +49,6 @@ describeDb('Fan-out load (real database)', () => {
     del: jest.fn(async () => 0),
   };
   const eventIds = new Set<string>();
-  const write = jest.fn(async (input: Record<string, unknown>) => {
-    const eventId = input.eventId as string;
-    if (eventIds.has(eventId)) return null;
-    eventIds.add(eventId);
-    return {};
-  });
-
   const tag = () => randomUUID().slice(0, 8);
   const makeUser = async () => {
     const t = tag();
