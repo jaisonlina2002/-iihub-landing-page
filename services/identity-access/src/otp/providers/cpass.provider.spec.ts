@@ -64,40 +64,53 @@ describe('CpassOtpProvider', () => {
     expect(body.htmlbody).toContain('10 minutes');
   });
 
-  it('TC_AUTH_005: template key routes to /v1.1/email/template with merge vars', async () => {
+  it('sends the sign-up email from the code, even when an old template key is still set', async () => {
     await makeProvider({
       CPASS_EMAIL_TEMPLATE_KEY: '2518b.abc.k1.some-uuid.1a120677564',
     }).sendEmail('user@example.com', '654321');
 
     const { url, body } = firstCall();
-    expect(url).toBe('https://cpaas.zoho.in/v1.1/email/template');
-    expect(body.template_key).toBe('2518b.abc.k1.some-uuid.1a120677564');
+    expect(url).toBe('https://cpaas.zoho.in/v1.1/email');
+    expect(body.template_key).toBeUndefined();
     expect(body.from.address).toBe('verify@i2hub.in');
-    expect(body.to[0].email_address.address).toBe('user@example.com');
-    expect(body.merge_info.code).toBe('654321');
-    expect(body.merge_info.expiry_minutes).toBe('10');
-    // Subject/body live in the CPaaS template - not sent inline.
-    expect(body.subject).toBeUndefined();
-    expect(body.htmlbody).toBeUndefined();
+    expect(body.subject).toBe('Your I2HUB verification code is 654321');
+    expect(body.htmlbody).toContain('654321');
+    expect(body.textbody).toContain('654321');
   });
 
-  it('sends first_name as a template merge variable (first name only)', async () => {
+  it('attaches the logo and icon as inline images when their File Cache keys are set', async () => {
     await makeProvider({
-      CPASS_EMAIL_TEMPLATE_KEY: 'tmpl.key',
-    }).sendEmail('user@example.com', '654321', '  Asha ');
+      CPASS_INLINE_IMAGES: JSON.stringify({ logo: 'key.logo', lock: 'key.lock', check: 'key.unused' }),
+    }).sendEmail('user@example.com', '654321');
 
-    expect(firstCall().body.merge_info.first_name).toBe('Asha');
+    const { body } = firstCall();
+    expect(body.htmlbody).toContain('src="cid:logo"');
+    // Only the pictures this email uses are sent.
+    expect(body.inline_images).toEqual([
+      { cid: 'logo', file_cache_key: 'key.logo' },
+      { cid: 'lock', file_cache_key: 'key.lock' },
+    ]);
+  });
+
+  it('still sends when no inline image keys are set (pictures are simply missing)', async () => {
+    await makeProvider().sendEmail('user@example.com', '654321');
+
+    expect(firstCall().body.inline_images).toBeUndefined();
+  });
+
+  it('greets by first name', async () => {
+    await makeProvider().sendEmail('user@example.com', '654321', '  Asha ');
+
+    expect(firstCall().body.htmlbody).toContain('Hi Asha,');
   });
 
   it('falls back to a neutral greeting when no name is known', async () => {
-    await makeProvider({
-      CPASS_EMAIL_TEMPLATE_KEY: 'tmpl.key',
-    }).sendEmail('user@example.com', '654321');
+    await makeProvider().sendEmail('user@example.com', '654321');
 
-    expect(firstCall().body.merge_info.first_name).toBe('there');
+    expect(firstCall().body.htmlbody).toContain('Hi there,');
   });
 
-  it('escapes the name in the inline (no template) body', async () => {
+  it('escapes the name in the email body', async () => {
     await makeProvider().sendEmail('user@example.com', '123456', 'A&B');
 
     expect(firstCall().body.htmlbody).toContain('Hi A&amp;B,');

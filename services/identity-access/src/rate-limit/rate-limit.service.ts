@@ -130,6 +130,11 @@ export class RateLimitService {
     return this.check(`rate:notif-list:${userId}`, RATE_LIMITS.NOTIFICATION_LIST);
   }
 
+  /** Unsubscribe link (E.1): per-IP, unauthenticated. */
+  async checkUnsubscribe(ip: string) {
+    return this.check(`rate:unsubscribe:${ip}`, RATE_LIMITS.UNSUBSCRIBE);
+  }
+
   /** Coarse flood tripwire on authenticated traffic, per IP. Not a control. */
   async checkIpCeiling(ip: string) {
     return this.check(`rate:ip-ceiling:${ip}`, RATE_LIMITS.IP_CEILING);

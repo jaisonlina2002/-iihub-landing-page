@@ -11,9 +11,10 @@ import {
   Post,
   Put,
   Query,
+  Req,
   Res,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 
 import { ConfigService } from '@nestjs/config';
 
@@ -33,13 +34,27 @@ export class NotificationsController {
     private readonly config: ConfigService,
   ) {}
 
-  /** The one-click link in every digest. No sign-in: the signed token is the proof. */
+  /** The one-click link in every digest. No sign-in: the signed token is the proof.
+   *  E.1: expiry enforced in the token, replay is idempotent (digest switched off again), rate-limited per IP. */
   @Public()
   @Post('unsubscribe')
   @HttpCode(200)
-  async unsubscribe(@Body() body: { token?: string }) {
+  async unsubscribe(
+    @Body() body: { token?: string },
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const ip = req.ip ?? req.socket?.remoteAddress ?? 'unknown';
+    const limit = await this.rateLimit.checkUnsubscribe(ip);
+    if (!limit.allowed) {
+      res.header('Retry-After', String(limit.retryAfter));
+      throw new HttpException(
+        { statusCode: 429, message: 'Too many requests', retryAfter: limit.retryAfter },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
     const userId = typeof body?.token === 'string' ? verifyUnsubscribeToken(body.token, this.config.get<string>('JWT_SECRET', '')) : null;
-    if (!userId) throw new BadRequestException('This link is not valid. Switch the digest off in Settings instead.');
+    if (!userId) throw new BadRequestException('This link is not valid or has expired. Switch the digest off in Settings instead.');
     await this.notifications.unsubscribeDigest(userId);
     return { ok: true };
   }

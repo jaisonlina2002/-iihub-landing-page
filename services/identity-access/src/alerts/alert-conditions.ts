@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 
 import { ACCOUNT_ROLES } from '../auth/registration/registration.constants';
 import { POST_TYPES } from '../posts/post-types.constants';
-import { knownCity, stateOf } from './places';
+import { citiesWithin, coordsFor, distanceKm, knownCity, stateOf } from './places';
 
 /**
  * What a custom alert can look at. Every condition is optional, all of them
@@ -27,6 +27,8 @@ export interface AlertConditions {
   school?: { me?: boolean; ids?: string[] };
   org?: { ids: string[] };
   place?: { cities?: string[]; states?: string[] };
+  /** Radius: posts whose place is within withinKm of the named city centre (B.3). */
+  near?: { city: string; withinKm: number };
   following?: true;
   city?: { me?: boolean; names?: string[] };
   roles?: string[];
@@ -41,7 +43,8 @@ export const MAX_ITEMS = 10;
 export const MAX_TEXT = 40;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const WORD = /^[\p{L}\p{N}]{3,30}$/u;
-const KNOWN = new Set(['school', 'org', 'place', 'following', 'city', 'roles', 'skills', 'postTypes', 'tags', 'keywords', 'keywordsAll']);
+const KNOWN = new Set(['school', 'org', 'place', 'near', 'following', 'city', 'roles', 'skills', 'postTypes', 'tags', 'keywords', 'keywordsAll']);
+export const NEAR_MAX_KM = 500;
 const POST_TYPE_IDS = new Set<string>(POST_TYPES.map((t) => t.id));
 
 /** The first part of a location: "Chennai, Tamil Nadu" -> "chennai". */
@@ -112,6 +115,20 @@ export function parseConditions(raw: unknown): AlertConditions {
     out.place = { ...(cities.length ? { cities } : {}), ...(states.length ? { states } : {}) };
   }
 
+  if (input.near !== undefined) {
+    const n = input.near as { city?: unknown; withinKm?: unknown };
+    if (typeof n !== 'object' || n === null) throw new BadRequestException('near must be an object');
+    if (typeof n.city !== 'string' || !n.city.trim()) throw new BadRequestException('near needs a city');
+    const cityRaw = n.city.split(',')[0]!.trim().toLowerCase();
+    const city = knownCity(cityRaw)?.city ?? cityRaw;
+    if (!coordsFor(city)) throw new BadRequestException('near: we do not know that city yet');
+    const withinKm = typeof n.withinKm === 'number' ? n.withinKm : Number(n.withinKm);
+    if (!Number.isFinite(withinKm) || withinKm < 1 || withinKm > NEAR_MAX_KM) {
+      throw new BadRequestException(`near: withinKm must be 1 to ${NEAR_MAX_KM}`);
+    }
+    out.near = { city, withinKm };
+  }
+
   if (input.following !== undefined) {
     if (input.following !== true) throw new BadRequestException('following must be true');
     out.following = true;
@@ -165,7 +182,7 @@ export function parseConditions(raw: unknown): AlertConditions {
 }
 
 export interface Anchor {
-  facet: 'school' | 'org' | 'tag' | 'keyword' | 'skill' | 'pcity' | 'pstate' | 'follow' | 'city' | 'role' | 'type';
+  facet: 'school' | 'org' | 'tag' | 'keyword' | 'skill' | 'pcity' | 'pstate' | 'follow' | 'city' | 'role' | 'type' | 'near';
   value: string;
 }
 
@@ -178,6 +195,15 @@ export interface Anchor {
 export function anchorsFor(c: AlertConditions): Anchor[] {
   const pick = (facet: Anchor['facet'], values: readonly string[] | undefined): Anchor[] | null =>
     values && values.length ? values.map((value) => ({ facet, value })) : null;
+  // Radius rules anchor as the near facet itself, expanded to city rows so a
+  // post in any city inside the radius finds the rule (facetsOf emits pcity,
+  // and the matcher also probes near directly — see below).
+  const near = c.near
+    ? [
+        { facet: 'near' as const, value: c.near.city },
+        ...citiesWithin(c.near.city, c.near.withinKm).slice(0, 64).map((city) => ({ facet: 'pcity' as const, value: city })),
+      ]
+    : null;
   return (
     pick('school', c.school?.ids) ??
     pick('org', c.org?.ids) ??
@@ -185,6 +211,7 @@ export function anchorsFor(c: AlertConditions): Anchor[] {
     pick('keyword', c.keywords) ??
     pick('keyword', c.keywordsAll && c.keywordsAll.length ? [c.keywordsAll.reduce((a, b) => (b.length > a.length ? b : a))] : undefined) ??
     pick('skill', c.skills) ??
+    near ??
     pick('pcity', c.place?.cities) ??
     pick('pstate', c.place?.states) ??
     (c.following ? [{ facet: 'follow' as const, value: '1' }] : null) ??
@@ -201,7 +228,7 @@ export interface PostFacts {
   tags: ReadonlySet<string>;
   words: ReadonlySet<string>;
   /** Where the post is: its own location, else (only if the author's profile is public) the author's city. */
-  place: { city: string | null; state: string | null };
+  place: { city: string | null; state: string | null; lat?: number; lng?: number };
   /** The post was made as an organisation or an institution page, which a person can follow. */
   byPage: boolean;
   author: {
@@ -248,6 +275,11 @@ export function matches(c: AlertConditions, post: PostFacts, ctx: RuleContext = 
     const inState = post.place.state !== null && (c.place.states ?? []).includes(post.place.state);
     if (!inCity && !inState) return false;
   }
+  if (c.near) {
+    const centre = coordsFor(c.near.city);
+    if (!centre || post.place.lat === undefined || post.place.lng === undefined) return false;
+    if (distanceKm(centre, { lat: post.place.lat, lng: post.place.lng }) > c.near.withinKm) return false;
+  }
   if (c.following && !(post.byPage && ctx.follows)) return false;
   if (c.roles && !overlaps(c.roles, post.author.roles)) return false;
   if (c.skills && !overlaps(c.skills, post.author.skills)) return false;
@@ -262,6 +294,10 @@ export function matches(c: AlertConditions, post: PostFacts, ctx: RuleContext = 
 export function facetsOf(post: PostFacts): Anchor[] {
   const out: Anchor[] = [{ facet: 'type', value: post.postType }];
   if (post.place.city) out.push({ facet: 'pcity', value: post.place.city });
+  // Radius: emit a near probe per plausible centre is too broad; instead, the
+  // anchor expansion (anchorsFor) puts pcity rows for in-radius cities, and
+  // matches() does the exact distance check. Also emit near for the post's own city.
+  if (post.place.city) out.push({ facet: 'near', value: post.place.city });
   if (post.place.state) out.push({ facet: 'pstate', value: post.place.state });
   if (post.byPage) out.push({ facet: 'follow', value: '1' });
   for (const v of post.tags) out.push({ facet: 'tag', value: v });

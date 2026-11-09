@@ -4,6 +4,12 @@ import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 export const SEARCH_MIN_CHARS = 2;
+/** Post titles are matched with pg_trgm, which has nothing to look up below three characters. */
+const POST_SEARCH_MIN_CHARS = 3;
+/** How many of the newest posts step 1 reads before giving up and asking the trigram index. */
+const POST_SEARCH_WINDOW = 20000;
+/** Extra candidates step 1 keeps so blocked authors removed afterwards do not shrink the page. */
+const POST_SEARCH_BLOCK_SLACK = 20;
 export const SEARCH_MAX_CHARS = 80;
 export const SEARCH_MAX_PAGE = 30;
 export const SUGGEST_PER_KIND = 4;
@@ -185,25 +191,48 @@ export class SearchService {
   private async posts(viewerId: string, p: Pattern, cursor: string | null | undefined, take: number): Promise<Page<Record<string, unknown>>> {
     const c = decode(cursor, 2);
     if (c && (Number.isNaN(Date.parse(c[0]!)) || !UUID.test(c[1]!))) throw invalid();
+    // Trigram matching needs at least three characters; with two, the GIN index is scanned
+    // end to end (measured 2.3 s on 1M posts), so short terms match no posts. People and
+    // organisations still search from SEARCH_MIN_CHARS.
+    if (p.text.length < POST_SEARCH_MIN_CHARS) return { items: [], nextCursor: null };
     const after = c ? Prisma.sql`AND (p.published_at, p.id) < (${new Date(c[0]!)}, ${c[1]!}::uuid)` : Prisma.empty;
-    const rows = await this.prisma.$queryRaw<
-      { id: string; post_type: string; title: string | null; body: string | null; published_at: Date; author_name: string; author_avatar: string | null }[]
-    >(Prisma.sql`
-      SELECT p.id, p.post_type, p.title, left(p.body, 240) AS body, p.published_at,
-             a.full_name AS author_name, a.avatar_url AS author_avatar
-        FROM posts p
-        JOIN users a ON a.user_id = p.author_id
-       WHERE p.status = 'published' AND p.deleted_at IS NULL
-         AND lower(p.title) LIKE ${p.like}
-         AND NOT EXISTS (
+    type Row = { id: string; post_type: string; title: string | null; body: string | null; published_at: Date; author_name: string; author_avatar: string | null };
+    // The planner cannot pick between "walk the newest posts" (right for a common term) and
+    // "ask the trigram index" (right for a rare one), and a wrong pick costs seconds to
+    // minutes. So it is two explicit, bounded steps that share one outer query.
+    const run = (candidates: Prisma.Sql) =>
+      this.prisma.$queryRaw<Row[]>(Prisma.sql`
+        WITH cand AS MATERIALIZED (${candidates})
+        SELECT p.id, p.post_type, p.title, left(p.body, 240) AS body, p.published_at,
+               a.full_name AS author_name, a.avatar_url AS author_avatar
+          FROM cand
+          JOIN posts p ON p.id = cand.id
+          JOIN users a ON a.user_id = p.author_id
+         WHERE NOT EXISTS (
            SELECT 1 FROM user_connections b
             WHERE b.status = 'blocked'
               AND ((b.requester_id = p.author_id AND b.addressee_id = ${viewerId}::uuid)
                 OR (b.requester_id = ${viewerId}::uuid AND b.addressee_id = p.author_id)))
-         ${after}
-       ORDER BY p.published_at DESC, p.id DESC
-       LIMIT ${take + 1}
-    `);
+         ORDER BY p.published_at DESC, p.id DESC
+         LIMIT ${take + 1}
+      `);
+    // Step 1: the newest POST_SEARCH_WINDOW posts, read index-only from posts_search_recent_title_idx
+    // (it carries the title). A common term fills the page here in a few milliseconds.
+    let rows = await run(Prisma.sql`
+      SELECT w.id FROM (
+        SELECT p.id, p.title, p.published_at FROM posts p
+         WHERE p.status = 'published' AND p.deleted_at IS NULL ${after}
+         ORDER BY p.published_at DESC, p.id DESC
+         LIMIT ${POST_SEARCH_WINDOW}) w
+       WHERE lower(w.title) LIKE ${p.like}
+       ORDER BY w.published_at DESC, w.id DESC
+       LIMIT ${take + 1 + POST_SEARCH_BLOCK_SLACK}`);
+    // Step 2: the window was too sparse, so the term is rare: the trigram index finds every match.
+    if (rows.length < take + 1) {
+      rows = await run(Prisma.sql`
+        SELECT p.id FROM posts p
+         WHERE p.status = 'published' AND p.deleted_at IS NULL AND lower(p.title) LIKE ${p.like} ${after}`);
+    }
     const items = rows.slice(0, take);
     const last = items[items.length - 1];
     return {
