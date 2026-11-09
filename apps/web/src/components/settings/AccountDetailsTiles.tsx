@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 
 import ContactDialog from "@/components/account/ContactDialog";
 import { announceAccountUpdated } from "@/components/app/profileEvents";
+import { dateOfBirthProblem, latestDateOfBirth } from "@/lib/age";
 import { AccountError, setDateOfBirth, updateName, type AccountDetails, type ContactChannel } from "@/lib/api/account";
 
 import { rowButton } from "./SettingsCard";
@@ -143,11 +144,10 @@ function DateOfBirthRow({ value }: { value: string }) {
   const [draft, setDraft] = useState(value);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const today = new Date().toISOString().slice(0, 10);
 
   async function save() {
-    if (!draft) return setError("Enter your date of birth.");
-    if (draft > today) return setError("Your date of birth cannot be in the future.");
+    const problem = dateOfBirthProblem(draft);
+    if (problem) return setError(problem);
     setSaving(true);
     setError(null);
     try {
@@ -197,7 +197,7 @@ function DateOfBirthRow({ value }: { value: string }) {
         }}
         className="mt-2 space-y-2"
       >
-        <input aria-label="Date of birth" type="date" value={draft} min="1900-01-01" max={today} onChange={(e) => setDraft(e.target.value)} className={field} />
+        <input aria-label="Date of birth" type="date" value={draft} min="1900-01-01" max={latestDateOfBirth()} onChange={(e) => setDraft(e.target.value)} className={field} />
         {error ? <p role="alert" className="text-xs font-medium text-rose-600">{error}</p> : null}
         <div className="flex gap-2">
           <button type="submit" disabled={saving} className={editingRowButton}>

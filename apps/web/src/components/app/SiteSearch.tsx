@@ -5,6 +5,8 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
 
+import { SuggestionPanel, useSearchSuggestions } from './SearchSuggestions';
+
 /**
  * Where a typed search goes. One function so the bar and the search page can
  * never disagree: `/search?q=…`, or bare `/search` for an empty field (the page
@@ -28,6 +30,10 @@ export default function SiteSearch() {
   const pathname = usePathname() ?? '';
   const router = useRouter();
   const [value, setValue] = useState('');
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState<string | null>(null);
+  const { options } = useSearchSuggestions(value);
+  const showPanel = open && options.length > 0;
 
   // Keep the bar in step with the address bar (a shared link, or the page's own
   // field). Reading window.location avoids useSearchParams, which would force
@@ -45,10 +51,12 @@ export default function SiteSearch() {
           className="w-full max-w-md"
           onSubmit={(event) => {
             event.preventDefault();
-            router.push(searchHref(value));
+            setOpen(false);
+            const chosen = options.find((option) => option.key === active);
+            router.push(chosen ? chosen.href : searchHref(value));
           }}
         >
-          <div className="relative">
+          <div className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false); }}>
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#c7d2fe]"
               strokeWidth={2}
@@ -58,12 +66,40 @@ export default function SiteSearch() {
               type="search"
               name="q"
               value={value}
-              onChange={(event) => setValue(event.target.value)}
+              onChange={(event) => {
+                setValue(event.target.value);
+                setOpen(true);
+                setActive(null);
+              }}
+              onFocus={() => setOpen(true)}
+              role="combobox"
+              aria-expanded={showPanel}
+              aria-controls="site-search-suggestions"
+              aria-autocomplete="list"
+              aria-activedescendant={active ? `site-search-suggestions-${active}` : undefined}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  setOpen(false);
+                  return;
+                }
+                if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && options.length > 0) {
+                  event.preventDefault();
+                  setOpen(true);
+                  const index = options.findIndex((option) => option.key === active);
+                  const next = event.key === 'ArrowDown' ? index + 1 : index - 1;
+                  setActive(next < 0 ? null : options[next % options.length]!.key);
+                }
+              }}
               placeholder="Search posts, people, colleges…"
               aria-label="Search posts, people and colleges"
               autoComplete="off"
               className="h-10 w-full rounded-full border border-white/20 bg-white/10 pl-9 pr-3 text-sm text-white transition-colors placeholder:text-[#c7d2fe]/80 hover:bg-white/15 focus:border-white/50 focus:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white [&::-webkit-search-cancel-button]:hidden"
             />
+            {showPanel ? (
+              <div className="absolute left-0 right-0 top-full z-50 mt-2">
+                <SuggestionPanel id="site-search-suggestions" options={options} activeKey={active} query={value} onPick={() => setOpen(false)} />
+              </div>
+            ) : null}
           </div>
         </form>
       </div>

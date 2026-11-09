@@ -14,6 +14,8 @@ import {
 import { useNotificationsSocket, type NotificationSocketPayload } from '@/lib/notifications/useNotificationsSocket';
 import { notificationPresentation } from '@/components/notifications/notification-config';
 import NotificationContent from '@/components/notifications/NotificationContent';
+import NotificationGroupRow from '@/components/notifications/NotificationGroupRow';
+import { groupNotifications } from '@/lib/notifications/group';
 
 import BarPopover from './BarPopover';
 
@@ -184,7 +186,21 @@ export default function NotificationBell() {
               ) : null}
             </div>
             <ul className="divide-y divide-slate-100">
-              {items.map((notification) => {
+              {groupNotifications(items).map((row) => {
+                if (row.kind === 'group') {
+                  return (
+                    <li key={`group-${row.ruleId}`}>
+                      <NotificationGroupRow
+                        group={row}
+                        onOpen={(notification) => void openNotification(notification)}
+                        footerFor={(notification) => (
+                          <span className="mt-1 block text-[11px] font-medium text-slate-400">{timeAgo(notification.createdAt)}</span>
+                        )}
+                      />
+                    </li>
+                  );
+                }
+                const notification = row.notification;
                 return (
                   <li key={notification.id}>
                     <button

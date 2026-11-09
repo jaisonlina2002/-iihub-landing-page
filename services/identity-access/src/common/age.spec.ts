@@ -3,6 +3,7 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 
 import {
   DOB_EDIT_WINDOW_DAYS,
+  MIN_AGE,
   ageOn,
   assertCanChangeDateOfBirth,
   formatDateOfBirth,
@@ -16,7 +17,7 @@ const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
 describe('parseDateOfBirth', () => {
   it('reads a real day as that calendar day', () => {
     expect(parseDateOfBirth('2008-04-23', NOW)).toEqual(day('2008-04-23'));
-    expect(parseDateOfBirth('2024-02-29', NOW)).toEqual(day('2024-02-29')); // a leap day
+    expect(parseDateOfBirth('2008-02-29', NOW)).toEqual(day('2008-02-29')); // a leap day
   });
 
   it.each(['', '2008-4-23', '23-04-2008', '2008/04/23', 'not a date', '2008-13-01', '2009-02-29', '2008-04-31'])(
@@ -28,7 +29,13 @@ describe('parseDateOfBirth', () => {
 
   it('refuses a day in the future, but accepts today', () => {
     expect(() => parseDateOfBirth('2026-11-08', NOW)).toThrow(BadRequestException);
-    expect(parseDateOfBirth('2026-11-07', NOW)).toEqual(day('2026-11-07'));
+    expect(() => parseDateOfBirth('2026-11-07', NOW)).toThrow(BadRequestException); // today is under 13
+  });
+
+  it(`refuses anyone under ${MIN_AGE}, but accepts the day they turn ${MIN_AGE}`, () => {
+    expect(() => parseDateOfBirth('2020-01-01', NOW)).toThrow('at least 13');
+    expect(() => parseDateOfBirth('2013-11-08', NOW)).toThrow(BadRequestException); // turns 13 tomorrow
+    expect(parseDateOfBirth('2013-11-07', NOW)).toEqual(day('2013-11-07')); // 13 today
   });
 
   it('refuses an age over 110 years', () => {

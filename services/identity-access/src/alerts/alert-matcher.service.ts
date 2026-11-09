@@ -1,19 +1,29 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type Redis from 'ioredis';
 
-import { isAdult } from '../common/age';
+import { Prisma } from '../generated/prisma/client';
 import { NotificationType } from '../notifications/notification-types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import { type AlertConditions, type PostFacts, cityOf, facetsOf, matches, wordsOf } from './alert-conditions';
+import { resolvePlace } from './places';
 
 /** Rules read from the database per round. */
 export const PAGE = 1000;
-/** One post can notify at most this many people. */
+/** One post can match at most this many alerts. */
 export const MAX_PER_POST = 5000;
-/** One person gets at most this many alert notifications a day, however busy the feed. */
+/** One person gets at most this many matches a day, however busy the feed. */
 export const MAX_PER_USER_PER_DAY = 50;
+/** A post is tried this many times before its job is given up. */
+export const MAX_JOB_ATTEMPTS = 5;
+/** How long a worker holds a job; if it dies, another retries after this. */
+export const JOB_LEASE_MINUTES = 5;
+export const JOB_BATCH = 20;
+/** Matches are kept this long, like notifications. */
+export const MATCH_RETENTION_DAYS = 60;
+/** The short description on a card. */
+export const EXCERPT_CHARS = 140;
 
 /** The tags of a post as saved: a list, or a comma-separated string. */
 function tagsOf(details: unknown): string[] {
@@ -26,16 +36,37 @@ function tagsOf(details: unknown): string[] {
     .slice(0, 30);
 }
 
+/** Where the post itself says it is: its location, or the venue of an event. */
+export function postLocationText(details: unknown): string | null {
+  const d = (details ?? {}) as Record<string, unknown>;
+  for (const key of ['location', 'venue', 'city']) {
+    const v = d[key];
+    if (typeof v === 'string' && v.trim()) return v.trim();
+  }
+  return null;
+}
+
+const excerptOf = (text: string | null | undefined) => {
+  const flat = (text ?? '').replace(/\s+/g, ' ').trim();
+  return flat.length > EXCERPT_CHARS ? `${flat.slice(0, EXCERPT_CHARS - 1)}…` : flat;
+};
+
 /**
- * Turns a newly published post into notifications for the people whose custom
- * alerts it matches.
+ * Turns a newly published post into matches (and, for alerts that use the bell,
+ * notifications) for the people whose custom alerts it fits.
  *
- * It never compares the post with every rule. The post's facts (its type, tags,
- * words, and the author's public school, organisation, city, personas and
- * skills) are looked up in the anchors table, which returns only the rules that
- * share one of them; those few are then checked in full. Work is paged and
- * capped per post and per person, and a failure is logged, never raised, so it
- * can never undo the publish.
+ * - Publishing adds a row to alert_match_jobs in its own transaction; a worker
+ *   claims it (SKIP LOCKED), so a restart cannot lose a post and several
+ *   workers never match the same post twice.
+ * - The post is never compared with every alert. Its facts (type, tags, words,
+ *   place, and the author's public school, organisation, city, personas and
+ *   skills) are looked up in the anchors table, which returns only the alerts
+ *   that share one of them; those few are then checked in full.
+ * - Every match is recorded in alert_matches (unique per alert and post). A bell
+ *   alert also writes a notification through NotificationsService.write; an
+ *   email-only alert does not, and waits for the daily digest.
+ * - Only alerts created before the post was published can match it.
+ * - Work is paged and capped per post and per person.
  */
 @Injectable()
 export class AlertMatcherService {
@@ -47,22 +78,72 @@ export class AlertMatcherService {
     @Optional() @Inject(REDIS_CLIENT) private readonly redis?: Redis,
   ) {}
 
-  /** Fire and forget from the publish path. */
+  /** Fast path after a publish commits: try this post's job now. The worker is the safety net. */
   onPublished(postId: string): void {
-    void this.run(postId).catch((error: unknown) =>
+    void this.processOne(postId).catch((error: unknown) =>
       this.logger.warn(`alert.match.failed post=${postId} ${error instanceof Error ? error.message : 'unknown'}`),
     );
   }
 
-  /** Returns how many notifications were written (for tests and logs). */
+  /** Claims and runs due jobs. Returns how many posts were processed. */
+  async drain(limit = JOB_BATCH): Promise<number> {
+    const claimed = await this.prisma.$queryRaw<{ post_id: string; attempts: number }[]>(Prisma.sql`
+      UPDATE alert_match_jobs
+         SET attempts = attempts + 1, next_attempt_at = now() + make_interval(mins => ${JOB_LEASE_MINUTES})
+       WHERE post_id IN (
+         SELECT post_id FROM alert_match_jobs
+          WHERE status = 'pending' AND next_attempt_at <= now()
+          ORDER BY next_attempt_at LIMIT ${limit}
+          FOR UPDATE SKIP LOCKED)
+      RETURNING post_id, attempts`);
+    for (const job of claimed) await this.finish(job.post_id, job.attempts);
+    return claimed.length;
+  }
+
+  /** Deletes finished jobs after a week, and matches after 60 days (like notifications), in small batches. */
+  async purge(now: Date = new Date()): Promise<number> {
+    const { count } = await this.prisma.alertMatchJob.deleteMany({
+      where: { status: { in: ['done', 'failed'] }, createdAt: { lt: new Date(now.getTime() - 7 * 86_400_000) } },
+    });
+    const cutoff = new Date(now.getTime() - MATCH_RETENTION_DAYS * 86_400_000);
+    let removed = count;
+    for (;;) {
+      const deleted = await this.prisma.$executeRaw`
+        DELETE FROM alert_matches WHERE id IN (
+          SELECT id FROM alert_matches WHERE matched_at < ${cutoff} ORDER BY matched_at LIMIT 5000)`;
+      removed += deleted;
+      if (deleted < 5000) return removed;
+    }
+  }
+
+  private async processOne(postId: string): Promise<void> {
+    const claimed = await this.prisma.$queryRaw<{ post_id: string; attempts: number }[]>(Prisma.sql`
+      UPDATE alert_match_jobs
+         SET attempts = attempts + 1, next_attempt_at = now() + make_interval(mins => ${JOB_LEASE_MINUTES})
+       WHERE post_id = ${postId}::uuid AND status = 'pending' AND next_attempt_at <= now()
+      RETURNING post_id, attempts`);
+    for (const job of claimed) await this.finish(job.post_id, job.attempts);
+  }
+
+  private async finish(postId: string, attempts: number): Promise<void> {
+    try {
+      await this.run(postId);
+      await this.prisma.alertMatchJob.update({ where: { postId }, data: { status: 'done' } });
+    } catch (error) {
+      this.logger.warn(`alert.match.failed post=${postId} attempt=${attempts} ${error instanceof Error ? error.message : 'unknown'}`);
+      if (attempts >= MAX_JOB_ATTEMPTS) await this.prisma.alertMatchJob.update({ where: { postId }, data: { status: 'failed' } });
+    }
+  }
+
+  /** Matches one post. Safe to run again: it returns how many NEW matches it recorded. */
   async run(postId: string): Promise<number> {
     const post = await this.prisma.post.findFirst({
       where: { id: postId, status: 'published', deletedAt: null },
       select: {
-        id: true, authorId: true, postType: true, title: true, body: true, details: true, accountType: true, accountId: true,
+        id: true, authorId: true, postType: true, title: true, body: true, details: true, accountType: true, accountId: true, publishedAt: true,
         author: {
           select: {
-            visibility: true, allowAlertMatching: true, dateOfBirth: true, location: true, skills: true, accountRole: true, institutionId: true,
+            fullName: true, visibility: true, allowAlertMatching: true, location: true, skills: true, accountRole: true, institutionId: true,
             educations: { select: { institutionId: true } },
             employment: { select: { organizationId: true } },
           },
@@ -81,15 +162,21 @@ export class AlertMatcherService {
     if (post.accountType === 'organization') orgIds.add(post.accountId.toLowerCase());
     if (post.accountType === 'institution') schoolIds.add(post.accountId.toLowerCase());
 
+    // Who the author is can be matched only when the profile is public and the author allows it.
+    const authorPublic = a.visibility === 'public' && a.allowAlertMatching;
+
+    // Where the post is: what it says itself; only if it says nothing, the author's public city.
+    let place = resolvePlace(postLocationText(post.details));
+    if (!place.city && !place.state && authorPublic) place = resolvePlace(a.location);
+
     const facts: PostFacts = {
       postType: post.postType,
       tags: new Set(tagsOf(post.details)),
-      words: wordsOf(post.title, (post.body ?? '').slice(0, 1000)),
+      words: wordsOf(post.title, (post.body ?? '').slice(0, 1000), postLocationText(post.details)),
+      place,
+      byPage: post.accountType === 'organization',
       author: {
-        // Who the author is can be matched only when the profile is public, the
-        // author allows it, and they are known to be 18 or older (DPDP Act s.9:
-        // a child's data is not profiled, and an unknown age counts as a child).
-        public: a.visibility === 'public' && a.allowAlertMatching && isAdult(a.dateOfBirth),
+        public: authorPublic,
         schoolIds,
         orgIds,
         city: cityOf(a.location),
@@ -101,9 +188,18 @@ export class AlertMatcherService {
     const facets = facetsOf(facts);
     if (facets.length === 0) return 0;
 
-    let written = 0;
+    // The name shown as "by": the page's name for a page post, else the person's.
+    let source = a.fullName;
+    if (post.accountType === 'organization') {
+      source = (await this.prisma.organization.findUnique({ where: { id: post.accountId }, select: { legalName: true } }))?.legalName ?? source;
+    } else if (post.accountType === 'institution') {
+      source = (await this.prisma.institution.findUnique({ where: { institutionId: post.accountId }, select: { name: true } }))?.name ?? source;
+    }
+    const publishedAt = post.publishedAt ?? new Date();
+
+    let recorded = 0;
     let after = '00000000-0000-0000-0000-000000000000';
-    while (written < MAX_PER_POST) {
+    while (recorded < MAX_PER_POST) {
       const found = await this.prisma.notificationRuleAnchor.findMany({
         where: { ruleId: { gt: after }, OR: facets.map((f) => ({ facet: f.facet, value: f.value })) },
         select: { ruleId: true },
@@ -115,34 +211,66 @@ export class AlertMatcherService {
       after = found[found.length - 1]!.ruleId;
 
       const rules = await this.prisma.notificationRule.findMany({
-        where: { id: { in: found.map((f) => f.ruleId) }, enabled: true, bell: true, userId: { not: post.authorId } },
+        where: {
+          id: { in: found.map((f) => f.ruleId) },
+          enabled: true,
+          userId: { not: post.authorId },
+          createdAt: { lte: publishedAt }, // a new alert never reaches back to older posts
+        },
         select: { id: true, userId: true, name: true, conditions: true },
       });
+      // Every match is a notification, unless the person has turned the whole bell off (it is still listed on the Alerts page).
+      const bellOn = await this.notifications.bellOn([...new Set(rules.map((r) => r.userId))]);
+
+      // Who among these follows the page that made the post (one query for the whole round).
+      const wantsFollow = rules.filter((r) => (r.conditions as unknown as AlertConditions).following).map((r) => r.userId);
+      const followers = new Set<string>(
+        wantsFollow.length && post.accountType === 'organization'
+          ? (await this.prisma.orgFollow.findMany({ where: { orgId: post.accountId, userId: { in: wantsFollow } }, select: { userId: true } })).map((f) => f.userId)
+          : [],
+      );
+
       for (const rule of rules) {
-        if (written >= MAX_PER_POST) break;
-        if (!matches(rule.conditions as unknown as AlertConditions, facts)) continue;
-        if (!(await this.underDailyCap(rule.userId))) continue;
+        if (recorded >= MAX_PER_POST) break;
+        if (!matches(rule.conditions as unknown as AlertConditions, facts, { follows: followers.has(rule.userId) })) continue;
         try {
-          const made = await this.notifications.write({
-            userId: rule.userId,
-            type: NotificationType.CUSTOM_MATCH,
-            title: rule.name,
-            body: post.title ?? undefined,
-            actorId: post.authorId,
-            entityType: 'post',
-            entityId: post.id,
-            // One notification per alert and post, however often this runs.
-            eventId: this.notifications.eventIdFor('custom_match', rule.id, post.id),
-          });
-          if (made) written += 1;
+          let match = await this.prisma.alertMatch.findUnique({ where: { ruleId_postId: { ruleId: rule.id, postId: post.id } } });
+          if (!match) {
+            if (!(await this.underDailyCap(rule.userId))) continue;
+            try {
+              match = await this.prisma.alertMatch.create({ data: { ruleId: rule.id, userId: rule.userId, postId: post.id } });
+              recorded += 1;
+            } catch (error) {
+              if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) throw error;
+              match = await this.prisma.alertMatch.findUnique({ where: { ruleId_postId: { ruleId: rule.id, postId: post.id } } });
+            }
+          }
+          // A bell alert also notifies (once: the event id is fixed by the alert and the post).
+          if (match && !match.notified) {
+            const inBell = bellOn.get(rule.userId) !== false;
+            if (inBell) {
+            await this.notifications.write({
+              userId: rule.userId,
+              type: NotificationType.CUSTOM_MATCH,
+              title: post.title ?? 'New post',
+              body: excerptOf(post.body) || undefined,
+              actorId: post.authorId,
+              entityType: 'post',
+              entityId: post.id,
+              eventId: this.notifications.eventIdFor('custom_match', rule.id, post.id),
+              data: { alertName: rule.name, ruleId: rule.id, source, publishedAt: publishedAt.toISOString() },
+            });
+            }
+            await this.prisma.alertMatch.update({ where: { id: match.id }, data: { notified: inBell } });
+          }
         } catch (error) {
           this.logger.warn(`alert.write.failed rule=${rule.id} ${error instanceof Error ? error.message : 'unknown'}`);
         }
       }
       if (found.length < PAGE) break;
     }
-    if (written >= MAX_PER_POST) this.logger.warn(`alert.match.capped post=${postId} cap=${MAX_PER_POST}`);
-    return written;
+    if (recorded >= MAX_PER_POST) this.logger.warn(`alert.match.capped post=${postId} cap=${MAX_PER_POST}`);
+    return recorded;
   }
 
   private async underDailyCap(userId: string): Promise<boolean> {

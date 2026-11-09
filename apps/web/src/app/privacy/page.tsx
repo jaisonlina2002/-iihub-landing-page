@@ -1,10 +1,15 @@
 'use client';
 
 import LegalPage, { legalFrom } from '@/components/auth/LegalPage';
+import { LEGAL_CONTACT, LEGAL_VERSION_LINE, grievanceContactText } from '@/lib/legal';
 
 /**
- * Privacy policy destination: a plain-language draft pending legal review that
- * describes the data I2HUB actually keeps today.
+ * The Privacy Policy and the notice the Digital Personal Data Protection Act,
+ * 2023 asks for: what is collected, why, for how long, who sees it, how to
+ * withdraw consent, use your rights and complain. Written from what I2HUB
+ * actually keeps today (see docs/legal/india-privacy-baseline.md). When the
+ * text changes, change LEGAL_VERSION in lib/legal.ts and TERMS_VERSION in the
+ * identity service together.
  */
 export default function PrivacyPage({ searchParams }: { searchParams?: { from?: string } }) {
   return (
@@ -12,52 +17,99 @@ export default function PrivacyPage({ searchParams }: { searchParams?: { from?: 
       from={legalFrom(searchParams)}
       current="privacy"
       title="Privacy Policy"
-      subtitle="How we collect, use and protect your information."
-      version="Version 2026-10-11 · Effective 11 October 2026"
+      subtitle="What we collect, why, who sees it, and how you stay in control."
+      version={LEGAL_VERSION_LINE}
       sections={[
         {
-          heading: 'What we collect',
-          body: 'Registration details such as your name, email address and mobile number; your password (kept only as a one-way hash); academic and project information; communication data; files you upload; and usage data. On your profile that can include a photo, location, education, work, skills, languages and links, and a resume if you upload one. For an organisation we keep its name, work domain, address, website and contact details.',
+          heading: 'Who is responsible for your data',
+          body: [
+            `${LEGAL_CONTACT.entity} runs I2HUB and decides why and how your personal data is used (a "Data Fiduciary" under the Digital Personal Data Protection Act, 2023). This policy is our notice to you under that law.`,
+            'We use your data only for the purposes below, and only with your consent or where the law allows. We do not sell your data and we do not show targeted advertising.',
+          ],
         },
         {
-          heading: 'Why we collect it',
-          body: 'To create and manage your account; display your profile and approved projects; provide verification, search, matching, notifications and support; improve the security, performance and services of the Platform; and comply with legal obligations. We also keep a record of sign-ins and account changes to prevent misuse.',
+          heading: 'What we collect, and why',
+          body: [
+            'Account and sign-in: your name, email address, mobile number (if you add one), a one-way hash of your password, and your date of birth. We use these to create your account, sign you in, send security codes and keep the account safe. Your date of birth is private. We use it only to check that you are old enough to use I2HUB.',
+            'Profile: your username, photo, cover, location, About text, personas, education, work history, skills, languages, certifications, links and resume. We use these to show your profile as you choose (see "Who can see your profile").',
+            'Posts and activity: the posts and files you publish, your reviews, likes, reshares, connections, follows and blocks. We use these to run the feed, send you notifications and let people respond to you.',
+            'Notifications and alerts: your notification settings, the alerts you create, and the hour you chose for the daily email digest. We use these to send you only what you asked for.',
+            'Credits: the record of credits added, charged and refunded. We keep it because it is a financial record.',
+            'Security and logs: sign-in events, the device and IP address used, and changes to your account. We keep them to protect the platform and to meet legal duties.',
+            'Google sign-in (optional): if you choose it, Google shares your name, email address and profile photo with us. We use them to create or sign in to your account.',
+          ],
+        },
+        {
+          heading: 'Features that use your public profile',
+          body: [
+            'People you may know and custom alerts use information that is already public on profiles: your college or school, organisation, city, personas and skills. Another person can create an alert such as "posts from people at my school", and we can suggest you to people who share your school or organisation.',
+            'This applies only if your profile is public and the switch "Let alerts and suggestions use my profile" in Settings is on. Turn it off at any time. Nothing private is ever used, and these features never reveal more than your public profile already does.',
+          ],
+        },
+        {
+          heading: 'Children and young people',
+          body: [
+            'You must be at least 13 to use I2HUB. If you are under 18, you need the consent of a parent or legal guardian, and we may ask you to show it.',
+            'We do not show targeted advertising to anyone. People under 18 are treated like other members for search, suggestions and alerts, and their public profile can be found and used as described above; they can switch that off in Settings or make their profile private.',
+          ],
         },
         {
           heading: 'Who can see your profile',
-          body: 'You choose: public, private, or custom (only some groups or people). Your email and mobile number stay hidden unless you turn that off. Projects, ideas and research you post publicly may be seen by other Users, institutions, sponsors, enterprises or the public, depending on the visibility you pick. You can change these settings at any time in My account.',
+          body: [
+            'You choose: public, private, or custom (only the groups and people you pick). Your email address and mobile number stay hidden unless you turn that off. Your date of birth is never shown to anyone. A post is shown to the people the post\'s type and your profile settings allow.',
+          ],
         },
         {
-          heading: 'Who we share it with',
-          body: 'We do not sell your data. We use service providers to send messages such as verification codes, and Google if you choose to sign in with Google. We may share information if the law requires it.',
+          heading: 'Who we share your data with',
+          body: [
+            'We share data only with companies that help us run I2HUB, and only for that purpose: services that send emails and security codes, hosting and storage providers, and Google if you use Google sign-in. They must protect your data and may use it only on our instructions. We share data with the authorities only when the law requires it.',
+            'Your data may be stored or processed on servers outside India. We transfer it only where Indian law allows, and we keep the same protection.',
+          ],
         },
         {
-          heading: 'Verification and AI checks',
-          body: 'We may use manual review, institutional confirmation, originality checks, AI-assisted analysis and metadata checks on what you submit. These checks are assistive and are not conclusive proof of ownership.',
+          heading: 'Email',
+          body: [
+            'We send security codes and messages about your account. We send the daily email digest only if you switch it on, at the hour you pick, and only with the alerts you chose to receive by email. Every digest has a link that stops it with one click, and you can also switch it off in Settings.',
+          ],
         },
         {
-          heading: 'Personal data of other people',
-          body: 'Do not upload sensitive personal data of other people, such as Aadhaar, bank details, health records, biometric data or private contact details, unless the law permits it and it is necessary. Do not post passwords, API keys or private customer data.',
+          heading: 'How long we keep your data',
+          body: [
+            'Notifications are deleted after 60 days. Your profile, posts and settings are kept until you delete your account. Sign-in and security logs are kept for at least one year, as the law requires.',
+            'When you delete your account we remove your profile, education, work history, resume, posts and files, reviews, likes, connections, follows, alerts and settings, and the notifications about you. We must keep two records with your name, email, mobile number, photo and date of birth removed: the record of credit movements (a financial record) and our security log.',
+          ],
         },
         {
-          heading: 'How we protect it',
-          body: 'Passwords are stored as hashes, sign-in cookies are protected, repeated failed attempts are limited, and sign-ins and account changes are written to an audit record.',
+          heading: 'Your choices and your rights',
+          body: [
+            'You can withdraw your consent as easily as you gave it: every switch in Settings works at once. You can see and correct your details in your profile and in Account details.',
+            'You can ask to delete your account yourself, in Settings under "Account deletion". You can also ask to see what we hold about you, to correct it, to delete it, to name someone to act for you if you die or cannot act, and to complain. Write to our Grievance Officer below. We answer within the time the law sets, and we aim to do it sooner.',
+          ],
         },
         {
-          heading: 'How long we keep it',
-          body: 'For as long as your account exists. If you ask us to delete your account we remove your profile and personal details. Some security records may be kept longer where we need them for safety or the law.',
-        },
-        {
-          heading: 'Your rights',
-          body: 'Under the Digital Personal Data Protection Act, 2023 you can ask to see, correct or delete your data, and you can withdraw your consent. Use My account, or contact the I2HUB team.',
+          heading: 'How we protect your data',
+          body: [
+            'Passwords are stored as one-way hashes. Sign-in cookies are protected, repeated failed attempts are limited, access to data is restricted, and sign-ins and account changes are written to a log that cannot be edited. If a data breach affects you, we will tell you and the Data Protection Board of India as the law requires.',
+          ],
         },
         {
           heading: 'Cookies',
-          body: 'We use cookies to keep you signed in and to keep your session safe. You can complete your profile later and choose what you share.',
+          body: [
+            'We use cookies only to keep you signed in and to keep your session safe. We do not use advertising or tracking cookies.',
+          ],
+        },
+        {
+          heading: 'Complaints and the Grievance Officer',
+          body: [
+            grievanceContactText(),
+            'We acknowledge a complaint within 24 hours and aim to resolve it within 15 days. If you are not satisfied, you can complain to the Data Protection Board of India after you have used this route.',
+          ],
         },
         {
           heading: 'Changes to this policy',
-          body: 'When we change this policy we update the version and date above, and we will tell you if a change affects how we use your data.',
+          body: [
+            'When we change this policy we update the version and date above, and we tell you in the app and by email if a change affects how we use your data. If a change needs your consent, we will ask for it.',
+          ],
         },
       ]}
     />

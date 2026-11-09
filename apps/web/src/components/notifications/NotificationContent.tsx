@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { formatDate } from '@/lib/preferences';
 import { initialsOf } from '@/lib/text';
 import type { NotificationItem } from '@/lib/api/notifications';
 
@@ -25,6 +26,8 @@ export default function NotificationContent({
   const headline = notificationHeadline(notification);
   const actor = notification.actor;
   const big = size === 'md';
+  const match = notification.type === 'custom_match' ? (notification.data ?? {}) : null;
+  const published = match?.publishedAt ? formatDate(match.publishedAt) : null;
   const avatar = big ? 'h-11 w-11' : 'h-9 w-9';
 
   return (
@@ -60,9 +63,19 @@ export default function NotificationContent({
           {headline.actorName ? ' ' : null}
           {headline.text}
         </span>
+        {match ? (
+          <span className={`mt-0.5 block text-slate-600 ${big ? 'text-sm' : 'text-xs'}`}>
+            {[match.source ? `by ${match.source}` : null, published ? `published ${published}` : null].filter(Boolean).join(' · ')}
+          </span>
+        ) : null}
         {notification.body ? (
           <span className={`mt-0.5 line-clamp-2 block text-slate-500 ${big ? 'text-sm leading-6' : 'text-xs leading-5'}`}>
             {headline.quote ? `“${notification.body}”` : notification.body}
+          </span>
+        ) : null}
+        {match?.alertName ? (
+          <span className="mt-1 inline-block max-w-full truncate rounded-full bg-[#eef2ff] px-2 py-0.5 text-[11px] font-bold text-[#3525cd]">
+            Alert: {match.alertName}
           </span>
         ) : null}
         {footer}

@@ -19,19 +19,23 @@ export const NotificationType = {
   WALLET_CHANGE: 'wallet_change',
   SYSTEM_ANNOUNCEMENT: 'system_announcement',
   CUSTOM_MATCH: 'custom_match',
+  SECURITY_ALERT: 'security_alert',
 } as const;
 
 export type NotificationType =
   (typeof NotificationType)[keyof typeof NotificationType];
 /**
- * Always delivered, whatever the person has switched off: a decision about
- * their application or their verification. (Baseline: "critical, immediate".)
+ * Account & Security: the only notifications nobody can switch off. They always reach the
+ * notification centre AND are always emailed, whatever the person has chosen. This is the
+ * one list that decides it (the settings screen only shows it, locked).
+ *   - the result of verifying an account or an organisation
+ *   - a security alert (for example, the password was changed)
+ * Everything else, including application decisions, follows the person's own settings.
  */
 export const CRITICAL_TYPES: ReadonlySet<string> = new Set([
-  NotificationType.APPLICATION_ACCEPTED,
-  NotificationType.APPLICATION_REJECTED,
   NotificationType.VERIFICATION_APPROVED,
   NotificationType.VERIFICATION_REJECTED,
+  NotificationType.SECURITY_ALERT,
 ]);
 
 /** The switch that controls each kind of bell notification; types not listed here are always delivered while the bell is on. */
@@ -44,6 +48,17 @@ export const PREFERENCE_FOR_TYPE = {
   [NotificationType.CONNECTION_DECLINED]: 'inAppConnections',
   [NotificationType.POST_PUBLISHED]: 'inAppFollowing',
   [NotificationType.WALLET_CHANGE]: 'inAppWallet',
+  [NotificationType.CUSTOM_MATCH]: 'inAppAlerts',
 } as const;
 
 export type PreferenceKey = (typeof PREFERENCE_FOR_TYPE)[keyof typeof PREFERENCE_FOR_TYPE];
+
+/** Where the email for a critical event sends the person (a path on the web app). */
+export const CRITICAL_PATH: Record<string, string> = {
+  [NotificationType.VERIFICATION_APPROVED]: '/settings/security',
+  [NotificationType.VERIFICATION_REJECTED]: '/settings/security',
+  [NotificationType.SECURITY_ALERT]: '/settings/security',
+};
+
+/** A wallet notification is either credits added or credits spent; each has its own email switch. */
+export type WalletKind = 'topup' | 'spend';

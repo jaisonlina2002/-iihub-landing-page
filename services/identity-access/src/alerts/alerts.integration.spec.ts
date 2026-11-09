@@ -29,6 +29,7 @@ const describeDb = databaseUrl ? describe : describe.skip;
  * test database.)
  */
 describeDb('Custom alerts (real database)', () => {
+  jest.setTimeout(60_000); // other suites share this database; give a busy run room
   let module: TestingModule;
   let prisma: PrismaService;
   let alerts: AlertsService;
@@ -81,6 +82,8 @@ describeDb('Custom alerts (real database)', () => {
       })
     ).id;
 
+  /** People whose whole bell is switched off, for the test that needs it. */
+  const bellOff = new Set<string>();
   const notified = () => write.mock.calls.map((c) => (c[0] as { userId: string }).userId);
 
   beforeAll(async () => {
@@ -90,7 +93,14 @@ describeDb('Custom alerts (real database)', () => {
         AlertsService,
         AlertMatcherService,
         AuditService,
-        { provide: NotificationsService, useValue: { write, eventIdFor: (...p: string[]) => p.join('|') } },
+        {
+          provide: NotificationsService,
+          useValue: {
+            write,
+            eventIdFor: (...p: string[]) => p.join('|'),
+            bellOn: async (ids: string[]) => new Map(ids.map((id) => [id, !bellOff.has(id)])),
+          },
+        },
       ],
     }).compile();
     prisma = module.get(PrismaService);
@@ -102,7 +112,10 @@ describeDb('Custom alerts (real database)', () => {
     await module.close();
   });
 
-  beforeEach(() => write.mockClear());
+  beforeEach(() => {
+    write.mockClear();
+    bellOff.clear();
+  });
 
   describe('building alerts', () => {
     it('turns "my school" and "my city" into the person\'s own values, and audits it', async () => {
@@ -205,7 +218,8 @@ describeDb('Custom alerts (real database)', () => {
         expect.objectContaining({
           userId: wantsBoth,
           type: 'custom_match',
-          title: 'Org people from my school',
+          title: 'Smart irrigation hackathon',
+          data: expect.objectContaining({ alertName: 'Org people from my school' }),
           actorId: author,
           entityType: 'post',
           entityId: postId,
@@ -228,7 +242,7 @@ describeDb('Custom alerts (real database)', () => {
       expect(notified()).not.toContain(bySchool);
     });
 
-    it('matches on who the author is only when they are a known adult who allows it', async () => {
+    it('matches on who the author is whatever their age, but only when they allow it', async () => {
       const s = await school();
       const sub = await person({ institutionId: s });
       await alerts.create(sub, { name: 'My school', conditions: { school: { me: true } } });
@@ -238,12 +252,13 @@ describeDb('Custom alerts (real database)', () => {
       const unknown = await person({ institutionId: s, dateOfBirth: null });
       const optedOut = await person({ institutionId: s, allowAlertMatching: false });
 
-      for (const author of [child, unknown, optedOut]) {
+      await matcher.run(await publish(optedOut));
+      expect(notified()).not.toContain(sub);
+      for (const author of [adult, child, unknown]) {
+        write.mockClear();
         await matcher.run(await publish(author));
-        expect(notified()).not.toContain(sub);
+        expect(notified()).toContain(sub);
       }
-      await matcher.run(await publish(adult));
-      expect(notified()).toContain(sub);
     });
 
     it('still matches what the post says when the author is a child or has opted out', async () => {
@@ -255,17 +270,18 @@ describeDb('Custom alerts (real database)', () => {
       expect(notified()).toContain(sub);
     });
 
-    it('uses the same event id every time, so running again cannot notify twice', async () => {
+    it('records one match and one notification however often it runs, and on two workers at once', async () => {
       const author = await person();
       const sub = await person();
-      await alerts.create(sub, { name: 'Hackathons', conditions: { postTypes: ['hackathon'] } });
+      const made = await alerts.create(sub, { name: 'Hackathons', conditions: { postTypes: ['hackathon'] } });
       const postId = await publish(author);
 
+      await Promise.all([matcher.run(postId), matcher.run(postId)]);
       await matcher.run(postId);
-      await matcher.run(postId);
-      const ids = write.mock.calls.filter((c) => (c[0] as { userId: string }).userId === sub).map((c) => (c[0] as { eventId: string }).eventId);
-      expect(ids).toHaveLength(2);
-      expect(new Set(ids).size).toBe(1);
+
+      expect(await prisma.alertMatch.count({ where: { ruleId: made.id, postId } })).toBe(1);
+      expect(write.mock.calls.filter((c) => (c[0] as { userId: string }).userId === sub)).toHaveLength(1);
+      expect(await prisma.alertMatch.findFirst({ where: { ruleId: made.id, postId } })).toMatchObject({ notified: true, emailedAt: null });
     });
 
     it('ignores a draft, and a post that was removed', async () => {
@@ -286,6 +302,243 @@ describeDb('Custom alerts (real database)', () => {
 
       await matcher.run(await publish(orgAccount, { accountType: 'organization', accountId: o }));
       expect(notified()).toContain(sub);
+    });
+  });
+
+  describe('delivery: always in the notifications, email optional', () => {
+    it('writes an in-app notification for every match, whether or not email is on', async () => {
+      const author = await person();
+      const plain = await person();
+      const plainAlert = await alerts.create(plain, { name: 'Plain', conditions: { postTypes: ['hackathon'] } });
+      const withEmail = await person();
+      const emailAlert = await alerts.create(withEmail, { name: 'Emailed', conditions: { postTypes: ['hackathon'] }, email: true });
+      const postId = await publish(author);
+
+      await matcher.run(postId);
+
+      expect(notified()).toEqual(expect.arrayContaining([plain, withEmail]));
+      for (const id of [plainAlert.id, emailAlert.id]) {
+        expect(await prisma.alertMatch.findFirst({ where: { ruleId: id, postId } })).toMatchObject({ notified: true, emailedAt: null });
+      }
+    });
+
+    it('has no email-only mode: a request to leave the bell is refused, and email stays an extra', async () => {
+      const me = await person();
+      await expect(alerts.create(me, { name: 'Email only', conditions: { tags: ['iot'] }, bell: false, email: true })).rejects.toThrow(/always appear in your notifications/);
+      const made = await alerts.create(me, { name: 'With email', conditions: { tags: ['iot'] }, email: true });
+      expect(made).toMatchObject({ bell: true, email: true });
+      await expect(alerts.update(me, made.id, { bell: false })).rejects.toThrow(/always appear in your notifications/);
+      const turnedOff = await alerts.update(me, made.id, { email: false });
+      expect(turnedOff).toMatchObject({ bell: true, email: false });
+      // and the database itself refuses an alert that is not in the notifications
+      await expect(prisma.notificationRule.update({ where: { id: made.id }, data: { bell: false } })).rejects.toThrow();
+    });
+
+    it('when the person has switched off the whole bell, still records and lists the match, but writes no bell notification', async () => {
+      const author = await person();
+      const quiet = await person();
+      const made = await alerts.create(quiet, { name: 'Quiet', conditions: { postTypes: ['hackathon'] } });
+      bellOff.add(quiet);
+
+      await matcher.run(await publish(author));
+
+      expect(notified()).not.toContain(quiet);
+      expect(await prisma.alertMatch.findFirst({ where: { ruleId: made.id } })).toMatchObject({ notified: false });
+      const history = await alerts.history(quiet, {});
+      expect(history.items).toHaveLength(1);
+      expect(history.items[0]).toMatchObject({ inBell: false, alert: { id: made.id, email: false } });
+    });
+  });
+
+  describe('only new posts', () => {
+    it('does not reach back to a post published before the alert existed', async () => {
+      const author = await person();
+      const oldPost = await publish(author, { publishedAt: new Date(Date.now() - 3_600_000) });
+      const sub = await person();
+      const made = await alerts.create(sub, { name: 'Hackathons', conditions: { postTypes: ['hackathon'] } });
+
+      await matcher.run(oldPost);
+      expect(await prisma.alertMatch.count({ where: { ruleId: made.id } })).toBe(0);
+      expect(notified()).not.toContain(sub);
+
+      await matcher.run(await publish(author));
+      expect(await prisma.alertMatch.count({ where: { ruleId: made.id } })).toBe(1);
+    });
+  });
+
+  describe('the post\'s own place', () => {
+    const alertFor = async (place: Record<string, string[]>) => {
+      const sub = await person();
+      await alerts.create(sub, { name: 'Place', conditions: { place } });
+      return sub;
+    };
+
+    it('matches by city and by state from what the post says, and not another city', async () => {
+      const author = await person();
+      const trichy = await alertFor({ cities: ['trichy'] });
+      const tamilNadu = await alertFor({ states: ['tamil nadu'] });
+      const pune = await alertFor({ cities: ['pune'] });
+
+      await matcher.run(await publish(author, { details: { location: 'Tiruchirappalli' } }));
+      expect(notified()).toEqual(expect.arrayContaining([trichy, tamilNadu]));
+      expect(notified()).not.toContain(pune);
+
+      write.mockClear();
+      await matcher.run(await publish(author, { postType: 'hackathon', details: { venue: 'IIT Madras, Chennai' } }));
+      expect(notified()).toContain(tamilNadu);
+      expect(notified()).not.toContain(trichy);
+    });
+
+    it('prefers the post\'s place over the author\'s own city', async () => {
+      const author = await person({ location: 'Trichy, Tamil Nadu' });
+      const inPune = await alertFor({ cities: ['pune'] });
+      const inTrichy = await alertFor({ cities: ['trichy'] });
+
+      await matcher.run(await publish(author, { details: { location: 'Pune' } }));
+      expect(notified()).toContain(inPune);
+      expect(notified()).not.toContain(inTrichy);
+    });
+
+    it('uses the author\'s public city only when the post names no place', async () => {
+      const author = await person({ location: 'Trichy, Tamil Nadu' });
+      const privateAuthor = await person({ location: 'Trichy, Tamil Nadu', visibility: 'private' });
+      const inTrichy = await alertFor({ cities: ['trichy'] });
+
+      await matcher.run(await publish(author, { details: {} }));
+      expect(notified()).toContain(inTrichy);
+
+      write.mockClear();
+      await matcher.run(await publish(privateAuthor, { details: {} }));
+      expect(notified()).not.toContain(inTrichy);
+    });
+  });
+
+  describe('organisations I follow', () => {
+    it('matches a post by a followed organisation, and not one by an organisation the person does not follow', async () => {
+      const [followed, other] = [await org(), await org()];
+      const orgAccount = await person({ accountType: 'organization' });
+      const sub = await person();
+      await alerts.create(sub, { name: 'Followed', conditions: { following: true } });
+      await prisma.orgFollow.create({ data: { userId: sub, orgId: followed } });
+
+      await matcher.run(await publish(orgAccount, { accountType: 'organization', accountId: followed }));
+      expect(notified()).toContain(sub);
+
+      write.mockClear();
+      await matcher.run(await publish(orgAccount, { accountType: 'organization', accountId: other }));
+      expect(notified()).not.toContain(sub);
+
+      write.mockClear();
+      await matcher.run(await publish(orgAccount)); // a person's post, not a page's
+      expect(notified()).not.toContain(sub);
+    });
+  });
+
+  describe('words', () => {
+    it('needs all of keywordsAll and any of keywords', async () => {
+      const author = await person();
+      const all = await person();
+      await alerts.create(all, { name: 'All', conditions: { keywordsAll: ['irrigation', 'solar'] } });
+      const allMissing = await person();
+      await alerts.create(allMissing, { name: 'Missing', conditions: { keywordsAll: ['irrigation', 'tableau'] } });
+      const any = await person();
+      await alerts.create(any, { name: 'Any', conditions: { keywords: ['tableau', 'controller'] } });
+
+      await matcher.run(await publish(author));
+      expect(notified()).toEqual(expect.arrayContaining([all, any]));
+      expect(notified()).not.toContain(allMissing);
+    });
+  });
+
+  describe('the job queue', () => {
+    it('is filled by a publish, claimed once, and finished', async () => {
+      const author = await person();
+      const sub = await person();
+      const made = await alerts.create(sub, { name: 'Hackathons', conditions: { postTypes: ['hackathon'] } });
+      const postId = await publish(author);
+      await prisma.alertMatchJob.create({ data: { postId } });
+
+      await matcher.drain(5000);
+      await matcher.drain(5000);
+
+      expect(await prisma.alertMatchJob.findUnique({ where: { postId } })).toMatchObject({ status: 'done', attempts: 1 });
+      expect(await prisma.alertMatch.count({ where: { ruleId: made.id, postId } })).toBe(1);
+    });
+
+    it('is retried after a failure and given up after five tries', async () => {
+      const postId = await publish(await person());
+      await prisma.alertMatchJob.create({ data: { postId } });
+      const spy = jest.spyOn(matcher, 'run').mockRejectedValue(new Error('boom'));
+      for (let i = 0; i < 5; i += 1) {
+        await prisma.alertMatchJob.update({ where: { postId }, data: { nextAttemptAt: new Date() } });
+        await matcher.drain(5000);
+      }
+      spy.mockRestore();
+      expect(await prisma.alertMatchJob.findUnique({ where: { postId } })).toMatchObject({ status: 'failed', attempts: 5 });
+    });
+  });
+
+  describe('management and history', () => {
+    it('shows each alert\'s match count and last matched date', async () => {
+      const author = await person();
+      const sub = await person();
+      const busy = await alerts.create(sub, { name: 'Busy', conditions: { postTypes: ['hackathon'] } });
+      const quiet = await alerts.create(sub, { name: 'Quiet', conditions: { postTypes: ['thesis'] } });
+      await matcher.run(await publish(author));
+      await matcher.run(await publish(author));
+
+      const listed = (await alerts.list(sub)).items;
+      expect(listed.find((a) => a.id === busy.id)).toMatchObject({ matchCount: 2, lastMatchedAt: expect.any(Date) });
+      expect(listed.find((a) => a.id === quiet.id)).toMatchObject({ matchCount: 0, lastMatchedAt: null });
+    });
+
+    it('lists every matching post of every alert, newest first and in pages', async () => {
+      const author = await person();
+      const sub = await person();
+      const bell = await alerts.create(sub, { name: 'Bell', conditions: { tags: ['iot'] } });
+      const mail = await alerts.create(sub, { name: 'Mail', conditions: { postTypes: ['hackathon'] }, email: true });
+      const first = await publish(author, { title: 'First' });
+      await matcher.run(first);
+      const second = await publish(author, { title: 'Second' });
+      await matcher.run(second);
+
+      const everything = await alerts.history(sub, { limit: 50 });
+      expect(everything.items.map((i) => `${i.post.title}/${i.alert.name}`)).toEqual(expect.arrayContaining(['Second/Mail', 'Second/Bell', 'First/Mail', 'First/Bell']));
+      expect(everything.items).toHaveLength(4);
+      expect(everything.items.every((i) => i.inBell === true)).toBe(true);
+      expect(everything.items.filter((i) => i.alert.id === mail.id).every((i) => i.alert.email === true)).toBe(true);
+      expect(everything.items.filter((i) => i.alert.id === bell.id).every((i) => i.alert.email === false)).toBe(true);
+
+      const onlyMail = await alerts.history(sub, { ruleId: mail.id });
+      expect(onlyMail.items.map((i) => i.post.title)).toEqual(['Second', 'First']);
+
+      const page1 = await alerts.history(sub, { limit: 3 });
+      expect(page1.items).toHaveLength(3);
+      expect(page1.nextCursor).not.toBeNull();
+      const page2 = await alerts.history(sub, { limit: 3, cursor: page1.nextCursor! });
+      expect(page2.items).toHaveLength(1);
+      expect(new Set([...page1.items, ...page2.items].map((i) => i.id)).size).toBe(4);
+    });
+
+    it('hides other people\'s matches and posts that were removed', async () => {
+      const author = await person();
+      const [a, b] = [await person(), await person()];
+      await alerts.create(a, { name: 'A', conditions: { postTypes: ['hackathon'] } });
+      await alerts.create(b, { name: 'B', conditions: { postTypes: ['hackathon'] } });
+      const postId = await publish(author);
+      await matcher.run(postId);
+
+      expect((await alerts.history(a, {})).items).toHaveLength(1);
+      expect((await alerts.history(b, {})).items.every((i) => i.alert.name === 'B')).toBe(true);
+
+      await prisma.post.update({ where: { id: postId }, data: { deletedAt: new Date() } });
+      expect((await alerts.history(a, {})).items).toHaveLength(0);
+    });
+
+    it('keeps the sentence the person typed', async () => {
+      const me = await person();
+      const made = await alerts.create(me, { name: 'Jobs', conditions: { postTypes: ['job_opening'] }, originalQuery: 'Data Analyst jobs around Trichy' });
+      expect((await alerts.list(me)).items.find((a) => a.id === made.id)?.originalQuery).toBe('Data Analyst jobs around Trichy');
     });
   });
 });

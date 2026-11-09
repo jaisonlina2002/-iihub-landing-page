@@ -7,6 +7,8 @@ import { Bell } from 'lucide-react';
 import AppShell from '@/components/app/AppShell';
 import { notificationPresentation } from '@/components/notifications/notification-config';
 import NotificationContent from '@/components/notifications/NotificationContent';
+import NotificationGroupRow from '@/components/notifications/NotificationGroupRow';
+import { groupNotifications } from '@/lib/notifications/group';
 import {
   fetchNotifications,
   markAllNotificationsRead,
@@ -166,7 +168,24 @@ export default function NotificationsPage() {
             </div>
           ) : (
             <ul className="divide-y divide-slate-100">
-              {data.items.map((notification) => {
+              {groupNotifications(data.items).map((row) => {
+                if (row.kind === 'group') {
+                  return (
+                    <li key={`group-${row.ruleId}`}>
+                      <NotificationGroupRow
+                        group={row}
+                        size="md"
+                        onOpen={(notification) => void openNotification(notification)}
+                        footerFor={(notification) => (
+                          <span className="mt-2 flex items-center gap-2 text-xs font-medium text-slate-400">
+                            <span>{timeAgo(notification.createdAt)}</span>
+                          </span>
+                        )}
+                      />
+                    </li>
+                  );
+                }
+                const notification = row.notification;
                 const presentation = notificationPresentation(notification);
                 return (
                   <li key={notification.id}>

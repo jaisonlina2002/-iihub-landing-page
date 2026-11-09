@@ -17,10 +17,12 @@ const item = (over: Partial<NotificationItem>): NotificationItem => ({
 });
 
 describe('notification links', () => {
-  it('send a person to My network, not to a profile page that does not exist yet', () => {
-    expect(notificationPresentation(item({})).href).toBe('/network');
-    expect(notificationPresentation(item({ type: 'connection_declined' })).href).toBe('/network');
+  it('send a person to their profile, and a request to My network where it is answered', () => {
+    expect(notificationPresentation(item({})).href).toBe('/profile/asha');
+    expect(notificationPresentation(item({ type: 'connection_declined' })).href).toBe('/profile/asha');
     expect(notificationPresentation(item({ type: 'connection_request' })).href).toBe('/network');
+    // without the person's details it falls back to My network
+    expect(notificationPresentation(item({ actor: null })).href).toBe('/network');
   });
 
   it('send posts to the post, and a review to its comments', () => {

@@ -8,6 +8,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import Redis from 'ioredis';
@@ -22,6 +23,8 @@ import { SessionService } from '../auth/session/session.service';
 import { TrustedDeviceService } from '../auth/session/trusted-device.service';
 import { Prisma } from '../generated/prisma/client';
 import { OtpService } from '../otp/otp.service';
+import { NotificationType } from '../notifications/notification-types';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import {
@@ -89,6 +92,7 @@ export class AccountService {
     private readonly trustedDevices: TrustedDeviceService,
     private readonly audit: AuditService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   /** The name shown on the account. Only the name changes; username and email stay. */
@@ -141,6 +145,18 @@ export class AccountService {
     await this.trustedDevices.revokeAll(userId);
 
     await this.log(userId, 'password_change', ctx);
+    // Account & Security: always in the notification centre, always by email. Best effort.
+    void this.notifications
+      ?.write({
+        userId,
+        type: NotificationType.SECURITY_ALERT,
+        title: 'Your password was changed',
+        body: 'If this was not you, reset your password right away and contact support.',
+        entityType: 'user',
+        entityId: userId,
+        eventId: this.notifications.eventIdFor('security_alert', 'password_change', userId, String(Date.now())),
+      })
+      .catch(() => undefined);
     return { message: 'Password changed. Other devices have been signed out.' };
   }
 

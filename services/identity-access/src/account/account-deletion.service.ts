@@ -76,6 +76,7 @@ export class AccountDeletionService {
         await tx.orgFollow.deleteMany({ where: { userId } });
         await tx.notificationRule.deleteMany({ where: { userId } }); // their lookup rows go with them
         await tx.notificationPreference.deleteMany({ where: { userId } });
+        await tx.emailOutbox.deleteMany({ where: { userId } }); // queued and sent emails quote their notifications
 
         await tx.userEducation.deleteMany({ where: { userId } });
         await tx.userEmployment.deleteMany({ where: { userId } });

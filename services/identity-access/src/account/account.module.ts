@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { AuthModule } from '../auth/auth.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { OtpModule } from '../otp/otp.module';
 import { AccountDeletionService } from './account-deletion.service';
 import { AccountController } from './account.controller';
@@ -8,7 +9,7 @@ import { AccountService } from './account.service';
 
 /** Password, email and mobile management for the signed-in person. */
 @Module({
-  imports: [AuthModule, OtpModule],
+  imports: [AuthModule, NotificationsModule, OtpModule],
   controllers: [AccountController],
   providers: [AccountService, AccountDeletionService],
 })

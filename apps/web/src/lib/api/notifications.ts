@@ -12,6 +12,8 @@ export interface NotificationItem {
   createdAt: string;
   /** The person who caused it (a like, a comment, a request); null for system events. */
   actor?: { id: string; fullName: string; username: string; avatarUrl: string | null } | null;
+  /** For a custom alert match: which alert, who posted, and when it was published. */
+  data?: { alertName?: string; ruleId?: string; source?: string; publishedAt?: string } | null;
 }
 
 export interface NotificationsResponse {
@@ -34,6 +36,14 @@ export interface NotificationPreferences {
   inAppConnections: boolean;
   inAppFollowing: boolean;
   inAppWallet: boolean;
+  /** Custom alert matches in the notification centre (on by default). */
+  inAppAlerts: boolean;
+  /** Separate emails for credits added and credits spent (both off until chosen). */
+  emailWalletTopup: boolean;
+  emailWalletSpend: boolean;
+  /** Account & Security cannot be switched off, in the notifications or by email. Always true. */
+  accountSecurityInApp: true;
+  accountSecurityEmail: true;
   /** The hour the digest is sent, 0-23, Indian Standard Time. */
   digestHour: number;
 }
