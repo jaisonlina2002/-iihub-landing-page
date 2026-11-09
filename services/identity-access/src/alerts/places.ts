@@ -192,7 +192,7 @@ export function resolvePlace(text: string | null | undefined): Place {
 export function resolvePlaceWithCoords(text: string | null | undefined): Place {
   const place = resolvePlace(text);
   const coords = coordsFor(place.city);
-  return { ...place, ...(coords ?? {}) };
+  return { ...place, ...coords };
 }
 
 function resolvePlaceInner(raw: string): Place {
