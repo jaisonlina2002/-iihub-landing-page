@@ -14,6 +14,7 @@ function setup(write: jest.Mock<(input: Record<string, unknown>) => Promise<unkn
   let commentSeq = 0;
   const prisma = {
     post: { findFirst: jest.fn(async () => ({ id: POST, authorId: AUTHOR, title: 'Campus hackathon' })) },
+    userConnection: { findFirst: jest.fn(async () => null) }, // no block either way
     postLike: { upsert: jest.fn(async () => ({})), deleteMany: jest.fn(async () => ({})) },
     postComment: {
       create: jest.fn(async ({ data }: { data: { body: string } }) => {

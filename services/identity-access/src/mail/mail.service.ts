@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { inlineImagesFor } from './inline-images';
+
 /** Thrown when no mail provider is set up: the worker leaves the email waiting instead of failing it. */
 export class MailNotConfiguredError extends Error {
   constructor() {
@@ -46,6 +48,8 @@ export class MailService {
 
   async send(message: MailMessage): Promise<void> {
     if (!this.isConfigured()) throw new MailNotConfiguredError();
+    const { images, missing } = inlineImagesFor(message.html, this.config);
+    if (missing.length > 0) this.logger.warn(`mail.send.inline-images-missing cids=${missing.join(',')}`);
     const response = await fetch(`${this.baseUrl}/v1.1/email`, {
       method: 'POST',
       headers: { Authorization: this.authHeader, 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -55,6 +59,7 @@ export class MailService {
         subject: message.subject,
         htmlbody: message.html,
         textbody: message.text,
+        ...(images.length > 0 ? { inline_images: images } : {}),
       }),
       signal: AbortSignal.timeout(15_000),
     });

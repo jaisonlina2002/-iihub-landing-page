@@ -147,6 +147,7 @@ local run is required before pushing to a milestone branch.
 
 ### Documentation
 
-- [Milestone 1 summary](docs/Milestone-1-Summary.md) — Sprint 1 + Sprint 2 foundation.
-- [Sprint 1](docs/SPRINT_1_SUMMARY.md) (historical, superseded), [Sprint 2](docs/SPRINT_2_SUMMARY.md)
-  and [Sprint 3](docs/SPRINT_3_SUMMARY.md) — core auth, OTP, sessions, audit trail.
+- [Engineering baseline](docs/engineering-baseline.md) — the scale envelope and the rules every change follows.
+- [India privacy baseline](docs/legal/india-privacy-baseline.md) — the legal duties for features that touch personal data.
+- [Deployment and rollback](docs/deployment-rollback.md) — how staging is deployed and rolled back.
+- The Sprint 1 to 3 and Milestone 1 summaries were removed from the tree; they are in git history.

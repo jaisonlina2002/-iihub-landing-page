@@ -113,6 +113,57 @@ describeDb('Engagement -> notification (real database and Redis)', () => {
     expect(emit).toHaveBeenLastCalledWith(author, expect.objectContaining({ count: 3 }));
   });
 
+  it('E.2: gives the post author no notification from someone in a block with them (either direction)', async () => {
+    const author = await person();
+    const blocked = await person();
+    const post = await prisma.post.create({
+      data: {
+        authorId: author,
+        accountType: 'individual',
+        accountId: author,
+        postType: 'ug_stem_project',
+        status: 'published',
+        title: 'Blocked actor',
+        body: 'A long enough description.',
+        publishedAt: new Date(),
+      },
+      select: { id: true },
+    });
+    // author blocks blocked.
+    await prisma.userConnection.create({ data: { requesterId: author, addresseeId: blocked, status: 'blocked' } });
+
+    emit.mockClear();
+    await engagement.setLike(blocked, post.id, true);
+    await engagement.addComment(blocked, post.id, 'Trying to surface');
+    expect(await prisma.postComment.count({ where: { postId: post.id, authorId: blocked } })).toBe(1); // the comment stands
+    expect(await prisma.notification.count({ where: { userId: author } })).toBe(0); // but nothing reaches the bell
+    expect(emit).not.toHaveBeenCalledWith(author, expect.anything());
+  });
+
+  it('E.2: notification people data carries no email, phone or date of birth (card fields only)', async () => {
+    const author = await person();
+    const actor = await person();
+    const post = await prisma.post.create({
+      data: {
+        authorId: author,
+        accountType: 'individual',
+        accountId: author,
+        postType: 'ug_stem_project',
+        status: 'published',
+        title: 'Card fields',
+        body: 'A long enough description.',
+        publishedAt: new Date(),
+      },
+      select: { id: true },
+    });
+    await engagement.setLike(actor, post.id, true);
+    const listed = await notifications.list(author, {});
+    const item = listed.items.find((i) => i.type === 'post_liked');
+    expect(item).toBeDefined();
+    expect(item?.actor).toMatchObject({ id: actor });
+    expect(Object.keys(item?.actor ?? {}).sort()).toEqual(['avatarUrl', 'fullName', 'id', 'username']);
+  });
+
   it('does not notify you about your own comment or like', async () => {
     const author = await person();
     const post = await prisma.post.create({

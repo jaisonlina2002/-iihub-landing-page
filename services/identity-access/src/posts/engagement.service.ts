@@ -200,6 +200,21 @@ export class EngagementService {
     return post;
   }
 
+  /** A block in either direction (same definition as profile/search privacy). */
+  private async blockedEitherWay(a: string, b: string): Promise<boolean> {
+    const row = await this.prisma.userConnection.findFirst({
+      where: {
+        status: 'blocked',
+        OR: [
+          { requesterId: a, addresseeId: b },
+          { requesterId: b, addresseeId: a },
+        ],
+      },
+      select: { id: true },
+    });
+    return row !== null;
+  }
+
   /**
    * "@username" in a review tells that person. At most 5 people per review, never the writer,
    * never the post's author (they already hear about the review), and never someone in a block
@@ -251,6 +266,10 @@ export class EngagementService {
     preview?: string,
   ): Promise<void> {
     if (!this.notifications || post.authorId === actorId) return;
+    // E.2: a blocked relationship is hidden both ways — the blocker must not
+    // receive notifications quoting the blocked person (or the blocked person's
+    // activity on the blocker's post). The like/comment itself still stands.
+    if (await this.blockedEitherWay(actorId, post.authorId)) return;
     try {
       await this.notifications.write({
         userId: post.authorId,

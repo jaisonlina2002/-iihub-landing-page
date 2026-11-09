@@ -7,12 +7,16 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import { type AlertConditions, type PostFacts, cityOf, facetsOf, matches, wordsOf } from './alert-conditions';
-import { resolvePlace } from './places';
+import { resolvePlaceWithCoords } from './places';
 
 /** Rules read from the database per round. */
 export const PAGE = 1000;
-/** One post can match at most this many alerts. */
+/** One post can match at most this many alerts (configurable per B.1). */
 export const MAX_PER_POST = 5000;
+export function alertCeiling(): number {
+  const n = Number(process.env.ALERT_MAX_PER_POST);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : MAX_PER_POST;
+}
 /** One person gets at most this many matches a day, however busy the feed. */
 export const MAX_PER_USER_PER_DAY = 50;
 /** A post is tried this many times before its job is given up. */
@@ -166,8 +170,8 @@ export class AlertMatcherService {
     const authorPublic = a.visibility === 'public' && a.allowAlertMatching;
 
     // Where the post is: what it says itself; only if it says nothing, the author's public city.
-    let place = resolvePlace(postLocationText(post.details));
-    if (!place.city && !place.state && authorPublic) place = resolvePlace(a.location);
+    let place = resolvePlaceWithCoords(postLocationText(post.details));
+    if (!place.city && !place.state && authorPublic) place = resolvePlaceWithCoords(a.location);
 
     const facts: PostFacts = {
       postType: post.postType,
@@ -197,9 +201,10 @@ export class AlertMatcherService {
     }
     const publishedAt = post.publishedAt ?? new Date();
 
+    const ceiling = alertCeiling();
     let recorded = 0;
     let after = '00000000-0000-0000-0000-000000000000';
-    while (recorded < MAX_PER_POST) {
+    while (recorded < ceiling) {
       const found = await this.prisma.notificationRuleAnchor.findMany({
         where: { ruleId: { gt: after }, OR: facets.map((f) => ({ facet: f.facet, value: f.value })) },
         select: { ruleId: true },
@@ -214,6 +219,7 @@ export class AlertMatcherService {
         where: {
           id: { in: found.map((f) => f.ruleId) },
           enabled: true,
+          deletedAt: null,
           userId: { not: post.authorId },
           createdAt: { lte: publishedAt }, // a new alert never reaches back to older posts
         },
@@ -231,7 +237,7 @@ export class AlertMatcherService {
       );
 
       for (const rule of rules) {
-        if (recorded >= MAX_PER_POST) break;
+        if (recorded >= ceiling) break;
         if (!matches(rule.conditions as unknown as AlertConditions, facts, { follows: followers.has(rule.userId) })) continue;
         try {
           let match = await this.prisma.alertMatch.findUnique({ where: { ruleId_postId: { ruleId: rule.id, postId: post.id } } });
@@ -269,7 +275,7 @@ export class AlertMatcherService {
       }
       if (found.length < PAGE) break;
     }
-    if (recorded >= MAX_PER_POST) this.logger.warn(`alert.match.capped post=${postId} cap=${MAX_PER_POST}`);
+    if (recorded >= ceiling) this.logger.warn(`alert.match.capped post=${postId} cap=${ceiling} recorded=${recorded}`);
     return recorded;
   }
 

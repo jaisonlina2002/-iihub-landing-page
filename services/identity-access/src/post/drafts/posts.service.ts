@@ -319,6 +319,14 @@ export class PostsService {
       // Finding who wants this post is a job in the same transaction: it exists if and only if the
       // publish does, and a worker picks it up even if this process dies right after the commit.
       await tx.alertMatchJob.upsert({ where: { postId }, create: { postId }, update: {} });
+      // Durable, chunked follower fan-out for org posts (B.1): enqueued in the same transaction.
+      if (target.accountType === 'organization') {
+        await tx.orgFanoutJob.upsert({
+          where: { postId },
+          create: { postId, orgId: target.accountId, authorId: userId },
+          update: { orgId: target.accountId, authorId: userId },
+        });
+      }
       return { post: toView(published), charged: true };
     });
 
@@ -329,7 +337,7 @@ export class PostsService {
       this.notifyPublished(userId, postId, result.post.title);
       // People whose custom alerts match this post hear about it (fire and forget).
       this.alerts?.onPublished(postId);
-      // Followers of an organisation hear when it publishes (fire and forget).
+      // Followers of an organisation hear when it publishes (fire and forget, durable job is the safety net).
       this.followFanout?.onPublished(postId);
     }
     return result;

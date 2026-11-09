@@ -48,10 +48,10 @@ describe('parseAlertText', () => {
     expect(parseAlertText('Posts related to #IoT by organisations I follow').conditions).toEqual({ tags: ['iot'], following: true });
   });
 
-  it('says clearly what it cannot do: distance, near me and dates', () => {
+  it('reads a radius condition, and says clearly what it cannot do: near me and dates', () => {
     const km = parseAlertText('Opportunities posted by organisations within 50 km of Trichy');
-    expect(km.conditions.place).toEqual({ cities: ['trichy'] });
-    expect(km.ignored).toEqual(expect.arrayContaining([expect.objectContaining({ level: 'unsupported', reason: expect.stringContaining('Distance matching') })]));
+    expect(km.conditions.near).toEqual({ city: 'trichy', withinKm: 50 });
+    expect(km.understood).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'radius', values: ['50 km of trichy'] })]));
 
     const near = parseAlertText('jobs near me');
     expect(near.ignored).toEqual(expect.arrayContaining([expect.objectContaining({ level: 'unsupported', reason: expect.stringContaining('near me') })]));
@@ -63,7 +63,7 @@ describe('parseAlertText', () => {
   it('refuses text with nothing to look for, with a helpful message', () => {
     expect(() => parseAlertText('')).toThrow(BadRequestException);
     expect(() => parseAlertText('show me the new posts')).toThrow(/could not find anything/);
-    expect(() => parseAlertText('within 50 km')).toThrow(/Distance matching/);
+    expect(() => parseAlertText('within 50 km')).toThrow(/could not read the city/);
     expect(() => parseAlertText('x'.repeat(301))).toThrow(/under 300/);
   });
 
@@ -117,12 +117,12 @@ describe('parseAlertText', () => {
     expect(parseAlertText('hackathons in Kerala and Karnataka').conditions.place).toEqual({ states: ['kerala', 'karnataka'] });
   });
 
-  it('explains "posted in the last 24 hours" as already satisfied, and never claims distance matching', () => {
+  it('explains "posted in the last 24 hours" as already satisfied, and reads distance matching as a radius', () => {
     const r = parseAlertText('Data Analyst jobs around Trichy posted in the last 24 hours');
     expect(r.ignored.find((i) => i.reason.includes('after you save'))).toMatchObject({ level: 'info' });
     const km = parseAlertText('jobs within 50 km of Trichy');
-    expect(km.ignored.find((i) => i.level === 'unsupported')?.reason).toContain('not available yet');
-    expect(km.conditions).not.toHaveProperty('radius');
+    expect(km.conditions.near).toEqual({ city: 'trichy', withinKm: 50 });
+    expect(km.ignored.find((i) => i.level === 'unsupported')).toBeUndefined();
   });
 });
 

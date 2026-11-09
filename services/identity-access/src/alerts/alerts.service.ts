@@ -58,7 +58,7 @@ export class AlertsService {
 
   async list(userId: string) {
     const rows = await this.prisma.notificationRule.findMany({
-      where: { userId },
+      where: { userId, deletedAt: null },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: MAX_ALERTS + MAX_EMAIL_ALERTS, // a person can never hold more than this
     });
@@ -125,8 +125,8 @@ export class AlertsService {
       // two requests at once cannot both slip past the limit.
       await tx.$queryRaw`SELECT user_id FROM users WHERE user_id = ${userId}::uuid FOR UPDATE`;
       const [total, withEmail] = await Promise.all([
-        tx.notificationRule.count({ where: { userId } }),
-        tx.notificationRule.count({ where: { userId, email: true } }),
+        tx.notificationRule.count({ where: { userId, deletedAt: null } }),
+        tx.notificationRule.count({ where: { userId, email: true, deletedAt: null } }),
       ]);
       if (total >= MAX_ALERTS) throw new ConflictException(`You can have up to ${MAX_ALERTS} alerts. Remove one first.`);
       if (email && withEmail >= MAX_EMAIL_ALERTS) {
@@ -153,7 +153,7 @@ export class AlertsService {
   }
 
   async update(userId: string, id: string, dto: UpdateAlertDto) {
-    const existing = await this.prisma.notificationRule.findFirst({ where: { id, userId } });
+    const existing = await this.prisma.notificationRule.findFirst({ where: { id, userId, deletedAt: null } });
     if (!existing) throw new NotFoundException('Alert not found');
 
     const conditions = dto.conditions ? await this.resolve(userId, parseConditions(dto.conditions)) : null;
@@ -164,7 +164,7 @@ export class AlertsService {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT user_id FROM users WHERE user_id = ${userId}::uuid FOR UPDATE`;
       if (email && !existing.email) {
-        const withEmail = await tx.notificationRule.count({ where: { userId, email: true } });
+        const withEmail = await tx.notificationRule.count({ where: { userId, email: true, deletedAt: null } });
         if (withEmail >= MAX_EMAIL_ALERTS) {
           throw new ConflictException(`Up to ${MAX_EMAIL_ALERTS} alerts can use the email digest.`);
         }
@@ -192,19 +192,21 @@ export class AlertsService {
     });
   }
 
+  /** Archives an alert (B.2): keeps match history; removes anchors so it never matches again. */
   async remove(userId: string, id: string) {
     const removed = await this.prisma.$transaction(async (tx) => {
-      const { count } = await tx.notificationRule.deleteMany({ where: { id, userId } });
+      const { count } = await tx.notificationRule.updateMany({ where: { id, userId, deletedAt: null }, data: { deletedAt: new Date(), enabled: false } });
       if (count > 0) {
+        await tx.notificationRuleAnchor.deleteMany({ where: { ruleId: id } });
         await this.audit.logAction(
-          { actorId: userId, actorType: 'user', action: 'alert_delete', entityType: 'notification_rule', entityId: id },
+          { actorId: userId, actorType: 'user', action: 'alert_delete', entityType: 'notification_rule', entityId: id, newValue: { archived: true } },
           tx,
         );
       }
       return count > 0;
     });
     if (!removed) throw new NotFoundException('Alert not found');
-    return { id, removed: true };
+    return { id, removed: true, archived: true };
   }
 
   /** Picker for the builder: approved institutions or organisations by name, 8 at most. */

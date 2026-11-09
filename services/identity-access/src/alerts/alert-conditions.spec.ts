@@ -198,3 +198,36 @@ describe('place, following and keywordsAll', () => {
     expect(facets).toEqual(expect.arrayContaining([{ facet: 'pcity', value: 'trichy' }, { facet: 'pstate', value: 'tamil nadu' }, { facet: 'follow', value: '1' }]));
   });
 });
+
+describe('near (B.3 radius matching)', () => {
+  it('stores a radius with a canonical city, and refuses an unknown city or bad radius', () => {
+    expect(parseConditions({ near: { city: 'Tiruchirappalli', withinKm: 50 } })).toEqual({ near: { city: 'trichy', withinKm: 50 } });
+    expect(parseConditions({ near: { city: 'chennai', withinKm: '20' } })).toEqual({ near: { city: 'chennai', withinKm: 20 } });
+    expect(() => parseConditions({ near: { city: 'Atlantis', withinKm: 10 } })).toThrow(BadRequestException);
+    expect(() => parseConditions({ near: { city: 'trichy', withinKm: 0 } })).toThrow(BadRequestException);
+    expect(() => parseConditions({ near: { city: 'trichy', withinKm: 9999 } })).toThrow(BadRequestException);
+    expect(() => parseConditions({ near: { withinKm: 10 } })).toThrow(BadRequestException);
+  });
+
+  it('matches a post inside the radius and rejects one outside it', () => {
+    // Trichy centre to Srirangam is ~9 km; Trichy to Chennai is ~320 km.
+    const trichy = { lat: 10.7905, lng: 78.7047 };
+    const srirangam = { lat: 10.8626, lng: 78.6860 };
+    const chennai = { lat: 13.0827, lng: 80.2707 };
+    const near = { near: { city: 'trichy', withinKm: 50 } };
+    expect(matches(near, post({ place: { city: 'srirangam', state: 'tamil nadu', ...srirangam } }))).toBe(true);
+    expect(matches(near, post({ place: { city: 'chennai', state: 'tamil nadu', ...chennai } }))).toBe(false);
+    // No coordinates on the post: cannot prove distance, so no match.
+    expect(matches(near, post({ place: { city: 'trichy', state: 'tamil nadu' } }))).toBe(false);
+    expect(matches(near, post({ place: { city: 'trichy', state: 'tamil nadu', ...trichy } }))).toBe(true);
+  });
+
+  it('anchors a radius rule so a nearby city finds it', () => {
+    const anchors = anchorsFor({ near: { city: 'trichy', withinKm: 50 } });
+    expect(anchors).toContainEqual({ facet: 'near', value: 'trichy' });
+    expect(anchors).toEqual(expect.arrayContaining([{ facet: 'pcity', value: 'trichy' }, { facet: 'pcity', value: 'srirangam' }]));
+    expect(anchors).not.toContainEqual(expect.objectContaining({ value: 'chennai' }));
+    const facets = facetsOf(post({ place: { city: 'srirangam', state: 'tamil nadu', lat: 10.8626, lng: 78.6860 } }));
+    expect(facets).toEqual(expect.arrayContaining([{ facet: 'pcity', value: 'srirangam' }]));
+  });
+});

@@ -392,8 +392,9 @@ model Post {
 
   author      User             @relation(fields: [authorId], references: [id])
   alertMatches AlertMatch[]
-  alertJob    AlertMatchJob?
-  attachments PostAttachment[]
+  alertJob     AlertMatchJob?
+  orgFanoutJob OrgFanoutJob?
+  attachments  PostAttachment[]
   ledger      CreditLedger[]
   likes       PostLike[]
   reshares    PostReshare[]
@@ -569,17 +570,20 @@ model OrgFollow {
 /// who studied at my school posts". The conditions are JSON (see
 /// src/alerts/alert-conditions.ts); the anchors table is how a new post finds
 /// the few rules it could match without scanning them all.
+/// deletedAt archives the alert (B.2): match history is kept; only account
+/// erasure hard-deletes the row.
 model NotificationRule {
-  id         String   @id @default(uuid()) @db.Uuid
-  userId     String   @map("user_id") @db.Uuid
-  name       String   @db.VarChar(60)
-  enabled    Boolean  @default(true)
-  bell       Boolean  @default(true)
-  email      Boolean  @default(false)
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  name       String    @db.VarChar(60)
+  enabled    Boolean   @default(true)
+  bell       Boolean   @default(true)
+  email      Boolean   @default(false)
   conditions Json
   originalQuery String? @map("original_query") @db.VarChar(300)
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz
 
   matches AlertMatch[]
   user    User                    @relation("AlertOwner", fields: [userId], references: [id], onDelete: Cascade)
@@ -658,16 +662,42 @@ model EmailOutbox {
 
 /// A to-do for the alert matcher: "this post was published, find who wants it".
 /// Added in the publish transaction; a worker claims it (SKIP LOCKED).
+/// cursor/recorded make matching resumable in chunks (B.1); ceiling is the
+/// configurable per-post safety limit (0 = use default), logged when hit.
 model AlertMatchJob {
   postId        String   @id @map("post_id") @db.Uuid
   status        String   @default("pending") @db.VarChar(10) // pending | done | failed
   attempts      Int      @default(0) @db.SmallInt
   nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz
+  cursor        String   @default("00000000-0000-0000-0000-000000000000") @db.Uuid
+  recorded      Int      @default(0)
+  ceiling       Int      @default(0)
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
 
   @@map("alert_match_jobs")
+}
+
+/// Durable, chunked, resumable fan-out to an organisation's followers (B.1).
+/// One job per published org post; idempotent per (follower, post) via the
+/// notification event id. cursor is the last follower id processed.
+model OrgFanoutJob {
+  postId        String   @id @map("post_id") @db.Uuid
+  orgId         String   @map("org_id") @db.Uuid
+  authorId      String   @map("author_id") @db.Uuid
+  status        String   @default("pending") @db.VarChar(10) // pending | done | failed
+  attempts      Int      @default(0) @db.SmallInt
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz
+  cursor        String   @default("00000000-0000-0000-0000-000000000000") @db.Uuid
+  written       Int      @default(0)
+  ceiling       Int      @default(0)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@map("org_fanout_jobs")
 }
 
 /// A post that matched a person's alert. Kept whether or not a bell notification was
@@ -690,5 +720,8 @@ model AlertMatch {
   outbox EmailOutbox?     @relation(fields: [outboxId], references: [id], onDelete: SetNull)
 
   @@unique([ruleId, postId])
+  @@index([userId, matchedAt(sort: Desc), id(sort: Desc)])
+  @@index([postId])
+  @@index([ruleId])
   @@map("alert_matches")
 }

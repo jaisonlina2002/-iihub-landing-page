@@ -69,6 +69,10 @@ export class AccountDeletionService {
         await tx.postComment.deleteMany({ where: { authorId: userId } });
         await tx.postLike.deleteMany({ where: { userId } });
         await tx.postReshare.deleteMany({ where: { userId } });
+        // Durable fan-out / matching jobs for their posts (posts are tombstoned
+        // below, not deleted, so the posts FK cascade does not reach these).
+        await tx.orgFanoutJob.deleteMany({ where: { OR: [{ authorId: userId }, { post: { authorId: userId } }] } });
+        await tx.alertMatchJob.deleteMany({ where: { post: { authorId: userId } } });
 
         // Notifications they received, and ones that quote what they wrote for others.
         await tx.notification.deleteMany({ where: { OR: [{ userId }, { actorId: userId }] } });
