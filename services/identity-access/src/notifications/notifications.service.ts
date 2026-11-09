@@ -11,7 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '../generated/prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { decodeCursor, encodeCursor } from '../common/keyset-cursor';
-import { renderCriticalEmail } from '../mail/email-templates';
+import { renderCriticalEmail, type CriticalKind } from '../mail/email-templates';
 import { EmailOutboxService } from '../mail/email-outbox.service';
 import { webAppUrl } from '../mail/digest.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -23,6 +23,13 @@ import { UpdateNotificationPreferencesDto } from './dto/preferences.dto';
 
 /** The person behind a notification, as the bell shows it. */
 const ACTOR_SELECT = { id: true, fullName: true, username: true, avatarUrl: true } as const;
+
+/** Which email design each critical notification uses. */
+const CRITICAL_EMAIL_KIND: Record<string, CriticalKind> = {
+  [NotificationType.VERIFICATION_APPROVED]: 'verification-approved',
+  [NotificationType.VERIFICATION_REJECTED]: 'verification-rejected',
+  [NotificationType.SECURITY_ALERT]: 'security-alert',
+};
 
 @Injectable()
 export class NotificationsService {
@@ -154,7 +161,7 @@ export class NotificationsService {
         title: input.title,
         body: input.body ?? null,
         url: `${webAppUrl(this.config)}/wallet`,
-        footer: `You get this because you turned on emails for credits ${kind === 'topup' ? 'added' : 'spent'} in Settings. You can turn it off there at any time.`,
+        kind: 'wallet-activity',
       });
       await this.outbox.enqueue({ userId: input.userId, kind: 'wallet', dedupeKey: `wallet:${input.eventId}`, ...email });
     } catch (error) {
@@ -181,6 +188,7 @@ export class NotificationsService {
         title: notification.title,
         body: notification.body,
         url: `${webAppUrl(this.config)}${CRITICAL_PATH[notification.type] ?? '/notifications'}`,
+        kind: CRITICAL_EMAIL_KIND[notification.type] ?? 'security-alert',
       });
       await this.outbox.enqueue({ userId: notification.userId, kind: 'critical', dedupeKey: `critical:${notification.id}`, ...email });
     } catch (error) {

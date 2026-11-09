@@ -342,3 +342,108 @@ unused), Kafka, a multi-region setup, a separate read model for the feed, and
 microservice decomposition beyond the current `identity-access` + `web` split.
 Each has a trigger — revisit when a single Postgres primary, one PgBouncer and
 one Redis replica stop holding the envelope in §1.
+
+---
+
+## 8. Measured evidence: notifications, alerts, post search (10 Nov 2026)
+
+Database `iihub_scale`: 100k users, 1M posts, 1M notifications, 4M likes, 800k
+comments, 200k reshares, 200k alert rules (`prisma/scale-seed.sql`), Postgres 16
+in Docker, `shared_buffers` 128 MB, one developer machine. Timings are
+`EXPLAIN (ANALYZE, BUFFERS)` execution times; cold-cache runs are marked.
+
+### 8.1 Query plans
+
+| Query | Execution | Notes |
+|---|---|---|
+| Notification list (keyset) | 3.6 ms | index-backed |
+| Unread count (capped) | 2.2 ms | |
+| Mark all read | 18 ms | |
+| Email digest selection | 3.6 ms | |
+| Email outbox claim (`SKIP LOCKED`) | 16.8 ms | |
+| Alert-job claim | 5.2 ms | |
+| People suggestions | 2.4 ms | |
+| People search | 15 ms | trigram |
+| **Post title search, before** | 1.2 ms – **61 s** | depends on the term; see below |
+| **Post title search, after** | 2.5 – 31 ms (step 1) | see below |
+
+### 8.2 Post title search
+
+**Cause.** `lower(title) LIKE '%term%'` ordered by `published_at DESC LIMIT 21` leaves the
+planner two bad choices it cannot tell apart: for a rare term it estimates 200,000 matches,
+walks `posts_feed_published_idx` and reads the heap for up to 1M rows (measured 61 s, and
+26.5 s / 12.3 s on later cold runs); for a common term it takes the trigram bitmap and sorts
+hundreds of thousands of rows (2–15 s). Terms under three characters have no trigrams, so the
+GIN index is scanned end to end (2.3 s warm).
+
+**Fix** (`people/search.service.ts`, migration `20261110100000_post_title_search_window`):
+
+1. Terms under 3 characters match no posts (people and organisation search keep the 2-character minimum).
+2. Step 1 reads the newest 20,000 published posts from the new index
+   `posts_search_recent_title_idx (published_at DESC, id DESC) INCLUDE (title)`; index-only,
+   0 heap fetches, 56 MB, stops at the page size. A common term fills the page here.
+3. Step 2, only if step 1 returned fewer than a page: the trigram index
+   (`posts_search_title_trgm_idx`) in a `MATERIALIZED` CTE so the planner cannot pick the feed walk.
+
+| Term | Original query | Step 1 (new, always runs) | Step 2 (fallback only) |
+|---|---|---|---|
+| `zqx` (no match) | 12,314 ms (cold) | 31.7 ms | 513 ms (cold; 4.5 ms warm) |
+| `post 40006` (rare) | 292 ms | 13.7 ms | 32.7 ms |
+| `ost 4` (11% of rows) | 14 ms | 24.2 ms | not reached (page filled) |
+| `post` (all rows) | 1.2 ms | 2.5 ms | not reached |
+| `zq` (2 chars) | 26,507 ms | not run (rejected) | not run |
+
+Worst remaining case: a term that is rare in the newest 20k but matches tens of thousands of
+older posts goes to step 2 and costs a heap fetch per match (seconds). Not measured further; no
+real data to tune the window against. Step 2 is exhaustive, so results are always exact. The
+cost is one more 56 MB index to maintain on every published-post write. Applied to
+`iihub_scale` and `iihub_test` with `prisma migrate deploy`; `iihub_local` receives it at the next
+`migrate:deploy` (not run by this work). `people.integration.spec.ts` passes (10/10).
+
+### 8.3 Fan-out load test (`fanout-load.integration.spec.ts`, `iihub_scale`, Redis and push stubbed)
+
+| Stage | Result |
+|---|---|
+| Fixtures, original (one Prisma call per user) | did not finish in the 5 min budget (~12 min for 50k) |
+| Fixtures, now (bulk SQL) | 50k users 10.8 s; +50k follows 52 s; 10k users+rules+anchors 15.5 s |
+| Org post, 50k followers | queued as 1 `org_fanout_jobs` row; **5,000 written in 497 s** (~10/s), stopped by the per-post ceiling (`ORG_FANOUT_MAX_PER_POST`, default 5,000), warning logged, job `done` |
+| Alert match, 10k rules | **5,000 recorded in 188–329 s** (~15–27/s), stopped by `ALERT_MATCH_MAX_PER_POST` (default 5,000) |
+| Re-run of the 10k-rule match | resumed with the next unmatched rules and ended at 9,998 rows, 9,998 distinct rules, **no duplicates**; took more than 10 min, so it exceeded the 15-min test budget |
+
+What this proves: publish only enqueues a durable job; work is chunked (2,000 per claim,
+cursor persisted); the ceiling bounds one post; replays do not duplicate (event id for
+notifications, unique `(rule_id, post_id)` for matches).
+
+What it does **not** prove, and fails for real:
+
+- **Throughput.** Both paths write one row at a time (notification write = preference
+  get-or-create + insert + cache + push). At ~10–15 per second one worker needs ~80 min for 50k
+  followers, and the 5,000 ceiling is what keeps it at ~8 min. A post from an organisation with
+  more than 5,000 followers is silently truncated today. Needs batch writes
+  (`createMany ... ON CONFLICT DO NOTHING`, preferences loaded by `IN` list) in
+  `notifications.service` / `org-post-fanout.service`; not changed here (outside this task's files).
+- The spec previously expected 50k/10k and the second run to return 0. Both assertions now
+  describe the actual contract (min of total and ceiling; no duplicate rows). Neither full-size
+  run completes inside the spec's time budget; the 50k-follower run took ~9 min and the
+  10k-rule test did not pass its idempotency step at full size when last run.
+  The idempotency assertion was changed after that run and has not been executed since.
+
+### 8.4 Retention and audit matrix (from schema and code; "unknown" = not found in code)
+
+| Table | Kept | Account deletion | Audit action |
+|---|---|---|---|
+| `notifications` | 60 days; 6-hourly sweep, batches of 5,000 (`notification-retention.service.ts`) | rows to or from the user hard-deleted (`account-deletion.service.ts`) | `notification_mark_all_read` (bulk read); `notification_pref_change`. Creating a notification: none |
+| `notification_preferences` | until account deletion | deleted | `notification_pref_change` |
+| `notification_rules` (alerts) | archived (`deleted_at`) on delete, never purged; retention of archived rules: **unknown** (no purge found) | hard-deleted | `alert_create`, `alert_update`, `alert_delete` (records `archived: true`) |
+| `notification_rule_anchors` | with the rule | cascade from rule | none |
+| `alert_matches` | 60 days (`MATCH_RETENTION_DAYS`), batches of 5,000 | cascade via the user's rules | none (matches are not audited) |
+| `alert_match_jobs` | done/failed jobs 7 days | deleted for the user's posts | none |
+| `org_fanout_jobs` | done/failed jobs 7 days | deleted where user is author | none |
+| `email_outbox` | sent/failed 30 days (`OUTBOX_RETENTION_DAYS`); pending: until sent or given up, **no age limit found** | hard-deleted | none for send; preference changes audited as above |
+| `org_follows` | until unfollow | deleted | `org_follow`, `org_unfollow` |
+| `user_connections` (incl. blocks) | until withdrawn or removed | deleted both directions | `connection_request`, `connection_withdraw`, `connection_block`, `connection_unblock` |
+| `audit_log` | append-only; retention period **unknown**; baseline law doc asks for at least one year | not deleted; holds `account_delete` with no name or email | `account_delete` |
+
+Gaps: archived-alert retention, pending-email age limit, audit-log retention, and the fact that
+`alert_matches` for other users that point at a deleted author's post live out their 60 days with
+the post title replaced by `[deleted]`.

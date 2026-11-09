@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { NotificationsModule } from '../notifications/notifications.module';
 import { RateLimitModule } from '../rate-limit/rate-limit.module';
+import { OrgFanoutWorkerService } from './org-fanout-worker.service';
 import { OrgFollowController } from './org-follow.controller';
 import { OrgFollowService } from './org-follow.service';
 import { OrgPostFanoutService } from './org-post-fanout.service';
@@ -11,7 +12,7 @@ import { RelationshipsService } from './relationships.service';
 @Module({
   imports: [NotificationsModule, RateLimitModule],
   controllers: [RelationshipsController, OrgFollowController],
-  providers: [RelationshipsService, OrgFollowService, OrgPostFanoutService],
+  providers: [RelationshipsService, OrgFollowService, OrgPostFanoutService, OrgFanoutWorkerService],
   exports: [RelationshipsService, OrgPostFanoutService],
 })
 export class RelationshipsModule {}

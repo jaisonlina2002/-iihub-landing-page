@@ -42,12 +42,17 @@ const config: Config = {
   // throwaway URL and is left untouched.
   setupFiles: ['<rootDir>/test/support/test-db-env.ts'],
   testEnvironment: 'node',
-  // Integration suites all share one Postgres/Redis. Jest defaults to
-  // cores-1 workers, which on a many-core dev machine saturates the DB
-  // connections and trips the 5s timeout (CI's 2-core runner uses 1 worker,
-  // so it never saw this). Four workers keep the suites honest without
-  // starving the database.
-  maxWorkers: 4,
+  // C.1: per-worker databases (iihub_test_<worker>) created + migrated once
+  // per run, so parallel suites never pollute each other's rows. CI is
+  // untouched: it uses a single shared throwaway database.
+  globalSetup: '<rootDir>/test/support/jest-global-setup.ts',
+  globalTeardown: '<rootDir>/test/support/jest-global-teardown.ts',
+  // Jest defaults to cores-1 workers, which on a many-core dev machine
+  // saturates the DB connections and trips the 5s timeout (CI's 2-core runner
+  // uses 1 worker, so it never saw this). Two workers keep the suites honest
+  // without starving the database.
+  // Override per machine: JEST_WORKERS=4 npx jest (more than 8 is clamped below).
+  maxWorkers: Math.min(8, Math.max(1, Number(process.env.JEST_WORKERS) || 2)),
   // DB-backed tests exceed 5s under load; keep room for parallel contention
   // while still failing fast on a genuine hang.
   testTimeout: 15_000,

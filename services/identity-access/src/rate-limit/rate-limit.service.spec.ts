@@ -14,7 +14,7 @@ describe('RateLimitService', () => {
   let service: RateLimitService;
 
   const mockRedis = {
-    incr: jest.fn() as jest.MockedFunction<() => Promise<number>>,
+    incr: jest.fn() as jest.MockedFunction<(key: string) => Promise<number>>,
     expire: jest.fn() as jest.MockedFunction<() => Promise<number>>,
     ttl: jest.fn() as jest.MockedFunction<() => Promise<number>>,
   };
@@ -39,6 +39,26 @@ describe('RateLimitService', () => {
     mockRedis.incr.mockResolvedValue(1);
     mockRedis.ttl.mockResolvedValue(60);
   };
+
+  it('TC_NOTIF_010: allows 3 connection requests per user per minute, then 429 with Retry-After on the 4th', async () => {
+    const counts = new Map<string, number>();
+    mockRedis.incr.mockImplementation(async (key: string) => {
+      const next = (counts.get(key) ?? 0) + 1;
+      counts.set(key, next);
+      return next;
+    });
+    mockRedis.ttl.mockResolvedValue(42);
+
+    await expect(service.checkConnectionRequest('user-1', '9.9.9.9')).resolves.toMatchObject({ allowed: true });
+    await expect(service.checkConnectionRequest('user-1', '9.9.9.9')).resolves.toMatchObject({ allowed: true });
+    await expect(service.checkConnectionRequest('user-1', '9.9.9.9')).resolves.toMatchObject({ allowed: true });
+    const blocked = await service.checkConnectionRequest('user-1', '9.9.9.9');
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfter).toBe(42);
+    expect(counts.get('rate:conn-request:user-1')).toBe(4);
+    // The per-user bucket is the control; the IP bucket is only a tripwire.
+    expect(counts.get('rate:conn-request-ip:9.9.9.9')).toBe(3);
+  });
 
   it('counts sign-in against the account, then against the IP', async () => {
     allowFirstAttempt();

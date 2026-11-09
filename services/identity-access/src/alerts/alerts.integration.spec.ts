@@ -470,7 +470,7 @@ describeDb('Custom alerts (real database)', () => {
       await prisma.alertMatchJob.create({ data: { postId } });
       const spy = jest.spyOn(matcher, 'run').mockRejectedValue(new Error('boom'));
       for (let i = 0; i < 5; i += 1) {
-        await prisma.alertMatchJob.update({ where: { postId }, data: { nextAttemptAt: new Date() } });
+        await prisma.alertMatchJob.update({ where: { postId }, data: { nextAttemptAt: new Date(Date.now() - 60_000) } });
         await matcher.drain(5000);
       }
       spy.mockRestore();

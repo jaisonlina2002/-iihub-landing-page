@@ -8,7 +8,7 @@ export const MAX_QUERY_CHARS = 300;
 
 /** One thing the parser understood, in words, for the preview. */
 export interface Understood {
-  kind: 'category' | 'place' | 'following' | 'tag' | 'words_all' | 'words_any' | 'skills';
+  kind: 'category' | 'place' | 'radius' | 'following' | 'tag' | 'words_all' | 'words_any' | 'skills';
   label: string;
   values: string[];
 }
@@ -135,12 +135,27 @@ export function parseAlertText(raw: string): ParsedAlert {
     return found;
   };
 
+  // --- radius: "within 50 km of Trichy" ---
+  {
+    const m = /\b(?:within|around|inside|upto|up to|in a)?\s*(\d+(?:\.\d+)?)\s*(km|kms|kilometres|kilometers|miles?)\b(?:\s+(?:of|from|around|radius))?\s*(?:of\s+)?(.*?)(?=\s+(?:jobs?|hackathons?|projects?|internships?|vacancies|events?)\b|$)/.exec(rest);
+    if (m) {
+      const km = m[2]!.startsWith('mile') ? Number(m[1]) * 1.60934 : Number(m[1]);
+      const cityText = (m[3] ?? '').trim();
+      const city = cityText ? (knownCity(cityText)?.city ?? null) : null;
+      if (city && km > 0) {
+        conditions.near = { city, withinKm: Math.round(km * 10) / 10 };
+        understood.push({ kind: 'radius', label: 'Within', values: [`${conditions.near.withinKm} km of ${city}`] });
+        rest = rest.replace(m[0], ' ');
+      }
+    }
+  }
+
   // --- things we cannot do (said clearly, and removed so they do not become keywords) ---
   for (const m of take(/\b(?:within|around|inside|upto|up to|in a)?\s*\d+(?:\.\d+)?\s*(?:km|kms|kilometres|kilometers|miles?)\b(?:\s+(?:of|from|around|radius))?/g)) {
     ignored.push({
       text: m,
       level: 'unsupported',
-      reason: 'Distance matching ("within 50 km") is not available yet. Name a city or a state and we will match that whole place.',
+      reason: 'We could not read the city for that distance. Say "within 50 km of Trichy".',
     });
   }
   for (const m of take(/\b(?:near me|nearby|close to me|around me|my location|my city|my area)\b/g)) {

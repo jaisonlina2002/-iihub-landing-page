@@ -47,7 +47,7 @@ describe('unsubscribe token and digest email', () => {
     expect(mail.subject).toBe('1 new match for your I2HUB alerts');
     expect(mail.html).not.toContain('<script>');
     expect(mail.html).toContain('&lt;script&gt;');
-    expect(mail.html).toContain('Alert: My &quot;jobs&quot;');
+    expect(mail.html).toContain('>My &quot;jobs&quot;<');
     expect(mail.html).toContain('https://app.test/unsubscribe?token=t');
     expect(mail.html).not.toContain('See all matches');
     expect(mail.text).toContain('Stop these emails: https://app.test/unsubscribe?token=t');
@@ -175,7 +175,7 @@ describeDb('Email digest and outbox (real database)', () => {
       expect(mailRow).toMatchObject({ kind: 'digest', status: 'pending', dedupeKey: `digest:${user.id}:2026-11-08` });
       expect(mailRow!.subject).toBe('2 new matches for your I2HUB alerts');
       expect(mailRow!.html).toContain('/unsubscribe?token=');
-      expect(mailRow!.html).toContain('Alert: Jobs for me');
+      expect(mailRow!.html).toContain('>Jobs for me<');
       // held for this email, but NOT marked emailed until it has really been sent
       for (const m of [first, second]) {
         expect(await prisma.alertMatch.findUniqueOrThrow({ where: { id: m.match.id } })).toMatchObject({ outboxId: mailRow!.id, emailedAt: null });
@@ -204,7 +204,7 @@ describeDb('Email digest and outbox (real database)', () => {
       expect(mailRow!.html).toContain('Showing your 10 most recent of 12 matches');
       expect(mailRow!.html).toContain('Post 10');
       expect(mailRow!.html).not.toContain('Oldest');
-      expect((mailRow!.html.match(/Alert: Jobs for me/g) ?? []).length).toBe(10);
+      expect((mailRow!.html.match(/>Jobs for me</g) ?? []).length).toBe(10);
 
       // nothing is discarded: ten are held for this email, two are still owed (and none is marked emailed yet)
       expect(await prisma.alertMatch.count({ where: { userId: user.id, outboxId: mailRow!.id } })).toBe(10);
@@ -319,7 +319,7 @@ describeDb('Email digest and outbox (real database)', () => {
       expect(row).toMatchObject({ status: 'pending', attempts: 1 });
       expect(row.nextAttemptAt.getTime()).toBeGreaterThan(Date.now());
 
-      await prisma.emailOutbox.update({ where: { id: row.id }, data: { attempts: MAX_ATTEMPTS - 1, nextAttemptAt: new Date() } });
+      await prisma.emailOutbox.update({ where: { id: row.id }, data: { attempts: MAX_ATTEMPTS - 1, nextAttemptAt: new Date(Date.now() - 60_000) } });
       await outbox.drain();
       row = (await queuedFor(user.id))[0]!;
       expect(row.status).toBe('failed');
@@ -384,7 +384,7 @@ describeDb('Email digest and outbox (real database)', () => {
       send.mockImplementation(async (m) => {
         if (m.to === user.email) throw new Error('provider down');
       });
-      await prisma.emailOutbox.update({ where: { id: row.id }, data: { attempts: MAX_ATTEMPTS - 1, nextAttemptAt: new Date() } });
+      await prisma.emailOutbox.update({ where: { id: row.id }, data: { attempts: MAX_ATTEMPTS - 1, nextAttemptAt: new Date(Date.now() - 60_000) } });
       await outbox.drain();
       expect((await queuedFor(user.id))[0]).toMatchObject({ status: 'failed' });
       expect(await fresh(made.match.id)).toMatchObject({ outboxId: null, emailedAt: null });

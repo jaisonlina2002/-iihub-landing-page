@@ -1,23 +1,21 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { inlineImagesFor } from '../../mail/inline-images';
+import { renderOtpEmail } from '../../mail/email-templates';
 import { OtpProvider } from '../otp-provider.interface';
 import { OTP_POLICY } from '../otp.constants';
 
 /**
  * Zoho CPaaS (formerly ZeptoMail) provider.
  *
- * Email: POST {CPASS_API_URL}/v1.1/email/template when CPASS_EMAIL_TEMPLATE_KEY
- *   is set (template lives in the CPaaS console; we only send merge vars) or
- *   {CPASS_API_URL}/v1.1/email with inline htmlbody as fallback.
+ * Email: POST {CPASS_API_URL}/v1.1/email with the HTML built in code (mail/email-templates.ts)
+ *   and the logo/icons as inline_images (File Cache keys from CPASS_INLINE_IMAGES).
  *   Auth: Authorization: Zoho-enczapikey {CPASS_CLIENT_SECRET},
  *   from = {CPASS_FROM_ADDRESS} (verified domain).
  * SMS: POST {CPASS_API_URL}/v1.1/sms - enabled only when CPASS_SMS_ENABLED=true
  *   (sender/template approval tracked in M2-3-08 / M2-3-13).
  */
-const escapeHtml = (value: string): string =>
-  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
 @Injectable()
 export class CpassOtpProvider implements OtpProvider {
   readonly name = 'cpass';
@@ -51,37 +49,30 @@ export class CpassOtpProvider implements OtpProvider {
     // The template reads {{first_name}}; never send it empty or the greeting
     // would render as "Hi ,". Also strip anything that is not a plain name.
     const userName = name?.replace(/[<>]/g, '').trim() || 'there';
-    const templateKey = this.configService.get<string>(
-      'CPASS_EMAIL_TEMPLATE_KEY',
-    );
     const from = {
       address: this.fromAddress,
       name: 'I2HUB Verification',
     };
-    const recipients = [{ email_address: { address: to } }];
-
-    // Template saved in the CPaaS console: reference it by key and send only
-    // merge variables - subject and body stay editable without a deploy.
-    const url = templateKey
-      ? `${this.baseUrl}/v1.1/email/template`
-      : `${this.baseUrl}/v1.1/email`;
-    const payload = templateKey
-      ? {
-          template_key: templateKey,
-          from,
-          to: recipients,
-          merge_info: {
-            code,
-            first_name: userName,
-            expiry_minutes: `${Math.round(OTP_POLICY.EXPIRY_SECONDS / 60)}`,
-          },
-        }
-      : {
-          from,
-          to: recipients,
-          subject: `Your I2HUB verification code is ${code}`,
-          htmlbody: `<p>Hi ${escapeHtml(userName)},</p><p>Your verification code is <b>${code}</b></p><p>It expires in <b>10 minutes</b>.</p>`,
-        };
+    // The HTML lives in the code (mail/email-html.generated.ts), not in the CPaaS console, because the
+    // template endpoint cannot carry inline pictures and the direct endpoint can.
+    const email = renderOtpEmail({
+      firstName: userName,
+      code,
+      expiryMinutes: Math.round(OTP_POLICY.EXPIRY_SECONDS / 60),
+    });
+    const { images, missing } = inlineImagesFor(email.html, this.configService);
+    if (missing.length > 0) {
+      this.logger.warn(`CPaaS email: no inline image key for ${missing.join(', ')}`);
+    }
+    const url = `${this.baseUrl}/v1.1/email`;
+    const payload = {
+      from,
+      to: [{ email_address: { address: to } }],
+      subject: email.subject,
+      htmlbody: email.html,
+      textbody: email.text,
+      ...(images.length > 0 ? { inline_images: images } : {}),
+    };
 
     const response = await fetch(url, {
       method: 'POST',

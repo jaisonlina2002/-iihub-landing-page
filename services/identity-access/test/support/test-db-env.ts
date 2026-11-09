@@ -15,13 +15,18 @@ import 'dotenv/config';
 const isCi = process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true';
 
 if (process.env.TEST_DATABASE_URL) {
-  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL; // CI: shared throwaway database
 } else if (process.env.DATABASE_URL && !isCi) {
   const url = new URL(process.env.DATABASE_URL);
-  if (url.pathname !== '/iihub_test') {
+  if (process.env.I2HUB_TEST_WORKER_DB) {
+    // C.1: each Jest worker owns its database (created by jest-global-setup).
+    const worker = process.env.JEST_WORKER_ID ?? '1';
+    const run = process.env.I2HUB_TEST_RUN_ID ?? 'x';
+    url.pathname = `/iihub_test_r${run}_${worker}`;
+  } else if (url.pathname !== '/iihub_test') {
     url.pathname = '/iihub_test';
-    process.env.DATABASE_URL = url.toString();
   }
+  process.env.DATABASE_URL = url.toString();
 }
 
 // Jest runs suites in parallel and each worker boots its own Nest app, hence

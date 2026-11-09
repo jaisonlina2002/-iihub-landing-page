@@ -117,6 +117,7 @@ services:
       CPASS_CLIENT_SECRET: ${CPASS_CLIENT_SECRET:-}
       CPASS_FROM_ADDRESS: ${CPASS_FROM_ADDRESS:-}
       CPASS_EMAIL_TEMPLATE_KEY: ${CPASS_EMAIL_TEMPLATE_KEY:-}
+      CPASS_INLINE_IMAGES: ${CPASS_INLINE_IMAGES:-}
       CPASS_SMS_ENABLED: ${CPASS_SMS_ENABLED:-false}
       # Access tokens are signed here. No default for the secret on purpose:
       # each environment must supply its own.

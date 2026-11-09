@@ -70,6 +70,12 @@ export const RATE_LIMITS = {
     maxAttempts: 30,
     windowSeconds: 60,
   },
+  // POST /api/notifications/unsubscribe (E.1): unauthenticated, signed token.
+  // Per-IP tripwire against token-guessing spray; the action is idempotent.
+  UNSUBSCRIBE: {
+    maxAttempts: 10,
+    windowSeconds: 60,
+  },
   // POST /api/relationships/request/:userId. The control is per person: 3 a
   // minute. The baseline also asks for 5/min per IP, but a campus is one IP and
   // AGENTS.md says authenticated routes are limited per user, so the IP bucket is

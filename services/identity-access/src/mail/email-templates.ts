@@ -1,24 +1,45 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
+import { EMAIL_HTML, type EmailTemplateName } from './email-html.generated';
+
 /** Escapes text for an HTML body. */
 export const escapeHtml = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // --- the unsubscribe link ------------------------------------------------------
 
+/** Tokens expire after this long (days). Old links stop working; the person can switch off in Settings. */
+export const UNSUBSCRIBE_TOKEN_MAX_AGE_DAYS = 90;
+
 /**
  * A link in every digest that switches the digest off with one click and no
- * sign-in. The token is the person's id signed with the server secret for this
- * one purpose, so it cannot be forged and unlocks nothing else.
+ * sign-in. The token is the person's id + issued day, signed with the server
+ * secret for this one purpose (E.1: expiry, replay-safe/idempotent action).
  */
-export function signUnsubscribeToken(userId: string, secret: string): string {
-  const mac = createHmac('sha256', secret).update(`unsubscribe-digest:${userId}`).digest('base64url');
-  return `${Buffer.from(userId).toString('base64url')}.${mac}`;
+export function signUnsubscribeToken(userId: string, secret: string, now: Date = new Date()): string {
+  const issued = Math.floor(now.getTime() / 86_400_000).toString(36);
+  const mac = createHmac('sha256', secret).update(`unsubscribe-digest:${userId}:${issued}`).digest('base64url');
+  return `${Buffer.from(userId).toString('base64url')}.${issued}.${mac}`;
 }
 
-/** The person the token belongs to, or null when it was not signed by us. */
-export function verifyUnsubscribeToken(token: string, secret: string): string | null {
-  const [encoded, mac] = token.split('.');
+/** The person the token belongs to, or null when unsigned/expired/invalid. Accepts the legacy 2-part form (no expiry) for links already sent. */
+export function verifyUnsubscribeToken(token: string, secret: string, now: Date = new Date()): string | null {
+  const parts = token.split('.');
+  if (parts.length === 3) {
+    const [encoded, issued, mac] = parts;
+    const userId = Buffer.from(encoded ?? '', 'base64url').toString();
+    if (!/^[0-9a-f-]{36}$/i.test(userId)) return null;
+    const day = parseInt(issued ?? '', 36);
+    if (!Number.isFinite(day)) return null;
+    const ageDays = Math.floor(now.getTime() / 86_400_000) - day;
+    if (ageDays < 0 || ageDays > UNSUBSCRIBE_TOKEN_MAX_AGE_DAYS) return null;
+    const expected = createHmac('sha256', secret).update(`unsubscribe-digest:${userId}:${issued}`).digest('base64url');
+    const a = Buffer.from(mac ?? '');
+    const b = Buffer.from(expected);
+    return a.length === b.length && timingSafeEqual(a, b) ? userId : null;
+  }
+  // Legacy 2-part token (pre-expiry). Still signature-checked; no expiry enforced.
+  const [encoded, mac] = parts;
   if (!encoded || !mac) return null;
   const userId = Buffer.from(encoded, 'base64url').toString();
   if (!/^[0-9a-f-]{36}$/i.test(userId)) return null;
@@ -29,6 +50,19 @@ export function verifyUnsubscribeToken(token: string, secret: string): string | 
 }
 
 // --- the emails -----------------------------------------------------------------
+//
+// The HTML of every email lives in email-html.generated.ts (made by the email design script).
+// Here we only fill in the {{fields}} and write the plain-text twin. Fields are HTML-escaped unless
+// listed as `raw`, which only code we wrote may supply.
+
+/** Fills the {{fields}} of one template. A field the template asks for but is not given is a bug, so it throws. */
+export function fillTemplate(name: EmailTemplateName, vars: Record<string, string>, raw: readonly string[] = []): string {
+  return EMAIL_HTML[name].replace(/{{([a-z_]+)}}/g, (_match, key: string) => {
+    const value = vars[key];
+    if (value === undefined) throw new Error(`Email template "${name}" needs the field "${key}"`);
+    return raw.includes(key) ? value : escapeHtml(value);
+  });
+}
 
 export interface DigestItem {
   /** The post's title. */
@@ -39,16 +73,15 @@ export interface DigestItem {
   url: string;
 }
 
-const shell = (heading: string, inner: string, footer: string) => `<!doctype html>
-<html><body style="margin:0;background:#f1f4f9;font-family:Inter,Arial,sans-serif;color:#0b1c30">
-<div style="max-width:560px;margin:0 auto;padding:24px 16px">
-<div style="background:#1E1B4B;border-radius:12px 12px 0 0;padding:16px 24px;color:#fff;font-size:18px;font-weight:700">I2HUB</div>
-<div style="background:#fff;border:1px solid #c3ceec;border-top:0;border-radius:0 0 12px 12px;padding:24px">
-<h1 style="font-size:18px;margin:0 0 16px">${escapeHtml(heading)}</h1>
-${inner}
-</div>
-<p style="font-size:12px;color:#565e74;margin:16px 8px 0">${footer}</p>
-</div></body></html>`;
+const FONT = "Inter,'Segoe UI',Helvetica,Arial,sans-serif";
+
+/** One numbered row of the digest. Everything a person wrote is escaped here. */
+const digestRow = (item: DigestItem, index: number) =>
+  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>` +
+  `<td width="30" valign="top" style="padding:13px 0;border-top:1px solid #EAEAE6;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="24" height="24" align="center" bgcolor="#FFF0E3" style="width:24px;height:24px;background:#FFF0E3;border-radius:12px;font-family:${FONT};font-size:12px;line-height:24px;font-weight:700;color:#C4570D;">${index}</td></tr></table></td>` +
+  `<td style="padding:13px 0;border-top:1px solid #EAEAE6;font-family:${FONT};"><a href="${escapeHtml(item.url)}" style="color:#16181D;font-size:15px;line-height:21px;font-weight:700;text-decoration:none;">${escapeHtml(item.title)}</a>` +
+  (item.excerpt ? `<br><span style="font-size:13px;line-height:19px;color:#8B8E98;">${escapeHtml(item.excerpt)}</span>` : '') +
+  `<br><span style="display:inline-block;margin-top:5px;background:#E8F4EA;color:#138808;border-radius:4px;padding:2px 8px;font-size:11px;line-height:16px;font-weight:700;">${escapeHtml(item.alertName)}</span></td></tr></table>`;
 
 /**
  * The daily digest: the posts that matched the alerts the person asked to get by email.
@@ -65,19 +98,19 @@ export function renderDigestEmail(input: {
   const { firstName, items, total, appUrl, historyUrl, unsubscribeUrl } = input;
   const subject = total === 1 ? '1 new match for your I2HUB alerts' : `${total} new matches for your I2HUB alerts`;
   const more = total > items.length;
-  const note = more ? `Showing your ${items.length} most recent of ${total} matches. See all of them on I2HUB.` : null;
-  const rows = items
-    .map(
-      (item) =>
-        `<p style="margin:0 0 14px"><a href="${escapeHtml(item.url)}" style="color:#3525cd;font-weight:600;text-decoration:none">${escapeHtml(item.title)}</a><br><span style="color:#565e74;font-size:12px">Alert: ${escapeHtml(item.alertName)}</span>${
-          item.excerpt ? `<br><span style="color:#464555;font-size:14px">${escapeHtml(item.excerpt)}</span>` : ''
-        }</p>`,
-    )
-    .join('\n');
-  const html = shell(
-    `Hi ${firstName}, here is your daily digest`,
-    `${rows}${note ? `<p style="margin:16px 0 0;font-weight:600">${escapeHtml(note)}</p>` : ''}<p style="margin:20px 0 0"><a href="${escapeHtml(more ? historyUrl : appUrl)}" style="background:#3525cd;color:#fff;border-radius:999px;padding:10px 18px;text-decoration:none;font-weight:600;font-size:14px">${more ? 'See all matches' : 'Open I2HUB'}</a></p>`,
-    `You get this because you switched on the daily email digest in Settings. <a href="${escapeHtml(unsubscribeUrl)}">Stop these emails</a> with one click, or change what you get in Settings. We never sell your data.`,
+  const note = more ? `Showing your ${items.length} most recent of ${total} matches. See all of them on I2HUB.` : '';
+  const html = fillTemplate(
+    'daily-digest',
+    {
+      first_name: firstName,
+      total: String(total),
+      items_html: items.map((item, i) => digestRow(item, i + 1)).join('\n'),
+      note,
+      cta_label: more ? 'See all matches' : 'Open I2HUB',
+      cta_url: more ? historyUrl : appUrl,
+      unsubscribe_url: unsubscribeUrl,
+    },
+    ['items_html'],
   );
   const text = [
     `Hi ${firstName}, here is your daily digest`,
@@ -90,14 +123,21 @@ export function renderDigestEmail(input: {
   return { subject, html, text };
 }
 
-/** An immediate email for a decision the person must not miss. */
-export function renderCriticalEmail(input: { firstName: string; title: string; body: string | null; url: string; footer?: string }) {
-  const { firstName, title, body, url, footer } = input;
-  const html = shell(
-    title,
-    `<p style="margin:0 0 12px">Hi ${escapeHtml(firstName)},</p>${body ? `<p style="margin:0 0 16px">${escapeHtml(body)}</p>` : ''}<p style="margin:0"><a href="${escapeHtml(url)}" style="background:#3525cd;color:#fff;border-radius:999px;padding:10px 18px;text-decoration:none;font-weight:600;font-size:14px">View on I2HUB</a></p>`,
-    footer ?? 'This message is about your account and is sent whatever your notification settings are.',
-  );
-  const text = [`Hi ${firstName},`, '', title, ...(body ? ['', body] : []), '', `View on I2HUB: ${url}`].join('\n');
+/** The kinds of immediate email, each with its own look. */
+export type CriticalKind = 'verification-approved' | 'verification-rejected' | 'security-alert' | 'wallet-activity';
+
+/** An immediate email for a decision the person must not miss, or a wallet change they asked to hear about. */
+export function renderCriticalEmail(input: { firstName: string; title: string; body: string | null; url: string; kind?: CriticalKind }) {
+  const { firstName, title, body, url, kind = 'security-alert' } = input;
+  const html = fillTemplate(kind, { first_name: firstName, title, body: body ?? '', reason: body ?? title, url });
+  const text = [`Hi ${firstName},`, '', title, ...(body ? ['', body] : []), '', `Open I2HUB: ${url}`].join('\n');
   return { subject: title, html, text };
+}
+
+/** The sign-up verification code email. */
+export function renderOtpEmail(input: { firstName: string; code: string; expiryMinutes: number }) {
+  const { firstName, code, expiryMinutes } = input;
+  const html = fillTemplate('otp-email', { first_name: firstName, code, expiry_minutes: String(expiryMinutes) });
+  const text = [`Hi ${firstName},`, '', `Your I2HUB verification code is ${code}.`, `It works once and expires in ${expiryMinutes} minutes.`, '', 'Please keep it to yourself. No one from I2HUB will ever ask you for it.', "Didn't ask for this? Just ignore it."].join('\n');
+  return { subject: `Your I2HUB verification code is ${code}`, html, text };
 }
