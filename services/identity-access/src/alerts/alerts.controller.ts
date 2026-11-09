@@ -1,9 +1,9 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 
 import { CurrentSession } from '../auth/session/session.decorators';
 import type { SessionPrincipal } from '../auth/session/session.types';
 import { AlertsService } from './alerts.service';
-import { CreateAlertDto, LookupQueryDto, UpdateAlertDto } from './dto/alert.dto';
+import { CreateAlertDto, HistoryQueryDto, LookupQueryDto, ParseAlertDto, UpdateAlertDto } from './dto/alert.dto';
 
 /** The caller's own custom alerts. The owner is always the session user. */
 @Controller('api/notification-rules')
@@ -19,6 +19,19 @@ export class AlertsController {
   @Get('lookup')
   lookup(@Query() query: LookupQueryDto) {
     return this.alerts.lookup(query.kind, query.q);
+  }
+
+  /** Every post that matched any of the caller's alerts (or one alert's, with ?ruleId), newest first. */
+  @Get('history')
+  history(@CurrentSession() session: SessionPrincipal, @Query() query: HistoryQueryDto) {
+    return this.alerts.history(session.userId, query);
+  }
+
+  /** Reads a sentence into proposed conditions, for review. Saves nothing. */
+  @Post('parse')
+  @HttpCode(200)
+  parse(@Body() dto: ParseAlertDto) {
+    return this.alerts.parse(dto.text);
   }
 
   @Post()

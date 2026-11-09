@@ -39,10 +39,12 @@ describe('Terms and Privacy pages', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: /terms & conditions/i })
     ).toBeInTheDocument();
-    expect(screen.getByText(/Version 2026-10-11/)).toBeInTheDocument();
+    expect(screen.getByText(/Version 2026-11-08/)).toBeInTheDocument();
     expect(screen.getByText(/draft pending legal review/i)).toBeInTheDocument();
-    // The agreement's key clauses are all present, in 18 numbered sections.
+    // The agreement's key clauses are all present, in 20 numbered sections.
     for (const name of [
+      'Reviews, alerts, suggestions and notifications',
+      'Grievance redressal',
       'Intellectual property ownership',
       'Public disclosure of ideas',
       'Verification, AI checks and certification',
@@ -50,19 +52,21 @@ describe('Terms and Privacy pages', () => {
     ]) {
       expect(screen.getByRole('heading', { name })).toBeInTheDocument();
     }
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(18);
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(20);
   });
 
   it('describes the data the privacy policy covers, with the same version', () => {
     render(<PrivacyPage />);
 
-    expect(screen.getByText(/Version 2026-10-11/)).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { name: 'Who can see your profile' })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { name: 'Your rights' })
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Version 2026-11-08/)).toBeInTheDocument();
+    for (const name of [
+      'Who can see your profile',
+      'Your choices and your rights',
+      'Children and young people',
+      'Complaints and the Grievance Officer',
+    ]) {
+      expect(screen.getByRole('heading', { name })).toBeInTheDocument();
+    }
   });
 
   it('opened from the sign-up form in a new tab: Back closes it and returns to the form tab', () => {
@@ -110,7 +114,7 @@ describe('opened from Settings', () => {
     render(<TermsPage searchParams={{ from: 'settings' }} />);
 
     expect(screen.getByRole('heading', { level: 1, name: /terms & conditions/i })).toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(18);
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(20);
     expect(screen.getByRole('link', { name: /back to settings/i })).toHaveAttribute('href', '/settings#help-legal');
     expect(screen.queryByRole('link', { name: /go to sign up/i })).not.toBeInTheDocument();
     // The Privacy | Terms toggle keeps the reader in the same view.

@@ -11,7 +11,6 @@ import {
 } from '@nestjs/common';
 
 import { AuditService, type AuditActionKind } from '../audit/audit.service';
-import { isAdult } from '../common/age';
 import { decodeCursor, encodeCursor } from '../common/keyset-cursor';
 import { Prisma } from '../generated/prisma/client';
 import { NotificationType } from '../notifications/notification-types';
@@ -333,13 +332,11 @@ export class RelationshipsService {
     const take = Math.min(Math.max(limit, 1), 10);
     const me = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { dateOfBirth: true, accountType: true, accountState: true },
+      select: { accountType: true, accountState: true },
     });
     if (!me || me.accountType !== 'individual' || me.accountState !== 'active') {
       return { items: [] as { user: Person; reasons: string[] }[], reason: 'unavailable' as const };
     }
-    if (!me.dateOfBirth) return { items: [], reason: 'no_dob' as const };
-    if (!isAdult(me.dateOfBirth)) return { items: [], reason: 'age' as const };
 
     const key = `suggestions:${userId}`;
     let candidates: SuggestionCandidate[] | null = null;

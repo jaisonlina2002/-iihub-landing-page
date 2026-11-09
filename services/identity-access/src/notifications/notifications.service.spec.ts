@@ -35,6 +35,9 @@ interface FakePreference {
   inAppFollowing: boolean;
   inAppWallet: boolean;
   digestHour: number;
+  inAppAlerts: boolean;
+  emailWalletTopup: boolean;
+  emailWalletSpend: boolean;
 }
 
 function setup() {
@@ -43,7 +46,7 @@ function setup() {
 
   const prisma = {
     user: {
-      findUnique: jest.fn(async ({ where }: { where: { id: string } }) => ({ id: where.id, fullName: 'Asha Rao', username: 'asha', avatarUrl: null })),
+      findUnique: jest.fn(async ({ where }: { where: { id: string } }) => ({ id: where.id, firstName: 'Asha', fullName: 'Asha Rao', username: 'asha', avatarUrl: null })),
     },
     notificationPreference: {
       findUnique: jest.fn(async ({ where }: { where: { userId: string } }) => preferences.find((item) => item.userId === where.userId) ?? null),
@@ -62,6 +65,9 @@ function setup() {
           inAppFollowing: true,
           inAppWallet: true,
           digestHour: 9,
+          inAppAlerts: true,
+          emailWalletTopup: false,
+          emailWalletSpend: false,
           ...create,
         };
         preferences.push(preference);
@@ -247,7 +253,7 @@ describe('NotificationsService', () => {
   it('audits a preference change with the before and after, and returns the GET shape', async () => {
     const { service, audit } = setup();
     const result = await service.updatePreferences('u1', { customJobs: true });
-    expect(result).toEqual({ inApp: true, emailDigest: false, customJobs: true, customCity: false, customCollege: false, inAppLikes: true, inAppComments: true, inAppConnections: true, inAppFollowing: true, inAppWallet: true, digestHour: 9 });
+    expect(result).toEqual({ inApp: true, emailDigest: false, customJobs: true, customCity: false, customCollege: false, inAppLikes: true, inAppComments: true, inAppConnections: true, inAppFollowing: true, inAppWallet: true, digestHour: 9, inAppAlerts: true, emailWalletTopup: false, emailWalletSpend: false, accountSecurityInApp: true, accountSecurityEmail: true });
     expect(audit.logAction).toHaveBeenCalledWith(
       expect.objectContaining({
         actorId: 'u1',
@@ -319,20 +325,39 @@ describe('NotificationsService', () => {
       expect(await write(service, 'wallet_change')).not.toBeNull();
     });
 
-    it('stops everything but critical events when the bell is off', async () => {
+    it('stops everything but Account & Security when the bell is off', async () => {
       const { service } = setup();
       await service.updatePreferences('u1', { inApp: false });
 
       expect(await write(service, 'comment')).toBeNull();
       expect(await write(service, 'system_announcement')).toBeNull();
-      expect(await write(service, 'application_accepted')).not.toBeNull();
+      expect(await write(service, 'application_accepted')).toBeNull(); // not Account & Security: it follows the person's choice
       expect(await write(service, 'verification_rejected')).not.toBeNull();
+      expect(await write(service, 'security_alert')).not.toBeNull();
     });
 
-    it('never lets a critical event be switched off by a category', async () => {
+    it('never lets Account & Security be switched off by the bell or by a category', async () => {
       const { service } = setup();
-      await service.updatePreferences('u1', { inApp: false, inAppComments: false, inAppLikes: false });
-      expect(await write(service, 'application_rejected')).not.toBeNull();
+      await service.updatePreferences('u1', { inApp: false, inAppComments: false, inAppLikes: false, inAppWallet: false });
+      expect(await write(service, 'verification_approved')).not.toBeNull();
+      expect(await write(service, 'security_alert')).not.toBeNull();
+    });
+
+    it('lets the person switch alert matches off in the notification centre, and on again', async () => {
+      const { service } = setup();
+      await service.updatePreferences('u1', { inAppAlerts: false });
+      expect(await write(service, 'custom_match')).toBeNull();
+      expect(await write(service, 'comment')).not.toBeNull();
+      await service.updatePreferences('u1', { inAppAlerts: true });
+      expect(await write(service, 'custom_match', 2)).not.toBeNull();
+    });
+
+    it('does not force on the other categories: each follows its own switch, and the master switch', async () => {
+      const { service } = setup();
+      await service.updatePreferences('u1', { inAppLikes: false, inAppWallet: false });
+      expect(await write(service, 'post_liked')).toBeNull();
+      expect(await write(service, 'wallet_change')).toBeNull();
+      expect(await write(service, 'comment')).not.toBeNull();
     });
 
     it('reads an existing preference row without writing one', async () => {
@@ -352,4 +377,74 @@ describe('NotificationsService', () => {
     expect(saved).toMatchObject({ digestHour: 18, emailDigest: true });
   });
 
+  describe('Account & Security cannot be turned off', () => {
+    it('says so, and stores nothing, when someone tries to turn either channel off', async () => {
+      const { Equals } = await import('class-validator');
+      void Equals;
+      const { validate } = await import('class-validator');
+      const { plainToInstance } = await import('class-transformer');
+      const { UpdateNotificationPreferencesDto } = await import('./dto/preferences.dto');
+
+      for (const body of [{ accountSecurityInApp: false }, { accountSecurityEmail: false }]) {
+        const errors = await validate(plainToInstance(UpdateNotificationPreferencesDto, body));
+        expect(errors).toHaveLength(1);
+        expect(Object.values(errors[0]!.constraints ?? {})[0]).toMatch(/cannot be turned off/);
+      }
+      expect(await validate(plainToInstance(UpdateNotificationPreferencesDto, { accountSecurityInApp: true, accountSecurityEmail: true }))).toHaveLength(0);
+    });
+
+    it('always reports both channels as on, and never saves them', async () => {
+      const { service, prisma } = setup();
+      const saved = await service.updatePreferences('u1', { accountSecurityInApp: true, accountSecurityEmail: true, inAppLikes: false });
+      expect(saved).toMatchObject({ accountSecurityInApp: true, accountSecurityEmail: true, inAppLikes: false });
+      const call = prisma.notificationPreference.update.mock.calls.at(-1)![0] as { data: Record<string, unknown> };
+      expect(call.data).toEqual({ inAppLikes: false });
+    });
+  });
+
+  describe('wallet emails', () => {
+    const wallet = (service: ReturnType<typeof setup>['service'], kind: 'topup' | 'spend', n: number) =>
+      service.notifyWallet({ userId: 'u1', kind, amount: kind === 'topup' ? 5 : -1, title: kind === 'topup' ? 'Credits added' : 'Credits spent', eventId: `w-${kind}-${n}` });
+    const withOutbox = () => {
+      const base = setup();
+      const queued: { kind: string; dedupeKey: string }[] = [];
+      const outbox = { enqueue: jest.fn(async (mail: { kind: string; dedupeKey: string }) => (queued.push(mail), 'id')) };
+      const config = { get: (key: string, fallback?: string) => (key === 'WEB_APP_URL' ? 'https://app.test' : fallback) };
+      const service = new NotificationsService(base.prisma as never, base.cache as never, base.gateway as never, base.audit as never, outbox as never, config as never);
+      return { ...base, service, queued };
+    };
+
+    it('emails nothing until a wallet email is turned on (they are off by default), but still shows both in the bell', async () => {
+      const { service, queued, notifications } = withOutbox();
+      await wallet(service, 'topup', 1);
+      await wallet(service, 'spend', 1);
+      expect(queued).toEqual([]);
+      expect(notifications.filter((n) => n.type === 'wallet_change')).toHaveLength(2);
+    });
+
+    it('emails a top-up only when the top-up email is on, independently of the spend email', async () => {
+      const { service, queued } = withOutbox();
+      await service.updatePreferences('u1', { emailWalletTopup: true });
+      await wallet(service, 'topup', 1);
+      await wallet(service, 'spend', 1);
+      expect(queued.map((q) => q.dedupeKey)).toEqual(['wallet:w-topup-1']);
+    });
+
+    it('emails a spend only when the spend email is on, independently of the top-up email', async () => {
+      const { service, queued } = withOutbox();
+      await service.updatePreferences('u1', { emailWalletSpend: true });
+      await wallet(service, 'topup', 1);
+      await wallet(service, 'spend', 1);
+      expect(queued.map((q) => q.dedupeKey)).toEqual(['wallet:w-spend-1']);
+      expect(queued[0]).toMatchObject({ kind: 'wallet' });
+    });
+
+    it('still emails when the wallet is hidden from the bell, because the two choices are separate', async () => {
+      const { service, queued, notifications } = withOutbox();
+      await service.updatePreferences('u1', { inAppWallet: false, emailWalletSpend: true });
+      await wallet(service, 'spend', 2);
+      expect(notifications.filter((n) => n.type === 'wallet_change')).toHaveLength(0);
+      expect(queued).toHaveLength(1);
+    });
+  });
 });

@@ -133,4 +133,50 @@ describeDb('Engagement -> notification (real database and Redis)', () => {
 
     expect(await prisma.notification.count({ where: { userId: author } })).toBe(0);
   });
+
+  describe('mentions', () => {
+    const published = async (authorId: string) =>
+      (
+        await prisma.post.create({
+          data: { authorId, accountType: 'individual', accountId: authorId, postType: 'ug_stem_project', status: 'published', title: 'Mention me', body: 'A long enough description.', publishedAt: new Date() },
+          select: { id: true },
+        })
+      ).id;
+    const handle = async (id: string) => (await prisma.user.findUniqueOrThrow({ where: { id }, select: { username: true } })).username;
+    const mentions = (userId: string) => prisma.notification.findMany({ where: { userId, type: 'mention' } });
+
+    it('tells a person mentioned with @username in a review, once, but not the writer or the post author', async () => {
+      const [author, writer, friend] = [await person(), await person(), await person()];
+      const postId = await published(author);
+
+      await engagement.addComment(writer, postId, `Great work @${await handle(friend)} and @${await handle(author)} and @${await handle(writer)}`);
+
+      const got = await mentions(friend);
+      expect(got).toHaveLength(1);
+      expect(got[0]).toMatchObject({ actorId: writer, entityType: 'post', entityId: postId });
+      expect(await mentions(writer)).toHaveLength(0);
+      expect(await mentions(author)).toHaveLength(0); // the author hears it as a review instead
+    });
+
+    it('does not tell someone who blocked the writer, or a handle that does not exist', async () => {
+      const [author, writer, blocker] = [await person(), await person(), await person()];
+      await prisma.userConnection.create({ data: { requesterId: blocker, addresseeId: writer, status: 'blocked' } });
+      const postId = await published(author);
+
+      await engagement.addComment(writer, postId, `Hi @${await handle(blocker)} and @nobody_here_at_all`);
+
+      expect(await mentions(blocker)).toHaveLength(0);
+    });
+
+    it('mentions at most five people in one review', async () => {
+      const [author, writer] = [await person(), await person()];
+      const crowd = await Promise.all(Array.from({ length: 7 }, () => person()));
+      const postId = await published(author);
+
+      await engagement.addComment(writer, postId, (await Promise.all(crowd.map(async (id) => `@${await handle(id)}`))).join(' '));
+
+      const told = (await Promise.all(crowd.map((id) => mentions(id)))).filter((rows) => rows.length > 0);
+      expect(told).toHaveLength(5);
+    });
+  });
 });

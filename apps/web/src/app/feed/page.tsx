@@ -27,6 +27,9 @@ import { creditUi, fetchCreditState, topUpRoute, type CreditState } from "@/lib/
 import { coverStyle } from "@/lib/profile/cover";
 import { useDrafts } from "@/lib/posts/useDrafts";
 import { usePublishedFeed } from "@/lib/posts/usePublishedFeed";
+import { usePullToRefresh } from "@/lib/usePullToRefresh";
+import FeedPageSkeleton, { PostCardSkeleton } from "@/components/app/FeedSkeleton";
+import PullToRefreshIndicator from "@/components/app/PullToRefreshIndicator";
 
 /**
  * Home, built like the prototype's signed-in feed: a profile and shortcuts
@@ -121,6 +124,8 @@ const draftsView = tab === "drafts";
   const [opened, setOpened] = useState<{ id: string; comment: boolean } | null>(null);
   const [fresh, setFresh] = useState<Record<string, PostStats>>({});
   const closeOpened = useCallback(() => setOpened(null), []);
+  // Pull down from the top to read the feed again (touch screens). Off while a card is open or in the drafts view.
+  const pull = usePullToRefresh({ onRefresh: () => feed.refresh(), disabled: draftsView || opened !== null || me === null });
   // The newest approved institution and organisation pages ("Institutes & Labs").
   const [pagesList, setPagesList] = useState<PageListItem[]>([]);
   // Real post counts per domain for the filter pills (null until read, or when they cannot be).
@@ -194,12 +199,7 @@ const draftsView = tab === "drafts";
   // Until we know whether the person is signed in (or the session has just ended and we are
   // leaving for the sign-in page), show nothing of the feed, so it never flashes and then goes away.
   if (me === null && (!error || sessionEnded)) {
-    return (
-      <div role="status" aria-busy="true" className="flex min-h-screen items-center justify-center bg-[#F8FAFC]">
-        <span className="sr-only">Loading…</span>
-        <span aria-hidden="true" className="h-8 w-8 animate-spin rounded-full border-[3px] border-[#c3ceec] border-t-[#4f46e5]" />
-      </div>
-    );
+    return <FeedPageSkeleton />;
   }
 
   // Signed out for another reason (the server cannot be reached, for example): a panel, not a half-rendered feed.
@@ -225,6 +225,7 @@ const draftsView = tab === "drafts";
 
   return (
     <AppShell variant={isOrg ? "org" : "person"} credits={balance}>
+      <PullToRefreshIndicator pull={pull} />
       <div className="mx-auto grid max-w-[1240px] gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[17rem_minmax(0,1fr)_17.5rem]">
         <aside aria-label="Your profile" className="order-2 space-y-5 lg:order-none lg:col-start-2 lg:row-start-1 xl:sticky xl:top-[88px] xl:col-start-1 xl:max-h-[calc(100vh-104px)] xl:self-start no-scrollbar xl:overflow-y-auto xl:overscroll-contain xl:pb-2">
           {/* The profile card, as in the design: cover with the photo on its edge, name, handle, place, school, roles, links */}
@@ -550,22 +551,8 @@ const draftsView = tab === "drafts";
                 ) : feed.posts === null ? (
                   <div className="space-y-5" data-testid="feed-loading" aria-busy="true">
                     <p className="sr-only">Loading the feed…</p>
-                    {[0, 1].map((n) => (
-                      <div key={n} aria-hidden="true" className="animate-pulse rounded-2xl border border-[#c3ceec] bg-white p-6 shadow-card">
-                        <div className="flex items-center gap-3">
-                          <div className="h-12 w-12 rounded-full bg-[#e5eeff]" />
-                          <div className="flex-1 space-y-2">
-                            <div className="h-4 w-2/5 rounded bg-[#e5eeff]" />
-                            <div className="h-3 w-3/5 rounded bg-[#eff4ff]" />
-                          </div>
-                        </div>
-                        <div className="mt-5 h-6 w-4/5 rounded bg-[#e5eeff]" />
-                        <div className="mt-3 space-y-2">
-                          <div className="h-3.5 w-full rounded bg-[#eff4ff]" />
-                          <div className="h-3.5 w-11/12 rounded bg-[#eff4ff]" />
-                        </div>
-                        <div className="mt-5 h-24 rounded-xl bg-[#eff4ff]" />
-                      </div>
+                    {[0, 1, 2].map((n) => (
+                      <PostCardSkeleton key={n} />
                     ))}
                   </div>
                 ) : feed.posts.length === 0 && feed.total === 0 ? (
@@ -598,6 +585,7 @@ const draftsView = tab === "drafts";
                         />
                       ))}
                     </div>
+                    {feed.loadingMore ? <PostCardSkeleton /> : null}
                     {feed.posts.length >= feed.total && feed.total > 0 ? (
                       <p className="flex items-center gap-3 px-2 py-2 text-xs font-medium text-[#777587]" data-testid="feed-end">
                         <span aria-hidden="true" className="h-px flex-1 bg-[#d5def0]" />

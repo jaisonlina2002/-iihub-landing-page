@@ -1,22 +1,6 @@
 'use client';
 
-import {
-  Bell,
-  Briefcase,
-  CalendarRange,
-  CheckCircle2,
-  Clock,
-  GraduationCap,
-  Heart,
-  Lock,
-  Mail,
-  MessageCircle,
-  ShieldCheck,
-  UserPlus,
-  Users,
-  Wallet,
-  type LucideIcon,
-} from 'lucide-react';
+import { Bell, BellRing, Clock, Heart, Lock, Mail, MessageCircle, ShieldCheck, UserPlus, Users, Wallet, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -25,39 +9,20 @@ import {
   updateNotificationPreferences,
   type NotificationPreferences,
 } from '@/lib/api/notifications';
+import { openAlertsModal } from '@/lib/alerts/modal';
 
 type Key = keyof NotificationPreferences;
-/** The keys that are switches (everything but the digest hour). */
-type SwitchKey = Exclude<Key, 'digestHour'>;
-
-interface Option {
-  key: SwitchKey;
-  Icon: LucideIcon;
-  title: string;
-  text: string;
-}
-
-/** What shows in the bell. Each is its own switch; all start on. */
-const BELL_OPTIONS: readonly Option[] = [
-  { key: 'inAppLikes', Icon: Heart, title: 'Likes', text: 'When someone likes your post.' },
-  { key: 'inAppComments', Icon: MessageCircle, title: 'Reviews and mentions', text: 'When someone reviews your post or mentions you.' },
-  { key: 'inAppConnections', Icon: UserPlus, title: 'Connections', text: 'Connection requests, and when they are accepted or declined.' },
-  { key: 'inAppFollowing', Icon: Users, title: 'People and organisations you follow', text: 'When someone you follow shares a new post.' },
-  { key: 'inAppWallet', Icon: Wallet, title: 'Wallet and credits', text: 'When credits are charged or added.' },
-];
+/** The keys that are switches on this card. */
+type SwitchKey = Extract<
+  Key,
+  'inApp' | 'inAppLikes' | 'inAppComments' | 'inAppConnections' | 'inAppFollowing' | 'inAppWallet' | 'inAppAlerts' | 'emailDigest'
+>;
 
 /** The hours a digest can be sent, as "9:00 AM". */
 const DIGEST_HOURS = Array.from({ length: 24 }, (_, hour) => ({
   hour,
   label: `${hour % 12 === 0 ? 12 : hour % 12}:00 ${hour < 12 ? 'AM' : 'PM'}`,
 }));
-
-/** Emails the person opts into. Off until they switch them on. */
-const EMAIL_OPTIONS: readonly Option[] = [
-  { key: 'customJobs', Icon: Briefcase, title: 'Jobs matching my profile', text: 'Only when a job matches your skills, job title and preferred location.' },
-  { key: 'customCity', Icon: CalendarRange, title: 'Events in my city', text: 'Events in the city on your profile.' },
-  { key: 'customCollege', Icon: GraduationCap, title: 'Events in my college', text: 'Events from your college or department.' },
-];
 
 function Switch({ checked, disabled, label, onChange }: { checked: boolean; disabled?: boolean; label: string; onChange: (value: boolean) => void }) {
   return (
@@ -77,24 +42,19 @@ function Switch({ checked, disabled, label, onChange }: { checked: boolean; disa
   );
 }
 
-function Row({
-  Icon,
-  title,
-  text,
-  control,
-  indent,
-  muted,
-}: {
-  Icon: LucideIcon;
-  title: string;
-  text: string;
-  control: ReactNode;
-  indent?: boolean;
-  muted?: boolean;
-}) {
+/** A switch that is on and cannot be changed. It looks locked and says so to a screen reader. */
+function LockedOn({ label }: { label: string }) {
   return (
-    <div className={`flex items-center justify-between gap-4 py-3 ${indent ? 'pl-8' : ''} ${muted ? 'opacity-60' : ''}`}>
-      <div className="flex min-w-0 items-start gap-3.5">
+    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#eef2ff] px-2.5 py-1 text-xs font-bold text-[#3525cd]" role="img" aria-label={`${label}: always on`}>
+      <Lock className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" /> Always on
+    </span>
+  );
+}
+
+function Row({ Icon, title, text, control, indent, muted }: { Icon: LucideIcon; title: string; text: string; control: ReactNode; indent?: boolean; muted?: boolean }) {
+  return (
+    <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 max-sm:items-start ${indent ? 'pl-8 max-sm:pl-4' : ''} ${muted ? 'opacity-60' : ''}`}>
+      <div className="flex min-w-0 flex-1 items-start gap-3.5">
         <Icon className="mt-0.5 h-5 w-5 shrink-0 text-[#565e74]" strokeWidth={1.8} aria-hidden="true" />
         <div className="min-w-0">
           <p className="text-[15px] font-semibold text-[#0b1c30]">{title}</p>
@@ -106,13 +66,9 @@ function Row({
   );
 }
 
-function SubHeading({ children }: { children: ReactNode }) {
-  return <p className="pb-1 pt-4 text-[11px] font-bold uppercase tracking-wide text-[#8a92a6]">{children}</p>;
-}
-
 function Group({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
   return (
-    <section className="rounded-2xl border border-[#e6ecfb] px-4 pb-1 pt-4 sm:px-5">
+    <section aria-label={title} className="rounded-2xl border border-[#e6ecfb] px-4 pb-1 pt-4 sm:px-5">
       <h3 className="text-xs font-bold uppercase tracking-wide text-[#565e74]">{title}</h3>
       {note ? <p className="mt-1 text-[13px] leading-5 text-[#565e74]">{note}</p> : null}
       <div className="mt-2 divide-y divide-[#eef2fc]">{children}</div>
@@ -121,21 +77,22 @@ function Group({ title, note, children }: { title: string; note?: ReactNode; chi
 }
 
 /**
- * Notification settings, grouped the way other platforms do it. Every switch
- * saves the moment it is flipped (no Save button) and goes back if the save
- * fails:
+ * Notification settings. Every switch saves the moment it is flipped (no Save button) and goes back
+ * if the save fails.
  *
- *   Always on     application decisions and verification results; shown, locked.
- *   In the bell   one switch for the bell, then one per kind of activity; the
- *                 kinds are greyed out while the bell is off.
- *   By email      the daily digest, then the three opt-in matches; greyed out
- *                 while the digest is off.
+ *   Account & Security  the only mandatory notifications; shown locked on, in the notification centre
+ *                       and by email. The server refuses any attempt to turn them off.
+ *   Activity            the master switch, then likes, reviews and mentions, connections, organisations
+ *                       you follow, and wallet (credits added or spent, with one switch for its email).
+ *   Custom alerts       an on/off switch for alert matches in the notification centre. The matches are
+ *                       kept in the custom alerts window either way; email is chosen on each alert.
+ *   Daily email digest  the digest and the hour it is sent.
  */
 export default function NotificationPreferencesCard() {
   const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
-  const [pending, setPending] = useState<ReadonlySet<Key>>(new Set());
+  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const latest = useRef<NotificationPreferences | null>(null);
   latest.current = prefs;
 
@@ -145,23 +102,26 @@ export default function NotificationPreferencesCard() {
       .catch(() => setError('Notification settings could not be loaded.'));
   }, []);
 
-  const change = async (key: Key, value: boolean | number) => {
+  /** Saves one or more settings at once; on a failure they all go back. */
+  const apply = async (patch: Partial<NotificationPreferences>) => {
     const before = latest.current;
     if (!before) return;
+    const keys = Object.keys(patch) as Key[];
+    const id = keys.join('+');
     setError(null);
-    setPrefs({ ...before, [key]: value });
-    setPending((current) => new Set(current).add(key));
+    setPrefs({ ...before, ...patch });
+    setPending((current) => new Set(current).add(id));
     try {
-      const updated = await updateNotificationPreferences({ [key]: value });
+      const updated = await updateNotificationPreferences(patch);
       setPrefs((current) => (current ? { ...current, ...updated } : updated));
       setSavedAt(Date.now());
     } catch {
-      setPrefs((current) => (current ? { ...current, [key]: before[key] } : current));
+      setPrefs((current) => (current ? { ...current, ...Object.fromEntries(keys.map((key) => [key, before[key]])) } : current));
       setError('That change could not be saved. Try again.');
     } finally {
       setPending((current) => {
         const next = new Set(current);
-        next.delete(key);
+        next.delete(id);
         return next;
       });
     }
@@ -181,42 +141,86 @@ export default function NotificationPreferencesCard() {
     );
   }
 
-  const sw = (key: SwitchKey, label: string, disabled = false) => (
-    <Switch checked={prefs[key]} label={label} disabled={disabled || pending.has(key)} onChange={(value) => void change(key, value)} />
+  const sw = (key: SwitchKey, label: string, extraDisabled = false) => (
+    <Switch checked={prefs[key]} label={label} disabled={pending.has(key) || extraDisabled} onChange={(value) => void apply({ [key]: value })} />
   );
+  const centreOff = !prefs.inApp;
+  // The wallet email is one choice for both credits added and credits spent.
+  const walletEmail = prefs.emailWalletTopup || prefs.emailWalletSpend;
 
   return (
     <div className="space-y-4">
-      <Group title="Always on" note="Decisions about you are never hidden. They reach the bell and your email right away.">
+      <Group
+        title="Account & Security"
+        note="The only notifications you cannot turn off: the result of verifying your account or organisation, and security alerts such as a password change."
+      >
+        <Row Icon={ShieldCheck} title="In your notifications" text="Always shown, whatever else you switch off." control={<LockedOn label="Account and security in your notifications" />} />
+        <Row Icon={Mail} title="By email" text="Always emailed to you as well." control={<LockedOn label="Account and security by email" />} />
+      </Group>
+
+      <Group title="Activity" note="Turn the first switch off to stop all of this in your notifications. Account & Security is never stopped.">
+        <Row Icon={Bell} title="Show activity in your notifications" text="The master switch for everything below." control={sw('inApp', 'Show activity in your notifications')} />
+        <Row indent muted={centreOff} Icon={Heart} title="Likes" text="When someone likes your post." control={sw('inAppLikes', 'Likes', centreOff)} />
+        <Row indent muted={centreOff} Icon={MessageCircle} title="Reviews and mentions" text="When someone reviews your post or mentions you." control={sw('inAppComments', 'Reviews and mentions', centreOff)} />
+        <Row indent muted={centreOff} Icon={UserPlus} title="Connections" text="Requests, accepted and declined." control={sw('inAppConnections', 'Connections', centreOff)} />
+        <Row indent muted={centreOff} Icon={Users} title="Organisations you follow" text="When an organisation you follow publishes." control={sw('inAppFollowing', 'Organisations you follow', centreOff)} />
+        <Row indent muted={centreOff} Icon={Wallet} title="Wallet" text="When credits are added or spent." control={sw('inAppWallet', 'Wallet', centreOff)} />
         <Row
-          Icon={CheckCircle2}
-          title="Application decisions"
-          text="When an application you sent is accepted or turned down."
-          control={<Lock className="h-4 w-4 shrink-0 text-[#565e74]" strokeWidth={2} aria-label="Always on" />}
-        />
-        <Row
-          Icon={ShieldCheck}
-          title="Verification results"
-          text="When your account or organisation is verified or refused."
-          control={<Lock className="h-4 w-4 shrink-0 text-[#565e74]" strokeWidth={2} aria-label="Always on" />}
+          indent
+          Icon={Mail}
+          title="Email me about wallet activity"
+          text="One email each time credits are added or spent. Off until you turn it on."
+          control={
+            <Switch
+              checked={walletEmail}
+              label="Email me about wallet activity"
+              disabled={pending.has('emailWalletTopup+emailWalletSpend')}
+              onChange={(value) => void apply({ emailWalletTopup: value, emailWalletSpend: value })}
+            />
+          }
         />
       </Group>
 
-      <Group title="In the bell" note="Activity shows under the bell. It is never sent by email.">
-        <Row Icon={Bell} title="Show activity in the bell" text="Turn this off to stop all of the below." control={sw('inApp', 'Show activity in the bell')} />
-        {BELL_OPTIONS.map(({ key, Icon, title, text }) => (
-          <Row key={key} indent muted={!prefs.inApp} Icon={Icon} title={title} text={text} control={sw(key, title, !prefs.inApp)} />
-        ))}
+      <Group
+        title="Custom alerts"
+        note={
+          <>
+            Say what you want to hear about in your own words, and we tell you when a new post matches. Switch the row below off to stop matches in your notifications; they are still kept for 60 days, and email is chosen on each alert.
+          </>
+        }
+      >
+        <Row
+          Icon={BellRing}
+          title="Show custom alert matches in your notifications"
+          text="A notification for every post that matches one of your alerts."
+          muted={centreOff}
+          control={sw('inAppAlerts', 'Show custom alert matches in your notifications', centreOff)}
+        />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3.5">
+          <button
+            type="button"
+            onClick={() => openAlertsModal({ tab: 'alerts' })}
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl bg-[#3525cd] px-5 text-sm font-bold text-white transition-colors hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+          >
+            Manage custom alerts
+          </button>
+          <button type="button" onClick={() => openAlertsModal({ tab: 'matches' })} className="cursor-pointer text-sm font-semibold text-[#3525cd] hover:underline">
+            See all matching posts
+          </button>
+        </div>
       </Group>
 
-      <Group title="By email" note={
-        <>
-          Off until you turn it on. One email a day, at the time you pick. We use your email address only for this digest, and you can switch it off here at any time. Sending starts soon; your choices are saved now.{' '}
-          <Link href="/privacy?from=settings" className="font-semibold text-[#3525cd] hover:underline">
-            How we use your data
-          </Link>
-        </>
-      }>
+      <Group
+        title="Daily email digest"
+        note={
+          <>
+            Off until you turn it on. One email a day, at the time you pick, with the matches of the alerts you chose to get by email: at most 10, newest first. We use your email address only for this, and you can switch it off here at any time.{' '}
+            <Link href="/privacy?from=settings" className="font-semibold text-[#3525cd] hover:underline">
+              How we use your data
+            </Link>
+          </>
+        }
+      >
         <Row Icon={Mail} title="Daily email digest" text="One summary a day instead of many emails." control={sw('emailDigest', 'Daily email digest')} />
         <Row
           indent
@@ -229,7 +233,7 @@ export default function NotificationPreferencesCard() {
               aria-label="Digest time"
               value={prefs.digestHour}
               disabled={!prefs.emailDigest || pending.has('digestHour')}
-              onChange={(event) => void change('digestHour', Number(event.target.value))}
+              onChange={(event) => void apply({ digestHour: Number(event.target.value) })}
               className="min-h-[40px] shrink-0 cursor-pointer rounded-xl border border-[#c3ceec] bg-white px-3 text-sm font-semibold text-[#0b1c30] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {DIGEST_HOURS.map(({ hour, label }) => (
@@ -240,10 +244,6 @@ export default function NotificationPreferencesCard() {
             </select>
           }
         />
-        <SubHeading>Matches for you</SubHeading>
-        {EMAIL_OPTIONS.map(({ key, Icon, title, text }) => (
-          <Row key={key} indent muted={!prefs.emailDigest} Icon={Icon} title={title} text={text} control={sw(key, title, !prefs.emailDigest)} />
-        ))}
       </Group>
 
       <div aria-live="polite" className="min-h-[20px]">

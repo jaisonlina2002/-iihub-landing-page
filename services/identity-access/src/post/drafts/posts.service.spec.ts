@@ -17,7 +17,6 @@ import { jest } from '@jest/globals';
 import { RbacService } from '../../auth/rbac/rbac.service';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { PrismaService } from '../../prisma/prisma.service';
-import { NotificationType } from '../../notifications/notification-types';
 import type { NotificationsService } from '../../notifications/notifications.service';
 import { PostAccessService } from '../attachments/post-access.service';
 import { InsufficientCreditsException, PostsService } from './posts.service';
@@ -257,6 +256,18 @@ describeDb('PostsService drafts and publish (M2-5-PST-05)', () => {
       });
     });
 
+    it('queues exactly one alert-matching job for the post, in the same transaction as the publish', async () => {
+      const user = await newUser();
+      await withCredits(user, 3);
+      const id = await ready(user);
+      expect(await prisma.alertMatchJob.count({ where: { postId: id } })).toBe(0); // a draft is not matched
+
+      await posts.publish(user, id);
+      await posts.publish(user, id);
+
+      expect(await prisma.alertMatchJob.findMany({ where: { postId: id } })).toEqual([expect.objectContaining({ status: 'pending' })]);
+    });
+
     it('a repeated publish returns the same post and charges nothing more', async () => {
       const user = await newUser();
       await withCredits(user, 3);
@@ -398,7 +409,7 @@ describeDb('PostsService drafts and publish (M2-5-PST-05)', () => {
     /** The same service, with a stand-in for the notification writer. */
     const withNotifier = (write: unknown) => {
       const notifier = {
-        write,
+        notifyWallet: write,
         eventIdFor: (...parts: string[]) => parts.join('|'),
       } as unknown as NotificationsService;
       return new PostsService(prisma, module.get(RbacService), module.get(PostAccessService), notifier);
@@ -427,7 +438,8 @@ describeDb('PostsService drafts and publish (M2-5-PST-05)', () => {
       expect(write).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: user,
-          type: NotificationType.WALLET_CHANGE,
+          kind: 'spend',
+          amount: -1,
           entityType: 'post',
           entityId: id,
           eventId: `wallet_change|publish|${id}`,

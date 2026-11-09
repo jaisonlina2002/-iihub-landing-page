@@ -18,7 +18,6 @@ import type { CreateDraftDto, UpdateDraftDto } from './dto/draft.dto';
 import { AlertMatcherService } from '../../alerts/alert-matcher.service';
 import { OrgPostFanoutService } from '../../relationships/org-post-fanout.service';
 import { NotificationsService } from '../../notifications/notifications.service';
-import { NotificationType } from '../../notifications/notification-types';
 
 export const POST_ERRORS = {
   NO_ACCOUNT: 'This account cannot create posts.',
@@ -317,6 +316,9 @@ export class PostsService {
       });
 
       const published = await tx.post.findUniqueOrThrow({ where: { id: postId } });
+      // Finding who wants this post is a job in the same transaction: it exists if and only if the
+      // publish does, and a worker picks it up even if this process dies right after the commit.
+      await tx.alertMatchJob.upsert({ where: { postId }, create: { postId }, update: {} });
       return { post: toView(published), charged: true };
     });
 
@@ -339,9 +341,10 @@ export class PostsService {
     if (!notifications) return;
     void Promise.resolve()
       .then(() =>
-        notifications.write({
+        notifications.notifyWallet({
           userId,
-          type: NotificationType.WALLET_CHANGE,
+          kind: 'spend',
+          amount: -1,
           title: 'Credit charged to publish post',
           body: title ?? 'Post published',
           actorId: userId,

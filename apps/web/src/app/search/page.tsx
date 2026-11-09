@@ -2,146 +2,121 @@
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { Building2, FileText, Search as SearchIcon } from 'lucide-react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Building2, Search as SearchIcon } from 'lucide-react';
 
 import AppShell from '@/components/app/AppShell';
+import ConnectButton from '@/components/app/ConnectButton';
+import { SuggestionPanel, useSearchSuggestions } from '@/components/app/SearchSuggestions';
 import { searchHref } from '@/components/app/SiteSearch';
-import { apiClient } from '@/lib/api/client';
-import { feedTags, fetchPublishedFeed, type FeedPost } from '@/lib/api/feed';
-import { pageHref, pageInitials, parsePageList, type PageListItem } from '@/lib/api/pages';
+import { getErrorMessage } from '@/lib/api/client';
+import { pageHref, pageInitials } from '@/lib/api/pages';
+import {
+  SEARCH_MIN_CHARS,
+  searchKind,
+  type OrgHit,
+  type PeopleFilters,
+  type PersonHit,
+  type PostHit,
+  type SearchKind,
+} from '@/lib/api/people';
+import { personaMeta } from '@/lib/profile/persona';
 import { postTypeLabel } from '@/lib/posts/types';
 import { formatDate } from '@/lib/preferences';
+import { initialsOf } from '@/lib/text';
 
 /**
- * Search (the bar's field and icon both land here).
- *
- * The master plan gives search its own service — Phase 4 (S8–S9): OpenSearch
- * `feed_index` and `talent_index`, served as `GET /api/v1/search/feed` (see
- * docs/plans/IIHUB_Development_Project_Plan.md §7, §11). Until that exists this
- * page reads what the API already serves — the newest published posts and the
- * newest approved pages — and filters it in the browser, and says so at the foot
- * of the page instead of pretending the whole platform was searched. When the
- * Search-Service lands, this page keeps its shape and swaps the source.
+ * Search, served by the identity service (GET /api/search): people, posts and
+ * organisations, one tab each, with a cursor for "Show more" and school /
+ * organisation / city filters on people. The server decides who can be found
+ * (people with a public profile, never someone in a block with you).
  */
 
-/** What the service returns in one ask, and the most this screen will hold. */
-const POST_LIMIT = 50;
-const PAGE_LIMIT = 50;
-
-interface Results {
-  posts: FeedPost[] | null;
-  /** null when the page list could not be read, so "none" is never invented. */
-  pages: PageListItem[] | null;
-}
-
-type LoadState =
-  | { status: 'loading' }
-  | { status: 'ready' }
-  | { status: 'expired' }
-  | { status: 'failed'; message: string };
+const TABS: ReadonlyArray<readonly [SearchKind, string]> = [
+  ['people', 'People'],
+  ['posts', 'Posts'],
+  ['orgs', 'Organisations'],
+];
 
 const CARD = 'rounded-2xl border border-[#c3ceec] bg-white shadow-[0_1px_3px_rgba(30,27,75,0.08)]';
+const FIELD =
+  'h-10 w-full rounded-xl border border-[#c3ceec] bg-white px-3 text-sm text-[#0b1c30] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3525cd]';
 
-/** The words of a query, with a leading "#" ignored so a tag is searchable as typed. */
-function queryWords(query: string): string[] {
-  return query
-    .toLowerCase()
-    .replace(/#/g, ' ')
-    .split(/\s+/)
-    .filter(Boolean);
+type Hit = PersonHit | PostHit | OrgHit;
+
+interface ListState {
+  items: Hit[];
+  next: string | null;
+  loading: boolean;
+  error: string | null;
+  done: boolean;
+}
+const EMPTY: ListState = { items: [], next: null, loading: false, error: null, done: false };
+
+function PersonRow({ person }: { person: PersonHit }) {
+  return (
+    <li className="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:px-5">
+      <Link href={`/profile/${encodeURIComponent(person.username)}`} className="flex min-w-0 flex-1 items-center gap-3">
+        {person.avatarUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={person.avatarUrl} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover" />
+        ) : (
+          <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#eef2ff] text-sm font-bold text-[#3525cd]">
+            {initialsOf(person.fullName)}
+          </span>
+        )}
+        <span className="min-w-0">
+          <span className="block break-words text-sm font-bold text-[#0b1c30] hover:underline">{person.fullName}</span>
+          <span className="block break-words text-xs text-slate-500">
+            {[`@${person.username}`, person.location].filter(Boolean).join(' · ')}
+          </span>
+          {person.personas.length > 0 ? (
+            <span className="mt-0.5 block text-xs text-slate-600">{person.personas.map((role) => personaMeta(role).label).join(' · ')}</span>
+          ) : null}
+        </span>
+      </Link>
+      <ConnectButton userId={person.id} />
+    </li>
+  );
 }
 
-/** Every word must appear somewhere in the text, in any order. */
-function matches(text: string, words: string[]): boolean {
-  const haystack = text.toLowerCase();
-  return words.every((word) => haystack.includes(word));
-}
-
-function postText(post: FeedPost): string {
-  return [
-    post.title ?? '',
-    post.excerpt ?? '',
-    post.author.displayName,
-    ...feedTags(post),
-    ...Object.values(post.details),
-  ].join(' ');
-}
-
-function pageText(page: PageListItem): string {
-  return [page.name, page.city ?? '', page.type, page.kind === 'institution' ? 'institute college' : 'organisation company'].join(' ');
-}
-
-/** Reads the approved pages; null means the list could not be read (not "there are none"). */
-async function loadPages(): Promise<PageListItem[] | null> {
-  try {
-    const { data } = await apiClient.get(`/api/pages?limit=${PAGE_LIMIT}`);
-    return parsePageList(data);
-  } catch {
-    return null;
-  }
-}
-
-function PostResult({ post }: { post: FeedPost }) {
-  const tags = feedTags(post).slice(0, 4);
-  const title = post.title?.trim() || post.excerpt?.trim() || 'Untitled post';
+function PostRow({ post }: { post: PostHit }) {
   const date = formatDate(post.publishedAt);
   return (
     <li>
-      <Link
-        href={`/post/${post.id}`}
-        className="block rounded-xl border border-[#e2e8f0] p-4 transition-colors hover:border-[#4f46e5] hover:bg-[#f8faff] focus-visible:border-[#4f46e5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
-      >
+      <Link href={`/post/${post.id}`} className="block px-4 py-3.5 hover:bg-[#f8faff] sm:px-5">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#565e74]">
           <span className="rounded-full bg-[#eff4ff] px-2 py-0.5 font-semibold text-[#3525cd]">{postTypeLabel(post.postType)}</span>
           <span>{post.author.displayName}</span>
-          {date ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>{date}</span>
-            </>
-          ) : null}
+          {date ? <span>· {date}</span> : null}
         </p>
-        <p className="mt-1.5 font-semibold text-[#0b1c30]">{title}</p>
-        {post.title && post.excerpt ? (
-          <p className="mt-1 line-clamp-2 text-sm leading-6 text-[#464555]">{post.excerpt}</p>
-        ) : null}
-        {tags.length > 0 ? (
-          <p className="mt-2 flex flex-wrap gap-1.5">
-            {tags.map((tag) => (
-              <span key={tag} className="rounded-full bg-[#f1f4f9] px-2 py-0.5 text-xs font-medium text-[#565e74]">
-                #{tag}
-              </span>
-            ))}
-          </p>
-        ) : null}
+        <p className="mt-1.5 font-semibold text-[#0b1c30]">{post.title ?? 'Untitled post'}</p>
+        {post.excerpt ? <p className="mt-1 line-clamp-2 text-sm leading-6 text-[#464555]">{post.excerpt}</p> : null}
       </Link>
     </li>
   );
 }
 
-function PageResult({ page }: { page: PageListItem }) {
-  const detail = [page.city, page.type, page.kind === 'institution' ? 'Institute' : 'Organisation'].filter(Boolean).join(' · ');
+function OrgRow({ org }: { org: OrgHit }) {
   return (
     <li>
-      <Link
-        href={pageHref(page)}
-        className="flex items-center gap-3 rounded-xl border border-[#e2e8f0] p-4 transition-colors hover:border-[#4f46e5] hover:bg-[#f8faff] focus-visible:border-[#4f46e5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
-      >
-        {page.logoUrl ? (
+      <Link href={pageHref(org)} className="flex items-center gap-3 px-4 py-3.5 hover:bg-[#f8faff] sm:px-5">
+        {org.logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={page.logoUrl} alt="" className="h-10 w-10 shrink-0 rounded-xl object-cover" />
+          <img src={org.logoUrl} alt="" className="h-11 w-11 shrink-0 rounded-xl object-cover" />
         ) : (
-          <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0F172A] text-sm font-bold text-white">
-            {pageInitials(page.name)}
+          <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0F172A] text-sm font-bold text-white">
+            {pageInitials(org.name)}
           </span>
         )}
         <span className="min-w-0">
           <span className="flex items-center gap-1.5">
-            <span className="truncate font-semibold text-[#0b1c30]">{page.name}</span>
-            {page.verified ? <span className="shrink-0 rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-bold text-[#128807]">Verified</span> : null}
+            <span className="truncate font-semibold text-[#0b1c30]">{org.name}</span>
+            {org.verified ? <span className="shrink-0 rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-bold text-[#128807]">Verified</span> : null}
           </span>
-          <span className="mt-0.5 block truncate text-xs text-[#565e74]">{detail}</span>
+          <span className="mt-0.5 block truncate text-xs text-[#565e74]">
+            {[org.kind === 'institution' ? 'Institution' : 'Organisation', org.city].filter(Boolean).join(' · ')}
+          </span>
         </span>
       </Link>
     </li>
@@ -152,193 +127,223 @@ function SearchView() {
   const router = useRouter();
   const params = useSearchParams();
   const query = (params.get('q') ?? '').trim();
-  const [draft, setDraft] = useState(query);
-  const [results, setResults] = useState<Results>({ posts: null, pages: null });
-  const [state, setState] = useState<LoadState>({ status: 'loading' });
+  const kindParam = params.get('kind');
+  const kind: SearchKind = kindParam === 'posts' || kindParam === 'orgs' ? kindParam : 'people';
 
-  // The address bar is the source of truth for the query (the bar's field and
-  // this page's field both navigate here), so the input follows it.
+  const [draft, setDraft] = useState(query);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState<string | null>(null);
+  const [filters, setFilters] = useState<PeopleFilters>({});
+  const [applied, setApplied] = useState<PeopleFilters>({});
+  const [list, setList] = useState<ListState>(EMPTY);
+  const requestId = useRef(0);
+  const { options } = useSearchSuggestions(draft);
+  const showPanel = open && options.length > 0 && draft.trim() !== query;
+
   useEffect(() => setDraft(query), [query]);
 
-  const load = useCallback(() => {
-    let cancelled = false;
-    setState({ status: 'loading' });
-    void Promise.all([fetchPublishedFeed(POST_LIMIT, 0), loadPages()]).then(([feed, pages]) => {
-      if (cancelled) return;
-      if (feed.status !== 'ready') {
-        setResults({ posts: null, pages: null });
-        setState(
-          feed.status === 'expired'
-            ? { status: 'expired' }
-            : {
-                status: 'failed',
-                message:
-                  feed.status === 'unreachable' || feed.status === 'error'
-                    ? feed.message
-                    : 'Search could not read the posts in a shape this screen understands.',
-              },
-        );
-        return;
+  const go = (nextKind: SearchKind) => {
+    const url = new URL(searchHref(query), 'http://x');
+    if (nextKind !== 'people') url.searchParams.set('kind', nextKind);
+    router.push(`${url.pathname}${url.search}`);
+  };
+
+  const fetchPage = useCallback(
+    async (cursor: string | null) => {
+      const id = ++requestId.current;
+      setList((prev) => ({ ...(cursor ? prev : EMPTY), loading: true, error: null }));
+      try {
+        const page = await searchKind(kind, query, { cursor, filters: kind === 'people' ? applied : undefined });
+        if (id !== requestId.current) return;
+        setList((prev) => ({
+          items: cursor ? [...prev.items, ...(page.items as Hit[])] : (page.items as Hit[]),
+          next: page.nextCursor,
+          loading: false,
+          error: null,
+          done: true,
+        }));
+      } catch (error) {
+        if (id !== requestId.current) return;
+        setList((prev) => ({ ...prev, loading: false, error: getErrorMessage(error), done: true }));
       }
-      setResults({ posts: feed.page.posts, pages });
-      setState({ status: 'ready' });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => load(), [load]);
-
-  const words = useMemo(() => queryWords(query), [query]);
-
-  const foundPosts = useMemo(
-    () => (results.posts === null ? [] : words.length === 0 ? [] : results.posts.filter((post) => matches(postText(post), words))),
-    [results.posts, words],
-  );
-  const foundPages = useMemo(
-    () => (results.pages === null ? [] : words.length === 0 ? [] : results.pages.filter((page) => matches(pageText(page), words))),
-    [results.pages, words],
+    },
+    [kind, query, applied],
   );
 
-  const total = foundPosts.length + foundPages.length;
-  const searchedPosts = results.posts?.length ?? 0;
-  const searchedPages = results.pages?.length ?? 0;
+  useEffect(() => {
+    if (query.length < SEARCH_MIN_CHARS) {
+      requestId.current++;
+      setList(EMPTY);
+      return;
+    }
+    void fetchPage(null);
+  }, [fetchPage, query]);
+
+  const tooShort = query.length < SEARCH_MIN_CHARS;
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
-        <h1 className="text-2xl font-bold text-[#0b1c30]">Search</h1>
-        <p className="mt-1 text-sm text-[#565e74]">Find posts, people, institutes and organisations.</p>
+      <div className="mx-auto max-w-3xl px-3 py-5 sm:px-6 sm:py-8">
+        <h1 className="font-heading text-2xl font-bold text-[#0b1c30]">Search</h1>
 
         <form
           role="search"
-          aria-label="Search posts and pages"
-          className="mt-4 flex flex-col gap-2 sm:flex-row"
+          aria-label="Search I2HUB"
+          className="relative mt-4"
           onSubmit={(event) => {
             event.preventDefault();
-            router.push(searchHref(draft));
+            setOpen(false);
+            const chosen = options.find((option) => option.key === active);
+            router.push(chosen ? chosen.href : searchHref(draft));
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
           }}
         >
-          <div className="relative flex-1">
-            <SearchIcon
-              className="pointer-events-none absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#777587]"
-              strokeWidth={2}
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              name="q"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="Search posts, people, colleges…"
-              aria-label="Search posts, people and colleges"
-              autoComplete="off"
-              className="h-12 w-full rounded-xl border border-[#c3ceec] bg-white pl-11 pr-4 text-sm text-[#0b1c30] shadow-sm transition-colors placeholder:text-[#777587] focus:border-[#4f46e5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
-            />
-          </div>
-          <button
-            type="submit"
-            className="inline-flex h-12 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#4f46e5] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#4338CA] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
-          >
-            <SearchIcon className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
-            Search
-          </button>
+          <SearchIcon className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" aria-hidden="true" />
+          <input
+            type="search"
+            name="q"
+            value={draft}
+            autoFocus={!query}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              setOpen(true);
+              setActive(null);
+            }}
+            onFocus={() => setOpen(true)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') setOpen(false);
+              if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && options.length > 0) {
+                event.preventDefault();
+                const index = options.findIndex((option) => option.key === active);
+                const next = event.key === 'ArrowDown' ? index + 1 : index - 1;
+                setActive(next < 0 ? null : options[next % options.length]!.key);
+              }
+            }}
+            role="combobox"
+            aria-expanded={showPanel}
+            aria-controls="search-page-suggestions"
+            aria-autocomplete="list"
+            placeholder="Search people, posts, colleges and companies"
+            aria-label="Search people, posts and organisations"
+            autoComplete="off"
+            className={`${FIELD} pl-9 text-base sm:text-sm`}
+          />
+          {showPanel ? (
+            <div className="absolute left-0 right-0 top-full z-30 mt-2">
+              <SuggestionPanel id="search-page-suggestions" options={options} activeKey={active} query={draft} onPick={() => setOpen(false)} />
+            </div>
+          ) : null}
         </form>
 
-        <div className="mt-6">
-          {state.status === 'loading' ? (
-            <div role="status" aria-busy="true" className={`${CARD} p-6`}>
-              <p className="sr-only">Searching…</p>
-              <div className="space-y-3" aria-hidden="true">
-                <div className="h-4 w-1/3 animate-pulse rounded bg-[#e5eeff]" />
-                <div className="h-16 animate-pulse rounded-xl bg-[#eff4ff]" />
-                <div className="h-16 animate-pulse rounded-xl bg-[#eff4ff]" />
-              </div>
-            </div>
-          ) : state.status === 'expired' ? (
-            <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-              <p className="font-bold">Your session has ended.</p>
-              <Link href="/login" className="mt-1 inline-block font-semibold underline">
-                Log in again
-              </Link>
-            </div>
-          ) : state.status === 'failed' ? (
-            <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
-              <p className="font-bold">{state.message || 'Search could not load the posts.'}</p>
-              <button type="button" onClick={load} className="mt-1 min-h-[36px] cursor-pointer font-semibold underline">
-                Try again
-              </button>
-            </div>
-          ) : words.length === 0 ? (
-            <div className={`${CARD} px-6 py-10 text-center`}>
-              <span aria-hidden="true" className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#eff4ff] text-[#3525cd]">
-                <SearchIcon className="h-6 w-6" strokeWidth={1.8} />
-              </span>
-              <p className="mt-3 font-semibold text-[#0b1c30]">What are you looking for?</p>
-              <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-[#565e74]">
-                Type a word from a post title or body, a tag, a person&apos;s name, or a college or organisation.
-              </p>
-            </div>
-          ) : total === 0 ? (
-            <div className={`${CARD} px-6 py-10 text-center`} role="status">
-              <p className="font-semibold text-[#0b1c30]">No matches for “{query}”</p>
-              <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-[#565e74]">
-                Try a shorter word or a different spelling. Only posts and pages that are public can be found.
-              </p>
-              <Link
-                href="/feed"
-                className="mt-4 inline-flex min-h-[40px] items-center justify-center rounded-xl bg-[#eff4ff] px-4 text-sm font-semibold text-[#3525cd] transition-colors hover:bg-[#e5eeff]"
-              >
-                Back to the feed
-              </Link>
-            </div>
-          ) : (
-            <div className="space-y-6">
-              <p className="text-xs font-medium text-[#565e74]" aria-live="polite">
-                {total} {total === 1 ? 'result' : 'results'} for “{query}”
-              </p>
-
-              {foundPosts.length > 0 ? (
-                <section aria-labelledby="search-posts-heading">
-                  <h2 id="search-posts-heading" className="flex items-center gap-2 text-sm font-bold text-[#0b1c30]">
-                    <FileText className="h-4 w-4 text-[#3525cd]" strokeWidth={2} aria-hidden="true" />
-                    Posts
-                    <span className="font-medium text-[#565e74]">({foundPosts.length})</span>
-                  </h2>
-                  <ul className="mt-2 space-y-2">
-                    {foundPosts.map((post) => (
-                      <PostResult key={post.id} post={post} />
-                    ))}
-                  </ul>
-                </section>
-              ) : null}
-
-              {foundPages.length > 0 ? (
-                <section aria-labelledby="search-pages-heading">
-                  <h2 id="search-pages-heading" className="flex items-center gap-2 text-sm font-bold text-[#0b1c30]">
-                    <Building2 className="h-4 w-4 text-[#128807]" strokeWidth={2} aria-hidden="true" />
-                    Institutes &amp; organisations
-                    <span className="font-medium text-[#565e74]">({foundPages.length})</span>
-                  </h2>
-                  <ul className="mt-2 space-y-2">
-                    {foundPages.map((page) => (
-                      <PageResult key={`${page.kind}:${page.slug}`} page={page} />
-                    ))}
-                  </ul>
-                </section>
-              ) : null}
-            </div>
-          )}
+        <div role="tablist" aria-label="What to search" className="mt-4 flex gap-1 overflow-x-auto border-b border-[#c3ceec]">
+          {TABS.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={kind === id}
+              onClick={() => go(id)}
+              className={`shrink-0 cursor-pointer border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
+                kind === id ? 'border-[#3525cd] text-[#3525cd]' : 'border-transparent text-slate-600 hover:text-[#1E1B4B]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
-        <p className="mt-8 text-xs leading-5 text-[#777587]">
-          {state.status === 'ready'
-            ? `Searching the ${searchedPosts} most recent published ${searchedPosts === 1 ? 'post' : 'posts'} and ${searchedPages} ${
-                searchedPages === 1 ? 'page' : 'pages'
-              }. Search across everything on I2HUB is coming soon.`
-            : 'Search across everything on I2HUB is coming soon.'}
-        </p>
+        {kind === 'people' && !tooShort ? (
+          <form
+            aria-label="Filter people"
+            className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setApplied(filters);
+            }}
+          >
+            {(
+              [
+                ['school', 'College or school'],
+                ['org', 'Works at'],
+                ['city', 'City'],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key} className="text-xs font-semibold text-slate-600">
+                {label}
+                <input
+                  value={filters[key] ?? ''}
+                  onChange={(event) => setFilters((prev) => ({ ...prev, [key]: event.target.value }))}
+                  maxLength={80}
+                  className={`${FIELD} mt-1 font-normal`}
+                />
+              </label>
+            ))}
+            <div className="sm:col-span-3">
+              <button
+                type="submit"
+                className="min-h-[36px] cursor-pointer rounded-full bg-[#3525cd] px-4 text-[13px] font-semibold text-white hover:bg-[#2b1ea8]"
+              >
+                Apply filters
+              </button>
+            </div>
+          </form>
+        ) : null}
+
+        <div className="mt-4" role="tabpanel">
+          {tooShort ? (
+            <div className={`${CARD} p-8 text-center`}>
+              <Building2 className="mx-auto h-8 w-8 text-[#3525cd]" aria-hidden="true" />
+              <p className="mt-3 text-sm text-slate-600">Type at least {SEARCH_MIN_CHARS} characters to search people, posts, colleges and companies.</p>
+            </div>
+          ) : (
+            <>
+              {list.error ? (
+                <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+                  {list.error}
+                </p>
+              ) : null}
+              {list.done && !list.error && list.items.length === 0 && !list.loading ? (
+                <div className={`${CARD} p-8 text-center text-sm text-slate-600`}>
+                  <p>
+                    No {kind === 'people' ? 'people' : kind === 'posts' ? 'posts' : 'organisations'} found for &ldquo;{query}&rdquo;.
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">Check the spelling, or try fewer words.</p>
+                </div>
+              ) : null}
+              {list.items.length > 0 ? (
+                <ul className={`${CARD} divide-y divide-[#e3e9f8]`}>
+                  {list.items.map((item) =>
+                    kind === 'people' ? (
+                      <PersonRow key={item.id} person={item as PersonHit} />
+                    ) : kind === 'posts' ? (
+                      <PostRow key={item.id} post={item as PostHit} />
+                    ) : (
+                      <OrgRow key={item.id} org={item as OrgHit} />
+                    ),
+                  )}
+                </ul>
+              ) : null}
+              {list.loading ? (
+                <p role="status" className="py-6 text-center text-sm text-slate-500">
+                  Searching…
+                </p>
+              ) : null}
+              {list.next && !list.loading ? (
+                <div className="mt-3 text-center">
+                  <button
+                    type="button"
+                    onClick={() => void fetchPage(list.next)}
+                    className="min-h-[36px] cursor-pointer rounded-full border border-[#c3ceec] bg-white px-5 text-[13px] font-semibold text-[#2b3a55] hover:bg-[#f4f7ff]"
+                  >
+                    Show more
+                  </button>
+                </div>
+              ) : null}
+            </>
+          )}
+        </div>
       </div>
     </AppShell>
   );
@@ -346,14 +351,7 @@ function SearchView() {
 
 export default function SearchPage() {
   return (
-    <Suspense
-      fallback={
-        <div role="status" aria-busy="true" className="flex min-h-screen items-center justify-center bg-[#F1F4F9]">
-          <span className="sr-only">Loading…</span>
-          <span aria-hidden="true" className="h-8 w-8 animate-spin rounded-full border-[3px] border-[#c3ceec] border-t-[#4f46e5]" />
-        </div>
-      }
-    >
+    <Suspense fallback={null}>
       <SearchView />
     </Suspense>
   );

@@ -20,6 +20,7 @@ interface FeedValues {
   domain?: string;
   setDomain: jest.Mock;
   retry: jest.Mock;
+  refresh: jest.Mock;
   loadMore: jest.Mock;
 }
 
@@ -32,6 +33,7 @@ const feedState: FeedValues = {
   domain: undefined,
   setDomain: jest.fn(),
   retry: jest.fn(),
+  refresh: jest.fn(async () => undefined),
   loadMore: jest.fn(),
 };
 
@@ -197,6 +199,21 @@ describe('feed page (M2-5-PST-09)', () => {
     const loading = screen.getByTestId('feed-loading');
     expect(loading).toHaveAttribute('aria-busy', 'true');
     expect(within(loading).getByText('Loading the feed…')).toHaveClass('sr-only');
+    expect(within(loading).getAllByTestId('post-skeleton')).toHaveLength(3);
+  });
+
+  it('shows another placeholder card under the posts while more are loading', () => {
+    setState({ posts: [feedPost], total: 5, status: 'ready', loadingMore: true });
+    expect(screen.getAllByTestId('post-skeleton')).toHaveLength(1);
+    setState({ posts: [feedPost], total: 5, status: 'ready', loadingMore: false });
+    expect(screen.queryByTestId('post-skeleton')).toBeNull();
+  });
+
+  it('shows the whole page as placeholders, not a lone spinner, until we know who is signed in', () => {
+    (setMe as unknown as jest.Mock)({ me: null, error: null });
+    setState({});
+    expect(screen.getByTestId('feed-page-skeleton')).toBeInTheDocument();
+    expect(screen.getByText('Loading…')).toHaveClass('sr-only');
   });
 
   it("shows the person's own posts, likes and reshares on the profile card, and dashes when they cannot be read", async () => {

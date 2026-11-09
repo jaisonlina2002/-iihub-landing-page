@@ -19,6 +19,8 @@ const post = (over: Partial<PostFacts> = {}, author: Partial<PostFacts['author']
   postType: 'hackathon',
   tags: new Set(['agritech', 'iot']),
   words: wordsOf('Smart irrigation hackathon', 'solar powered controller'),
+  place: { city: 'chennai', state: 'tamil nadu' },
+  byPage: false,
   author: {
     public: true,
     schoolIds: new Set([SCHOOL]),
@@ -150,5 +152,49 @@ describe('small helpers', () => {
   it('takes words of 3 to 30 letters or digits, at most 80', () => {
     expect([...wordsOf('An AI app for the IoT')]).toEqual(['app', 'for', 'the', 'iot']);
     expect(wordsOf('word '.repeat(200) + Array.from({ length: 200 }, (_, i) => 'w' + i).join(' ')).size).toBeLessThanOrEqual(80);
+  });
+});
+
+describe('place, following and keywordsAll', () => {
+  it('stores a place as canonical names and refuses a state we do not know', () => {
+    expect(parseConditions({ place: { cities: ['Tiruchirappalli', 'Madurai'], states: ['TamilNadu'] } })).toEqual({
+      place: { cities: ['trichy', 'madurai'], states: ['tamil nadu'] },
+    });
+    expect(() => parseConditions({ place: { states: ['Atlantis'] } })).toThrow(BadRequestException);
+    expect(() => parseConditions({ place: {} })).toThrow(BadRequestException);
+    expect(() => parseConditions({ following: false })).toThrow(BadRequestException);
+    expect(parseConditions({ following: true })).toEqual({ following: true });
+  });
+
+  it('matches the post\'s own place, by city or by state', () => {
+    const inChennai = post({ place: { city: 'chennai', state: 'tamil nadu' } });
+    expect(matches({ place: { cities: ['chennai'] } }, inChennai)).toBe(true);
+    expect(matches({ place: { states: ['tamil nadu'] } }, inChennai)).toBe(true);
+    expect(matches({ place: { cities: ['pune'] } }, inChennai)).toBe(false);
+    expect(matches({ place: { cities: ['pune'], states: ['tamil nadu'] } }, inChennai)).toBe(true); // any of the two lists
+    expect(matches({ place: { states: ['kerala'] } }, post({ place: { city: null, state: null } }))).toBe(false);
+  });
+
+  it('needs the person to follow the page, and the post to be by a page', () => {
+    const byPage = post({ byPage: true });
+    expect(matches({ following: true }, byPage, { follows: true })).toBe(true);
+    expect(matches({ following: true }, byPage, { follows: false })).toBe(false);
+    expect(matches({ following: true }, post(), { follows: true })).toBe(false);
+  });
+
+  it('wants all of keywordsAll, any of keywords', () => {
+    const p = post({ words: wordsOf('Data analyst needed', 'SQL and Python skills') });
+    expect(matches({ keywordsAll: ['data', 'analyst', 'sql'] }, p)).toBe(true);
+    expect(matches({ keywordsAll: ['data', 'tableau'] }, p)).toBe(false);
+    expect(matches({ keywords: ['tableau', 'sql'] }, p)).toBe(true);
+  });
+
+  it('looks a rule up by the most selective thing, and finds it from the post\'s place', () => {
+    expect(anchorsFor({ place: { cities: ['trichy'] }, postTypes: ['job_opening'] })).toEqual([{ facet: 'pcity', value: 'trichy' }]);
+    expect(anchorsFor({ place: { states: ['kerala'] } })).toEqual([{ facet: 'pstate', value: 'kerala' }]);
+    expect(anchorsFor({ keywordsAll: ['data', 'analyst'] })).toEqual([{ facet: 'keyword', value: 'analyst' }]);
+    expect(anchorsFor({ following: true })).toEqual([{ facet: 'follow', value: '1' }]);
+    const facets = facetsOf(post({ place: { city: 'trichy', state: 'tamil nadu' }, byPage: true }));
+    expect(facets).toEqual(expect.arrayContaining([{ facet: 'pcity', value: 'trichy' }, { facet: 'pstate', value: 'tamil nadu' }, { facet: 'follow', value: '1' }]));
   });
 });

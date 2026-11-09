@@ -112,12 +112,26 @@ function setup(overrides: Partial<FakeUser> = {}) {
   const trustedDevices = { revokeAll: jest.fn(async (_userId: string): Promise<number> => 0) };
   const audit = { logAction: jest.fn(async (_input: unknown): Promise<void> => undefined) };
 
-  const service = new AccountService(prisma as never, otp, sessions as never, trustedDevices as never, audit as never, redis as never);
-  return { service, users, prisma, sent, redis, sessions, trustedDevices, audit };
+  const notifications = { write: jest.fn(async (_input: Record<string, unknown>) => ({})), eventIdFor: (...parts: string[]) => parts.join('|') };
+  const service = new AccountService(prisma as never, otp, sessions as never, trustedDevices as never, audit as never, redis as never, notifications as never);
+  return { service, users, prisma, sent, redis, sessions, trustedDevices, audit, notifications };
 }
 
 describe('AccountService', () => {
   describe('changePassword', () => {
+    it('raises an Account & Security notification (always in the centre, always emailed)', async () => {
+      const { service, notifications } = setup();
+      await service.changePassword('u1', { currentPassword: PASSWORD, newPassword: 'Brand@New12345' }, ctx);
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(notifications.write).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u1', type: 'security_alert', title: 'Your password was changed' }));
+    });
+
+    it('raises no alert when the password was not changed', async () => {
+      const { service, notifications } = setup();
+      await expect(service.changePassword('u1', { currentPassword: 'Wrong@12345', newPassword: 'Brand@New12345' }, ctx)).rejects.toThrow();
+      expect(notifications.write).not.toHaveBeenCalled();
+    });
+
     it('changes it, keeps this session and signs the others out', async () => {
       const { service, users, sessions, trustedDevices, audit } = setup();
 

@@ -60,7 +60,9 @@ function Row({
   avatarUrl,
   sub,
   actions,
+  href,
 }: {
+  href?: string;
   name: string;
   avatarUrl: string | null;
   sub: string | null;
@@ -70,7 +72,11 @@ function Row({
     <li className="flex flex-wrap items-center gap-3 px-5 py-3.5">
       <Avatar name={name} url={avatarUrl} />
       <div className="min-w-0 flex-1">
-        <p className="break-words text-sm font-bold text-[#0b1c30]">{name}</p>
+        {href ? (
+          <Link href={href} className="break-words text-sm font-bold text-[#0b1c30] hover:underline">{name}</Link>
+        ) : (
+          <p className="break-words text-sm font-bold text-[#0b1c30]">{name}</p>
+        )}
         {sub ? <p className="break-words text-xs text-slate-500">{sub}</p> : null}
       </div>
       {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
@@ -194,6 +200,7 @@ function ConnectionsTab() {
           <Row
             key={c.id}
             name={c.user.fullName}
+            href={`/profile/${encodeURIComponent(c.user.username)}`}
             avatarUrl={c.user.avatarUrl}
             sub={personSub(c.user)}
             actions={
@@ -251,6 +258,7 @@ function RequestsTab() {
           <Row
             key={r.id}
             name={r.user.fullName}
+            href={`/profile/${encodeURIComponent(r.user.username)}`}
             avatarUrl={r.user.avatarUrl}
             sub={personSub(r.user)}
             actions={
@@ -282,6 +290,7 @@ function RequestsTab() {
           <Row
             key={r.id}
             name={r.user.fullName}
+            href={`/profile/${encodeURIComponent(r.user.username)}`}
             avatarUrl={r.user.avatarUrl}
             sub={personSub(r.user)}
             actions={
@@ -416,6 +425,7 @@ function SuggestionsTab() {
           <Row
             key={item.user.id}
             name={item.user.fullName}
+            href={`/profile/${encodeURIComponent(item.user.username)}`}
             avatarUrl={item.user.avatarUrl}
             sub={item.reasons.map((reason) => REASON_LABEL[reason]).join(' \u00b7 ') || personSub(item.user)}
             actions={
@@ -452,6 +462,7 @@ function BlockedTab() {
           <Row
             key={b.id}
             name={b.user.fullName}
+            href={`/profile/${encodeURIComponent(b.user.username)}`}
             avatarUrl={b.user.avatarUrl}
             sub={personSub(b.user)}
             actions={

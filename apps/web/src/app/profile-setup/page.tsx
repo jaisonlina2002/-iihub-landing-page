@@ -1,5 +1,6 @@
 "use client";
 
+import { dateOfBirthProblem } from "@/lib/age";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -326,11 +327,8 @@ export default function ProfileSetupPage() {
 
     // The date of birth is the one required answer: the law treats under-18s
     // differently, so we must know. It stays private.
-    if (form.dateOfBirth === "") {
-      next.dateOfBirth = "Enter your date of birth.";
-    } else if (form.dateOfBirth > new Date().toISOString().slice(0, 10)) {
-      next.dateOfBirth = "Your date of birth cannot be in the future.";
-    }
+    const dobProblem = dateOfBirthProblem(form.dateOfBirth);
+    if (dobProblem) next.dateOfBirth = dobProblem;
 
     // An empty username is allowed.
     if (value !== "" && !usernameRegex.test(value)) {

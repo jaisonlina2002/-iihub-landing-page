@@ -11,6 +11,8 @@ datasource db {
 
 model User {
   notificationRules   NotificationRule[] @relation("AlertOwner")
+  emailOutbox         EmailOutbox[]
+  alertMatches        AlertMatch[]
   connectionsSent     UserConnection[] @relation("ConnectionRequester")
   connectionsReceived UserConnection[] @relation("ConnectionAddressee")
   orgFollows          OrgFollow[]      @relation("OrgFollower")
@@ -389,6 +391,8 @@ model Post {
   version     Int       @default(1) // bumped by a DB trigger on every update; see post_version migration
 
   author      User             @relation(fields: [authorId], references: [id])
+  alertMatches AlertMatch[]
+  alertJob    AlertMatchJob?
   attachments PostAttachment[]
   ledger      CreditLedger[]
   likes       PostLike[]
@@ -511,6 +515,8 @@ model Notification {
   eventId    String    @unique @map("event_id") @db.Uuid
   createdAt  DateTime  @default(now()) @map("created_at")
   deletedAt  DateTime? @map("deleted_at")
+  // For an alert match: the small bundle the bell card shows (post title, author, excerpt, date, alert name).
+  data       Json?
 
   user  User  @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Restrict)
   actor User? @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
@@ -571,9 +577,11 @@ model NotificationRule {
   bell       Boolean  @default(true)
   email      Boolean  @default(false)
   conditions Json
+  originalQuery String? @map("original_query") @db.VarChar(300)
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
+  matches AlertMatch[]
   user    User                    @relation("AlertOwner", fields: [userId], references: [id], onDelete: Cascade)
   anchors NotificationRuleAnchor[]
 
@@ -611,9 +619,76 @@ model NotificationPreference {
   // What goes into the daily email digest, per kind of activity (all off until
   // chosen), and the hour it is sent, in Indian Standard Time (0-23, CHECKed).
   digestHour       Int     @default(9) @map("digest_hour") @db.SmallInt
+  lastDigestOn     DateTime? @map("last_digest_on") @db.Date
+  // Wallet emails: separate choices for credits added and credits spent (both off until chosen).
+  // Custom alert matches in the notification centre (on by default). Matches are listed in the alerts window either way.
+  inAppAlerts      Boolean @default(true) @map("in_app_alerts")
+  emailWalletTopup Boolean @default(false) @map("email_wallet_topup")
+  emailWalletSpend Boolean @default(false) @map("email_wallet_spend")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("notification_preferences")
+}
+
+/// Emails waiting to be sent, or already sent (kept 30 days). A worker sends them;
+/// nothing calls the mail provider inside a user's request. dedupe_key makes a
+/// repeat of the same email a no-op.
+model EmailOutbox {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  kind          String    @db.VarChar(20) // digest | critical
+  subject       String    @db.VarChar(200)
+  html          String    @db.Text
+  text          String    @db.Text
+  dedupeKey     String    @unique @map("dedupe_key") @db.VarChar(120)
+  status        String    @default("pending") @db.VarChar(10) // pending | sent | failed
+  attempts      Int       @default(0) @db.SmallInt
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz
+  sentAt        DateTime? @map("sent_at") @db.Timestamptz
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  matches AlertMatch[]
+
+  @@index([userId])
+  @@map("email_outbox")
+}
+
+/// A to-do for the alert matcher: "this post was published, find who wants it".
+/// Added in the publish transaction; a worker claims it (SKIP LOCKED).
+model AlertMatchJob {
+  postId        String   @id @map("post_id") @db.Uuid
+  status        String   @default("pending") @db.VarChar(10) // pending | done | failed
+  attempts      Int      @default(0) @db.SmallInt
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@map("alert_match_jobs")
+}
+
+/// A post that matched a person's alert. Kept whether or not a bell notification was
+/// written (an email-only alert has none); the alert history page reads it.
+/// emailed_at is the digest's bookkeeping only.
+model AlertMatch {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ruleId    String    @map("rule_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  postId    String    @map("post_id") @db.Uuid
+  matchedAt DateTime  @default(now()) @map("matched_at") @db.Timestamptz
+  emailedAt DateTime? @map("emailed_at") @db.Timestamptz
+  // The digest email that holds this match while it is on its way; cleared if that email is given up on.
+  outboxId  String?   @map("outbox_id") @db.Uuid
+  notified  Boolean   @default(false)
+
+  rule   NotificationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post   Post             @relation(fields: [postId], references: [id], onDelete: Cascade)
+  outbox EmailOutbox?     @relation(fields: [outboxId], references: [id], onDelete: SetNull)
+
+  @@unique([ruleId, postId])
+  @@map("alert_matches")
 }

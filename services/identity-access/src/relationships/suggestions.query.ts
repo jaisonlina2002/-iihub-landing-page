@@ -91,8 +91,6 @@ export async function findSuggestions(prisma: PrismaService, userId: string, lim
         AND u.deleted_at IS NULL
         AND u.visibility = 'public'
         AND u.allow_alert_matching
-        AND u.date_of_birth IS NOT NULL
-        AND u.date_of_birth <= (CURRENT_DATE - INTERVAL '18 years')
         AND u.user_id NOT IN (SELECT other_id FROM related)
     )
     SELECT e.user_id AS id,
