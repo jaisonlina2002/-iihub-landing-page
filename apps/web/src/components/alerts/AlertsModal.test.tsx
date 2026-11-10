@@ -42,7 +42,7 @@ const match = (over: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => {
-  listAlerts.mockReset().mockResolvedValue({ items: [alertRow(), alertRow({ id: 'a2', name: 'Hackathons' })], limits: { alerts: 10, email: 5 }, labels: { school: {}, org: {} } });
+  listAlerts.mockReset().mockResolvedValue({ items: [alertRow(), alertRow({ id: 'a2', name: 'Hackathons' })], limits: { alerts: 5, email: 5 }, labels: { school: {}, org: {} } });
   fetchAlertHistory.mockReset().mockResolvedValue({ items: [match()], nextCursor: null });
 });
 
