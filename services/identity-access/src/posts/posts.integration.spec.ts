@@ -774,21 +774,45 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       };
 
     it('counts the published posts in total and per domain, and 401s with no session', async () => {
-      const r = await api().get('/api/feed/counts').set(bearer(feedUserB.token)).expect(200);
-      const fromFeed = await api().get('/api/feed').query({ limit: 1 }).set(bearer(feedUserB.token)).expect(200);
-      expect(r.body.total).toBe(fromFeed.body.total);
-      expect(Object.keys(r.body.domains).sort()).toEqual([
+      // These are counts over every published post in the database. In CI both
+      // jest workers share one database (TEST_DATABASE_URL), so another suite
+      // can publish between two requests. Compare the counts with the feed only
+      // when the counts read the same before and after the feed calls, and try
+      // again otherwise; a real mismatch still fails every attempt.
+      type Counts = { total: number; domains: Record<string, number> };
+      const counts = async () =>
+        (await api().get('/api/feed/counts').set(bearer(feedUserB.token)).expect(200)).body as Counts;
+      const feedTotal = async (query: Record<string, string | number>) =>
+        (await api().get('/api/feed').query({ limit: 1, ...query }).set(bearer(feedUserB.token)).expect(200)).body
+          .total as number;
+
+      let r: Counts | undefined;
+      let feed: { total: number; domains: Record<string, number> } | undefined;
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const before = await counts();
+        const total = await feedTotal({});
+        const domains: Record<string, number> = {};
+        for (const domain of Object.keys(before.domains)) domains[domain] = await feedTotal({ domain });
+        const after = await counts();
+        if (JSON.stringify(before) === JSON.stringify(after)) {
+          r = before;
+          feed = { total, domains };
+          break;
+        }
+      }
+      expect(r).toBeDefined(); // the database settled at least once in five tries
+      expect(r!.total).toBe(feed!.total);
+      expect(Object.keys(r!.domains).sort()).toEqual([
         'academic_research',
         'ecosystem_enablement',
         'talent_opportunities',
         'ventures_innovation',
       ]);
-      const sum = (Object.values(r.body.domains) as number[]).reduce((a, b) => a + b, 0);
-      expect(sum).toBe(r.body.total);
+      const sum = Object.values(r!.domains).reduce((a, b) => a + b, 0);
+      expect(sum).toBe(r!.total);
       // A domain's count matches what filtering the feed by it returns.
-      for (const [domain, count] of Object.entries(r.body.domains)) {
-        const filtered = await api().get('/api/feed').query({ domain, limit: 1 }).set(bearer(feedUserB.token)).expect(200);
-        expect(filtered.body.total).toBe(count);
+      for (const [domain, count] of Object.entries(r!.domains)) {
+        expect(feed!.domains[domain]).toBe(count);
       }
       await api().get('/api/feed/counts').expect(401);
     });
