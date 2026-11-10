@@ -432,7 +432,42 @@ What it still does **not** prove:
   resumes with the next unmatched rules rather than returning 0, which took more than 10 min
   when last run.
 
-### 8.4 Retention and audit matrix (from schema and code; "unknown" = not found in code)
+### 8.4 Fifty concurrent notification sockets (`socket-load.integration.spec.ts`, real gateway, real Redis adapter)
+
+M2-6-03B. The gateway runs for real - the Redis adapter, the session check on the handshake, the private
+`notif:<userId>` rooms - and every socket signs in as its own person, so a delivery to the wrong room would
+show up as a crossed event rather than a quiet success.
+
+| Measurement | Result |
+|---|---|
+| Sockets opened | **50 of 50 connected**, each in its own room |
+| Soak | **180 s** with an application heartbeat every 5 s (Socket.IO pings on its own as well) |
+| Events sent | one per person, 50 in total |
+| Events received | **50 of 50** - **0 missed, 0 delivered twice** |
+| Dropped connections | **0**; connect errors: **0**; all 50 still connected after the soak |
+| Memory | no growth: heap -41 MB, RSS -563 MB over the run (garbage collected, not accumulated) |
+
+Run it with `RUN_SOCKET_LOAD_TEST=1 SOCKET_SOAK_MS=180000 npx jest
+src/notifications/socket-load.integration.spec.ts`; the default soak is 60 s. It needs `socket.io-client`,
+added as a dev dependency. It is opt-in, like the fan-out load test above: it opens fifty sockets and creates
+fifty people, which is a lot to ask of the database the other suites share, so it does not run in CI by
+default.
+
+What this proves: fifty browsers can hold a socket at once through the real gateway, the rooms stay
+separate (no crossed deliveries), the heartbeat keeps a quiet connection alive, and nothing is dropped or
+duplicated while the sockets are up.
+
+What it does **not** prove:
+
+- **One machine, one API process.** The Redis adapter is what lets several API replicas share the rooms
+  (M2-6-03 item 4); the load here is 50 sockets on one process, so the adapter is exercised but not
+  proven across replicas. A run with two API processes behind the proxy would be the next step.
+- **Staging through the proxy.** This is a local run; M2-6-03C (the WebSocket upgrade through the staging
+  Caddy, and a live push seen in a browser) is still open.
+- **The polling fallback.** The 15 s poll while the socket is down (M2-6-03 item 3) is not part of this
+  test.
+
+### 8.5 Retention and audit matrix (from schema and code; "unknown" = not found in code)
 
 | Table | Kept | Account deletion | Audit action |
 |---|---|---|---|
