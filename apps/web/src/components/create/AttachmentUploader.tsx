@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { getErrorMessage } from "@/lib/api/client";
 import { documentKindOf, extractDocumentText } from "@/lib/autofill/extract-document";
 import {
+  isNetworkFailure,
   listPostAttachments,
   removePostAttachment,
   uploadPostAttachment,
@@ -50,6 +51,9 @@ interface Item {
   status: ItemStatus;
   progress: number;
   message?: string;
+  /** Set once an upload has been attempted: a row that failed the local
+   *  allowlist check never sent anything, so "Retry" would be a lie. */
+  attempted?: boolean;
   /** Set when the server holds this file (uploaded now or in an earlier visit). */
   attachment?: PostAttachment;
   /** Reading the file's text for auto-fill. */
@@ -154,15 +158,28 @@ export default function AttachmentUploader({
   async function upload(item: Item, post: string) {
     if (!item.file) return; // only picked files have bytes to send
     const file = item.file;
-    update(item.id, { status: "uploading", progress: 0, message: undefined });
+    update(item.id, {
+      status: "uploading",
+      progress: 0,
+      message: undefined,
+      attempted: true,
+    });
     try {
       const attachment = await uploadPostAttachment(post, file, (progress) =>
         update(item.id, { progress }),
       );
       update(item.id, { status: "done", progress: 100, attachment });
     } catch (error) {
-      // The server's own message (via normalizeApiError) stays actionable.
-      update(item.id, { status: "failed", message: getErrorMessage(error) });
+      // A connection that dropped says nothing about the file - the lib has
+      // already asked the server and retried once before landing here, so the
+      // honest message is "reach the server", with a Retry that sends it again.
+      // Any other failure keeps the server's own actionable text.
+      update(item.id, {
+        status: "failed",
+        message: isNetworkFailure(error)
+          ? "Could not reach the server to save this file. Check your connection, then tap Retry."
+          : getErrorMessage(error),
+      });
     }
   }
 
@@ -330,6 +347,15 @@ export default function AttachmentUploader({
                     <span className="text-[11px] font-semibold text-rose-600">
                       Failed
                     </span>
+                  ) : null}
+                  {item.status === "failed" && item.attempted ? (
+                    <button
+                      type="button"
+                      onClick={() => item.file && postId && void upload(item, postId)}
+                      className="cursor-pointer rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-rose-300"
+                    >
+                      Retry
+                    </button>
                   ) : null}
                   <button
                     type="button"
