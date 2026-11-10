@@ -24,6 +24,21 @@ jest.mock('@/lib/posts/credits', () => ({
   fetchCreditState: (...args: unknown[]) => fetchCreditState(...args),
 }));
 
+// The notifications bell fetches from the API; this test checks the empty state.
+const fetchNotifications = jest.fn();
+const fetchNotificationCount = jest.fn();
+jest.mock('@/lib/api/notifications', () => ({
+  listNotifications: (...args: unknown[]) => fetchNotifications(...args),
+  notificationHasUnread: (...args: unknown[]) => fetchNotificationCount(...args),
+  markNotificationRead: jest.fn(),
+  markAllNotificationsRead: jest.fn(),
+}));
+
+beforeEach(() => {
+  fetchNotifications.mockResolvedValue({ notifications: [], nextCursor: null });
+  fetchNotificationCount.mockResolvedValue({ unreadCount: 0 });
+});
+
 // The profile side panel and editor fetch their own data; this test is about the bar.
 jest.mock('./ProfileDrawer', () => ({ __esModule: true, default: () => <div role="dialog" aria-label="My Profile" /> }));
 jest.mock('./ProfileEditor', () => ({ __esModule: true, default: () => null }));
@@ -142,6 +157,8 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
     const bell = () => screen.getByRole('button', { name: 'Notifications' });
 
     it('opens an honest empty state, not a made-up unread count', async () => {
+      fetchNotifications.mockResolvedValue({ notifications: [], nextCursor: null });
+      fetchNotificationCount.mockResolvedValue(0);
       await renderShell();
       expect(bell()).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull();
@@ -151,9 +168,9 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
       expect(bell()).toHaveAttribute('aria-expanded', 'true');
       const panel = within(screen.getByRole('dialog', { name: 'Notifications' }));
       expect(panel.getByText("You're all caught up")).toBeInTheDocument();
-      expect(panel.getByRole('link', { name: 'Notification settings' })).toHaveAttribute(
+      expect(panel.getByRole('link', { name: 'View all notifications' })).toHaveAttribute(
         'href',
-        '/settings#notifications-alerts',
+        '/notifications',
       );
       // No badge anywhere: there is no notifications service yet.
       expect(panel.queryByText(/^\d+$/)).toBeNull();
