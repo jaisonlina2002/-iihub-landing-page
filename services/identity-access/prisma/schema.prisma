@@ -404,6 +404,7 @@ model Post {
   ledger      CreditLedger[]
   likes       PostLike[]
   reshares    PostReshare[]
+  stats       PostStats?
   comments    PostComment[]
 
   // NOTE: the indexes that matter for the feed and the drafts list are PARTIAL,
@@ -575,6 +576,50 @@ model UserDevice {
   @@index([userId, lastSeenAt(sort: Desc)])
   @@index([lastSeenAt])
   @@map("user_devices")
+}
+
+/// Per-post engagement counters, kept by DB triggers (account_stats migration).
+model PostStats {
+  postId   String @id @map("post_id") @db.Uuid
+  likes    Int    @default(0)
+  comments Int    @default(0)
+  reshares Int    @default(0)
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@map("post_stats")
+}
+
+/// Totals per posting account, kept by DB triggers. Read by the dashboard
+/// instead of count(*) over the engagement tables.
+model AccountStats {
+  accountType    String   @map("account_type") @db.VarChar(20)
+  accountId      String   @map("account_id") @db.Uuid
+  likes          BigInt   @default(0)
+  comments       BigInt   @default(0)
+  reshares       BigInt   @default(0)
+  followers      BigInt   @default(0)
+  postsPublished Int      @default(0) @map("posts_published")
+  postsDraft     Int      @default(0) @map("posts_draft")
+  updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@id([accountType, accountId])
+  @@map("account_stats")
+}
+
+/// New activity per account per day (IST), kept by DB triggers.
+model AccountDailyStats {
+  accountType    String   @map("account_type") @db.VarChar(20)
+  accountId      String   @map("account_id") @db.Uuid
+  day            DateTime @db.Date
+  likes          Int      @default(0)
+  comments       Int      @default(0)
+  reshares       Int      @default(0)
+  follows        Int      @default(0)
+  postsPublished Int      @default(0) @map("posts_published")
+
+  @@id([accountType, accountId, day])
+  @@map("account_daily_stats")
 }
 
 /// A custom alert a person built: "tell me when someone from this organisation

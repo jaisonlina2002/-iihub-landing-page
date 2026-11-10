@@ -9,6 +9,11 @@ export type OrgAccountType = 'organization' | 'institution';
 export const DASHBOARD_RECENT_POSTS = 10;
 export const DASHBOARD_RECENT_CREDITS = 5;
 export const DASHBOARD_RECENT_ACTIVITY = 10;
+/** Days in the engagement trend, ending today (IST). */
+export const DASHBOARD_TREND_DAYS = 30;
+/** Top posts are ranked among this many newest published posts. */
+export const DASHBOARD_TOP_POOL = 50;
+export const DASHBOARD_TOP_POSTS = 5;
 /** Cap on the verification history (a handful of rows in practice). */
 export const VERIFICATION_HISTORY_MAX = 50;
 
@@ -55,6 +60,37 @@ export interface DashboardActivity {
   title?: string | null;
 }
 
+/** New activity on one day (IST). Zero-filled, oldest first. */
+export interface DashboardTrendDay {
+  day: string; // YYYY-MM-DD
+  likes: number;
+  comments: number;
+  reshares: number;
+  follows: number;
+  posts: number;
+}
+
+/** New activity in a 7-day window. */
+export interface DashboardWeek {
+  likes: number;
+  comments: number;
+  reshares: number;
+  follows: number;
+  posts: number;
+}
+
+export interface DashboardTopPost {
+  id: string;
+  title: string | null;
+  postType: string;
+  publishedAt: Date | null;
+  likes: number;
+  comments: number;
+  reshares: number;
+  /** likes + 2 x comments + 3 x reshares: a comment or reshare is worth more than a tap. */
+  score: number;
+}
+
 export interface OrgDashboardView {
   kind: OrgAccountType;
   /** The organisation's or institution's id - the account the posts belong to. */
@@ -66,6 +102,14 @@ export interface OrgDashboardView {
   posts: { published: number; drafts: number };
   /** Totals over the account's posts that are not deleted. */
   engagement: { likes: number; comments: number; reshares: number };
+  /** People following the page. Null for institutions: they cannot be followed yet. */
+  followers: number | null;
+  /** New activity per day for the last DASHBOARD_TREND_DAYS days. */
+  trend: DashboardTrendDay[];
+  /** The last 7 days against the 7 before them, from the trend. */
+  week: { current: DashboardWeek; previous: DashboardWeek };
+  /** Best-performing recent published posts. */
+  topPosts: DashboardTopPost[];
   credits: { balance: number; recent: DashboardCreditEntry[] };
   /** Newest change first, drafts and published together. */
   recentPosts: DashboardPost[];
@@ -126,27 +170,36 @@ export class OrgDashboardService {
     const { accountId, designation } = await this.membership(userId, accountType);
     const ownPosts = { accountType, accountId, deletedAt: null };
 
+    const today = istToday();
+    const since = addDays(today, -(DASHBOARD_TREND_DAYS - 1));
+
+    // Every figure is a primary-key or bounded index read: the counters are
+    // kept by DB triggers (account_stats migration), so a live refresh never
+    // runs count(*) over likes, comments or reshares.
     const [
       user,
       members,
-      byStatus,
-      likes,
-      reshares,
-      comments,
+      stats,
+      dailyRows,
       balance,
       recentCredits,
       recentPosts,
       auditRows,
       publishedPosts,
+      topPool,
     ] = await Promise.all([
       this.prisma.user.findUnique({ where: { id: userId }, select: { fullName: true } }),
       accountType === 'organization'
         ? this.prisma.orgMember.count({ where: { orgId: accountId, status: 'active' } })
         : this.prisma.institutionMember.count({ where: { institutionId: accountId, status: 'active' } }),
-      this.prisma.post.groupBy({ by: ['status'], where: ownPosts, _count: { _all: true } }),
-      this.prisma.postLike.count({ where: { post: ownPosts } }),
-      this.prisma.postReshare.count({ where: { post: ownPosts } }),
-      this.prisma.postComment.count({ where: { deletedAt: null, post: ownPosts } }),
+      this.prisma.accountStats.findUnique({
+        where: { accountType_accountId: { accountType, accountId } },
+      }),
+      this.prisma.accountDailyStats.findMany({
+        where: { accountType, accountId, day: { gte: since } },
+        orderBy: { day: 'asc' },
+        take: DASHBOARD_TREND_DAYS,
+      }),
       this.balanceOf(accountType, accountId),
       this.prisma.creditLedger.findMany({
         where: { accountType, accountId },
@@ -165,13 +218,7 @@ export class OrgDashboardService {
           status: true,
           updatedAt: true,
           publishedAt: true,
-          _count: {
-            select: {
-              likes: true,
-              reshares: true,
-              comments: { where: { deletedAt: null } },
-            },
-          },
+          stats: { select: { likes: true, comments: true, reshares: true } },
         },
       }),
       this.prisma.auditLog.findMany({
@@ -186,10 +233,48 @@ export class OrgDashboardService {
         take: DASHBOARD_RECENT_ACTIVITY,
         select: { id: true, title: true, publishedAt: true },
       }),
+      this.prisma.post.findMany({
+        where: { ...ownPosts, status: 'published' },
+        orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+        take: DASHBOARD_TOP_POOL,
+        select: {
+          id: true,
+          title: true,
+          postType: true,
+          publishedAt: true,
+          stats: { select: { likes: true, comments: true, reshares: true } },
+        },
+      }),
     ]);
 
-    const countOf = (status: string) =>
-      byStatus.find((row) => row.status === status)?._count._all ?? 0;
+    const trend = buildTrend(dailyRows, since, DASHBOARD_TREND_DAYS);
+    const week = {
+      current: sumWeek(trend.slice(-7)),
+      previous: sumWeek(trend.slice(-14, -7)),
+    };
+
+    const topPosts: DashboardTopPost[] = topPool
+      .map((post) => {
+        const likes = post.stats?.likes ?? 0;
+        const comments = post.stats?.comments ?? 0;
+        const reshares = post.stats?.reshares ?? 0;
+        return {
+          id: post.id,
+          title: post.title,
+          postType: post.postType,
+          publishedAt: post.publishedAt,
+          likes,
+          comments,
+          reshares,
+          score: likes + 2 * comments + 3 * reshares,
+        };
+      })
+      .filter((post) => post.score > 0)
+      .sort(
+        (a, b) =>
+          b.score - a.score || (b.publishedAt?.getTime() ?? 0) - (a.publishedAt?.getTime() ?? 0),
+      )
+      .slice(0, DASHBOARD_TOP_POSTS);
 
     const activity: DashboardActivity[] = [
       ...auditRows.map((row) => auditActivity(row.action, row.timestamp, row.newValue)),
@@ -208,14 +293,22 @@ export class OrgDashboardService {
       accountId,
       viewer: { name: user?.fullName ?? '', designation, role: 'admin' },
       members: { active: members },
-      posts: { published: countOf('published'), drafts: countOf('draft') },
-      engagement: { likes, comments, reshares },
+      posts: { published: stats?.postsPublished ?? 0, drafts: stats?.postsDraft ?? 0 },
+      engagement: {
+        likes: Number(stats?.likes ?? 0),
+        comments: Number(stats?.comments ?? 0),
+        reshares: Number(stats?.reshares ?? 0),
+      },
+      followers: accountType === 'organization' ? Number(stats?.followers ?? 0) : null,
+      trend,
+      week,
+      topPosts,
       credits: { balance, recent: recentCredits },
-      recentPosts: recentPosts.map(({ _count, ...post }) => ({
+      recentPosts: recentPosts.map(({ stats: postStats, ...post }) => ({
         ...post,
-        likes: _count.likes,
-        comments: _count.comments,
-        reshares: _count.reshares,
+        likes: postStats?.likes ?? 0,
+        comments: postStats?.comments ?? 0,
+        reshares: postStats?.reshares ?? 0,
       })),
       activity,
     };
@@ -303,4 +396,55 @@ function auditActivity(action: string, at: Date, newValue: unknown): DashboardAc
     default:
       return { kind: 'suspended', at, reason: value.reason ?? null };
   }
+}
+
+/** Today's date in India, as a UTC-midnight Date (the shape a Postgres DATE maps to). */
+export function istToday(now: Date = new Date()): Date {
+  const ist = new Date(now.getTime() + (5 * 60 + 30) * 60 * 1000);
+  return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()));
+}
+
+function addDays(day: Date, n: number): Date {
+  return new Date(day.getTime() + n * 24 * 60 * 60 * 1000);
+}
+
+/** Zero-fills the missing days so the chart always has `days` bars, oldest first. */
+export function buildTrend(
+  rows: {
+    day: Date;
+    likes: number;
+    comments: number;
+    reshares: number;
+    follows: number;
+    postsPublished: number;
+  }[],
+  since: Date,
+  days: number,
+): DashboardTrendDay[] {
+  const byDay = new Map(rows.map((row) => [row.day.toISOString().slice(0, 10), row]));
+  return Array.from({ length: days }, (_, i) => {
+    const key = addDays(since, i).toISOString().slice(0, 10);
+    const row = byDay.get(key);
+    return {
+      day: key,
+      likes: row?.likes ?? 0,
+      comments: row?.comments ?? 0,
+      reshares: row?.reshares ?? 0,
+      follows: row?.follows ?? 0,
+      posts: row?.postsPublished ?? 0,
+    };
+  });
+}
+
+function sumWeek(days: DashboardTrendDay[]): DashboardWeek {
+  return days.reduce(
+    (acc, d) => ({
+      likes: acc.likes + d.likes,
+      comments: acc.comments + d.comments,
+      reshares: acc.reshares + d.reshares,
+      follows: acc.follows + d.follows,
+      posts: acc.posts + d.posts,
+    }),
+    { likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0 },
+  );
 }

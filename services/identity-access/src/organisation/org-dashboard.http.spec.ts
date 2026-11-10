@@ -17,7 +17,7 @@ import { SessionService } from '../auth/session/session.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisModule } from '../redis/redis.module';
-import { DASHBOARD_RECENT_CREDITS } from './org-dashboard.service';
+import { DASHBOARD_RECENT_CREDITS, DASHBOARD_TREND_DAYS } from './org-dashboard.service';
 import { OrganisationModule } from './organisation.module';
 
 const describeStack = describeWithDatabaseAndRedis('Organisation dashboard');
@@ -149,10 +149,12 @@ describeStack('Organisation dashboard (HTTP)', () => {
     let admin = '';
     let published1 = '';
     let published2 = '';
+    let fanIds: string[] = [];
 
     beforeAll(async () => {
       ({ orgId, admin } = await makeOrgWithAdmin());
       const fans = [await makeUser(), await makeUser(), await makeUser()];
+      fanIds = fans;
 
       published1 = (await makePost('organization', orgId, admin, 'published', { title: 'First' })).id;
       published2 = (await makePost('organization', orgId, admin, 'published', { title: 'Second' })).id;
@@ -237,6 +239,40 @@ describeStack('Organisation dashboard (HTTP)', () => {
       });
     });
 
+    it('counts followers and today\'s new activity, kept by the database', async () => {
+      for (const fan of fanIds.slice(0, 2)) {
+        await prisma.orgFollow.create({ data: { userId: fan, orgId } });
+      }
+
+      const { body } = await dashboard(await tokenFor(admin)).expect(200);
+
+      expect(body.followers).toBe(2);
+      expect(body.trend).toHaveLength(DASHBOARD_TREND_DAYS);
+      const today = body.trend[body.trend.length - 1];
+      // Today's NEW activity. The post created already deleted never counts,
+      // nor does the deleted comment: 4 likes, 2 reviews, 1 reshare,
+      // 2 follows, 2 posts published.
+      expect(today).toMatchObject({ likes: 4, comments: 2, reshares: 1, follows: 2, posts: 2 });
+      expect(body.week.current).toEqual({ likes: 4, comments: 2, reshares: 1, follows: 2, posts: 2 });
+      expect(body.week.previous).toEqual({ likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0 });
+
+      // An unfollow lowers the total at once; today's activity keeps the follow.
+      await prisma.orgFollow.deleteMany({ where: { orgId, userId: fanIds[1] } });
+      const after = (await dashboard(await tokenFor(admin)).expect(200)).body;
+      expect(after.followers).toBe(1);
+      expect(after.trend[after.trend.length - 1].follows).toBe(2);
+    });
+
+    it('ranks top posts by likes + 2 x reviews + 3 x reshares', async () => {
+      const { body } = await dashboard(await tokenFor(admin)).expect(200);
+
+      // First: 3 likes + 1 reshare = 6; Second: 1 like + 2 reviews = 5.
+      expect(body.topPosts.map((p: { id: string; score: number }) => [p.id, p.score])).toEqual([
+        [published1, 6],
+        [published2, 5],
+      ]);
+    });
+
     it('lists the latest credit entries, newest first', async () => {
       const { body } = await dashboard(await tokenFor(admin)).expect(200);
 
@@ -250,7 +286,9 @@ describeStack('Organisation dashboard (HTTP)', () => {
     const { admin, orgId } = await makeOrgWithAdmin();
     const { fullName } = await prisma.user.findUniqueOrThrow({ where: { id: admin } });
 
-    await dashboard(await tokenFor(admin)).expect(200, {
+    const { body } = await dashboard(await tokenFor(admin)).expect(200);
+    const empty = { likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0 };
+    expect(body).toEqual({
       kind: 'organization',
       accountId: orgId,
       viewer: { name: fullName, designation: 'Head of HR', role: 'admin' },
@@ -258,9 +296,15 @@ describeStack('Organisation dashboard (HTTP)', () => {
       activity: [],
       posts: { published: 0, drafts: 0 },
       engagement: { likes: 0, comments: 0, reshares: 0 },
+      followers: 0,
+      trend: expect.any(Array),
+      week: { current: empty, previous: empty },
+      topPosts: [],
       credits: { balance: 0, recent: [] },
       recentPosts: [],
     });
+    expect(body.trend).toHaveLength(DASHBOARD_TREND_DAYS);
+    expect(body.trend.every((d: Record<string, unknown>) => d.likes === 0 && d.follows === 0)).toBe(true);
   });
 
   it('works for an institution admin, on the institution’s own account', async () => {

@@ -1,12 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import AppShell from '@/components/app/AppShell';
 import { OrgWorkspaceSkeleton } from '@/components/app/PageSkeletons';
 import { SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
 import { TYPE_LABELS, VerifiedBadge, initials, pagePath } from '@/components/org/OrgPage';
 import OrgWorkspace from '@/components/org/OrgWorkspace';
+import { EngagementTrend, KpiTile, LiveActivity, LiveBadge, TopPosts } from '@/components/org/dashboard/LiveWidgets';
+import { fetchNotifications, type NotificationItem } from '@/lib/api/notifications';
+import { useDashboardLive } from '@/lib/org/useDashboardLive';
 import { orgDashboardPreview, orgPreview } from '@/lib/org/preview';
 import {
   OrgProfileError,
@@ -24,8 +27,13 @@ import { activityText, formatDate, orgStatus } from '@/lib/org/status';
  * status, completeness and verification come from GET /api/org/profile, and
  * every count, post, credit entry and activity item from GET /api/org/dashboard,
  * counted for this organisation's own account. Figures the platform cannot
- * produce yet (applications; an institution's students and mentors, TC_COL_002)
- * are shown as "Not available", never as a number.
+ * produce yet (an institution's followers and students) are shown as
+ * "Not available", never as a number.
+ *
+ * Live: the server pushes `dashboard:changed` when this account's figures move
+ * and `notification:new` for the admin's notifications; the figures are then
+ * re-read in place (no skeleton flash) and new activity slides in. If the
+ * socket drops, the figures are polled every 30 seconds until it is back.
  */
 
 const FIELD_LABELS: Record<string, string> = {
@@ -156,12 +164,22 @@ export default function OrgDashboardPage() {
   const [error, setError] = useState<OrgProfileError | null>(null);
   const [figures, setFigures] = useState<OrgDashboard | null>(null);
   const [figuresError, setFiguresError] = useState<string | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [preview, setPreview] = useState(false);
+  const [activity, setActivity] = useState<NotificationItem[]>([]);
+  const [activityLoading, setActivityLoading] = useState(true);
+  const [activityError, setActivityError] = useState<string | null>(null);
+  const [freshIds, setFreshIds] = useState<ReadonlySet<string>>(new Set());
+  const inFlight = useRef(false);
 
   const loadFigures = useCallback(() => {
     setFiguresError(null);
     setFigures(null);
     getOrgDashboard()
-      .then(setFigures)
+      .then((data) => {
+        setFigures(data);
+        setUpdatedAt(new Date());
+      })
       .catch((e: unknown) =>
         setFiguresError(
           e instanceof OrgProfileError ? e.message : 'Something went wrong. Please try again.',
@@ -169,15 +187,64 @@ export default function OrgDashboardPage() {
       );
   }, []);
 
+  /** A live re-read: keeps the current figures on screen until the new ones arrive. */
+  const refreshFigures = useCallback(() => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    getOrgDashboard()
+      .then((data) => {
+        setFigures(data);
+        setFiguresError(null);
+        setUpdatedAt(new Date());
+      })
+      .catch(() => {
+        // Keep showing the last good figures; the next push or poll retries.
+      })
+      .finally(() => {
+        inFlight.current = false;
+      });
+  }, []);
+
+  const onNotification = useCallback((item: NotificationItem) => {
+    setActivity((current) => (current.some((n) => n.id === item.id) ? current : [item, ...current].slice(0, 8)));
+    setFreshIds((current) => new Set(current).add(item.id));
+    // The highlight fades after a few seconds.
+    setTimeout(() => {
+      setFreshIds((current) => {
+        const next = new Set(current);
+        next.delete(item.id);
+        return next;
+      });
+    }, 6000);
+  }, []);
+
+  const liveStatus = useDashboardLive({
+    enabled: view !== null && !preview,
+    onChange: refreshFigures,
+    onNotification,
+  });
+
   useEffect(() => {
     let cancelled = false;
     const sample = orgPreview(window.location.search);
     if (sample) {
+      setPreview(true);
       setView(sample);
       setFigures(orgDashboardPreview(window.location.search));
+      setActivityLoading(false);
       return;
     }
     loadFigures();
+    fetchNotifications()
+      .then((data) => {
+        if (!cancelled) setActivity(data.items.slice(0, 8));
+      })
+      .catch(() => {
+        if (!cancelled) setActivityError('Activity could not be loaded.');
+      })
+      .finally(() => {
+        if (!cancelled) setActivityLoading(false);
+      });
     getOrgProfile()
       .then((data) => {
         if (!cancelled) setView(data);
@@ -255,14 +322,24 @@ export default function OrgDashboardPage() {
             </span>
           </div>
         </div>
-        {figures ? (
-          <div className="text-right">
-            <p className="text-sm font-semibold text-slate-900">{figures.viewer.name}</p>
+        <div className="flex flex-col items-end gap-1.5 text-right">
+          {preview ? (
+            <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">Preview · sample data</span>
+          ) : (
+            <LiveBadge status={liveStatus} />
+          )}
+          {updatedAt && !preview ? (
             <p className="text-xs text-slate-500">
-              Admin{figures.viewer.designation ? ` · ${figures.viewer.designation}` : ''}
+              Updated <time dateTime={updatedAt.toISOString()}>{updatedAt.toLocaleTimeString('en-IN')}</time>
             </p>
-          </div>
-        ) : null}
+          ) : null}
+          {figures ? (
+            <p className="text-xs text-slate-500">
+              <span className="font-semibold text-slate-900">{figures.viewer.name}</span> · Admin
+              {figures.viewer.designation ? ` · ${figures.viewer.designation}` : ''}
+            </p>
+          ) : null}
+        </div>
       </header>
 
       {/* Summary cards. */}
@@ -284,18 +361,33 @@ export default function OrgDashboardPage() {
             </button>
           </div>
         ) : figures ? (
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
-            <SummaryCard label="Members" value={figures.members.active} help="One admin per organisation today." />
-            <SummaryCard label="Published posts" value={figures.posts.published} />
-            <SummaryCard label="Drafts" value={figures.posts.drafts} />
-            <SummaryCard label="Applications" unavailable help="Applications are not part of I2HUB yet." />
-            <SummaryCard
-              label="Verification"
-              value={status.label}
-              help={view.verified ? 'Work email domain verified.' : 'Domain not verified yet.'}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <KpiTile
+              label="Followers"
+              value={figures.followers}
+              current={figures.followers === null ? undefined : figures.week.current.follows}
+              previous={figures.followers === null ? undefined : figures.week.previous.follows}
+              help={figures.followers === null ? 'Institutions cannot be followed yet.' : undefined}
+            />
+            <KpiTile
+              label="Interactions"
+              value={figures.engagement.likes + figures.engagement.comments + figures.engagement.reshares}
+              current={figures.week.current.likes + figures.week.current.comments + figures.week.current.reshares}
+              previous={figures.week.previous.likes + figures.week.previous.comments + figures.week.previous.reshares}
+            />
+            <KpiTile
+              label="Published posts"
+              value={figures.posts.published}
+              current={figures.week.current.posts}
+              previous={figures.week.previous.posts}
+              help={`${formatNumber(figures.posts.drafts)} ${figures.posts.drafts === 1 ? 'draft' : 'drafts'} waiting`}
             />
             {isInstitution ? (
-              <SummaryCard label="Students & mentors" unavailable help="Needs students linked to your institute first." />
+              <SummaryCard
+                label="Verification"
+                value={status.label}
+                help={view.verified ? 'Work email domain verified.' : 'Domain not verified yet.'}
+              />
             ) : (
               <SummaryCard label="Credit balance" value={figures.credits.balance} help="Publishing a post uses 1 credit." />
             )}
@@ -307,6 +399,9 @@ export default function OrgDashboardPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          {figures ? <EngagementTrend trend={figures.trend} /> : null}
+          {figures ? <TopPosts posts={figures.topPosts} /> : null}
+
           {/* Pending actions: what needs the admin's attention. */}
           <section className={`${card} p-5 sm:p-6`} aria-labelledby="dash-pending">
             <h2 id="dash-pending" className={sectionTitle}>
@@ -345,7 +440,7 @@ export default function OrgDashboardPage() {
           {/* Recent activity. */}
           <section className={`${card} p-5 sm:p-6`} aria-labelledby="dash-activity">
             <h2 id="dash-activity" className={sectionTitle}>
-              Recent activity
+              Page history
             </h2>
             {!figures ? (
               figuresError ? (
@@ -406,6 +501,10 @@ export default function OrgDashboardPage() {
         </div>
 
         <div className="space-y-6">
+          {preview ? null : (
+            <LiveActivity items={activity} freshIds={freshIds} loading={activityLoading} error={activityError} />
+          )}
+
           {/* Quick actions: only what works today. */}
           <section className={`${card} p-5`} aria-labelledby="dash-actions">
             <h2 id="dash-actions" className={sectionTitle}>

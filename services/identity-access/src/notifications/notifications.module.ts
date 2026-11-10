@@ -6,6 +6,7 @@ import { RateLimitModule } from '../rate-limit/rate-limit.module';
 import { NotificationsController } from './notifications.controller';
 import { NotificationCacheService } from './notification-cache.service';
 import { NotificationRetentionService } from './notification-retention.service';
+import { DashboardLiveService } from './dashboard-live.service';
 import { NotificationStore } from './notification.store';
 import { NotificationsGateway } from './notifications.gateway';
 import { NotificationsService } from './notifications.service';
@@ -24,6 +25,7 @@ import { NotificationsService } from './notifications.service';
     NotificationCacheService,
     NotificationRetentionService,
     NotificationsGateway,
+    DashboardLiveService,
     NotificationsService,
   ],
   exports: [NotificationsService, NotificationStore],

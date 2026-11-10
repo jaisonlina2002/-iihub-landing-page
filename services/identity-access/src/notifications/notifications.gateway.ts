@@ -73,6 +73,15 @@ export class NotificationsGateway implements OnGatewayInit, OnGatewayConnection 
     this.server?.to(`notif:${userId}`).emit('notification:new', payload);
   }
 
+  /**
+   * Emits only to sockets connected to THIS instance. For signals every
+   * instance receives on its own (Postgres NOTIFY): going through the Redis
+   * adapter would deliver the same event once per instance.
+   */
+  emitLocalToUser(userId: string, event: string, payload: unknown) {
+    this.server?.local.to(`notif:${userId}`).emit(event, payload);
+  }
+
   private async authenticate(client: Socket): Promise<string | null> {
     const [scheme, bearer] = (client.handshake.headers.authorization ?? '').split(' ');
     const cookieToken =

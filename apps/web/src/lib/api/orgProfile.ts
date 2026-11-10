@@ -175,8 +175,44 @@ export interface OrgDashboard {
   activity: OrgActivity[];
   posts: { published: number; drafts: number };
   engagement: { likes: number; comments: number; reshares: number };
+  /** People following the page; null for institutions (they cannot be followed yet). */
+  followers: number | null;
+  /** New activity per day for the last 30 days (IST), oldest first, zero-filled. */
+  trend: OrgDashboardTrendDay[];
+  /** The last 7 days against the 7 before them. */
+  week: { current: OrgDashboardWeek; previous: OrgDashboardWeek };
+  /** Best-performing recent published posts. */
+  topPosts: OrgDashboardTopPost[];
   credits: { balance: number; recent: OrgDashboardCreditEntry[] };
   recentPosts: OrgDashboardPost[];
+}
+
+export interface OrgDashboardTrendDay {
+  day: string;
+  likes: number;
+  comments: number;
+  reshares: number;
+  follows: number;
+  posts: number;
+}
+
+export interface OrgDashboardWeek {
+  likes: number;
+  comments: number;
+  reshares: number;
+  follows: number;
+  posts: number;
+}
+
+export interface OrgDashboardTopPost {
+  id: string;
+  title: string | null;
+  postType: string;
+  publishedAt: string | null;
+  likes: number;
+  comments: number;
+  reshares: number;
+  score: number;
 }
 
 export const getOrgDashboard = () =>

@@ -76,6 +76,10 @@ export function orgDashboardPreview(search: string): OrgDashboard | null {
       activity: [],
       posts: { published: 0, drafts: 0 },
       engagement: { likes: 0, comments: 0, reshares: 0 },
+      followers: view.kind === 'institution' ? null : 0,
+      trend: previewTrend(false),
+      week: { current: emptyWeek(), previous: emptyWeek() },
+      topPosts: [],
       credits: { balance: 0, recent: [] },
       recentPosts: [],
     };
@@ -93,6 +97,16 @@ export function orgDashboardPreview(search: string): OrgDashboard | null {
     ],
     posts: { published: 2, drafts: 1 },
     engagement: { likes: 12, comments: 4, reshares: 2 },
+    followers: view.kind === 'institution' ? null : 37,
+    trend: previewTrend(true),
+    week: {
+      current: { likes: 9, comments: 3, reshares: 2, follows: 6, posts: 1 },
+      previous: { likes: 3, comments: 1, reshares: 0, follows: 2, posts: 1 },
+    },
+    topPosts: [
+      { id: 'preview-1', title: 'Sample: Embedded systems internship', postType: 'internship_opening', publishedAt: now, likes: 9, comments: 3, reshares: 2, score: 21 },
+      { id: 'preview-2', title: 'Sample: Campus hackathon', postType: 'hackathon', publishedAt: now, likes: 3, comments: 1, reshares: 0, score: 5 },
+    ],
     credits: {
       balance: 8,
       recent: [
@@ -106,6 +120,20 @@ export function orgDashboardPreview(search: string): OrgDashboard | null {
       { id: 'preview-3', title: null, postType: 'job_opening', status: 'draft', updatedAt: now, publishedAt: null, likes: 0, comments: 0, reshares: 0 },
     ],
   };
+}
+
+function emptyWeek() {
+  return { likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0 };
+}
+
+/** 30 sample days, oldest first. Deterministic, so screenshots do not change between loads. */
+function previewTrend(filled: boolean) {
+  const today = new Date();
+  return Array.from({ length: 30 }, (_, i) => {
+    const day = new Date(today.getTime() - (29 - i) * 86_400_000).toISOString().slice(0, 10);
+    const wave = filled ? Math.max(0, Math.round(3 + 3 * Math.sin(i / 3) + (i > 22 ? 3 : 0))) : 0;
+    return { day, likes: wave, comments: filled ? Math.floor(wave / 3) : 0, reshares: filled && i % 6 === 0 ? 1 : 0, follows: filled ? i % 4 === 0 ? 1 : 0 : 0, posts: 0 };
+  });
 }
 
 /** The verification page for the same preview: status from `status=`, a short sample history. */

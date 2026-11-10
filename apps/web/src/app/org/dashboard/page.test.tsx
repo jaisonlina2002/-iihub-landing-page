@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import OrgDashboardPage from './page';
 import {
   getOrgDashboard,
@@ -11,6 +11,26 @@ import {
 jest.mock('next/navigation', () => ({
   usePathname: () => '/org/dashboard',
   useRouter: () => ({ push: jest.fn() }),
+}));
+
+// A fake socket: tests fire server events with `serverEmit`.
+type Handler = (payload?: unknown) => void;
+const socketHandlers = new Map<string, Handler[]>();
+const serverEmit = (event: string, payload?: unknown) =>
+  act(() => {
+    for (const handler of socketHandlers.get(event) ?? []) handler(payload);
+  });
+jest.mock('socket.io-client', () => ({
+  io: jest.fn(() => ({
+    on: (event: string, handler: Handler) => {
+      socketHandlers.set(event, [...(socketHandlers.get(event) ?? []), handler]);
+    },
+    disconnect: jest.fn(),
+  })),
+}));
+
+jest.mock('@/lib/api/notifications', () => ({
+  fetchNotifications: jest.fn(async () => ({ items: [], nextCursor: null, limit: 20, unreadCount: 0 })),
 }));
 
 jest.mock('@/lib/api/orgProfile', () => {
@@ -49,14 +69,40 @@ const emptyFigures: OrgDashboard = {
   activity: [],
   posts: { published: 0, drafts: 0 },
   engagement: { likes: 0, comments: 0, reshares: 0 },
+  followers: 0,
+  trend: Array.from({ length: 30 }, (_, i) => ({
+    day: `2026-10-${String(i + 1).padStart(2, '0')}`,
+    likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0,
+  })),
+  week: {
+    current: { likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0 },
+    previous: { likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0 },
+  },
+  topPosts: [],
   credits: { balance: 0, recent: [] },
   recentPosts: [],
 };
+
+function emptyFiguresTrendWith(index: number, values: Partial<OrgDashboard['trend'][number]>) {
+  return emptyFigures.trend.map((d, i) => (i === index ? { ...d, ...values } : d));
+}
 
 const figures: OrgDashboard = {
   ...emptyFigures,
   posts: { published: 2, drafts: 1 },
   engagement: { likes: 7, comments: 3, reshares: 1 },
+  followers: 12,
+  trend: emptyFiguresTrendWith(27, { likes: 4, comments: 1, reshares: 1, follows: 2, posts: 1 }),
+  week: {
+    current: { likes: 6, comments: 3, reshares: 1, follows: 5, posts: 1 },
+    previous: { likes: 1, comments: 0, reshares: 0, follows: 2, posts: 1 },
+  },
+  topPosts: [
+    {
+      id: 'p1', title: 'Embedded Systems Intern', postType: 'internship_opening',
+      publishedAt: '2026-11-02T10:00:00.000Z', likes: 6, comments: 3, reshares: 1, score: 15,
+    },
+  ],
   credits: {
     balance: 14,
     recent: [
@@ -98,6 +144,7 @@ describe('Organisation dashboard overview', () => {
     mocked.mockReset();
     mockedFigures.mockReset();
     mockedFigures.mockResolvedValue(emptyFigures);
+    socketHandlers.clear();
   });
 
   it('shows the real status, completeness and what is left to fill in', async () => {
@@ -118,23 +165,92 @@ describe('Organisation dashboard overview', () => {
     render(<OrgDashboardPage />);
 
     expect(await screen.findByText('Priya Raman')).toBeInTheDocument();
-    expect(screen.getByText('Admin · Head of HR')).toBeInTheDocument();
+    expect(screen.getByText('Priya Raman').closest('p')).toHaveTextContent('Priya Raman · Admin · Head of HR');
   });
 
-  it('summary cards show real counts, and applications as not available', async () => {
+  it('KPI tiles show real totals and this week against the week before', async () => {
     mocked.mockResolvedValue(view);
     mockedFigures.mockResolvedValue(figures);
     render(<OrgDashboardPage />);
 
-    // The title appears in both the posts list and the activity; wait on the summary.
-    await screen.findByRole('region', { name: 'Summary' });
-    await within(screen.getByRole('region', { name: 'Summary' })).findByText('Members');
-    expect(summary('Members')).toHaveTextContent('1');
+    await within(await screen.findByRole('region', { name: 'Summary' })).findByText('Followers');
+    expect(summary('Followers')).toHaveTextContent('12');
+    expect(summary('Followers')).toHaveTextContent('5 new this week · +3 vs previous 7 days');
+    // 7 likes + 3 reviews + 1 reshare.
+    expect(summary('Interactions')).toHaveTextContent('11');
+    expect(summary('Interactions')).toHaveTextContent('10 new this week · +9 vs previous 7 days');
     expect(summary('Published posts')).toHaveTextContent('2');
-    expect(summary('Drafts')).toHaveTextContent('1');
-    expect(summary('Applications')).toHaveTextContent('Not available');
-    expect(summary('Verification')).toHaveTextContent('Waiting for approval');
+    expect(summary('Published posts')).toHaveTextContent('No change vs previous 7 days');
+    expect(summary('Published posts')).toHaveTextContent('1 draft waiting');
     expect(summary('Credit balance')).toHaveTextContent('14');
+  });
+
+  it('charts the last 30 days and ranks the top posts', async () => {
+    mocked.mockResolvedValue(view);
+    mockedFigures.mockResolvedValue(figures);
+    render(<OrgDashboardPage />);
+
+    const chart = await screen.findByRole('img', { name: /6 interactions over the last 30 days/ });
+    expect(section('Interactions, last 30 days')).toHaveTextContent('6 likes, reviews and reshares');
+
+    // Arrow keys read a day: start at today and step back to the busy day.
+    fireEvent.keyDown(chart, { key: 'ArrowRight' });
+    fireEvent.keyDown(chart, { key: 'ArrowLeft' });
+    fireEvent.keyDown(chart, { key: 'ArrowLeft' });
+    const tip = within(section('Interactions, last 30 days')).getByRole('status');
+    expect(tip).toHaveTextContent('Likes4');
+    expect(tip).toHaveTextContent('New followers2');
+
+    const top = section('Top posts');
+    expect(within(top).getByRole('link', { name: 'Embedded Systems Intern' })).toHaveAttribute('href', '/post/p1');
+    expect(within(top).getByText(/6 likes · 3 reviews · 1 reshares/)).toBeInTheDocument();
+  });
+
+  it('re-reads the figures in place when the server says they changed', async () => {
+    mocked.mockResolvedValue(view);
+    mockedFigures.mockResolvedValueOnce(emptyFigures).mockResolvedValue(figures);
+    render(<OrgDashboardPage />);
+
+    await within(await screen.findByRole('region', { name: 'Summary' })).findByText('Followers');
+    await waitFor(() => expect(socketHandlers.has('dashboard:changed')).toBe(true));
+    serverEmit('connect');
+    expect(screen.getByText('Live')).toHaveAttribute('role', 'status');
+
+    serverEmit('dashboard:changed', { accountType: 'organization', accountId: 'o1' });
+    await waitFor(() => expect(summary('Followers')).toHaveTextContent('12'));
+    // The old figures stayed on screen while the new ones loaded: no skeleton.
+    expect(screen.queryByText('Loading…')).toBeNull();
+  });
+
+  it('slides a new notification into Live activity without reloading', async () => {
+    mocked.mockResolvedValue(view);
+    render(<OrgDashboardPage />);
+
+    expect(await screen.findByText(/appear here the moment they happen/)).toBeInTheDocument();
+    await waitFor(() => expect(socketHandlers.has('notification:new')).toBe(true));
+    serverEmit('notification:new', {
+      count: 1,
+      latest: {
+        id: 'n1', type: 'POST_LIKED', title: 'Someone liked your post', body: 'Embedded Systems Intern',
+        actorId: 'u2', entityType: 'post', entityId: 'p1', isRead: false, createdAt: new Date().toISOString(),
+        actor: { id: 'u2', fullName: 'Asha Rao', username: 'asha', avatarUrl: null },
+      },
+    });
+
+    const live = section('Live activity');
+    expect(within(live).getByRole('link', { name: /Asha Rao · Someone liked your post/ })).toHaveAttribute('href', '/post/p1');
+    expect(within(live).getByText('New')).toBeInTheDocument();
+    expect(within(live).getByText('just now')).toBeInTheDocument();
+  });
+
+  it('says it is reconnecting when the socket drops', async () => {
+    mocked.mockResolvedValue(view);
+    render(<OrgDashboardPage />);
+
+    await screen.findByRole('heading', { level: 1, name: 'Acme Labs' });
+    await waitFor(() => expect(socketHandlers.has('disconnect')).toBe(true));
+    serverEmit('disconnect');
+    expect(screen.getByText(/Reconnecting · updating every 30s/)).toBeInTheDocument();
   });
 
   it('lists posts, engagement, credits and recent activity from the API', async () => {
@@ -156,7 +272,7 @@ describe('Organisation dashboard overview', () => {
     expect(within(credits).getByText('−1')).toBeInTheDocument();
     expect(within(credits).getByText('+15')).toBeInTheDocument();
 
-    const activity = section('Recent activity');
+    const activity = section('Page history');
     expect(within(activity).getByRole('link', { name: 'Embedded Systems Intern' })).toHaveAttribute('href', '/post/p1');
     expect(within(activity).getByText('Not approved by the I2HUB team')).toBeInTheDocument();
     expect(within(activity).getByText('Reason: Domain does not match')).toBeInTheDocument();
@@ -171,6 +287,8 @@ describe('Organisation dashboard overview', () => {
     expect(await screen.findByText(/No posts yet/)).toBeInTheDocument();
     expect(screen.getByText('No credit activity yet.')).toBeInTheDocument();
     expect(screen.getByText('No activity yet.')).toBeInTheDocument();
+    expect(screen.getByText(/No interactions in the last 30 days yet/)).toBeInTheDocument();
+    expect(screen.getByText(/No interactions on your published posts yet/)).toBeInTheDocument();
     expect(summary('Published posts')).toHaveTextContent('0');
   });
 
@@ -205,14 +323,16 @@ describe('Organisation dashboard overview', () => {
     expect(await screen.findByText('Nothing needs your attention. Nice work.')).toBeInTheDocument();
   });
 
-  it('an institution sees student and mentor counts as not available, never as numbers', async () => {
+  it('an institution sees followers as not available, never as a number', async () => {
     mocked.mockResolvedValue({ ...view, kind: 'institution', type: 'college' });
-    mockedFigures.mockResolvedValue({ ...emptyFigures, kind: 'institution' });
+    mockedFigures.mockResolvedValue({ ...emptyFigures, kind: 'institution', followers: null });
     render(<OrgDashboardPage />);
 
     expect(await screen.findByText('Institution dashboard')).toBeInTheDocument();
     await screen.findByText('Priya Raman');
-    expect(summary('Students & mentors')).toHaveTextContent('Not available');
+    expect(summary('Followers')).toHaveTextContent('Not available');
+    expect(summary('Followers')).toHaveTextContent('Institutions cannot be followed yet.');
+    expect(summary('Verification')).toHaveTextContent('Waiting for approval');
   });
 
   it('renders inside the organisation workspace with its sidebar', async () => {
