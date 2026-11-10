@@ -43,9 +43,10 @@ describe('ApplicationsService', () => {
   };
   const userResume = { findUnique: fn(), findMany: fn() };
   const audit = { logAction: fn() };
+  const notifications = { create: fn() };
 
   const prisma = { user: { findFirst: user }, orgMember: { findFirst: orgMember }, institutionMember: { findFirst: institutionMember }, organization, institution, post: { findFirst: post }, postApplication, userResume };
-  const service = new ApplicationsService(prisma as any, audit as any);
+  const service = new ApplicationsService(prisma as any, audit as any, notifications as any);
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -67,6 +68,7 @@ describe('ApplicationsService', () => {
     userResume.findUnique.mockResolvedValue({ userId: IND_USER, content: Buffer.from('resume'), contentType: 'application/pdf', fileName: 'asha.pdf', sizeBytes: 100, uploadedAt: new Date('2026-11-01T00:00:00.000Z') });
     userResume.findMany.mockResolvedValue([{ userId: IND_USER }]);
     audit.logAction.mockResolvedValue(undefined);
+    notifications.create.mockResolvedValue({ id: 'notif-1' });
   });
 
   describe('state', () => {

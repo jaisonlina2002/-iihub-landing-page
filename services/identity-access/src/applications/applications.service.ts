@@ -8,6 +8,7 @@ import {
 
 import { AuditService } from '../audit/audit.service';
 import { FORBIDDEN_MESSAGE } from '../auth/rbac/rbac.constants';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ADMIN_SETTABLE,
@@ -45,6 +46,7 @@ export class ApplicationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /* ------------------------------------------------------------ utilities */
@@ -309,7 +311,7 @@ export class ApplicationsService {
         id: applicationId,
         post: { accountType: account.kind, accountId: account.accountId },
       },
-      select: { id: true, status: true },
+      select: { id: true, status: true, applicantId: true, postId: true },
     });
     if (!row) throw new NotFoundException(APPLICATIONS_MESSAGES.NOT_FOUND);
     if (row.status === 'withdrawn') {
@@ -331,6 +333,17 @@ export class ApplicationsService {
       oldValue: { status: row.status },
       newValue: { status: updated.status },
     });
+
+    // Notify the applicant of the decision.
+    if (dto.status === 'shortlisted' || dto.status === 'rejected') {
+      await this.notifications.create({
+        recipientId: row.applicantId,
+        actorId: userId,
+        type: dto.status === 'shortlisted' ? 'application_shortlisted' : 'application_rejected',
+        applicationId: row.id,
+        postId: row.postId,
+      });
+    }
 
     return updated;
   }

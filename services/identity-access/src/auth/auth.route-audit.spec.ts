@@ -9,6 +9,7 @@ import { AccountController } from '../account/account.controller';
 import { InstitutionAcademicController } from '../academic/institution-academic.controller';
 import { OrgLogoController } from '../logo/org-logo.controller';
 import { ApplicationsController } from '../applications/applications.controller';
+import { NotificationsController } from '../notifications/notifications.controller';
 import { AppController } from '../app.controller';
 import { HealthController } from '../health/health.controller';
 import { OrganisationProfileController } from '../organisation/organisation-profile.controller';
@@ -118,6 +119,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'org-logo.controller.ts', controller: OrgLogoController },
   { file: 'applications.controller.ts', controller: ApplicationsController },
   { file: 'auth.controller.ts', controller: AuthController },
+  { file: 'notifications.controller.ts', controller: NotificationsController },
   { file: 'google-auth.controller.ts', controller: GoogleAuthController },
   { file: 'org-auth.controller.ts', controller: OrgAuthController },
   { file: 'profile.controller.ts', controller: ProfileController },
@@ -233,6 +235,11 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/applications/received': 'account-types:institution+organization',
   'PATCH /api/applications/:id': 'account-types:institution+organization',
   'GET /api/applications/:id/resume': 'account-types:institution+organization',
+  // Notifications: the recipient's own notifications, signed-in only.
+  'GET /api/notifications/': 'account-types:individual+institution+organization',
+  'GET /api/notifications/has-unread': 'account-types:individual+institution+organization',
+  'POST /api/notifications/:id/read': 'account-types:individual+institution+organization',
+  'POST /api/notifications/read-all': 'account-types:individual+institution+organization',
   // Organisation and institution logos: the account is resolved from the
   // session (active admin of that account), individuals and non-admins 403.
   // The file is never served until a malware scan moves it to the clean area.

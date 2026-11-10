@@ -7,6 +7,7 @@ import {
 import * as bcrypt from 'bcryptjs';
 
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   DECISION_ACTIONS,
@@ -48,6 +49,7 @@ export class PlatformService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** The admin when the credentials are right and the account is active, else null. */
@@ -178,6 +180,32 @@ export class PlatformService {
         tx,
       );
     });
+
+    // Notify the org/institution's admin of the decision (one admin per account).
+    const membership = kind === 'organization'
+      ? await this.prisma.orgMember.findFirst({
+          where: { orgId: id, status: 'active', role: 'admin' },
+          select: { userId: true },
+        })
+      : await this.prisma.institutionMember.findFirst({
+          where: { institutionId: id, status: 'active', role: 'admin' },
+          select: { userId: true },
+        });
+    if (membership) {
+      const type =
+        rule.to === 'approved'
+          ? 'org_approved'
+          : rule.to === 'rejected'
+            ? 'org_rejected'
+            : rule.to === 'suspended'
+              ? 'org_suspended'
+              : 'org_reinstated';
+      await this.notifications.create({
+        recipientId: membership.userId,
+        actorId: adminId,
+        type,
+      });
+    }
 
     return { kind, id, status: rule.to, statusReason: rule.needsReason ? reason : null };
   }

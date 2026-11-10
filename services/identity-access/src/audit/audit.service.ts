@@ -55,6 +55,9 @@ export const USER_ACTIONS = [
   'application_create',
   'application_withdraw',
   'application_status',
+  'notification_create',
+  'notification_read',
+  'notification_read_all',
   // M2-4-06: an organisation and its one admin sign up together.
   'org_register',
 ] as const;

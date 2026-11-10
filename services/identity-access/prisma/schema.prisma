@@ -3,6 +3,7 @@ generator client {
   output              = "../src/generated/prisma"
   moduleFormat        = "cjs"
   importFileExtension = ""
+  previewFeatures     = ["partialIndexes"]
 }
 
 datasource db {
@@ -71,6 +72,8 @@ model User {
   postReshares    PostReshare[]
   postComments    PostComment[]
   postApplications PostApplication[]
+  notifications    Notification[] @relation("NotificationRecipient")
+  actorNotifications Notification[] @relation("NotificationActor")
   @@map("users")
 }
 
@@ -406,6 +409,7 @@ model Post {
   reshares    PostReshare[]
   comments    PostComment[]
   applications PostApplication[]
+  notifications Notification[] @relation("post")
 
   // NOTE: the indexes that matter for the feed and the drafts list are PARTIAL,
   // and Prisma cannot express a partial index, so they live in raw SQL
@@ -469,11 +473,34 @@ model PostApplication {
 
   post      Post @relation(fields: [postId], references: [id], onDelete: Cascade)
   applicant User @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  notifications Notification[] @relation("application")
 
   @@unique([postId, applicantId])
   @@index([postId])
   @@index([applicantId])
   @@map("post_applications")
+}
+
+// A notification: one row per event an individual or org/institution admin
+// should see. Read only by the recipient, newest first.
+model Notification {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  recipientId  String   @map("recipient_id") @db.Uuid
+  actorId      String?  @map("actor_id") @db.Uuid
+  type         String   @map("type") @db.VarChar(30)
+  postId       String?  @map("post_id") @db.Uuid
+  applicationId String? @map("application_id") @db.Uuid
+  readAt       DateTime? @map("read_at") @db.Timestamptz
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  recipient  User    @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  actor      User?   @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  post       Post?   @relation("post", fields: [postId], references: [id], onDelete: Cascade)
+  application PostApplication? @relation("application", fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, readAt, createdAt], map: "notifications_recipient_unread_idx", where: raw("read_at IS NULL"))
+  @@index([recipientId, createdAt], map: "notifications_recipient_created_idx")
+  @@map("notifications")
 }
 
 // Append-only credit ledger (a DB trigger rejects UPDATE and DELETE, like

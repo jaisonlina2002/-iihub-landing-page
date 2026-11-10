@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** Longest comment, same as the database column. */
@@ -32,7 +33,10 @@ const EMPTY: PostStats = { likes: 0, comments: 0, reshares: 0, liked: false, res
  */
 @Injectable()
 export class EngagementService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   /** Counts and the reader's own state for many posts, in four queries. */
   async statsFor(postIds: string[], viewerId: string): Promise<Map<string, PostStats>> {
@@ -82,13 +86,22 @@ export class EngagementService {
   }
 
   async setLike(viewerId: string, postId: string, on: boolean): Promise<PostStats> {
-    await this.requirePublished(postId);
+    const post = await this.requirePublished(postId);
     if (on) {
       await this.prisma.postLike.upsert({
         where: { postId_userId: { postId, userId: viewerId } },
         create: { postId, userId: viewerId },
         update: {},
       });
+      // Notify the post owner (not the liker themself).
+      if (post.accountId !== viewerId) {
+        await this.notifications.create({
+          recipientId: post.accountId,
+          actorId: viewerId,
+          type: 'like',
+          postId,
+        });
+      }
     } else {
       await this.prisma.postLike.deleteMany({ where: { postId, userId: viewerId } });
     }
@@ -96,13 +109,21 @@ export class EngagementService {
   }
 
   async setReshare(viewerId: string, postId: string, on: boolean): Promise<PostStats> {
-    await this.requirePublished(postId);
+    const post = await this.requirePublished(postId);
     if (on) {
       await this.prisma.postReshare.upsert({
         where: { postId_userId: { postId, userId: viewerId } },
         create: { postId, userId: viewerId },
         update: {},
       });
+      if (post.accountId !== viewerId) {
+        await this.notifications.create({
+          recipientId: post.accountId,
+          actorId: viewerId,
+          type: 'reshare',
+          postId,
+        });
+      }
     } else {
       await this.prisma.postReshare.deleteMany({ where: { postId, userId: viewerId } });
     }
@@ -135,7 +156,7 @@ export class EngagementService {
   }
 
   async addComment(viewerId: string, postId: string, text: string): Promise<{ comment: CommentView }> {
-    await this.requirePublished(postId);
+    const post = await this.requirePublished(postId);
     const body = (text ?? '').trim();
     if (body.length === 0) throw new BadRequestException('Write something before posting.');
     if (body.length > COMMENT_MAX) {
@@ -150,6 +171,15 @@ export class EngagementService {
         author: { select: { fullName: true, avatarUrl: true } },
       },
     });
+    // Notify the post owner (not the commenter themself).
+    if (post.accountId !== viewerId) {
+      await this.notifications.create({
+        recipientId: post.accountId,
+        actorId: viewerId,
+        type: 'comment',
+        postId,
+      });
+    }
     return {
       comment: {
         id: row.id,
@@ -172,11 +202,12 @@ export class EngagementService {
     await this.prisma.postComment.update({ where: { id: commentId }, data: { deletedAt: new Date() } });
   }
 
-  private async requirePublished(postId: string): Promise<void> {
+  private async requirePublished(postId: string) {
     const post = await this.prisma.post.findFirst({
       where: { id: postId, status: 'published', deletedAt: null },
-      select: { id: true },
+      select: { id: true, accountId: true, authorId: true },
     });
     if (!post) throw new NotFoundException('Post not found.');
+    return post;
   }
 }
