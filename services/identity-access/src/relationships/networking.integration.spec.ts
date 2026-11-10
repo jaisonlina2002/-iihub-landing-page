@@ -50,6 +50,14 @@ describeDb('Networking (real database)', () => {
     }),
   };
   const write = jest.fn(async (_input: Record<string, unknown>) => ({}));
+  const writeMany = jest.fn(async (inputs: Array<Record<string, unknown>>) => {
+    let count = 0;
+    for (const input of inputs) {
+      const res = await write(input);
+      if (res !== null) count += 1;
+    }
+    return count;
+  });
 
   const tag = () => randomUUID().slice(0, 8);
   const school = async () =>
@@ -93,7 +101,7 @@ describeDb('Networking (real database)', () => {
         OrgPostFanoutService,
         AuditService,
         { provide: REDIS_CLIENT, useValue: redis },
-        { provide: NotificationsService, useValue: { write, eventIdFor: (...p: string[]) => p.join('|') } },
+        { provide: NotificationsService, useValue: { write, writeMany, eventIdFor: (...p: string[]) => p.join('|') } },
       ],
     }).compile();
     prisma = module.get(PrismaService);

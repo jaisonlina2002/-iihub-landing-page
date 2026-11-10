@@ -563,6 +563,7 @@ model OrgFollow {
 
   @@unique([userId, orgId])
   @@index([orgId])
+  @@index([orgId, id])
   @@map("org_follows")
 }
 
