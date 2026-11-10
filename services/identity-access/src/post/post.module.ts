@@ -7,6 +7,7 @@ import { diskStorage } from 'multer';
 
 import { AuthModule } from '../auth/auth.module';
 import { AlertsModule } from '../alerts/alerts.module';
+import { RateLimitModule } from '../rate-limit/rate-limit.module';
 import { RelationshipsModule } from '../relationships/relationships.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { STORAGE_CONFIG, type StorageConfig, StorageModule } from '../storage/storage.module';
@@ -26,6 +27,7 @@ import { PostAttachmentsService } from './attachments/post-attachments.service';
 @Module({
   imports: [
     AuthModule, // RbacService for account ownership
+    RateLimitModule, // UploadRateLimitGuard
     StorageModule,
     NotificationsModule,
     AlertsModule,

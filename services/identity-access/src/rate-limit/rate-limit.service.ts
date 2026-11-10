@@ -125,6 +125,13 @@ export class RateLimitService {
     return this.check(`rate:search:${userId}`, RATE_LIMITS.SEARCH);
   }
 
+  /** Attachment uploads, keyed by the person: 20 a minute and 200 a day. */
+  async checkUpload(userId: string) {
+    const minute = await this.check(`rate:upload:${userId}`, RATE_LIMITS.UPLOAD);
+    if (!minute.allowed) return minute;
+    return this.check(`rate:upload-day:${userId}`, RATE_LIMITS.UPLOAD_DAY);
+  }
+
   /** Notification list, keyed by the person (30/min). */
   async checkNotificationList(userId: string) {
     return this.check(`rate:notif-list:${userId}`, RATE_LIMITS.NOTIFICATION_LIST);

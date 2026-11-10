@@ -17,14 +17,27 @@
 	}
 }
 
+# Both hosts stay public: the browser calls the API directly from the page.
+# Staging is not for search engines (test accounts, half-built pages), so every
+# response says noindex. `-Via` drops the "Via: 1.1 Caddy" header that names
+# the proxy. Security headers (HSTS, CSP, nosniff, frame-ancestors) are set by
+# the apps themselves: next.config.mjs for the site, main.ts for the API.
 {$WEB_HOST} {
 	encode gzip
 	log
+	header {
+		X-Robots-Tag "noindex, nofollow"
+		-Via
+	}
 	reverse_proxy web:3000
 }
 
 {$API_HOST} {
 	encode gzip
 	log
+	header {
+		X-Robots-Tag "noindex, nofollow"
+		-Via
+	}
 	reverse_proxy identity-access:4000
 }

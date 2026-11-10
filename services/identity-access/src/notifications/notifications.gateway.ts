@@ -1,3 +1,5 @@
+import type { IncomingMessage } from 'node:http';
+
 import { Inject, Injectable } from '@nestjs/common';
 import {
   OnGatewayConnection,
@@ -14,16 +16,27 @@ import {
   parseCookies,
 } from '../auth/session/cookie.util';
 import { SessionService } from '../auth/session/session.service';
+import { isOriginAllowed } from '../common/cors-origins';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import { NotificationCacheService } from './notification-cache.service';
 
+/**
+ * Origins are checked twice. `cors` covers the HTTP long-polling transport,
+ * which browsers treat like any cross-origin request. `allowRequest` covers the
+ * WebSocket upgrade, which CORS does not apply to at all: without it any site
+ * could open a socket and the browser would attach the session cookie for any
+ * *.i2hub.in page (same-site). Same allowlist as the REST API (CORS_ORIGINS).
+ */
 @WebSocketGateway({
   path: '/socket.io',
   transports: ['websocket', 'polling'],
   cors: {
-    origin: true,
+    origin: (origin: string | undefined, callback: (error: Error | null, allow?: boolean) => void) =>
+      callback(null, isOriginAllowed(origin)),
     credentials: true,
   },
+  allowRequest: (request: IncomingMessage, callback: (error: string | null | undefined, success: boolean) => void) =>
+    callback(null, isOriginAllowed(request.headers.origin)),
 })
 @Injectable()
 export class NotificationsGateway implements OnGatewayInit, OnGatewayConnection {
