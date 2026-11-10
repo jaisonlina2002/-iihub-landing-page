@@ -274,6 +274,11 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/account/password': 'session',
   'POST /api/account/contact/send-code': 'session',
   'POST /api/account/contact/verify': 'session',
+  // Login activity (M2-6-12): the person's own sessions and sign-ins.
+  'GET /api/account/sessions': 'session',
+  'DELETE /api/account/sessions/:id': 'session',
+  'DELETE /api/account/sessions': 'session',
+  'GET /api/account/login-activity': 'session',
 };
 
 const allRoutes = (): RouteInfo[] =>

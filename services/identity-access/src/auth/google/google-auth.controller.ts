@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Post, Req, Res } from '@nestjs/common';
 import { Request, Response } from 'express';
 
-import { parseCookies, clearCookie, serializeCookie } from '../session/cookie.util';
+import { parseCookies, clearCookie, serializeCookie, DEVICE_COOKIE } from '../session/cookie.util';
 import { Public } from '../session/session.decorators';
 import { sessionCookies } from '../session/session-cookies';
 import { GoogleConfirmDto } from './dto/google-confirm.dto';
@@ -73,6 +73,7 @@ export class GoogleAuthController {
 
     if (outcome.kind === 'signed_in') {
       for (const cookie of sessionCookies(outcome.tokens)) response.append('Set-Cookie', cookie);
+      if (outcome.tokens.deviceCookie) response.append('Set-Cookie', outcome.tokens.deviceCookie);
       return response.redirect(`${this.google.webAppUrl}/welcome`);
     }
     if (outcome.kind === 'needs_confirm') {
@@ -117,11 +118,16 @@ export class GoogleAuthController {
     );
     response.append('Set-Cookie', clearCookie(GOOGLE_PENDING_COOKIE, GOOGLE_COOKIE_PATH));
     for (const cookie of sessionCookies(tokens)) response.append('Set-Cookie', cookie);
+    if (tokens.deviceCookie) response.append('Set-Cookie', tokens.deviceCookie);
     return { message: 'account created' };
   }
 
   private context(request: Request) {
-    return { ipAddress: request.ip, userAgent: request.headers['user-agent'] };
+    return {
+      ipAddress: request.ip,
+      userAgent: request.headers['user-agent'],
+      deviceCookie: parseCookies(request.headers.cookie)[DEVICE_COOKIE],
+    };
   }
 
   /**

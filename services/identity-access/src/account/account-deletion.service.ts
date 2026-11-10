@@ -81,6 +81,10 @@ export class AccountDeletionService {
         await tx.notificationRule.deleteMany({ where: { userId } }); // their lookup rows go with them
         await tx.notificationPreference.deleteMany({ where: { userId } });
         await tx.emailOutbox.deleteMany({ where: { userId } }); // queued and sent emails quote their notifications
+        // The devices they signed in from (M2-6-12A). The users row is
+        // tombstoned below, not deleted, so the foreign key cascade never
+        // fires for this table - the rows are removed here.
+        await tx.userDevice.deleteMany({ where: { userId } });
 
         await tx.userEducation.deleteMany({ where: { userId } });
         await tx.userEmployment.deleteMany({ where: { userId } });

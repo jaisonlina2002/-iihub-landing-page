@@ -24,10 +24,13 @@ import {
   ACCESS_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
   serializeCookie,
+  parseCookies,
+  DEVICE_COOKIE,
 } from './session/cookie.util';
 import { SESSION_ABSOLUTE_LIFETIME_SECONDS } from './session/session.constants';
 import { Public } from './session/session.decorators';
 import { SessionService } from './session/session.service';
+import { SignInDeviceService } from './session/sign-in-device.service';
 
 /** TC_AUTH_006: identical body for every failed login - never says which half. */
 const GENERIC_LOGIN_ERROR = {
@@ -48,6 +51,7 @@ export class OrgAuthController {
     private readonly orgRegistration: OrgRegistrationService,
     private readonly authService: AuthService,
     private readonly sessionService: SessionService,
+    private readonly signInDevice: SignInDeviceService,
     private readonly audit: AuditService,
   ) {}
 
@@ -124,7 +128,14 @@ export class OrgAuthController {
     }
 
     await this.authService.clearFailedLogin(identifier);
-    const tokens = await this.sessionService.createSession(user.userId);
+    // The device is recorded before the session is created, so the session
+    // names the device it belongs to (M2-6-12A).
+    const device = await this.signInDevice.record(user.userId, {
+      deviceCookie: parseCookies(request.headers.cookie)[DEVICE_COOKIE],
+      userAgent: request.headers['user-agent'],
+      ipAddress: request.ip,
+    });
+    const tokens = await this.sessionService.createSession(user.userId, device.deviceHash);
 
     await this.audit.logAction({
       actorId: user.userId,
@@ -150,6 +161,7 @@ export class OrgAuthController {
         path: '/api/auth',
       }),
     );
+    response.append('Set-Cookie', device.cookie);
 
     return {
       accessToken: tokens.accessToken,

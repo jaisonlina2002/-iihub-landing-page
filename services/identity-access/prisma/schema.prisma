@@ -16,6 +16,7 @@ model User {
   connectionsSent     UserConnection[] @relation("ConnectionRequester")
   connectionsReceived UserConnection[] @relation("ConnectionAddressee")
   orgFollows          OrgFollow[]      @relation("OrgFollower")
+  devices             UserDevice[]     @relation("UserDevices")
   id                String   @id @default(uuid()) @map("user_id") @db.Uuid
   fullName          String   @map("full_name") @db.VarChar(150)
   firstName         String   @map("first_name") @db.VarChar(75)   // first token of full_name; the OTP email greets with this
@@ -256,6 +257,13 @@ model AuditLog {
 
   @@index([entityId, timestamp])
   @@index([sessionId, timestamp])
+  // The recent-sign-ins list reads one person's sign-in events newest first
+  // (M2-6-12B). Master doc AC-04 requires the audit log to be "searchable by
+  // date/actor/action". The index itself was created by migration
+  // 20261102130000 and then dropped by 20261106185523, because the schema
+  // did not declare it; declaring it here stops it being dropped again, and
+  // the migration that needs it re-creates it under this name.
+  @@index([actorId, timestamp(sort: Desc)], map: "audit_log_actor_idx")
   @@map("audit_log")
 }
 
@@ -565,6 +573,34 @@ model OrgFollow {
   @@index([orgId])
   @@index([orgId, id])
   @@map("org_follows")
+}
+
+/// A device a person has signed in from (M2-6-12A).
+///
+/// Privacy: only the SHA-256 of the device secret is stored, so the cookie
+/// cannot be replayed even if this table leaks. The label is browser + OS
+/// family only ("Chrome on Windows"), never a version - no fingerprinting and
+/// no behavioural profile. masked_ip is ALREADY masked at write time (IPv4 to
+/// a /24, IPv6 to a /48); the full IP stays in audit_log for security work
+/// and is never copied here.
+///
+/// Retention: 180 days after the device was last seen, then a sweep deletes
+/// it. Account deletion removes the rows too.
+model UserDevice {
+  id         String   @id @default(uuid()) @map("device_id") @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  deviceHash String   @map("device_hash") @db.VarChar(64)
+  label      String   @db.VarChar(80)
+  maskedIp   String?  @map("masked_ip") @db.VarChar(45)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz
+
+  user User @relation("UserDevices", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, deviceHash])
+  @@index([userId, lastSeenAt(sort: Desc)])
+  @@index([lastSeenAt])
+  @@map("user_devices")
 }
 
 /// A custom alert a person built: "tell me when someone from this organisation

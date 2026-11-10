@@ -22,6 +22,7 @@ import type {
   AccessTokenPayload,
   CreatedSession,
   IssuedTokens,
+  LiveSession,
   RefreshedTokens,
   SessionPrincipal,
   SessionRecord,
@@ -52,8 +53,14 @@ export class SessionService {
     private readonly jwt: JwtService,
   ) {}
 
-  /** Call after credentials are verified. A 4th session evicts the oldest. */
-  async createSession(userId: string): Promise<CreatedSession> {
+  /**
+   * Call after credentials are verified. A 4th session evicts the oldest.
+   *
+   * `deviceHash` names the device this session belongs to (M2-6-12A), so the
+   * sessions list can say which browser each one is. It is optional: a session
+   * with no device is still a session.
+   */
+  async createSession(userId: string, deviceHash?: string): Promise<CreatedSession> {
     const sessionId = randomUUID();
     const refreshSecret = randomBytes(32).toString('base64url');
     const now = Date.now();
@@ -62,6 +69,7 @@ export class SessionService {
       createdAt: now,
       lastSeenAt: now,
       expiresAt: now + SESSION_ABSOLUTE_LIFETIME_SECONDS * 1000,
+      ...(deviceHash ? { deviceHash } : {}),
     };
 
     const evictedSessionIds = (await this.redis.eval(
@@ -166,6 +174,28 @@ export class SessionService {
       .map(([id, raw]) => ({ id, record: JSON.parse(raw) as SessionRecord }))
       .sort((a, b) => a.record.createdAt - b.record.createdAt)
       .map(({ id }) => id);
+  }
+
+  /**
+   * The user's LIVE sessions, oldest first (M2-6-12A).
+   *
+   * A session is live while it is inside the idle window and before its
+   * absolute cap - the same rule the guard applies. Dead sessions are not
+   * listed: they are already rejected, so showing them would be noise.
+   */
+  async listSessions(userId: string): Promise<LiveSession[]> {
+    const now = Date.now();
+    const fields = await this.redis.hgetall(sessionKey(userId));
+    return Object.entries(fields)
+      .map(([id, raw]) => ({ id, record: JSON.parse(raw) as SessionRecord }))
+      .filter(({ record }) => now - record.lastSeenAt < IDLE_TIMEOUT_MS && now < record.expiresAt)
+      .sort((a, b) => a.record.createdAt - b.record.createdAt)
+      .map(({ id, record }) => ({
+        id,
+        createdAt: new Date(record.createdAt),
+        lastSeenAt: new Date(record.lastSeenAt),
+        deviceHash: record.deviceHash,
+      }));
   }
 
   /**

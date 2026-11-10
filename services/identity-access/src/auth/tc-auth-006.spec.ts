@@ -226,6 +226,16 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
 
   afterAll(async () => {
     await clearRateKeys();
+    // A sign-in from a second device raises the new-device alert (M2-6-12C),
+    // and notifications.user_id is ON DELETE RESTRICT, so the notifications go
+    // before the users.
+    const users = await prisma.user.findMany({
+      where: { email: { in: [ACTIVE_EMAIL, PENDING_EMAIL, LOCK_EMAIL, ORG_EMAIL] } },
+      select: { id: true },
+    });
+    const ids = users.map((u) => u.id);
+    await prisma.notification.deleteMany({ where: { userId: { in: ids } } });
+    await prisma.userDevice.deleteMany({ where: { userId: { in: ids } } });
     await prisma.user.deleteMany({
       where: { email: { in: [ACTIVE_EMAIL, PENDING_EMAIL, LOCK_EMAIL, ORG_EMAIL] } },
     });
