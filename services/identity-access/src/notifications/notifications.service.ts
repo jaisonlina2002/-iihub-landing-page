@@ -42,7 +42,7 @@ export class NotificationsService {
     private readonly audit: AuditService,
     @Optional() private readonly outbox?: EmailOutboxService,
     @Optional() private readonly config?: ConfigService,
-  ) {}
+  ) { }
 
   private async getOrCreatePreferences(userId: string) {
     // A read first: almost every call is for someone who already has a row, and
@@ -130,6 +130,113 @@ export class NotificationsService {
     });
 
     return notification;
+  }
+
+  /**
+   * Bulk-writes notifications in batches with conflict-skipping (ON CONFLICT (event_id) DO NOTHING).
+   * Used for fan-out (e.g. org post fan-out to followers) where one-at-a-time row inserts are too slow.
+   * Filters out recipients who turned off inApp or the specific category preference.
+   * If any critical types (verification approved/rejected, security alert) are passed, sends them through write()
+   * so their critical emails are queued.
+   * Updates unread count, setLatest, and live socket emission for all recipients 50 people at a time,
+   * catching and logging Redis/socket errors so they don't fail the already-saved batch.
+   * Returns how many notifications were newly written.
+   */
+  async writeMany(
+    inputs: Array<{
+      userId: string;
+      type: string;
+      title: string;
+      body?: string;
+      actorId?: string;
+      entityType?: string;
+      entityId?: string;
+      eventId: string;
+      data?: Prisma.InputJsonValue;
+    }>,
+  ): Promise<number> {
+    if (inputs.length === 0) return 0;
+
+    // Route critical types through write() so immediate emails are queued.
+    const critical = inputs.filter((i) => CRITICAL_TYPES.has(i.type));
+    const nonCritical = inputs.filter((i) => !CRITICAL_TYPES.has(i.type));
+
+    let written = 0;
+    for (const c of critical) {
+      const res = await this.write(c);
+      if (res) written += 1;
+    }
+
+    if (nonCritical.length === 0) return written;
+
+    const userIds = [...new Set(nonCritical.map((i) => i.userId))];
+    const prefs = await this.prisma.notificationPreference.findMany({
+      where: { userId: { in: userIds } },
+    });
+    const prefMap = new Map<string, Record<PreferenceKey | 'inApp', boolean>>(
+      prefs.map((p) => [p.userId, p as Record<PreferenceKey | 'inApp', boolean>]),
+    );
+
+    const eligible = nonCritical.filter((input) => {
+      const p = prefMap.get(input.userId);
+      // If no preferences row yet, default is all inApp on.
+      if (!p) return true;
+      return this.allowed(input.type, p);
+    });
+
+    if (eligible.length === 0) return written;
+
+    const inserted = await this.prisma.notification.createManyAndReturn({
+      data: eligible.map((e) => ({
+        userId: e.userId,
+        type: e.type,
+        title: e.title,
+        body: e.body,
+        actorId: e.actorId,
+        entityType: e.entityType,
+        entityId: e.entityId,
+        eventId: e.eventId,
+        ...(e.data !== undefined ? { data: e.data } : {}),
+      })),
+      skipDuplicates: true,
+    });
+
+    written += inserted.length;
+
+    if (inserted.length === 0) return written;
+
+    // Group inserted notifications by userId
+    const byUser = new Map<string, typeof inserted>();
+    for (const row of inserted) {
+      const list = byUser.get(row.userId) ?? [];
+      list.push(row);
+      byUser.set(row.userId, list);
+    }
+
+    // Process cache updates and websocket emissions 50 users at a time
+    const userGroups = [...byUser.entries()];
+    for (let i = 0; i < userGroups.length; i += 50) {
+      const chunk = userGroups.slice(i, i + 50);
+      await Promise.all(
+        chunk.map(async ([userId, rows]) => {
+          try {
+            // Sort by createdAt descending to pick the newest row
+            const sorted = rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+            const newest = sorted[0]!;
+            const count = await this.cache.adjustUnread(userId, rows.length);
+            await this.cache.setLatest(userId, newest);
+            this.gateway.emitToUser(userId, {
+              count,
+              latest: newest,
+            });
+          } catch (error) {
+            this.logger.warn(`notification.writeMany.cache-notify.failed user=${userId} ${error instanceof Error ? error.message : 'unknown'}`);
+          }
+        }),
+      );
+    }
+
+    return written;
   }
 
   /**

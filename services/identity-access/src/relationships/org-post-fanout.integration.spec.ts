@@ -44,6 +44,17 @@ describeDb('Org fan-out jobs (real database)', () => {
     }),
   };
   const written: string[] = [];
+  const writeMany = jest.fn(async (inputs: Array<Record<string, unknown>>) => {
+    let count = 0;
+    for (const input of inputs) {
+      const eventId = input.eventId as string;
+      if (!written.includes(eventId)) {
+        written.push(eventId);
+        count += 1;
+      }
+    }
+    return count;
+  });
   const write = jest.fn(async (input: Record<string, unknown>) => {
     const eventId = input.eventId as string;
     if (written.includes(eventId)) return null; // idempotent: one per (follower, post)
@@ -95,7 +106,7 @@ describeDb('Org fan-out jobs (real database)', () => {
         OrgPostFanoutService,
         AuditService,
         { provide: REDIS_CLIENT, useValue: redis },
-        { provide: NotificationsService, useValue: { write, eventIdFor: (...p: string[]) => p.join('|') } },
+        { provide: NotificationsService, useValue: { write, writeMany, eventIdFor: (...p: string[]) => p.join('|') } },
       ],
     }).compile();
     prisma = module.get(PrismaService);

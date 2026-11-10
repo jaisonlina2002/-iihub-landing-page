@@ -48,7 +48,6 @@ describeDb('Fan-out load (real database)', () => {
     set: jest.fn(async () => 'OK'),
     del: jest.fn(async () => 0),
   };
-  const eventIds = new Set<string>();
   const tag = () => randomUUID().slice(0, 8);
   const makeUser = async () => {
     const t = tag();
@@ -87,6 +86,9 @@ describeDb('Fan-out load (real database)', () => {
         OrgPostFanoutService,
         OrgFanoutWorkerService,
         AlertMatcherService,
+        // The REAL notifications service, so the number measured here is the
+        // number production gets: real preference lookups, real inserts, real
+        // unique-index conflicts. A mock would only time the loop.
         NotificationsService,
         AuditService,
         { provide: ConfigService, useValue: { get: (_k: string, d?: string) => d } },
@@ -133,17 +135,17 @@ describeDb('Fan-out load (real database)', () => {
     }
     const elapsed = Date.now() - started;
     const job = await prisma.orgFanoutJob.findUniqueOrThrow({ where: { postId } });
-    console.log(`[A.3] 50k-follower fan-out: written=${job.written} in ${elapsed} ms (${(elapsed / 1000).toFixed(1)} s)`);
+    const rows = await prisma.notification.count({ where: { entityId: postId } });
+    console.log(`[A.3] 50k-follower fan-out: written=${job.written} rows=${rows} in ${elapsed} ms (${(elapsed / 1000).toFixed(1)} s) = ${(rows / (elapsed / 1000)).toFixed(1)}/s`);
     expect(job.status).toBe('done');
     // Bounded: the per-post ceiling (ORG_FANOUT_MAX_PER_POST, default 5000) stops the job, and it says so.
-    // Measured 2026-11-10: ~10 notifications/s, so lifting the ceiling to 50k is ~80 min of one worker.
     const expected = Math.min(FOLLOWERS, fanoutCeiling());
     expect(job.written).toBe(expected);
-    expect(eventIds.size).toBe(expected);
+    expect(rows).toBe(expected);
 
     // Idempotent: a second run writes nothing.
     await fanout.processOne(postId);
-    expect(eventIds.size).toBe(expected);
+    expect(await prisma.notification.count({ where: { entityId: postId } })).toBe(expected);
   }, 900_000);
 
   it('matches one post against 10k alert rules: bounded and idempotent', async () => {
