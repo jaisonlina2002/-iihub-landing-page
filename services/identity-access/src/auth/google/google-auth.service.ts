@@ -19,6 +19,7 @@ import {
 import { generateUsername, type RequestContext } from '../registration/registration.service';
 import type { CreatedSession } from '../session/session.types';
 import { SessionService } from '../session/session.service';
+import { SignInDeviceService } from '../session/sign-in-device.service';
 import type { GoogleConfirmDto } from './dto/google-confirm.dto';
 import type { GoogleOAuthClient, GoogleProfile } from './google-oauth.client';
 import { GoogleSessionStore } from './google-session.store';
@@ -59,6 +60,7 @@ export class GoogleAuthService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly sessions: SessionService,
+    private readonly signInDevice: SignInDeviceService,
     private readonly store: GoogleSessionStore,
     @Inject(GOOGLE_OAUTH_CLIENT) private readonly client: GoogleOAuthClient,
   ) {}
@@ -312,7 +314,16 @@ export class GoogleAuthService {
   }
 
   private async signIn(userId: string, context: RequestContext): Promise<CreatedSession> {
-    const tokens = await this.sessions.createSession(userId);
+    // The device is recorded before the session is created, so the session
+    // names the device it belongs to (M2-6-12A). A Google sign-in from a
+    // device the person has not used before raises the new-device alert, the
+    // same as any other sign-in.
+    const device = await this.signInDevice.record(userId, {
+      deviceCookie: context.deviceCookie,
+      userAgent: context.userAgent,
+      ipAddress: context.ipAddress,
+    });
+    const tokens = await this.sessions.createSession(userId, device.deviceHash);
     await this.audit.logAction({
       actorId: userId,
       actorType: 'user',
@@ -324,6 +335,6 @@ export class GoogleAuthService {
       ipAddress: context.ipAddress,
       userAgent: context.userAgent,
     });
-    return tokens;
+    return { ...tokens, deviceCookie: device.cookie };
   }
 }

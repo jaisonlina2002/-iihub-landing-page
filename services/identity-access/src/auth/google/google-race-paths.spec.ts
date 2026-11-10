@@ -43,6 +43,7 @@ describe('GoogleAuthService race and defensive paths (M2-4-07)', () => {
   };
   let audit: { logAction: jest.Mock<Fn> };
   let sessions: { createSession: jest.Mock<Fn> };
+  let signInDevice: { record: jest.Mock<Fn> };
   let store: Record<'saveState' | 'consumeState' | 'savePending' | 'getPending' | 'deletePending', jest.Mock<Fn>>;
   let client: Record<'authorizationUrl' | 'exchangeCode' | 'fetchProfile', jest.Mock<Fn>>;
   let service: GoogleAuthService;
@@ -60,6 +61,15 @@ describe('GoogleAuthService race and defensive paths (M2-4-07)', () => {
       $transaction: jest.fn<Fn>(),
     };
     audit = { logAction: jest.fn<Fn>().mockResolvedValue(undefined) };
+    signInDevice = {
+      record: jest.fn<Fn>().mockResolvedValue({
+        device: { id: 'd-1', label: 'Chrome on Windows', maskedIp: '203.0.113.x', lastSeenAt: new Date() },
+        isNew: false,
+        cookieValue: 'u-1.secret',
+        deviceHash: 'hash-1',
+        cookie: 'i2hub_did=u-1.secret',
+      }),
+    };
     sessions = {
       createSession: jest.fn<Fn>().mockResolvedValue({
         sessionId: 's-1',
@@ -84,6 +94,7 @@ describe('GoogleAuthService race and defensive paths (M2-4-07)', () => {
       prisma as never,
       audit as never,
       sessions as never,
+      signInDevice as never,
       store as never,
       client as never,
     );

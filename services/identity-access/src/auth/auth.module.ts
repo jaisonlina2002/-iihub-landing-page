@@ -1,8 +1,7 @@
 import { Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
-import { JwtModule } from '@nestjs/jwt';
 
+import { NotificationsModule } from '../notifications/notifications.module';
 import { OtpModule } from '../otp/otp.module';
 import { RateLimitModule } from '../rate-limit/rate-limit.module';
 import { RateLimitGuard } from '../rate-limit/rate-limit.guard';
@@ -17,9 +16,10 @@ import { GOOGLE_OAUTH_CLIENT } from './google/google.constants';
 import { OrgAuthController } from './org-auth.controller';
 import { OrgRegistrationService } from './registration/org-registration.service';
 import { RegistrationService } from './registration/registration.service';
-import { jwtOptionsFromConfig } from './session/jwt.config';
 import { SessionGuard } from './session/session.guard';
-import { SessionService } from './session/session.service';
+import { SessionModule } from './session/session.module';
+import { DeviceRetentionService } from './session/device-retention.service';
+import { SignInDeviceService } from './session/sign-in-device.service';
 import { TrustedDeviceService } from './session/trusted-device.service';
 import { PlatformAdminAuthService } from './rbac/platform-admin-auth.service';
 import { RbacGuard } from './rbac/rbac.guard';
@@ -29,10 +29,12 @@ import { RbacService } from './rbac/rbac.service';
   imports: [
     RateLimitModule,
     OtpModule,
-    JwtModule.registerAsync({
-      inject: [ConfigService],
-      useFactory: jwtOptionsFromConfig,
-    }),
+    // The session store and the JWT it signs with. SessionModule re-exports
+    // JwtModule, so the platform-admin token issuer below still gets one.
+    SessionModule,
+    // NotificationsModule takes SessionModule rather than this module, so
+    // there is no cycle and a sign-in can write its own security alert.
+    NotificationsModule,
   ],
   controllers: [AuthController, OrgAuthController, GoogleAuthController],
   providers: [
@@ -43,8 +45,11 @@ import { RbacService } from './rbac/rbac.service';
     GoogleSessionStore,
     // The real Google client; tests swap it for a fake (no network).
     { provide: GOOGLE_OAUTH_CLIENT, useClass: HttpGoogleOAuthClient },
-    SessionService,
     TrustedDeviceService,
+    // Ties a sign-in to its device and raises the new-device alert.
+    SignInDeviceService,
+    // Removes devices nobody has used for six months.
+    DeviceRetentionService,
     // Global: every route in the app needs a live session unless @Public().
     { provide: APP_GUARD, useClass: SessionGuard },
     // Global, runs second: account_type / membership checks for routes with
@@ -61,7 +66,7 @@ import { RbacService } from './rbac/rbac.service';
     { provide: APP_GUARD, useClass: RateLimitGuard },
   ],
   exports: [
-    SessionService,
+    SessionModule,
     TrustedDeviceService,
     PlatformAdminAuthService,
     // M2-5-PST-02: PostsModule reads the same membership rows to decide which

@@ -1,0 +1,57 @@
+/**
+ * Where the signed-in person is signed in, and how they got there
+ * (M2-6-12A, M2-6-12B).
+ *
+ * The network is already masked by the server (an IPv4 /24, an IPv6 /48), so
+ * nothing here can reveal a single address. The device is a browser and an
+ * operating-system family, with no version.
+ */
+
+import { apiClient } from './client';
+
+export interface SessionView {
+  id: string;
+  deviceId: string | null;
+  /** "Chrome on Windows". */
+  device: string;
+  /** "203.0.113.x" - a masked network, never a full address. */
+  maskedIp: string | null;
+  createdAt: string;
+  lastSeenAt: string;
+  /** True for the session making the request. */
+  current: boolean;
+}
+
+export interface SignInEvent {
+  id: string;
+  /** success | failure */
+  result: string;
+  /** login | login_failed | login_otp_issued */
+  action: string;
+  device: string;
+  maskedIp: string | null;
+  at: string;
+}
+
+/** The person's live sessions. */
+export async function fetchSessions(): Promise<SessionView[]> {
+  const { data } = await apiClient.get<SessionView[]>('/api/account/sessions');
+  return Array.isArray(data) ? data : [];
+}
+
+/** Ends one session. Its token stops working at once. */
+export async function signOutSession(sessionId: string): Promise<void> {
+  await apiClient.delete(`/api/account/sessions/${encodeURIComponent(sessionId)}`);
+}
+
+/** Ends every session except the one making the request. */
+export async function signOutOtherSessions(): Promise<number> {
+  const { data } = await apiClient.delete<{ revoked?: number }>('/api/account/sessions');
+  return typeof data?.revoked === 'number' ? data.revoked : 0;
+}
+
+/** The person's recent sign-ins, newest first. */
+export async function fetchLoginActivity(): Promise<SignInEvent[]> {
+  const { data } = await apiClient.get<SignInEvent[]>('/api/account/login-activity');
+  return Array.isArray(data) ? data : [];
+}

@@ -71,6 +71,10 @@ export const USER_ACTIONS = [
   // Date of birth set or corrected, and a person erasing their own account.
   'dob_set',
   'account_delete',
+  // Sprint 6 login activity: a person ending a session, or every other
+  // session, from their own settings.
+  'login_activity_session_revoked',
+  'login_activity_sessions_revoked',
 ] as const;
 
 export type UserActionKind = (typeof USER_ACTIONS)[number];

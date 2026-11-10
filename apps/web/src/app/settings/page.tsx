@@ -20,6 +20,7 @@ import { formatDate, formatSize } from "@/components/settings/format";
 import PreferencesCard from "@/components/settings/PreferencesCard";
 import { securityChecks } from "@/components/settings/securityChecks";
 import { SettingsCard, SettingsRow, SoonBadge, rowButton } from "@/components/settings/SettingsCard";
+import { SessionsCard } from "@/components/settings/SessionsCard";
 import { getStoredResume, type StoredResume } from "@/lib/api/profileSetup";
 import { fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
 import { usePrivacySettings } from "@/lib/profile/usePrivacySettings";
@@ -306,9 +307,12 @@ export default function SettingsPage() {
               title="Sessions and your data"
               text="Where you are signed in, what your feed shows, and a copy of your data."
             >
-              <div className="divide-y divide-[#e6ecfb]">
+              <div id="active-sessions" className="scroll-mt-28">
+                <SessionsCard />
+              </div>
+
+              <div className="mt-6 divide-y divide-[#e6ecfb]">
                 {[
-                  { id: "active-sessions", Icon: MonitorSmartphone, title: "Active sessions & remote sign-out", text: "See where you are signed in and end old sessions." },
                   { id: undefined, Icon: SlidersHorizontal, title: "Feed & curation controls", text: "Hide expired posts and choose what your feed shows." },
                   { id: undefined, Icon: Download, title: "Export all my data", text: "A download of your profile, posts and credit history." },
                 ].map((row) => (

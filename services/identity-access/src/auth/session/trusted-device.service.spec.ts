@@ -8,6 +8,7 @@ import { ConfigModule } from '@nestjs/config';
 import Redis from 'ioredis';
 import { randomUUID } from 'node:crypto';
 
+import { PrismaModule } from '../../prisma/prisma.module';
 import { TRUSTED_DEVICE_LIFETIME_SECONDS } from './session.constants';
 import { TrustedDeviceService } from './trusted-device.service';
 
@@ -25,7 +26,7 @@ describeRedis('TrustedDeviceService - "remember this device"', () => {
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [ConfigModule.forRoot({ isGlobal: true }), RedisModule],
+      imports: [ConfigModule.forRoot({ isGlobal: true }), RedisModule, PrismaModule],
       providers: [TrustedDeviceService],
     }).compile();
     service = moduleRef.get(TrustedDeviceService);

@@ -6,11 +6,12 @@ import { OtpModule } from '../otp/otp.module';
 import { AccountDeletionService } from './account-deletion.service';
 import { AccountController } from './account.controller';
 import { AccountService } from './account.service';
+import { LoginActivityService } from './login-activity.service';
 
 /** Password, email and mobile management for the signed-in person. */
 @Module({
   imports: [AuthModule, NotificationsModule, OtpModule],
   controllers: [AccountController],
-  providers: [AccountService, AccountDeletionService],
+  providers: [AccountService, AccountDeletionService, LoginActivityService],
 })
 export class AccountModule {}

@@ -19,6 +19,12 @@ import {
 export interface RequestContext {
   ipAddress?: string;
   userAgent?: string;
+  /**
+   * The device cookie the browser sent (M2-6-12A). A sign-in that carries one
+   * is from a device this person has used before, so it does not raise the
+   * new-device alert.
+   */
+  deviceCookie?: string;
 }
 
 export interface RegistrationResult {
