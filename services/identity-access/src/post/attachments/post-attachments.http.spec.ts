@@ -13,6 +13,7 @@ import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types';
+import type Redis from 'ioredis';
 
 import { EXE, MIME, PDF, PNG, SHELL_SCRIPT } from '../../../test/support/attachment-fixtures';
 import { describeWithDatabaseAndRedis } from '../../../test/support/integration-gates';
@@ -22,6 +23,8 @@ import { AuthModule } from '../../auth/auth.module';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisModule } from '../../redis/redis.module';
+import { REDIS_CLIENT } from '../../redis/redis.constants';
+import { RATE_LIMITS } from '../../rate-limit/rate-limit.constants';
 import { MALWARE_SCANNER, type ScanVerdict } from '../../storage/malware-scanner';
 import { OBJECT_STORAGE, type ObjectStorage } from '../../storage/object-storage';
 import { PostModule } from '../post.module';
@@ -154,9 +157,43 @@ describeStack('Post attachments (HTTP)', () => {
     strangerPost = await makePost(stranger);
   }, 60_000);
 
-  beforeEach(() => {
+  // The per-person upload limit (20 a minute) is real here, and this suite
+  // uploads far more than that as the same people, so each test starts with
+  // fresh counters - the same pattern the login and sign-up suites use.
+  const clearUploadLimits = async () => {
+    const redis = app.get<Redis>(REDIS_CLIENT);
+    const keys = userIds.flatMap((id) => [`rate:upload:${id}`, `rate:upload-day:${id}`]);
+    if (keys.length > 0) await redis.del(...keys);
+  };
+
+  beforeEach(async () => {
     verdict = 'unavailable';
     jest.restoreAllMocks();
+    await clearUploadLimits();
+  });
+
+  describe('upload rate limit', () => {
+    it('refuses an upload over the per-person limit with 429 and Retry-After, before the file is written', async () => {
+      const redis = app.get<Redis>(REDIS_CLIENT);
+      const owner = (await prisma.post.findUniqueOrThrow({ where: { id: ownerPost } })).accountId;
+      await redis.set(`rate:upload:${owner}`, String(RATE_LIMITS.UPLOAD.maxAttempts), 'EX', 60);
+      const filesBefore = await filesIn('incoming').catch(() => [] as string[]);
+      const rowsBefore = await rowsFor(ownerPost);
+
+      const res = await uploadPdf().expect(429);
+
+      expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+      expect(await filesIn('incoming').catch(() => [] as string[])).toEqual(filesBefore);
+      expect(await rowsFor(ownerPost)).toBe(rowsBefore);
+    });
+
+    it('counts per person: one person at the limit does not block another', async () => {
+      const redis = app.get<Redis>(REDIS_CLIENT);
+      const owner = (await prisma.post.findUniqueOrThrow({ where: { id: ownerPost } })).accountId;
+      await redis.set(`rate:upload:${owner}`, String(RATE_LIMITS.UPLOAD.maxAttempts), 'EX', 60);
+      verdict = 'clean';
+      await uploadPdf(strangerToken, strangerPost).expect(201);
+    });
   });
 
   // Organisation / institution fixtures, removed in afterAll.
