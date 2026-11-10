@@ -13,7 +13,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { AlertMatcherService } from './alert-matcher.service';
-import { AlertsService, MAX_ALERTS, MAX_EMAIL_ALERTS } from './alerts.service';
+import { AlertsService, MAX_ALERTS } from './alerts.service';
 
 const databaseUrl = process.env.DATABASE_URL;
 const isCi =
@@ -63,6 +63,14 @@ describeDb('Custom alerts (real database)', () => {
     ).id;
   };
 
+  /**
+   * The database's clock, not Node's. An alert's createdAt is stamped by Postgres, and the
+   * matcher skips alerts newer than the post; with the database clock a few ms ahead of
+   * Node's (measured ~5 ms locally), a post stamped with `new Date()` right after an alert
+   * was made looked older than the alert and matched no one, at random.
+   */
+  const dbNow = async () => (await prisma.$queryRaw<[{ now: Date }]>`SELECT clock_timestamp() AS now`)[0].now;
+
   const publish = async (authorId: string, over: Record<string, unknown> = {}) =>
     (
       await prisma.post.create({
@@ -75,7 +83,7 @@ describeDb('Custom alerts (real database)', () => {
           title: 'Smart irrigation hackathon',
           body: 'Build a solar powered controller.',
           details: { tags: 'agritech,iot' },
-          publishedAt: new Date(),
+          publishedAt: await dbNow(),
           ...over,
         },
         select: { id: true },
@@ -134,18 +142,49 @@ describeDb('Custom alerts (real database)', () => {
       await expect(alerts.create(me, { name: 'x', conditions: { city: { me: true } } })).rejects.toBeInstanceOf(UnprocessableEntityException);
     });
 
-    it(`allows ${MAX_ALERTS} alerts and at most ${MAX_EMAIL_ALERTS} of them by email`, async () => {
+    it('allows 5 alerts in total, each with email optional, and refuses a sixth', async () => {
+      expect(MAX_ALERTS).toBe(5);
       const me = await person();
-      for (let i = 0; i < MAX_EMAIL_ALERTS; i += 1) {
-        await alerts.create(me, { name: `Email ${i}`, conditions: { tags: [`email${i}`] }, email: true });
+      // Every one of the five may use email; three do, two do not.
+      for (let i = 0; i < MAX_ALERTS; i += 1) {
+        await alerts.create(me, { name: `Alert ${i}`, conditions: { tags: [`t${i}`] }, email: i < 3 });
       }
-      await expect(alerts.create(me, { name: 'One too many emails', conditions: { tags: ['more'] }, email: true })).rejects.toBeInstanceOf(ConflictException);
+      const sixth = alerts.create(me, { name: 'Sixth', conditions: { tags: ['six'] } });
+      await expect(sixth).rejects.toBeInstanceOf(ConflictException);
+      await expect(sixth).rejects.toThrow('You can have up to 5 alerts. Remove one to add another.');
 
-      for (let i = MAX_EMAIL_ALERTS; i < MAX_ALERTS; i += 1) {
-        await alerts.create(me, { name: `Bell ${i}`, conditions: { tags: [`bell${i}`] } });
+      const listed = await alerts.list(me);
+      expect(listed.limits).toEqual({ alerts: 5, email: 5 });
+      expect(listed.items).toHaveLength(5);
+      expect(listed.items.every((a) => a.bell)).toBe(true);
+      expect(listed.items.filter((a) => a.email)).toHaveLength(3);
+
+      // Removing one makes room again.
+      await alerts.remove(me, listed.items[0].id);
+      await expect(alerts.create(me, { name: 'Back to five', conditions: { tags: ['five'] }, email: true })).resolves.toMatchObject({ email: true });
+    });
+
+    it('keeps alerts made before the limit fell to 5, and only stops new ones until the person is under it', async () => {
+      const me = await person();
+      // Seven alerts from the old limit of 10, written straight to the table as the old code would have.
+      for (let i = 0; i < 7; i += 1) {
+        await prisma.notificationRule.create({ data: { userId: me, name: `Old ${i}`, bell: true, email: false, conditions: { tags: [`old${i}`] } } });
       }
-      await expect(alerts.create(me, { name: 'Eleventh', conditions: { tags: ['eleven'] } })).rejects.toBeInstanceOf(ConflictException);
-      expect((await alerts.list(me)).items).toHaveLength(MAX_ALERTS);
+
+      await expect(alerts.create(me, { name: 'New', conditions: { tags: ['new'] } })).rejects.toThrow(
+        'You have 7 alerts from before the limit changed to 5. They keep working; remove 3 to add a new one.',
+      );
+
+      // The old ones still work: all are listed, and can be switched off and renamed.
+      const listed = await alerts.list(me);
+      expect(listed.items).toHaveLength(7);
+      await expect(alerts.update(me, listed.items[0].id, { enabled: false })).resolves.toMatchObject({ enabled: false });
+      await expect(alerts.update(me, listed.items[1].id, { name: 'Renamed' })).resolves.toMatchObject({ name: 'Renamed' });
+
+      // Down to 4, a new one fits again.
+      for (const old of listed.items.slice(0, 3)) await alerts.remove(me, old.id);
+      await expect(alerts.create(me, { name: 'New', conditions: { tags: ['new'] } })).resolves.toMatchObject({ name: 'New' });
+      expect((await alerts.list(me)).items).toHaveLength(5);
     });
 
     it('lets only one of two simultaneous creates take the last place', async () => {

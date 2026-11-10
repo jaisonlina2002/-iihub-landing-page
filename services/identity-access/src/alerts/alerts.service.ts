@@ -14,10 +14,25 @@ import { type AlertConditions, anchorsFor, cityOf, parseConditions } from './ale
 import { parseAlertText } from './alert-parser';
 import type { CreateAlertDto, UpdateAlertDto } from './dto/alert.dto';
 
-/** Alerts that show in the bell, per person. */
-export const MAX_ALERTS = 10;
-/** Alerts that also go into the email digest, per person. */
-export const MAX_EMAIL_ALERTS = 5;
+/** Alerts a person can have in total (S6-A). Each one is in the bell; email is optional on any of them. */
+export const MAX_ALERTS = 5;
+/** Every alert may also use the email digest, so this is the same as the total. */
+export const MAX_EMAIL_ALERTS = MAX_ALERTS;
+/**
+ * The limit before S6-A. People who made more alerts then keep them (they still
+ * work and can be switched off, renamed or removed); they just cannot add a new
+ * one until they are under MAX_ALERTS. Lists read up to this many so none is hidden.
+ */
+export const LEGACY_MAX_ALERTS = 10;
+
+/** What a person sees when they are at, or over, the limit. */
+export function alertLimitMessage(total: number): string {
+  if (total > MAX_ALERTS) {
+    const remove = total - MAX_ALERTS + 1;
+    return `You have ${total} alerts from before the limit changed to ${MAX_ALERTS}. They keep working; remove ${remove} to add a new one.`;
+  }
+  return `You can have up to ${MAX_ALERTS} alerts. Remove one to add another.`;
+}
 
 interface Row {
   id: string;
@@ -60,7 +75,7 @@ export class AlertsService {
     const rows = await this.prisma.notificationRule.findMany({
       where: { userId, deletedAt: null },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: MAX_ALERTS + MAX_EMAIL_ALERTS, // a person can never hold more than this
+      take: LEGACY_MAX_ALERTS, // a person can never hold more than this (alerts made before S6-A included)
     });
     // How many posts each alert has matched, and when it last did (one grouped read for all of them).
     const stats = rows.length
@@ -128,7 +143,8 @@ export class AlertsService {
         tx.notificationRule.count({ where: { userId, deletedAt: null } }),
         tx.notificationRule.count({ where: { userId, email: true, deletedAt: null } }),
       ]);
-      if (total >= MAX_ALERTS) throw new ConflictException(`You can have up to ${MAX_ALERTS} alerts. Remove one first.`);
+      // Over the limit only through alerts made before S6-A: those keep working, but no new one is added.
+      if (total >= MAX_ALERTS) throw new ConflictException(alertLimitMessage(total));
       if (email && withEmail >= MAX_EMAIL_ALERTS) {
         throw new ConflictException(`Up to ${MAX_EMAIL_ALERTS} alerts can use the email digest.`);
       }

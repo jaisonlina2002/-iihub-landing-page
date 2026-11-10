@@ -25,7 +25,7 @@ jest.mock('@/lib/api/alerts', () => ({
 
 const list = (items: unknown[] = [], over: Record<string, unknown> = {}) => ({
   items,
-  limits: { alerts: 10, email: 5 },
+  limits: { alerts: 5, email: 5 },
   labels: { school: { s1: 'IIT Madras' }, org: { o1: 'Acme Labs' } },
   ...over,
 });
@@ -75,7 +75,7 @@ describe('CustomAlertsCard', () => {
     it('invites the first alert, with the limits shown, and no built-in templates', async () => {
       render(<CustomAlertsCard />);
       expect(await screen.findByText(/You have no alerts yet/)).toBeInTheDocument();
-      expect(screen.getByText(/0 of 10 alerts · 0 of 5 by email/)).toBeInTheDocument();
+      expect(screen.getByText(/0 of 5 alerts · 0 by email/)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Create an alert/ })).toBeEnabled();
       expect(screen.queryByText(/Jobs and internships/)).toBeNull();
       expect(screen.queryByText(/Start from/)).toBeNull();
@@ -112,7 +112,24 @@ describe('CustomAlertsCard', () => {
       expect(openAlertsModal).toHaveBeenCalledWith({ tab: 'matches', ruleId: 'a1' });
       await userEvent.click(screen.getByRole('button', { name: 'See all matching posts' }));
       expect(openAlertsModal).toHaveBeenLastCalledWith({ tab: 'matches', ruleId: undefined });
-      expect(screen.getByText(/1 of 10 alerts|2 of 10 alerts · 1 of 5 by email/)).toBeInTheDocument();
+      expect(screen.getByText(/2 of 5 alerts · 1 by email/)).toBeInTheDocument();
+    });
+
+    it('at 5 alerts, creating another is disabled and says why', async () => {
+      listAlerts.mockResolvedValue(list([0, 1, 2, 3, 4].map((i) => alert({ id: `a${i}`, name: `Alert ${i}` }))));
+      render(<CustomAlertsCard />);
+      expect(await screen.findByText(/5 of 5 alerts/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Create an alert/ })).toBeDisabled();
+      expect(screen.getByText(/You have the most alerts allowed \(5\)/)).toBeInTheDocument();
+    });
+
+    it('keeps alerts made before the limit fell to 5 and says how many to remove', async () => {
+      listAlerts.mockResolvedValue(list([0, 1, 2, 3, 4, 5, 6].map((i) => alert({ id: `a${i}`, name: `Alert ${i}` }))));
+      render(<CustomAlertsCard />);
+      expect(await screen.findByText(/7 of 5 alerts/)).toBeInTheDocument();
+      expect(screen.getAllByText(/Alert \d/).length).toBeGreaterThanOrEqual(7); // every alert still listed
+      expect(screen.getByRole('button', { name: /Create an alert/ })).toBeDisabled();
+      expect(screen.getByText(/You have 7 alerts from before the limit changed to 5\. They keep working; remove\s*3 to add a new one\./)).toBeInTheDocument();
     });
 
     it('switches an alert off and deletes one in two steps', async () => {
@@ -128,12 +145,6 @@ describe('CustomAlertsCard', () => {
       expect(deleteAlert).toHaveBeenCalledWith('a1');
     });
 
-    it('stops at the limits: no more alerts at 10', async () => {
-      listAlerts.mockResolvedValue(list(Array.from({ length: 10 }, (_, i) => alert({ id: `a${i}`, name: `Alert ${i}` }))));
-      render(<CustomAlertsCard />);
-      expect(await screen.findByRole('button', { name: /Create an alert/ })).toBeDisabled();
-      expect(screen.getByText(/most alerts allowed \(10\)/)).toBeInTheDocument();
-    });
   });
 
   describe('creating from a sentence', () => {
@@ -215,15 +226,6 @@ describe('CustomAlertsCard', () => {
       expect(createAlert).toHaveBeenCalledWith(expect.objectContaining({ bell: true, email: false }));
     });
 
-    it('disables the email box when five alerts already use the digest', async () => {
-      listAlerts.mockResolvedValue(list(Array.from({ length: 5 }, (_, i) => alert({ id: `e${i}`, name: `Email ${i}`, email: true }))));
-      await startNew();
-      await preview();
-
-      expect(screen.getByRole('checkbox', { name: /Also email me these matches/ })).toBeDisabled();
-      expect(screen.getByText(/most email alerts allowed/)).toBeInTheDocument();
-    });
-
     it('shows the reason when the sentence cannot be read, and stays on the sentence', async () => {
       parseAlert.mockRejectedValue(new ApiError('We could not find anything to look for.'));
       await startNew();
@@ -249,12 +251,12 @@ describe('CustomAlertsCard', () => {
     });
 
     it('shows the server message when it refuses the alert, and keeps what was typed', async () => {
-      createAlert.mockRejectedValue(new ApiError('You can have up to 10 alerts. Remove one first.'));
+      createAlert.mockRejectedValue(new ApiError('You can have up to 5 alerts. Remove one to add another.'));
       await startNew();
       await preview();
       await userEvent.click(screen.getByRole('button', { name: 'Save alert' }));
 
-      expect(await screen.findByRole('alert')).toHaveTextContent('up to 10 alerts');
+      expect(await screen.findByRole('alert')).toHaveTextContent('up to 5 alerts');
       expect(screen.getByRole('button', { name: 'Save alert' })).toBeEnabled();
       expect(screen.getByLabelText('Alert name')).toHaveValue('Data Analyst jobs around Trichy');
     });
