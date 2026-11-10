@@ -247,21 +247,40 @@ jobs:
           exit 1
 
       - name: Copy the staging compose file and proxy config
+        id: proxy_config
         run: |
           # The secrets file (~/i2hub-staging/.env) is created by hand on the
           # VM and is never copied or overwritten here.
           ssh staging 'mkdir -p ~/i2hub-staging'
+
+          # Caddy reads its config once, at startup, and `compose up` only
+          # recreates a container when the SERVICE definition changes - a
+          # changed bind-mounted file does not. So a Caddyfile edit used to be
+          # copied to the box and then silently ignored until someone restarted
+          # the container by hand (an Alt-Svc/HTTP-3 fix sat unloaded like
+          # that). Compare before copying and let the stack step reload Caddy
+          # only when the file really differs, so an ordinary deploy does not
+          # drop TLS connections for nothing. `head -c 64` takes just the hash
+          # and leaves the remote command free of nested quotes, which Windows
+          # ssh silently strips.
+          remote="$(ssh staging 'sha256sum ~/i2hub-staging/Caddyfile 2>/dev/null | head -c 64 || true')"
+          local="$(sha256sum deploy/staging/Caddyfile | head -c 64)"
+          if [ "$remote" = "$local" ]; then changed=false; else changed=true; fi
+          echo "Proxy config changed on the VM: $changed"
+          echo "caddy_changed=$changed" >> "$GITHUB_OUTPUT"
+
           scp docker-compose.staging.yml deploy/staging/Caddyfile staging:~/i2hub-staging/
 
       - name: Pull images, migrate, and restart
         env:
           API_IMAGE: ${{ needs.preflight.outputs.image_prefix }}/identity-access:${{ needs.preflight.outputs.short_sha }}
           WEB_IMAGE: ${{ needs.preflight.outputs.image_prefix }}/web:${{ needs.preflight.outputs.short_sha }}
+          CADDY_CHANGED: ${{ steps.proxy_config.outputs.caddy_changed }}
         run: |
           # Quoted heredoc: the script text is NOT expanded locally, so the
           # image tags travel literally. They are injected as remote command
           # prefix variables instead.
-          ssh staging "API_IMAGE='$API_IMAGE' WEB_IMAGE='$WEB_IMAGE' bash -s" <<'REMOTE'
+          ssh staging "API_IMAGE='$API_IMAGE' WEB_IMAGE='$WEB_IMAGE' CADDY_CHANGED='$CADDY_CHANGED' bash -s" <<'REMOTE'
           set -euo pipefail
           cd ~/i2hub-staging
 
@@ -281,6 +300,17 @@ jobs:
 
           echo "--- starting the stack ---"
           docker compose -f docker-compose.staging.yml up -d --remove-orphans
+
+          # `up -d` leaves a container alone when only the CONTENT of a
+          # bind-mounted file changed, so Caddy would keep serving the config
+          # it read at startup. Restart it when - and only when - the file
+          # differs; the health check below catches a config Caddy rejects.
+          if [ "$CADDY_CHANGED" = "true" ]; then
+            echo "--- proxy config changed: reloading Caddy ---"
+            docker compose -f docker-compose.staging.yml restart caddy
+          else
+            echo "--- proxy config unchanged: Caddy left running ---"
+          fi
 
           echo "--- current images ---"
           docker compose -f docker-compose.staging.yml images
