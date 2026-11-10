@@ -58,8 +58,18 @@ export const levelFromApi = (level: string): string =>
 export const levelToApi = (label: string): string =>
   label.trim().toLowerCase().replace(/[\s-]+/g, '_');
 
+/** An I2Hub organisation or institution page an entry is linked to (LinkedIn-style). */
+export interface PageLink {
+  kind: 'organization' | 'institution';
+  id: string;
+  name: string;
+  slug: string | null;
+}
+
 export interface EducationFields {
   institution: string;
+  /** The institution's I2Hub page, when picked from the list. Typing clears it. */
+  page?: PageLink | null;
   level: string;
   degree: string;
   grade: string;
@@ -71,6 +81,8 @@ export interface EducationFields {
 
 export interface ExperienceFields {
   organisation: string;
+  /** The organisation's (or institution's) I2Hub page, when picked from the list. */
+  page?: PageLink | null;
   jobTitle: string;
   start: MonthYear;
   end: MonthYear;

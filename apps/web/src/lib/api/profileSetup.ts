@@ -20,6 +20,7 @@ import {
   type EducationFields,
   type ExperienceFields,
   type MonthYear,
+  type PageLink,
 } from "../profile/entries";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
@@ -159,6 +160,14 @@ function mapStep1(p: ProfileStep1Payload) {
   };
 }
 
+/** The linked page from the server's { id, page: { kind, slug, name } }, or null. */
+function pageLinkFrom(id: unknown, page: any): PageLink | null {
+  if (typeof id !== "string" || !page || (page.kind !== "organization" && page.kind !== "institution")) {
+    return null;
+  }
+  return { kind: page.kind, id, name: str(page.name), slug: typeof page.slug === "string" ? page.slug : null };
+}
+
 const yearOf = (v: MonthYear) => (v.year.trim() ? Number(v.year) : undefined);
 // A month only means something next to a year.
 const monthOf = (v: MonthYear) =>
@@ -169,6 +178,8 @@ function mapStep2(p: ProfileStep2Payload) {
     // Both lists are always sent, so removing the last entry clears it.
     education: savableEducation(p.education).map((e) => ({
       institution: e.institution.trim(),
+      // A picked page links this entry to the institution's People tab.
+      institutionId: e.page?.kind === 'institution' ? e.page.id : undefined,
       level: toApiLevel(e.level),
       degree: e.degree.trim() || undefined,
       startYear: yearOf(e.start),
@@ -180,6 +191,8 @@ function mapStep2(p: ProfileStep2Payload) {
     })),
     experience: savableExperience(p.experience).map((e) => ({
       organisation: e.organisation.trim(),
+      organizationId: e.page?.kind === 'organization' ? e.page.id : undefined,
+      institutionId: e.page?.kind === 'institution' ? e.page.id : undefined,
       title: e.jobTitle.trim(), // jobTitle -> title
       startYear: yearOf(e.start),
       startMonth: monthOf(e.start),
@@ -254,6 +267,7 @@ function fromApi(response: any): ProfileSetupData {
       : [],
     education: education.map((edu) => ({
       institution: str(edu.institution),
+      page: pageLinkFrom(edu.institutionId, edu.page),
       level: edu.level ? fromApiLevel(edu.level) : "",
       degree: str(edu.degree),
       grade: str(edu.grade),
@@ -264,6 +278,7 @@ function fromApi(response: any): ProfileSetupData {
     })),
     experience: experience.map((exp) => ({
       organisation: str(exp.organisation),
+      page: pageLinkFrom(exp.organizationId ?? exp.institutionId, exp.page),
       jobTitle: str(exp.title), // title -> jobTitle
       start: monthYearFrom(exp.startMonth, exp.startYear),
       end: monthYearFrom(exp.endMonth, exp.endYear),

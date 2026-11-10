@@ -13,6 +13,7 @@ import type { ProfileStep2Dto } from './dto/profile-step-2.dto';
 import type { ProfilePrivacyDto } from './dto/profile-privacy.dto';
 import type { ProfileStep3Dto } from './dto/profile-step-3.dto';
 import { PROFILE_LIMITS, PROFILE_MESSAGES } from './profile.constants';
+import { AffiliationsService } from '../affiliations/affiliations.service';
 
 interface SetupRow {
   username: string;
@@ -31,6 +32,8 @@ interface SetupRow {
   educations: {
     id: string;
     institutionName: string;
+    institutionId: string | null;
+    institution: { slug: string | null; name: string } | null;
     qualificationLevel: string;
     degreeField: string | null;
     startYear: number | null;
@@ -42,6 +45,10 @@ interface SetupRow {
   employment: {
     id: string;
     organisationName: string;
+    organizationId: string | null;
+    institutionId: string | null;
+    organization: { slug: string | null; legalName: string } | null;
+    institution: { slug: string | null; name: string } | null;
     projects: unknown;
     title: string;
     startYear: number | null;
@@ -70,6 +77,8 @@ const SETUP_SELECT = {
     select: {
       id: true,
       institutionName: true,
+      institutionId: true,
+      institution: { select: { slug: true, name: true } },
       qualificationLevel: true,
       degreeField: true,
       startYear: true,
@@ -84,6 +93,10 @@ const SETUP_SELECT = {
     select: {
       id: true,
       organisationName: true,
+      organizationId: true,
+      institutionId: true,
+      organization: { select: { slug: true, legalName: true } },
+      institution: { select: { slug: true, name: true } },
       projects: true,
       title: true,
       startYear: true,
@@ -193,7 +206,10 @@ function asProjectList(value: unknown): Array<Record<string, string>> {
 
 @Injectable()
 export class ProfileService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly affiliations: AffiliationsService,
+  ) {}
 
   /** The whole setup state, so each step can save and reload. */
   async getSetup(userId: string) {
@@ -318,6 +334,18 @@ export class ProfileService {
       this.assertDateRange(entry);
     }
 
+    // Page links (LinkedIn-style): unknown pages are a 400; a page whose
+    // admin removed this person is saved as plain text, not linked.
+    const { blocked } = await this.affiliations.checkLinks(userId, [
+      ...(dto.education ?? []).map((entry) => ({ institutionId: entry.institutionId })),
+      ...(dto.experience ?? []).map((entry) => ({
+        organizationId: entry.organizationId,
+        institutionId: entry.institutionId,
+      })),
+    ]);
+    const linkTo = (kind: 'organization' | 'institution', id?: string | null) =>
+      id && !blocked.has(`${kind}:${id}`) ? id : null;
+
     await this.prisma.$transaction(async (tx) => {
       if (dto.education !== undefined) {
         await tx.userEducation.deleteMany({ where: { userId } });
@@ -326,6 +354,7 @@ export class ProfileService {
             data: dto.education.map((entry) => ({
               userId,
               institutionName: entry.institution,
+              institutionId: linkTo('institution', entry.institutionId),
               qualificationLevel: entry.level,
               degreeField: entry.degree ?? null,
               startYear: entry.startYear ?? null,
@@ -345,6 +374,8 @@ export class ProfileService {
             data: dto.experience.map((entry) => ({
               userId,
               organisationName: entry.organisation,
+              organizationId: linkTo('organization', entry.organizationId),
+              institutionId: linkTo('institution', entry.institutionId),
               projects: entry.projects
                 ? (entry.projects as unknown as Prisma.InputJsonValue)
                 : undefined,
@@ -356,6 +387,11 @@ export class ProfileService {
             })),
           });
         }
+      }
+
+      // The People tabs follow the profile in the same transaction.
+      if (dto.education !== undefined || dto.experience !== undefined) {
+        await this.affiliations.syncUser(tx, userId);
       }
     });
 
@@ -598,6 +634,10 @@ export class ProfileService {
       personas: row.accountRole,
       education: row.educations.map((entry) => ({
         institution: entry.institutionName,
+        institutionId: entry.institutionId,
+        page: entry.institution
+          ? { kind: 'institution' as const, slug: entry.institution.slug, name: entry.institution.name }
+          : null,
         level: entry.qualificationLevel,
         degree: entry.degreeField,
         startYear: entry.startYear,
@@ -608,6 +648,13 @@ export class ProfileService {
       })),
       experience: row.employment.map((entry) => ({
         organisation: entry.organisationName,
+        organizationId: entry.organizationId,
+        institutionId: entry.institutionId,
+        page: entry.organization
+          ? { kind: 'organization' as const, slug: entry.organization.slug, name: entry.organization.legalName }
+          : entry.institution
+            ? { kind: 'institution' as const, slug: entry.institution.slug, name: entry.institution.name }
+            : null,
         projects: asProjectList(entry.projects),
         title: entry.title,
         startYear: entry.startYear,

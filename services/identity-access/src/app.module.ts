@@ -12,6 +12,7 @@ import { OrganisationModule } from './organisation/organisation.module';
 import { PlatformModule } from './platform/platform.module';
 import { AccountModule } from './account/account.module';
 import { PostModule } from './post/post.module';
+import { AffiliationsModule } from './affiliations/affiliations.module';
 import { ProfileModule } from './profile/profile.module';
 import { PostsModule } from './posts/posts.module';
 import { AlertsModule } from './alerts/alerts.module';
@@ -55,6 +56,7 @@ const observeModule = observeEnabled
     ...observeModule,
     AuthModule,
     ProfileModule,
+    AffiliationsModule,
     PostsModule,
     OrganisationModule,
     PlatformModule,

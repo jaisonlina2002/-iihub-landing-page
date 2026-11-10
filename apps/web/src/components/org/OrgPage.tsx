@@ -1,5 +1,6 @@
 'use client';
 
+import PeopleTab from './PeopleTab';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -36,7 +37,7 @@ export interface OrgPageManage {
   onSignOut: () => void;
 }
 
-type Tab = 'home' | 'about' | 'dashboard';
+type Tab = 'home' | 'about' | 'people' | 'dashboard';
 
 export const TYPE_LABELS: Record<string, string> = {
   startup: 'Startup',
@@ -635,6 +636,8 @@ export default function OrgPage({
   const tabs: { id: Tab; label: string }[] = [
     { id: 'home', label: 'Home' },
     { id: 'about', label: 'About' },
+    // Everyone who linked their profile here (LinkedIn-style). Needs a page address.
+    ...(page.slug ? [{ id: 'people' as const, label: 'People' }] : []),
     ...(manage ? [{ id: 'dashboard' as const, label: 'Dashboard' }] : []),
   ];
 
@@ -818,6 +821,8 @@ export default function OrgPage({
                 <AboutDetails page={page} />
               </div>
             ) : null}
+
+            {tab === 'people' && page.slug ? <PeopleTab kind={page.kind} slug={page.slug} name={page.name} /> : null}
 
             {tab === 'dashboard' && manage ? <Dashboard page={page} manage={manage} /> : null}
           </section>

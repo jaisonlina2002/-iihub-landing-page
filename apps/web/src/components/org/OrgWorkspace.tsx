@@ -52,6 +52,8 @@ export const ORG_NAV: readonly OrgNavGroup[] = [
     items: [
       { key: 'profile', label: 'Organisation profile', icon: ICON.edit, href: '/org/profile' },
       { key: 'verification', label: 'Verification status', icon: ICON.badge, href: '/org/verification' },
+      // Everyone who linked their profile to this page (LinkedIn-style).
+      { key: 'people', label: 'People', icon: ICON.user, href: '/org/people' },
       { key: 'documents', label: 'Organisation documents', icon: ICON.file, pending: PENDING.documents },
     ],
   },

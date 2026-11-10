@@ -84,6 +84,8 @@ model User {
   postComments    PostComment[]
 notificationPreference NotificationPreference?
   @@index([institutionId])
+  affiliations        OrgAffiliation[]     @relation("UserAffiliations")
+  affiliationRemovals AffiliationRemoval[] @relation("UserAffiliationRemovals")
   @@map("users")
 }
 
@@ -601,6 +603,8 @@ model AccountStats {
   followers      BigInt   @default(0)
   postsPublished Int      @default(0) @map("posts_published")
   postsDraft     Int      @default(0) @map("posts_draft")
+  peopleCurrent  Int      @default(0) @map("people_current")
+  peoplePast     Int      @default(0) @map("people_past")
   updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz
 
   @@id([accountType, accountId])
@@ -780,4 +784,44 @@ model AlertMatch {
   @@index([postId])
   @@index([ruleId])
   @@map("alert_matches")
+}
+
+/// A person linked to an organisation or institution page through their
+/// profile (org_affiliations migration). One row per page and person; rebuilt
+/// with each profile save. is_public mirrors users.visibility (trigger).
+model OrgAffiliation {
+  accountType String   @map("account_type") @db.VarChar(20)
+  accountId   String   @map("account_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  relation    String   @db.VarChar(10) // employee | student
+  title       String?  @db.VarChar(300)
+  current     Boolean
+  startYear   Int?     @map("start_year")
+  endYear     Int?     @map("end_year")
+  isPublic    Boolean  @default(false) @map("is_public")
+  /// date_of_birth + 18 years; NULL when the age is unknown (never listed).
+  listableFrom DateTime? @map("listable_from") @db.Date
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  user User @relation("UserAffiliations", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([accountType, accountId, userId])
+  @@index([userId])
+  @@map("org_affiliations")
+}
+
+/// A page admin's removal of a person's claim; blocks re-linking that page.
+model AffiliationRemoval {
+  accountType String   @map("account_type") @db.VarChar(20)
+  accountId   String   @map("account_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  removedBy   String?  @map("removed_by") @db.Uuid
+  removedAt   DateTime @default(now()) @map("removed_at") @db.Timestamptz
+
+  user User @relation("UserAffiliationRemovals", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([accountType, accountId, userId])
+  @@index([userId])
+  @@map("affiliation_removals")
 }

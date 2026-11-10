@@ -52,6 +52,11 @@ export const USER_ACTIONS = [
   'name_change',
   // M2-4-06: an organisation and its one admin sign up together.
   'org_register',
+  // A page admin removes a person's self-declared link to their page.
+  'affiliation_remove',
+  // A person links / unlinks their profile to a page (their choice to be listed).
+  'affiliation_link',
+  'affiliation_unlink',
   // Sprint 6 notifications: a person changing what the bell and email send them.
   'notification_pref_change',
   'notification_mark_all_read',

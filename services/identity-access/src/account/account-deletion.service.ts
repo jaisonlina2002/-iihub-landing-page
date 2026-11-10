@@ -87,6 +87,9 @@ export class AccountDeletionService {
         // fires for this table - the rows are removed here.
         await tx.userDevice.deleteMany({ where: { userId } });
 
+        // People-tab links and admin removals about this person (they quote where they work or study).
+        await tx.orgAffiliation.deleteMany({ where: { userId } });
+        await tx.affiliationRemoval.deleteMany({ where: { userId } });
         await tx.userEducation.deleteMany({ where: { userId } });
         await tx.userEmployment.deleteMany({ where: { userId } });
         await tx.userResume.deleteMany({ where: { userId } });

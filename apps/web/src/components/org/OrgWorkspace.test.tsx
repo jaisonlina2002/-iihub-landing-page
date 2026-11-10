@@ -49,6 +49,7 @@ describe('OrgWorkspace', () => {
       '/org/dashboard',
       '/org/profile',
       '/org/verification',
+      '/org/people',
       '/org/posts',
       '/org/drafts',
       '/org/settings/account',

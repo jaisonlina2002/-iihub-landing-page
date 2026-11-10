@@ -84,7 +84,12 @@ describe('ProfileService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(Date, 'now').mockReturnValue(NOW.getTime());
-    service = new ProfileService(prisma as unknown as PrismaService);
+    // No page links in these tests: nothing is blocked, the rebuild is a no-op.
+    const affiliations = {
+      checkLinks: jest.fn(async () => ({ blocked: new Set<string>() })),
+      syncUser: jest.fn(async () => undefined),
+    };
+    service = new ProfileService(prisma as unknown as PrismaService, affiliations as never);
 
     // Default: a fresh active account with no setup yet.
     userFindUnique.mockResolvedValue(freshUser());
@@ -221,6 +226,7 @@ describe('ProfileService', () => {
           {
             userId: USER_ID,
             institutionName: 'IITM',
+            institutionId: null,
             qualificationLevel: 'bachelor',
             degreeField: 'CSE',
             startYear: 2018,
@@ -728,6 +734,7 @@ describe('ProfileService', () => {
         education: [
           {
             institution: 'IITM',
+            page: null,
             level: 'bachelor',
             degree: 'CSE',
             startYear: 2018,
@@ -738,6 +745,7 @@ describe('ProfileService', () => {
         experience: [
           {
             organisation: 'Acme',
+            page: null,
             title: 'Engineer',
             startYear: 2022,
             endYear: null,

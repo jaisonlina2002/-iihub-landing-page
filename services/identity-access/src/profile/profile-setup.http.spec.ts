@@ -679,6 +679,9 @@ Python`),
     expect(saved.body.education).toEqual([
       {
         institution: 'IIT Madras',
+        // Typed, not picked from the list: no page link.
+        institutionId: null,
+        page: null,
         level: 'bachelor',
         degree: 'CSE',
         startYear: 2018,
@@ -691,6 +694,9 @@ Python`),
     expect(saved.body.experience).toEqual([
       {
         organisation: 'Acme Labs',
+        organizationId: null,
+        institutionId: null,
+        page: null,
         title: 'Frontend intern',
         startYear: 2022,
         startMonth: null,

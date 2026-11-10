@@ -17,6 +17,7 @@ import {
   type ProfileForm,
 } from "./constants";
 import MonthYearField from "./MonthYearField";
+import PagePicker from "@/components/profile/PagePicker";
 import { FieldError, inputClass, labelClass } from "./ui";
 
 interface StepBackgroundProps {
@@ -162,14 +163,16 @@ export default function StepBackground({
                 <label htmlFor={`edu-${index}-institution`} className={labelClass}>
                   Institution
                 </label>
-                <input
+                <PagePicker
                   id={`edu-${index}-institution`}
                   value={entry.institution}
-                  onChange={(event) =>
-                    updateEducation(index, { institution: event.target.value })
+                  page={entry.page}
+                  kind="institution"
+                  onChange={({ text, page }) =>
+                    updateEducation(index, { institution: text, page })
                   }
                   placeholder="School, college or university"
-                  aria-invalid={!!errors[key("institution")]}
+                  invalid={!!errors[key("institution")]}
                   className={inputClass(errors[key("institution")])}
                 />
                 <FieldError message={errors[key("institution")]} />
@@ -314,14 +317,15 @@ export default function StepBackground({
                   <label htmlFor={`exp-${index}-org`} className={labelClass}>
                     Company or organisation
                   </label>
-                  <input
+                  <PagePicker
                     id={`exp-${index}-org`}
                     value={entry.organisation}
-                    onChange={(event) =>
-                      updateExperience(index, { organisation: event.target.value })
+                    page={entry.page}
+                    onChange={({ text, page }) =>
+                      updateExperience(index, { organisation: text, page })
                     }
                     placeholder="Where you work or worked"
-                    aria-invalid={!!errors[key("organisation")]}
+                    invalid={!!errors[key("organisation")]}
                     className={inputClass(errors[key("organisation")])}
                   />
                   <FieldError message={errors[key("organisation")]} />

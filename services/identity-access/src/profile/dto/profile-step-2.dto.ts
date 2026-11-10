@@ -8,6 +8,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -42,6 +43,11 @@ export class EducationEntryDto {
   @IsNotEmpty()
   @MaxLength(200)
   institution!: string;
+
+  /** The institution's I2Hub page, when picked from the list (LinkedIn-style link). */
+  @IsOptional()
+  @IsUUID()
+  institutionId?: string | null;
 
   @Transform(lower)
   @IsIn(EDUCATION_LEVELS as unknown as string[], {
@@ -134,6 +140,16 @@ export class ExperienceEntryDto {
   @IsNotEmpty()
   @MaxLength(200)
   organisation!: string;
+
+  /** The organisation's I2Hub page, when picked from the list. At most one of the two. */
+  @IsOptional()
+  @IsUUID()
+  organizationId?: string | null;
+
+  /** An institution's page, for working at a college or research institute. */
+  @IsOptional()
+  @IsUUID()
+  institutionId?: string | null;
 
   @Transform(trim)
   @IsString()
