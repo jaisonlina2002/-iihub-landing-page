@@ -70,6 +70,19 @@ export const RATE_LIMITS = {
     maxAttempts: 30,
     windowSeconds: 60,
   },
+  // POST /api/posts/:postId/attachments. Per person. Each upload can be 50 MB
+  // and lands on disk before the scan, so the general 300/min user bucket is
+  // far too loose: one script could write 15 GB a minute. 20 a minute covers a
+  // person attaching a folder of files; 200 a day bounds the disk one account
+  // can fill. Checked in a guard, before the file is received.
+  UPLOAD: {
+    maxAttempts: 20,
+    windowSeconds: 60,
+  },
+  UPLOAD_DAY: {
+    maxAttempts: 200,
+    windowSeconds: 24 * 60 * 60,
+  },
   // POST /api/notifications/unsubscribe (E.1): unauthenticated, signed token.
   // Per-IP tripwire against token-guessing spray; the action is idempotent.
   UNSUBSCRIBE: {
