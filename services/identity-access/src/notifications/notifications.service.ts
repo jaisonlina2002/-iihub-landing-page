@@ -1,15 +1,30 @@
 import {
-  Injectable,
-  NotFoundException,
+  BadRequestException,
   ForbiddenException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
 } from '@nestjs/common';
+import type Redis from 'ioredis';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { REDIS_CLIENT } from '../redis/redis.constants';
 import {
+  LIST_DEFAULT,
   LIST_MAX,
+  UNREAD_CACHE_PREFIX,
+  UNREAD_CACHE_TTL_SECONDS,
+  UNREAD_COUNT_CAP,
   type NotificationType,
 } from './notifications.constants';
+
+/** The unread badge: a number up to the cap, and whether there are more. */
+export interface UnreadCount {
+  unreadCount: number;
+  more: boolean;
+}
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -29,7 +44,7 @@ export function decodeCursor(raw: string): { createdAt: Date; id: string } {
   const ms = at > 0 ? text.slice(0, at) : '';
   const id = at > 0 ? text.slice(at + 1) : '';
   if (!/^\d{1,15}$/.test(ms) || !UUID_RE.test(id)) {
-    throw new ForbiddenException('That page cursor is not valid.');
+    throw new BadRequestException('That page cursor is not valid.');
   }
   return { createdAt: new Date(Number(ms)), id };
 }
@@ -57,7 +72,30 @@ const NOTIFICATION_SELECT = {
  */
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaService, private readonly audit: AuditService) {}
+  private readonly logger = new Logger(NotificationsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+  ) {}
+
+  private unreadKey(userId: string): string {
+    return `${UNREAD_CACHE_PREFIX}${userId}`;
+  }
+
+  /**
+   * Drops the cached unread count after any change. The cache is only an
+   * optimisation, so a Redis failure is logged and swallowed: the row is
+   * already committed, and the entry expires on its own within the TTL.
+   */
+  private async forgetUnread(userId: string): Promise<void> {
+    try {
+      await this.redis.del(this.unreadKey(userId));
+    } catch (error) {
+      this.logger.warn(`Could not clear the unread cache: ${(error as Error).message}`);
+    }
+  }
 
   /**
    * Creates a notification. Silent no-op when the actor is the recipient
@@ -93,20 +131,27 @@ export class NotificationsService {
       entityId: row.id,
     });
 
+    await this.forgetUnread(params.recipientId);
     return row;
   }
 
   /**
-   * The recipient's notifications, newest first, capped by LIST_MAX.
-   * Keyset cursor on (created_at DESC, id DESC): `hasMore` is true when the
-   * server fetched one row beyond the page, so the client knows there is more.
-   * No count(*).
+   * The recipient's notifications, newest first: LIST_DEFAULT per page,
+   * never more than LIST_MAX. `unread` keeps only unread rows (the Unread
+   * tab), served by the partial unread index. Keyset cursor on
+   * (created_at DESC, id DESC); one extra row is fetched so `nextCursor` is
+   * set only when there is more. No OFFSET, no count(*). An empty cursor is
+   * the first page.
    */
-  async listForUser(userId: string, { cursor, limit }: { cursor?: string; limit?: number }) {
-    const take = Math.min(Math.max(limit ?? LIST_MAX, 1), LIST_MAX);
-    const after = cursor === undefined ? null : decodeCursor(cursor);
+  async listForUser(
+    userId: string,
+    { cursor, limit, unread }: { cursor?: string; limit?: number; unread?: boolean },
+  ) {
+    const take = Math.min(Math.max(limit ?? LIST_DEFAULT, 1), LIST_MAX);
+    const after = cursor ? decodeCursor(cursor) : null;
 
     const where: Record<string, unknown> = { recipientId: userId };
+    if (unread) where.readAt = null;
     if (after) {
       where.AND = [
         {
@@ -152,39 +197,78 @@ export class NotificationsService {
     };
   }
 
-  /** True when the recipient has at least one unread notification. Bounded
-   *  existence check on the partial index - no count(*), cheap on the hot
-   *  path (the bell badge on every page render). */
-  async hasUnread(userId: string): Promise<boolean> {
-    const row = await this.prisma.notification.findFirst({
+  /**
+   * The bell badge (spec §7 unread-count). Counts at most UNREAD_COUNT_CAP + 1
+   * rows on the partial unread index, so the work is bounded however many
+   * notifications a person has; `more` means "show 99+". Cached in Redis for
+   * a short time and cleared on every create / read / read-all, so the badge
+   * polled on every page does not reach Postgres each time. A Redis failure
+   * falls back to the database rather than failing the request.
+   */
+  async unreadCount(userId: string): Promise<UnreadCount> {
+    const key = this.unreadKey(userId);
+    try {
+      const cached = await this.redis.get(key);
+      if (cached !== null) {
+        const n = Number.parseInt(cached, 10);
+        if (Number.isFinite(n) && n >= 0) {
+          return { unreadCount: Math.min(n, UNREAD_COUNT_CAP), more: n > UNREAD_COUNT_CAP };
+        }
+      }
+    } catch (error) {
+      this.logger.warn(`Unread cache unavailable: ${(error as Error).message}`);
+    }
+
+    const rows = await this.prisma.notification.findMany({
       where: { recipientId: userId, readAt: null },
+      orderBy: { createdAt: 'desc' },
+      take: UNREAD_COUNT_CAP + 1,
       select: { id: true },
     });
-    return row !== null;
+    const n = rows.length;
+
+    try {
+      await this.redis.set(key, String(n), 'EX', UNREAD_CACHE_TTL_SECONDS);
+    } catch (error) {
+      this.logger.warn(`Could not cache the unread count: ${(error as Error).message}`);
+    }
+
+    return { unreadCount: Math.min(n, UNREAD_COUNT_CAP), more: n > UNREAD_COUNT_CAP };
   }
 
-  /** Mark one notification as read. 404 when it does not exist or is not
-   *  this recipient's - callers never learn about another person's row. */
+  /**
+   * Mark one notification as read (spec §7: owner only, 403 for anyone
+   * else). 404 when no such notification exists. Reading an already-read
+   * notification is a no-op and is not audited again.
+   */
   async markRead(userId: string, notificationId: string): Promise<{ id: string; read: boolean }> {
     const row = await this.prisma.notification.findFirst({
-      where: { id: notificationId, recipientId: userId },
-      select: { id: true, readAt: true },
+      where: { id: notificationId },
+      select: { id: true, readAt: true, recipientId: true },
     });
     if (!row) throw new NotFoundException('Notification not found.');
+    if (row.recipientId !== userId) {
+      throw new ForbiddenException('You can only change your own notifications.');
+    }
 
     if (row.readAt === null) {
-      await this.prisma.notification.update({
-        where: { id: notificationId },
+      // The recipient is part of the condition, so the write can only ever
+      // touch this person's own row.
+      const changed = await this.prisma.notification.updateMany({
+        where: { id: notificationId, recipientId: userId, readAt: null },
         data: { readAt: new Date() },
       });
-
-      await this.audit.logAction({
-        actorId: userId,
-        actorType: 'user',
-        action: 'notification_read',
-        entityType: 'notification',
-        entityId: notificationId,
-      });
+      // Two clicks at once: only the one that actually flipped the row is audited.
+      if (changed.count > 0) {
+        await this.forgetUnread(userId);
+        await this.audit.logAction({
+          actorId: userId,
+          actorType: 'user',
+          action: 'notification_read',
+          entityType: 'notification',
+          entityId: notificationId,
+        });
+      }
     }
 
     return { id: notificationId, read: true };
@@ -196,6 +280,7 @@ export class NotificationsService {
       where: { recipientId: userId, readAt: null },
       data: { readAt: new Date() },
     });
+    await this.forgetUnread(userId);
 
     await this.audit.logAction({
       actorId: userId,

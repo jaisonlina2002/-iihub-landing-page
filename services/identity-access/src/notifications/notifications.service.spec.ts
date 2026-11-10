@@ -1,5 +1,5 @@
 import { describe, expect, it, jest, beforeEach } from '@jest/globals';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 
 import { NotificationsService, decodeCursor, encodeCursor } from './notifications.service';
 
@@ -34,7 +34,8 @@ describe('NotificationsService', () => {
 
   const prisma = { notification } as any;
   const audit = { logAction: fn() };
-  const service = new NotificationsService(prisma, audit as any);
+  const redis = { get: fn(), set: fn(), del: fn() };
+  const service = new NotificationsService(prisma, audit as any, redis as any);
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -44,6 +45,9 @@ describe('NotificationsService', () => {
     notification.update.mockResolvedValue({ ...notifRow, readAt: new Date() });
     notification.updateMany.mockResolvedValue({ count: 3 });
     audit.logAction.mockResolvedValue(undefined);
+    redis.get.mockResolvedValue(null);
+    redis.set.mockResolvedValue('OK');
+    redis.del.mockResolvedValue(1);
   });
 
   describe('create', () => {
@@ -135,42 +139,82 @@ describe('NotificationsService', () => {
       );
     });
 
-    it('defaults limit to LIST_MAX', async () => {
+    it('defaults to 20 per page (spec §9)', async () => {
       await service.listForUser(USER, {});
       expect(notification.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ take: 51 }),
+        expect.objectContaining({ take: 21 }),
       );
+    });
+
+    it('treats an empty cursor as the first page, not an error', async () => {
+      await service.listForUser(USER, { cursor: '' });
+      expect(notification.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { recipientId: USER } }),
+      );
+    });
+
+    it('keeps only unread rows for the Unread tab', async () => {
+      await service.listForUser(USER, { unread: true });
+      expect(notification.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { recipientId: USER, readAt: null } }),
+      );
+    });
+
+    it('sets nextCursor from the last row when there is another page', async () => {
+      const rows = [notifRow, { ...notifRow, id: '39d1d7a0-7f6d-4a5c-b0a0-9d6f1b7f3f13' }];
+      notification.findMany.mockResolvedValue(rows);
+      const result = await service.listForUser(USER, { limit: 1 });
+      expect(result.notifications).toHaveLength(1);
+      expect(result.nextCursor).toBe(encodeCursor(notifRow));
     });
   });
 
-  describe('hasUnread', () => {
-    it('returns true when there are unread notifications', async () => {
-      notification.findFirst.mockResolvedValue({ id: 'n1' });
-      const result = await service.hasUnread(USER);
-      expect(result).toBe(true);
-      expect(notification.findFirst).toHaveBeenCalledWith({
+  describe('unreadCount', () => {
+    it('counts at most 100 unread rows on the partial index and caches the result', async () => {
+      notification.findMany.mockResolvedValue([{ id: 'a' }, { id: 'b' }]);
+      const result = await service.unreadCount(USER);
+
+      expect(result).toEqual({ unreadCount: 2, more: false });
+      expect(notification.findMany).toHaveBeenCalledWith({
         where: { recipientId: USER, readAt: null },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
         select: { id: true },
       });
+      expect(redis.set).toHaveBeenCalledWith(`notif:unread:${USER}`, '2', 'EX', 30);
     });
 
-    it('returns false when there are no unread notifications', async () => {
-      notification.findFirst.mockResolvedValue(null);
-      const result = await service.hasUnread(USER);
-      expect(result).toBe(false);
+    it('reports 99 and "more" beyond the cap', async () => {
+      notification.findMany.mockResolvedValue(Array.from({ length: 100 }, (_, i) => ({ id: `n${i}` })));
+      expect(await service.unreadCount(USER)).toEqual({ unreadCount: 99, more: true });
+    });
+
+    it('serves a cached count without touching Postgres', async () => {
+      redis.get.mockResolvedValue('4');
+      expect(await service.unreadCount(USER)).toEqual({ unreadCount: 4, more: false });
+      expect(notification.findMany).not.toHaveBeenCalled();
+    });
+
+    it('falls back to Postgres when Redis is down', async () => {
+      redis.get.mockRejectedValue(new Error('down'));
+      redis.set.mockRejectedValue(new Error('down'));
+      notification.findMany.mockResolvedValue([{ id: 'a' }]);
+      expect(await service.unreadCount(USER)).toEqual({ unreadCount: 1, more: false });
     });
   });
 
   describe('markRead', () => {
-    it('marks a notification as read and audits it', async () => {
-      notification.findFirst.mockResolvedValue({ id: 'n1', readAt: null });
+    it("marks the owner's notification read, clears the cached count and audits it", async () => {
+      notification.findFirst.mockResolvedValue({ id: 'n1', readAt: null, recipientId: USER });
+      notification.updateMany.mockResolvedValue({ count: 1 });
       const result = await service.markRead(USER, 'n1');
 
       expect(result).toEqual({ id: 'n1', read: true });
-      expect(notification.update).toHaveBeenCalledWith({
-        where: { id: 'n1' },
+      expect(notification.updateMany).toHaveBeenCalledWith({
+        where: { id: 'n1', recipientId: USER, readAt: null },
         data: { readAt: expect.any(Date) },
       });
+      expect(redis.del).toHaveBeenCalledWith(`notif:unread:${USER}`);
       expect(audit.logAction).toHaveBeenCalledWith({
         actorId: USER,
         actorType: 'user',
@@ -181,10 +225,23 @@ describe('NotificationsService', () => {
     });
 
     it('does not re-audit when already read', async () => {
-      notification.findFirst.mockResolvedValue({ id: 'n1', readAt: new Date() });
+      notification.findFirst.mockResolvedValue({ id: 'n1', readAt: new Date(), recipientId: USER });
       await service.markRead(USER, 'n1');
-      expect(notification.update).not.toHaveBeenCalled();
+      expect(notification.updateMany).not.toHaveBeenCalled();
       expect(audit.logAction).not.toHaveBeenCalled();
+    });
+
+    it('audits only once when two requests race', async () => {
+      notification.findFirst.mockResolvedValue({ id: 'n1', readAt: null, recipientId: USER });
+      notification.updateMany.mockResolvedValue({ count: 0 });
+      await service.markRead(USER, 'n1');
+      expect(audit.logAction).not.toHaveBeenCalled();
+    });
+
+    it("refuses someone else's notification with 403 and changes nothing", async () => {
+      notification.findFirst.mockResolvedValue({ id: 'n1', readAt: null, recipientId: ACTOR });
+      await expect(service.markRead(USER, 'n1')).rejects.toBeInstanceOf(ForbiddenException);
+      expect(notification.updateMany).not.toHaveBeenCalled();
     });
 
     it('throws 404 when notification does not exist', async () => {
@@ -210,6 +267,7 @@ describe('NotificationsService', () => {
         entityType: 'notification',
         entityId: USER,
       });
+      expect(redis.del).toHaveBeenCalledWith(`notif:unread:${USER}`);
     });
   });
 
@@ -223,9 +281,9 @@ describe('NotificationsService', () => {
       expect(decoded.id).toBe(id);
     });
 
-    it('rejects invalid cursor', () => {
-      expect(() => decodeCursor('not-a-valid-cursor')).toThrow();
-      expect(() => decodeCursor('abc|def')).toThrow();
+    it('rejects an invalid cursor with 400', () => {
+      expect(() => decodeCursor('not-a-valid-cursor')).toThrow(BadRequestException);
+      expect(() => decodeCursor('abc|def')).toThrow(BadRequestException);
     });
   });
 });

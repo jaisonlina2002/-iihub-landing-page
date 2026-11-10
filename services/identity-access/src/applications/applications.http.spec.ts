@@ -20,6 +20,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import { RedisModule } from '../redis/redis.module';
 import { AuditModule } from '../audit/audit.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { AuthModule } from '../auth/auth.module';
 import { SessionService } from '../auth/session/session.service';
 
@@ -61,6 +62,7 @@ describeStack('Applications over HTTP (org post <- individual resume)', () => {
         ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
         PrismaModule,
         AuditModule,
+        NotificationsModule,
         RedisModule,
         AuthModule,
         ApplicationsModule,

@@ -237,8 +237,11 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/applications/:id/resume': 'account-types:institution+organization',
   // Notifications: the recipient's own notifications, signed-in only.
   'GET /api/notifications/': 'account-types:individual+institution+organization',
+  'GET /api/notifications/unread-count': 'account-types:individual+institution+organization',
   'GET /api/notifications/has-unread': 'account-types:individual+institution+organization',
+  'PUT /api/notifications/:id/read': 'account-types:individual+institution+organization',
   'POST /api/notifications/:id/read': 'account-types:individual+institution+organization',
+  'POST /api/notifications/mark-all-read': 'account-types:individual+institution+organization',
   'POST /api/notifications/read-all': 'account-types:individual+institution+organization',
   // Organisation and institution logos: the account is resolved from the
   // session (active admin of that account), individuals and non-admins 403.

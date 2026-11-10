@@ -113,6 +113,11 @@ export class RateLimitService {
     return this.check(`rate:user:${userId}`, RATE_LIMITS.USER);
   }
 
+  /** Listing notifications, keyed by the person (spec: 30 a minute). */
+  async checkNotificationsList(userId: string) {
+    return this.check(`rate:notifications-list:${userId}`, RATE_LIMITS.NOTIFICATIONS_LIST);
+  }
+
   /** Coarse flood tripwire on authenticated traffic, per IP. Not a control. */
   async checkIpCeiling(ip: string) {
     return this.check(`rate:ip-ceiling:${ip}`, RATE_LIMITS.IP_CEILING);

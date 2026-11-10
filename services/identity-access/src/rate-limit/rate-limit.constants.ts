@@ -70,6 +70,13 @@ export const RATE_LIMITS = {
     maxAttempts: 300,
     windowSeconds: 60,
   },
+  // GET /api/notifications (Sprint 6 spec §10: "list 30/min"). Keyed by user
+  // id. The bell polls the cheap unread-count route, not this one, so 30 a
+  // minute is far above a person paging through the list.
+  NOTIFICATIONS_LIST: {
+    maxAttempts: 30,
+    windowSeconds: 60,
+  },
   // A coarse per-IP tripwire on authenticated traffic, alongside the user
   // bucket. It is NOT the control - at 6,000/min it cannot be, because a
   // campus genuinely produces thousands of requests a minute. It only catches

@@ -15,6 +15,7 @@ import { describeWithDatabaseAndRedis } from '../../test/support/integration-gat
 import { PDF, MIME } from '../../test/support/attachment-fixtures';
 import type { Prisma } from '../generated/prisma/client';
 import { AuditModule } from '../audit/audit.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { OTP_PROVIDER } from '../otp/otp.constants';
 import type { OtpProvider } from '../otp/otp-provider.interface';
 import { POST_TYPE_CODES, POST_TYPES } from '../posts/post-types.constants';
@@ -115,6 +116,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
         ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
         PrismaModule,
         AuditModule,
+        NotificationsModule,
         RedisModule,
         AuthModule,
         PostsModule,

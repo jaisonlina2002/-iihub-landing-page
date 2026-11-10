@@ -3,7 +3,7 @@ import 'dotenv/config';
 
 import { randomUUID } from 'node:crypto';
 
-import { expect, it, jest, beforeAll, afterAll } from '@jest/globals';
+import { afterAll, beforeAll, expect, it, jest } from '@jest/globals';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
@@ -12,25 +12,26 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 
 import { describeWithDatabaseAndRedis } from '../../test/support/integration-gates';
+import { AuditModule } from '../audit/audit.module';
+import { AuthModule } from '../auth/auth.module';
+import { SessionService } from '../auth/session/session.service';
 import { OTP_PROVIDER } from '../otp/otp.constants';
 import type { OtpProvider } from '../otp/otp-provider.interface';
-import { NotificationsModule } from './notifications.module';
 import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import { RedisModule } from '../redis/redis.module';
-import { AuditModule } from '../audit/audit.module';
-import { AuthModule } from '../auth/auth.module';
-import { SessionService } from '../auth/session/session.service';
+import { NotificationsModule } from './notifications.module';
+import { NotificationsService } from './notifications.service';
 
 /**
- * Notifications over real HTTP (Postgres + Redis): an individual applies to a
- * post, the org admin decides on it, and both parties see notifications. The
- * unread count is bounded (existence check on the partial index - no count(*)).
+ * Notification CRUD API over real HTTP (Postgres + Redis), against the
+ * Sprint 6 spec §7 / §10 and the backend side of TC_NOTIF_001-012: unread
+ * count, paging and isolation between people, the Unread filter, owner-only
+ * mark-read (403), mark-all limited to the caller, audit rows, the 30/min
+ * list limit, and the old route names still answering for the web bell.
  */
-const describeStack = describeWithDatabaseAndRedis(
-  'Notifications over HTTP (Postgres + Redis)',
-);
+const describeStack = describeWithDatabaseAndRedis('Notification CRUD API over HTTP (Postgres + Redis)');
 
 const noOpOtp: OtpProvider = {
   name: 'noop-otp',
@@ -38,22 +39,24 @@ const noOpOtp: OtpProvider = {
   sendSms: jest.fn(async () => undefined),
 };
 
-interface Fixture {
+interface Person {
   userId: string;
   token: string;
 }
 
-describeStack('Notifications over HTTP (Postgres + Redis)', () => {
+interface ListBody {
+  notifications: { id: string; type: string; read: boolean; createdAt: string; actor: { name: string } | null }[];
+  nextCursor: string | null;
+}
+
+describeStack('Notification CRUD API over HTTP (Postgres + Redis)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
   let redis: Redis;
   let sessions: SessionService;
-  let applicant: Fixture;
-  let orgAdmin: Fixture;
-  let orgId: string;
-  let postId: string;
+  let notifications: NotificationsService;
   const userIds: string[] = [];
-  const orgIds: string[] = [];
+  let suffix: string;
 
   beforeAll(async () => {
     process.env.JWT_SECRET ||= 'notifications-integration-secret';
@@ -73,186 +76,218 @@ describeStack('Notifications over HTTP (Postgres + Redis)', () => {
       .compile();
 
     app = moduleRef.createNestApplication();
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        forbidNonWhitelisted: true,
-        transform: true,
-      }),
-    );
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     await app.init();
 
     prisma = app.get(PrismaService);
     redis = app.get(REDIS_CLIENT);
     sessions = app.get(SessionService);
-
-    const suffix = randomUUID().replace(/-/g, '').slice(0, 12);
-
-    const createUser = async (key: string, accountType: string): Promise<Fixture> => {
-      const user = await prisma.user.create({
-        data: {
-          fullName: `Notification ${key}`,
-          firstName: 'Notification',
-          email: `${key}-${suffix}@notif.test`,
-          username: `${(key + suffix).toLowerCase()}.n`,
-          consentAt: new Date(),
-          accountType,
-          accountState: 'active',
-          emailVerified: true,
-        },
-        select: { id: true },
-      });
-      userIds.push(user.id);
-      const session = await sessions.createSession(user.id);
-      return { userId: user.id, token: session.accessToken };
-    };
-
-    applicant = await createUser('applicant', 'individual');
-    orgAdmin = await createUser('orgadmin', 'organization');
-
-    const org = await prisma.organization.create({
-      data: {
-        legalName: `Notification Org ${suffix}`,
-        domain: `notif-org-${suffix}.test`,
-        orgType: 'company',
-        status: 'approved',
-        verified: true,
-        slug: `notif-org-${suffix}`,
-      },
-      select: { id: true },
-    });
-    orgId = org.id;
-    orgIds.push(orgId);
-    await prisma.orgMember.create({
-      data: { orgId, userId: orgAdmin.userId, role: 'admin', status: 'active' },
-    });
-
-    const post = await prisma.post.create({
-      data: {
-        accountType: 'organization',
-        accountId: orgId,
-        authorId: orgAdmin.userId,
-        postType: 'internship_opening',
-        status: 'published',
-        title: 'Notification Test Post',
-        body: 'A post for notification testing.',
-        publishedAt: new Date(),
-      },
-      select: { id: true },
-    });
-    postId = post.id;
+    notifications = app.get(NotificationsService);
+    suffix = randomUUID().replace(/-/g, '').slice(0, 10);
   }, 60000);
 
   afterAll(async () => {
     await prisma.notification.deleteMany({ where: { recipientId: { in: userIds } } });
-    await prisma.postApplication.deleteMany({ where: { postId } });
-    await prisma.post.deleteMany({ where: { id: postId } });
-    await prisma.orgMember.deleteMany({ where: { orgId } });
-    await prisma.organization.deleteMany({ where: { id: orgId } });
-    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await prisma.auditLog.deleteMany({ where: { actorId: { in: userIds } } }).catch(() => undefined);
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } }).catch(() => undefined);
     await redis.quit();
     await app.close();
   }, 60000);
 
   const api = () => request(app.getHttpServer());
-  const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
+  const bearer = (person: Person) => ({ authorization: `Bearer ${person.token}` });
 
-  it('applies to a post and gets a notification', async () => {
-    const created = await api()
-      .post('/api/applications')
-      .set(bearer(applicant.token))
-      .send({ postId, note: 'I would like to apply.' })
-      .expect(201);
+  let counter = 0;
+  const person = async (accountType = 'individual'): Promise<Person> => {
+    counter += 1;
+    const key = `n${counter}${suffix}`;
+    const user = await prisma.user.create({
+      data: {
+        fullName: `Notify Person ${counter}`,
+        firstName: 'Notify',
+        email: `${key}@notif.test`,
+        username: `${key}.np`,
+        consentAt: new Date(),
+        accountType,
+        accountState: 'active',
+        emailVerified: true,
+      },
+      select: { id: true },
+    });
+    userIds.push(user.id);
+    const session = await sessions.createSession(user.id);
+    return { userId: user.id, token: session.accessToken };
+  };
 
-    expect(created.body).toEqual({ status: 'submitted' });
-  });
-
-  it('the org admin sees a notification when they shortlist an application', async () => {
-    // Create an application first
-    await api()
-      .post('/api/applications')
-      .set(bearer(applicant.token))
-      .send({ postId, note: 'Please shortlist me.' })
-      .expect(201);
-
-    // Org admin shortlists it
-    const [application] = (
-      await api()
-        .get('/api/applications/received')
-        .set(bearer(orgAdmin.token))
-        .expect(200)
-    ).body.applications as { id: string; status: string }[];
-
-    await api()
-      .patch(`/api/applications/${application.id}`)
-      .set(bearer(orgAdmin.token))
-      .send({ status: 'shortlisted' })
-      .expect(200);
-
-    // Org admin should now have a notification
-    const state = await api()
-      .get('/api/notifications/has-unread')
-      .set(bearer(orgAdmin.token))
-      .expect(200);
-
-    expect(state.body.unreadCount).toBeGreaterThan(0);
-  });
-
-  it('the applicant sees a notification when their application is shortlisted', async () => {
-    const state = await api()
-      .get('/api/notifications/has-unread')
-      .set(bearer(applicant.token))
-      .expect(200);
-
-    expect(state.body.unreadCount).toBeGreaterThan(0);
-  });
-
-  it('lists notifications with cursor paging', async () => {
-    const list = await api()
-      .get('/api/notifications')
-      .set(bearer(applicant.token))
-      .expect(200);
-
-    const body = list.body as { notifications: { id: string; type: string; read: boolean }[]; nextCursor: string | null };
-    expect(body.notifications.length).toBeGreaterThan(0);
-    expect(body.notifications[0]).toHaveProperty('id');
-    expect(body.notifications[0]).toHaveProperty('type');
-    expect(body.notifications[0]).toHaveProperty('read');
-    expect(body.notifications[0]).toHaveProperty('createdAt');
-  });
-
-  it('marks a notification as read', async () => {
-    const list = await api()
-      .get('/api/notifications')
-      .set(bearer(applicant.token))
-      .expect(200);
-
-    const body = list.body as { notifications: { id: string; read: boolean }[] };
-    const unread = body.notifications.find((n) => !n.read);
-
-    if (unread) {
-      const marked = await api()
-        .post(`/api/notifications/${unread.id}/read`)
-        .set(bearer(applicant.token))
-        .expect(200);
-
-      expect(marked.body).toEqual({ id: unread.id, read: true });
+  /** Writes `n` like-notifications for `to` from `from`, oldest first, through the real writer. */
+  const notify = async (to: Person, from: Person, n: number) => {
+    for (let i = 0; i < n; i += 1) {
+      await notifications.create({ recipientId: to.userId, actorId: from.userId, type: 'like' });
     }
+  };
+
+  it('refuses every route without a session (401)', async () => {
+    await api().get('/api/notifications').expect(401);
+    await api().get('/api/notifications/unread-count').expect(401);
+    await api().put(`/api/notifications/${randomUUID()}/read`).expect(401);
+    await api().post('/api/notifications/mark-all-read').expect(401);
   });
 
-  it('marks all notifications as read', async () => {
-    const result = await api()
-      .post('/api/notifications/read-all')
-      .set(bearer(applicant.token))
-      .expect(200);
+  it('TC_NOTIF_001: the unread count goes up as notifications arrive', async () => {
+    const me = await person();
+    const other = await person();
 
-    expect(result.body.count).toBeGreaterThanOrEqual(0);
+    expect((await api().get('/api/notifications/unread-count').set(bearer(me)).expect(200)).body).toEqual({
+      unreadCount: 0,
+      more: false,
+    });
 
-    const state = await api()
-      .get('/api/notifications/has-unread')
-      .set(bearer(applicant.token))
-      .expect(200);
+    await notify(me, other, 3);
 
-    expect(state.body.unreadCount).toBe(0);
+    // The cached 0 from the call above must not survive the new rows.
+    expect((await api().get('/api/notifications/unread-count').set(bearer(me)).expect(200)).body).toEqual({
+      unreadCount: 3,
+      more: false,
+    });
   });
+
+  it('does not notify a person about their own action', async () => {
+    const me = await person();
+    await notify(me, me, 1);
+    expect((await api().get('/api/notifications/unread-count').set(bearer(me)).expect(200)).body.unreadCount).toBe(0);
+  });
+
+  it('TC_NOTIF_002: pages 20 at a time, newest first, and never shows another person\'s rows', async () => {
+    const me = await person();
+    const neighbour = await person();
+    const actor = await person();
+    await notify(me, actor, 25);
+    await notify(neighbour, actor, 4);
+
+    // An empty cursor is the first page (the web bell sends one).
+    const first = (await api().get('/api/notifications?cursor=').set(bearer(me)).expect(200)).body as ListBody;
+    expect(first.notifications).toHaveLength(20);
+    expect(first.nextCursor).toEqual(expect.any(String));
+
+    const second = (
+      await api()
+        .get(`/api/notifications?cursor=${encodeURIComponent(first.nextCursor as string)}`)
+        .set(bearer(me))
+        .expect(200)
+    ).body as ListBody;
+    expect(second.notifications).toHaveLength(5);
+    expect(second.nextCursor).toBeNull();
+
+    const all = [...first.notifications, ...second.notifications];
+    expect(new Set(all.map((n) => n.id)).size).toBe(25);
+    const times = all.map((n) => Date.parse(n.createdAt));
+    expect([...times].sort((a, b) => b - a)).toEqual(times);
+
+    const theirs = await prisma.notification.findMany({ where: { recipientId: neighbour.userId }, select: { id: true } });
+    for (const row of theirs) expect(all.map((n) => n.id)).not.toContain(row.id);
+  });
+
+  it('filters to unread rows for the Unread tab', async () => {
+    const me = await person();
+    const actor = await person();
+    await notify(me, actor, 3);
+    const [newest] = ((await api().get('/api/notifications').set(bearer(me)).expect(200)).body as ListBody).notifications;
+    await api().put(`/api/notifications/${newest.id}/read`).set(bearer(me)).expect(200);
+
+    const unread = (await api().get('/api/notifications?unread=true').set(bearer(me)).expect(200)).body as ListBody;
+    expect(unread.notifications).toHaveLength(2);
+    expect(unread.notifications.every((n) => !n.read)).toBe(true);
+  });
+
+  it('rejects a bad cursor, limit or filter with 400', async () => {
+    const me = await person();
+    await api().get('/api/notifications?cursor=not-a-cursor').set(bearer(me)).expect(400);
+    await api().get('/api/notifications?limit=51').set(bearer(me)).expect(400);
+    await api().get('/api/notifications?unread=yes').set(bearer(me)).expect(400);
+    await api().get('/api/notifications?recipientId=someone').set(bearer(me)).expect(400);
+  });
+
+  it('marks the owner\'s notification read once, and audits it', async () => {
+    const me = await person();
+    const actor = await person();
+    await notify(me, actor, 1);
+    const [row] = ((await api().get('/api/notifications').set(bearer(me)).expect(200)).body as ListBody).notifications;
+
+    expect((await api().put(`/api/notifications/${row.id}/read`).set(bearer(me)).expect(200)).body).toEqual({
+      id: row.id,
+      read: true,
+    });
+    await api().put(`/api/notifications/${row.id}/read`).set(bearer(me)).expect(200);
+
+    const audits = await prisma.auditLog.findMany({
+      where: { actorId: me.userId, action: 'notification_read', entityId: row.id },
+    });
+    expect(audits).toHaveLength(1);
+    expect((await api().get('/api/notifications/unread-count').set(bearer(me)).expect(200)).body.unreadCount).toBe(0);
+  });
+
+  it('refuses to mark someone else\'s notification (403) and leaves it unread', async () => {
+    const owner = await person();
+    const intruder = await person();
+    const actor = await person();
+    await notify(owner, actor, 1);
+    const row = await prisma.notification.findFirstOrThrow({ where: { recipientId: owner.userId }, select: { id: true } });
+
+    await api().put(`/api/notifications/${row.id}/read`).set(bearer(intruder)).expect(403);
+    await api().post(`/api/notifications/${row.id}/read`).set(bearer(intruder)).expect(403);
+
+    const after = await prisma.notification.findUniqueOrThrow({ where: { id: row.id }, select: { readAt: true } });
+    expect(after.readAt).toBeNull();
+  });
+
+  it('answers 404 for a missing notification and 400 for a malformed id', async () => {
+    const me = await person();
+    await api().put(`/api/notifications/${randomUUID()}/read`).set(bearer(me)).expect(404);
+    await api().put('/api/notifications/not-a-uuid/read').set(bearer(me)).expect(400);
+  });
+
+  it('TC_NOTIF_003: mark-all-read changes only the caller\'s rows', async () => {
+    const me = await person();
+    const neighbour = await person();
+    const actor = await person();
+    await notify(me, actor, 2);
+    await notify(neighbour, actor, 2);
+
+    expect((await api().post('/api/notifications/mark-all-read').set(bearer(me)).expect(200)).body).toEqual({ count: 2 });
+
+    expect((await api().get('/api/notifications/unread-count').set(bearer(me)).expect(200)).body.unreadCount).toBe(0);
+    expect((await api().get('/api/notifications/unread-count').set(bearer(neighbour)).expect(200)).body.unreadCount).toBe(2);
+    expect(
+      await prisma.auditLog.count({ where: { actorId: me.userId, action: 'notification_read_all' } }),
+    ).toBe(1);
+  });
+
+  it('keeps the old route names working for the current web bell', async () => {
+    const me = await person();
+    const actor = await person();
+    await notify(me, actor, 2);
+
+    expect((await api().get('/api/notifications/has-unread').set(bearer(me)).expect(200)).body).toEqual({
+      unreadCount: 2,
+      more: false,
+    });
+    const [row] = ((await api().get('/api/notifications').set(bearer(me)).expect(200)).body as ListBody).notifications;
+    await api().post(`/api/notifications/${row.id}/read`).set(bearer(me)).expect(200);
+    expect((await api().post('/api/notifications/read-all').set(bearer(me)).expect(200)).body).toEqual({ count: 1 });
+  });
+
+  it('limits listing to 30 a minute per person, with Retry-After (429)', async () => {
+    const me = await person();
+    const other = await person();
+    for (let i = 0; i < 30; i += 1) {
+      await api().get('/api/notifications').set(bearer(me)).expect(200);
+    }
+    const refused = await api().get('/api/notifications').set(bearer(me)).expect(429);
+    expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
+
+    // The bucket is per person: someone else on the same IP is unaffected,
+    // and the badge route is not part of the list bucket.
+    await api().get('/api/notifications').set(bearer(other)).expect(200);
+    await api().get('/api/notifications/unread-count').set(bearer(me)).expect(200);
+  }, 60000);
 });

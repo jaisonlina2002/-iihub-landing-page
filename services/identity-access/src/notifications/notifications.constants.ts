@@ -40,5 +40,19 @@ export const NOTIFICATION_LINK: Record<NotificationType, 'post' | 'application'>
   application_rejected: 'application',
 };
 
-/** How many rows one list endpoint returns, newest first. */
+/** Most rows one list request may ask for, newest first. */
 export const LIST_MAX = 50;
+
+/** Rows per page when the caller does not say (Sprint 6 spec §9: 20 per page). */
+export const LIST_DEFAULT = 20;
+
+/**
+ * The unread badge counts at most this many rows and shows "99+" beyond it,
+ * so the count is a bounded scan of the partial unread index - never a
+ * count(*) over a person's whole history.
+ */
+export const UNREAD_COUNT_CAP = 99;
+
+/** Redis key and lifetime of the cached unread count. Cleared on every change. */
+export const UNREAD_CACHE_PREFIX = 'notif:unread:';
+export const UNREAD_CACHE_TTL_SECONDS = 30;

@@ -58,6 +58,17 @@ export class RateLimitGuard implements CanActivate {
       }
     }
 
+    // Per-person route buckets on authenticated routes. Enforced under test
+    // too, like the sign-in buckets, because the suites assert them.
+    const userId = request.auth?.userId;
+    if (userId && request.method === 'GET' && request.route?.path === '/api/notifications') {
+      const listed = await this.rateLimitService.checkNotificationsList(userId);
+      if (!listed.allowed) {
+        return this.reject(context, listed.retryAfter);
+      }
+      return true;
+    }
+
     const bucket = this.bucketFor(request.route?.path ?? '');
     if (!bucket) return true;
 
