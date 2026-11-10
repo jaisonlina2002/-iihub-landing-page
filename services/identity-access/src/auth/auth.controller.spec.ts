@@ -1,4 +1,4 @@
-import { jest } from '@jest/globals';
+﻿import { jest } from '@jest/globals';
 import { HttpException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import type { Response } from 'express';
@@ -13,6 +13,7 @@ import { LoginDto } from './dto/login.dto';
 import { RegistrationService } from './registration/registration.service';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
 import { SessionService } from './session/session.service';
+import { SignInDeviceService } from './session/sign-in-device.service';
 import { TrustedDeviceService } from './session/trusted-device.service';
 
 describe('AuthController', () => {
@@ -29,6 +30,19 @@ describe('AuthController', () => {
     isTrusted: jest.fn<TrustedDeviceService['isTrusted']>(),
     issue: jest.fn<TrustedDeviceService['issue']>(),
     revokeAll: jest.fn<TrustedDeviceService['revokeAll']>(),
+    resolveDevice: jest.fn<TrustedDeviceService['resolveDevice']>(),
+  };
+
+  // The sign-in path records the device; a known device raises no alert.
+  const mockSignInDevice = {
+    record: jest.fn<SignInDeviceService['record']>(async () => ({
+      device: { id: 'd-1', label: 'Chrome on Windows', maskedIp: '203.0.113.x', lastSeenAt: new Date() },
+      isNew: false,
+      isFirstDevice: false,
+      cookieValue: 'u-1.secret',
+      deviceHash: 'hash-1',
+      cookie: 'i2hub_did=u-1.secret',
+    })),
   };
 
   const mockAudit = {
@@ -137,6 +151,10 @@ describe('AuthController', () => {
           useValue: mockTrusted,
         },
         {
+          provide: SignInDeviceService,
+          useValue: mockSignInDevice,
+        },
+        {
           provide: AuditService,
           useValue: mockAudit,
         },
@@ -169,7 +187,7 @@ describe('AuthController', () => {
       headers: { 'user-agent': 'jest' },
     } as never;
 
-    it('provisions the account with the caller’s IP and user agent', async () => {
+    it('provisions the account with the callerâ€™s IP and user agent', async () => {
       const result = await controller.register(dto, request);
 
       expect(mockRegistration.register).toHaveBeenCalledWith(dto, {
@@ -242,7 +260,7 @@ describe('AuthController', () => {
     expect(mockRegistration.completeEmailVerification).toHaveBeenCalledWith(
       'user@example.com',
     );
-    expect(mockSessions.createSession).toHaveBeenCalledWith('u-1');
+    expect(mockSessions.createSession).toHaveBeenCalledWith('u-1', 'hash-1');
     expect(result).toMatchObject({
       message: 'Verification code verified',
       accountState: 'active',
@@ -614,7 +632,7 @@ describe('AuthController', () => {
         user: { email: 'user@iihub.test', username: 'user' },
       });
       expect(issue).not.toHaveBeenCalled();
-      expect(mockSessions.createSession).toHaveBeenCalledWith('u-1');
+      expect(mockSessions.createSession).toHaveBeenCalledWith('u-1', 'hash-1');
       const cookies = append.mock.calls.map((call) => String(call[1]));
       expect(cookies.some((c) => c.startsWith('i2hub_at=a;'))).toBe(true);
       expect(mockAudit.logAction).toHaveBeenCalledWith(
@@ -734,7 +752,7 @@ describe('AuthController', () => {
       });
     });
 
-    it('logout revokes the caller’s own session, audits it and clears cookies', async () => {
+    it('logout revokes the callerâ€™s own session, audits it and clears cookies', async () => {
       mockSessions.revoke.mockResolvedValue(undefined);
       mockAudit.logAction.mockResolvedValue(undefined);
 

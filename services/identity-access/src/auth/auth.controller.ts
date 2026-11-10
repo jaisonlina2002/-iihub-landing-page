@@ -29,6 +29,7 @@ import { RegistrationService } from './registration/registration.service';
 import { ACCOUNT_STATES } from './registration/registration.constants';
 import {
   ACCESS_TOKEN_COOKIE,
+  DEVICE_COOKIE,
   REFRESH_TOKEN_COOKIE,
   TRUSTED_DEVICE_COOKIE,
   clearCookie,
@@ -43,6 +44,7 @@ import {
 import { SessionExpiredException } from './session/session-expired.exception';
 import { sessionCookies } from './session/session-cookies';
 import { SessionService } from './session/session.service';
+import { SignInDeviceService } from './session/sign-in-device.service';
 import { TrustedDeviceService } from './session/trusted-device.service';
 import type { SessionPrincipal } from './session/session.types';
 
@@ -75,6 +77,7 @@ export class AuthController {
     private readonly registrationService: RegistrationService,
     private readonly sessionService: SessionService,
     private readonly trustedDevices: TrustedDeviceService,
+    private readonly signInDevice: SignInDeviceService,
     private readonly audit: AuditService,
   ) {}
 
@@ -161,7 +164,14 @@ export class AuthController {
     // the code below.
     const trustedCookie = parseCookies(request.headers.cookie)[TRUSTED_DEVICE_COOKIE];
     if (await this.trustedDevices.isTrusted(user.userId, trustedCookie)) {
-      const tokens = await this.sessionService.createSession(user.userId);
+      // The device is recorded before the session is created, so the session
+      // names the device it belongs to (M2-6-12A).
+      const device = await this.signInDevice.record(user.userId, {
+        deviceCookie: parseCookies(request.headers.cookie)[DEVICE_COOKIE],
+        userAgent: request.headers['user-agent'],
+        ipAddress: request.ip,
+      });
+      const tokens = await this.sessionService.createSession(user.userId, device.deviceHash);
 
       await this.audit.logAction({
         actorId: user.userId,
@@ -177,6 +187,7 @@ export class AuthController {
       for (const cookie of sessionCookies(tokens)) {
         response.append('Set-Cookie', cookie);
       }
+      response.append('Set-Cookie', device.cookie);
 
       return {
         otpSent: false,
@@ -385,7 +396,14 @@ export class AuthController {
       };
     }
 
-    const tokens = await this.sessionService.createSession(account.id);
+    // The device is recorded before the session is created, so the session
+    // names the device it belongs to (M2-6-12A).
+    const device = await this.signInDevice.record(account.id, {
+      deviceCookie: parseCookies(request.headers.cookie)[DEVICE_COOKIE],
+      userAgent: request.headers['user-agent'],
+      ipAddress: request.ip,
+    });
+    const tokens = await this.sessionService.createSession(account.id, device.deviceHash);
 
     await this.audit.logAction({
       actorId: account.id,
@@ -413,6 +431,7 @@ export class AuthController {
         path: '/api/auth',
       }),
     );
+    response.append('Set-Cookie', device.cookie);
 
     // "Remember this device" was ticked and the code was correct: this browser
     // may skip the code for the next 30 days (the password is still asked).

@@ -160,6 +160,13 @@ describeStack('Forgot / reset password (HTTP)', () => {
 
   afterAll(async () => {
     await clearRateKeys();
+    // A sign-in raises the new-device alert (M2-6-12C) and changing the
+    // password raises the password-change alert; notifications.user_id is ON
+    // DELETE RESTRICT, so they go before the user.
+    const users = await prisma.user.findMany({ where: { email: EMAIL }, select: { id: true } });
+    const ids = users.map((u) => u.id);
+    await prisma.notification.deleteMany({ where: { userId: { in: ids } } });
+    await prisma.userDevice.deleteMany({ where: { userId: { in: ids } } });
     await prisma.user.deleteMany({ where: { email: EMAIL } });
     await redis.quit();
     await app.close();

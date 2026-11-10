@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, HttpStatus, Patch, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Put, Req } from '@nestjs/common';
 import type { Request } from 'express';
 
 import { CurrentSession } from '../auth/session/session.decorators';
@@ -13,6 +13,7 @@ import {
   UpdateNameDto,
   VerifyContactDto,
 } from './dto/account.dto';
+import { LoginActivityService } from './login-activity.service';
 
 /**
  * The signed-in person's own sign-in details. Every route needs a live session
@@ -22,12 +23,17 @@ import {
  *   POST /api/account/password            change the password (current one required)
  *   POST /api/account/contact/send-code   verify, or start changing, the email or mobile
  *   POST /api/account/contact/verify      enter the code to finish
+ *   GET  /api/account/sessions            where you are signed in
+ *   DELETE /api/account/sessions/:id      end one session
+ *   DELETE /api/account/sessions          end every other session
+ *   GET  /api/account/login-activity      recent sign-ins
  */
 @Controller('api/account')
 export class AccountController {
   constructor(
     private readonly account: AccountService,
     private readonly deletion: AccountDeletionService,
+    private readonly loginActivity: LoginActivityService,
   ) {}
 
   private context(session: SessionPrincipal, request: Request): RequestContext {
@@ -95,5 +101,39 @@ export class AccountController {
     @Req() request: Request,
   ) {
     return this.account.verifyContact(session.userId, dto, this.context(session, request));
+  }
+
+  /**
+   * Where the person is signed in (M2-6-12A). The network is masked and the
+   * session making the request is marked, so it is obvious which is this one.
+   */
+  @Get('sessions')
+  sessions(@CurrentSession() session: SessionPrincipal) {
+    return this.loginActivity.listSessions(session.userId, session.sessionId);
+  }
+
+  /** Ends one session. Its token stops working at once (TC_LOGIN_002). */
+  @Delete('sessions/:id')
+  @HttpCode(HttpStatus.OK)
+  async signOutSession(
+    @CurrentSession() session: SessionPrincipal,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    await this.loginActivity.signOutSession(session.userId, id, session.sessionId);
+    return { message: 'Session signed out.' };
+  }
+
+  /** Ends every session except the one making the request. */
+  @Delete('sessions')
+  @HttpCode(HttpStatus.OK)
+  async signOutOtherSessions(@CurrentSession() session: SessionPrincipal) {
+    const revoked = await this.loginActivity.signOutOtherSessions(session.userId, session.sessionId);
+    return { message: 'Other sessions signed out.', revoked };
+  }
+
+  /** Recent sign-ins, newest first, failures included (TC_LOGIN_003). */
+  @Get('login-activity')
+  recentSignIns(@CurrentSession() session: SessionPrincipal) {
+    return this.loginActivity.listSignIns(session.userId);
   }
 }

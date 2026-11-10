@@ -8,6 +8,13 @@ export const ACCESS_TOKEN_COOKIE = 'i2hub_at';
 export const REFRESH_TOKEN_COOKIE = 'i2hub_rt';
 /** Proves this browser passed the emailed code before ("remember this device"). */
 export const TRUSTED_DEVICE_COOKIE = 'i2hub_td';
+/**
+ * Names the device a person signed in from (M2-6-12A), so "where am I signed
+ * in" can tell their browsers apart. It carries a random secret; only its
+ * SHA-256 is stored, so the cookie cannot be replayed even if the device
+ * table leaks.
+ */
+export const DEVICE_COOKIE = 'i2hub_did';
 
 /** Parses a Cookie request header into a name -> value map. */
 export function parseCookies(header?: string): Record<string, string> {

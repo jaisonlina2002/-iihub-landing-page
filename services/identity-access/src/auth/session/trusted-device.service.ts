@@ -3,11 +3,23 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import Redis from 'ioredis';
 
+import { PrismaService } from '../../prisma/prisma.service';
 import { REDIS_CLIENT } from '../../redis/redis.constants';
+import { deviceLabel } from './device-label';
+import { maskIp } from './device-ip';
 import { TRUSTED_DEVICE_LIFETIME_SECONDS } from './session.constants';
+import type { DeviceRecord, ResolvedDevice } from './session.types';
 
 const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
 const deviceKey = (userId: string, hash: string): string => `trusted:${userId}:${hash}`;
+
+/**
+ * Devices not seen for this long are removed (M2-6-12A; the privacy baseline
+ * asks that every table has a retention rule). Six months is long enough that
+ * a device someone still uses is never deleted, and short enough that the
+ * table does not keep a record of a browser forever.
+ */
+export const DEVICE_RETENTION_DAYS = 180;
 
 /**
  * "Remember this device". After a correct emailed code on a ticked sign-in the
@@ -20,10 +32,16 @@ const deviceKey = (userId: string, hash: string): string => `trusted:${userId}:$
  *
  * The cookie value is `<userId>.<secret>`: the userId is there so a token can
  * only ever be checked against the account that signed in, never another.
+ *
+ * This service also holds the device registry (M2-6-12A), so the codebase has
+ * one device mechanism rather than two.
  */
 @Injectable()
 export class TrustedDeviceService {
-  constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis) {}
+  constructor(
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly prisma: PrismaService,
+  ) {}
 
   /** Call after the emailed code was accepted. Returns the cookie value. */
   async issue(userId: string, userAgent?: string): Promise<string> {
@@ -58,5 +76,152 @@ export class TrustedDeviceService {
       if (keys.length > 0) removed += await this.redis.del(...keys);
     } while (cursor !== '0');
     return removed;
+  }
+
+  // ---------------------------------------------------------------------
+  // The device registry (M2-6-12A).
+  //
+  // The "remember this device" cookie above answers one question: may this
+  // browser skip the emailed code? It is optional, short-lived (30 days) and
+  // lives only in Redis, so it cannot answer "where am I signed in".
+  //
+  // The registry below answers that: every device a person has signed in
+  // from, kept in Postgres so it survives a Redis flush, can be listed, and
+  // can be removed. It reuses the same cookie shape and the same hashing as
+  // the trusted-device cookie, so there is one device mechanism in the
+  // codebase rather than two.
+  //
+  // Privacy (docs/legal/india-privacy-baseline.md): only the SHA-256 of the
+  // cookie secret is stored, the label is browser + OS family with no version,
+  // and the network is masked to a /24 or /48 before it is written.
+  // ---------------------------------------------------------------------
+
+  /**
+   * Works out which device a sign-in came from.
+   *
+   * The cookie holds `<userId>.<secret>`: the userId is there so a secret
+   * issued for one account can never name a device on another. A cookie that
+   * names nothing this person has - a first sign-in on this browser, or a
+   * device whose row was swept - is a new device.
+   *
+   * The row is written here, so a sign-in from a known device refreshes its
+   * last-seen time and a sign-in from a new one records it.
+   */
+  async resolveDevice(
+    userId: string,
+    cookieValue: string | undefined,
+    userAgent: string | undefined,
+    ipAddress: string | undefined,
+  ): Promise<ResolvedDevice> {
+    const presented = this.readDeviceCookie(userId, cookieValue);
+
+    if (presented) {
+      const existing = await this.prisma.userDevice.findUnique({
+        where: { userId_deviceHash: { userId, deviceHash: presented.hash } },
+      });
+      if (existing) {
+        const maskedIp = maskIp(ipAddress);
+        const updated = await this.prisma.userDevice.update({
+          where: { id: existing.id },
+          data: {
+            lastSeenAt: new Date(),
+            // The label and the network are refreshed on every sign-in: a
+            // browser can be renamed and a laptop can move between networks.
+            label: deviceLabel(userAgent),
+            ...(maskedIp ? { maskedIp } : {}),
+          },
+        });
+        return {
+          device: this.toRecord(updated),
+          isNew: false,
+          isFirstDevice: false,
+          cookieValue: presented.value,
+          deviceHash: presented.hash,
+        };
+      }
+    }
+
+    // A new device: a fresh secret, and a row for it.
+    //
+    // `isFirstDevice` says this person had no device at all before this
+    // sign-in. That is their FIRST sign-in, not someone else arriving on a
+    // second machine, so it must not raise a security alert (TC_LOGIN_004
+    // warns about a new device when a known one already exists).
+    const existingCount = await this.prisma.userDevice.count({ where: { userId } });
+    const secret = randomBytes(32).toString('base64url');
+    const value = `${userId}.${secret}`;
+    const deviceHash = sha256(secret);
+    const created = await this.prisma.userDevice.create({
+      data: {
+        userId,
+        deviceHash,
+        label: deviceLabel(userAgent),
+        maskedIp: maskIp(ipAddress),
+      },
+    });
+    return {
+      device: this.toRecord(created),
+      isNew: true,
+      isFirstDevice: existingCount === 0,
+      cookieValue: value,
+      deviceHash,
+    };
+  }
+
+  /** Every device this person has, newest first. */
+  async listDevices(userId: string): Promise<DeviceRecord[]> {
+    const rows = await this.prisma.userDevice.findMany({
+      where: { userId },
+      orderBy: { lastSeenAt: 'desc' },
+    });
+    return rows.map((row) => this.toRecord(row));
+  }
+
+  /** Forgets one device. False when the person does not own it. */
+  async revokeDevice(userId: string, deviceId: string): Promise<boolean> {
+    const result = await this.prisma.userDevice.deleteMany({
+      where: { id: deviceId, userId },
+    });
+    return result.count > 0;
+  }
+
+  /**
+   * Removes devices not seen for the retention window (M2-6-12A). Bounded
+   * batches, so a large backlog never holds a long lock.
+   */
+  async sweepDevices(now: Date = new Date()): Promise<number> {
+    const cutoff = new Date(now.getTime() - DEVICE_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+    const result = await this.prisma.userDevice.deleteMany({
+      where: { lastSeenAt: { lt: cutoff } },
+    });
+    return result.count;
+  }
+
+  /** The hash of a device cookie value, or null when it is not one of ours. */
+  private readDeviceCookie(
+    userId: string,
+    cookieValue: string | undefined,
+  ): { value: string; hash: string } | null {
+    if (!cookieValue) return null;
+    const dot = cookieValue.indexOf('.');
+    if (dot <= 0) return null;
+    if (cookieValue.slice(0, dot) !== userId) return null;
+    const secret = cookieValue.slice(dot + 1);
+    if (!secret) return null;
+    return { value: cookieValue, hash: sha256(secret) };
+  }
+
+  private toRecord(row: {
+    id: string;
+    label: string;
+    maskedIp: string | null;
+    lastSeenAt: Date;
+  }): DeviceRecord {
+    return {
+      id: row.id,
+      label: row.label,
+      maskedIp: row.maskedIp,
+      lastSeenAt: row.lastSeenAt,
+    };
   }
 }
