@@ -3,6 +3,7 @@ import { ValidationPipe } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 
 import { AppModule, ObserveInstrument, observeEnabled } from './app.module';
+import { allowedOrigins } from './common/cors-origins';
 
 /**
  * Headers every response carries, including 4xx/5xx.
@@ -65,15 +66,11 @@ async function bootstrap() {
   // call this API directly. Requests routed through the /api/health proxy are
   // same-origin and unaffected.
   // Set CORS_ORIGINS to a comma separated list to restrict allowed origins.
-  const configuredOrigins = process.env.CORS_ORIGINS?.split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean);
+  // Same list the Socket.IO gateway checks (src/common/cors-origins.ts).
+  const configuredOrigins = allowedOrigins();
 
   app.enableCors({
-    origin:
-      configuredOrigins && configuredOrigins.length > 0
-        ? configuredOrigins
-        : true,
+    origin: configuredOrigins ?? true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Accept', 'Authorization'],
     credentials: true,

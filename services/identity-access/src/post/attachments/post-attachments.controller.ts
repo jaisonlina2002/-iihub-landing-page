@@ -11,6 +11,7 @@ import {
   StreamableFile,
   UploadedFile,
   UseFilters,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -21,6 +22,7 @@ import type { SessionPrincipal } from '../../auth/session/session.types';
 import { ATTACHMENT_UPLOAD, type IncomingFile } from './attachment-policy';
 import { PostAttachmentsService } from './post-attachments.service';
 import { AttachmentTooLargeFilter, TempUploadCleanupInterceptor } from './upload-cleanup';
+import { UploadRateLimitGuard } from './upload-rate-limit.guard';
 
 /**
  * Attachments of one post or draft (M2-5-PST-03). Every route needs a live
@@ -32,6 +34,7 @@ export class PostAttachmentsController {
 
   /** multipart/form-data with exactly one part: the file, in field "file". */
   @Post()
+  @UseGuards(UploadRateLimitGuard)
   @UseFilters(AttachmentTooLargeFilter)
   @UseInterceptors(FileInterceptor(ATTACHMENT_UPLOAD.FIELD), TempUploadCleanupInterceptor)
   async upload(
