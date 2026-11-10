@@ -50,6 +50,11 @@ function setup() {
     },
     notificationPreference: {
       findUnique: jest.fn(async ({ where }: { where: { userId: string } }) => preferences.find((item) => item.userId === where.userId) ?? null),
+      findMany: jest.fn(async ({ where }: { where: { userId?: { in?: string[] } } }) => {
+        if (!where?.userId?.in) return preferences;
+        const set = new Set(where.userId.in);
+        return preferences.filter((p) => set.has(p.userId));
+      }),
       upsert: jest.fn(async ({ where, create }: { where: { userId: string }; create: Partial<FakePreference> & { userId: string } }) => {
         const existing = preferences.find((item) => item.userId === where.userId);
         if (existing) return existing;
@@ -98,6 +103,37 @@ function setup() {
         notifications.push(notification);
         return notification;
       }),
+      createMany: jest.fn(async ({ data, skipDuplicates }: { data: Array<Omit<FakeNotification, 'id' | 'isRead' | 'createdAt' | 'deletedAt'>>; skipDuplicates?: boolean }) => {
+        let count = 0;
+        for (const item of data) {
+          if (skipDuplicates && notifications.some((n) => n.eventId === item.eventId)) continue;
+          notifications.push({
+            id: randomUUID(),
+            isRead: false,
+            createdAt: new Date(),
+            deletedAt: null,
+            ...item,
+          });
+          count += 1;
+        }
+        return { count };
+      }),
+      createManyAndReturn: jest.fn(async ({ data, skipDuplicates }: { data: Array<Omit<FakeNotification, 'id' | 'isRead' | 'createdAt' | 'deletedAt'>>; skipDuplicates?: boolean }) => {
+        const created: FakeNotification[] = [];
+        for (const item of data) {
+          if (skipDuplicates && notifications.some((n) => n.eventId === item.eventId)) continue;
+          const n: FakeNotification = {
+            id: randomUUID(),
+            isRead: false,
+            createdAt: new Date(),
+            deletedAt: null,
+            ...item,
+          };
+          notifications.push(n);
+          created.push(n);
+        }
+        return created;
+      }),
       findMany: jest.fn(async ({ where, skip, take }: { where: Record<string, unknown>; _orderBy?: unknown; skip?: number; take?: number }) => {
         return notifications
           .filter((item) => Object.entries(where).every(([key, value]) => {
@@ -143,20 +179,24 @@ function setup() {
     getUnreadCount: jest.fn(async (userId: string) =>
       notifications.filter((item) => item.userId === userId && !item.isRead && !item.deletedAt).length,
     ),
-    setLatest: jest.fn(async () => undefined),
+    setLatest: jest.fn(async (_userId: string, _notification: unknown) => undefined),
   };
 
   const gateway = { emitToUser: jest.fn() };
   const audit = { logAction: jest.fn(async (_input: Record<string, unknown>) => undefined) };
+  const outbox = { enqueue: jest.fn(async (_input: Record<string, unknown>) => undefined) };
+  const config = { get: jest.fn((k: string) => (k === 'WEB_APP_URL' ? 'http://localhost:3000' : undefined)) };
 
   const service = new NotificationsService(
     prisma as never,
     cache as unknown as NotificationCacheService,
     gateway as unknown as NotificationsGateway,
     audit as unknown as AuditService,
+    outbox as never,
+    config as never,
   );
 
-  return { service, prisma, cache, gateway, audit, notifications, preferences };
+  return { service, prisma, cache, gateway, audit, outbox, config, notifications, preferences };
 }
 
 describe('NotificationsService', () => {
@@ -300,6 +340,85 @@ describe('NotificationsService', () => {
     expect(page.unreadCount).toBe(1); // the database wins
 
     expect((await service.markAllRead('u1')).count).toBe(0);
+  });
+
+  describe('writeMany', () => {
+    it('bulk writes notifications skipping duplicates, respecting preferences, and updating the bell', async () => {
+      const { service, preferences, prisma, cache, gateway } = setup();
+      preferences.push(
+        { userId: 'u1', inApp: true, emailDigest: false, customJobs: false, customCity: false, customCollege: false, inAppLikes: true, inAppComments: true, inAppConnections: true, inAppFollowing: true, inAppWallet: true, digestHour: 9, inAppAlerts: true, emailWalletTopup: false, emailWalletSpend: false },
+        { userId: 'u2', inApp: false, emailDigest: false, customJobs: false, customCity: false, customCollege: false, inAppLikes: true, inAppComments: true, inAppConnections: true, inAppFollowing: true, inAppWallet: true, digestHour: 9, inAppAlerts: true, emailWalletTopup: false, emailWalletSpend: false },
+      );
+
+      const count = await service.writeMany([
+        { userId: 'u1', type: 'post_published', title: 'Post 1', eventId: 'ev-1' },
+        { userId: 'u2', type: 'post_published', title: 'Post 2', eventId: 'ev-2' },
+        { userId: 'u3', type: 'post_published', title: 'Post 3', eventId: 'ev-3' }, // no pref row => defaults to allowed
+      ]);
+
+      expect(prisma.notification.createManyAndReturn).toHaveBeenCalledWith({
+        data: expect.arrayContaining([
+          expect.objectContaining({ userId: 'u1', eventId: 'ev-1' }),
+          expect.objectContaining({ userId: 'u3', eventId: 'ev-3' }),
+        ]),
+        skipDuplicates: true,
+      });
+      expect(count).toBe(2);
+
+      // Bell updated for each person written
+      expect(cache.adjustUnread).toHaveBeenCalledWith('u1', 1);
+      expect(cache.adjustUnread).toHaveBeenCalledWith('u3', 1);
+      expect(cache.adjustUnread).not.toHaveBeenCalledWith('u2', expect.anything());
+      expect(cache.setLatest).toHaveBeenCalledWith('u1', expect.objectContaining({ title: 'Post 1' }));
+      expect(cache.setLatest).toHaveBeenCalledWith('u3', expect.objectContaining({ title: 'Post 3' }));
+      expect(gateway.emitToUser).toHaveBeenCalledWith('u1', expect.objectContaining({ count: expect.any(Number) }));
+      expect(gateway.emitToUser).toHaveBeenCalledWith('u3', expect.objectContaining({ count: expect.any(Number) }));
+
+      // A second run writes and pushes nothing
+      cache.adjustUnread.mockClear();
+      cache.setLatest.mockClear();
+      gateway.emitToUser.mockClear();
+      const count2 = await service.writeMany([
+        { userId: 'u1', type: 'post_published', title: 'Post 1', eventId: 'ev-1' },
+        { userId: 'u3', type: 'post_published', title: 'Post 3', eventId: 'ev-3' },
+      ]);
+      expect(count2).toBe(0);
+      expect(cache.adjustUnread).not.toHaveBeenCalled();
+      expect(cache.setLatest).not.toHaveBeenCalled();
+      expect(gateway.emitToUser).not.toHaveBeenCalled();
+    });
+
+    it('routes critical types through write so immediate emails are queued', async () => {
+      const { service, outbox } = setup();
+      const count = await service.writeMany([
+        { userId: 'u1', type: 'security_alert', title: 'Password changed', eventId: 'crit-1' },
+        { userId: 'u1', type: 'post_published', title: 'Post 1', eventId: 'norm-1' },
+      ]);
+      expect(count).toBe(2);
+      expect(outbox.enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'u1',
+          kind: 'critical',
+          dedupeKey: expect.stringContaining('critical:'),
+        }),
+      );
+    });
+
+    it('still counts rows when Redis fails during bell cache update', async () => {
+      const { service, cache } = setup();
+      cache.adjustUnread.mockRejectedValueOnce(new Error('Redis connection lost'));
+
+      const count = await service.writeMany([
+        { userId: 'u1', type: 'post_published', title: 'Post Redis Fail', eventId: 'fail-1' },
+      ]);
+      expect(count).toBe(1);
+    });
+
+    it('returns 0 when given empty input', async () => {
+      const { service } = setup();
+      const count = await service.writeMany([]);
+      expect(count).toBe(0);
+    });
   });
 
   describe('what reaches the bell', () => {

@@ -405,28 +405,32 @@ cost is one more 56 MB index to maintain on every published-post write. Applied 
 | Stage | Result |
 |---|---|
 | Fixtures, original (one Prisma call per user) | did not finish in the 5 min budget (~12 min for 50k) |
-| Fixtures, now (bulk SQL) | 50k users 10.8 s; +50k follows 52 s; 10k users+rules+anchors 15.5 s |
-| Org post, 50k followers | queued as 1 `org_fanout_jobs` row; **5,000 written in 497 s** (~10/s), stopped by the per-post ceiling (`ORG_FANOUT_MAX_PER_POST`, default 5,000), warning logged, job `done` |
-| Alert match, 10k rules | **5,000 recorded in 188–329 s** (~15–27/s), stopped by `ALERT_MATCH_MAX_PER_POST` (default 5,000) |
-| Re-run of the 10k-rule match | resumed with the next unmatched rules and ended at 9,998 rows, 9,998 distinct rules, **no duplicates**; took more than 10 min, so it exceeded the 15-min test budget |
+| Fixtures, now (bulk SQL) | 50k users 3.1 s; +50k follows 14.6 s; 10k users+rules+anchors 7.1 s |
+| Org post, 50k followers | queued as 1 `org_fanout_jobs` row; **5,000 written in 7.7 s (~646/s)**, stopped by the per-post ceiling (`ORG_FANOUT_MAX_PER_POST`, default 5,000), warning logged, job `done` |
+| Alert match, 10k rules | **5,000 recorded in 128.2 s (~39/s)**, stopped by `ALERT_MATCH_MAX_PER_POST` (default 5,000) |
+| Re-run of the fan-out | wrote no further rows: the row count stayed at 5,000 and the job stayed `done` (unique `event_id`, so a replay is skipped) |
 
 What this proves: publish only enqueues a durable job; work is chunked (2,000 per claim,
 cursor persisted); the ceiling bounds one post; replays do not duplicate (event id for
 notifications, unique `(rule_id, post_id)` for matches).
 
-What it does **not** prove, and fails for real:
+Measured on 2026-11-10 with the **real** `NotificationsService` (the spec used to stub it,
+which timed only the loop and not the writes). Redis and the socket push stay stubbed, so
+these figures cover the database work only.
 
-- **Throughput.** Both paths write one row at a time (notification write = preference
-  get-or-create + insert + cache + push). At ~10–15 per second one worker needs ~80 min for 50k
-  followers, and the 5,000 ceiling is what keeps it at ~8 min. A post from an organisation with
-  more than 5,000 followers is silently truncated today. Needs batch writes
-  (`createMany ... ON CONFLICT DO NOTHING`, preferences loaded by `IN` list) in
-  `notifications.service` / `org-post-fanout.service`; not changed here (outside this task's files).
-- The spec previously expected 50k/10k and the second run to return 0. Both assertions now
-  describe the actual contract (min of total and ceiling; no duplicate rows). Neither full-size
-  run completes inside the spec's time budget; the 50k-follower run took ~9 min and the
-  10k-rule test did not pass its idempotency step at full size when last run.
-  The idempotency assertion was changed after that run and has not been executed since.
+What it still does **not** prove:
+
+- **The alert-match path is still one row at a time.** `AlertMatcherService` calls
+  `notifications.write` per match, so it keeps the old shape (~39/s measured here, but that is
+  a faster machine than the 15–27/s recorded before). Only the org fan-out path was batched;
+  the alert matcher would need the same `writeMany` treatment to reach the same throughput.
+- **The ceiling truncates.** 5,000 is still the cap, so an organisation with more than 5,000
+  followers still has the rest silently truncated. At ~646/s a 50k-follower post would now
+  take ~80 s instead of ~80 min, so the ceiling is a policy question rather than a
+  performance wall - but it has not been lifted.
+- The spec's idempotency step for the 10k-rule match is still not exercised at full size; it
+  resumes with the next unmatched rules rather than returning 0, which took more than 10 min
+  when last run.
 
 ### 8.4 Retention and audit matrix (from schema and code; "unknown" = not found in code)
 

@@ -39,7 +39,7 @@ export class OrgPostFanoutService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
-  ) {}
+  ) { }
 
   onPublished(postId: string): void {
     void this.processOne(postId).catch((error: unknown) =>
@@ -145,37 +145,40 @@ export class OrgPostFanoutService {
     let remaining = Math.max(0, Math.min(FANOUT_CHUNK, ceiling - written));
 
     while (remaining > 0) {
+      const take = Math.min(FOLLOWER_PAGE, remaining);
       const followers = await this.prisma.orgFollow.findMany({
         where: { orgId: post.accountId, id: { gt: cursor } },
         select: { id: true, userId: true },
         orderBy: { id: 'asc' },
-        take: Math.min(FOLLOWER_PAGE, remaining),
+        take,
       });
       if (followers.length === 0) {
         await this.prisma.orgFanoutJob.update({ where: { postId }, data: { cursor, written, status: 'done' } });
         return;
       }
-      cursor = followers[followers.length - 1]!.id;
-      for (const follower of followers) {
-        if (written >= ceiling) break;
-        if (follower.userId === post.authorId) continue;
-        try {
-          const made = await this.notifications.write({
-            userId: follower.userId,
-            type: NotificationType.POST_PUBLISHED,
-            title: `${org.legalName} shared a new post`,
-            body: post.title ?? undefined,
-            entityType: 'post',
-            entityId: post.id,
-            eventId: this.notifications.eventIdFor('post_published', post.id, follower.userId),
-          });
-          if (made) written += 1;
-        } catch (error) {
-          this.logger.warn(`org.fanout.write.failed ${error instanceof Error ? error.message : 'unknown'}`);
-        }
+      const nextCursor = followers[followers.length - 1]!.id;
+      const batch = followers
+        .filter((f) => f.userId !== post.authorId)
+        .slice(0, remaining)
+        .map((f) => ({
+          userId: f.userId,
+          type: NotificationType.POST_PUBLISHED,
+          title: `${org.legalName} shared a new post`,
+          body: post.title ?? undefined,
+          entityType: 'post',
+          entityId: post.id,
+          eventId: this.notifications.eventIdFor('post_published', post.id, f.userId),
+        }));
+
+      if (batch.length > 0) {
+        const count = await this.notifications.writeMany(batch);
+        written += count;
       }
+      cursor = nextCursor;
+      await this.prisma.orgFanoutJob.update({ where: { postId }, data: { cursor, written } });
+
       remaining = Math.max(0, Math.min(FANOUT_CHUNK - (written - job.written), ceiling - written));
-      if (followers.length < Math.min(FOLLOWER_PAGE, remaining + followers.length)) break;
+      if (followers.length < take) break;
     }
 
     if (written >= ceiling) {
@@ -184,8 +187,11 @@ export class OrgPostFanoutService {
       return;
     }
     // More may remain; persist progress and release for the next run.
-    const more = await this.prisma.orgFollow.count({ where: { orgId: post.accountId, id: { gt: cursor } } });
-    if (more === 0) {
+    const more = await this.prisma.orgFollow.findFirst({
+      where: { orgId: post.accountId, id: { gt: cursor } },
+      select: { id: true },
+    });
+    if (!more) {
       await this.prisma.orgFanoutJob.update({ where: { postId }, data: { cursor, written, status: 'done' } });
     } else {
       await this.prisma.orgFanoutJob.update({
