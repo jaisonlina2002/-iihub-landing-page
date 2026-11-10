@@ -485,7 +485,7 @@ function AlertEditor({
 
 /**
  * Custom alerts: the person describes what they want in their own words (we read it into simple
- * conditions they can correct), up to 10 alerts, with up to 5 of them also by email. Each alert
+ * conditions they can correct), up to 5 alerts, any of which can also come by email. Each alert
  * shows how many posts it matched and when it last did; the matching posts are on /alerts.
  */
 export default function CustomAlertsCard({ onViewMatches }: { onViewMatches?: (ruleId?: string) => void } = {}) {
@@ -529,6 +529,8 @@ export default function CustomAlertsCard({ onViewMatches }: { onViewMatches?: (r
 
   const emailCount = data.items.filter((a) => a.email).length;
   const full = data.items.length >= data.limits.alerts;
+  // Alerts made before the limit fell to 5 keep working; the person just cannot add one until under it.
+  const overLimit = data.items.length > data.limits.alerts;
   const emailFull = emailCount >= data.limits.email;
 
   const save = async (draft: Draft) => {
@@ -582,7 +584,7 @@ export default function CustomAlertsCard({ onViewMatches }: { onViewMatches?: (r
       <p className="text-sm text-[#565e74]">
         Describe what you want to hear about, in your own words. Each alert tells you when a new post matches.{' '}
         <span className="font-semibold text-[#0b1c30]">
-          {data.items.length} of {data.limits.alerts} alerts · {emailCount} of {data.limits.email} by email
+          {data.items.length} of {data.limits.alerts} alerts · {emailCount} by email
         </span>
       </p>
 
@@ -670,7 +672,14 @@ export default function CustomAlertsCard({ onViewMatches }: { onViewMatches?: (r
           <button type="button" onClick={() => viewMatches()} className="cursor-pointer text-sm font-semibold text-[#3525cd] hover:underline">
             See all matching posts
           </button>
-          {full ? <p className="w-full text-xs text-slate-500">You have the most alerts allowed ({data.limits.alerts}). Delete one to make room.</p> : null}
+          {overLimit ? (
+            <p className="w-full text-xs text-slate-500">
+              You have {data.items.length} alerts from before the limit changed to {data.limits.alerts}. They keep working; remove{' '}
+              {data.items.length - data.limits.alerts + 1} to add a new one.
+            </p>
+          ) : full ? (
+            <p className="w-full text-xs text-slate-500">You have the most alerts allowed ({data.limits.alerts}). Delete one to make room.</p>
+          ) : null}
         </div>
       )}
     </div>
