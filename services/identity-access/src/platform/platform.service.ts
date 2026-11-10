@@ -200,9 +200,12 @@ export class PlatformService {
             : rule.to === 'suspended'
               ? 'org_suspended'
               : 'org_reinstated';
+      // No actorId: the decision is the platform's, and a platform admin is a
+      // platform_admins row, not a users row - notifications.actor_id points
+      // at users, so passing adminId made every decision answer 500 after the
+      // status had already changed. The audit row above names the admin.
       await this.notifications.create({
         recipientId: membership.userId,
-        actorId: adminId,
         type,
       });
     }
