@@ -17,7 +17,7 @@ CREATE TABLE "org_logos" (
   CONSTRAINT "org_logos_account_type_check"
     CHECK ("account_type" IN ('organization', 'institution')),
   CONSTRAINT "org_logos_uploaded_by_fkey"
-    FOREIGN KEY ("uploaded_by") REFERENCES "users"("id")
+    FOREIGN KEY ("uploaded_by") REFERENCES "users"("user_id")
     ON UPDATE CASCADE ON DELETE CASCADE,
   CONSTRAINT "org_logos_storage_ref_key" UNIQUE ("storage_ref")
 );

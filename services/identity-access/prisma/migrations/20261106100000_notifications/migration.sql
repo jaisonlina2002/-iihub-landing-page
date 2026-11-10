@@ -1,6 +1,6 @@
 -- Notifications: one row per event an individual or org/institution admin
 -- should see (likes, reshares, comments on their posts; org decisions;
-// application outcomes). Read only by the recipient, newest first, keyset
+-- application outcomes). Read only by the recipient, newest first, keyset
 -- cursor on (created_at DESC, id DESC) - no OFFSET, no count(*).
 -- ---------------------------------------------------------------------------
 
@@ -14,10 +14,10 @@ CREATE TABLE "notifications" (
   "read_at"       timestamptz,
   "created_at"    timestamptz  NOT NULL DEFAULT now(),
   CONSTRAINT "notifications_recipient_id_fkey"
-    FOREIGN KEY ("recipient_id") REFERENCES "users"("id")
+    FOREIGN KEY ("recipient_id") REFERENCES "users"("user_id")
     ON UPDATE CASCADE ON DELETE CASCADE,
   CONSTRAINT "notifications_actor_id_fkey"
-    FOREIGN KEY ("actor_id") REFERENCES "users"("id")
+    FOREIGN KEY ("actor_id") REFERENCES "users"("user_id")
     ON UPDATE CASCADE ON DELETE SET NULL,
   CONSTRAINT "notifications_post_id_fkey"
     FOREIGN KEY ("post_id") REFERENCES "posts"("id")

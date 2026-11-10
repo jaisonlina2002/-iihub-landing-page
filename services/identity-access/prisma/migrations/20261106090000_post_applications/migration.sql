@@ -18,7 +18,7 @@ CREATE TABLE "post_applications" (
     FOREIGN KEY ("post_id") REFERENCES "posts"("id")
     ON UPDATE CASCADE ON DELETE CASCADE,
   CONSTRAINT "post_applications_applicant_id_fkey"
-    FOREIGN KEY ("applicant_id") REFERENCES "users"("id")
+    FOREIGN KEY ("applicant_id") REFERENCES "users"("user_id")
     ON UPDATE CASCADE ON DELETE CASCADE
 );
 
