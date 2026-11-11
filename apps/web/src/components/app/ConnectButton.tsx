@@ -111,10 +111,6 @@ export default function ConnectButton({
       className={`flex flex-col gap-1.5 ${stretch ? 'w-full' : 'items-start'}`}
       data-testid="connect-button"
     >
-      {status.state === 'incoming' ? (
-        <p className="text-[12px] text-[#4b5563]">{name ? `${name} wants to connect with you.` : 'Wants to connect with you.'}</p>
-      ) : null}
-
       <div className={`flex flex-wrap items-center gap-2 ${stretch ? 'w-full' : ''}`}>
         {status.state === 'none' && status.retryAfter ? (
           // Held back after a withdrawal (or a decline): say until when, instead of failing on the click.
@@ -166,8 +162,7 @@ export default function ConnectButton({
           // The warning before a withdrawal: it cannot be taken back.
           <div role="alertdialog" aria-label="Withdraw request" className="flex w-full max-w-xs flex-col gap-2 rounded-lg border border-[#e2e6ec] bg-[#f9fafb] p-3">
             <p className="text-[12px] leading-5 text-[#374151]">
-                Withdraw your request{name ? ` to ${name}` : ''}? It disappears from their invitations, and you cannot send{' '}
-                {name ? 'them' : 'this person'} a new request for {WITHDRAW_COOLDOWN_DAYS} days.
+                Withdraw request? You can&apos;t invite {name ?? 'them'} again for {WITHDRAW_COOLDOWN_DAYS} days.
               </p>
             <div className="flex flex-wrap gap-2">
               <button

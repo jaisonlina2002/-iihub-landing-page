@@ -207,8 +207,7 @@ function Body({
           {confirmBlock && !blockedByMe ? (
             <div role="alertdialog" aria-label={`Block ${profile.fullName}`} className="mt-3 rounded-lg border border-[#e2e6ec] bg-[#f9fafb] p-3">
               <p className="text-[13px] leading-5 text-[#374151]">
-                  Block {profile.fullName}? They won&apos;t be able to find you, connect with you or see your posts, and you won&apos;t see
-                  theirs. You can undo this under My network → Blocked.
+                  Block {profile.fullName}? They won&apos;t be able to see your profile or contact you.
                 </p>
               <div className="mt-2.5 flex flex-wrap gap-2">
                 <button type="button" autoFocus disabled={busy} className={DANGER} onClick={() => void act(() => blockPerson(profile.id))}>

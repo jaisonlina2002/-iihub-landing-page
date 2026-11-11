@@ -319,7 +319,7 @@ function SearchView() {
           {tooShort ? (
             <div className={`${CARD} px-6 py-10 text-center`}>
               <SearchIcon className="mx-auto h-6 w-6 text-[#9ca3af]" aria-hidden="true" />
-              <p className="mt-2.5 text-sm text-[#4b5563]">Type at least {SEARCH_MIN_CHARS} characters to search people, posts, colleges and companies.</p>
+              <p className="mt-2.5 text-sm text-[#4b5563]">Type at least {SEARCH_MIN_CHARS} characters to search.</p>
             </div>
           ) : (
             <>
@@ -334,7 +334,7 @@ function SearchView() {
                   <p className="font-semibold text-[#0b1c30]">
                     No {kind === 'people' ? 'people' : kind === 'posts' ? 'posts' : 'organisations'} found for &ldquo;{query}&rdquo;.
                   </p>
-                  <p className="mt-1 text-[13px] text-[#6b7280]">Check the spelling, try fewer words, or clear the filters.</p>
+                  <p className="mt-1 text-[13px] text-[#6b7280]">Try different keywords.</p>
                 </div>
               ) : null}
               {list.items.length > 0 ? (

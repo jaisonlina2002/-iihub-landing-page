@@ -332,7 +332,7 @@ export default function SettingsPage() {
               Icon={MonitorSmartphone}
               tile="bg-[#e8f0ff] text-[#2b4a7d]"
               title="Active sessions"
-              text="The devices signed in to your account, and every recent sign-in."
+              text="Devices signed in to your account."
             >
               <SessionsCard />
             </SettingsCard>
