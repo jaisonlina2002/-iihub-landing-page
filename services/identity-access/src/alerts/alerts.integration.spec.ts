@@ -309,13 +309,14 @@ describeDb('Custom alerts (real database)', () => {
       expect(notified()).toContain(sub);
     });
 
-    it('records one match and one notification however often it runs, and on two workers at once', async () => {
+    it('records one match and one notification however often it runs, and on five workers at once', async () => {
       const author = await person();
       const sub = await person();
       const made = await alerts.create(sub, { name: 'Hackathons', conditions: { postTypes: ['hackathon'] } });
       const postId = await publish(author);
 
-      await Promise.all([matcher.run(postId), matcher.run(postId)]);
+      // Five workers race on the same post: only the one that claims the match writes.
+      await Promise.all(Array.from({ length: 5 }, () => matcher.run(postId)));
       await matcher.run(postId);
 
       expect(await prisma.alertMatch.count({ where: { ruleId: made.id, postId } })).toBe(1);
