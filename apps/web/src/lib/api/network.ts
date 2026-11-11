@@ -93,9 +93,33 @@ export async function fetchFollowing(cursor?: string | null) {
   return data;
 }
 
-export async function fetchRelationshipStatus(userId: string) {
-  const { data } = await apiClient.get<RelationshipStatus>(`/api/relationships/status/${userId}`);
-  return data;
+/**
+ * Where the caller stands with one person. Calls made in the same moment (every
+ * post card on a feed page) are joined into one request to /statuses, so a page of
+ * 20 posts costs one call, not 20.
+ */
+let pending: Map<string, Array<{ resolve: (s: RelationshipStatus) => void; reject: (e: unknown) => void }>> | null = null;
+export function fetchRelationshipStatus(userId: string): Promise<RelationshipStatus> {
+  return new Promise((resolve, reject) => {
+    if (!pending) {
+      const batch = new Map<string, Array<{ resolve: (s: RelationshipStatus) => void; reject: (e: unknown) => void }>>();
+      pending = batch;
+      setTimeout(() => {
+        pending = null;
+        const ids = [...batch.keys()];
+        for (let i = 0; i < ids.length; i += 50) {
+          const chunk = ids.slice(i, i + 50);
+          apiClient
+            .get<Record<string, RelationshipStatus>>('/api/relationships/statuses', { params: { ids: chunk.join(',') } })
+            .then(({ data }) => chunk.forEach((id) => batch.get(id)!.forEach((w) => w.resolve(data[id] ?? { state: 'none' }))))
+            .catch((error: unknown) => chunk.forEach((id) => batch.get(id)!.forEach((w) => w.reject(error))));
+        }
+      }, 10);
+    }
+    const waiting = pending.get(userId) ?? [];
+    waiting.push({ resolve, reject });
+    pending.set(userId, waiting);
+  });
 }
 
 export async function sendConnectionRequest(userId: string) {

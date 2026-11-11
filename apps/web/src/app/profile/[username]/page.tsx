@@ -181,7 +181,7 @@ function Body({
               <p className="rounded-full bg-[#eef2ff] px-3 py-1 text-xs font-semibold text-[#3525cd]">This is how others see you</p>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
-                {blockedByMe ? null : <ConnectButton userId={profile.id} />}
+                {blockedByMe ? null : <ConnectButton userId={profile.id} name={profile.fullName} />}
                 {blockedByMe ? (
                   <button type="button" disabled={busy} className={QUIET} onClick={() => void act(() => unblockPerson(profile.id))}>
                     Unblock

@@ -76,7 +76,7 @@ function PersonRow({ person }: { person: PersonHit }) {
           ) : null}
         </span>
       </Link>
-      <ConnectButton userId={person.id} />
+      <ConnectButton userId={person.id} name={person.fullName} />
     </li>
   );
 }
