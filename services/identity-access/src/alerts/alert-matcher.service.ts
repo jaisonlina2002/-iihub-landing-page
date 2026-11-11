@@ -251,24 +251,36 @@ export class AlertMatcherService {
               match = await this.prisma.alertMatch.findUnique({ where: { ruleId_postId: { ruleId: rule.id, postId: post.id } } });
             }
           }
-          // A bell alert also notifies (once: the event id is fixed by the alert and the post).
-          if (match && !match.notified) {
-            const inBell = bellOn.get(rule.userId) !== false;
-            if (inBell) {
-            await this.notifications.write({
-              userId: rule.userId,
-              type: NotificationType.CUSTOM_MATCH,
-              title: post.title ?? 'New post',
-              body: excerptOf(post.body) || undefined,
-              actorId: post.authorId,
-              entityType: 'post',
-              entityId: post.id,
-              eventId: this.notifications.eventIdFor('custom_match', rule.id, post.id),
-              data: { alertName: rule.name, ruleId: rule.id, source, publishedAt: publishedAt.toISOString() },
+          // A bell alert also notifies, exactly once. The match is claimed first in one
+          // atomic step (notified false -> true), so when two workers run the same post
+          // at once only the one that wins the claim writes. If the write then fails the
+          // claim is released, so the job's retry can still deliver it. (The notification's
+          // fixed event id and its unique index remain the last line of defence.)
+          const inBell = bellOn.get(rule.userId) !== false;
+          if (match && !match.notified && inBell) {
+            const { count: claimed } = await this.prisma.alertMatch.updateMany({
+              where: { id: match.id, notified: false },
+              data: { notified: true },
             });
+            if (claimed === 0) continue; // another worker has it
+            try {
+              await this.notifications.write({
+                userId: rule.userId,
+                type: NotificationType.CUSTOM_MATCH,
+                title: post.title ?? 'New post',
+                body: excerptOf(post.body) || undefined,
+                actorId: post.authorId,
+                entityType: 'post',
+                entityId: post.id,
+                eventId: this.notifications.eventIdFor('custom_match', rule.id, post.id),
+                data: { alertName: rule.name, ruleId: rule.id, source, publishedAt: publishedAt.toISOString() },
+              });
+            } catch (error) {
+              await this.prisma.alertMatch.updateMany({ where: { id: match.id }, data: { notified: false } });
+              throw error;
             }
-            await this.prisma.alertMatch.update({ where: { id: match.id }, data: { notified: inBell } });
           }
+          // With the bell off, the match stays recorded (and listed on the Alerts page) with notified = false.
         } catch (error) {
           this.logger.warn(`alert.write.failed rule=${rule.id} ${error instanceof Error ? error.message : 'unknown'}`);
         }
