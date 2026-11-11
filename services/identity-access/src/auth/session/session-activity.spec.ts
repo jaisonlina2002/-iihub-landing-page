@@ -26,6 +26,10 @@ const TEST_SECRET = 'session-activity-spec-secret';
 /**
  * M2-6-16A: real-activity tracking (TC_SESS_005 and TC_SESS_006).
  *
+ * The Sprint 6 sheet maps:
+ *   TC_SESS_005  idle by real activity - one action resets the clock
+ *   TC_SESS_006  polling does not extend the session
+ *
  * The rule under test: the idle timeout is measured against REAL user
  * action. A tab that only polls - the bell's unread count every 15 seconds,
  * a token refresh, the socket heartbeat - must be signed out after the idle
@@ -81,7 +85,7 @@ describeRedis('SessionService: real activity (M2-6-16A)', () => {
     clock.restore();
   });
 
-  it('TC_SESS_005: polling alone does not keep a session alive, but a user action does', async () => {
+  it('TC_SESS_005 and TC_SESS_006: polling alone does not keep a session alive, but a user action does', async () => {
     const userId = newUser();
     const { accessToken } = await sessions.createSession(userId);
 
@@ -112,7 +116,7 @@ describeRedis('SessionService: real activity (M2-6-16A)', () => {
     expect(expired).toBe(true);
   });
 
-  it('a user-initiated request moves lastActiveAt, and a background one does not', async () => {
+  it('TC_SESS_005: a user-initiated request moves lastActiveAt, and a background one does not', async () => {
     const userId = newUser();
     const { accessToken } = await sessions.createSession(userId);
     const sessionId = (await sessions.listSessions(userId))[0].id;

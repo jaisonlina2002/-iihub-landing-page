@@ -91,6 +91,10 @@ describeDb('Connections and follows (Sprint 6)', () => {
 
   beforeEach(() => write.mockClear());
 
+  // The Sprint 6 sheet maps TC_NOTIF_005 (accept and decline), TC_NOTIF_006
+  // (block), TC_NOTIF_007 (duplicate), TC_NOTIF_008 (self) and TC_NOTIF_010
+  // (the rate limit) to these tests, so they carry the ids in their names.
+
   describe('request', () => {
     it('creates a pending request, audits it, and tells the receiver once', async () => {
       const [a, b] = [await person(), await person()];
@@ -105,7 +109,7 @@ describeDb('Connections and follows (Sprint 6)', () => {
       );
     });
 
-    it('refuses yourself (400), an unknown person or an organisation (404), and a repeat (409)', async () => {
+    it('TC_NOTIF_007 and TC_NOTIF_008: refuses yourself (400), an unknown person or an organisation (404), and a repeat (409)', async () => {
       const [a, b, org] = [await person(), await person(), await person('organization')];
       await expect(service.request(a, a)).rejects.toBeInstanceOf(BadRequestException);
       await expect(service.request(a, randomUUID())).rejects.toBeInstanceOf(NotFoundException);
@@ -117,7 +121,7 @@ describeDb('Connections and follows (Sprint 6)', () => {
       await expect(service.request(b, a)).rejects.toBeInstanceOf(ConflictException);
     });
 
-    it('lets only one of two simultaneous requests win', async () => {
+    it('TC_NOTIF_010: lets only one of two simultaneous requests win', async () => {
       const [a, b] = [await person(), await person()];
       const results = await Promise.allSettled([service.request(a, b), service.request(b, a)]);
 
@@ -128,7 +132,7 @@ describeDb('Connections and follows (Sprint 6)', () => {
       expect(rows).toBe(1);
     });
 
-    it('lets an expired request be sent again', async () => {
+    it('TC_NOTIF_010: lets an expired request be sent again', async () => {
       const [a, b] = [await person(), await person()];
       const { id } = await service.request(a, b);
       const old = new Date(Date.now() - (PENDING_TTL_DAYS + 1) * DAY);
@@ -140,7 +144,7 @@ describeDb('Connections and follows (Sprint 6)', () => {
   });
 
   describe('accept, decline, withdraw', () => {
-    it('lets the receiver accept; the sender is told; others are refused', async () => {
+    it('TC_NOTIF_005: lets the receiver accept; the sender is told; others are refused', async () => {
       const [a, b, c] = [await person(), await person(), await person()];
       const { id } = await service.request(a, b);
       write.mockClear();
@@ -159,7 +163,7 @@ describeDb('Connections and follows (Sprint 6)', () => {
       await expect(service.request(a, b)).rejects.toBeInstanceOf(ConflictException);
     });
 
-    it('declines: the sender waits out the cooldown, the decliner may ask instead', async () => {
+    it('TC_NOTIF_005: declines: the sender waits out the cooldown, the decliner may ask instead', async () => {
       const [a, b] = [await person(), await person()];
       const { id } = await service.request(a, b);
       await service.decline(b, id);
@@ -192,7 +196,7 @@ describeDb('Connections and follows (Sprint 6)', () => {
   });
 
   describe('block', () => {
-    it('turns a connection into a block, hides it from the blocked person, and unblocks', async () => {
+    it('TC_NOTIF_006: turns a connection into a block, hides it from the blocked person, and unblocks', async () => {
       const [a, b] = [await person(), await person()];
       const { id } = await service.request(a, b);
       await service.accept(b, id);

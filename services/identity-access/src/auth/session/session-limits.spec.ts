@@ -31,6 +31,17 @@ const TEST_SECRET = 'session-limits-spec-secret';
  * M2-6-16B: at most 3 sessions, the least recently used one goes first, the
  * same device replaces its own session, and the absolute cap is 30 days.
  */
+/**
+ * M2-6-16B: at most 3 sessions, the least recently used one goes first, the
+ * same device replaces its own session, and the absolute cap is 30 days.
+ *
+ * The Sprint 6 sheet maps these cases to these tests:
+ *   TC_SESS_001  at most 3 devices, the 4th evicts
+ *   TC_SESS_002  the least recently used session is evicted
+ *   TC_SESS_003  concurrency never exceeds 3
+ *   TC_SESS_004  the same device replaces its own session
+ *   TC_SESS_007  the 30-day absolute cap holds
+ */
 describeRedis('SessionService: the session limits (M2-6-16B)', () => {
   let module: TestingModule;
   let sessions: SessionService;
@@ -76,7 +87,7 @@ describeRedis('SessionService: the session limits (M2-6-16B)', () => {
     clock.restore();
   });
 
-  it('keeps at most three sessions, and the fourth evicts the least recently used one', async () => {
+  it('TC_SESS_001: keeps at most three sessions, and the fourth evicts the least recently used one', async () => {
     const userId = newUser();
     const created = [];
     for (let i = 0; i < 4; i += 1) {
@@ -92,7 +103,7 @@ describeRedis('SessionService: the session limits (M2-6-16B)', () => {
     );
   });
 
-  it('evicts the LEAST RECENTLY USED session, not the oldest one', async () => {
+  it('TC_SESS_002: evicts the LEAST RECENTLY USED session, not the oldest one', async () => {
     const userId = newUser();
     const first = await sessions.createSession(userId);
     clock.advanceSeconds(1);
@@ -115,7 +126,7 @@ describeRedis('SessionService: the session limits (M2-6-16B)', () => {
     );
   });
 
-  it('the same device replaces its own session instead of taking another slot', async () => {
+  it('TC_SESS_004: the same device replaces its own session instead of taking another slot', async () => {
     const userId = newUser();
     const first = await sessions.createSession(userId, 'device-a');
     const second = await sessions.createSession(userId, 'device-b');
@@ -136,11 +147,11 @@ describeRedis('SessionService: the session limits (M2-6-16B)', () => {
     await expect(sessions.authenticate(third.accessToken)).resolves.toBeDefined();
   });
 
-  it('the absolute cap is 30 days', () => {
+  it('TC_SESS_007: the absolute cap is 30 days', () => {
     expect(SESSION_ABSOLUTE_LIFETIME_SECONDS).toBe(30 * 24 * 60 * 60);
   });
 
-  it('a session is gone after 30 days however active it is', async () => {
+  it('TC_SESS_007: a session is gone after 30 days however active it is', async () => {
     const userId = newUser();
     const created = await sessions.createSession(userId);
     let refreshToken = created.refreshToken;
