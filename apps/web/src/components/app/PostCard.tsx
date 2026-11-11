@@ -14,6 +14,7 @@ import PostAuthorsDrawer from "./PostAuthorsDrawer";
 import PostCardTabs from "./PostCardTabs";
 import PostMedia from "./PostMedia";
 import { ArrowRight, CalendarDays, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Timer, Users } from "lucide-react";
+import ConnectButton from "./ConnectButton";
 import { formatDate } from "@/lib/preferences";
 
 /**
@@ -349,6 +350,13 @@ export default function PostCard({
                 <span>{pillText}</span>
               </span>
             ) : null}
+            {/* Connect with the author, right on the card (another individual's post only).
+                Every card's status comes from one batched request for the whole page. */}
+            {post.accountType === "individual" && post.mine !== true && post.author.profile?.id ? (
+              <div className="relative z-10">
+                <ConnectButton userId={post.author.profile.id} name={post.author.displayName} size="sm" />
+              </div>
+            ) : null}
           </div>
         </div>
 
@@ -679,6 +687,7 @@ export default function PostCard({
                     experience: post.author.profile?.experience ?? [],
                     certifications: post.author.profile?.certifications ?? [],
                   }}
+                  connectable={post.accountType === "individual"}
                   onClose={() => setDrawer(null)}
                 />
               ),

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Delete,
   Get,
@@ -18,7 +19,9 @@ import { CurrentSession } from '../auth/session/session.decorators';
 import type { SessionPrincipal } from '../auth/session/session.types';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
 import { PageQueryDto, PendingQueryDto } from './dto/page-query.dto';
-import { RelationshipsService } from './relationships.service';
+import { MAX_STATUS_BATCH, RelationshipsService } from './relationships.service';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** People-to-people connections and blocks. The caller is always the session user. */
 @Controller('api/relationships')
@@ -46,6 +49,17 @@ export class RelationshipsController {
   @Get('pending')
   pending(@CurrentSession() session: SessionPrincipal, @Query() query: PendingQueryDto) {
     return this.relationships.pending(session.userId, query.direction, query.cursor, query.limit);
+  }
+
+  /** Where the caller stands with up to 50 people at once: ?ids=<uuid>,<uuid>,... */
+  @Get('statuses')
+  statuses(@CurrentSession() session: SessionPrincipal, @Query('ids') ids?: string) {
+    const list = (ids ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (list.length === 0) return {};
+    if (list.length > MAX_STATUS_BATCH || list.some((id) => !UUID.test(id))) {
+      throw new BadRequestException(`ids must be 1 to ${MAX_STATUS_BATCH} user ids`);
+    }
+    return this.relationships.statuses(session.userId, list.map((id) => id.toLowerCase()));
   }
 
   @Get('status/:userId')

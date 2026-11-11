@@ -47,6 +47,29 @@ interface Row {
   updatedAt: Date;
 }
 
+/** The most people one status batch answers for (a feed page is 20). */
+export const MAX_STATUS_BATCH = 50;
+
+/**
+ * How `userId` stands with the other person of one connection row: the one rule
+ * behind the Connect button. A block by them reads as none, so it is never revealed;
+ * an expired or declined request reads as none.
+ */
+function stateFor(row: Row | null, userId: string) {
+  if (!row) return { state: 'none' as const };
+  const mine = row.requesterId === userId;
+  if (row.status === 'accepted') return { state: 'connected' as const, id: row.id };
+  if (row.status === 'blocked') return mine ? { state: 'blocked' as const, id: row.id } : { state: 'none' as const };
+  if (row.status === 'pending') {
+    const expired = Date.now() - row.createdAt.getTime() > PENDING_TTL_DAYS * DAY_MS;
+    if (expired) return { state: 'none' as const };
+    return { state: mine ? ('outgoing' as const) : ('incoming' as const), id: row.id };
+  }
+  // declined: the person who declined sees none (they may ask); the sender
+  // sees none too, and a repeat request is refused with the cooldown message.
+  return { state: 'none' as const };
+}
+
 export interface Page<T> {
   items: T[];
   nextCursor: string | null;
@@ -199,18 +222,31 @@ export class RelationshipsService {
         ],
       },
     });
-    if (!row) return { state: 'none' as const };
-    const mine = row.requesterId === userId;
-    if (row.status === 'accepted') return { state: 'connected' as const, id: row.id };
-    if (row.status === 'blocked') return mine ? { state: 'blocked' as const, id: row.id } : { state: 'none' as const };
-    if (row.status === 'pending') {
-      const expired = Date.now() - row.createdAt.getTime() > PENDING_TTL_DAYS * DAY_MS;
-      if (expired) return { state: 'none' as const };
-      return { state: mine ? ('outgoing' as const) : ('incoming' as const), id: row.id };
-    }
-    // declined: the person who declined sees none (they may ask); the sender
-    // sees none too, and a repeat request is refused with the cooldown message.
-    return { state: 'none' as const };
+    return stateFor(row, userId);
+  }
+
+  /**
+   * `status` for many people at once (the feed asks for every author on screen in
+   * one call). One indexed read of the pairs in either direction; at most
+   * MAX_STATUS_BATCH people; the caller themself reads as `self`.
+   */
+  async statuses(userId: string, targetIds: string[]) {
+    const ids = [...new Set(targetIds)].slice(0, MAX_STATUS_BATCH);
+    const others = ids.filter((id) => id !== userId);
+    const rows = others.length
+      ? await this.prisma.userConnection.findMany({
+          where: {
+            OR: [
+              { requesterId: userId, addresseeId: { in: others } },
+              { addresseeId: userId, requesterId: { in: others } },
+            ],
+          },
+        })
+      : [];
+    const byOther = new Map(rows.map((r) => [r.requesterId === userId ? r.addresseeId : r.requesterId, r]));
+    return Object.fromEntries(
+      ids.map((id) => [id, id === userId ? { state: 'self' as const } : stateFor(byOther.get(id) ?? null, userId)]),
+    );
   }
 
   // --- block -------------------------------------------------------------
