@@ -110,7 +110,7 @@ describe('Another person\'s profile', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^More actions for / }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Block' }));
     expect(blockPerson).not.toHaveBeenCalled();
-    expect(screen.getByRole('alertdialog')).toHaveTextContent(/won.t be able to find you/);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(/won.t be able to see your profile/);
     await userEvent.click(screen.getByRole('button', { name: 'Confirm block' }));
     expect(blockPerson).toHaveBeenCalledWith('u1');
     expect(fetchPersonProfile).toHaveBeenCalledTimes(2);

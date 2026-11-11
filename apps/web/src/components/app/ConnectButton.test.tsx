@@ -12,6 +12,7 @@ jest.mock('@/lib/api/network', () => ({
   fetchRelationshipStatus: (...a: unknown[]) => fetchRelationshipStatus(...a),
   sendConnectionRequest: (...a: unknown[]) => sendConnectionRequest(...a),
   withdrawConnection: (...a: unknown[]) => withdrawConnection(...a),
+  WITHDRAW_COOLDOWN_DAYS: 15,
   acceptConnection: (...a: unknown[]) => acceptConnection(...a),
   declineConnection: (...a: unknown[]) => declineConnection(...a),
 }));
@@ -48,7 +49,7 @@ describe('ConnectButton', () => {
     // Withdraw sits in the More menu and always asks first.
     await userEvent.click(screen.getByRole('button', { name: 'More options for your request' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Withdraw request' }));
-    expect(screen.getByRole('alertdialog', { name: 'Withdraw request' })).toHaveTextContent(/Withdraw your request\?/);
+    expect(screen.getByRole('alertdialog', { name: 'Withdraw request' })).toHaveTextContent(/Withdraw request\?/);
     expect(withdrawConnection).not.toHaveBeenCalled();
 
     // "Keep request" changes nothing.
@@ -69,7 +70,7 @@ describe('ConnectButton', () => {
     render(<ConnectButton userId="u1" name="Asha" />);
     await userEvent.click(await screen.findByRole('button', { name: 'More options for your request to Asha' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Withdraw request' }));
-    expect(screen.getByRole('alertdialog', { name: 'Withdraw request' })).toHaveTextContent(/cannot send them a new request for 15 days/);
+    expect(screen.getByRole('alertdialog', { name: 'Withdraw request' })).toHaveTextContent(/can't invite Asha again for 15 days/);
   });
 
   it('says from when a held-back sender may connect again', async () => {

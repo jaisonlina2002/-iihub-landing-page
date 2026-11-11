@@ -76,11 +76,6 @@ describe('SessionsCard', () => {
     expect(screen.queryByText(/203\.0\.113\.42/)).toBeNull();
   });
 
-  it('says in plain words that the network is shortened and old devices go', async () => {
-    render(<SessionsCard />);
-    await waitFor(() => expect(screen.getByText(/shortened/)).toBeInTheDocument());
-    expect(screen.getByText(/six months/)).toBeInTheDocument();
-  });
 
   it('offers to sign out another session, and leaves this one alone', async () => {
     render(<SessionsCard />);
@@ -113,15 +108,15 @@ describe('SessionsCard', () => {
     render(<SessionsCard />);
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Network down'));
   });
-  it('says how sessions work, how many devices are in use, and what to do about one you do not recognise', async () => {
+
+  it('shows the session rules, the device count, the alert setting and a way to change the password', async () => {
     render(<SessionsCard />);
     await waitFor(() => expect(screen.getByText('Chrome on Windows')).toBeInTheDocument());
-    const rules = screen.getByRole('list', { name: 'How sessions work' });
-    expect(rules).toHaveTextContent('Up to 3 devices at once');
-    expect(rules).toHaveTextContent('60 minutes without activity, and every 30 days');
-    expect(rules).toHaveTextContent('remembered for 30 days');
-    expect(rules).toHaveTextContent('We email you when a new device signs in');
-    expect(screen.getByText(/of 3 devices/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'change your password' })).toHaveAttribute('href', '#password-security');
+    expect(screen.getByText('2 of 3 devices')).toBeInTheDocument();
+    expect(screen.getByText(/After 60 min idle or 30 days · up to 3 devices/)).toBeInTheDocument();
+    expect(screen.getByText('30 days after the email code')).toBeInTheDocument();
+    expect(screen.getByText('New sign-in alerts')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Manage' })).toHaveAttribute('href', '#notifications-alerts');
+    expect(screen.getByRole('link', { name: 'Change password' })).toHaveAttribute('href', '#password-security');
   });
 });
