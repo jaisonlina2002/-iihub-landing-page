@@ -1,11 +1,12 @@
 'use client';
 
-import { CircleCheck, CircleX, Laptop, LogOut, Smartphone, TriangleAlert } from 'lucide-react';
+import { CircleCheck, CircleX, KeyRound, Laptop, LogOut, Mail, MonitorSmartphone, Smartphone, Timer, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import {
   fetchLoginActivity,
   fetchSessions,
+  SESSION_POLICY,
   signOutOtherSessions,
   signOutSession,
   type SessionView,
@@ -154,13 +155,46 @@ export function SessionsCard() {
   return (
     <div className="space-y-7">
       <section aria-labelledby="sessions-devices">
-        <h3 id="sessions-devices" className="text-[15px] font-semibold text-[#0b1c30]">
-          Where you are signed in
-        </h3>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 id="sessions-devices" className="text-[15px] font-semibold text-[#0b1c30]">
+            Where you are signed in
+          </h3>
+          {!loading && sessions.length > 0 ? (
+            <span className="text-[13px] text-[#6b7280]">
+              {sessions.length} of {SESSION_POLICY.maxDevices} devices
+            </span>
+          ) : null}
+        </div>
         <p className="mt-1 text-[13px] leading-5 text-[#565e74]">
           We show the browser and the network of each device. The network is shortened so it cannot point at one address,
           and a device you have not used for six months is removed.
         </p>
+
+        {/* The rules, as plain facts: what keeps you signed in and what ends it. */}
+        <ul aria-label="How sessions work" className="mt-3 grid gap-x-6 gap-y-2 text-[13px] text-[#374151] sm:grid-cols-2">
+          <li className="flex items-start gap-2">
+            <MonitorSmartphone className="mt-0.5 h-4 w-4 shrink-0 text-[#6b7280]" strokeWidth={1.8} aria-hidden="true" />
+            Up to {SESSION_POLICY.maxDevices} devices at once; signing in on another ends the oldest.
+          </li>
+          <li className="flex items-start gap-2">
+            <Timer className="mt-0.5 h-4 w-4 shrink-0 text-[#6b7280]" strokeWidth={1.8} aria-hidden="true" />
+            Signed out after {SESSION_POLICY.idleMinutes} minutes without activity, and every {SESSION_POLICY.lifetimeDays} days.
+          </li>
+          <li className="flex items-start gap-2">
+            <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-[#6b7280]" strokeWidth={1.8} aria-hidden="true" />
+            A device that passed the emailed code is remembered for {SESSION_POLICY.rememberedDays} days.
+          </li>
+          <li className="flex items-start gap-2">
+            <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#6b7280]" strokeWidth={1.8} aria-hidden="true" />
+            <span>
+              We email you when a new device signs in. Always on, with{' '}
+              <a href="#notifications-alerts" className="font-semibold text-[#3525cd] hover:underline">
+                Account &amp; Security alerts
+              </a>
+              .
+            </span>
+          </li>
+        </ul>
 
         {error ? (
           <p role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
@@ -198,7 +232,13 @@ export function SessionsCard() {
                   ))}
                 </ul>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#eef0f3] px-4 py-3">
-                  <p className="text-[13px] text-[#565e74]">Don&apos;t recognise a device? Sign it out, then change your password.</p>
+                  <p className="text-[13px] text-[#565e74]">
+                    Don&apos;t recognise a device? Sign it out, then{' '}
+                    <a href="#password-security" className="font-semibold text-[#3525cd] hover:underline">
+                      change your password
+                    </a>
+                    .
+                  </p>
                   <button
                     type="button"
                     onClick={() => void endOthers()}
