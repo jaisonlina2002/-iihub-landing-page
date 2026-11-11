@@ -82,8 +82,6 @@ model User {
   postLikes       PostLike[]
   postReshares    PostReshare[]
   postComments    PostComment[]
-  notifications          Notification[]          @relation("NotificationRecipient")
-notificationsFromActor Notification[]          @relation("NotificationActor")
 notificationPreference NotificationPreference?
   @@index([institutionId])
   @@map("users")
@@ -511,30 +509,6 @@ model PostComment {
   @@map("post_comments")
 }
 
-model Notification {
-  id         String    @id @default(uuid()) @db.Uuid
-  userId     String    @map("user_id") @db.Uuid
-  type       String    @db.VarChar(40)
-  title      String    @db.VarChar(255)
-  body       String?   @db.Text
-  actorId    String?   @map("actor_id") @db.Uuid
-  entityType String?   @map("entity_type") @db.VarChar(40)
-  entityId   String?   @map("entity_id") @db.Uuid
-  isRead     Boolean   @default(false) @map("is_read")
-  eventId    String    @unique @map("event_id") @db.Uuid
-  createdAt  DateTime  @default(now()) @map("created_at")
-  deletedAt  DateTime? @map("deleted_at")
-  // For an alert match: the small bundle the bell card shows (post title, author, excerpt, date, alert name).
-  data       Json?
-
-  user  User  @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Restrict)
-  actor User? @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
-
-  @@index([userId, isRead, createdAt(sort: Desc)])
-  @@index([userId, createdAt(sort: Desc)])
-  @@index([createdAt])
-  @@map("notifications")
-}
 
 /// A connection between two people, or a block. One row per pair whichever
 /// side asked first (a unique index on LEAST/GREATEST of the two ids is in the

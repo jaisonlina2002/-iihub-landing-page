@@ -6,9 +6,6 @@ import { randomUUID } from 'node:crypto';
 
 import { Test, type TestingModule } from '@nestjs/testing';
 
-import { PrismaModule } from '../prisma/prisma.module';
-import { PrismaService } from '../prisma/prisma.service';
-import { COPY_MARKER, NotificationCopyService } from './notification-copy.service';
 import { NOTIFICATION_RETENTION_DAYS, NotificationStore } from './notification.store';
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -18,33 +15,21 @@ const describeDb = databaseUrl ? describe : describe.skip;
 
 /**
  * The MongoDB notifications collection on a real server: duplicates refused per
- * person, keyset paging, read state, the unread cap, erasure, the indexes, and
- * the one-time copy from the old PostgreSQL table.
+ * person, keyset paging, read state, the unread cap, erasure and the indexes.
+ * (The one-time copy from the old PostgreSQL table ran on 11 Nov 2026 and was
+ * removed with that table.)
  */
 describeDb('NotificationStore (real MongoDB)', () => {
   let module: TestingModule;
   let store: NotificationStore;
-  let copier: NotificationCopyService;
-  let prisma: PrismaService;
 
-  const person = async () => {
-    const t = randomUUID().slice(0, 8);
-    return (
-      await prisma.user.create({
-        data: { fullName: `Store ${t}`, firstName: 'Store', lastName: t, username: `ns${t}`, email: `store-${t}@iihub.test`, consentAt: new Date(), accountState: 'active' },
-      })
-    ).id;
-  };
 
   beforeAll(async () => {
     module = await Test.createTestingModule({
-      imports: [PrismaModule],
-      providers: [NotificationStore, NotificationCopyService],
+      providers: [NotificationStore],
     }).compile();
     await module.init();
     store = module.get(NotificationStore);
-    copier = module.get(NotificationCopyService);
-    prisma = module.get(PrismaService);
   });
 
   afterAll(async () => {
@@ -123,27 +108,5 @@ describeDb('NotificationStore (real MongoDB)', () => {
     expect(byName.get('user_event_unique')?.unique).toBe(true);
     expect(byName.get('retention_ttl')?.expireAfterSeconds).toBe(NOTIFICATION_RETENTION_DAYS * 86_400);
     for (const name of ['user_list', 'user_unread', 'actor']) expect(byName.has(name)).toBe(true);
-  });
-
-  it('copies the old PostgreSQL rows once, keeping id, read state and date, and is safe to run again', async () => {
-    const me = await person();
-    const createdAt = new Date('2026-11-01T10:00:00Z');
-    const unread = await prisma.notification.create({ data: { userId: me, type: 'comment', title: 'old unread', eventId: randomUUID(), createdAt } });
-    const read = await prisma.notification.create({ data: { userId: me, type: 'comment', title: 'old read', eventId: randomUUID(), isRead: true } });
-
-    const migrations = (await store.collection()).db.collection<{ _id: string }>('migrations');
-    await migrations.deleteOne({ _id: COPY_MARKER });
-
-    expect(await copier.copy()).toBeGreaterThanOrEqual(2);
-    const a = await store.findById(unread.id);
-    const b = await store.findById(read.id);
-    expect(a).toMatchObject({ userId: me, title: 'old unread', isRead: false, createdAt });
-    expect(b).toMatchObject({ userId: me, title: 'old read', isRead: true });
-
-    // The marker stops a second run; without it, a rerun still writes nothing twice.
-    expect(await copier.copy()).toBe(0);
-    await migrations.deleteOne({ _id: COPY_MARKER });
-    expect(await copier.copy()).toBe(0);
-    expect(await (await store.collection()).countDocuments({ user_id: me })).toBe(2);
   });
 });

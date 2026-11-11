@@ -182,24 +182,6 @@ export class NotificationStore implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /**
-   * Copies rows exactly as they were (id, read flag, date, soft delete), for the
-   * one-time move from PostgreSQL. Returns how many were new.
-   */
-  async insertManyExact(rows: Array<NewNotification & { id: string; deletedAt?: Date | null }>): Promise<number> {
-    if (rows.length === 0) return 0;
-    const docs = rows.map((r) => ({ ...toDoc(r), deleted_at: r.deletedAt ?? null }));
-    try {
-      const result = await (await this.collection()).insertMany(docs, { ordered: false });
-      return result.insertedCount;
-    } catch (error) {
-      if (!(error instanceof MongoBulkWriteError)) throw error;
-      const errors = Array.isArray(error.writeErrors) ? error.writeErrors : [error.writeErrors];
-      if (errors.some((e) => e.code !== DUPLICATE_KEY)) throw error;
-      return docs.length - errors.length;
-    }
-  }
-
   /** One page of a person's notifications, newest first, after the cursor. */
   async list(
     userId: string,
