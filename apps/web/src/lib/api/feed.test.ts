@@ -50,6 +50,29 @@ describe('feed client (M2-5-PST-09)', () => {
       expect(parseFeedPage({ posts: [{ ...post(), mine: 'yes' }], total: 1 })?.posts[0]?.mine).toBe(false);
     });
 
+    it('reads the attachment list: scan status becomes the clean flag, junk is dropped', () => {
+      const attachments = [
+        { id: 'a1', fileName: 'field.png', contentType: 'image/png', sizeBytes: 2048, scanStatus: 'clean' },
+        { id: 'a2', fileName: 'brief.pdf', contentType: 'application/pdf', sizeBytes: 1536 * 1024, scanStatus: 'pending' },
+        { junk: true },
+      ];
+      // Only a file the virus scan passed comes back `clean`, which is what
+      // the card draws; a junk entry is dropped, never guessed at.
+      expect(parseFeedPage({ posts: [{ ...post(), attachments }], total: 1 })?.posts[0]?.attachments).toEqual([
+        { id: 'a1', fileName: 'field.png', contentType: 'image/png', sizeBytes: 2048, clean: true },
+        { id: 'a2', fileName: 'brief.pdf', contentType: 'application/pdf', sizeBytes: 1536 * 1024, clean: false },
+      ]);
+    });
+
+    it('keeps an absent or wrong-shaped attachment list absent, so the card falls back to its cover', () => {
+      // An older server sends none: the card keeps the cover + count path.
+      expect(parseFeedPage(good)?.posts[0]?.attachments).toBeUndefined();
+      expect(
+        parseFeedPage({ posts: [{ ...post(), attachments: 'nope' as unknown as never }], total: 1 })?.posts[0]?.attachments,
+      ).toBeUndefined();
+      expect(parseFeedPage({ posts: [{ ...post(), attachments: [] }], total: 1 })?.posts[0]?.attachments).toEqual([]);
+    });
+
     it('reads the embedded author profile: object when public, null when private, none when absent', () => {
       const withProfile = (profile: unknown) => ({
         posts: [{ ...post(), author: { ...post().author, profile } }],

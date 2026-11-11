@@ -189,25 +189,27 @@ export class PostAttachmentsService {
   }
 
   /**
-   * For the feed list: how many files each post has, and the first clean PNG or
-   * JPG of each, which the card shows as its picture. One query for all the
-   * posts of a page; only objects in the clean area count as a cover.
+   * For the feed list: every post's attachments with metadata and scan
+   * status, one query for all the posts of a page (plus the same per-file
+   * storage check `listForFeed` does). The card draws pictures from the clean
+   * images and file cards from the documents; the feed's `attachmentCount`
+   * and `coverId` are derived from these same rows, so the three always
+   * agree. Only objects in the clean area are ever marked clean.
    */
-  async coversFor(postIds: string[]): Promise<Map<string, { count: number; coverId: string | null }>> {
-    const out = new Map<string, { count: number; coverId: string | null }>();
+  async attachmentsFor(postIds: string[]): Promise<Map<string, AttachmentView[]>> {
+    const out = new Map<string, AttachmentView[]>();
     if (postIds.length === 0) return out;
     const rows = await this.prisma.postAttachment.findMany({
       where: { postId: { in: postIds } },
       orderBy: { createdAt: 'asc' },
-      select: { id: true, postId: true, storageRef: true, contentType: true },
     });
-    for (const row of rows) {
-      const entry = out.get(row.postId) ?? { count: 0, coverId: null };
-      entry.count += 1;
-      if (entry.coverId === null && /^image\/(png|jpeg)$/.test(row.contentType) && (await this.storage.exists('clean', row.storageRef))) {
-        entry.coverId = row.id;
-      }
-      out.set(row.postId, entry);
+    const withStatus = await Promise.all(
+      rows.map(async (row) => ({ row, status: await this.statusOf(row.storageRef) })),
+    );
+    for (const { row, status } of withStatus) {
+      const list = out.get(row.postId) ?? [];
+      list.push(toView(row, status));
+      out.set(row.postId, list);
     }
     return out;
   }

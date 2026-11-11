@@ -4,7 +4,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { LocalObjectStorage } from './local-object-storage';
-import { MALWARE_SCANNER, UnavailableMalwareScanner } from './malware-scanner';
+import { MALWARE_SCANNER, SimulatedCleanMalwareScanner } from './malware-scanner';
 import { OBJECT_STORAGE } from './object-storage';
 
 /** Nest injection token for StorageConfig. */
@@ -43,7 +43,9 @@ export function storageConfigFrom(config: ConfigService): StorageConfig {
         return storage;
       },
     },
-    { provide: MALWARE_SCANNER, useClass: UnavailableMalwareScanner },
+    // Local-testing simulation: uploads pass the scan immediately (see
+    // malware-scanner.ts) so attachments display in the feed for every user.
+    { provide: MALWARE_SCANNER, useClass: SimulatedCleanMalwareScanner },
   ],
   exports: [STORAGE_CONFIG, OBJECT_STORAGE, MALWARE_SCANNER],
 })

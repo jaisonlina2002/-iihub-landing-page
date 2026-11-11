@@ -2,6 +2,7 @@
 import 'dotenv/config';
 
 import { randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
 
 import { describe, expect, it, jest } from '@jest/globals';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
@@ -28,6 +29,7 @@ import { FORBIDDEN_MESSAGE } from '../auth/rbac/rbac.constants';
 import { SESSION_EXPIRED_MESSAGE } from '../auth/session/session.constants';
 import { SessionService } from '../auth/session/session.service';
 import { ATTACHMENT_UPLOAD } from '../post/attachments/attachment-policy';
+import { MALWARE_SCANNER } from '../storage/malware-scanner';
 
 import { notificationsTable } from '../../test/support/notifications-table';
 import { NotificationStore } from '../notifications/notification.store';
@@ -115,6 +117,18 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
     })
       .overrideProvider(OTP_PROVIDER)
       .useValue(noOpOtp)
+      // The app is bound to the local-testing scan simulation, which clears
+      // every upload. This suite checks the other half of the contract - an
+      // attachment that has NOT been cleared is never served - so it holds
+      // its uploads in quarantine with a scanner that gives no verdict. The
+      // stream is released, exactly as the real scanner does.
+      .overrideProvider(MALWARE_SCANNER)
+      .useValue({
+        scan: async (content: Readable) => {
+          content.destroy();
+          return 'unavailable';
+        },
+      })
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -1011,6 +1025,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       expect(Object.keys(first as Record<string, unknown>).sort()).toEqual([
         'accountType',
         'attachmentCount',
+        'attachments',
         'author',
         'coverId',
         'details',

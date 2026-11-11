@@ -76,7 +76,7 @@ export default function FeedPageSkeleton() {
     <SkeletonRegion label="Loading…" testId="feed-page-skeleton" className="min-h-screen bg-[#F1F4F9]">
       <ShellBarSkeleton />
 
-      <div className="mx-auto grid w-full max-w-[1240px] grid-cols-1 gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[17rem_minmax(0,1fr)_17.5rem]">
+      <div className="mx-auto grid w-full max-w-[1400px] grid-cols-1 gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[17rem_minmax(0,1fr)_17.5rem]">
         <div className="space-y-5 max-xl:hidden">
           <div className={`${CARD} overflow-hidden`}>
             <div className={`aspect-[4/1] ${BONE}`} />
