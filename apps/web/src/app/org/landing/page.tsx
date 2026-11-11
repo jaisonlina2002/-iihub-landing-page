@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import OrgPage from '@/components/org/OrgPage';
+import { OrgPageSkeleton } from '@/components/app/PageSkeletons';
 import {
   OrgProfileError,
   getOrgProfile,
@@ -98,7 +99,7 @@ function LandingContent() {
     router.push('/org/login');
   }
 
-  if (state === 'loading') return null;
+  if (state === 'loading') return <OrgPageSkeleton />;
   if (state === 'ready' && view) {
     return (
       <OrgPage

@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import AppShell from '@/components/app/AppShell';
+import { OrgPostRowsSkeleton } from '@/components/app/PageSkeletons';
+import { SkeletonLine } from '@/components/ui/Skeleton';
 import OrgWorkspace from '@/components/org/OrgWorkspace';
 import { formatDate } from '@/lib/org/status';
 import {
@@ -116,7 +118,13 @@ export default function OrgPostList({ mode }: { mode: Mode }) {
       <OrgWorkspace>
         <header className={`${card} p-5 sm:p-6`}>
           <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">{copy.title}</h1>
-          <p className="mt-1 text-sm text-slate-600">{data ? copy.count(data.total) : ' '}</p>
+          {data ? (
+            <p className="mt-1 text-sm text-slate-600">{copy.count(data.total)}</p>
+          ) : (
+            <div aria-hidden="true" className="mt-1 flex h-5 items-center">
+              <SkeletonLine soft className="h-3.5 w-28" />
+            </div>
+          )}
           {copy.note ? <p className="mt-2 text-xs text-slate-500">{copy.note}</p> : null}
         </header>
 
@@ -143,7 +151,7 @@ export default function OrgPostList({ mode }: { mode: Mode }) {
               )}
             </div>
           ) : !data ? (
-            <p className="text-sm text-slate-500">Loading…</p>
+            <OrgPostRowsSkeleton />
           ) : data.items.length === 0 ? (
             <p className="text-sm text-slate-600">{copy.empty}</p>
           ) : (

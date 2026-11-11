@@ -25,6 +25,7 @@ import {
   type Suggestions,
 } from '@/lib/api/network';
 import { initialsOf } from '@/lib/text';
+import { ListSkeleton } from '@/components/app/PageSkeletons';
 
 type Tab = 'connections' | 'requests' | 'suggestions' | 'following' | 'blocked';
 
@@ -139,13 +140,16 @@ function usePagedList<T extends { id: string }>(load: (cursor?: string | null) =
 function List<T extends { id: string }>({
   state,
   empty,
+  label = 'Loading…',
   children,
 }: {
   state: Paged<T>;
   empty: string;
+  /** What the loading placeholder says to a screen reader. */
+  label?: string;
   children: ReactNode;
 }) {
-  if (state.loading) return <p className="px-5 py-8 text-center text-sm text-slate-500">Loading...</p>;
+  if (state.loading) return <ListSkeleton label={label} action />;
   if (state.error) {
     return (
       <p role="alert" className="px-5 py-8 text-center text-sm text-[#b00020]">
@@ -195,7 +199,7 @@ function ConnectionsTab() {
           {error}
         </p>
       ) : null}
-      <List state={state} empty="No connections yet. Open a profile from the feed to connect, or see People you may know.">
+      <List state={state} label="Loading your connections…" empty="No connections yet. Open a profile from the feed to connect, or see People you may know.">
         {state.items.map((c) => (
           <Row
             key={c.id}
@@ -253,7 +257,7 @@ function RequestsTab() {
         </p>
       ) : null}
       <h2 className="px-5 pt-4 text-xs font-bold uppercase tracking-wide text-slate-500">Received</h2>
-      <List state={incoming} empty="No requests waiting for you.">
+      <List state={incoming} label="Loading requests you received…" empty="No requests waiting for you.">
         {incoming.items.map((r) => (
           <Row
             key={r.id}
@@ -285,7 +289,7 @@ function RequestsTab() {
         ))}
       </List>
       <h2 className="border-t border-slate-100 px-5 pt-4 text-xs font-bold uppercase tracking-wide text-slate-500">Sent</h2>
-      <List state={outgoing} empty="You have no pending requests.">
+      <List state={outgoing} label="Loading requests you sent…" empty="You have no pending requests.">
         {outgoing.items.map((r) => (
           <Row
             key={r.id}
@@ -320,7 +324,7 @@ function FollowingTab() {
           {error}
         </p>
       ) : null}
-      <List state={state} empty="You are not following any organisations yet.">
+      <List state={state} label="Loading organisations you follow…" empty="You are not following any organisations yet.">
         {state.items.map((f) => (
           <Row
             key={f.id}
@@ -405,7 +409,7 @@ function SuggestionsTab() {
       </p>
     );
   }
-  if (!data) return <p className="px-5 py-8 text-center text-sm text-slate-500">Loading...</p>;
+  if (!data) return <ListSkeleton label="Loading people you may know…" action />;
   if (data.items.length === 0) {
     return (
       <p className="px-5 py-8 text-center text-sm text-slate-500">
@@ -457,7 +461,7 @@ function BlockedTab() {
           {error}
         </p>
       ) : null}
-      <List state={state} empty="You have not blocked anyone.">
+      <List state={state} label="Loading people you blocked…" empty="You have not blocked anyone.">
         {state.items.map((b) => (
           <Row
             key={b.id}

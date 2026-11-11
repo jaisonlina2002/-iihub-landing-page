@@ -6,6 +6,7 @@ import OtpView from '@/components/auth/OtpView';
 import { useOtpTimer } from '@/hooks/useOtpTimer';
 import { resendOtp, verifyOtp } from '@/lib/api/auth';
 import { resolvePostAuthPath } from '@/lib/validation/auth';
+import { AuthScreenSkeleton } from '@/components/app/PageSkeletons';
 
 function OtpScreen() {
   const searchParams = useSearchParams();
@@ -135,7 +136,7 @@ function OtpScreen() {
 
 export default function OtpPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<AuthScreenSkeleton />}>
       <OtpScreen />
     </Suspense>
   );

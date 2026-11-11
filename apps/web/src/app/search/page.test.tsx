@@ -49,6 +49,21 @@ describe('Search', () => {
     query = '?q=asha';
   });
 
+  it('shows result-row skeletons while a search runs, not a bare "Searching" line', async () => {
+    let answer!: (value: unknown) => void;
+    searchKind.mockReturnValue(new Promise((r) => (answer = r)));
+    render(<SearchPage />);
+
+    const skeleton = await screen.findByTestId('search-skeleton');
+    expect(skeleton).toHaveAttribute('aria-busy', 'true');
+    expect(skeleton).toHaveTextContent('Searching…');
+    expect(screen.getAllByTestId('skeleton-row')).toHaveLength(5);
+
+    answer({ items: [person()], nextCursor: null });
+    expect(await screen.findByRole('link', { name: /Asha Rao/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('search-skeleton')).toBeNull();
+  });
+
   it('lists people with a link to their profile and a Connect button', async () => {
     render(<SearchPage />);
 

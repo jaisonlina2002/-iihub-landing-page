@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactElement } from "react";
 
 import AppShell from "@/components/app/AppShell";
+import { WalletSkeleton } from "@/components/app/PageSkeletons";
 import Glyph from "@/components/app/Glyph";
 import IconButton from "@/components/app/IconButton";
 import { ICON } from "@/components/app/icons";
@@ -122,9 +123,7 @@ export default function WalletPage() {
           />
         </div>
 
-        {state.status === "loading" ? (
-          <p className="text-center text-sm text-slate-500">Loading…</p>
-        ) : null}
+        {state.status === "loading" ? <WalletSkeleton /> : null}
 
         {state.status === "expired" ? (
           <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">

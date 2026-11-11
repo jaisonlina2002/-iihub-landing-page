@@ -29,6 +29,16 @@ describe('Public organisation page', () => {
     global.fetch = fetchMock as unknown as typeof fetch;
   });
 
+  it('shows the page-shaped skeleton (cover, logo, cards) while the page loads, not a blank screen', () => {
+    fetchMock.mockReturnValueOnce(new Promise(() => undefined));
+    render(<PublicOrgPage kind="organization" slug="acme-labs" />);
+
+    const skeleton = screen.getByTestId('org-page-skeleton');
+    expect(skeleton).toHaveAttribute('aria-busy', 'true');
+    expect(skeleton).toHaveTextContent('Loading the page…');
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
   it('loads the page for the slug and shows Home and About only', async () => {
     fetchMock.mockReturnValueOnce(reply(200, page()));
     render(<PublicOrgPage kind="organization" slug="acme-labs" />);

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { fetchActivity, relativeTime, type ActivityItem, type ActivityKind } from "@/lib/api/activity";
 import { postTypeLabel } from "@/lib/posts/types";
+import { SkeletonAvatar, SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
 
 
 /**
@@ -50,7 +51,19 @@ export default function ActivityLog() {
       </div>
 
       {items === undefined ? (
-        <p role="status" className="text-[11px] text-slate-500">Loading your activity…</p>
+        <SkeletonRegion label="Loading your activity…" testId="activity-skeleton">
+          <ul className="space-y-2">
+            {[0, 1, 2].map((i) => (
+              <li key={i} className="flex items-center gap-2">
+                <SkeletonAvatar size={24} />
+                <div className="flex-1 space-y-1">
+                  <SkeletonLine className="h-2.5 w-3/4" />
+                  <SkeletonLine soft className="h-2 w-1/3" />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </SkeletonRegion>
       ) : items === null ? (
         <p role="alert" className="text-[11px] text-rose-600">Your activity could not be loaded.</p>
       ) : items.length === 0 ? (

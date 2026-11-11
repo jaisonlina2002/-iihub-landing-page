@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { ForgotPasswordScreen } from '@/components/auth/ForgotPasswordForm';
+import { AuthScreenSkeleton } from '@/components/app/PageSkeletons';
 
 export const metadata: Metadata = {
   title: 'Forgot your password',
@@ -16,7 +17,7 @@ export const metadata: Metadata = {
  */
 export default function ForgotPasswordPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<AuthScreenSkeleton />}>
       <ForgotPasswordScreen />
     </Suspense>
   );

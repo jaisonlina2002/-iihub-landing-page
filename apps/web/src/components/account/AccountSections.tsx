@@ -615,10 +615,21 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
 
 /** Loads the account details, and again whenever the name, email or mobile changes. */
 export function useAccountDetails() {
+  return useAccountDetailsState().details;
+}
+
+/** The account details, and whether the first answer (details or a failure) has come back yet. */
+export function useAccountDetailsState() {
   const [details, setDetails] = useState<AccountDetails | null>(null);
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    const load = () => getAccountDetails().then((d) => !cancelled && setDetails(d));
+    const load = () =>
+      getAccountDetails().then((d) => {
+        if (cancelled) return;
+        setDetails(d);
+        setLoaded(true);
+      });
     load();
     window.addEventListener(ACCOUNT_UPDATED_EVENT, load);
     return () => {
@@ -626,5 +637,5 @@ export function useAccountDetails() {
       window.removeEventListener(ACCOUNT_UPDATED_EVENT, load);
     };
   }, []);
-  return details;
+  return { details, loaded };
 }

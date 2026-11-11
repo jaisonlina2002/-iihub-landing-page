@@ -18,6 +18,7 @@ import NotificationGroupRow from '@/components/notifications/NotificationGroupRo
 import { groupNotifications } from '@/lib/notifications/group';
 
 import BarPopover from './BarPopover';
+import { SkeletonList, SkeletonRegion } from '@/components/ui/Skeleton';
 
 function formatCount(count: number) {
   return count > 99 ? '99+' : String(count);
@@ -156,11 +157,9 @@ export default function NotificationBell() {
     >
       <div className="max-h-[480px] overflow-y-auto">
         {loading && !loaded ? (
-          <div className="space-y-3 px-4 py-5">
-            {[0, 1, 2].map((index) => (
-              <div key={index} className="h-14 animate-pulse rounded-lg bg-slate-100" />
-            ))}
-          </div>
+          <SkeletonRegion label="Loading notifications…" testId="bell-skeleton">
+            <SkeletonList rows={3} avatar={36} lines={1} className="px-4 py-3" listClassName="divide-y divide-slate-100" />
+          </SkeletonRegion>
         ) : items.length === 0 ? (
           <div className="px-6 py-8 text-center">
             <span aria-hidden="true" className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#eff4ff] text-[#3525cd]">

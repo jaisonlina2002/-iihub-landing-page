@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 
@@ -55,6 +55,31 @@ describe('Another person\'s profile', () => {
     fetchPersonProfile.mockReset();
     blockPerson.mockReset().mockResolvedValue({});
     unblockPerson.mockReset().mockResolvedValue({});
+  });
+
+  it('shows a profile-shaped skeleton while it loads, then the profile', async () => {
+    let answer!: (value: unknown) => void;
+    fetchPersonProfile.mockReturnValue(new Promise((r) => (answer = r)));
+    render(<PersonProfilePage />);
+
+    const skeleton = screen.getByTestId('profile-skeleton');
+    expect(skeleton).toHaveAttribute('aria-busy', 'true');
+    expect(within(skeleton).getByText('Loading profile…')).toHaveClass('sr-only');
+    expect(within(skeleton).queryByRole('button')).toBeNull();
+
+    answer(full());
+    expect(await screen.findByRole('heading', { name: /Asha Rao/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('profile-skeleton')).toBeNull();
+  });
+
+  it('shows the skeleton again on Try again after a failed load', async () => {
+    fetchPersonProfile.mockRejectedValueOnce(new Error('The server is down.'));
+    render(<PersonProfilePage />);
+    await screen.findByRole('alert');
+
+    fetchPersonProfile.mockReturnValue(new Promise(() => undefined));
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByTestId('profile-skeleton')).toHaveAttribute('aria-busy', 'true');
   });
 
   it('shows the whole profile with Connect and Block', async () => {

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import AppShell from '@/components/app/AppShell';
+import { OrgWorkspaceSkeleton } from '@/components/app/PageSkeletons';
 import OrgWorkspace from '@/components/org/OrgWorkspace';
 import { OrgProfileError, getOrgVerification, type OrgVerification } from '@/lib/api/orgProfile';
 import { orgVerificationPreview } from '@/lib/org/preview';
@@ -73,7 +74,7 @@ export default function OrgVerificationPage() {
     );
   }
 
-  if (!data) return shell(<p className="text-center text-sm text-slate-500">Loading…</p>);
+  if (!data) return shell(<OrgWorkspaceSkeleton label="Loading verification status…" />);
 
   const status = orgStatus(data.status);
 

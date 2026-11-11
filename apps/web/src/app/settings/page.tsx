@@ -7,9 +7,11 @@ import {
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { SecurityCard, useAccountDetails } from "@/components/account/AccountSections";
+import { SecurityCard, useAccountDetailsState } from "@/components/account/AccountSections";
 import PrivacySection from "@/components/account/PrivacySection";
 import AppShell from "@/components/app/AppShell";
+import { SettingsSkeleton } from "@/components/app/PageSkeletons";
+import { SkeletonRegion } from "@/components/ui/Skeleton";
 import { openProfilePanel } from "@/components/app/profileEvents";
 import { useMe } from "@/components/app/useMe";
 import AccountDetailsTiles from "@/components/settings/AccountDetailsTiles";
@@ -66,7 +68,7 @@ function Alert({ children }: { children: React.ReactNode }) {
 
 export default function SettingsPage() {
   const { me } = useMe();
-  const details = useAccountDetails();
+  const { details, loaded: detailsLoaded } = useAccountDetailsState();
   const privacy = usePrivacySettings();
   const [credit, setCredit] = useState<CreditState>({ status: "loading" });
   const [resume, setResume] = useState<StoredResume | null | undefined>(undefined);
@@ -98,10 +100,24 @@ export default function SettingsPage() {
       if (el) observer.observe(el);
     });
     return () => observer.disconnect();
-  }, []);
+    // The sections exist only once the skeleton has made way for them.
+  }, [detailsLoaded]);
 
   const balance = credit.status === "ready" ? credit.summary.balance : null;
   const topUp = topUpRoute();
+
+  // Until the account has answered, the page is its skeleton: the tiles, banner and cards all read from it.
+  if (!detailsLoaded) {
+    return (
+      <AppShell credits={balance}>
+        <div className="mx-auto max-w-[1240px] px-4 py-6 sm:px-6">
+          <h1 className="sr-only">Settings &amp; privacy</h1>
+          <div aria-hidden="true" className="mb-5 h-[22px]" />
+          <SettingsSkeleton />
+        </div>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell credits={balance}>
@@ -202,6 +218,17 @@ export default function SettingsPage() {
                     {privacy.loadError.message}{" "}
                     {privacy.loadError.status === 401 ? <Link href="/login" className="font-bold underline">Log in</Link> : null}
                   </Alert>
+                ) : privacy.saved === null ? (
+                  <SkeletonRegion label="Loading your privacy settings…" testId="privacy-skeleton">
+                    <div className="space-y-3">
+                      {[0, 1, 2, 3].map((i) => (
+                        <div key={i} className="flex h-14 items-center justify-between gap-3 rounded-2xl bg-[#eff4ff] px-4">
+                          <div className="h-3.5 w-2/5 rounded bg-white" />
+                          <div className="h-6 w-11 rounded-full bg-white" />
+                        </div>
+                      ))}
+                    </div>
+                  </SkeletonRegion>
                 ) : (
                   <>
                     <PrivacySection values={privacy.values} onChange={privacy.change} error={privacy.fieldError} />
