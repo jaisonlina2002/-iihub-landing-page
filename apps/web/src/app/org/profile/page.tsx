@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 import AppShell from '@/components/app/AppShell';
+import { OrgWorkspaceSkeleton } from '@/components/app/PageSkeletons';
 import { TYPE_LABELS, VerifiedBadge, initials, pagePath } from '@/components/org/OrgPage';
 import OrgWorkspace from '@/components/org/OrgWorkspace';
 import { OrgProfileError, getOrgProfile, type OrgProfileView } from '@/lib/api/orgProfile';
@@ -102,7 +103,7 @@ export default function OrgProfilePage() {
     );
   }
 
-  if (!view) return shell(<p className="text-center text-sm text-slate-500">Loading…</p>);
+  if (!view) return shell(<OrgWorkspaceSkeleton label="Loading your profile…" />);
 
   const p = view.profile;
   const isOrg = view.kind === 'organization';

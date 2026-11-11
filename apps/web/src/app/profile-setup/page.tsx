@@ -36,6 +36,7 @@ import StepSkills from "./StepSkills";
 import type { ResumeOutcome } from "./ResumeUpload";
 import type { FormErrors, ProfileForm } from "./constants";
 import BrandName from '@/components/auth/BrandName';
+import { SetupSkeleton } from '@/components/app/PageSkeletons';
 
 const SLIDE_CSS = `
 @keyframes ps-in-fwd { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
@@ -154,6 +155,8 @@ export default function ProfileSetupPage() {
 
   // True only for the development design preview (see the effect below).
   const previewMode = useRef(false);
+  // False until the saved answers have been read, so the form never shows empty and then fills in.
+  const [loaded, setLoaded] = useState(false);
   // The latest form, for handlers that run after an await.
   const formRef = useRef(form);
   formRef.current = form;
@@ -194,6 +197,7 @@ export default function ProfileSetupPage() {
         if (params.get("sample") === "1") {
           setForm({ ...EMPTY_FORM, ...SAMPLE_FORM });
         }
+        setLoaded(true);
         return;
       }
     }
@@ -213,6 +217,8 @@ export default function ProfileSetupPage() {
       } catch {
         // First visit or not signed in yet: start with an empty form.
       }
+      // The saved answers are in (or there are none): the form replaces its skeleton.
+      if (!cancelled) setLoaded(true);
       try {
         const stored = await getStoredResume();
         if (!cancelled) setStoredResume(stored);
@@ -605,6 +611,9 @@ export default function ProfileSetupPage() {
         </ol>
       </div>
 
+      {!loaded ? (
+        <SetupSkeleton />
+      ) : (
       <div className="relative mt-0 grid min-w-0 flex-1 grid-cols-1 max-sm:grid-rows-1 gap-4 sm:mt-4 sm:gap-6 lg:min-h-0 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)]">
         <ProfilePreview
           initials={initials}
@@ -796,6 +805,7 @@ export default function ProfileSetupPage() {
           </div>
         </section>
       </div>
+      )}
     </main>
   );
 }

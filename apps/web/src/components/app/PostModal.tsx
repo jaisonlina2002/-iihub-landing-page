@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { fetchPostDetail, type DetailState, type PostStats } from "@/lib/api/engagement";
 
 import PostDetailPanel from "./PostDetailPanel";
+import { PostListSkeleton } from './FeedSkeleton';
 
 /**
  * A post opened as a card over the feed, laid out like the design's post
@@ -119,7 +120,7 @@ export default function PostModal({
         {state === null ? (
           <div className="flex flex-col gap-4 rounded-2xl bg-white p-6 shadow-xl" data-testid="post-loading">
             <div className="flex">{closeButton}</div>
-            <p className="py-6 text-center text-sm text-slate-500">Loading the post…</p>
+            <PostListSkeleton count={1} label="Loading the post…" testId="post-modal-skeleton" />
           </div>
         ) : state.status === "ready" ? (
           <PostDetailPanel

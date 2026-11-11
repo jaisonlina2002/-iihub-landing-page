@@ -174,6 +174,8 @@ describe('Organisation profile setup', () => {
     );
     render(<OrgProfileSetupPage />);
 
+    // The skeleton (itself a busy status region) gives way to the form first.
+    await waitFor(() => expect(screen.queryByTestId('setup-skeleton')).toBeNull());
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Your organisation is suspended. Reason: Reported for impersonation',
     );

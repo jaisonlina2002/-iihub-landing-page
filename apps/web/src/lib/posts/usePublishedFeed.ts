@@ -20,12 +20,17 @@ export interface PublishedFeed {
   /** Published posts matching the filter, across all pages. */
   total: number;
   loadingMore: boolean;
+  /** True while a pull-to-refresh reads the first page again: the page shows skeletons in place of the list. */
+  refreshing: boolean;
   /** The domain pill in force; undefined means All. */
   domain?: string;
   setDomain: (domain: string | undefined) => void;
   /** Repeats the ask that failed. */
   retry: () => void;
-  /** Reads the first page again and swaps it in when it arrives, keeping the posts on screen meanwhile (pull to refresh). */
+  /**
+   * Reads the first page again (pull to refresh). `refreshing` is on meanwhile, so the page shows
+   * skeletons; a failed refresh puts the posts that were there back.
+   */
   refresh: () => Promise<void>;
   /** Fetches the next page behind the posts already shown. */
   loadMore: () => void;
@@ -44,6 +49,7 @@ export function usePublishedFeed(): PublishedFeed {
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [total, setTotal] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const failedOffset = useRef(0);
   const inflight = useRef(false);
 
@@ -52,7 +58,8 @@ export function usePublishedFeed(): PublishedFeed {
       if (inflight.current) return Promise.resolve();
       inflight.current = true;
       if (quiet) {
-        // a refresh: no skeleton, no emptied list
+        // a refresh: the list stays in memory (a failed refresh brings it back) and the page shows skeletons
+        setRefreshing(true);
       } else if (offset === 0) {
         setPosts(null);
         setStatus("loading");
@@ -85,6 +92,7 @@ export function usePublishedFeed(): PublishedFeed {
         .finally(() => {
           inflight.current = false;
           setLoadingMore(false);
+          setRefreshing(false);
         });
     },
     [],
@@ -111,5 +119,5 @@ export function usePublishedFeed(): PublishedFeed {
     void load(posts.length, domain);
   }, [posts, status, total, domain, load]);
 
-  return { posts, status, message, total, loadingMore, domain, setDomain, retry, refresh, loadMore };
+  return { posts, status, message, total, loadingMore, refreshing, domain, setDomain, retry, refresh, loadMore };
 }

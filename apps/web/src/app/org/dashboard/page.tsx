@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import AppShell from '@/components/app/AppShell';
+import { OrgWorkspaceSkeleton } from '@/components/app/PageSkeletons';
+import { SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
 import { TYPE_LABELS, VerifiedBadge, initials, pagePath } from '@/components/org/OrgPage';
 import OrgWorkspace from '@/components/org/OrgWorkspace';
 import { orgDashboardPreview, orgPreview } from '@/lib/org/preview';
@@ -116,13 +118,34 @@ function PostRow({ post }: { post: OrgDashboardPost }) {
   );
 }
 
+/** Lines of a dashboard list (activity, posts) while the figures load. */
+function RowsSkeleton({ label }: { label: string }) {
+  return (
+    <SkeletonRegion label={label} className="mt-2">
+      <ul className="divide-y divide-slate-100">
+        {[0, 1, 2].map((i) => (
+          <li key={i} className="space-y-1.5 py-2.5">
+            <SkeletonLine className="h-3.5 w-3/5" />
+            <SkeletonLine soft className="h-3 w-1/4" />
+          </li>
+        ))}
+      </ul>
+    </SkeletonRegion>
+  );
+}
+
 function FiguresSkeleton() {
   return (
-    <div aria-hidden="true" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-      {[0, 1, 2, 3].map((i) => (
-        <div key={i} className={`${card} h-[104px] animate-pulse bg-slate-50`} />
-      ))}
-    </div>
+    <SkeletonRegion label="Loading your figures…" testId="figures-skeleton">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <div key={i} className={`${card} h-[104px] p-5`}>
+            <SkeletonLine soft className="h-3 w-2/3" />
+            <SkeletonLine className="mt-3 h-7 w-1/3" />
+          </div>
+        ))}
+      </div>
+    </SkeletonRegion>
   );
 }
 
@@ -199,7 +222,7 @@ export default function OrgDashboardPage() {
     </AppShell>
   );
 
-  if (!view) return shell(<p className="text-center text-sm text-slate-500">Loading…</p>);
+  if (!view) return shell(<OrgWorkspaceSkeleton label="Loading your dashboard…" />);
 
   const status = orgStatus(view.status);
   const { percent, missing } = view.completeness;
@@ -325,7 +348,11 @@ export default function OrgDashboardPage() {
               Recent activity
             </h2>
             {!figures ? (
-              <p className="mt-2 text-sm text-slate-500">{figuresError ? 'Not loaded.' : 'Loading…'}</p>
+              figuresError ? (
+                <p className="mt-2 text-sm text-slate-500">Not loaded.</p>
+              ) : (
+                <RowsSkeleton label="Loading recent activity…" />
+              )
             ) : figures.activity.length === 0 ? (
               <p className="mt-2 text-sm text-slate-600">No activity yet.</p>
             ) : (
@@ -358,7 +385,11 @@ export default function OrgDashboardPage() {
               Your posts
             </h2>
             {!figures ? (
-              <p className="mt-2 text-sm text-slate-500">{figuresError ? 'Not loaded.' : 'Loading…'}</p>
+              figuresError ? (
+                <p className="mt-2 text-sm text-slate-500">Not loaded.</p>
+              ) : (
+                <RowsSkeleton label="Loading your posts…" />
+              )
             ) : figures.recentPosts.length > 0 ? (
               <ul className="mt-2 divide-y divide-slate-100">
                 {figures.recentPosts.map((post) => (

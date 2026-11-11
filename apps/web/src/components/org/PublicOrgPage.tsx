@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import FollowButton from '@/components/app/FollowButton';
+import { OrgPageSkeleton } from '@/components/app/PageSkeletons';
 
 import OrgPage from './OrgPage';
 import {
@@ -82,7 +83,7 @@ export default function PublicOrgPage({ kind, slug }: { kind: OrgKind; slug: str
     );
   }
 
-  if (!page) return null;
+  if (!page) return <OrgPageSkeleton />;
 
   return (
     <OrgPage

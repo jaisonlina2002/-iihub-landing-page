@@ -44,6 +44,20 @@ describe('My network page', () => {
     fetchFollowing.mockResolvedValue({ items: [], nextCursor: null });
   });
 
+  it('shows people-row skeletons while a list loads, then the rows', async () => {
+    let answer!: (value: unknown) => void;
+    fetchConnections.mockReturnValue(new Promise((r) => (answer = r)));
+    render(<NetworkPage />);
+
+    const skeleton = screen.getByTestId('list-skeleton');
+    expect(skeleton).toHaveAttribute('aria-busy', 'true');
+    expect(skeleton).toHaveTextContent('Loading your connections…');
+    expect(screen.getAllByTestId('skeleton-row').length).toBeGreaterThan(0);
+
+    answer({ items: [{ id: 'c1', since: '', user: person(1) }], nextCursor: null });
+    await waitFor(() => expect(screen.queryByTestId('list-skeleton')).toBeNull());
+  });
+
   it('lists connections and loads the next page with the cursor', async () => {
     fetchConnections
       .mockResolvedValueOnce({ items: [{ id: 'c1', since: '', user: person(1) }], nextCursor: 'CUR' })

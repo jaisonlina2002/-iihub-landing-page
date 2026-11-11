@@ -28,7 +28,7 @@ import { coverStyle } from "@/lib/profile/cover";
 import { useDrafts } from "@/lib/posts/useDrafts";
 import { usePublishedFeed } from "@/lib/posts/usePublishedFeed";
 import { usePullToRefresh } from "@/lib/usePullToRefresh";
-import FeedPageSkeleton, { PostCardSkeleton } from "@/components/app/FeedSkeleton";
+import FeedPageSkeleton, { PostListSkeleton } from "@/components/app/FeedSkeleton";
 import PullToRefreshIndicator from "@/components/app/PullToRefreshIndicator";
 
 /**
@@ -548,13 +548,8 @@ const draftsView = tab === "drafts";
                     <p className="font-bold">{feed.message || "Could not load the feed."}</p>
                     <button type="button" onClick={feed.retry} className="mt-1 min-h-[36px] cursor-pointer font-semibold underline">Try again</button>
                   </div>
-                ) : feed.posts === null ? (
-                  <div className="space-y-5" data-testid="feed-loading" aria-busy="true">
-                    <p className="sr-only">Loading the feed…</p>
-                    {[0, 1, 2].map((n) => (
-                      <PostCardSkeleton key={n} />
-                    ))}
-                  </div>
+                ) : feed.posts === null || feed.refreshing ? (
+                  <PostListSkeleton label={feed.refreshing ? "Refreshing the feed…" : "Loading the feed…"} />
                 ) : feed.posts.length === 0 && feed.total === 0 ? (
                   <div className="rounded-2xl border border-[#c3ceec] bg-white px-6 py-10 text-center shadow-card" data-testid="feed-empty">
                     <span aria-hidden="true" className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#eff4ff] text-[#3525cd]">
@@ -585,7 +580,7 @@ const draftsView = tab === "drafts";
                         />
                       ))}
                     </div>
-                    {feed.loadingMore ? <PostCardSkeleton /> : null}
+                    {feed.loadingMore ? <PostListSkeleton count={1} label="Loading more posts…" testId="feed-loading-more" /> : null}
                     {feed.posts.length >= feed.total && feed.total > 0 ? (
                       <p className="flex items-center gap-3 px-2 py-2 text-xs font-medium text-[#777587]" data-testid="feed-end">
                         <span aria-hidden="true" className="h-px flex-1 bg-[#d5def0]" />

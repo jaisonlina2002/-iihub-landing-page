@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import AppShell from "@/components/app/AppShell";
 import PostDetailPanel from "@/components/app/PostDetailPanel";
+import { PostSkeleton } from "@/components/app/PageSkeletons";
 import { fetchPostDetail, type DetailState } from "@/lib/api/engagement";
 
 /**
@@ -18,6 +19,8 @@ export default function PostPage() {
   const id = typeof params?.id === "string" ? params.id : "";
   const [state, setState] = useState<DetailState | null>(null);
   const [, setCount] = useState<number | null>(null);
+  // Bumped by "Try again", so the post is read once more (with its skeleton).
+  const [attempt, setAttempt] = useState(0);
   const input = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -29,7 +32,7 @@ export default function PostPage() {
     return () => {
       live = false;
     };
-  }, [id]);
+  }, [id, attempt]);
 
   return (
     <AppShell>
@@ -39,9 +42,7 @@ export default function PostPage() {
         </Link>
 
         {state === null ? (
-          <div className="rounded-2xl bg-white py-10 text-center text-sm text-slate-500 shadow-sm" data-testid="post-loading">
-            Loading the post…
-          </div>
+          <PostSkeleton />
         ) : state.status === "missing" ? (
           <div role="alert" className="rounded-2xl bg-white p-6 text-center shadow-sm">
             <p className="font-bold text-slate-800">This post is not available.</p>
@@ -54,7 +55,10 @@ export default function PostPage() {
           </div>
         ) : state.status === "error" ? (
           <div role="alert" className="rounded-2xl bg-rose-50 p-6 text-center text-sm text-rose-700 shadow-sm">
-            {state.message}
+            <p>{state.message}</p>
+            <button type="button" onClick={() => setAttempt((n) => n + 1)} className="mt-1 min-h-[36px] cursor-pointer font-semibold underline">
+              Try again
+            </button>
           </div>
         ) : (
           <>

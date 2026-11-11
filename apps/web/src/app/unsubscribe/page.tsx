@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 
 import { apiClient, getErrorMessage } from '@/lib/api/client';
+import { AuthScreenSkeleton } from '@/components/app/PageSkeletons';
 
 type State = 'idle' | 'working' | 'done' | { error: string };
 
@@ -66,7 +67,7 @@ function UnsubscribeView() {
 
 export default function UnsubscribePage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<AuthScreenSkeleton variant="card" />}>
       <UnsubscribeView />
     </Suspense>
   );

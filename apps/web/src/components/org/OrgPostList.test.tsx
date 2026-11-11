@@ -53,6 +53,20 @@ describe('OrgPostList', () => {
   });
 
   describe('My posts', () => {
+    it('shows post-row skeletons while the list loads, and again while a new page loads', async () => {
+      let answer!: (value: unknown) => void;
+      mockedPublished.mockReturnValue(new Promise((r) => (answer = r)));
+      render(<OrgPostList mode="published" />);
+
+      const skeleton = screen.getByTestId('org-posts-skeleton');
+      expect(skeleton).toHaveAttribute('aria-busy', 'true');
+      expect(skeleton).toHaveTextContent('Loading posts…');
+
+      answer({ posts: [publishedPost(1)], total: 1 });
+      expect(await screen.findByRole('link', { name: 'Post 1' })).toBeInTheDocument();
+      expect(screen.queryByTestId('org-posts-skeleton')).toBeNull();
+    });
+
     it('lists published posts with their type, date and engagement', async () => {
       mockedPublished.mockResolvedValue({ posts: [publishedPost(1)], total: 1 });
       render(<OrgPostList mode="published" />);

@@ -173,6 +173,27 @@ describe('Wallet page', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
+  it('shows the balance-card and history skeleton while the wallet loads', async () => {
+    get.mockReturnValue(new Promise(() => undefined));
+    render(<WalletPage />);
+
+    const skeleton = screen.getByTestId('wallet-skeleton');
+    expect(skeleton).toHaveAttribute('aria-busy', 'true');
+    expect(skeleton).toHaveTextContent('Loading your wallet…');
+    expect(screen.queryByText('Loading…')).toBeNull();
+  });
+
+  it('shows the skeleton again while Try again reads the wallet', async () => {
+    get.mockRejectedValueOnce(new Error('Network Error'));
+    render(<WalletPage />);
+    await screen.findByTestId('wallet-error');
+
+    get.mockReturnValue(new Promise(() => undefined));
+    act(() => screen.getByRole('button', { name: 'Try again' }).click());
+    expect(screen.getByTestId('wallet-skeleton')).toBeInTheDocument();
+    expect(screen.queryByTestId('wallet-error')).toBeNull();
+  });
+
   it('names the organisation side for an org account', async () => {
     get.mockResolvedValueOnce({ data: page({ accountType: 'organization' }) });
     render(<WalletPage />);

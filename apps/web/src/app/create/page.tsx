@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import AppShell from "@/components/app/AppShell";
+import { CreateRouteSkeleton, PostFormSkeleton, PostTypesSkeleton } from "@/components/app/PageSkeletons";
 import AttachmentUploader from "@/components/create/AttachmentUploader";
 import { Icon } from "@/components/landing/icons";
 import { getErrorMessage } from "@/lib/api/client";
@@ -812,9 +813,7 @@ function CreatePostForm() {
               ) : null}
 
               {catalogState.status === "loading" ? (
-                <p role="status" className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
-                  Loading post types…
-                </p>
+                <PostTypesSkeleton />
               ) : catalogState.status === "error" ? (
                 <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-700">
                   <p>Could not load the post types: {catalogState.message}</p>
@@ -999,11 +998,13 @@ function CreatePostForm() {
                 <TypeFields typeId={typeId} values={values} errors={detailErrs} onChange={setValue} />
               </div>
             ) : step === 2 ? (
-              <p role="status" className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
-                {loadingDraft || catalogState.status === "loading"
-                  ? "Loading the form…"
-                  : "This post type is not available. Go back and choose another one."}
-              </p>
+              loadingDraft || catalogState.status === "loading" ? (
+                <PostFormSkeleton />
+              ) : (
+                <p role="status" className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
+                  This post type is not available. Go back and choose another one.
+                </p>
+              )
             ) : null}
 
             {/* The Description: an attachment can fill it (sectioned for this
@@ -1159,7 +1160,7 @@ function CreatePostForm() {
 /** `useSearchParams` (for `?draft=`) needs a Suspense boundary above it to build. */
 export default function CreatePostPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<CreateRouteSkeleton />}>
       <CreatePostForm />
     </Suspense>
   );

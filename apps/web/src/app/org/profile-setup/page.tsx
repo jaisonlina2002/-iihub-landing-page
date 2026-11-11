@@ -19,6 +19,7 @@ import { orgPreview } from '@/lib/org/preview';
 import OrgImagePicker from '@/components/org/OrgImagePicker';
 import { inputClass as fieldInput, labelClass, sectionCard } from '@/app/profile-setup/ui';
 import BrandName from '@/components/auth/BrandName';
+import { SetupSkeleton } from '@/components/app/PageSkeletons';
 
 /**
  * Complete your profile, for an organisation or institute admin.
@@ -418,7 +419,7 @@ export default function OrgProfileSetupPage() {
   }
 
   if (!view) {
-    return page(<p className="relative m-auto text-sm text-slate-500">Loading…</p>);
+    return page(<SetupSkeleton label="Loading your organisation profile…" withBar />);
   }
 
   const isOrg = view.kind === 'organization';

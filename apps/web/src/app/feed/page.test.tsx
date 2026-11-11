@@ -17,6 +17,7 @@ interface FeedValues {
   message?: string;
   total: number;
   loadingMore: boolean;
+  refreshing: boolean;
   domain?: string;
   setDomain: jest.Mock;
   retry: jest.Mock;
@@ -30,6 +31,7 @@ const feedState: FeedValues = {
   message: undefined,
   total: 0,
   loadingMore: false,
+  refreshing: false,
   domain: undefined,
   setDomain: jest.fn(),
   retry: jest.fn(),
@@ -207,6 +209,26 @@ describe('feed page (M2-5-PST-09)', () => {
     expect(screen.getAllByTestId('post-skeleton')).toHaveLength(1);
     setState({ posts: [feedPost], total: 5, status: 'ready', loadingMore: false });
     expect(screen.queryByTestId('post-skeleton')).toBeNull();
+  });
+
+  it('swaps the posts for skeletons while a pull to refresh reads the feed again, then shows them', () => {
+    setState({ posts: [feedPost], total: 1, status: 'ready', refreshing: true });
+    const region = screen.getByTestId('feed-loading');
+    expect(region).toHaveAttribute('aria-busy', 'true');
+    expect(within(region).getByText('Refreshing the feed…')).toHaveClass('sr-only');
+    expect(screen.queryByTestId('feed-list')).toBeNull();
+
+    setState({ refreshing: false });
+    expect(screen.queryByTestId('feed-loading')).toBeNull();
+    expect(screen.getByTestId('feed-list')).toBeInTheDocument();
+  });
+
+  it('shows the skeletons again on Try again, while the feed is read once more', () => {
+    setState({ posts: null, status: 'error', message: 'Could not load the feed.' });
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    // The hook clears the posts and goes back to loading on a retry.
+    setState({ posts: null, status: 'loading', message: undefined });
+    expect(screen.getByTestId('feed-loading')).toHaveAttribute('aria-busy', 'true');
   });
 
   it('shows the whole page as placeholders, not a lone spinner, until we know who is signed in', () => {
