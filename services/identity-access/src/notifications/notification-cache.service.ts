@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constants';
-import { PrismaService } from '../prisma/prisma.service';
+import { NotificationStore } from './notification.store';
 
 /** The badge shows "99+", so counting past 100 buys nothing. */
 export const UNREAD_CAP = 100;
@@ -26,7 +26,7 @@ return n
 export class NotificationCacheService {
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
-    private readonly prisma: PrismaService,
+    private readonly store: NotificationStore,
   ) {}
 
   private countKey(userId: string) {
@@ -43,14 +43,7 @@ export class NotificationCacheService {
    * read touches at most 100 index entries however many are unread.
    */
   async refreshUnreadCount(userId: string): Promise<number> {
-    const count = await this.prisma.notification.count({
-      where: {
-        userId,
-        isRead: false,
-        deletedAt: null,
-      },
-      take: UNREAD_CAP,
-    });
+    const count = await this.store.countUnread(userId, UNREAD_CAP);
 
     await this.redis.set(this.countKey(userId), String(count), 'EX', COUNT_TTL_SECONDS);
     return count;

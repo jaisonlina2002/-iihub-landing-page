@@ -15,6 +15,26 @@ import 'dotenv/config';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
+import { MongoClient } from 'mongodb';
+
+import { mongoUrl } from '../../src/mongo/mongo.client';
+
+/** Drops the MongoDB test databases whose names match. Never fails the run. */
+export async function dropMongoDbs(match: (name: string) => boolean): Promise<void> {
+  const client = new MongoClient(mongoUrl(), { serverSelectionTimeoutMS: 3_000 });
+  try {
+    await client.connect();
+    const { databases } = await client.db('admin').admin().listDatabases({ nameOnly: true });
+    for (const { name } of databases) {
+      if (name.startsWith('iihub_test') && match(name)) await client.db(name).dropDatabase();
+    }
+  } catch {
+    // MongoDB not reachable: nothing to clean up.
+  } finally {
+    await client.close().catch(() => undefined);
+  }
+}
+
 export function baseUrl(): URL {
   if (process.env.DATABASE_URL) return new URL(process.env.DATABASE_URL);
   return new URL('postgresql://iihub:Local1234@localhost:5432/iihub_test');
@@ -52,11 +72,13 @@ export default async function globalSetup(globalConfig?: { maxWorkers?: number }
 
   // Sweep databases abandoned by crashed runs (>12h old).
   const names = runSql(`SELECT datname FROM pg_database WHERE datname LIKE 'iihub_test_r%';`).split('\n').filter(Boolean);
-  for (const n of names) {
+  const stale = (n: string) => {
     // run id = 8 base36 chars of the start time + pid
     const ts = parseInt(n.slice('iihub_test_r'.length, 'iihub_test_r'.length + 8), 36);
-    if (Number.isFinite(ts) && Date.now() - ts > 12 * 3600_000) dropDb(n);
-  }
+    return Number.isFinite(ts) && Date.now() - ts > 12 * 3600_000;
+  };
+  for (const n of names) if (stale(n)) dropDb(n);
+  await dropMongoDbs((n) => n.startsWith('iihub_test_r') && stale(n));
 
   const base = baseUrl();
   const root = process.cwd();

@@ -5,6 +5,7 @@ import { AuditService } from '../audit/audit.service';
 import { Prisma } from '../generated/prisma/client';
 import { SessionService } from '../auth/session/session.service';
 import { TrustedDeviceService } from '../auth/session/trusted-device.service';
+import { NotificationStore } from '../notifications/notification.store';
 import { PrismaService } from '../prisma/prisma.service';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import { AccountService, type RequestContext } from './account.service';
@@ -37,6 +38,7 @@ export class AccountDeletionService {
     private readonly trustedDevices: TrustedDeviceService,
     private readonly audit: AuditService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly notifications: NotificationStore,
   ) {}
 
   async deleteAccount(userId: string, dto: DeleteAccountDto, ctx: RequestContext) {
@@ -74,8 +76,7 @@ export class AccountDeletionService {
         await tx.orgFanoutJob.deleteMany({ where: { OR: [{ authorId: userId }, { post: { authorId: userId } }] } });
         await tx.alertMatchJob.deleteMany({ where: { post: { authorId: userId } } });
 
-        // Notifications they received, and ones that quote what they wrote for others.
-        await tx.notification.deleteMany({ where: { OR: [{ userId }, { actorId: userId }] } });
+        // Notifications live in MongoDB and are erased right after this transaction commits.
         await tx.userConnection.deleteMany({ where: { OR: [{ requesterId: userId }, { addresseeId: userId }] } });
         await tx.orgFollow.deleteMany({ where: { userId } });
         await tx.notificationRule.deleteMany({ where: { userId } }); // their lookup rows go with them
@@ -145,6 +146,22 @@ export class AccountDeletionService {
       },
       { timeout: 60_000 },
     );
+
+    // After the commit: their notifications (MongoDB) - the ones they received and
+    // the ones that quote them for others. Tried twice; if MongoDB is down both times
+    // the failure is logged loudly for follow-up, and the 60-day expiry removes them
+    // in any case.
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await this.notifications.deleteForPerson(userId);
+        break;
+      } catch (error) {
+        if (attempt >= 2) {
+          this.logger.error(`account.delete.notifications.failed user=${userId} ${error instanceof Error ? error.message : 'unknown'}`);
+          break;
+        }
+      }
+    }
 
     // After the commit: no session or remembered device can come back, and the cached counters go.
     await this.sessions.revokeAll(userId);

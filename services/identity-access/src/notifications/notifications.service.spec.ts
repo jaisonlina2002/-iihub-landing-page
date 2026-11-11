@@ -1,7 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { randomUUID } from 'node:crypto';
 
-import { Prisma } from '../generated/prisma/client';
 import type { AuditService } from '../audit/audit.service';
 import { NotificationCacheService } from './notification-cache.service';
 import { NotificationsGateway } from './notifications.gateway';
@@ -84,89 +83,53 @@ function setup() {
         return Object.assign(preference, data);
       }),
     },
-    notification: {
-      create: jest.fn(async ({ data }: { data: Omit<FakeNotification, 'id' | 'isRead' | 'createdAt' | 'deletedAt'> }) => {
-        if (notifications.some((item) => item.eventId === data.eventId)) {
-          throw new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
-            code: 'P2002',
-            clientVersion: 'test',
-            meta: { target: ['event_id'] },
-          });
-        }
-        const notification: FakeNotification = {
-          id: randomUUID(),
-          isRead: false,
-          createdAt: new Date(),
-          deletedAt: null,
-          ...data,
-        };
-        notifications.push(notification);
-        return notification;
-      }),
-      createMany: jest.fn(async ({ data, skipDuplicates }: { data: Array<Omit<FakeNotification, 'id' | 'isRead' | 'createdAt' | 'deletedAt'>>; skipDuplicates?: boolean }) => {
-        let count = 0;
-        for (const item of data) {
-          if (skipDuplicates && notifications.some((n) => n.eventId === item.eventId)) continue;
-          notifications.push({
-            id: randomUUID(),
-            isRead: false,
-            createdAt: new Date(),
-            deletedAt: null,
-            ...item,
-          });
-          count += 1;
-        }
-        return { count };
-      }),
-      createManyAndReturn: jest.fn(async ({ data, skipDuplicates }: { data: Array<Omit<FakeNotification, 'id' | 'isRead' | 'createdAt' | 'deletedAt'>>; skipDuplicates?: boolean }) => {
-        const created: FakeNotification[] = [];
-        for (const item of data) {
-          if (skipDuplicates && notifications.some((n) => n.eventId === item.eventId)) continue;
-          const n: FakeNotification = {
-            id: randomUUID(),
-            isRead: false,
-            createdAt: new Date(),
-            deletedAt: null,
-            ...item,
-          };
-          notifications.push(n);
-          created.push(n);
-        }
-        return created;
-      }),
-      findMany: jest.fn(async ({ where, skip, take }: { where: Record<string, unknown>; _orderBy?: unknown; skip?: number; take?: number }) => {
-        return notifications
-          .filter((item) => Object.entries(where).every(([key, value]) => {
-            if (value === undefined) return true;
-            if (key === 'deletedAt' && value === null) return item.deletedAt === null;
-            return item[key as keyof FakeNotification] === value;
-          }))
-          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-          .slice(skip ?? 0, (skip ?? 0) + (take ?? notifications.length));
-      }),
-      count: jest.fn(async ({ where }: { where: Record<string, unknown> }) => {
-        return notifications.filter((item) => Object.entries(where).every(([key, value]) => {
-          if (value === undefined) return true;
-          if (key === 'deletedAt' && value === null) return item.deletedAt === null;
-          return item[key as keyof FakeNotification] === value;
-        })).length;
-      }),
-      findUnique: jest.fn(async ({ where }: { where: { id: string } }) => notifications.find((item) => item.id === where.id) ?? null),
-      update: jest.fn(async ({ where, data }: { where: { id: string }; data: Partial<FakeNotification> }) => {
-        const item = notifications.find((notification) => notification.id === where.id);
-        if (!item) throw new Error('Notification not found');
-        return Object.assign(item, data);
-      }),
-      updateMany: jest.fn(async ({ where, data }: { where: Record<string, unknown>; data: Partial<FakeNotification> }) => {
-        const matching = notifications.filter((item) => Object.entries(where).every(([key, value]) => {
-          if (value === undefined) return true;
-          if (key === 'deletedAt' && value === null) return item.deletedAt === null;
-          return item[key as keyof FakeNotification] === value;
-        }));
-        for (const item of matching) Object.assign(item, data);
-        return { count: matching.length };
-      }),
-    },
+  };
+
+  // The MongoDB store, in memory over the same array (unique per person and event, like the real index).
+  const toItem = (data: { userId: string; type: string; title: string; body?: string | null; actorId?: string | null; entityType?: string | null; entityId?: string | null; eventId: string; data?: unknown }): FakeNotification => ({
+    id: randomUUID(),
+    isRead: false,
+    createdAt: new Date(),
+    deletedAt: null,
+    ...(data as Omit<FakeNotification, 'id' | 'isRead' | 'createdAt' | 'deletedAt'>),
+  });
+  const clash = (d: { userId: string; eventId: string }) => notifications.some((n) => n.userId === d.userId && n.eventId === d.eventId);
+  const visible = (userId: string) => notifications.filter((n) => n.userId === userId && !n.deletedAt);
+  const store = {
+    insert: jest.fn(async (data: Parameters<typeof toItem>[0]) => {
+      if (clash(data)) return null;
+      const n = toItem(data);
+      notifications.push(n);
+      return n;
+    }),
+    insertMany: jest.fn(async (rows: Array<Parameters<typeof toItem>[0]>) => {
+      const created: FakeNotification[] = [];
+      for (const row of rows) {
+        if (clash(row)) continue;
+        const n = toItem(row);
+        notifications.push(n);
+        created.push(n);
+      }
+      return created;
+    }),
+    list: jest.fn(async (userId: string, opts: { unread?: boolean; after?: { at: Date; id: string } | null; limit: number }) =>
+      visible(userId)
+        .filter((n) => opts.unread === undefined || n.isRead === !opts.unread)
+        .filter((n) => !opts.after || n.createdAt < opts.after.at || (n.createdAt.getTime() === opts.after.at.getTime() && n.id < opts.after.id))
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1))
+        .slice(0, opts.limit),
+    ),
+    findById: jest.fn(async (id: string) => notifications.find((n) => n.id === id) ?? null),
+    markRead: jest.fn(async (userId: string, id: string) => {
+      const n = notifications.find((item) => item.id === id && item.userId === userId);
+      if (n) n.isRead = true;
+    }),
+    markAllRead: jest.fn(async (userId: string) => {
+      const unread = visible(userId).filter((n) => !n.isRead);
+      for (const n of unread) n.isRead = true;
+      return unread.length;
+    }),
+    countUnread: jest.fn(async (userId: string, cap: number) => Math.min(cap, visible(userId).filter((n) => !n.isRead).length)),
   };
 
   const cache = {
@@ -192,11 +155,12 @@ function setup() {
     cache as unknown as NotificationCacheService,
     gateway as unknown as NotificationsGateway,
     audit as unknown as AuditService,
+    store as never,
     outbox as never,
     config as never,
   );
 
-  return { service, prisma, cache, gateway, audit, outbox, config, notifications, preferences };
+  return { service, prisma, store, cache, gateway, audit, outbox, config, notifications, preferences };
 }
 
 describe('NotificationsService', () => {
@@ -305,14 +269,14 @@ describe('NotificationsService', () => {
   });
 
   it('hands out a cursor when more rows remain, and never counts rows to page', async () => {
-    const { service, prisma, notifications } = setup();
+    const { service, store, notifications } = setup();
     for (let i = 0; i < 3; i += 1) {
       notifications.push({ id: randomUUID(), userId: 'u1', type: 'comment', title: 'T' + i, isRead: false, eventId: 'e' + i, createdAt: new Date(Date.now() - i * 1000), deletedAt: null });
     }
     const page = await service.list('u1', { limit: '2' });
     expect(page.items).toHaveLength(2);
     expect(page.nextCursor).toEqual(expect.any(String));
-    expect(prisma.notification.count).not.toHaveBeenCalled();
+    expect(store.countUnread).not.toHaveBeenCalled();
   });
 
   it('adds one in Redis for a new notification, and recounts from the database when read', async () => {
@@ -344,7 +308,7 @@ describe('NotificationsService', () => {
 
   describe('writeMany', () => {
     it('bulk writes notifications skipping duplicates, respecting preferences, and updating the bell', async () => {
-      const { service, preferences, prisma, cache, gateway } = setup();
+      const { service, preferences, store, cache, gateway } = setup();
       preferences.push(
         { userId: 'u1', inApp: true, emailDigest: false, customJobs: false, customCity: false, customCollege: false, inAppLikes: true, inAppComments: true, inAppConnections: true, inAppFollowing: true, inAppWallet: true, digestHour: 9, inAppAlerts: true, emailWalletTopup: false, emailWalletSpend: false },
         { userId: 'u2', inApp: false, emailDigest: false, customJobs: false, customCity: false, customCollege: false, inAppLikes: true, inAppComments: true, inAppConnections: true, inAppFollowing: true, inAppWallet: true, digestHour: 9, inAppAlerts: true, emailWalletTopup: false, emailWalletSpend: false },
@@ -356,13 +320,12 @@ describe('NotificationsService', () => {
         { userId: 'u3', type: 'post_published', title: 'Post 3', eventId: 'ev-3' }, // no pref row => defaults to allowed
       ]);
 
-      expect(prisma.notification.createManyAndReturn).toHaveBeenCalledWith({
-        data: expect.arrayContaining([
+      expect(store.insertMany).toHaveBeenCalledWith(
+        expect.arrayContaining([
           expect.objectContaining({ userId: 'u1', eventId: 'ev-1' }),
           expect.objectContaining({ userId: 'u3', eventId: 'ev-3' }),
         ]),
-        skipDuplicates: true,
-      });
+      );
       expect(count).toBe(2);
 
       // Bell updated for each person written
@@ -529,7 +492,7 @@ describe('NotificationsService', () => {
       const queued: { kind: string; dedupeKey: string }[] = [];
       const outbox = { enqueue: jest.fn(async (mail: { kind: string; dedupeKey: string }) => (queued.push(mail), 'id')) };
       const config = { get: (key: string, fallback?: string) => (key === 'WEB_APP_URL' ? 'https://app.test' : fallback) };
-      const service = new NotificationsService(base.prisma as never, base.cache as never, base.gateway as never, base.audit as never, outbox as never, config as never);
+      const service = new NotificationsService(base.prisma as never, base.cache as never, base.gateway as never, base.audit as never, base.store as never, outbox as never, config as never);
       return { ...base, service, queued };
     };
 

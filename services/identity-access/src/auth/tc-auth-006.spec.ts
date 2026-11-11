@@ -22,6 +22,8 @@ import { sessionKey } from './session/session.constants';
 import { OTP_PROVIDER } from '../otp/otp.constants';
 import type { OtpProvider } from '../otp/otp-provider.interface';
 
+import { notificationsTable } from '../../test/support/notifications-table';
+import { NotificationStore } from '../notifications/notification.store';
 const describeRedis = describeWithRedis();
 
 // The beforeAll builds a Nest app, opens Prisma and writes three fixture
@@ -60,6 +62,7 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
   let redis: Redis;
   let prisma: PrismaService;
 
+  let notes: ReturnType<typeof notificationsTable>;
   // Same stub as the sign-up HTTP suite: only the CPaaS delivery is replaced,
   // so no real email goes out; the code is read from Redis via the helper.
   const cpaas: OtpProvider = {
@@ -147,6 +150,7 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
     redis = app.get(REDIS_CLIENT);
     prisma = app.get(PrismaService);
 
+    notes = notificationsTable(app.get(NotificationStore, { strict: false }));
     // The CI database is migrated but never seeded, so the fixtures are
     // created here. upsert keeps re-runs in the dev database idempotent.
     const hash = bcrypt.hashSync(PASSWORD, 10);
@@ -234,7 +238,7 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       select: { id: true },
     });
     const ids = users.map((u) => u.id);
-    await prisma.notification.deleteMany({ where: { userId: { in: ids } } });
+    await notes.deleteMany({ where: { userId: { in: ids } } });
     await prisma.userDevice.deleteMany({ where: { userId: { in: ids } } });
     await prisma.user.deleteMany({
       where: { email: { in: [ACTIVE_EMAIL, PENDING_EMAIL, LOCK_EMAIL, ORG_EMAIL] } },

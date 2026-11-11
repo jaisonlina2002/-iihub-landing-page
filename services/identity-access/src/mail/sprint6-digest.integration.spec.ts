@@ -18,6 +18,7 @@ import { DigestService } from './digest.service';
 import { EmailOutboxService } from './email-outbox.service';
 import { MailService } from './mail.service';
 
+import { NotificationStore } from '../notifications/notification.store';
 const databaseUrl = process.env.DATABASE_URL;
 const isCi = process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true' || process.env.VERCEL === '1';
 if (!databaseUrl && isCi) throw new Error('sprint 6 digest test case requires DATABASE_URL.');
@@ -54,6 +55,7 @@ describeDb('TC_NOTIF_017 email digest cap (real database)', () => {
         EmailOutboxService,
         DigestService,
         NotificationsService,
+        NotificationStore,
         AuditService,
         { provide: MailService, useValue: mail },
         { provide: ConfigService, useValue: { get: (key: string, fallback?: string) => ({ JWT_SECRET: 'test-secret', WEB_APP_URL: 'https://app.test' }[key] ?? fallback) } },
@@ -80,7 +82,7 @@ describeDb('TC_NOTIF_017 email digest cap (real database)', () => {
     const matchIds: string[] = [];
     for (let i = 0; i < 12; i += 1) {
       const post = await prisma.post.create({
-        data: { authorId: user.id, accountType: 'individual', accountId: user.id, postType: 'job_opening', status: 'published', title: `Match ${t} #${String(i).padStart(2, '0')}`, body: 'Sensors.', publishedAt: new Date() },
+        data: { authorId: user.id, accountType: 'individual', accountId: user.id, postType: 'job_opening', status: 'published', title: `Match ${t} #${String(i).padStart(2, '0')}`, body: 'Sensors.', publishedAt: (await prisma.$queryRaw<[{ now: Date }]>`SELECT clock_timestamp() AS now`)[0].now /* database clock: alerts are stamped by Postgres */ },
       });
       // #00 is the oldest, #11 the newest.
       const match = await prisma.alertMatch.create({ data: { ruleId: rule.id, userId: user.id, postId: post.id, matchedAt: new Date(NOW.getTime() - (12 - i) * 60_000) } });
