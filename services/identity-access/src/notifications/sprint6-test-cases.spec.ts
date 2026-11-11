@@ -70,9 +70,10 @@ function setup() {
       }),
       update: jest.fn(async ({ where, data }: { where: { userId: string }; data: Record<string, unknown> }) => Object.assign(prefs.find((p) => p.userId === where.userId)!, data)),
     },
-    notification: {
-      create: jest.fn(async ({ data }: { data: { type: string; userId: string } }) => (notifications.push(data), { id: `n${notifications.length}`, ...data, body: null, title: '' })),
-    },
+  };
+  // The MongoDB notification store, in memory.
+  const store = {
+    insert: jest.fn(async (data: { type: string; userId: string }) => (notifications.push(data), { id: `n${notifications.length}`, ...data, body: null, title: '' })),
   };
   const cache = { adjustUnread: jest.fn(async () => 1), setLatest: jest.fn(async () => undefined) };
   const gateway = { emitToUser: jest.fn() };
@@ -84,6 +85,7 @@ function setup() {
     cache as unknown as NotificationCacheService,
     gateway as unknown as NotificationsGateway,
     audit as unknown as AuditService,
+    store as never,
     outbox as never,
     config as never,
   );

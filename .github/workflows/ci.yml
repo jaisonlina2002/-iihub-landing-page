@@ -49,6 +49,17 @@ jobs:
           --health-timeout 5s
           --health-retries 5
 
+      # Notifications are stored in MongoDB; the suites use a throwaway database on it.
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1}).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -107,6 +118,8 @@ jobs:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
           REDIS_HOST: "localhost"
           REDIS_PORT: 6379
+          MONGODB_URL: "mongodb://localhost:27017"
+          MONGO_TEST_DB: "iihub_ci_test"
           # Throwaway value for the CI run only - never reuse it anywhere else.
           JWT_SECRET: "ci-only-jwt-secret-not-used-in-any-real-environment"
           JWT_EXPIRES_IN: "30m"
@@ -172,6 +185,8 @@ jobs:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
           REDIS_HOST: "localhost"
           REDIS_PORT: 6379
+          MONGODB_URL: "mongodb://localhost:27017"
+          MONGO_TEST_DB: "iihub_ci_test"
           # Throwaway value for the CI run only - never reuse it anywhere else.
           JWT_SECRET: "ci-only-jwt-secret-not-used-in-any-real-environment"
           JWT_EXPIRES_IN: "30m"

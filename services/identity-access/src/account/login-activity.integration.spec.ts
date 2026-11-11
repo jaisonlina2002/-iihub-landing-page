@@ -14,6 +14,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import { LoginActivityService } from './login-activity.service';
 
+import { notificationsTable } from '../../test/support/notifications-table';
+import { NotificationStore } from '../notifications/notification.store';
 const databaseUrl = process.env.DATABASE_URL;
 const isCi = process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true' || process.env.VERCEL === '1';
 if (!databaseUrl && isCi) throw new Error('login activity tests require DATABASE_URL.');
@@ -35,6 +37,7 @@ const describeDb = databaseUrl ? describe : describe.skip;
 describeDb('Login activity (real database)', () => {
   let module: TestingModule;
   let prisma: PrismaService;
+  let notes: ReturnType<typeof notificationsTable>;
   let activity: LoginActivityService;
 
   /** Stands in for the Redis session hash, keyed by user then session id. */
@@ -87,6 +90,7 @@ describeDb('Login activity (real database)', () => {
       imports: [PrismaModule],
       providers: [
         LoginActivityService,
+        NotificationStore,
         AuditService,
         {
           provide: (await import('../auth/session/session.service')).SessionService,
@@ -107,6 +111,7 @@ describeDb('Login activity (real database)', () => {
       ],
     }).compile();
     prisma = module.get(PrismaService);
+    notes = notificationsTable(module.get(NotificationStore, { strict: false }));
     activity = module.get(LoginActivityService);
   });
 
@@ -225,21 +230,21 @@ describeDb('Login activity (real database)', () => {
       data: { userId: me, deviceHash: 'hash-new', label: 'Firefox on Linux', maskedIp: '203.0.113.x' },
     });
 
-    const before = await prisma.notification.count({
+    const before = await notes.count({
       where: { userId: me, type: NotificationType.SECURITY_ALERT },
     });
 
     // The alert is written by the sign-in path; here the same event id is
     // used twice, so a retried sign-in cannot write a second notification.
     const eventId = randomUUID();
-    await prisma.notification.create({
+    await notes.create({
       data: { userId: me, type: NotificationType.SECURITY_ALERT, title: 'A new device signed in to your account', eventId },
     });
-    await prisma.notification.create({
+    await notes.create({
       data: { userId: me, type: NotificationType.SECURITY_ALERT, title: 'A new device signed in to your account', eventId },
     }).catch(() => undefined);
 
-    const after = await prisma.notification.count({
+    const after = await notes.count({
       where: { userId: me, type: NotificationType.SECURITY_ALERT },
     });
     expect(after - before).toBe(1);

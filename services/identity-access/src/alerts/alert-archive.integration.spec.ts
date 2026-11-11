@@ -17,6 +17,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AlertMatcherService } from './alert-matcher.service';
 import { AlertsService } from './alerts.service';
 
+import { NotificationStore } from '../notifications/notification.store';
 const databaseUrl = process.env.DATABASE_URL;
 const isCi = process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true' || process.env.VERCEL === '1';
 if (!databaseUrl && isCi) throw new Error('alert archive tests require DATABASE_URL.');
@@ -55,7 +56,7 @@ describeDb('Alert archive (real database)', () => {
           title,
           body: 'Looking for a data analyst with SQL.',
           details: { location: 'Trichy' },
-          publishedAt: new Date(),
+          publishedAt: (await prisma.$queryRaw<[{ now: Date }]>`SELECT clock_timestamp() AS now`)[0].now /* database clock: alerts are stamped by Postgres */,
         },
         select: { id: true },
       })
@@ -68,6 +69,7 @@ describeDb('Alert archive (real database)', () => {
         AlertsService,
         AlertMatcherService,
         NotificationsService,
+        NotificationStore,
         AuditService,
         { provide: ConfigService, useValue: { get: (_k: string, d?: string) => d } },
         { provide: NotificationCacheService, useValue: { adjustUnread: async () => 1, setLatest: async () => undefined, refreshUnreadCount: async () => 1 } },

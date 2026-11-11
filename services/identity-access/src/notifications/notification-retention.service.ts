@@ -1,16 +1,15 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 
-import { PrismaService } from '../prisma/prisma.service';
+import { NOTIFICATION_RETENTION_DAYS, NotificationStore } from './notification.store';
 
 /** Sprint 6 baseline: notifications are deleted 60 days after creation. */
-export const NOTIFICATION_RETENTION_DAYS = 60;
+export { NOTIFICATION_RETENTION_DAYS };
 export const RETENTION_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000;
-/** Rows removed per statement, so a large backlog never holds a long lock. */
-export const RETENTION_BATCH = 5_000;
 
 /**
- * Removes notifications older than the retention window in bounded batches
- * (walking the created_at index), once at start-up and then every 6 hours.
+ * Removes notifications older than the retention window, once at start-up and
+ * then every 6 hours. MongoDB's TTL index on created_at already expires them;
+ * this is the backstop (for example after the TTL monitor was paused).
  * Preferences are kept forever. The timer never keeps the process alive.
  */
 @Injectable()
@@ -18,7 +17,7 @@ export class NotificationRetentionService implements OnApplicationBootstrap, OnM
   private readonly logger = new Logger(NotificationRetentionService.name);
   private timer?: NodeJS.Timeout;
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly store: NotificationStore) {}
 
   onApplicationBootstrap(): void {
     if (process.env.NODE_ENV === 'test') return;
@@ -33,16 +32,7 @@ export class NotificationRetentionService implements OnApplicationBootstrap, OnM
 
   async sweep(now: Date = new Date()): Promise<number> {
     const cutoff = new Date(now.getTime() - NOTIFICATION_RETENTION_DAYS * 24 * 60 * 60 * 1000);
-    let removed = 0;
-    for (;;) {
-      const deleted = await this.prisma.$executeRaw`
-        DELETE FROM "notifications" WHERE "id" IN (
-          SELECT "id" FROM "notifications" WHERE "created_at" < ${cutoff}
-          ORDER BY "created_at" LIMIT ${RETENTION_BATCH}
-        )`;
-      removed += deleted;
-      if (deleted < RETENTION_BATCH) return removed;
-    }
+    return this.store.purgeOlderThan(cutoff);
   }
 
   private async sweepSafely(): Promise<void> {

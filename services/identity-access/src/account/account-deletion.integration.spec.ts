@@ -17,6 +17,8 @@ import { REDIS_CLIENT } from '../redis/redis.constants';
 import { AccountDeletionService } from './account-deletion.service';
 import { AccountService } from './account.service';
 
+import { notificationsTable } from '../../test/support/notifications-table';
+import { NotificationStore } from '../notifications/notification.store';
 const databaseUrl = process.env.DATABASE_URL;
 const isCi =
   process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true' || process.env.VERCEL === '1';
@@ -35,6 +37,7 @@ const CTX = { sessionId: randomUUID(), ipAddress: '203.0.113.9', userAgent: 'jes
 describeDb('Account deletion (real database)', () => {
   let module: TestingModule;
   let prisma: PrismaService;
+  let notes: ReturnType<typeof notificationsTable>;
   let deletion: AccountDeletionService;
   const assertCurrentPassword = jest.fn(async (_id: string, _hash: string, _password: string) => undefined);
   const revokeAll = jest.fn(async (_id: string) => undefined);
@@ -73,6 +76,7 @@ describeDb('Account deletion (real database)', () => {
       imports: [PrismaModule],
       providers: [
         AccountDeletionService,
+        NotificationStore,
         AuditService,
         { provide: AccountService, useValue: { assertCurrentPassword } },
         { provide: SessionService, useValue: { revokeAll } },
@@ -81,6 +85,7 @@ describeDb('Account deletion (real database)', () => {
       ],
     }).compile();
     prisma = module.get(PrismaService);
+    notes = notificationsTable(module.get(NotificationStore, { strict: false }));
     deletion = module.get(AccountDeletionService);
   });
 
@@ -108,8 +113,8 @@ describeDb('Account deletion (real database)', () => {
     await prisma.postLike.create({ data: { postId: theirs.id, userId: me } });
     await prisma.postReshare.create({ data: { postId: theirs.id, userId: me } });
 
-    await prisma.notification.create({ data: { userId: me, type: 'comment', title: 'T', eventId: randomUUID() } });
-    await prisma.notification.create({ data: { userId: other, type: 'comment', title: 'T', body: 'my words', actorId: me, eventId: randomUUID() } });
+    await notes.create({ data: { userId: me, type: 'comment', title: 'T', eventId: randomUUID() } });
+    await notes.create({ data: { userId: other, type: 'comment', title: 'T', body: 'my words', actorId: me, eventId: randomUUID() } });
     await prisma.userConnection.create({ data: { requesterId: me, addresseeId: other } });
     await prisma.orgFollow.create({ data: { userId: me, orgId: org.id } });
     const rule = await prisma.notificationRule.create({ data: { userId: me, name: 'Mine', conditions: { tags: ['iot'] } } });
@@ -152,7 +157,7 @@ describeDb('Account deletion (real database)', () => {
     expect(await prisma.postComment.count({ where: { authorId: me } })).toBe(0);
     expect(await prisma.postLike.count({ where: { userId: me } })).toBe(0);
     expect(await prisma.postReshare.count({ where: { userId: me } })).toBe(0);
-    expect(await prisma.notification.count({ where: { OR: [{ userId: me }, { actorId: me }] } })).toBe(0);
+    expect(await notes.count({ where: { OR: [{ userId: me }, { actorId: me }] } })).toBe(0);
     expect(await prisma.userConnection.count({ where: { OR: [{ requesterId: me }, { addresseeId: me }] } })).toBe(0);
     expect(await prisma.orgFollow.count({ where: { userId: me } })).toBe(0);
     expect(await prisma.notificationRule.count({ where: { userId: me } })).toBe(0);

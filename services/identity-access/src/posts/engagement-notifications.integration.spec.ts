@@ -19,6 +19,8 @@ import { REDIS_CLIENT } from '../redis/redis.constants';
 import type Redis from 'ioredis';
 import { EngagementService } from './engagement.service';
 
+import { notificationsTable } from '../../test/support/notifications-table';
+import { NotificationStore } from '../notifications/notification.store';
 const databaseUrl = process.env.DATABASE_URL;
 const isCi =
   process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true' || process.env.VERCEL === '1';
@@ -33,6 +35,7 @@ const describeDb = databaseUrl ? describe : describe.skip;
 describeDb('Engagement -> notification (real database and Redis)', () => {
   let module: TestingModule;
   let prisma: PrismaService;
+  let notes: ReturnType<typeof notificationsTable>;
   let engagement: EngagementService;
   let notifications: NotificationsService;
   let redis: Redis;
@@ -61,12 +64,14 @@ describeDb('Engagement -> notification (real database and Redis)', () => {
       providers: [
         EngagementService,
         NotificationsService,
+        NotificationStore,
         NotificationCacheService,
         AuditService,
         { provide: NotificationsGateway, useValue: { emitToUser: emit } },
       ],
     }).compile();
     prisma = module.get(PrismaService);
+    notes = notificationsTable(module.get(NotificationStore, { strict: false }));
     engagement = module.get(EngagementService);
     notifications = module.get(NotificationsService);
     redis = module.get(REDIS_CLIENT);
@@ -98,7 +103,7 @@ describeDb('Engagement -> notification (real database and Redis)', () => {
     await engagement.setLike(commenter, post.id, true);
     await engagement.setLike(commenter, post.id, true); // a repeat like is not a second event
 
-    const rows = await prisma.notification.findMany({ where: { userId: author }, orderBy: { createdAt: 'asc' } });
+    const rows = await notes.findMany({ where: { userId: author }, orderBy: { createdAt: 'asc' } });
     expect(rows.map((r) => r.type).sort()).toEqual(['comment', 'comment', 'post_liked']);
     expect(rows.every((r) => r.entityId === post.id && r.actorId === commenter && !r.isRead)).toBe(true);
 
@@ -136,7 +141,7 @@ describeDb('Engagement -> notification (real database and Redis)', () => {
     await engagement.setLike(blocked, post.id, true);
     await engagement.addComment(blocked, post.id, 'Trying to surface');
     expect(await prisma.postComment.count({ where: { postId: post.id, authorId: blocked } })).toBe(1); // the comment stands
-    expect(await prisma.notification.count({ where: { userId: author } })).toBe(0); // but nothing reaches the bell
+    expect(await notes.count({ where: { userId: author } })).toBe(0); // but nothing reaches the bell
     expect(emit).not.toHaveBeenCalledWith(author, expect.anything());
   });
 
@@ -182,7 +187,7 @@ describeDb('Engagement -> notification (real database and Redis)', () => {
     await engagement.addComment(author, post.id, 'Talking to myself');
     await engagement.setLike(author, post.id, true);
 
-    expect(await prisma.notification.count({ where: { userId: author } })).toBe(0);
+    expect(await notes.count({ where: { userId: author } })).toBe(0);
   });
 
   describe('mentions', () => {
@@ -194,7 +199,7 @@ describeDb('Engagement -> notification (real database and Redis)', () => {
         })
       ).id;
     const handle = async (id: string) => (await prisma.user.findUniqueOrThrow({ where: { id }, select: { username: true } })).username;
-    const mentions = (userId: string) => prisma.notification.findMany({ where: { userId, type: 'mention' } });
+    const mentions = (userId: string) => notes.findMany({ where: { userId, type: 'mention' } });
 
     it('tells a person mentioned with @username in a review, once, but not the writer or the post author', async () => {
       const [author, writer, friend] = [await person(), await person(), await person()];

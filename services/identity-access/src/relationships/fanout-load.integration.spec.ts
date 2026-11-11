@@ -19,6 +19,8 @@ import { REDIS_CLIENT } from '../redis/redis.constants';
 import { OrgFanoutWorkerService } from './org-fanout-worker.service';
 import { fanoutCeiling, OrgPostFanoutService } from './org-post-fanout.service';
 
+import { notificationsTable } from '../../test/support/notifications-table';
+import { NotificationStore } from '../notifications/notification.store';
 const databaseUrl = process.env.DATABASE_URL;
 const isCi = process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true' || process.env.VERCEL === '1';
 if (!databaseUrl && isCi) throw new Error('fanout load tests require DATABASE_URL.');
@@ -40,6 +42,7 @@ const describeDb = databaseUrl && process.env.RUN_LOAD_TESTS === '1' ? describe 
 describeDb('Fan-out load (real database)', () => {
   let module: TestingModule;
   let prisma: PrismaService;
+  let notes: ReturnType<typeof notificationsTable>;
   let fanout: OrgPostFanoutService;
   let matcher: AlertMatcherService;
 
@@ -90,6 +93,7 @@ describeDb('Fan-out load (real database)', () => {
         // number production gets: real preference lookups, real inserts, real
         // unique-index conflicts. A mock would only time the loop.
         NotificationsService,
+        NotificationStore,
         AuditService,
         { provide: ConfigService, useValue: { get: (_k: string, d?: string) => d } },
         { provide: NotificationCacheService, useValue: { adjustUnread: async () => 1, setLatest: async () => undefined, refreshUnreadCount: async () => 1, bellOn: async () => new Map() } },
@@ -98,6 +102,7 @@ describeDb('Fan-out load (real database)', () => {
       ],
     }).compile();
     prisma = module.get(PrismaService);
+    notes = notificationsTable(module.get(NotificationStore, { strict: false }));
     fanout = module.get(OrgPostFanoutService);
     matcher = module.get(AlertMatcherService);
   });
@@ -135,7 +140,7 @@ describeDb('Fan-out load (real database)', () => {
     }
     const elapsed = Date.now() - started;
     const job = await prisma.orgFanoutJob.findUniqueOrThrow({ where: { postId } });
-    const rows = await prisma.notification.count({ where: { entityId: postId } });
+    const rows = await notes.count({ where: { entityId: postId } });
     console.log(`[A.3] 50k-follower fan-out: written=${job.written} rows=${rows} in ${elapsed} ms (${(elapsed / 1000).toFixed(1)} s) = ${(rows / (elapsed / 1000)).toFixed(1)}/s`);
     expect(job.status).toBe('done');
     // Bounded: the per-post ceiling (ORG_FANOUT_MAX_PER_POST, default 5000) stops the job, and it says so.
@@ -145,7 +150,7 @@ describeDb('Fan-out load (real database)', () => {
 
     // Idempotent: a second run writes nothing.
     await fanout.processOne(postId);
-    expect(await prisma.notification.count({ where: { entityId: postId } })).toBe(expected);
+    expect(await notes.count({ where: { entityId: postId } })).toBe(expected);
   }, 900_000);
 
   it('matches one post against 10k alert rules: bounded and idempotent', async () => {

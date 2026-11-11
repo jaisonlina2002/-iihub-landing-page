@@ -17,6 +17,8 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 
+import { notificationsTable } from '../../test/support/notifications-table';
+import { NotificationStore } from './notification.store';
 const databaseUrl = process.env.DATABASE_URL;
 const isCi = process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true' || process.env.VERCEL === '1';
 if (!databaseUrl && isCi) throw new Error('writeMany tests require DATABASE_URL.');
@@ -35,6 +37,7 @@ const describeDb = databaseUrl ? describe : describe.skip;
 describeDb('NotificationsService.writeMany (real database)', () => {
   let module: TestingModule;
   let prisma: PrismaService;
+  let notes: ReturnType<typeof notificationsTable>;
   let notifications: NotificationsService;
   const emitted: Array<{ userId: string; count: number }> = [];
   // A real Redis is not needed: the badge counter is verified against the
@@ -73,6 +76,7 @@ describeDb('NotificationsService.writeMany (real database)', () => {
       imports: [PrismaModule],
       providers: [
         NotificationsService,
+        NotificationStore,
         NotificationCacheService,
         { provide: NotificationsGateway, useValue: { emitToUser: jest.fn((userId: string, p: { count: number }) => { emitted.push({ userId, count: p.count }); }) } },
         { provide: AuditService, useValue: { record: jest.fn(async () => undefined) } },
@@ -82,6 +86,7 @@ describeDb('NotificationsService.writeMany (real database)', () => {
       ],
     }).compile();
     prisma = module.get(PrismaService);
+    notes = notificationsTable(module.get(NotificationStore, { strict: false }));
     notifications = module.get(NotificationsService);
   });
 
@@ -107,7 +112,7 @@ describeDb('NotificationsService.writeMany (real database)', () => {
     const written = await notifications.writeMany(batch);
     expect(written).toBe(3);
 
-    const rows = await prisma.notification.findMany({
+    const rows = await notes.findMany({
       where: { userId: { in: [u1.id, u2.id, u3.id] } },
     });
     expect(rows).toHaveLength(3);
@@ -117,7 +122,7 @@ describeDb('NotificationsService.writeMany (real database)', () => {
     const again = await notifications.writeMany(batch);
     expect(again).toBe(0);
 
-    const rowsAfter = await prisma.notification.findMany({
+    const rowsAfter = await notes.findMany({
       where: { userId: { in: [u1.id, u2.id, u3.id] } },
     });
     expect(rowsAfter).toHaveLength(3);
@@ -136,9 +141,9 @@ describeDb('NotificationsService.writeMany (real database)', () => {
     ]);
     expect(partial).toBe(2);
 
-    const u1Rows = await prisma.notification.count({ where: { userId: u1.id } });
+    const u1Rows = await notes.count({ where: { userId: u1.id } });
     expect(u1Rows).toBe(2);
-    const u4Rows = await prisma.notification.count({ where: { userId: u4.id } });
+    const u4Rows = await notes.count({ where: { userId: u4.id } });
     expect(u4Rows).toBe(1);
   });
 
@@ -152,7 +157,7 @@ describeDb('NotificationsService.writeMany (real database)', () => {
     ]);
 
     expect(written).toBe(1);
-    expect(await prisma.notification.count({ where: { userId: u.id } })).toBe(1);
+    expect(await notes.count({ where: { userId: u.id } })).toBe(1);
   });
 
   it('honours a person who turned the bell off, and still writes the others', async () => {
@@ -171,9 +176,9 @@ describeDb('NotificationsService.writeMany (real database)', () => {
     ]);
 
     expect(written).toBe(2);
-    expect(await prisma.notification.count({ where: { userId: off.id } })).toBe(0);
-    expect(await prisma.notification.count({ where: { userId: on.id } })).toBe(1);
-    expect(await prisma.notification.count({ where: { userId: noPref.id } })).toBe(1);
+    expect(await notes.count({ where: { userId: off.id } })).toBe(0);
+    expect(await notes.count({ where: { userId: on.id } })).toBe(1);
+    expect(await notes.count({ where: { userId: noPref.id } })).toBe(1);
     expect(emitted.some((e) => e.userId === off.id)).toBe(false);
   });
 
