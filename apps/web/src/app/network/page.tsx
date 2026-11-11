@@ -80,7 +80,12 @@ function Row({
         )}
         {sub ? <p className="break-words text-xs text-slate-500">{sub}</p> : null}
       </div>
-      {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
+      {/* Named after the person, so a screen reader says whose Accept or Block this is. */}
+      {actions ? (
+        <div role="group" aria-label={name} className="flex items-center gap-2">
+          {actions}
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -506,13 +511,35 @@ export default function NetworkPage() {
             <p className="mt-1 text-sm text-slate-500">People you are connected with and organisations you follow.</p>
           </div>
 
-          <div role="tablist" aria-label="Network" className="no-scrollbar flex items-end gap-1 overflow-x-auto border-b border-slate-100 px-5">
+          <div
+            role="tablist"
+            aria-label="Network"
+            className="no-scrollbar flex items-end gap-1 overflow-x-auto border-b border-slate-100 px-5"
+            onKeyDown={(event) => {
+              // The ARIA tabs pattern: arrows move between tabs, Home and End jump to the ends.
+              const at = TABS.findIndex(([value]) => value === tab);
+              const to =
+                event.key === 'ArrowRight' ? (at + 1) % TABS.length
+                : event.key === 'ArrowLeft' ? (at - 1 + TABS.length) % TABS.length
+                : event.key === 'Home' ? 0
+                : event.key === 'End' ? TABS.length - 1
+                : -1;
+              if (to < 0) return;
+              event.preventDefault();
+              const next = TABS[to]![0];
+              setTab(next);
+              document.getElementById(`network-tab-${next}`)?.focus();
+            }}
+          >
             {TABS.map(([value, label]) => (
               <button
                 key={value}
+                id={`network-tab-${value}`}
                 type="button"
                 role="tab"
                 aria-selected={tab === value}
+                aria-controls="network-panel"
+                tabIndex={tab === value ? 0 : -1}
                 onClick={() => setTab(value)}
                 className={`relative min-h-[44px] shrink-0 cursor-pointer whitespace-nowrap px-3 pt-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
                   tab === value ? 'text-[#3525cd]' : 'text-slate-500 hover:text-[#3525cd]'
@@ -524,11 +551,13 @@ export default function NetworkPage() {
             ))}
           </div>
 
-          {tab === 'connections' ? <ConnectionsTab /> : null}
-          {tab === 'requests' ? <RequestsTab /> : null}
-          {tab === 'suggestions' ? <SuggestionsTab /> : null}
-          {tab === 'following' ? <FollowingTab /> : null}
-          {tab === 'blocked' ? <BlockedTab /> : null}
+          <div id="network-panel" role="tabpanel" aria-labelledby={`network-tab-${tab}`}>
+            {tab === 'connections' ? <ConnectionsTab /> : null}
+            {tab === 'requests' ? <RequestsTab /> : null}
+            {tab === 'suggestions' ? <SuggestionsTab /> : null}
+            {tab === 'following' ? <FollowingTab /> : null}
+            {tab === 'blocked' ? <BlockedTab /> : null}
+          </div>
 
           <div className="border-t border-slate-100 px-5 py-4">
             <Link href="/feed" className="text-sm font-semibold text-[#3525cd] hover:underline">

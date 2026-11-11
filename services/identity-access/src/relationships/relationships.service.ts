@@ -169,7 +169,10 @@ export class RelationshipsService {
     if (row.status !== 'pending') throw new ConflictException('This request is no longer pending');
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.userConnection.delete({ where: { id } });
+      // Only a request that is still pending can be withdrawn: an answer or a block
+      // that landed after the check above wins.
+      const { count } = await tx.userConnection.deleteMany({ where: { id, requesterId: userId, status: 'pending' } });
+      if (count === 0) throw new ConflictException('This request is no longer pending');
       await this.audit.logAction(
         { actorId: userId, actorType: 'user', action: 'connection_withdraw', entityType: 'user_connection', entityId: id },
         tx,
@@ -439,10 +442,15 @@ export class RelationshipsService {
 
   private async change(userId: string, row: Row, status: 'accepted' | 'declined', action: AuditActionKind) {
     const done = await this.prisma.$transaction(async (tx) => {
-      const saved = await tx.userConnection.update({
-        where: { id: row.id },
+      // The status is checked again in the write itself: a block, a withdrawal or the
+      // other answer may have landed since the row was read, and must not be overwritten
+      // (a late Accept would otherwise turn a block into a connection).
+      const { count } = await tx.userConnection.updateMany({
+        where: { id: row.id, status: 'pending' },
         data: { status, updatedAt: new Date() },
       });
+      if (count === 0) throw new ConflictException('This request is no longer pending');
+      const saved = await tx.userConnection.findUniqueOrThrow({ where: { id: row.id } });
       await this.audit.logAction(
         {
           actorId: userId,

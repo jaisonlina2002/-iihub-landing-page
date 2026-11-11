@@ -205,13 +205,7 @@ export class AlertMatcherService {
     let recorded = 0;
     let after = '00000000-0000-0000-0000-000000000000';
     while (recorded < ceiling) {
-      const found = await this.prisma.notificationRuleAnchor.findMany({
-        where: { ruleId: { gt: after }, OR: facets.map((f) => ({ facet: f.facet, value: f.value })) },
-        select: { ruleId: true },
-        distinct: ['ruleId'],
-        orderBy: { ruleId: 'asc' },
-        take: PAGE,
-      });
+      const found = await this.nextRuleIds(facets, after);
       if (found.length === 0) break;
       after = found[found.length - 1]!.ruleId;
 
@@ -289,6 +283,34 @@ export class AlertMatcherService {
     }
     if (recorded >= ceiling) this.logger.warn(`alert.match.capped post=${postId} cap=${ceiling} recorded=${recorded}`);
     return recorded;
+  }
+
+  /**
+   * The next PAGE rule ids (ascending, after `after`) that share any facet with the post.
+   *
+   * Each facet reads at most PAGE ids from the primary key (facet, value, rule_id), already
+   * in order; the union of those is cut to PAGE. That is exactly the first PAGE ids across
+   * all facets (an id in the true first PAGE has fewer than PAGE ids before it in its own
+   * facet), and it costs at most facets x PAGE index entries however many rules there are.
+   * Prisma's `distinct` would instead load every matching anchor and sort in memory:
+   * measured 17.9 s for one page at 1M rules (docs/engineering-baseline.md, 8.6).
+   */
+  private async nextRuleIds(facets: { facet: string; value: string }[], after: string): Promise<{ ruleId: string }[]> {
+    const unique = [...new Map(facets.map((f) => [`${f.facet}\u0000${f.value}`, f])).values()];
+    const rows = await this.prisma.$queryRaw<{ rule_id: string }[]>(Prisma.sql`
+      SELECT rule_id FROM (
+        ${Prisma.join(
+          unique.map(
+            (f) => Prisma.sql`(SELECT rule_id FROM notification_rule_anchors
+                                WHERE facet = ${f.facet} AND value = ${f.value} AND rule_id > ${after}::uuid
+                                ORDER BY rule_id LIMIT ${PAGE})`,
+          ),
+          ' UNION ',
+        )}
+      ) candidates
+      ORDER BY rule_id
+      LIMIT ${PAGE}`);
+    return rows.map((r) => ({ ruleId: r.rule_id }));
   }
 
   private async underDailyCap(userId: string): Promise<boolean> {

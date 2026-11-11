@@ -159,4 +159,27 @@ describe('My network page', () => {
     expect(unblockPerson).toHaveBeenCalledWith('u9');
     await waitFor(() => expect(screen.queryByText('Person 9')).not.toBeInTheDocument());
   });
+
+  it("moves between tabs with the arrow keys, Home and End, and names each row's buttons after the person", async () => {
+    fetchConnections.mockResolvedValue({ items: [{ id: 'c1', since: '', user: person(1) }], nextCursor: null });
+    render(<NetworkPage />);
+
+    const first = screen.getByRole('tab', { name: 'Connections' });
+    expect(first).toHaveAttribute('tabindex', '0');
+    expect(screen.getByRole('tab', { name: 'Requests' })).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', first.id);
+    expect(await screen.findByRole('group', { name: 'Person 1' })).toContainElement(screen.getByRole('button', { name: 'Block' }));
+
+    first.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    const requests = screen.getByRole('tab', { name: 'Requests' });
+    expect(requests).toHaveAttribute('aria-selected', 'true');
+    expect(requests).toHaveFocus();
+    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}');
+    expect(screen.getByRole('tab', { name: 'Blocked' })).toHaveFocus();
+    await userEvent.keyboard('{Home}');
+    expect(first).toHaveFocus();
+    await userEvent.keyboard('{End}');
+    expect(screen.getByRole('tab', { name: 'Blocked' })).toHaveAttribute('aria-selected', 'true');
+  });
 });
