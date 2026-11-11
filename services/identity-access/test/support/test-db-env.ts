@@ -36,3 +36,15 @@ if (process.env.TEST_DATABASE_URL) {
 // little work per query, so a small pool costs nothing. ??= keeps an explicit
 // DB_POOL_SIZE authoritative.
 process.env.DB_POOL_SIZE ??= '3';
+
+// MongoDB (notifications): tests never touch the dev database "iihub". Locally
+// each run and worker gets its own database, dropped by globalTeardown; CI uses
+// one throwaway database on its service container.
+if (isCi && !process.env.I2HUB_TEST_WORKER_DB) {
+  process.env.MONGO_DB = process.env.MONGO_TEST_DB ?? 'iihub_ci_test';
+} else if (process.env.I2HUB_TEST_WORKER_DB) {
+  process.env.MONGO_DB = `iihub_test_r${process.env.I2HUB_TEST_RUN_ID ?? 'x'}_${process.env.JEST_WORKER_ID ?? '1'}`;
+} else {
+  process.env.MONGO_DB = 'iihub_test';
+}
+process.env.MONGO_POOL_SIZE ??= '5';

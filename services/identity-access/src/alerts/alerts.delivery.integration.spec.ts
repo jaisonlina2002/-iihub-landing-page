@@ -17,6 +17,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AlertMatcherService, JOB_LEASE_MINUTES } from './alert-matcher.service';
 import { AlertsService } from './alerts.service';
 
+import { notificationsTable } from '../../test/support/notifications-table';
+import { NotificationStore } from '../notifications/notification.store';
 const databaseUrl = process.env.DATABASE_URL;
 const isCi = process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true' || process.env.VERCEL === '1';
 if (!databaseUrl && isCi) throw new Error('alert delivery tests require DATABASE_URL.');
@@ -31,6 +33,7 @@ const describeDb = databaseUrl ? describe : describe.skip;
 describeDb('Alert matches reach the notification centre (real database)', () => {
   let module: TestingModule;
   let prisma: PrismaService;
+  let notes: ReturnType<typeof notificationsTable>;
   let alerts: AlertsService;
   let matcher: AlertMatcherService;
   let notifications: NotificationsService;
@@ -62,7 +65,7 @@ describeDb('Alert matches reach the notification centre (real database)', () => 
           title,
           body: 'Looking for a data analyst with SQL.',
           details: { location: 'Trichy' },
-          publishedAt: new Date(),
+          publishedAt: (await prisma.$queryRaw<[{ now: Date }]>`SELECT clock_timestamp() AS now`)[0].now /* database clock: alerts are stamped by Postgres */,
         },
         select: { id: true },
       })
@@ -75,6 +78,7 @@ describeDb('Alert matches reach the notification centre (real database)', () => 
         AlertsService,
         AlertMatcherService,
         NotificationsService,
+        NotificationStore,
         AuditService,
         { provide: ConfigService, useValue: { get: (_k: string, d?: string) => d } },
         { provide: NotificationCacheService, useValue: { adjustUnread, setLatest: async () => undefined, refreshUnreadCount: async () => 0 } },
@@ -82,6 +86,7 @@ describeDb('Alert matches reach the notification centre (real database)', () => 
       ],
     }).compile();
     prisma = module.get(PrismaService);
+    notes = notificationsTable(module.get(NotificationStore, { strict: false }));
     alerts = module.get(AlertsService);
     matcher = module.get(AlertMatcherService);
     notifications = module.get(NotificationsService);
@@ -99,7 +104,7 @@ describeDb('Alert matches reach the notification centre (real database)', () => 
 
     await matcher.run(postId);
 
-    const row = await prisma.notification.findFirstOrThrow({ where: { userId: sub, type: 'custom_match' } });
+    const row = await notes.findFirstOrThrow({ where: { userId: sub, type: 'custom_match' } });
     expect(row).toMatchObject({ title: 'Data Analyst', entityType: 'post', entityId: postId, actorId: author, isRead: false });
     expect(row.body).toContain('data analyst');
     expect(row.data).toMatchObject({ alertName: 'Jobs in Trichy', ruleId: made.id, publishedAt: expect.any(String) });
@@ -162,9 +167,9 @@ describeDb('Alert matches reach the notification centre (real database)', () => 
 
     await matcher.run(await publish(author, 'Switches'));
 
-    expect(await prisma.notification.count({ where: { userId: alertsOff, type: 'custom_match' } })).toBe(0);
-    expect(await prisma.notification.count({ where: { userId: centreOff, type: 'custom_match' } })).toBe(0);
-    expect(await prisma.notification.count({ where: { userId: normal, type: 'custom_match' } })).toBe(1);
+    expect(await notes.count({ where: { userId: alertsOff, type: 'custom_match' } })).toBe(0);
+    expect(await notes.count({ where: { userId: centreOff, type: 'custom_match' } })).toBe(0);
+    expect(await notes.count({ where: { userId: normal, type: 'custom_match' } })).toBe(1);
     for (const id of [alertsOff, centreOff, normal]) expect(await prisma.alertMatch.count({ where: { userId: id } })).toBe(1);
     expect((await alerts.history(alertsOff, {})).items[0]).toMatchObject({ inBell: false });
   });

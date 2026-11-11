@@ -6,6 +6,8 @@ import { RateLimitModule } from '../rate-limit/rate-limit.module';
 import { NotificationsController } from './notifications.controller';
 import { NotificationCacheService } from './notification-cache.service';
 import { NotificationRetentionService } from './notification-retention.service';
+import { NotificationCopyService } from './notification-copy.service';
+import { NotificationStore } from './notification.store';
 import { NotificationsGateway } from './notifications.gateway';
 import { NotificationsService } from './notifications.service';
 
@@ -19,11 +21,13 @@ import { NotificationsService } from './notifications.service';
   imports: [SessionModule, MailModule, RateLimitModule],
   controllers: [NotificationsController],
   providers: [
+    NotificationStore,
+    NotificationCopyService,
     NotificationCacheService,
     NotificationRetentionService,
     NotificationsGateway,
     NotificationsService,
   ],
-  exports: [NotificationsService],
+  exports: [NotificationsService, NotificationStore],
 })
 export class NotificationsModule {}

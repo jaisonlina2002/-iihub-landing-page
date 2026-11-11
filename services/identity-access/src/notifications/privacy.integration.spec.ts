@@ -25,6 +25,8 @@ import { NotificationType } from './notification-types';
 import { NotificationsGateway } from './notifications.gateway';
 import { NotificationsService } from './notifications.service';
 
+import { notificationsTable } from '../../test/support/notifications-table';
+import { NotificationStore } from './notification.store';
 const databaseUrl = process.env.DATABASE_URL;
 const isCi = process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true' || process.env.VERCEL === '1';
 if (!databaseUrl && isCi) throw new Error('privacy tests require DATABASE_URL.');
@@ -44,6 +46,7 @@ describeDb('Notification privacy (real database)', () => {
   jest.setTimeout(90_000);
   let module: TestingModule;
   let prisma: PrismaService;
+  let notes: ReturnType<typeof notificationsTable>;
   let notifications: NotificationsService;
   let engagement: EngagementService;
   let relationships: RelationshipsService;
@@ -114,6 +117,7 @@ describeDb('Notification privacy (real database)', () => {
         AlertsService,
         AlertMatcherService,
         NotificationsService,
+        NotificationStore,
         DigestService,
         EmailOutboxService,
         AuditService,
@@ -125,6 +129,7 @@ describeDb('Notification privacy (real database)', () => {
       ],
     }).compile();
     prisma = module.get(PrismaService);
+    notes = notificationsTable(module.get(NotificationStore, { strict: false }));
     notifications = module.get(NotificationsService);
     engagement = module.get(EngagementService);
     relationships = module.get(RelationshipsService);
@@ -155,7 +160,7 @@ describeDb('Notification privacy (real database)', () => {
       await engagement.addComment(actor.id, post.id, 'Nice work');
       await relationships.request(actor.id, author.id);
       // The connection notification is written in the background; yield until it lands (bounded, no sleeps).
-      for (let i = 0; i < 500 && (await prisma.notification.count({ where: { userId: author.id, type: 'connection_request' } })) === 0; i += 1) {
+      for (let i = 0; i < 500 && (await notes.count({ where: { userId: author.id, type: 'connection_request' } })) === 0; i += 1) {
         await new Promise((resolve) => setImmediate(resolve));
       }
 
@@ -284,9 +289,9 @@ describeDb('Notification privacy (real database)', () => {
         await engagement.addComment(blocked.id, myPost.id, 'hello');
       }
       expect(await prisma.postComment.count({ where: { postId: myPost.id } })).toBe(2);
-      expect(await prisma.notification.count({ where: { userId: viewer.id, actorId: { in: [blockedByMe.id, blockedMe.id] } } })).toBe(0);
+      expect(await notes.count({ where: { userId: viewer.id, actorId: { in: [blockedByMe.id, blockedMe.id] } } })).toBe(0);
       await engagement.setLike(stranger.id, myPost.id, true); // the control: a stranger does notify
-      expect(await prisma.notification.count({ where: { userId: viewer.id, actorId: stranger.id, type: 'post_liked' } })).toBe(1);
+      expect(await notes.count({ where: { userId: viewer.id, actorId: stranger.id, type: 'post_liked' } })).toBe(1);
     });
   });
 

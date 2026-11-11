@@ -20,6 +20,8 @@ import { RedisModule } from '../redis/redis.module';
 import { NotificationsGateway } from './notifications.gateway';
 import { NotificationsModule } from './notifications.module';
 
+import { notificationsTable } from '../../test/support/notifications-table';
+import { NotificationStore } from './notification.store';
 const databaseUrl = process.env.DATABASE_URL;
 const isCi = process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true' || process.env.VERCEL === '1';
 if (!databaseUrl && isCi) throw new Error('the socket load test requires DATABASE_URL.');
@@ -51,6 +53,7 @@ const HEARTBEAT_MS = 5_000;
 describeDb('Fifty concurrent notification sockets (real database)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let notes: ReturnType<typeof notificationsTable>;
   let sessions: SessionService;
   let notifications: NotificationsGateway;
   let redis: Redis;
@@ -78,6 +81,8 @@ describeDb('Fifty concurrent notification sockets (real database)', () => {
     await app.listen(0);
 
     prisma = app.get(PrismaService);
+
+    notes = notificationsTable(app.get(NotificationStore, { strict: false }));
     sessions = app.get(SessionService);
     notifications = app.get(NotificationsGateway);
     redis = app.get(REDIS_CLIENT);
@@ -86,7 +91,7 @@ describeDb('Fifty concurrent notification sockets (real database)', () => {
   afterAll(async () => {
     for (const client of clients) client.close();
     if (prisma && userIds.length) {
-      await prisma.notification.deleteMany({ where: { userId: { in: userIds } } });
+      await notes.deleteMany({ where: { userId: { in: userIds } } });
       await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     }
     // The sessions live in Redis, not the database, so they are cleaned up

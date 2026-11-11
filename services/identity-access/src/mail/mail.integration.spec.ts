@@ -20,6 +20,7 @@ import { EmailOutboxService, MAX_ATTEMPTS } from './email-outbox.service';
 import { renderDigestEmail, signUnsubscribeToken, verifyUnsubscribeToken } from './email-templates';
 import { MailNotConfiguredError, MailService } from './mail.service';
 
+import { NotificationStore } from '../notifications/notification.store';
 const databaseUrl = process.env.DATABASE_URL;
 const isCi = process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true' || process.env.VERCEL === '1';
 if (!databaseUrl && isCi) throw new Error('mail tests require DATABASE_URL.');
@@ -117,7 +118,7 @@ describeDb('Email digest and outbox (real database)', () => {
         status: 'published',
         title: over.title ?? 'Solar intern',
         body: 'Build things with sensors.',
-        publishedAt: new Date(),
+        publishedAt: (await prisma.$queryRaw<[{ now: Date }]>`SELECT clock_timestamp() AS now`)[0].now /* database clock: alerts are stamped by Postgres */,
         ...(over.postDeleted ? { deletedAt: new Date() } : {}),
       },
     });
@@ -134,6 +135,7 @@ describeDb('Email digest and outbox (real database)', () => {
         EmailOutboxService,
         DigestService,
         NotificationsService,
+        NotificationStore,
         AuditService,
         { provide: MailService, useValue: mail },
         { provide: ConfigService, useValue: config },

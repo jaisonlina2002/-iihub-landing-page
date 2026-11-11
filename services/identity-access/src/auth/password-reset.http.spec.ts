@@ -24,6 +24,8 @@ import { RedisModule } from '../redis/redis.module';
 import { AuthModule } from './auth.module';
 import { sessionKey } from './session/session.constants';
 
+import { notificationsTable } from '../../test/support/notifications-table';
+import { NotificationStore } from '../notifications/notification.store';
 const describeStack = describeWithDatabaseAndRedis('Password reset');
 
 /**
@@ -34,6 +36,7 @@ const describeStack = describeWithDatabaseAndRedis('Password reset');
 describeStack('Forgot / reset password (HTTP)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
+  let notes: ReturnType<typeof notificationsTable>;
   let redis: Redis;
 
   const outbox: { to: string; code: string }[] = [];
@@ -132,6 +135,8 @@ describeStack('Forgot / reset password (HTTP)', () => {
     await app.init();
 
     prisma = app.get(PrismaService);
+
+    notes = notificationsTable(app.get(NotificationStore, { strict: false }));
     redis = app.get(REDIS_CLIENT);
 
     // The CI database is migrated but never seeded - create the one active
@@ -165,7 +170,7 @@ describeStack('Forgot / reset password (HTTP)', () => {
     // DELETE RESTRICT, so they go before the user.
     const users = await prisma.user.findMany({ where: { email: EMAIL }, select: { id: true } });
     const ids = users.map((u) => u.id);
-    await prisma.notification.deleteMany({ where: { userId: { in: ids } } });
+    await notes.deleteMany({ where: { userId: { in: ids } } });
     await prisma.userDevice.deleteMany({ where: { userId: { in: ids } } });
     await prisma.user.deleteMany({ where: { email: EMAIL } });
     await redis.quit();

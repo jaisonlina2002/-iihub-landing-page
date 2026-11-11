@@ -23,6 +23,8 @@ import { RedisModule } from '../redis/redis.module';
 import { AuthModule } from './auth.module';
 import { TRUSTED_DEVICE_LIFETIME_SECONDS } from './session/session.constants';
 
+import { notificationsTable } from '../../test/support/notifications-table';
+import { NotificationStore } from '../notifications/notification.store';
 const describeStack = describeWithDatabaseAndRedis('Remember this device');
 
 /**
@@ -33,6 +35,7 @@ const describeStack = describeWithDatabaseAndRedis('Remember this device');
 describeStack('Remember this device (HTTP)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
+  let notes: ReturnType<typeof notificationsTable>;
   let redis: Redis;
 
   const cpaas: OtpProvider = {
@@ -107,6 +110,8 @@ describeStack('Remember this device (HTTP)', () => {
     await app.init();
 
     prisma = app.get(PrismaService);
+
+    notes = notificationsTable(app.get(NotificationStore, { strict: false }));
     redis = app.get(REDIS_CLIENT);
 
     for (const [i, email] of [emailA, emailB].entries()) {
@@ -140,7 +145,7 @@ describeStack('Remember this device (HTTP)', () => {
     // and notifications.user_id is ON DELETE RESTRICT, so the notifications go
     // before the users.
     const ids = users.map((u) => u.id);
-    await prisma.notification.deleteMany({ where: { userId: { in: ids } } });
+    await notes.deleteMany({ where: { userId: { in: ids } } });
     await prisma.userDevice.deleteMany({ where: { userId: { in: ids } } });
     await prisma.user.deleteMany({ where: { email: { in: [emailA, emailB] } } });
     await redis.quit();

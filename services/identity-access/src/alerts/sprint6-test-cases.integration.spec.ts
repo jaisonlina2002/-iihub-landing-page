@@ -17,6 +17,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AlertMatcherService, JOB_LEASE_MINUTES } from './alert-matcher.service';
 import { AlertsService } from './alerts.service';
 
+import { notificationsTable } from '../../test/support/notifications-table';
+import { NotificationStore } from '../notifications/notification.store';
 const databaseUrl = process.env.DATABASE_URL;
 const isCi = process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true' || process.env.VERCEL === '1';
 if (!databaseUrl && isCi) throw new Error('sprint 6 alert test cases require DATABASE_URL.');
@@ -32,6 +34,7 @@ describeDb('Sprint 6 custom-alert test cases (real database)', () => {
   jest.setTimeout(60_000);
   let module: TestingModule;
   let prisma: PrismaService;
+  let notes: ReturnType<typeof notificationsTable>;
   let alerts: AlertsService;
   let matcher: AlertMatcherService;
   const adjustUnread = jest.fn(async (_userId: string, _delta: number) => 1);
@@ -52,7 +55,7 @@ describeDb('Sprint 6 custom-alert test cases (real database)', () => {
         select: { id: true },
       })
     ).id;
-  const customMatches = (userId: string) => prisma.notification.findMany({ where: { userId, type: 'custom_match' } });
+  const customMatches = (userId: string) => notes.findMany({ where: { userId, type: 'custom_match' } });
 
   beforeAll(async () => {
     module = await Test.createTestingModule({
@@ -61,6 +64,7 @@ describeDb('Sprint 6 custom-alert test cases (real database)', () => {
         AlertsService,
         AlertMatcherService,
         NotificationsService,
+        NotificationStore,
         AuditService,
         { provide: ConfigService, useValue: { get: (_k: string, d?: string) => d } },
         { provide: NotificationCacheService, useValue: { adjustUnread, setLatest: async () => undefined, refreshUnreadCount: async () => 0 } },
@@ -68,6 +72,7 @@ describeDb('Sprint 6 custom-alert test cases (real database)', () => {
       ],
     }).compile();
     prisma = module.get(PrismaService);
+    notes = notificationsTable(module.get(NotificationStore, { strict: false }));
     alerts = module.get(AlertsService);
     matcher = module.get(AlertMatcherService);
   });
@@ -127,8 +132,8 @@ describeDb('Sprint 6 custom-alert test cases (real database)', () => {
     await expect(prisma.alertMatch.create({ data: { ruleId: made.id, userId: sub, postId } })).rejects.toMatchObject({ code: 'P2002' });
     const [existing] = await customMatches(sub);
     await expect(
-      prisma.notification.create({ data: { userId: sub, type: 'custom_match', title: 'again', eventId: existing!.eventId } }),
-    ).rejects.toMatchObject({ code: 'P2002' });
+      notes.create({ data: { userId: sub, type: 'custom_match', title: 'again', eventId: existing!.eventId } }),
+    ).rejects.toMatchObject({ code: 11000 }); // MongoDB duplicate key on the unique (user_id, event_id) index
   });
 
   it('TC_NOTIF_016: a job claimed by a worker that dies is left alone during the lease, then finished once by the next worker', async () => {

@@ -16,6 +16,7 @@ import { EmailOutboxService } from '../mail/email-outbox.service';
 import { webAppUrl } from '../mail/digest.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationCacheService } from './notification-cache.service';
+import { type Notification, NotificationStore } from './notification.store';
 import { CRITICAL_PATH, CRITICAL_TYPES, NotificationType, PREFERENCE_FOR_TYPE, type PreferenceKey, type WalletKind } from './notification-types';
 import { NotificationsGateway } from './notifications.gateway';
 import { ListNotificationsDto } from './dto/list-notifications.dto';
@@ -40,6 +41,7 @@ export class NotificationsService {
     private readonly cache: NotificationCacheService,
     private readonly gateway: NotificationsGateway,
     private readonly audit: AuditService,
+    private readonly store: NotificationStore,
     @Optional() private readonly outbox?: EmailOutboxService,
     @Optional() private readonly config?: ConfigService,
   ) { }
@@ -88,30 +90,10 @@ export class NotificationsService {
     const preferences = await this.getOrCreatePreferences(input.userId);
     if (!this.allowed(input.type, preferences)) return null;
 
-    let notification;
-    try {
-      notification = await this.prisma.notification.create({
-        data: {
-          userId: input.userId,
-          type: input.type,
-          title: input.title,
-          body: input.body,
-          actorId: input.actorId,
-          entityType: input.entityType,
-          entityId: input.entityId,
-          eventId: input.eventId,
-          ...(input.data !== undefined ? { data: input.data } : {}),
-        },
-      });
-    } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        return null;
-      }
-      throw error;
-    }
+    // Stored in MongoDB (Master Doc 7.2.3 / schema reference). A duplicate event for
+    // this person (a retry, or two workers at once) is refused by the unique index.
+    const notification = await this.store.insert(input);
+    if (!notification) return null;
 
     // One small lookup so the live push can say "Asha commented...", not just "New comment".
     const actor = input.actorId
@@ -186,20 +168,8 @@ export class NotificationsService {
 
     if (eligible.length === 0) return written;
 
-    const inserted = await this.prisma.notification.createManyAndReturn({
-      data: eligible.map((e) => ({
-        userId: e.userId,
-        type: e.type,
-        title: e.title,
-        body: e.body,
-        actorId: e.actorId,
-        entityType: e.entityType,
-        entityId: e.entityId,
-        eventId: e.eventId,
-        ...(e.data !== undefined ? { data: e.data } : {}),
-      })),
-      skipDuplicates: true,
-    });
+    // One unordered insert for the whole batch; duplicates are skipped, the rest are kept.
+    const inserted = await this.store.insertMany(eligible);
 
     written += inserted.length;
 
@@ -332,21 +302,9 @@ export class NotificationsService {
 
     // Keyset paging: "older than the last row seen". No OFFSET and no COUNT, so
     // page 1 and page 10,000 cost the same.
-    const rows = await this.prisma.notification.findMany({
-      where: {
-        userId,
-        deletedAt: null,
-        ...(unread !== undefined ? { isRead: !unread } : {}),
-        ...(after
-          ? { OR: [{ createdAt: { lt: after.at } }, { createdAt: after.at, id: { lt: after.id } }] }
-          : {}),
-      },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: limit + 1,
-      // The actor rides along in the same query (a join on the primary key).
-      include: { actor: { select: ACTOR_SELECT } },
-    });
-    const items = rows.slice(0, limit);
+    const rows = await this.store.list(userId, { unread, after, limit: limit + 1 });
+    // The people behind the page: one PostgreSQL read by primary key for the whole page.
+    const items = await this.withActors(rows.slice(0, limit));
     const last = items[items.length - 1];
 
     return {
@@ -363,9 +321,7 @@ export class NotificationsService {
   }
 
   async markRead(userId: string, id: string) {
-    const notification = await this.prisma.notification.findUnique({
-      where: { id },
-    });
+    const notification = await this.store.findById(id);
 
     if (!notification || notification.deletedAt) {
       throw new NotFoundException('Notification not found');
@@ -375,10 +331,7 @@ export class NotificationsService {
       throw new ForbiddenException('Not your notification');
     }
 
-    await this.prisma.notification.updateMany({
-      where: { id, userId, isRead: false },
-      data: { isRead: true },
-    });
+    await this.store.markRead(userId, id);
     const updated = { ...notification, isRead: true };
     // Reading is a deliberate act, so the badge is recounted from the database:
     // it can never drift, and a repeated click changes nothing.
@@ -388,14 +341,7 @@ export class NotificationsService {
   }
 
   async markAllRead(userId: string) {
-    const { count: marked } = await this.prisma.notification.updateMany({
-      where: {
-        userId,
-        isRead: false,
-        deletedAt: null,
-      },
-      data: { isRead: true },
-    });
+    const marked = await this.store.markAllRead(userId);
     await this.audit.logAction({
       actorId: userId,
       actorType: 'user',
@@ -407,6 +353,16 @@ export class NotificationsService {
     const count = await this.cache.refreshUnreadCount(userId);
     this.gateway.emitToUser(userId, { count, latest: null });
     return { count };
+  }
+
+  /** Adds the actor (name, handle, photo) to each notification, read from PostgreSQL in one query. */
+  private async withActors(rows: Notification[]) {
+    const ids = [...new Set(rows.map((r) => r.actorId).filter((id): id is string => !!id))];
+    const people = ids.length
+      ? await this.prisma.user.findMany({ where: { id: { in: ids } }, select: ACTOR_SELECT })
+      : [];
+    const byId = new Map(people.map((p) => [p.id, p]));
+    return rows.map((r) => ({ ...r, actor: r.actorId ? byId.get(r.actorId) ?? null : null }));
   }
 
   async preferences(userId: string) {

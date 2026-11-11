@@ -29,6 +29,8 @@ import { SESSION_EXPIRED_MESSAGE } from '../auth/session/session.constants';
 import { SessionService } from '../auth/session/session.service';
 import { ATTACHMENT_UPLOAD } from '../post/attachments/attachment-policy';
 
+import { notificationsTable } from '../../test/support/notifications-table';
+import { NotificationStore } from '../notifications/notification.store';
 /**
  * M2-5-PST-02, acceptance checks over real HTTP: the catalog is reachable with
  * no credential at all, the check only ever answers for the account the
@@ -56,6 +58,7 @@ interface Fixture {
 describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
+  let notes: ReturnType<typeof notificationsTable>;
   let redis: Redis;
   let sessions: SessionService;
 
@@ -127,6 +130,8 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
     await app.init();
 
     prisma = app.get(PrismaService);
+
+    notes = notificationsTable(app.get(NotificationStore, { strict: false }));
     redis = app.get(REDIS_CLIENT);
     sessions = app.get(SessionService);
 
@@ -381,7 +386,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
     await prisma.orgMember.deleteMany({ where: { orgId: { in: orgIds } } });
     await prisma.organization.deleteMany({ where: { id: { in: orgIds } } });
     // Likes, comments and publishes now notify their author; those rows point at the users.
-    await prisma.notification.deleteMany({ where: { userId: { in: userIds } } });
+    await notes.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.user.deleteMany({
       where: {
         id: {
