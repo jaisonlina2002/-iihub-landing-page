@@ -9,6 +9,22 @@
 
 import { apiClient } from './client';
 
+/**
+ * The session rules the server enforces (services/identity-access
+ * session.constants.ts), shown to the person in Settings → Active sessions.
+ * Keep the two in step.
+ */
+export const SESSION_POLICY = {
+  /** MAX_SESSIONS_PER_USER: a further sign-in ends the oldest session. */
+  maxDevices: 3,
+  /** SESSION_IDLE_TIMEOUT_SECONDS / 60. */
+  idleMinutes: 60,
+  /** SESSION_ABSOLUTE_LIFETIME_SECONDS / 86400. */
+  lifetimeDays: 30,
+  /** TRUSTED_DEVICE_LIFETIME_SECONDS / 86400. */
+  rememberedDays: 30,
+} as const;
+
 export interface SessionView {
   id: string;
   deviceId: string | null;

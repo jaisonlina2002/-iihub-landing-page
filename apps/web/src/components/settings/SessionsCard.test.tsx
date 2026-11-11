@@ -13,6 +13,7 @@ jest.mock('@/lib/api/loginActivity', () => ({
   fetchLoginActivity: (...a: unknown[]) => fetchLoginActivity(...a),
   signOutSession: (...a: unknown[]) => signOutSession(...a),
   signOutOtherSessions: (...a: unknown[]) => signOutOtherSessions(...a),
+  SESSION_POLICY: { maxDevices: 3, idleMinutes: 60, lifetimeDays: 30, rememberedDays: 30 },
 }));
 
 const SESSIONS = [
@@ -111,5 +112,16 @@ describe('SessionsCard', () => {
     fetchSessions.mockRejectedValue(new Error('Network down'));
     render(<SessionsCard />);
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Network down'));
+  });
+  it('says how sessions work, how many devices are in use, and what to do about one you do not recognise', async () => {
+    render(<SessionsCard />);
+    await waitFor(() => expect(screen.getByText('Chrome on Windows')).toBeInTheDocument());
+    const rules = screen.getByRole('list', { name: 'How sessions work' });
+    expect(rules).toHaveTextContent('Up to 3 devices at once');
+    expect(rules).toHaveTextContent('60 minutes without activity, and every 30 days');
+    expect(rules).toHaveTextContent('remembered for 30 days');
+    expect(rules).toHaveTextContent('We email you when a new device signs in');
+    expect(screen.getByText(/of 3 devices/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'change your password' })).toHaveAttribute('href', '#password-security');
   });
 });
