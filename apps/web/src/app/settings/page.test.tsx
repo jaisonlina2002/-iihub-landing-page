@@ -49,7 +49,12 @@ describe('Settings page', () => {
   it('lists the sections of the Account Center, and marks the ones without a service as coming soon', async () => {
     render(<SettingsPage />);
     expect(screen.getByRole('heading', { name: 'Settings & privacy' })).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent(/Settings\s*\/\s*My Account/);
+    // The settings-shaped skeleton first, until the account has answered.
+    const skeleton = screen.getByTestId('settings-skeleton');
+    expect(skeleton).toHaveAttribute('aria-busy', 'true');
+    expect(skeleton).toHaveTextContent('Loading your settings…');
+    expect(await screen.findByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent(/Settings\s*\/\s*My Account/);
+    expect(screen.queryByTestId('settings-skeleton')).toBeNull();
     const nav = screen.getByRole('navigation', { name: 'Settings' });
     for (const label of ['Account Details', 'Privacy & Visibility', 'Password & Security', 'Resume & Portfolio', 'Preferences', 'Help & Legal', 'Notifications', 'Active Sessions', 'Account Deletion']) {
       expect(nav).toHaveTextContent(label);

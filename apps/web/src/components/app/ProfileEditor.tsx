@@ -16,6 +16,7 @@ import { isValidUrl } from "@/lib/validation/profileSetup";
 import Avatar from "./Avatar";
 import CertificationsEditor, { validateCertifications } from "./CertificationsEditor";
 import { EDIT_PROFILE_EVENT, announceProfileUpdated, type ProfileSection } from "./profileEvents";
+import { SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
 
 /**
  * Edit the whole profile after setup: a left rail picks the section - About
@@ -424,7 +425,17 @@ export default function ProfileEditor() {
             {loadError ? (
               <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{loadError}</p>
             ) : !form ? (
-              <p className="py-10 text-center text-sm text-slate-500">Loading…</p>
+              <SkeletonRegion label="Loading your profile…" testId="profile-editor-skeleton">
+                <div className="space-y-5 rounded-2xl border border-[#e3e9fb] bg-white p-4 sm:p-5">
+                  <SkeletonLine className="h-5 w-1/3" />
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="space-y-1.5">
+                      <SkeletonLine className="h-3 w-24" />
+                      <SkeletonLine soft className="h-11 w-full rounded-xl" />
+                    </div>
+                  ))}
+                </div>
+              </SkeletonRegion>
             ) : (
               <section
                 aria-labelledby={`edit-${active.id}-heading`}

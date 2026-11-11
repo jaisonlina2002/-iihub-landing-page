@@ -6,6 +6,7 @@ import SignupShell from '@/components/auth/SignupShell';
 import IndividualSignupForm from '@/components/auth/IndividualSignupForm';
 import { registerUser } from '@/lib/api/auth';
 import type { SignupValues } from '@/lib/validation/signup';
+import { AuthScreenSkeleton } from '@/components/app/PageSkeletons';
 
 /**
  * Individual registration only.
@@ -67,7 +68,7 @@ function SignupScreen() {
 
 export default function SignupPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<AuthScreenSkeleton />}>
       <SignupScreen />
     </Suspense>
   );

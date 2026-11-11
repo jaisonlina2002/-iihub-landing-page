@@ -10,6 +10,7 @@ import {
   type PostComment,
 } from "@/lib/api/engagement";
 import { formatDateTime } from "@/lib/preferences";
+import { SkeletonAvatar, SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
 
 function when(iso: string): string {
   return formatDateTime(iso);
@@ -89,7 +90,20 @@ export default function CommentThread({
       {error ? <p role="alert" className="text-sm font-medium text-rose-700">{error}</p> : null}
 
       {comments === null && !error ? (
-        <p className="text-sm text-[#565e74]">Loading reviews…</p>
+        <SkeletonRegion label="Loading reviews…" testId="comments-skeleton">
+          <ul className="flex flex-col gap-3.5">
+            {[0, 1].map((i) => (
+              <li key={i} className="flex gap-3">
+                <SkeletonAvatar size={36} />
+                <div className="flex-1 space-y-1.5">
+                  <SkeletonLine className="h-3.5 w-1/3" />
+                  <SkeletonLine soft className="h-3 w-full" />
+                  <SkeletonLine soft className="h-3 w-2/3" />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </SkeletonRegion>
       ) : comments && comments.length === 0 ? (
         <p className="text-sm text-[#565e74]">No reviews yet. Be the first.</p>
       ) : (

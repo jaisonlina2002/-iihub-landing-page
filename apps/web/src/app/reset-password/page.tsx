@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { ResetPasswordScreen } from '@/components/auth/ResetPasswordForm';
+import { AuthScreenSkeleton } from '@/components/app/PageSkeletons';
 
 export const metadata: Metadata = {
   title: 'Reset your password',
@@ -17,7 +18,7 @@ export const metadata: Metadata = {
  */
 export default function ResetPasswordPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<AuthScreenSkeleton />}>
       <ResetPasswordScreen />
     </Suspense>
   );

@@ -10,6 +10,7 @@ import {
   type NotificationPreferences,
 } from '@/lib/api/notifications';
 import { openAlertsModal } from '@/lib/alerts/modal';
+import { SkeletonRegion } from '@/components/ui/Skeleton';
 
 type Key = keyof NotificationPreferences;
 /** The keys that are switches on this card. */
@@ -133,11 +134,16 @@ export default function NotificationPreferencesCard() {
         {error}
       </p>
     ) : (
-      <div className="space-y-3 py-1">
-        {[0, 1, 2].map((index) => (
-          <div key={index} className="h-14 animate-pulse rounded-lg bg-slate-100" />
-        ))}
-      </div>
+      <SkeletonRegion label="Loading your notification choices…" testId="settings-card-skeleton" className="py-1">
+        <div className="space-y-3">
+          {[0, 1, 2].map((index) => (
+            <div key={index} className="flex h-14 items-center justify-between gap-3 rounded-lg bg-[#eff4ff] px-4">
+              <div className="h-3.5 w-2/5 rounded bg-white" />
+              <div className="h-6 w-11 rounded-full bg-white" />
+            </div>
+          ))}
+        </div>
+      </SkeletonRegion>
     );
   }
 

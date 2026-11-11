@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect } from 'react';
 import GoogleConfirmForm from '@/components/auth/GoogleConfirmForm';
+import { AuthScreenSkeleton } from '@/components/app/PageSkeletons';
 
 /**
  * First-time Google OAuth confirmation (M2-4-09).
@@ -43,16 +44,16 @@ function GoogleConfirmScreen() {
     router.replace('/login?error=google_failed');
   }, [aborted, oauthError, router]);
 
-  // Render nothing while the redirect runs — showing the form for a frame
+  // Only the skeleton while the redirect runs — showing the form for a frame
   // would flash fields the user cannot use.
-  if (aborted) return null;
+  if (aborted) return <AuthScreenSkeleton label="Returning to sign in…" />;
 
   return <GoogleConfirmForm name={name} email={email} />;
 }
 
 export default function GoogleConfirmPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<AuthScreenSkeleton />}>
       <GoogleConfirmScreen />
     </Suspense>
   );

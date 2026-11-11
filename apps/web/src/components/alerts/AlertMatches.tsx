@@ -8,6 +8,7 @@ import { fetchAlertHistory, listAlerts, type AlertList, type AlertMatchItem } fr
 import { getErrorMessage } from '@/lib/api/client';
 import { postTypeLabel } from '@/lib/posts/types';
 import { formatDate } from '@/lib/preferences';
+import { SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
 
 interface HistoryState {
   items: AlertMatchItem[];
@@ -136,9 +137,18 @@ export default function AlertMatches({ ruleId, onRuleChange, onNavigate }: { rul
       ) : null}
 
       {state.loading ? (
-        <p role="status" className="py-4 text-center text-sm text-slate-500">
-          Loading…
-        </p>
+        <SkeletonRegion label="Loading alert matches…" testId="alert-matches-skeleton">
+          <ul className="space-y-3">
+            {[0, 1, 2].map((i) => (
+              <li key={i} className="space-y-2 rounded-2xl border border-[#c3ceec] bg-white p-4">
+                <SkeletonLine soft className="h-3 w-1/3" />
+                <SkeletonLine className="h-4 w-3/5" />
+                <SkeletonLine soft className="h-3.5 w-full" />
+                <SkeletonLine soft className="h-5 w-28 rounded-full" />
+              </li>
+            ))}
+          </ul>
+        </SkeletonRegion>
       ) : null}
       {state.next && !state.loading ? (
         <div className="text-center">

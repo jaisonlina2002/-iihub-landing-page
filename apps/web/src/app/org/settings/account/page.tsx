@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 import AppShell from '@/components/app/AppShell';
+import { OrgWorkspaceSkeleton } from '@/components/app/PageSkeletons';
 import { useAccountDetails } from '@/components/account/AccountSections';
 import { TYPE_LABELS, VerifiedBadge, pagePath } from '@/components/org/OrgPage';
 import OrgWorkspace from '@/components/org/OrgWorkspace';
@@ -73,7 +74,7 @@ export default function OrgAccountSettingsPage() {
     );
   }
 
-  if (!view) return shell(<p className="text-center text-sm text-slate-500">Loading…</p>);
+  if (!view) return shell(<OrgWorkspaceSkeleton label="Loading account settings…" />);
 
   const status = orgStatus(view.status);
   const publicPath = view.slug ? pagePath({ kind: view.kind, slug: view.slug }) : null;

@@ -20,9 +20,11 @@ const draft = (overrides: Partial<PostRecord> = {}): PostRecord => ({
 });
 
 describe('FeedList', () => {
-  it('shows a loading line, then an empty state with a way to start', () => {
+  it('shows draft-card skeletons, then an empty state with a way to start', () => {
     const { rerender } = render(<FeedList name="asha" drafts={null} onRemove={jest.fn()} />);
-    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    const region = screen.getByTestId('drafts-skeleton');
+    expect(region).toHaveAttribute('aria-busy', 'true');
+    expect(region).toHaveTextContent('Loading your drafts…');
 
     rerender(<FeedList name="asha" drafts={[]} onRemove={jest.fn()} />);
     expect(screen.getByText('Nothing in your feed yet')).toBeInTheDocument();
@@ -96,7 +98,7 @@ describe('FeedList', () => {
       />,
     );
     // The alert says what happened; a Loading line would contradict it.
-    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('drafts-skeleton')).not.toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Cannot reach the server');
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));

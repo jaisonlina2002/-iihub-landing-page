@@ -12,6 +12,7 @@ import { blockPerson, unblockPerson } from '@/lib/api/network';
 import { fetchPersonProfile, type PersonProfile } from '@/lib/api/people';
 import { personaMeta } from '@/lib/profile/persona';
 import { initialsOf } from '@/lib/text';
+import { ProfileSkeleton } from '@/components/app/PageSkeletons';
 
 const CARD = 'rounded-2xl border border-[#c3ceec] bg-white shadow-[0_1px_3px_rgba(30,27,75,0.08)]';
 const BUTTON =
@@ -92,7 +93,7 @@ export default function PersonProfilePage() {
   return (
     <AppShell>
       <main className="mx-auto w-full max-w-3xl space-y-4 px-3 py-4 sm:px-6 sm:py-6">
-        {state.status === 'loading' ? <p role="status" className="py-12 text-center text-sm text-slate-500">Loading profile…</p> : null}
+        {state.status === 'loading' ? <ProfileSkeleton /> : null}
         {state.status === 'missing' ? (
           <div className={`${CARD} p-8 text-center`}>
             <h1 className="font-heading text-lg font-bold text-[#1E1B4B]">This profile isn&apos;t available</h1>
@@ -101,7 +102,19 @@ export default function PersonProfilePage() {
           </div>
         ) : null}
         {state.status === 'failed' ? (
-          <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{state.message}</p>
+          <div role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+            <p>{state.message}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setState({ status: 'loading' });
+                void load();
+              }}
+              className="mt-1 min-h-[36px] cursor-pointer font-semibold underline"
+            >
+              Try again
+            </button>
+          </div>
         ) : null}
 
         {state.status === 'ready' ? <Body profile={state.profile} confirmBlock={confirmBlock} setConfirmBlock={setConfirmBlock} busy={busy} actionError={actionError} act={act} /> : null}

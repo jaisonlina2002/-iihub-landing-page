@@ -24,6 +24,7 @@ import { personaMeta } from '@/lib/profile/persona';
 import { postTypeLabel } from '@/lib/posts/types';
 import { formatDate } from '@/lib/preferences';
 import { initialsOf } from '@/lib/text';
+import { ListSkeleton, SearchResultsSkeleton, SearchRouteSkeleton } from '@/components/app/PageSkeletons';
 
 /**
  * Search, served by the identity service (GET /api/search): people, posts and
@@ -326,9 +327,13 @@ function SearchView() {
                 </ul>
               ) : null}
               {list.loading ? (
-                <p role="status" className="py-6 text-center text-sm text-slate-500">
-                  Searching…
-                </p>
+                list.items.length > 0 ? (
+                  <div className="mt-3">
+                    <ListSkeleton label="Loading more results…" rows={2} avatar={kind === 'people' ? 48 : 44} square={kind === 'orgs'} rowClassName="px-4 py-3.5 sm:px-5" listClassName={`${CARD} divide-y divide-[#e3e9f8]`} />
+                  </div>
+                ) : (
+                  <SearchResultsSkeleton kind={kind} />
+                )
               ) : null}
               {list.next && !list.loading ? (
                 <div className="mt-3 text-center">
@@ -351,7 +356,7 @@ function SearchView() {
 
 export default function SearchPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<SearchRouteSkeleton />}>
       <SearchView />
     </Suspense>
   );

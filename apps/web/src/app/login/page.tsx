@@ -3,6 +3,7 @@
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import LoginForm from '@/components/auth/LoginForm';
+import { AuthScreenSkeleton } from '@/components/app/PageSkeletons';
 
 function LoginScreen() {
   const searchParams = useSearchParams();
@@ -48,7 +49,7 @@ function LoginScreen() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<AuthScreenSkeleton />}>
       <LoginScreen />
     </Suspense>
   );

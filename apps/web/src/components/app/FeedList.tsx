@@ -8,6 +8,7 @@ import { tagsOf, type PostRecord } from '@/lib/posts/api';
 import { postTypeLabel } from '@/lib/posts/types';
 
 import Avatar from './Avatar';
+import { SkeletonAvatar, SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
 import { formatDateTime } from '@/lib/preferences';
 
 /**
@@ -106,7 +107,7 @@ export default function FeedList({
         </div>
       ) : null}
 
-      {drafts === null && !error ? <p className="py-6 text-center text-xs text-slate-500">Loading…</p> : null}
+      {drafts === null && !error ? <DraftsSkeleton /> : null}
 
       {drafts !== null && shown.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 py-9 text-center">
@@ -187,5 +188,29 @@ export default function FeedList({
         </div>
       ) : null}
     </section>
+  );
+}
+
+/** Draft cards while the drafts load, in the same two-column grid and card shape. */
+function DraftsSkeleton() {
+  return (
+    <SkeletonRegion label="Loading your drafts…" testId="drafts-skeleton">
+      <div className="grid gap-2.5 md:grid-cols-2">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="flex flex-col rounded-xl border border-slate-200 bg-white p-3.5">
+            <div className="flex items-center gap-2.5">
+              <SkeletonAvatar size={36} square />
+              <div className="flex-1 space-y-1.5">
+                <SkeletonLine soft className="h-2.5 w-1/3" />
+                <SkeletonLine className="h-3 w-3/4" />
+              </div>
+            </div>
+            <SkeletonLine soft className="mt-3 h-3 w-full" />
+            <SkeletonLine soft className="mt-1.5 h-3 w-4/5" />
+            <SkeletonLine soft className="mt-4 h-3 w-1/2" />
+          </div>
+        ))}
+      </div>
+    </SkeletonRegion>
   );
 }

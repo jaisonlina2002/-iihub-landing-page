@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Bell } from 'lucide-react';
 
 import AppShell from '@/components/app/AppShell';
+import { ListSkeleton } from '@/components/app/PageSkeletons';
 import { notificationPresentation } from '@/components/notifications/notification-config';
 import NotificationContent from '@/components/notifications/NotificationContent';
 import NotificationGroupRow from '@/components/notifications/NotificationGroupRow';
@@ -49,7 +50,9 @@ export default function NotificationsPage() {
     }
   }, [tab]);
 
+  // A new tab starts from skeletons, not from the other tab's rows.
   useEffect(() => {
+    setData(null);
     void load();
   }, [load]);
 
@@ -148,14 +151,19 @@ export default function NotificationsPage() {
 
           {error ? (
             <div role="alert" className="m-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-              {error}
+              <p>{error}</p>
+              {data ? null : (
+                <button
+                  type="button"
+                  onClick={() => void load()}
+                  className="mt-1 min-h-[36px] cursor-pointer font-semibold underline"
+                >
+                  Try again
+                </button>
+              )}
             </div>
           ) : loading && !data ? (
-            <div className="space-y-3 p-5" aria-label="Loading notifications">
-              {[0, 1, 2].map((index) => (
-                <div key={index} className="h-20 animate-pulse rounded-xl bg-slate-100" />
-              ))}
-            </div>
+            <ListSkeleton label="Loading notifications…" rows={5} lines={2} rowClassName="px-5 py-4" />
           ) : !data || data.items.length === 0 ? (
             <div className="px-6 py-14 text-center">
               <span aria-hidden="true" className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#eff4ff] text-[#3525cd]">

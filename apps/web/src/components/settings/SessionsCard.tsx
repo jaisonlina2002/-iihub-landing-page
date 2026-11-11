@@ -12,6 +12,7 @@ import {
   type SignInEvent,
 } from '@/lib/api/loginActivity';
 import { getErrorMessage } from '@/lib/api/client';
+import { SettingsRowsSkeleton } from '@/components/app/PageSkeletons';
 
 /**
  * Where the person is signed in, and how they got there (M2-6-12D).
@@ -140,7 +141,7 @@ export function SessionsCard() {
         ) : null}
 
         {loading ? (
-          <p className="mt-4 text-sm text-[#565e74]">Loading your sessions...</p>
+          <SettingsRowsSkeleton label="Loading your sessions…" rows={2} />
         ) : sessions.length === 0 ? (
           <p className="mt-4 text-sm text-[#565e74]">No active sessions.</p>
         ) : (
@@ -187,7 +188,7 @@ export function SessionsCard() {
           Every sign-in and every failed attempt on your account, newest first.
         </p>
         {loading ? (
-          <p className="mt-4 text-sm text-[#565e74]">Loading your sign-ins...</p>
+          <SettingsRowsSkeleton label="Loading your sign-ins…" rows={3} className="space-y-2" />
         ) : events.length === 0 ? (
           <p className="mt-4 text-sm text-[#565e74]">No sign-ins yet.</p>
         ) : (
