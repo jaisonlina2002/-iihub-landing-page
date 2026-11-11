@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { SessionsCard } from './SessionsCard';
@@ -69,7 +69,7 @@ describe('SessionsCard', () => {
 
     await waitFor(() => expect(screen.getByText('Chrome on Windows')).toBeInTheDocument());
     expect(screen.getByText('Safari on iPhone')).toBeInTheDocument();
-    expect(screen.getByText('This device')).toBeInTheDocument();
+    expect(screen.getByText('Current')).toBeInTheDocument();
     // The masked network is shown for the device.
     expect(screen.getAllByText(/203\.0\.113\.x/).length).toBeGreaterThan(0);
     // The full address is never shown: the server already masked it.
@@ -98,9 +98,10 @@ describe('SessionsCard', () => {
 
   it('shows failed sign-ins as well as successful ones', async () => {
     render(<SessionsCard />);
-    await waitFor(() => expect(screen.getByText(/Failed sign-in/)).toBeInTheDocument());
-    expect(screen.getByText(/Sign-in/)).toBeInTheDocument();
-    expect(screen.getByText('Failed')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Failed')).toBeInTheDocument());
+    const history = screen.getByRole('region', { name: 'Recent sign-ins' });
+    expect(within(history).getAllByRole('row')).toHaveLength(3); // the header and two sign-ins
+    expect(within(history).getByText('Signed in')).toBeInTheDocument();
   });
 
   it('says what went wrong when the sessions cannot be read', async () => {
@@ -113,10 +114,12 @@ describe('SessionsCard', () => {
     render(<SessionsCard />);
     await waitFor(() => expect(screen.getByText('Chrome on Windows')).toBeInTheDocument());
     expect(screen.getByText('2 of 3 devices')).toBeInTheDocument();
-    expect(screen.getByText(/After 60 min idle or 30 days · up to 3 devices/)).toBeInTheDocument();
-    expect(screen.getByText('30 days after the email code')).toBeInTheDocument();
-    expect(screen.getByText('New sign-in alerts')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Manage' })).toHaveAttribute('href', '#notifications-alerts');
+    expect(screen.getByText(/Sessions end after 60 minutes of inactivity or 30 days/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Manage alerts' })).toHaveAttribute('href', '#notifications-alerts');
+    // A table: device, network, signed in, last active, with this device marked and first.
+    const devices = screen.getByRole('region', { name: /signed in/ });
+    expect(within(devices).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Device', 'Network', 'Signed in', 'Last active', 'Action']);
+    expect(within(devices).getAllByRole('row')[1]).toHaveTextContent('Current');
     expect(screen.getByRole('link', { name: 'Change password' })).toHaveAttribute('href', '#password-security');
   });
 });
