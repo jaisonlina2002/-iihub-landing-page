@@ -222,6 +222,42 @@ describeDb('Networking (real database)', () => {
     });
   });
 
+  describe('an answer that arrives after the request changed', () => {
+    // The row is read before the transaction; these replay that read as it was
+    // (still pending) after a block or withdrawal has already landed.
+    const stale = async (id: string) => {
+      const before = await prisma.userConnection.findUniqueOrThrow({ where: { id } });
+      return () => jest.spyOn(prisma.userConnection, 'findUnique').mockResolvedValueOnce(before as never);
+    };
+
+    it('a late Accept never turns a block into a connection', async () => {
+      const [a, b] = [await person(), await person()];
+      const { id } = await relationships.request(a, b);
+      const replay = await stale(id);
+      await relationships.block(a, b);
+
+      replay();
+      await expect(relationships.accept(b, id)).rejects.toThrow('This request is no longer pending');
+      const row = await prisma.userConnection.findUniqueOrThrow({ where: { id } });
+      expect(row.status).toBe('blocked');
+      expect(row.requesterId).toBe(a);
+      expect(write).not.toHaveBeenCalledWith(expect.objectContaining({ userId: a, type: 'connection_accepted' }));
+    });
+
+    it('a late Decline or Withdraw changes nothing once the other side answered', async () => {
+      const [a, b] = [await person(), await person()];
+      const { id } = await relationships.request(a, b);
+      const replay = await stale(id);
+      await relationships.accept(b, id);
+
+      replay();
+      await expect(relationships.decline(b, id)).rejects.toThrow('This request is no longer pending');
+      replay();
+      await expect(relationships.withdraw(a, id)).rejects.toThrow('This request is no longer pending');
+      expect((await prisma.userConnection.findUniqueOrThrow({ where: { id } })).status).toBe('accepted');
+    });
+  });
+
   describe('following an organisation', () => {
     it('says whether the caller follows, and whether they may follow at all', async () => {
       const [o, individual, orgAccount] = [await org(), await person(), await person({ accountType: 'organization' })];

@@ -10,6 +10,7 @@ import { notificationPresentation } from '@/components/notifications/notificatio
 import NotificationContent from '@/components/notifications/NotificationContent';
 import NotificationGroupRow from '@/components/notifications/NotificationGroupRow';
 import { groupNotifications } from '@/lib/notifications/group';
+import { useNotificationsSocket } from '@/lib/notifications/useNotificationsSocket';
 import {
   fetchNotifications,
   markAllNotificationsRead,
@@ -55,6 +56,37 @@ export default function NotificationsPage() {
     setData(null);
     void load();
   }, [load]);
+
+  // Live updates (M2-6-04 item 2): what arrived since the list was read goes on top.
+  // The newest page is read again and only rows not already shown are added, so a
+  // repeated event or a poll never duplicates a row, and the paging cursor (which
+  // points at older rows) stays valid.
+  const mergeNewest = useCallback(async () => {
+    try {
+      const newest = await fetchNotifications(tab === 'unread');
+      setData((current) => {
+        if (!current) return current;
+        const shown = new Set(current.items.map((item) => item.id));
+        const fresh = newest.items.filter((item) => !shown.has(item.id));
+        return { ...current, unreadCount: newest.unreadCount, items: [...fresh, ...current.items] };
+      });
+    } catch {
+      // The next event or poll tries again.
+    }
+  }, [tab]);
+  const [socketUp, setSocketUp] = useState(false);
+  const onNew = useCallback(() => void mergeNewest(), [mergeNewest]);
+  const onCount = useCallback(
+    (count: number) => setData((current) => (current ? { ...current, unreadCount: count } : current)),
+    [],
+  );
+  useNotificationsSocket({ onNew, onCount, onStatus: setSocketUp });
+  // The fallback while the socket is down: look again every 15 seconds, as the bell does.
+  useEffect(() => {
+    if (socketUp) return;
+    const timer = window.setInterval(() => void mergeNewest(), 15_000);
+    return () => window.clearInterval(timer);
+  }, [socketUp, mergeNewest]);
 
   const loadMore = async () => {
     if (!data?.nextCursor || loadingMore) return;

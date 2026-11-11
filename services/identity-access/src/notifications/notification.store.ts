@@ -190,7 +190,11 @@ export class NotificationStore implements OnModuleInit, OnModuleDestroy {
     const filter: Filter<NotificationDoc> = { user_id: userId, deleted_at: null };
     if (opts.unread !== undefined) filter.read_status = !opts.unread;
     if (opts.after) {
-      filter.$or = [{ created_at: { $lt: opts.after.at } }, { created_at: opts.after.at, _id: { $lt: opts.after.id } }];
+      // The top-level bound is what lets the index start at the cursor; with only the
+      // $or, MongoDB walked every newer notification first (page 50 read 1,022 documents,
+      // 427 ms, at 1M; docs/engineering-baseline.md 8.6). The $or then drops the ties.
+      filter.created_at = { $lte: opts.after.at };
+      filter.$or = [{ created_at: { $lt: opts.after.at } }, { _id: { $lt: opts.after.id } }];
     }
     const docs = await (await this.collection())
       .find(filter)
