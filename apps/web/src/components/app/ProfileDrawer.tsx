@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 
+import ConnectButton from './ConnectButton';
 import Glyph from './Glyph';
 import ProfilePanel from './ProfilePanel';
 
@@ -14,7 +15,12 @@ import ProfilePanel from './ProfilePanel';
  * (ProfilePanel renders those exclusively for the owner).
  */
 export default function ProfileDrawer(
-  { onClose, user }: { onClose: () => void; user?: import('./ProfilePanel').DrawerUser },
+  { onClose, user, connectable = false }: {
+    onClose: () => void;
+    user?: import('./ProfilePanel').DrawerUser;
+    /** Another individual: a small Connect next to their name. */
+    connectable?: boolean;
+  },
 ) {
   // Esc closes it here too, not just in the shell: the drawer is also opened
   // standalone (the post card's author drawer), where no shell listens.
@@ -49,7 +55,14 @@ export default function ProfileDrawer(
             <Glyph d="M6 6l12 12M18 6L6 18" className="h-4 w-4" />
           </button>
         </div>
-        {user ? <ProfilePanel user={user} /> : <ProfilePanel />}
+        {user ? (
+          <ProfilePanel
+            user={user}
+            action={connectable && user.id ? <ConnectButton userId={user.id} name={user.name} size="sm" /> : undefined}
+          />
+        ) : (
+          <ProfilePanel />
+        )}
       </aside>
     </>
   );

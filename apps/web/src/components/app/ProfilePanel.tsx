@@ -120,7 +120,7 @@ function rangeText(startYear: number | null, endYear: number | null): string {
  * the owner's private cards - the feed never carries them, here they are
  * not even attempted.
  */
-function OtherProfilePanel({ user }: { user: DrawerUser }) {
+function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactNode }) {
   const displayName = user.name || (user.username ? `@${user.username}` : "Profile");
   // The cover is too big to carry inside every feed item, so it is fetched
   // once when the drawer opens. Private profile: null, gradient stays.
@@ -155,13 +155,16 @@ function OtherProfilePanel({ user }: { user: DrawerUser }) {
         </div>
         <div className="space-y-3 px-4 pb-4 pt-9">
           <div className="space-y-2">
-            <div className="flex items-center gap-1.5">
-              <h3 className="truncate text-sm font-black text-[#0F172A]">{displayName}</h3>
-              {user.verified ? (
-                <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0 text-indigo-600" fill="currentColor" role="img" aria-label="Verified">
-                  <path d="M10 1.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zm3.7 6.7-4.2 4.2a.75.75 0 0 1-1.06 0L6.3 10.3a.75.75 0 1 1 1.06-1.06l1.6 1.6 3.68-3.7a.75.75 0 1 1 1.06 1.06z" />
-                </svg>
-              ) : null}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <h3 className="truncate text-sm font-black text-[#0F172A]">{displayName}</h3>
+                {user.verified ? (
+                  <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0 text-indigo-600" fill="currentColor" role="img" aria-label="Verified">
+                    <path d="M10 1.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zm3.7 6.7-4.2 4.2a.75.75 0 0 1-1.06 0L6.3 10.3a.75.75 0 1 1 1.06-1.06l1.6 1.6 3.68-3.7a.75.75 0 1 1 1.06 1.06z" />
+                  </svg>
+                ) : null}
+              </div>
+              {action ? <div className="shrink-0">{action}</div> : null}
             </div>
             {user.roles.length > 0 ? (
               <p className="flex flex-wrap gap-1.5" aria-label="Roles">
@@ -437,8 +440,17 @@ function EntryList({ items, empty, section, cta, loading }: { items: TimelineIte
  * conditionally inside one of them; React sees the exact same hook order
  * on every render within a branch.
  */
-export default function ProfilePanel({ isOwner = true, user }: { isOwner?: boolean; user?: DrawerUser }) {
-  if (user) return <OtherProfilePanel user={user} />;
+export default function ProfilePanel({
+  isOwner = true,
+  user,
+  action,
+}: {
+  isOwner?: boolean;
+  user?: DrawerUser;
+  /** Another person's panel only: a small action (Connect) on the name row. */
+  action?: ReactNode;
+}) {
+  if (user) return <OtherProfilePanel user={user} action={action} />;
   return <OwnerProfilePanel isOwner={isOwner} />;
 }
 
