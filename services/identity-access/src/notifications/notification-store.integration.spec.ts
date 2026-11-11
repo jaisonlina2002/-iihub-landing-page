@@ -74,6 +74,29 @@ describeDb('NotificationStore (real MongoDB)', () => {
     expect(seen).toEqual(['n0', 'n1', 'n2', 'n3', 'n4', 'n5', 'n6']);
   });
 
+  it('pages through notifications that share one timestamp, by id, with no gaps or repeats', async () => {
+    const user = randomUUID();
+    const at = new Date(Date.now() - 5_000);
+    // Two older and two newer around a block of five written in the same millisecond.
+    await store.insert({ userId: user, type: 'comment', title: 'newer', eventId: randomUUID(), createdAt: new Date(at.getTime() + 1) });
+    for (let i = 0; i < 5; i += 1) await store.insert({ userId: user, type: 'comment', title: `same${i}`, eventId: randomUUID(), createdAt: at });
+    await store.insert({ userId: user, type: 'comment', title: 'older', eventId: randomUUID(), createdAt: new Date(at.getTime() - 1) });
+
+    const seen: string[] = [];
+    let after: { at: Date; id: string } | null = null;
+    for (let page = 0; page < 10; page += 1) {
+      const rows = await store.list(user, { after, limit: 2 });
+      seen.push(...rows.map((r) => r.title));
+      if (rows.length < 2) break;
+      const last = rows[rows.length - 1]!;
+      after = { at: last.createdAt, id: last.id };
+    }
+    expect(seen).toHaveLength(7);
+    expect(new Set(seen).size).toBe(7);
+    expect(seen[0]).toBe('newer');
+    expect(seen[6]).toBe('older');
+  });
+
   it('marks one and then all read, and caps the unread count', async () => {
     const user = randomUUID();
     const first = await store.insert({ userId: user, type: 'comment', title: 'a', eventId: randomUUID() });

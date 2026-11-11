@@ -486,3 +486,51 @@ What it does **not** prove:
 Gaps: archived-alert retention, pending-email age limit, audit-log retention, and the fact that
 `alert_matches` for other users that point at a deleted author's post live out their 60 days with
 the post title replaced by `[deleted]`.
+
+### 8.6 Sprint 6 reads at 1M rows (11 Nov 2026)
+
+`iihub_scale` brought to the current schema and grown for these paths: **1,000,000 alert rules**
+(2,150,000 anchors), **1,156,550 connections** (85% accepted, 10% pending, 3% declined, 2%
+blocked) plus one person with 5,000 connections and 500 pending requests, **2,050,000 audit rows**
+(one person with 50,000, of which 2,500 sign-ins), and **1,000,000 MongoDB notifications** over
+100k people (one person with 20,000, all unread). PostgreSQL 16 and MongoDB 7 in Docker on one
+developer machine. Times are `EXPLAIN (ANALYZE, BUFFERS)` / `explain('executionStats')`, warm.
+
+| Path | Plan | Examined | Time |
+|---|---|---|---|
+| Connections list, person with 5,000 | bitmap OR of `(requester_id, status)` and `(addressee_id, status)`, top-N sort | 5,007 rows | 38.8 ms |
+| Incoming requests (500 pending) | index scan `(addressee_id, status)` | 500 rows | 2.2 ms |
+| Blocked list | index scan `(requester_id, status)` | 1 row | 0.9 ms |
+| Relationship status, one pair | unique `(requester_id, addressee_id)`, both directions | 1 row | 1.0 ms |
+| People search, blocked people excluded | trigram GIN on name and username; block check by index | 1,111 candidates | 33.5 ms |
+| Recent sign-ins, person with 50,000 audit rows | `audit_log_actor_idx (actor_id, timestamp desc)`, actions filtered | 21 rows | 7.0 ms |
+| Alert rule lookup, one page (new) | per-facet index-only scans of the primary key, `LIMIT 1000` each, union | ≤ 1,000 per facet | **3.6 ms** |
+| Alert rule lookup, one page (old Prisma `distinct`) | every matching anchor fetched, sorted in memory | 1,166,670 rows | **1,745 ms** (17.9 s through Prisma) |
+| Notifications, first page | `user_list` index | 21 docs | 21 ms (cold) |
+| Notifications, page 50 / page 950 (keyset) | `user_list`, bounded at the cursor | 22 docs | 6 ms / 4 ms |
+| Notifications, unread tab | `user_list` | 21 docs | < 1 ms |
+| Unread count, capped at 100 | `COUNT_SCAN` on `user_unread` | 101 keys | < 1 ms |
+| Account erasure (`actor_id`) | `actor` index | 10 docs | 2 ms |
+| Mark all read, 20,000 unread | `user_unread` index, one `updateMany` | 20,000 docs | **3,026 ms** |
+
+**Fixed by this run.**
+
+1. *Alert rule lookup* (`alert-matcher.service.ts`, `nextRuleIds`). Prisma's `distinct` is
+   applied in memory: the SQL had no `ORDER BY` and no `LIMIT`, so every page loaded every
+   anchor that shared a facet with the post. For a post sharing a keyword with every rule it was
+   17.9 s for the first page and 67 s for five pages (5,000 rules). Now each facet reads at most
+   1,000 ids from the primary key and the union is cut to 1,000: 125 ms for the first page and
+   249 ms for five, the same ids as before (checked page by page), and 79 ms for a post with 82
+   rare facets. Bounded by facets × 1,000 index entries per page, whatever the number of rules.
+2. *Notification keyset paging* (`notification.store.ts`, `list`). The cursor was only an
+   `$or`, applied after the index walk, so page 50 read 1,022 documents (427 ms) and the cost
+   grew with the page. A top-level `created_at ≤ cursor` bound now starts the index at the
+   cursor: 22 documents on page 50 and on page 950. Ties at one timestamp are covered by a test.
+
+**Not fixed, measured.** *Mark all read* updates every unread notification in the request: 3 s
+for 20,000 unread, which needs ~330 notifications a day for 60 days to reach. Bounded by the
+60-day expiry, but not constant. The fix is a per-person "read up to" watermark (one write; the
+list and count treat older notifications as read) — a follow-up, not done here. *Connections
+list* sorts a person's accepted rows (38.8 ms at 5,000); an index on
+`(addressee_id, status, updated_at desc, id desc)` and its requester twin would make it a walk,
+worth adding before people reach tens of thousands of connections.
