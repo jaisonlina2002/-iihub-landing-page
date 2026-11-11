@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
 import { fetchPagePeople, type PageKind, type PersonOnPage } from '@/lib/api/affiliations';
+import { SkeletonAvatar, SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
 const focus =
@@ -87,6 +88,10 @@ export default function PeopleTab({ kind, slug, name }: { kind: PageKind; slug: 
           {' · '}
           <span className="font-semibold tabular-nums text-slate-900">{formatNumber(counts.past)}</span> {pastLabel}
         </p>
+      ) : !error ? (
+        <div aria-hidden="true" className="mt-1 flex h-5 items-center">
+          <SkeletonLine soft className="h-3.5 w-48" />
+        </div>
       ) : null}
       <p className="mt-1 text-xs text-slate-500">
         People appear here when they add {name} to their profile. Private profiles and people under 18 are counted but
@@ -119,7 +124,7 @@ export default function PeopleTab({ kind, slug, name }: { kind: PageKind; slug: 
         </ul>
       )}
 
-      {loading ? <p className="mt-4 text-sm text-slate-500">Loading…</p> : null}
+      {loading ? <PeopleCardsSkeleton count={people.length > 0 ? 2 : 4} more={people.length > 0} /> : null}
       {cursor && !loading ? (
         <button
           type="button"
@@ -130,5 +135,25 @@ export default function PeopleTab({ kind, slug, name }: { kind: PageKind; slug: 
         </button>
       ) : null}
     </div>
+  );
+}
+
+/** People cards while the People tab loads (or loads more), in the same two-column card shape. */
+/** `more`: under cards already shown. On the first load the (empty) list above already holds the top margin. */
+function PeopleCardsSkeleton({ count, more }: { count: number; more: boolean }) {
+  return (
+    <SkeletonRegion label="Loading people…" testId="people-skeleton" className={more ? 'mt-4' : undefined}>
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {Array.from({ length: count }, (_, i) => (
+          <li key={i} className="flex items-center gap-3 rounded-xl border border-slate-200 p-3">
+            <SkeletonAvatar size={48} />
+            <div className="flex-1 space-y-1.5">
+              <SkeletonLine className="h-3.5 w-1/2" />
+              <SkeletonLine soft className="h-3 w-3/4" />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </SkeletonRegion>
   );
 }

@@ -145,13 +145,48 @@ function RowsSkeleton({ label }: { label: string }) {
 function FiguresSkeleton() {
   return (
     <SkeletonRegion label="Loading your figures…" testId="figures-skeleton">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
-        {[0, 1, 2, 3, 4, 5].map((i) => (
-          <div key={i} className={`${card} h-[104px] p-5`}>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className={`${card} p-5`}>
             <SkeletonLine soft className="h-3 w-2/3" />
-            <SkeletonLine className="mt-3 h-7 w-1/3" />
+            <SkeletonLine className="mt-2 h-9 w-1/3" />
+            <SkeletonLine soft className="mt-1 h-3 w-1/2" />
           </div>
         ))}
+      </div>
+    </SkeletonRegion>
+  );
+}
+
+/** The 30-day chart and the top-posts card while the figures load, at their real sizes. */
+function TrendAndTopSkeleton() {
+  return (
+    <SkeletonRegion label="Loading your trend and top posts…" testId="trend-skeleton">
+      <div className="space-y-6">
+        <div className={`${card} p-5 sm:p-6`}>
+          <SkeletonLine className="h-5 w-48" />
+          <SkeletonLine soft className="mt-2 h-3 w-64 max-w-full" />
+          <div className="mt-3 flex h-44 items-end gap-1">
+            {Array.from({ length: 30 }, (_, i) => (
+              <div key={i} style={{ height: `${20 + ((i * 37) % 70)}%` }} className="flex-1 rounded-t bg-[#eff4ff]" />
+            ))}
+          </div>
+        </div>
+        <div className={`${card} p-5 sm:p-6`}>
+          <SkeletonLine className="h-5 w-32" />
+          <SkeletonLine soft className="mt-1 h-3 w-3/4" />
+          <div className="mt-3 space-y-3">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flex items-start gap-3">
+                <SkeletonLine className="mt-0.5 h-4 w-5" />
+                <div className="flex-1 space-y-1.5">
+                  <SkeletonLine className="h-3.5 w-3/5" />
+                  <SkeletonLine soft className="h-3 w-2/5" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     </SkeletonRegion>
   );
@@ -401,6 +436,7 @@ export default function OrgDashboardPage() {
         <div className="space-y-6 lg:col-span-2">
           {figures ? <EngagementTrend trend={figures.trend} /> : null}
           {figures ? <TopPosts posts={figures.topPosts} /> : null}
+          {!figures && !figuresError ? <TrendAndTopSkeleton /> : null}
 
           {/* Pending actions: what needs the admin's attention. */}
           <section className={`${card} p-5 sm:p-6`} aria-labelledby="dash-pending">

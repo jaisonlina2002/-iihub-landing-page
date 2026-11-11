@@ -44,6 +44,21 @@ describe('personLine', () => {
 describe('People tab on a page', () => {
   beforeEach(() => pagePeople.mockReset());
 
+  it('shows people-card skeletons (and the counts line held open) while it loads', async () => {
+    let answer!: (value: unknown) => void;
+    pagePeople.mockReturnValue(new Promise((r) => (answer = r)));
+    render(<PeopleTab kind="organization" slug="acme" name="Acme" />);
+
+    const skeleton = screen.getByTestId('people-skeleton');
+    expect(skeleton).toHaveAttribute('aria-busy', 'true');
+    expect(skeleton).toHaveTextContent('Loading people…');
+    expect(screen.queryByText('Loading…')).toBeNull();
+
+    answer({ page: { kind: 'organization', id: 'o1', slug: 'acme', name: 'Acme' }, counts: { current: 1, past: 0 }, people: [asha], nextCursor: null });
+    expect(await screen.findByRole('link', { name: 'Asha Rao' })).toBeInTheDocument();
+    expect(screen.queryByTestId('people-skeleton')).toBeNull();
+  });
+
   it('shows the counts and the people, current first, with a link to each profile', async () => {
     pagePeople.mockResolvedValue({
       page: { kind: 'organization', id: 'o1', slug: 'acme', name: 'Acme' },
@@ -102,6 +117,19 @@ describe('Admin People page', () => {
     expect(await screen.findByText('Asha Rao was removed from your page.')).toBeInTheDocument();
     expect(removeMock).toHaveBeenCalledWith('u1');
     expect(screen.queryByRole('link', { name: 'Asha Rao' })).toBeNull();
+  });
+
+  it('shows row skeletons while the list loads, and again on Try again after a failure', async () => {
+    myPeople.mockRejectedValueOnce(new Error('down'));
+    render(<OrgPeoplePage />);
+    expect(screen.getByTestId('admin-people-skeleton')).toHaveAttribute('aria-busy', 'true');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('People could not be loaded.');
+    expect(screen.queryByRole('link', { name: 'Organisation sign in' })).toBeNull();
+    myPeople.mockReturnValueOnce(new Promise(() => undefined));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByTestId('admin-people-skeleton')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('asks a signed-out visitor to sign in', async () => {

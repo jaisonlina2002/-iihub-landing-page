@@ -7,6 +7,7 @@ import type { NotificationItem } from '@/lib/api/notifications';
 import type { OrgDashboardTopPost, OrgDashboardTrendDay } from '@/lib/api/orgProfile';
 import type { LiveStatus } from '@/lib/org/useDashboardLive';
 import { postTypeLabel } from '@/lib/posts/types';
+import { SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
 
 /**
  * The live parts of the organisation dashboard. Every number shown here comes
@@ -372,7 +373,16 @@ export function LiveActivity({
         </Link>
       </div>
       {loading ? (
-        <p className="mt-2 text-sm text-slate-500">Loading…</p>
+        <SkeletonRegion label="Loading live activity…" testId="live-activity-skeleton" className="mt-2">
+          <ul className="divide-y divide-slate-100">
+            {[0, 1, 2, 3].map((i) => (
+              <li key={i} className="space-y-1.5 py-2.5">
+                <SkeletonLine className="h-3.5 w-4/5" />
+                <SkeletonLine soft className="h-3 w-1/4" />
+              </li>
+            ))}
+          </ul>
+        </SkeletonRegion>
       ) : error ? (
         <p role="alert" className="mt-2 text-sm text-rose-700">{error}</p>
       ) : items.length === 0 ? (

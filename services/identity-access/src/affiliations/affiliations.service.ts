@@ -7,7 +7,7 @@ import {
 
 import { AuditService } from '../audit/audit.service';
 import { istToday } from '../organisation/org-dashboard.service';
-import type { Prisma } from '../generated/prisma/client';
+import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type PageKind = 'organization' | 'institution';
@@ -116,28 +116,33 @@ export class AffiliationsService {
     if (term.length < 2) return { pages: [] };
     const take = PAGE_SEARCH_LIMIT;
 
+    // lower(name) LIKE, not Prisma's `contains, mode: insensitive` (ILIKE on the raw column): the trigram
+    // indexes are on lower(name) WHERE deleted_at IS NULL, and only this form of the predicate can use them.
+    // % and _ typed by the person are matched literally (LIKE's default escape is the backslash).
+    const like = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    type Row = { id: string; slug: string | null; name: string; logoUrl: string | null; city: string | null };
     const [orgs, insts] = await Promise.all([
       kind === 'institution'
-        ? []
-        : this.prisma.organization.findMany({
-            where: { status: 'approved', deletedAt: null, legalName: { contains: term, mode: 'insensitive' } },
-            orderBy: [{ legalName: 'asc' }, { id: 'asc' }],
-            take,
-            select: { id: true, slug: true, legalName: true, logoUrl: true, city: true },
-          }),
+        ? ([] as Row[])
+        : this.prisma.$queryRaw<Row[]>(Prisma.sql`
+            SELECT id, slug, legal_name AS name, logo_url AS "logoUrl", city
+              FROM organizations
+             WHERE deleted_at IS NULL AND status = 'approved' AND lower(legal_name) LIKE ${like}
+             ORDER BY legal_name ASC, id ASC
+             LIMIT ${take}`),
       kind === 'organization'
-        ? []
-        : this.prisma.institution.findMany({
-            where: { status: 'approved', deletedAt: null, name: { contains: term, mode: 'insensitive' } },
-            orderBy: [{ name: 'asc' }, { institutionId: 'asc' }],
-            take,
-            select: { institutionId: true, slug: true, name: true, logoUrl: true, city: true },
-          }),
+        ? ([] as Row[])
+        : this.prisma.$queryRaw<Row[]>(Prisma.sql`
+            SELECT institution_id AS id, slug, name, logo_url AS "logoUrl", city
+              FROM institutions
+             WHERE deleted_at IS NULL AND status = 'approved' AND lower(name) LIKE ${like}
+             ORDER BY name ASC, institution_id ASC
+             LIMIT ${take}`),
     ]);
 
     const pages: PageRef[] = [
-      ...orgs.map((o) => ({ kind: 'organization' as const, id: o.id, slug: o.slug, name: o.legalName, logoUrl: o.logoUrl, city: o.city })),
-      ...insts.map((i) => ({ kind: 'institution' as const, id: i.institutionId, slug: i.slug, name: i.name, logoUrl: i.logoUrl, city: i.city })),
+      ...orgs.map((o) => ({ kind: 'organization' as const, ...o })),
+      ...insts.map((i) => ({ kind: 'institution' as const, ...i })),
     ]
       // Names that start with the term first, then alphabetical.
       .sort((a, b) => {

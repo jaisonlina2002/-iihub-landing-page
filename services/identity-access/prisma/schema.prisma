@@ -789,6 +789,12 @@ model AlertMatch {
 /// A person linked to an organisation or institution page through their
 /// profile (org_affiliations migration). One row per page and person; rebuilt
 /// with each profile save. is_public mirrors users.visibility (trigger).
+///
+/// Retention: kept only while the person's profile entry links the page. The
+/// row is deleted when they unlink or edit that entry, when the page admin
+/// removes them, or when the account is deleted (account-deletion.service).
+/// GAP: there is no page-deletion flow yet; when one is built it must delete
+/// the page's rows here and in affiliation_removals.
 model OrgAffiliation {
   accountType String   @map("account_type") @db.VarChar(20)
   accountId   String   @map("account_id") @db.Uuid
@@ -812,6 +818,10 @@ model OrgAffiliation {
 }
 
 /// A page admin's removal of a person's claim; blocks re-linking that page.
+///
+/// Retention: kept while the page exists, because it is what stops the person
+/// re-linking a page that removed them. Deleted when the person's account is
+/// deleted (account-deletion.service). Holds no text, only the two ids.
 model AffiliationRemoval {
   accountType String   @map("account_type") @db.VarChar(20)
   accountId   String   @map("account_id") @db.Uuid

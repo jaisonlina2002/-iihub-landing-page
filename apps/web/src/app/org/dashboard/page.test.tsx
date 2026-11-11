@@ -206,6 +206,17 @@ describe('Organisation dashboard overview', () => {
     expect(within(top).getByText(/6 likes · 3 reviews · 1 reshares/)).toBeInTheDocument();
   });
 
+  it('shows tile, chart and activity skeletons while the figures load', async () => {
+    mocked.mockResolvedValue(view);
+    mockedFigures.mockReturnValue(new Promise(() => undefined));
+    render(<OrgDashboardPage />);
+
+    const tiles = await screen.findByTestId('figures-skeleton');
+    expect(tiles).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByTestId('trend-skeleton')).toHaveTextContent('Loading your trend and top posts…');
+    expect(screen.queryByText('Loading…')).toBeNull();
+  });
+
   it('re-reads the figures in place when the server says they changed', async () => {
     mocked.mockResolvedValue(view);
     mockedFigures.mockResolvedValueOnce(emptyFigures).mockResolvedValue(figures);
@@ -220,6 +231,7 @@ describe('Organisation dashboard overview', () => {
     await waitFor(() => expect(summary('Followers')).toHaveTextContent('12'));
     // The old figures stayed on screen while the new ones loaded: no skeleton.
     expect(screen.queryByText('Loading…')).toBeNull();
+    expect(screen.queryByTestId('figures-skeleton')).toBeNull();
   });
 
   it('slides a new notification into Live activity without reloading', async () => {

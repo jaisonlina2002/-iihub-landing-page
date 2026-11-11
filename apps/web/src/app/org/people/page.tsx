@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import AppShell from '@/components/app/AppShell';
 import OrgWorkspace from '@/components/org/OrgWorkspace';
+import { SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
 import { personLine } from '@/components/org/PeopleTab';
 import { fetchMyPagePeople, removePagePerson, type AdminPerson, type PageKind } from '@/lib/api/affiliations';
 
@@ -94,6 +95,16 @@ export default function OrgPeoplePage() {
                 <dd className="font-heading text-3xl font-extrabold tabular-nums text-slate-900">{formatNumber(counts.past)}</dd>
               </div>
             </dl>
+          ) : !error ? (
+            // The two counts' place, so the header does not grow when they arrive.
+            <div aria-hidden="true" className="mt-4 flex flex-wrap gap-6">
+              {[0, 1].map((i) => (
+                <div key={i} className="space-y-2">
+                  <SkeletonLine soft className="h-3 w-16" />
+                  <SkeletonLine className="h-8 w-14" />
+                </div>
+              ))}
+            </div>
           ) : null}
         </header>
 
@@ -114,9 +125,19 @@ export default function OrgPeoplePage() {
           {error ? (
             <div className="mt-3 space-y-3">
               <p role="alert" className="text-sm text-rose-700">{error}</p>
-              <Link href="/org/login" className={`inline-flex rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white ${focus}`}>
-                Organisation sign in
-              </Link>
+              {error.startsWith('Please sign in') ? (
+                <Link href="/org/login" className={`inline-flex rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white ${focus}`}>
+                  Organisation sign in
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => load(null)}
+                  className={`inline-flex min-h-[44px] items-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50 ${focus}`}
+                >
+                  Try again
+                </button>
+              )}
             </div>
           ) : !loading && people.length === 0 ? (
             <p className="mt-3 text-sm text-slate-600">
@@ -169,7 +190,7 @@ export default function OrgPeoplePage() {
               ))}
             </ul>
           )}
-          {loading ? <p className="mt-3 text-sm text-slate-500">Loading…</p> : null}
+          {loading ? <AdminPeopleSkeleton rows={people.length > 0 ? 2 : 5} more={people.length > 0} /> : null}
           {cursor && !loading ? (
             <button
               type="button"
@@ -182,5 +203,25 @@ export default function OrgPeoplePage() {
         </section>
       </OrgWorkspace>
     </AppShell>
+  );
+}
+
+/** Rows of the linked-profiles list while it loads (or loads more): name, role line, the Remove button. */
+/** `more`: under rows already shown. On the first load the (empty) list above already holds the top margin. */
+function AdminPeopleSkeleton({ rows, more }: { rows: number; more: boolean }) {
+  return (
+    <SkeletonRegion label="Loading people…" testId="admin-people-skeleton" className={more ? 'mt-3' : undefined}>
+      <ul className="divide-y divide-slate-100">
+        {Array.from({ length: rows }, (_, i) => (
+          <li key={i} className="flex items-center justify-between gap-3 py-3">
+            <div className="flex-1 space-y-1.5">
+              <SkeletonLine className="h-3.5 w-2/5" />
+              <SkeletonLine soft className="h-3 w-3/5" />
+            </div>
+            <SkeletonLine className="h-10 w-32 rounded-lg" />
+          </li>
+        ))}
+      </ul>
+    </SkeletonRegion>
   );
 }
