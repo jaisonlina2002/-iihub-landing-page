@@ -7,9 +7,11 @@ import { suggestAccounts, type AccountSuggestion } from "@/lib/api/account";
 import { iconForType } from "@/lib/posts/post-form";
 import {
   isChoiceOptions,
+  joinMulti,
   schemaFor,
   selectOptions,
   SINGLE_PERSON_KEYS,
+  splitMulti,
   TEAM_MEMBER_KEYS,
   type DetailErrors,
   type FieldDef,
@@ -31,6 +33,76 @@ const labelCls = "block text-[13px] font-semibold text-[#0b1c30]";
 const controlCls =
   "w-full rounded-xl border border-transparent bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-[#0b1c30] outline-none transition-colors placeholder:text-[#777587] focus:border-[#4f46e5] focus:bg-white focus:ring-4 focus:ring-[#4f46e5]/15";
 const invalidCls = "!border-rose-400 !bg-rose-50/50";
+
+/**
+ * A select that takes several picks ("Looking for": Tech lead + Funding). The
+ * dropdown adds one option at a time; each pick shows as a removable chip.
+ * The value stays one string joined with ", ", like every other detail.
+ */
+function MultiSelect({
+  field,
+  id,
+  value,
+  invalid,
+  describedBy,
+  onChange,
+}: {
+  field: FieldDef;
+  id: string;
+  value: string;
+  invalid: string;
+  describedBy?: string;
+  onChange: (value: string) => void;
+}) {
+  const options = selectOptions(field);
+  const picked = splitMulti(value).filter((pick) => options.includes(pick));
+  const left = options.filter((option) => !picked.includes(option));
+  return (
+    <div className="mt-1.5 space-y-2">
+      {picked.length > 0 ? (
+        <ul aria-label={`${field.label}: selected`} className="flex flex-wrap gap-1.5">
+          {picked.map((pick) => (
+            <li
+              key={pick}
+              className="inline-flex items-center gap-1 rounded-full border border-[#C7D2FE] bg-[#EEF2FF] py-1 pl-3 pr-1 text-xs font-semibold text-[#3525cd]"
+            >
+              {pick}
+              <button
+                type="button"
+                aria-label={`Remove ${pick}`}
+                onClick={() => onChange(joinMulti(picked.filter((p) => p !== pick)))}
+                className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full hover:bg-[#dfe6ff] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5]/40"
+              >
+                <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6 6 18" />
+                </svg>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <select
+        id={id}
+        value=""
+        disabled={left.length === 0}
+        aria-invalid={invalid ? true : undefined}
+        aria-required={field.required ? true : undefined}
+        aria-describedby={describedBy}
+        onChange={(e) => {
+          if (e.target.value) onChange(joinMulti([...picked, e.target.value]));
+        }}
+        className={`${controlCls} ${invalid} disabled:cursor-not-allowed disabled:opacity-60`}
+      >
+        <option value="">{left.length === 0 ? "All options selected" : picked.length ? "Add another…" : "Select one or more…"}</option>
+        {left.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
 
 function FieldControl({
   field,
@@ -83,6 +155,10 @@ function FieldControl({
     );
   }
 
+  if (field.kind === "select" && field.multiple) {
+    return <MultiSelect field={field} id={id} value={value} invalid={invalid} describedBy={described} onChange={onChange} />;
+  }
+
   if (field.kind === "select") {
     return (
       <select {...common} value={value} onChange={(e) => onChange(e.target.value)} className={`mt-1.5 ${controlCls} ${invalid}`}>
@@ -110,7 +186,9 @@ function FieldControl({
     );
   }
 
-  const inputType = field.kind === "number" ? "number" : field.kind === "date" ? "date" : field.kind === "url" ? "url" : "text";
+  // A "link or email" field is plain text: the browser's url type would flag an email.
+  const inputType =
+    field.kind === "number" ? "number" : field.kind === "date" ? "date" : field.kind === "url" && !field.acceptsEmail ? "url" : "text";
   const input = (
     <input
       {...common}
@@ -190,6 +268,12 @@ function PersonField({
   const [settledFor, setSettledFor] = useState<string | null>(null);
   /** A name the directory refused on blur, kept as the note under the input. */
   const [rejected, setRejected] = useState<string | null>(null);
+  /**
+   * The name the person clicked on (list position + text), when the dropdown
+   * was opened by clicking an entered name rather than by typing: the list
+   * then shows that name's matching platform accounts, the tagged one included.
+   */
+  const [clicked, setClicked] = useState<{ index: number; token: string } | null>(null);
   const requestRef = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const textRef = useRef(text);
@@ -268,7 +352,8 @@ function PersonField({
   // the whole text (single mode); the directory is searched on its name part,
   // without any "(affiliation)" suffix.
   const typed = mode === "list" ? (text.split(",").pop() ?? "").trim() : text.trim();
-  const query = baseNameOf(typed);
+  const query = clicked ? baseNameOf(clicked.token) : baseNameOf(typed);
+  const clickedBase = clicked ? baseNameOf(clicked.token).toLowerCase() : null;
 
   useEffect(() => {
     if (!open || query.length < 2) {
@@ -292,7 +377,14 @@ function PersonField({
               return trimmed ? [trimmed.toLowerCase(), baseNameOf(trimmed).toLowerCase()] : [];
             }),
           );
-          setSuggestions(rows.filter((row) => !listed.has(row.fullName.trim().toLowerCase())));
+          // A clicked name keeps its own match in the list: that is the account
+          // whose details the person asked to see.
+          setSuggestions(
+            rows.filter((row) => {
+              const name = row.fullName.trim().toLowerCase();
+              return name === clickedBase || !listed.has(name);
+            }),
+          );
           setSettledFor(query);
           setHighlight(-1);
           // Pick-to-add: a name this answer just confirmed commits itself,
@@ -305,11 +397,44 @@ function PersonField({
         });
     }, 250);
     return () => clearTimeout(timer);
-  }, [open, query, value, mode]);
+  }, [open, query, value, mode, clickedBase]);
+
+  const closeList = () => {
+    setOpen(false);
+    setClicked(null);
+    setSuggestions([]);
+    setSettledFor(null);
+    setHighlight(-1);
+  };
 
   const pick = (person: AccountSuggestion) => {
     const name = person.fullName.trim();
     known.current.add(name.toLowerCase());
+    // Opened by clicking a name: the pick replaces THAT name (its "(role)"
+    // stays when the same person is confirmed), never the last one.
+    if (clicked) {
+      const parts = tokensOf(text, mode);
+      const old = (parts[clicked.index] ?? "").trim();
+      const sameAsBefore = baseNameOf(old).toLowerCase() === name.toLowerCase();
+      const replacement =
+        sameAsBefore
+          ? old
+          : mode === "single" && field.key === "mentor" && person.affiliation
+            ? `${name} (${person.affiliation})`
+            : name;
+      const others = parts
+        .map((part) => part.trim())
+        .filter((part, i) => i !== clicked.index && part && baseNameOf(part).toLowerCase() !== name.toLowerCase());
+      const nextParts = [...others];
+      nextParts.splice(Math.min(clicked.index, nextParts.length), 0, replacement);
+      const next = mode === "single" ? replacement : nextParts.join(", ");
+      setText(next);
+      emit(next);
+      setRejected(null);
+      closeList();
+      inputRef.current?.focus();
+      return;
+    }
     let next: string;
     if (mode === "single") {
       // The mentor line reads "name (affiliation)", the way the drafts hold it.
@@ -328,11 +453,27 @@ function PersonField({
     setText(next);
     emit(next);
     setRejected(null);
-    setOpen(false);
-    setSuggestions([]);
-    setSettledFor(null);
-    setHighlight(-1);
+    closeList();
     inputRef.current?.focus();
+  };
+
+  /** Clicking an entered name opens the matching platform accounts for it. */
+  const openForCaret = (input: HTMLInputElement) => {
+    const caret = input.selectionStart ?? input.value.length;
+    const parts = tokensOf(input.value, mode);
+    let start = 0;
+    for (let index = 0; index < parts.length; index++) {
+      const end = start + parts[index].length;
+      if (caret <= end) {
+        const token = parts[index].trim();
+        if (baseNameOf(token).length >= 2) {
+          setClicked({ index, token });
+          setOpen(true);
+        }
+        return;
+      }
+      start = end + 1; // the comma
+    }
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -341,6 +482,7 @@ function PersonField({
         event.stopPropagation();
         event.preventDefault();
         setOpen(false);
+        setClicked(null);
       }
       return;
     }
@@ -367,6 +509,7 @@ function PersonField({
   const handleBlur = () => {
     focusedRef.current = false;
     setOpen(false);
+    setClicked(null);
     setHighlight(-1);
     const snapshot = text;
     const token = (mode === "list" ? snapshot.split(",").pop() ?? "" : snapshot).trim();
@@ -421,10 +564,12 @@ function PersonField({
         onFocus={() => {
           focusedRef.current = true;
         }}
+        onClick={(event) => openForCaret(event.currentTarget)}
         onChange={(event) => {
           const raw = event.target.value;
           setText(raw);
           setRejected(null);
+          setClicked(null); // typing again: the list follows what is typed
           setOpen(true); // the list belongs to what is being typed, not to focus alone
           // Pick-to-add: only a name the directory confirmed reaches the value.
           emit(sanitize(raw));
@@ -464,16 +609,19 @@ function PersonField({
                   {initialsOf(person.fullName)}
                 </span>
               )}
-              <span className="flex min-w-0 flex-col">
+              <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-sm font-semibold text-[#0b1c30]">{person.fullName}</span>
                 <span className="truncate text-xs text-[#565e74]">
                   {person.affiliation ?? (person.username ? `@${person.username}` : null)}
                 </span>
               </span>
+              {clickedBase !== null && person.fullName.trim().toLowerCase() === clickedBase ? (
+                <span className="shrink-0 rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-bold text-[#128807]">Tagged</span>
+              ) : null}
             </li>
           ))}
         </ul>
-      ) : showList && settledFor === query && !isValid(typed) ? (
+      ) : showList && settledFor === query && (clicked ? suggestions.length === 0 : !isValid(typed)) ? (
         <div
           id={listboxId}
           role="status"

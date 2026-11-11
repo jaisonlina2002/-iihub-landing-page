@@ -1,239 +1,152 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 
+import TypeFields from './TypeFields';
 import { suggestAccounts } from '@/lib/api/account';
 
-import TypeFields from './TypeFields';
-
 jest.mock('@/lib/api/account', () => ({ suggestAccounts: jest.fn() }));
+const suggest = suggestAccounts as jest.MockedFunction<typeof suggestAccounts>;
 
-const suggest = suggestAccounts as jest.Mock;
-
-/**
- * The form around the field: the values live here, exactly like the create
- * page. `fieldKey` picks which person field is under test - the list-shaped
- * Team members or the single-name Faculty mentor.
- */
-function Harness({
-  initial = '',
-  fieldKey = 'teamMembers',
-  onValue,
-}: {
-  initial?: string;
-  fieldKey?: 'teamMembers' | 'mentor';
-  onValue?: (value: string) => void;
-}) {
-  const [values, setValues] = useState<Record<string, string>>({ [fieldKey]: initial });
+function Form({ typeId, initial = {} }: { typeId: string; initial?: Record<string, string> }) {
+  const [values, setValues] = useState<Record<string, string>>(initial);
   return (
-    <TypeFields
-      typeId="ug_stem_project"
-      values={values}
-      errors={{}}
-      onChange={(key, value) => {
-        setValues((previous) => ({ ...previous, [key]: value }));
-        onValue?.(value);
-      }}
-    />
+    <>
+      <TypeFields typeId={typeId} values={values} errors={{}} onChange={(k, v) => setValues((p) => ({ ...p, [k]: v }))} />
+      <output data-testid="values">{JSON.stringify(values)}</output>
+    </>
   );
 }
+const valuesNow = () => JSON.parse(screen.getByTestId('values').textContent ?? '{}');
 
-/** Focus the Team members input and type over whatever is in it. */
-function typeInTeamField(text: string): HTMLInputElement {
-  const input = screen.getByLabelText('Team members') as HTMLInputElement;
-  fireEvent.focus(input);
-  fireEvent.change(input, { target: { value: text } });
-  return input;
-}
+beforeEach(() => {
+  jest.useFakeTimers();
+  suggest.mockReset();
+});
+afterEach(() => jest.useRealTimers());
 
-const asha = { username: 'asha', fullName: 'Asha Rao', avatarUrl: 'https://cdn.example/asha.png', affiliation: 'IIT Madras' };
-const ravi = { username: 'ravi.k', fullName: 'Ravi Kumar', avatarUrl: null, affiliation: null };
-const rohan = { username: 'rohan.s', fullName: 'Rohan Sharma', avatarUrl: null, affiliation: 'NIT Trichy' };
-const drRao = { username: 'dr.rao', fullName: 'Dr. Rao', avatarUrl: null, affiliation: 'IISc' };
+const flush = async () => {
+  await act(async () => {
+    jest.advanceTimersByTime(300);
+  });
+  await act(async () => {});
+};
 
-describe('TypeFields: the Team members typeahead', () => {
-  beforeEach(() => suggest.mockReset());
-
-  it('suggests matching platform members with their picture, name and affiliation', async () => {
-    suggest.mockResolvedValue([asha]);
-    render(<Harness />);
-
-    typeInTeamField('Asha');
-
-    await waitFor(() => expect(suggest).toHaveBeenCalledWith('Asha'));
-    const option = await screen.findByRole('option', { name: /Asha Rao/ });
-    expect(option).toHaveTextContent('IIT Madras');
-    expect(option.querySelector('img')).not.toBeNull();
+describe('Looking for: several picks', () => {
+  it('adds picks one at a time as chips, and removes them', () => {
+    render(<Form typeId="startup_idea" />);
+    const select = screen.getByLabelText('Looking for') as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: 'Tech lead' } });
+    fireEvent.change(select, { target: { value: 'Funding' } });
+    expect(valuesNow().lookingFor).toBe('Tech lead, Funding');
+    const chips = screen.getByRole('list', { name: 'Looking for: selected' });
+    expect(within(chips).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Tech lead', 'Funding']);
+    // A picked option is not offered again.
+    expect(within(select).queryByRole('option', { name: 'Tech lead' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Tech lead' }));
+    expect(valuesNow().lookingFor).toBe('Funding');
   });
 
-  it('tags the full name into the comma-separated list when picked', async () => {
-    suggest.mockResolvedValue([rohan]);
-    const onValue = jest.fn();
-    render(<Harness initial="Vikram Malhotra (Firmware)" onValue={onValue} />);
-
-    typeInTeamField('Vikram Malhotra (Firmware), Roh');
-    const option = await screen.findByRole('option', { name: /Rohan Sharma/ });
-    // The initials badge stands in when the member has no picture.
-    expect(option.querySelector('img')).toBeNull();
-    fireEvent.click(option);
-
-    expect(onValue).toHaveBeenLastCalledWith('Vikram Malhotra (Firmware), Rohan Sharma');
-    expect(screen.queryByTestId('team-typeahead')).toBeNull();
-  });
-
-  it('moves the highlight with the arrow keys and tags on Enter', async () => {
-    suggest.mockResolvedValue([asha, ravi]);
-    const onValue = jest.fn();
-    render(<Harness onValue={onValue} />);
-
-    const input = typeInTeamField('Ra');
-    await screen.findByRole('option', { name: /Asha Rao/ });
-
-    fireEvent.keyDown(input, { key: 'ArrowDown' });
-    expect(screen.getByRole('option', { name: /Asha Rao/ })).toHaveAttribute('aria-selected', 'true');
-    fireEvent.keyDown(input, { key: 'ArrowDown' });
-    expect(screen.getByRole('option', { name: /Ravi Kumar/ })).toHaveAttribute('aria-selected', 'true');
-
-    fireEvent.keyDown(input, { key: 'Enter' });
-    expect(onValue).toHaveBeenLastCalledWith('Ravi Kumar');
-    expect(screen.queryByTestId('team-typeahead')).toBeNull();
-  });
-
-  it('closes the suggestions on Escape', async () => {
-    suggest.mockResolvedValue([asha]);
-    render(<Harness />);
-
-    const input = typeInTeamField('Asha');
-    await screen.findByRole('option', { name: /Asha Rao/ });
-    fireEvent.keyDown(input, { key: 'Escape' });
-
-    expect(screen.queryByTestId('team-typeahead')).toBeNull();
-  });
-
-  it('searches nothing for a one-character query', () => {
-    render(<Harness />);
-    typeInTeamField('R');
-    expect(suggest).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('team-typeahead')).toBeNull();
-  });
-
-  it('says so when nobody on the platform matches', async () => {
-    suggest.mockResolvedValue([]);
-    render(<Harness />);
-
-    typeInTeamField('Zzz');
-    await waitFor(() => expect(suggest).toHaveBeenCalledWith('Zzz'));
-
-    expect(await screen.findByText(/No users found/)).toBeInTheDocument();
-    expect(screen.getByTestId('team-typeahead').querySelectorAll('[role="option"]')).toHaveLength(0);
-  });
-
-  it('never lets a name the directory does not know reach the form value', async () => {
-    suggest.mockResolvedValue([]);
-    const onValue = jest.fn();
-    render(<Harness onValue={onValue} />);
-
-    // While it is being typed it stays in the input - the value never gets it.
-    const input = typeInTeamField('Nobody Real');
-    expect(input).toHaveValue('Nobody Real');
-    expect(onValue).not.toHaveBeenCalled();
-    await screen.findByText(/No users found/);
-
-    // Leaving the field drops it and says why.
-    fireEvent.blur(input);
-    await waitFor(() => expect(input).toHaveValue(''));
-    expect(onValue).not.toHaveBeenCalled();
-    expect(screen.getByTestId('person-rejected')).toHaveTextContent(/No users found/);
-  });
-
-  it('keeps a name typed out in full once the directory has confirmed it', async () => {
-    suggest.mockResolvedValue([rohan]);
-    const onValue = jest.fn();
-    render(<Harness onValue={onValue} />);
-
-    typeInTeamField('Rohan Sharma');
-    await waitFor(() => expect(onValue).toHaveBeenLastCalledWith('Rohan Sharma'));
-  });
-
-  it('accepts a role suffix after a name the directory confirmed', async () => {
-    suggest.mockResolvedValue([rohan]);
-    const onValue = jest.fn();
-    render(<Harness onValue={onValue} />);
-
-    typeInTeamField('Rohan Sharma');
-    await waitFor(() => expect(onValue).toHaveBeenLastCalledWith('Rohan Sharma'));
-
-    // The name part is confirmed, so a "(role)" suffix after it is free text.
-    typeInTeamField('Rohan Sharma (Mechatronics)');
-    expect(onValue).toHaveBeenLastCalledWith('Rohan Sharma (Mechatronics)');
-  });
-
-  it('passes a previously saved draft name through untouched', async () => {
-    suggest.mockResolvedValue([]);
-    const onValue = jest.fn();
-    render(<Harness initial="Old Colleague (Visitor)" onValue={onValue} />);
-
-    const input = screen.getByLabelText('Team members') as HTMLInputElement;
-    expect(input).toHaveValue('Old Colleague (Visitor)');
-
-    // The saved name stays committed; the unknown one never reaches the value.
-    fireEvent.focus(input);
-    fireEvent.change(input, { target: { value: 'Old Colleague (Visitor), New Person' } });
-    expect(onValue).not.toHaveBeenCalled();
-
-    fireEvent.blur(input);
-    await waitFor(() => expect(input).toHaveValue('Old Colleague (Visitor)'));
-    expect(onValue).not.toHaveBeenCalled();
-    expect(screen.getByTestId('person-rejected')).toHaveTextContent('New Person');
+  it('shows a single saved pick from an older draft', () => {
+    render(<Form typeId="startup_idea" initial={{ lookingFor: 'Domain mentor' }} />);
+    expect(screen.getByRole('button', { name: 'Remove Domain mentor' })).toBeInTheDocument();
   });
 });
 
-describe('TypeFields: the Faculty mentor field is pick-to-add too', () => {
-  beforeEach(() => suggest.mockReset());
-
-  it('commits a mentor typed with its affiliation once the directory confirms the name', async () => {
-    suggest.mockResolvedValue([drRao]);
-    const onValue = jest.fn();
-    render(<Harness fieldKey="mentor" onValue={onValue} />);
-
-    const input = screen.getByLabelText('Faculty mentor') as HTMLInputElement;
-    fireEvent.focus(input);
-    fireEvent.change(input, { target: { value: 'Dr. Rao (IISc)' } });
-    // Nothing is kept before the directory has answered.
-    expect(onValue).not.toHaveBeenCalled();
-
-    await waitFor(() => expect(onValue).toHaveBeenLastCalledWith('Dr. Rao (IISc)'));
-    expect(suggest).toHaveBeenCalledWith('Dr. Rao');
+describe('Application link or email', () => {
+  it('is a plain text box so an email is not refused by the browser', () => {
+    render(<Form typeId="internship_opening" />);
+    const box = screen.getByLabelText('Application link or email');
+    expect(box).toHaveAttribute('type', 'text');
+    fireEvent.change(box, { target: { value: 'careers@acme.example' } });
+    expect(valuesNow().applyLink).toBe('careers@acme.example');
   });
 
-  it('picks a mentor from the directory and writes the name with its affiliation', async () => {
-    suggest.mockResolvedValue([drRao]);
-    const onValue = jest.fn();
-    render(<Harness fieldKey="mentor" onValue={onValue} />);
+  it('stays a link box on other types', () => {
+    render(<Form typeId="freelance_gig" />);
+    expect(screen.getByLabelText('Application link')).toHaveAttribute('type', 'url');
+  });
 
-    const input = screen.getByLabelText('Faculty mentor') as HTMLInputElement;
-    fireEvent.focus(input);
-    fireEvent.change(input, { target: { value: 'Dr. R' } });
-    const option = await screen.findByRole('option', { name: /Dr\. Rao/ });
+  it('takes a stipend range', () => {
+    render(<Form typeId="internship_opening" />);
+    const stipend = screen.getByLabelText('Monthly stipend');
+    expect(stipend).toHaveAttribute('type', 'text');
+    fireEvent.change(stipend, { target: { value: '10,000 – 20,000' } });
+    expect(valuesNow().stipend).toBe('10,000 – 20,000');
+  });
+});
+
+describe('Team members and mentor: click a name to see the platform account', () => {
+  const rohan = { fullName: 'Rohan Sharma', username: 'rohan.s', affiliation: 'IIT Patna', avatarUrl: null };
+
+  it('opens the matching account details when an entered team member is clicked', async () => {
+    suggest.mockResolvedValue([rohan]);
+    render(<Form typeId="ug_stem_project" initial={{ teamMembers: 'Asha Rao, Rohan Sharma (Firmware)' }} />);
+    const box = screen.getByLabelText('Team members') as HTMLInputElement;
+    expect(screen.queryByRole('listbox')).toBeNull();
+
+    box.focus();
+    box.setSelectionRange(13, 13); // inside "Rohan Sharma"
+    fireEvent.click(box);
+    await flush();
+
+    expect(suggest).toHaveBeenCalledWith('Rohan Sharma');
+    const option = within(screen.getByRole('listbox')).getByRole('option');
+    expect(option).toHaveTextContent('Rohan Sharma');
+    expect(option).toHaveTextContent('IIT Patna');
+    expect(option).toHaveTextContent('Tagged');
+
+    // Confirming the same person keeps their "(role)" and the other names.
     fireEvent.click(option);
-
-    expect(onValue).toHaveBeenLastCalledWith('Dr. Rao (IISc)');
-    expect(screen.queryByTestId('team-typeahead')).toBeNull();
+    expect(valuesNow().teamMembers).toBe('Asha Rao, Rohan Sharma (Firmware)');
+    expect(screen.queryByRole('listbox')).toBeNull();
   });
 
-  it('refuses a mentor the directory does not know', async () => {
+  it('replaces only the clicked name when a different account is picked', async () => {
+    suggest.mockResolvedValue([
+      { fullName: 'Rohan Sharma', username: 'rohan.s', affiliation: 'IIT Patna', avatarUrl: null },
+      { fullName: 'Rohan Sharmaa', username: 'rohan.s1', affiliation: 'NIT Trichy', avatarUrl: null },
+    ]);
+    render(<Form typeId="ug_stem_project" initial={{ teamMembers: 'Asha Rao, Rohan Sharma' }} />);
+    const box = screen.getByLabelText('Team members') as HTMLInputElement;
+    box.focus();
+    box.setSelectionRange(12, 12);
+    fireEvent.click(box);
+    await flush();
+    fireEvent.click(screen.getByRole('option', { name: /NIT Trichy/ }));
+    expect(valuesNow().teamMembers).toBe('Asha Rao, Rohan Sharmaa');
+  });
+
+  it('shows nothing invented for a name with no platform account', async () => {
     suggest.mockResolvedValue([]);
-    const onValue = jest.fn();
-    render(<Harness fieldKey="mentor" onValue={onValue} />);
+    render(<Form typeId="ug_stem_project" initial={{ mentor: 'Dr. Unknown Person' }} />);
+    const box = screen.getByLabelText('Faculty mentor') as HTMLInputElement;
+    box.focus();
+    box.setSelectionRange(3, 3);
+    fireEvent.click(box);
+    await flush();
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.getByTestId('team-typeahead')).toHaveTextContent('No users found for “Dr. Unknown Person”');
+  });
 
-    const input = screen.getByLabelText('Faculty mentor') as HTMLInputElement;
-    fireEvent.focus(input);
-    fireEvent.change(input, { target: { value: 'Nobody Real' } });
-    await screen.findByText(/No users found/);
-    expect(onValue).not.toHaveBeenCalled();
+  it('opens the mentor’s account on click (single-person field)', async () => {
+    suggest.mockResolvedValue([{ fullName: 'Dr. K. Venkataraman', username: 'k.venkataraman', affiliation: 'IISc', avatarUrl: null }]);
+    render(<Form typeId="ug_stem_project" initial={{ mentor: 'Dr. K. Venkataraman (IISc)' }} />);
+    const box = screen.getByLabelText('Faculty mentor') as HTMLInputElement;
+    box.focus();
+    box.setSelectionRange(5, 5);
+    fireEvent.click(box);
+    await flush();
+    expect(suggest).toHaveBeenCalledWith('Dr. K. Venkataraman');
+    expect(within(screen.getByRole('listbox')).getByRole('option')).toHaveTextContent('Tagged');
+  });
 
-    fireEvent.blur(input);
-    await waitFor(() => expect(input).toHaveValue(''));
-    expect(screen.getByTestId('person-rejected')).toHaveTextContent(/No users found/);
-    expect(onValue).not.toHaveBeenCalled();
+  it('still opens on typing, as before', async () => {
+    suggest.mockResolvedValue([rohan]);
+    render(<Form typeId="ug_stem_project" />);
+    fireEvent.change(screen.getByLabelText('Team members'), { target: { value: 'Roh' } });
+    await flush();
+    const option = within(screen.getByRole('listbox')).getByRole('option');
+    expect(option).toHaveTextContent('Rohan Sharma');
+    expect(option).not.toHaveTextContent('Tagged');
   });
 });

@@ -39,7 +39,28 @@ export interface FieldDef {
   prefix?: string;
   /** Smallest allowed number, for `number` fields. */
   min?: number;
+  /**
+   * `select` only: several options may be picked. The value is saved as one
+   * string joined with ", " (see joinMulti / splitMulti), so `details` stays
+   * a flat record of strings.
+   */
+  multiple?: boolean;
+  /** `url` only: an email address is accepted too (shown as a mail link). */
+  acceptsEmail?: boolean;
 }
+
+/** A plain email address ("hr@company.com"), no "mailto:" and no spaces. */
+export const isEmail = (value: string): boolean => /^[^\s@<>():;,]+@[^\s@<>():;,]+\.[a-z]{2,}$/i.test(value.trim());
+
+/** The picks of a multi-select, as saved ("Tech lead, Funding" → ["Tech lead", "Funding"]). */
+export function splitMulti(value: string): string[] {
+  return value
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part, index, all) => part !== '' && all.indexOf(part) === index);
+}
+
+export const joinMulti = (picks: readonly string[]): string => picks.join(', ');
 
 /** How a published post of this type is drawn in the feed. */
 /** How the middle of a feed card is drawn (see PostCard): an info strip under the header, a strip with the button inside it, a stage stepper, three tiles, or a plain footer line. */
@@ -247,7 +268,15 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     bodyField: 'problem',
     fields: [
       { key: 'stage', label: 'Stage', kind: 'select', required: true, options: ['Idea', 'Canvas', 'Proof-of-concept wireframe'] },
-      { key: 'lookingFor', label: 'Looking for', kind: 'select', required: true, options: ['Tech lead', 'Design lead', 'Operations lead', 'Domain mentor', 'Funding'] },
+      {
+        key: 'lookingFor',
+        label: 'Looking for',
+        kind: 'select',
+        multiple: true,
+        required: true,
+        options: ['Tech lead', 'Design lead', 'Operations lead', 'Domain mentor', 'Funding'],
+        hint: 'Pick one or more.',
+      },
       { key: 'problem', label: 'Problem statement', kind: 'textarea', required: true, wide: true, placeholder: 'Who has the problem, and how big is it?' },
       { key: 'market', label: 'Target market', kind: 'text', required: true, placeholder: 'Customer and market size' },
       { key: 'location', label: 'Location', kind: 'text', placeholder: 'e.g., Bengaluru' },
@@ -306,12 +335,26 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     fields: [
       { key: 'company', label: 'Company', kind: 'text', required: true, placeholder: 'Registered company name' },
       { key: 'duration', label: 'Duration', kind: 'select', required: true, options: ['2 months', '3 months', '4 months', '5 months', '6 months'] },
-      { key: 'stipend', label: 'Monthly stipend', kind: 'number', required: true, prefix: '₹', min: 15000, placeholder: '15000', hint: 'Internships on I2HUB are paid: at least ₹15,000 a month.' },
+      {
+        key: 'stipend',
+        label: 'Monthly stipend',
+        kind: 'text',
+        required: true,
+        prefix: '₹',
+        placeholder: 'e.g., 15,000 or 10,000 – 20,000',
+        hint: 'A fixed amount or a range per month.',
+      },
       { key: 'workMode', label: 'Work mode', kind: 'select', required: true, options: WORK_MODE },
       { key: 'location', label: 'Location', kind: 'text', placeholder: 'e.g., Bengaluru' },
       { key: 'skills', label: 'Required skills', kind: 'text', required: true, placeholder: 'e.g., STM32, CAN bus, ROS2' },
       { key: 'applyBy', label: 'Apply by', kind: 'date' },
-      { key: 'applyLink', label: 'Application link', kind: 'url', placeholder: 'Where to apply' },
+      {
+        key: 'applyLink',
+        label: 'Application link or email',
+        kind: 'url',
+        acceptsEmail: true,
+        placeholder: 'https://… or careers@company.com',
+      },
     ],
     card: {
       layout: 'tiles',
@@ -337,7 +380,14 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       { key: 'salary', label: 'Salary range per year', kind: 'text', prefix: '₹', placeholder: 'e.g., 6 – 9 lakh' },
       { key: 'location', label: 'Location', kind: 'text', placeholder: 'e.g., Hyderabad' },
       { key: 'applyBy', label: 'Apply by', kind: 'date' },
-      { key: 'applyLink', label: 'Application link', kind: 'url', wide: true, placeholder: 'Where to apply' },
+      {
+        key: 'applyLink',
+        label: 'Application link or email',
+        kind: 'url',
+        acceptsEmail: true,
+        wide: true,
+        placeholder: 'https://… or careers@company.com',
+      },
     ],
     card: {
       layout: 'strip',
@@ -563,7 +613,11 @@ export function detailErrors(typeId: string, values: Readonly<Record<string, str
         errors[field.key] = `${field.label} must be at least ${field.min.toLocaleString('en-IN')}.`;
       }
     } else if (field.kind === 'url' && !/^https?:\/\/\S+\.\S+/i.test(raw)) {
-      errors[field.key] = `${field.label} must be a full link starting with http:// or https://.`;
+      if (!(field.acceptsEmail && isEmail(raw))) {
+        errors[field.key] = field.acceptsEmail
+          ? `${field.label} must be a full link (https://…) or an email address.`
+          : `${field.label} must be a full link starting with http:// or https://.`;
+      }
     }
   }
   return errors;
@@ -602,7 +656,12 @@ export function displayValue(field: FieldDef, raw: string): string {
     const n = Number(value);
     return Number.isFinite(n) ? `${field.prefix}${n.toLocaleString('en-IN')}` : value;
   }
-  if (field.prefix && field.kind === 'text' && !value.startsWith(field.prefix)) return `${field.prefix}${value}`;
+  if (field.prefix && field.kind === 'text') {
+    // A bare amount ("35000") reads as money ("₹35,000"); a range or words stay as typed.
+    const shown = /^\d+$/.test(value) ? Number(value).toLocaleString('en-IN') : value;
+    return shown.startsWith(field.prefix) ? shown : `${field.prefix}${shown}`;
+  }
+  if (field.kind === 'url' && field.acceptsEmail && isEmail(value)) return value;
   if (field.kind === 'url') {
     try {
       return new URL(value).host.replace(/^www\./, '');
@@ -724,6 +783,11 @@ export function cardView(typeId: string, details: Readonly<Record<string, unknow
     const raw = text(option.key);
     if (/^https?:\/\//i.test(raw)) {
       cta = { label: option.label, href: raw };
+      break;
+    }
+    // "Application link or email": an email becomes a mail link.
+    if (byKey.get(option.key)?.acceptsEmail && isEmail(raw)) {
+      cta = { label: 'Apply by email', href: `mailto:${raw}` };
       break;
     }
   }

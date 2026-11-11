@@ -773,13 +773,13 @@ describe('Per-type fields, as the reference shows them', () => {
         .map((option) => option.textContent),
     ).toEqual(['Select…', '2 months', '3 months', '4 months', '5 months', '6 months']);
     const stipend = screen.getByLabelText('Monthly stipend');
-    expect(stipend).toHaveAttribute('type', 'number');
-    expect(stipend).toHaveAttribute('min', '15000');
-    expect(screen.getByText(/at least ₹15,000 a month/)).toBeInTheDocument();
+    expect(stipend).toHaveAttribute('type', 'text');
+    expect(screen.getByText(/A fixed amount or a range per month/)).toBeInTheDocument();
     expect(screen.getByLabelText('Work mode')).toBeInTheDocument();
     expect(screen.getByLabelText('Required skills')).toBeInTheDocument();
     expect(screen.getByLabelText('Apply by')).toHaveAttribute('type', 'date');
-    expect(screen.getByLabelText('Application link')).toHaveAttribute('type', 'url');
+    // The link accepts an email address too, so it is a plain text field now.
+    expect(screen.getByLabelText('Application link or email')).toHaveAttribute('type', 'text');
     // No "free" internship: the old Paid / Fee / Free choice is gone.
     expect(screen.queryByLabelText('Payment')).toBeNull();
   });
@@ -935,7 +935,7 @@ describe('Per-type fields, as the reference shows them', () => {
     );
   });
 
-  it('holds an internship to the minimum stipend and a link to being a real link', async () => {
+  it('accepts a fixed stipend or a range and holds the application link to a real link or email', async () => {
     fetchState.mockResolvedValue({ status: 'ready', summary: { accountType: 'individual', balance: 3, canPublish: true } });
     render(<CreatePostPage />);
     await pickType('Internship Opening');
@@ -943,16 +943,19 @@ describe('Per-type fields, as the reference shows them', () => {
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A long enough description.' } });
     fireEvent.change(screen.getByLabelText('Company'), { target: { value: 'Acme' } });
     fireEvent.change(screen.getByLabelText('Duration'), { target: { value: '3 months' } });
-    fireEvent.change(screen.getByLabelText('Monthly stipend'), { target: { value: '9000' } });
+    // A range is a valid monthly stipend now, so this never blocks publishing.
+    fireEvent.change(screen.getByLabelText('Monthly stipend'), { target: { value: '9,000 – 12,000' } });
     fireEvent.change(screen.getByLabelText('Work mode'), { target: { value: 'Hybrid' } });
     fireEvent.change(screen.getByLabelText('Required skills'), { target: { value: 'STM32' } });
-    fireEvent.change(screen.getByLabelText('Application link'), { target: { value: 'apply by email' } });
+    fireEvent.change(screen.getByLabelText('Application link or email'), { target: { value: 'apply by email' } });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).not.toHaveAttribute('aria-disabled', 'true'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
 
-    expect(await screen.findByText('Monthly stipend must be at least 15,000.')).toBeInTheDocument();
-    expect(screen.getByText(/Application link must be a full link/)).toBeInTheDocument();
+    // "apply by email" is neither a link nor an email address, so it is still refused.
+    expect(
+      await screen.findByText('Application link or email must be a full link (https://…) or an email address.'),
+    ).toBeInTheDocument();
     expect(publishDraft).not.toHaveBeenCalled();
   });
 

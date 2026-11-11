@@ -1,16 +1,5 @@
 import { generateSummary } from "@/lib/pdf/summary";
 
-import {
-  buildDescription,
-  companyIn,
-  emailsIn,
-  phonesIn,
-  roleTitleIn,
-  sanitizeExtractedText,
-  skillsIn,
-  synonymsFor,
-} from "./fields";
-
 /**
  * Document → form values for the create-post screen.
  *
@@ -45,6 +34,10 @@ export interface AutofillField {
   kind: AutofillKind | string;
   /** For select / choice: the values the field accepts, with their labels. */
   options?: readonly { value: string; label: string }[];
+  /** select: several options may be picked (saved joined with ", "). */
+  multiple?: boolean;
+  /** url: an email address is accepted too. */
+  acceptsEmail?: boolean;
 }
 
 export type PatentStatus = "NONE" | "READY_FOR_PATENT" | "PATENTED";
@@ -234,13 +227,8 @@ function pairsOf(lines: string[], knownLabels: Set<string>): Pair[] {
   return pairs;
 }
 
-function namesFor(field: Pick<AutofillField, "key" | "label">, typeId: string): string[] {
-  const names = [
-    norm(field.label),
-    norm(field.key),
-    ...(SYNONYMS[field.key] ?? []).map(norm),
-    ...synonymsFor(typeId, field.key).map(norm),
-  ];
+function namesFor(field: Pick<AutofillField, "key" | "label">): string[] {
+  const names = [norm(field.label), norm(field.key), ...(SYNONYMS[field.key] ?? []).map(norm)];
   return Array.from(new Set(names.filter(Boolean)));
 }
 
@@ -278,6 +266,15 @@ function matchOption(value: string, options: readonly { value: string; label: st
   return viaAlias.length === 1 ? viaAlias[0].value : undefined;
 }
 
+const EMAIL_RE = /[^\s@<>(),;:]+@[^\s@<>(),;:]+\.[a-z]{2,}/i;
+
+/** Every offered option the text names, in the field's own order ("Tech lead, Funding"). */
+function matchOptions(value: string, options: readonly { value: string; label: string }[]): string | undefined {
+  const v = ` ${norm(value)} `;
+  const hits = options.filter((o) => [norm(o.label), norm(o.value)].some((w) => w && v.includes(` ${w} `)));
+  return hits.length ? hits.map((o) => o.value).join(", ") : undefined;
+}
+
 function convert(field: AutofillField, raw: string): string | undefined {
   const value = raw.trim();
   if (!value) return undefined;
@@ -287,8 +284,10 @@ function convert(field: AutofillField, raw: string): string | undefined {
     case "date":
       return parseDate(value);
     case "url":
-      return urlsIn(value)[0];
+      return urlsIn(value)[0] ?? (field.acceptsEmail ? value.match(EMAIL_RE)?.[0] : undefined);
     case "select":
+      if (!field.options?.length) return undefined;
+      return field.multiple ? matchOptions(value, field.options) : matchOption(value, field.options);
     case "choice":
       return field.options?.length ? matchOption(value, field.options) : undefined;
     case "textarea":
@@ -300,14 +299,10 @@ function convert(field: AutofillField, raw: string): string | undefined {
 
 /* --------------------------------------------- title, tags, hub, links */
 
-const TITLE_NAMES = ["title", "project title", "paper title", "thesis title", "job title", "position", "role", "event", "event name", "hackathon", "name of the project", "startup name", "challenge", "internship role", "job role", "role title", "designation", "position title", "open position", "open role"].map(norm);
+const TITLE_NAMES = ["title", "project title", "paper title", "thesis title", "job title", "position", "role", "event", "event name", "hackathon", "name of the project", "startup name", "challenge"].map(norm);
 const TAG_NAMES = ["keywords", "key words", "tags", "index terms", "hashtags", "topics"].map(norm);
 
-function titleOf(lines: string[], pairs: Pair[], roleTitle: string | undefined): string | undefined {
-  // A poster's role headline ("AI Development Internship") is the strongest
-  // signal; a labelled title ("Job title: …") never looks like a headline, so
-  // it is still honoured when the role scan finds nothing.
-  if (roleTitle) return clipText(roleTitle, TITLE_MAX);
+function titleOf(lines: string[], pairs: Pair[]): string | undefined {
   const labelled = lookup(pairs, TITLE_NAMES);
   if (labelled) return clipText(labelled, TITLE_MAX);
   // The first real line of the document: a headline, not a label, link or page number.
@@ -364,108 +359,30 @@ function hubOf(text: string): AutofillResult["hub"] {
 
 /** Everything this document can fill in for a post of `typeId` with these fields. */
 export function autofillFromText(rawText: string, typeId: string, fields: readonly AutofillField[]): AutofillResult {
-  // Hygiene first: OCR glyph soup and broken ligatures are gone before any
-  // label is matched or the Description is summarised (fields.ts).
-  const text = sanitizeExtractedText(rawText);
+  const text = (rawText ?? "").replace(/\r\n?/g, "\n").replace(/[’‘]/g, "'").replace(/[ \t]+/g, " ");
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
   const result: AutofillResult = { tags: [], fields: {}, hub: {} };
   if (lines.length === 0) return result;
 
-  const known = new Set<string>([...TITLE_NAMES, ...TAG_NAMES, ...fields.flatMap((field) => namesFor(field, typeId))]);
+  const known = new Set<string>([...TITLE_NAMES, ...TAG_NAMES, ...fields.flatMap(namesFor)]);
   const pairs = pairsOf(lines, known);
 
-  const roleTitle = roleTitleIn(text);
-  result.title = titleOf(lines, pairs, roleTitle);
+  result.title = titleOf(lines, pairs);
+  const body = generateSummary(text, typeId);
+  if (body) result.body = body;
+  result.tags = tagsOf(pairs);
+  result.hub = hubOf(text);
 
   for (const field of fields) {
-    const raw = lookup(pairs, namesFor(field, typeId));
+    const raw = lookup(pairs, namesFor(field));
     let value = raw ? convert(field, raw) : undefined;
     // A link field with no link beside its label: a link on a line that names it.
     if (!value && field.kind === "url") {
-      const words = namesFor(field, typeId).filter((n) => n.length >= 4);
+      const words = namesFor(field).filter((n) => n.length >= 4);
       const line = lines.find((l) => urlsIn(l).length > 0 && words.some((w) => ` ${norm(l)} `.includes(` ${w} `)));
       if (line) value = urlsIn(line)[0];
     }
-    // Smart fallbacks for what a flyer states without a label:
-    //   company  a brand anchor or an email's own domain ("I2HUB")
-    //   skills   the document's known-skill vocabulary, as a tag list
-    //   apply    the contact email, as a mailto: link
-    if (!value && field.kind !== "select" && field.kind !== "choice") {
-      if (field.key === "company") value = companyIn(text);
-      if (field.key === "skills") {
-        const skills = skillsIn(text);
-        if (skills.length > 0) value = skills.join(", ");
-      }
-      if (field.kind === "url" && field.key === "applyLink") {
-        const email = emailsIn(text)[0];
-        if (email) value = `mailto:${email}`;
-      }
-    }
     if (value) result.fields[field.key] = value;
   }
-
-  // The Description: the document's own sections in the house style, with the
-  // contact details (phone/email/apply link) as the closing section. When the
-  // document has neither sections nor contact lines, the domain summariser's
-  // output is formatted the same way.
-  const phone = phonesIn(text)[0];
-  let phoneLabel: string | undefined;
-  if (phone) {
-    const label = pairs.find((p) => p.value.replace(/\D/g, "").includes(phone.replace(/\D/g, "")))?.label ?? "";
-    phoneLabel = /whats\s?app/.test(label) ? "WhatsApp" : /(?:call|phone|mobile|tel|contact)/.test(label) ? "Phone" : undefined;
-  }
-  const contact = {
-    phone,
-    phoneLabel,
-    email: emailsIn(text)[0],
-    applyUrl: result.fields.applyLink,
-  };
-  const structured = buildDescription(text, {
-    knownLabels: known,
-    title: result.title,
-    roleTitle,
-    contact,
-  });
-  let body = structured;
-  if (!body) {
-    const summary = generateSummary(text, typeId);
-    if (summary) body = withOpener(formatSummarySections(summary), result.title);
-  }
-  if (body) result.body = body;
-
-  result.tags = tagsOf(pairs);
-  result.hub = hubOf(text);
   return result;
-}
-
-/** The domain summariser's sections, in the same emoji style as buildDescription. */
-const SECTION_EMOJI = ["🎯", "💡", "💼", "🛡️"] as const;
-
-function formatSummarySections(summary: string): string {
-  const lines = summary.split("\n");
-  const out: string[] = [];
-  let index = 0;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-    if (line.startsWith("•")) {
-      out.push(line);
-      continue;
-    }
-    const next = lines.slice(i + 1).find((l) => l.trim() !== "");
-    if (next?.trim().startsWith("•")) {
-      out.push(`${SECTION_EMOJI[index++ % SECTION_EMOJI.length]} ${line}:`);
-    } else {
-      out.push(line.replace(/^([^A-Za-z]*)([a-z])/, (_all, lead: string, letter: string) => `${lead}${letter.toUpperCase()}`));
-    }
-  }
-  return out.join("\n");
-}
-
-/** Names the post above its Description — unless the text already opens with it. */
-function withOpener(body: string, title: string | undefined): string {
-  if (!title) return body;
-  const head = title.slice(0, 24).toLowerCase();
-  if (body.toLowerCase().startsWith(head)) return body;
-  return `🚀 ${title}\n\n${body}`;
 }
