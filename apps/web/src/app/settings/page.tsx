@@ -34,9 +34,9 @@ import { usePrivacySettings } from "@/lib/profile/usePrivacySettings";
  * a tinted icon tile and tinted rows.
  *
  * Account details, your public profile, privacy, password and the resume are
- * live (the same APIs as My profile). Notifications, signed-in devices, feed
- * controls, data export and deletion have no service behind them yet, so they
- * are listed as "Soon" and cannot be switched on, rather than pretending to save.
+ * live (the same APIs as My profile), and so are notifications, active sessions
+ * and account deletion. Feed controls and data export have no service behind
+ * them yet, so they are listed as "Soon" and cannot be switched on.
  */
 
 const NAV: readonly {
@@ -52,7 +52,7 @@ const NAV: readonly {
   { id: "preferences", label: "Preferences", Icon: SlidersHorizontal },
   { id: "help-legal", label: "Help & Legal", Icon: LifeBuoy },
   { id: "notifications-alerts", label: "Notifications", Icon: Bell },
-  { id: "active-sessions", label: "Active Sessions", Icon: MonitorSmartphone, state: "soon" },
+  { id: "active-sessions", label: "Active Sessions", Icon: MonitorSmartphone },
   { id: "danger-zone", label: "Account Deletion", Icon: Trash2, state: "danger" },
 ];
 
@@ -328,17 +328,23 @@ export default function SettingsPage() {
             </SettingsCard>
 
             <SettingsCard
-              id="account-data"
+              id="active-sessions"
               Icon={MonitorSmartphone}
               tile="bg-[#e8f0ff] text-[#2b4a7d]"
-              title="Sessions and your data"
-              text="Where you are signed in, what your feed shows, and a copy of your data."
+              title="Active sessions"
+              text="The devices signed in to your account, and every recent sign-in."
             >
-              <div id="active-sessions" className="scroll-mt-28">
-                <SessionsCard />
-              </div>
+              <SessionsCard />
+            </SettingsCard>
 
-              <div className="mt-6 divide-y divide-[#e6ecfb]">
+            <SettingsCard
+              id="account-data"
+              Icon={Download}
+              tile="bg-[#e8f0ff] text-[#2b4a7d]"
+              title="Your data"
+              text="What your feed shows, and a copy of your data."
+            >
+              <div className="divide-y divide-[#e6ecfb]">
                 {[
                   { id: undefined, Icon: SlidersHorizontal, title: "Feed & curation controls", text: "Hide expired posts and choose what your feed shows." },
                   { id: undefined, Icon: Download, title: "Export all my data", text: "A download of your profile, posts and credit history." },

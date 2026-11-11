@@ -63,7 +63,10 @@ describe('Settings page', () => {
     // Help & legal links to the real pages.
     const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(hrefs).toEqual(expect.arrayContaining(['/terms?from=settings', '/privacy?from=settings']));
-    expect(screen.getAllByText('Soon').length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByText('Soon').length).toBeGreaterThanOrEqual(2);
+    // Active sessions is live: its own section, never marked Soon.
+    expect(within(nav).getByText('Active Sessions').closest('a, button')).not.toHaveTextContent('Soon');
+    expect(screen.getByRole('heading', { name: 'Active sessions' })).toBeInTheDocument();
     // What has no service behind it cannot be switched on: the buttons are disabled, not fake toggles.
     expect(await screen.findByRole('button', { name: 'Configure 2FA' })).toBeDisabled();
     // Deleting the account is real now: its own card, with a button that opens the confirmation.
