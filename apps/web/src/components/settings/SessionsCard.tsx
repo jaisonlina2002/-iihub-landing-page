@@ -1,6 +1,6 @@
 'use client';
 
-import { LogIn, MonitorSmartphone, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { CircleCheck, CircleX, Laptop, LogOut, Smartphone, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import {
@@ -17,8 +17,10 @@ import { SettingsRowsSkeleton } from '@/components/app/PageSkeletons';
 /**
  * Where the person is signed in, and how they got there (M2-6-12D).
  *
- * The card replaces the "Soon" row that stood here before: the sessions and
- * the sign-in history are real now.
+ * Laid out as account-security pages usually are: this device on its own at the
+ * top, every other device in one list with its own Sign out, a single "sign out
+ * all other devices" at the end, then the recent sign-ins as a short timeline in
+ * which a failed attempt stands out.
  *
  * Privacy, in the words on the screen: the network is shortened so it cannot
  * point at one address, and the device is a browser and an operating system,
@@ -37,25 +39,58 @@ function when(iso: string): string {
   return `${days} day${days === 1 ? '' : 's'} ago`;
 }
 
-function SignOutButton({
-  onClick,
-  disabled,
-  label,
+const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]';
+const QUIET = `inline-flex min-h-[36px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#c3ceec] bg-white px-3.5 text-[13px] font-semibold text-[#2b3a55] transition-colors hover:border-[#9aa8d6] hover:bg-[#f4f7ff] disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`;
+
+/** A phone or a computer, from the device's own name ("Safari on iPhone"). */
+function DeviceIcon({ device, current }: { device: string; current?: boolean }) {
+  const Icon = /iphone|android|ipad|mobile/i.test(device) ? Smartphone : Laptop;
+  return (
+    <Icon
+      aria-hidden="true"
+      className={`h-6 w-6 shrink-0 ${current ? 'text-[#3525cd]' : 'text-[#6b7280]'}`}
+      strokeWidth={1.6}
+    />
+  );
+}
+
+function SessionRow({
+  session,
+  busy,
+  onSignOut,
 }: {
-  onClick: () => void;
-  disabled?: boolean;
-  label: string;
+  session: SessionView;
+  busy: boolean;
+  onSignOut?: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white px-4 text-sm font-bold text-[#3525cd] shadow-sm ring-1 ring-[#dde5fa] transition-colors hover:bg-[#f6f8ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-60"
-    >
-      Sign out
-    </button>
+    <li className="flex flex-wrap items-center gap-3 px-4 py-3.5">
+      <DeviceIcon device={session.device} current={session.current} />
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[#0b1c30]">
+          {session.device}
+          {session.current ? (
+            <span className="rounded border border-[#c7d2fe] px-1.5 py-px text-[11px] font-semibold text-[#3525cd]">This device</span>
+          ) : null}
+        </p>
+        <p className="text-[13px] text-[#565e74]">
+          {session.maskedIp ? `${session.maskedIp} network · ` : ''}
+          {session.current ? (
+            <span className="inline-flex items-center gap-1 font-medium text-[#0d6b06]">
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#16a34a]" /> Active now
+            </span>
+          ) : (
+            `Last active ${when(session.lastSeenAt)}`
+          )}
+        </p>
+      </div>
+      {onSignOut ? (
+        <button type="button" onClick={onSignOut} disabled={busy} aria-label={`Sign out ${session.device}`} className={QUIET}>
+          <LogOut className="h-4 w-4" strokeWidth={2.1} aria-hidden="true" />
+          Sign out
+        </button>
+      ) : null}
+    </li>
   );
 }
 
@@ -89,7 +124,7 @@ export function SessionsCard() {
     setError(null);
     try {
       await signOutSession(session.id);
-      setNotice('That session was signed out.');
+      setNotice(`${session.device} was signed out.`);
       await load();
     } catch (cause) {
       setError(getErrorMessage(cause));
@@ -112,30 +147,29 @@ export function SessionsCard() {
     }
   };
 
+  const current = sessions.filter((session) => session.current);
   const others = sessions.filter((session) => !session.current);
+  const failures = events.slice(0, 10).filter((event) => event.result === 'failure').length;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[15px] font-semibold text-[#0b1c30]">Devices you are signed in on</p>
-          {others.length > 0 ? (
-            <SignOutButton onClick={() => void endOthers()} disabled={busy !== null} label="Sign out all other devices" />
-          ) : null}
-        </div>
-        <p className="mt-1 text-[13px] text-[#565e74]">
-          We show the browser and the network of each device. The network is shortened so it cannot point at one
-          address, and a device you have not used for six months is removed.
+    <div className="space-y-7">
+      <section aria-labelledby="sessions-devices">
+        <h3 id="sessions-devices" className="text-[15px] font-semibold text-[#0b1c30]">
+          Where you are signed in
+        </h3>
+        <p className="mt-1 text-[13px] leading-5 text-[#565e74]">
+          We show the browser and the network of each device. The network is shortened so it cannot point at one address,
+          and a device you have not used for six months is removed.
         </p>
 
         {error ? (
-          <p role="alert" className="mt-3 flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+          <p role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
             <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
             {error}
           </p>
         ) : null}
         {notice ? (
-          <p role="status" className="mt-3 rounded-2xl border border-[#dde5fa] bg-[#eff4ff] px-4 py-3 text-sm font-medium text-[#3525cd]">
+          <p role="status" className="mt-3 rounded-xl border border-[#dde5fa] bg-[#eff4ff] px-4 py-3 text-sm font-medium text-[#3525cd]">
             {notice}
           </p>
         ) : null}
@@ -145,84 +179,97 @@ export function SessionsCard() {
         ) : sessions.length === 0 ? (
           <p className="mt-4 text-sm text-[#565e74]">No active sessions.</p>
         ) : (
-          <ul className="mt-4 space-y-2.5">
-            {sessions.map((session) => (
-              <li
-                key={session.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#eff4ff] px-4 py-3.5"
-              >
-                <div className="flex min-w-0 items-center gap-3.5">
-                  <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#3525cd] shadow-sm">
-                    <MonitorSmartphone className="h-5 w-5" strokeWidth={1.8} />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-[#0b1c30]">
-                      {session.device}
-                      {session.current ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#dae2fd] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#3525cd]">
-                          <ShieldCheck className="h-3 w-3" strokeWidth={2.4} aria-hidden="true" /> This device
-                        </span>
-                      ) : null}
-                    </p>
-                    <p className="text-[13px] text-[#565e74]">
-                      {session.maskedIp ? `${session.maskedIp} · ` : ''}Last active {when(session.lastSeenAt)}
-                    </p>
-                  </div>
-                </div>
-                {session.current ? null : (
-                  <SignOutButton
-                    onClick={() => void endOne(session)}
+          <div className="mt-4 overflow-hidden rounded-xl border border-[#e2e6ec] bg-white">
+            {current.length > 0 ? (
+              <ul aria-label="This device">
+                {current.map((session) => (
+                  <SessionRow key={session.id} session={session} busy={busy !== null} />
+                ))}
+              </ul>
+            ) : null}
+            {others.length > 0 ? (
+              <>
+                <p className="border-t border-[#eef0f3] px-4 pb-1 pt-3 text-xs font-semibold text-[#565e74]">
+                  Other devices ({others.length})
+                </p>
+                <ul aria-label="Other devices" className="divide-y divide-[#eef0f3]">
+                  {others.map((session) => (
+                    <SessionRow key={session.id} session={session} busy={busy !== null} onSignOut={() => void endOne(session)} />
+                  ))}
+                </ul>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#eef0f3] px-4 py-3">
+                  <p className="text-[13px] text-[#565e74]">Don&apos;t recognise a device? Sign it out, then change your password.</p>
+                  <button
+                    type="button"
+                    onClick={() => void endOthers()}
                     disabled={busy !== null}
-                    label={`Sign out ${session.device}`}
-                  />
-                )}
-              </li>
-            ))}
-          </ul>
+                    aria-label="Sign out all other devices"
+                    className={`${QUIET} border-[#fecaca] text-[#b00020] hover:border-[#fca5a5] hover:bg-[#fff1f2]`}
+                  >
+                    <LogOut className="h-4 w-4" strokeWidth={2.1} aria-hidden="true" />
+                    Sign out all other devices
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className="border-t border-[#eef0f3] px-4 py-3 text-[13px] text-[#565e74]">You are not signed in anywhere else.</p>
+            )}
+          </div>
         )}
-      </div>
+      </section>
 
-      <div>
-        <p className="text-[15px] font-semibold text-[#0b1c30]">Recent sign-ins</p>
-        <p className="mt-1 text-[13px] text-[#565e74]">
-          Every sign-in and every failed attempt on your account, newest first.
-        </p>
+      <section aria-labelledby="sessions-history">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 id="sessions-history" className="text-[15px] font-semibold text-[#0b1c30]">
+            Recent sign-ins
+          </h3>
+          {failures > 0 ? (
+            <span className="text-[13px] font-semibold text-[#b42318]">
+              {failures} failed attempt{failures === 1 ? '' : 's'}
+            </span>
+          ) : null}
+        </div>
+        <p className="mt-1 text-[13px] text-[#565e74]">Every sign-in and every failed attempt on your account, newest first.</p>
         {loading ? (
           <SettingsRowsSkeleton label="Loading your sign-ins…" rows={3} className="space-y-2" />
         ) : events.length === 0 ? (
           <p className="mt-4 text-sm text-[#565e74]">No sign-ins yet.</p>
         ) : (
-          <ul className="mt-4 space-y-2">
-            {events.slice(0, 10).map((event) => (
-              <li
-                key={event.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#eff4ff] px-4 py-3"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#3525cd] shadow-sm">
-                    <LogIn className="h-4 w-4" strokeWidth={2} />
-                  </span>
-                  <div className="min-w-0">
+          <ol className="mt-4 overflow-hidden rounded-xl border border-[#e2e6ec] bg-white">
+            {events.slice(0, 10).map((event, index) => {
+              const failed = event.result === 'failure';
+              const Icon = failed ? CircleX : CircleCheck;
+              return (
+                <li
+                  key={event.id}
+                  className={`flex items-center gap-3 px-4 py-3 ${index > 0 ? 'border-t border-[#eef0f3]' : ''}`}
+                >
+                  <Icon
+                    className={`h-5 w-5 shrink-0 ${failed ? 'text-[#b42318]' : 'text-[#9ca3af]'}`}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-[#0b1c30]">
-                      {event.result === 'failure' ? 'Failed sign-in' : 'Sign-in'}
-                      {event.device ? ` · ${event.device}` : ''}
+                      {failed ? 'Failed sign-in' : 'Sign-in'}
+                      {event.device ? <span className="font-normal text-[#565e74]"> · {event.device}</span> : null}
                     </p>
                     <p className="text-[13px] text-[#565e74]">
-                      {event.maskedIp ? `${event.maskedIp} · ` : ''}
+                      {event.maskedIp ? `${event.maskedIp} network · ` : ''}
                       {when(event.at)}
                     </p>
                   </div>
-                </div>
-                {event.result === 'failure' ? (
-                  <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-rose-700">
-                    Failed
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+                  {failed ? (
+                    <span className="shrink-0 text-[12px] font-semibold text-[#b42318]">
+                      Failed
+                    </span>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
         )}
-      </div>
+      </section>
     </div>
   );
 }

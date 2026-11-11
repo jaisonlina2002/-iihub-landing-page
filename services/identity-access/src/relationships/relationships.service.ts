@@ -23,6 +23,8 @@ import { findSuggestions, type SuggestionCandidate } from './suggestions.query';
 export const PENDING_TTL_DAYS = 10;
 /** After a decline the requester waits this long before asking again. */
 export const DECLINE_COOLDOWN_DAYS = 30;
+/** After withdrawing a request the sender waits this long before asking the same person again. */
+export const WITHDRAW_COOLDOWN_DAYS = 15;
 export const MAX_PAGE = 50;
 /** How long a person's suggestions are kept before they are worked out again. */
 export const SUGGESTIONS_TTL_SECONDS = 600;
@@ -65,9 +67,20 @@ function stateFor(row: Row | null, userId: string) {
     if (expired) return { state: 'none' as const };
     return { state: mine ? ('outgoing' as const) : ('incoming' as const), id: row.id };
   }
-  // declined: the person who declined sees none (they may ask); the sender
-  // sees none too, and a repeat request is refused with the cooldown message.
-  return { state: 'none' as const };
+  // declined or withdrawn: none. The sender also learns when they may ask again
+  // (the button says so instead of failing on the click).
+  const until = retryAfter(row, userId);
+  return until && until.getTime() > Date.now()
+    ? { state: 'none' as const, retryAfter: until.toISOString() }
+    : { state: 'none' as const };
+}
+
+/** When the sender of a declined or withdrawn request may ask the same person again; null if not held back. */
+function retryAfter(row: Row, userId: string): Date | null {
+  if (row.requesterId !== userId) return null; // only the one who asked waits
+  if (row.status === 'withdrawn') return new Date(row.updatedAt.getTime() + WITHDRAW_COOLDOWN_DAYS * DAY_MS);
+  if (row.status === 'declined') return new Date(row.updatedAt.getTime() + DECLINE_COOLDOWN_DAYS * DAY_MS);
+  return null;
 }
 
 export interface Page<T> {
@@ -194,7 +207,12 @@ export class RelationshipsService {
     await this.prisma.$transaction(async (tx) => {
       // Only a request that is still pending can be withdrawn: an answer or a block
       // that landed after the check above wins.
-      const { count } = await tx.userConnection.deleteMany({ where: { id, requesterId: userId, status: 'pending' } });
+      // Kept as 'withdrawn' (not deleted), so the sender waits WITHDRAW_COOLDOWN_DAYS
+      // before asking the same person again.
+      const { count } = await tx.userConnection.updateMany({
+        where: { id, requesterId: userId, status: 'pending' },
+        data: { status: 'withdrawn', updatedAt: new Date() },
+      });
       if (count === 0) throw new ConflictException('This request is no longer pending');
       await this.audit.logAction(
         { actorId: userId, actorType: 'user', action: 'connection_withdraw', entityType: 'user_connection', entityId: id },
@@ -453,9 +471,13 @@ export class RelationshipsService {
       if (expired) return;
       throw new ConflictException(mine ? 'Request already sent' : 'This person already sent you a request');
     }
-    // declined: only the original requester has to wait.
-    if (mine && now.getTime() - existing.updatedAt.getTime() < DECLINE_COOLDOWN_DAYS * DAY_MS) {
-      throw new ConflictException('This request was declined recently');
+    const until = retryAfter(existing, userId);
+    if (until && until.getTime() > now.getTime()) {
+      throw new ConflictException(
+        existing.status === 'withdrawn'
+          ? `You withdrew your request recently. You can send a new one after ${until.toISOString().slice(0, 10)}.`
+          : 'This request was declined recently',
+      );
     }
   }
 
