@@ -265,6 +265,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/relationships/pending': 'session',
   'GET /api/relationships/suggestions': 'session',
   'GET /api/relationships/blocked': 'session',
+  'GET /api/relationships/statuses': 'session',
   'GET /api/relationships/status/:userId': 'session',
   'POST /api/relationships/request/:userId': 'session',
   'POST /api/relationships/block/:userId': 'session',

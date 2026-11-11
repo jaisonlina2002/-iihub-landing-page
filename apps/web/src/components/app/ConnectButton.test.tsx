@@ -45,9 +45,38 @@ describe('ConnectButton', () => {
     expect(sendConnectionRequest).toHaveBeenCalledWith('u1');
     expect(await screen.findByText('Request sent')).toBeInTheDocument();
 
+    // Withdraw sits in the More menu and always asks first.
+    await userEvent.click(screen.getByRole('button', { name: 'More options for your request' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Withdraw request' }));
+    expect(screen.getByRole('alertdialog', { name: 'Withdraw request' })).toHaveTextContent(/Withdraw your request\?/);
+    expect(withdrawConnection).not.toHaveBeenCalled();
+
+    // "Keep request" changes nothing.
+    await userEvent.click(screen.getByRole('button', { name: 'Keep request' }));
+    expect(screen.getByText('Request sent')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'More options for your request' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Withdraw request' }));
     await userEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
     expect(withdrawConnection).toHaveBeenCalledWith('c1');
-    expect(await screen.findByRole('button', { name: 'Connect' })).toBeInTheDocument();
+    // Held back for 15 days: no Connect button, the date instead.
+    expect(await screen.findByText(/Connect from/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
+  });
+
+  it('warns that a withdrawal holds the sender back for 15 days', async () => {
+    fetchRelationshipStatus.mockResolvedValue({ state: 'outgoing', id: 'c1' });
+    render(<ConnectButton userId="u1" name="Asha" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'More options for your request to Asha' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Withdraw request' }));
+    expect(screen.getByRole('alertdialog', { name: 'Withdraw request' })).toHaveTextContent(/cannot send them a new request for 15 days/);
+  });
+
+  it('says from when a held-back sender may connect again', async () => {
+    fetchRelationshipStatus.mockResolvedValue({ state: 'none', retryAfter: '2026-12-01T00:00:00.000Z' });
+    render(<ConnectButton userId="u1" />);
+    expect(await screen.findByText(/Connect from/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
   });
 
   it('lets the receiver accept and shows Connected', async () => {

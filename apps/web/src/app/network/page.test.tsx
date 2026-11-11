@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import NetworkPage from './page';
@@ -20,6 +20,7 @@ jest.mock('@/lib/api/network', () => ({
   acceptConnection: (...a: unknown[]) => acceptConnection(...a),
   declineConnection: jest.fn(),
   withdrawConnection: jest.fn(),
+  WITHDRAW_COOLDOWN_DAYS: 15,
   unfollowOrg: (...a: unknown[]) => unfollowOrg(...a),
   fetchSuggestions: (...a: unknown[]) => fetchSuggestions(...a),
   fetchBlocked: (...a: unknown[]) => fetchBlocked(...a),
@@ -108,8 +109,11 @@ describe('My network page', () => {
     blockPerson.mockResolvedValue({});
     render(<NetworkPage />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Block' }));
-    expect(blockPerson).not.toHaveBeenCalled(); // the first tap only asks
+    // Block lives in the person's More menu, and asks first.
+    await userEvent.click(await screen.findByRole('button', { name: 'More actions for Person 1' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Block' }));
+    expect(blockPerson).not.toHaveBeenCalled(); // choosing Block only asks
+    expect(screen.getByRole('alertdialog', { name: 'Block Person 1' })).toHaveTextContent(/can no longer find you/);
     await userEvent.click(screen.getByRole('button', { name: 'Confirm block' }));
 
     expect(blockPerson).toHaveBeenCalledWith('u1');
@@ -168,7 +172,7 @@ describe('My network page', () => {
     expect(first).toHaveAttribute('tabindex', '0');
     expect(screen.getByRole('tab', { name: 'Requests' })).toHaveAttribute('tabindex', '-1');
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', first.id);
-    expect(await screen.findByRole('group', { name: 'Person 1' })).toContainElement(screen.getByRole('button', { name: 'Block' }));
+    expect(await screen.findByRole('group', { name: 'Person 1' })).toContainElement(screen.getByRole('button', { name: 'More actions for Person 1' }));
 
     first.focus();
     await userEvent.keyboard('{ArrowRight}');
@@ -181,5 +185,31 @@ describe('My network page', () => {
     expect(first).toHaveFocus();
     await userEvent.keyboard('{End}');
     expect(screen.getByRole('tab', { name: 'Blocked' })).toHaveAttribute('aria-selected', 'true');
+  });
+  it('asks before withdrawing a sent request, and names the 15-day wait', async () => {
+    const withdrawConnection = jest.requireMock('@/lib/api/network').withdrawConnection as jest.Mock;
+    fetchPending.mockImplementation((direction: string) =>
+      Promise.resolve(
+        direction === 'outgoing'
+          ? { items: [{ id: 'r9', requestedAt: '', user: person(5) }], nextCursor: null }
+          : { items: [], nextCursor: null },
+      ),
+    );
+    withdrawConnection.mockResolvedValue({});
+    render(<NetworkPage />);
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Requests' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Withdraw' }));
+    expect(withdrawConnection).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog', { name: 'Withdraw request to Person 5' })).toHaveTextContent(/for 15 days/);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Keep request' }));
+    expect(screen.getByText('Person 5')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
+    const dialog = screen.getByRole('alertdialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Withdraw' }));
+    expect(withdrawConnection).toHaveBeenCalledWith('r9');
+    await waitFor(() => expect(screen.queryByText('Person 5')).not.toBeInTheDocument());
   });
 });

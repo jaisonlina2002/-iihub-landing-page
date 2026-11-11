@@ -66,7 +66,12 @@ export interface RelationshipStatus {
   state: RelationshipState;
   /** The connection id, when there is one (needed to accept, decline or withdraw). */
   id?: string;
+  /** You withdrew (or they declined) a request: when you may ask again (ISO). */
+  retryAfter?: string;
 }
+
+/** Days a sender waits after withdrawing a request (WITHDRAW_COOLDOWN_DAYS on the server). */
+export const WITHDRAW_COOLDOWN_DAYS = 15;
 
 const PAGE = 20;
 
@@ -106,7 +111,7 @@ export function fetchRelationshipStatus(userId: string): Promise<RelationshipSta
       pending = batch;
       setTimeout(() => {
         pending = null;
-        const ids = [...batch.keys()];
+        const ids = Array.from(batch.keys());
         for (let i = 0; i < ids.length; i += 50) {
           const chunk = ids.slice(i, i + 50);
           apiClient

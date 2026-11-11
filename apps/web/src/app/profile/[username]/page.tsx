@@ -3,10 +3,11 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Award, Briefcase, ExternalLink, GraduationCap, Languages, MapPin, ShieldCheck } from 'lucide-react';
+import { Award, Ban, Briefcase, ExternalLink, GraduationCap, Languages, MapPin, ShieldCheck } from 'lucide-react';
 
 import AppShell from '@/components/app/AppShell';
 import ConnectButton from '@/components/app/ConnectButton';
+import MoreMenu from '@/components/app/MoreMenu';
 import { getErrorMessage, isApiError } from '@/lib/api/client';
 import { blockPerson, unblockPerson } from '@/lib/api/network';
 import { fetchPersonProfile, type PersonProfile } from '@/lib/api/people';
@@ -186,27 +187,38 @@ function Body({
                   <button type="button" disabled={busy} className={QUIET} onClick={() => void act(() => unblockPerson(profile.id))}>
                     Unblock
                   </button>
-                ) : confirmBlock ? (
-                  <>
-                    <button type="button" disabled={busy} className={DANGER} onClick={() => void act(() => blockPerson(profile.id))}>
-                      Confirm block
-                    </button>
-                    <button type="button" className={QUIET} onClick={() => setConfirmBlock(false)}>
-                      Cancel
-                    </button>
-                  </>
                 ) : (
-                  <button type="button" className={QUIET} onClick={() => setConfirmBlock(true)}>
-                    Block
-                  </button>
+                  // Block is never a main button: it waits in the More menu, and asks first.
+                  <MoreMenu
+                    label={`More actions for ${profile.fullName}`}
+                    items={[
+                      {
+                        label: 'Block',
+                        danger: true,
+                        icon: <Ban className="h-4 w-4 shrink-0" strokeWidth={2.2} aria-hidden="true" />,
+                        onSelect: () => setConfirmBlock(true),
+                      },
+                    ]}
+                  />
                 )}
               </div>
             )}
           </div>
-          {confirmBlock ? (
-            <p className="mt-3 text-xs text-slate-600">
-              They won&apos;t be able to find you, connect with you or see your posts, and you won&apos;t see theirs. You can undo this under My network.
-            </p>
+          {confirmBlock && !blockedByMe ? (
+            <div role="alertdialog" aria-label={`Block ${profile.fullName}`} className="mt-3 rounded-lg border border-[#e2e6ec] bg-[#f9fafb] p-3">
+              <p className="text-[13px] leading-5 text-[#374151]">
+                  Block {profile.fullName}? They won&apos;t be able to find you, connect with you or see your posts, and you won&apos;t see
+                  theirs. You can undo this under My network → Blocked.
+                </p>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <button type="button" autoFocus disabled={busy} className={DANGER} onClick={() => void act(() => blockPerson(profile.id))}>
+                  Confirm block
+                </button>
+                <button type="button" className={QUIET} onClick={() => setConfirmBlock(false)}>
+                  Cancel
+                </button>
+              </div>
+            </div>
           ) : null}
           {actionError ? <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p> : null}
 

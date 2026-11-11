@@ -176,15 +176,31 @@ describeDb('Connections and follows (Sprint 6)', () => {
       await expect(service.request(b, a)).resolves.toMatchObject({ id, status: 'pending' });
     });
 
-    it('lets only the sender withdraw, and removes the request', async () => {
+    it('lets only the sender withdraw, then holds the sender back for 15 days (the other person may still ask)', async () => {
       const [a, b] = [await person(), await person()];
       const { id } = await service.request(a, b);
 
       await expect(service.withdraw(b, id)).rejects.toBeInstanceOf(ForbiddenException);
       await expect(service.withdraw(a, id)).resolves.toMatchObject({ status: 'withdrawn' });
-      expect(await prisma.userConnection.count({ where: { id } })).toBe(0);
+      expect((await prisma.userConnection.findUniqueOrThrow({ where: { id } })).status).toBe('withdrawn');
       expect(await audits(a, 'connection_withdraw')).toBe(1);
-      await expect(service.request(a, b)).resolves.toMatchObject({ status: 'pending' });
+
+      // The sender: refused, and the status says when they may ask again.
+      await expect(service.request(a, b)).rejects.toThrow(/You withdrew your request recently/);
+      const held = await service.status(a, b);
+      expect(held.state).toBe('none');
+      expect(new Date((held as { retryAfter: string }).retryAfter).getTime()).toBeGreaterThan(Date.now() + 14 * 86_400_000);
+      // The other person sees nothing of it, and may ask.
+      expect(await service.status(b, a)).toEqual({ state: 'none' });
+      await expect(service.request(b, a)).resolves.toMatchObject({ status: 'pending' });
+    });
+
+    it('lets the sender ask again once 15 days have passed', async () => {
+      const [a, b] = [await person(), await person()];
+      const { id } = await service.request(a, b);
+      await service.withdraw(a, id);
+      await prisma.userConnection.update({ where: { id }, data: { updatedAt: new Date(Date.now() - 16 * 86_400_000) } });
+      await expect(service.request(a, b)).resolves.toMatchObject({ id, status: 'pending' });
     });
 
     it('keeps the connection when the notification cannot be written', async () => {

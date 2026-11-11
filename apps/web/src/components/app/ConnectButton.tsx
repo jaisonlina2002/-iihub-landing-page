@@ -1,7 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Clock3, Loader2, UserCheck, UserPlus, X } from 'lucide-react';
+import { Check, Clock3, Loader2, Undo2, UserCheck, UserPlus, X } from 'lucide-react';
+
+import MoreMenu from './MoreMenu';
 
 import { getErrorMessage } from '@/lib/api/client';
 import {
@@ -10,6 +12,7 @@ import {
   fetchRelationshipStatus,
   sendConnectionRequest,
   withdrawConnection,
+  WITHDRAW_COOLDOWN_DAYS,
   type RelationshipStatus,
 } from '@/lib/api/network';
 
@@ -20,8 +23,9 @@ const SIZE = {
   md: { box: 'min-h-[36px] px-4 text-[13px] gap-1.5', icon: 'h-4 w-4 shrink-0' },
 } as const;
 const BASE = `inline-flex cursor-pointer items-center justify-center rounded-full font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`;
-const PRIMARY = `${BASE} bg-[#3525cd] text-white shadow-[0_1px_2px_rgba(53,37,205,0.25)] hover:bg-[#2b1ea8] active:bg-[#24198d]`;
-const QUIET = `${BASE} border border-[#c3ceec] bg-white text-[#2b3a55] hover:border-[#9aa8d6] hover:bg-[#f4f7ff]`;
+const PRIMARY = `${BASE} bg-[#3525cd] text-white hover:bg-[#2b1ea8] active:bg-[#24198d]`;
+const OUTLINE = `${BASE} border border-[#3525cd] bg-white text-[#3525cd] hover:bg-[#f5f4ff]`;
+const QUIET = `${BASE} border border-[#cbd2db] bg-white text-[#374151] hover:border-[#9ca3af] hover:bg-[#f6f7f9]`;
 const STATUS = 'inline-flex items-center rounded-full font-semibold';
 
 type Busy = null | 'connect' | 'withdraw' | 'accept' | 'decline';
@@ -53,6 +57,7 @@ export default function ConnectButton({
   const [status, setStatus] = useState<RelationshipStatus | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmWithdraw, setConfirmWithdraw] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -107,15 +112,23 @@ export default function ConnectButton({
       data-testid="connect-button"
     >
       {status.state === 'incoming' ? (
-        <p className="text-[12px] font-medium text-[#565e74]">{name ? `${name} wants to connect with you.` : 'Wants to connect with you.'}</p>
+        <p className="text-[12px] text-[#4b5563]">{name ? `${name} wants to connect with you.` : 'Wants to connect with you.'}</p>
       ) : null}
 
       <div className={`flex flex-wrap items-center gap-2 ${stretch ? 'w-full' : ''}`}>
-        {status.state === 'none' ? (
+        {status.state === 'none' && status.retryAfter ? (
+          // Held back after a withdrawal (or a decline): say until when, instead of failing on the click.
+          <span className={`${STATUS} ${box} ${grow} justify-center text-[#6b7280]`}>
+            <Clock3 className={ICON} strokeWidth={2.2} aria-hidden="true" />
+            Connect from {new Date(status.retryAfter).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+          </span>
+        ) : null}
+
+        {status.state === 'none' && !status.retryAfter ? (
           <button
             type="button"
             disabled={busy !== null}
-            className={`${PRIMARY} ${box} ${grow}`}
+            className={`${OUTLINE} ${box} ${grow}`}
             onClick={() =>
               void run('connect', async () => {
                 const sent = await sendConnectionRequest(userId);
@@ -128,27 +141,61 @@ export default function ConnectButton({
           </button>
         ) : null}
 
-        {status.state === 'outgoing' && id ? (
+        {status.state === 'outgoing' && id && !confirmWithdraw ? (
           <>
-            <span className={`${STATUS} ${box} ${grow} justify-center bg-[#eef2ff] text-[#3525cd]`}>
+            <span className={`${STATUS} ${box} ${grow} justify-center border border-[#cbd2db] text-[#4b5563]`}>
               <Clock3 className={ICON} strokeWidth={2.2} aria-hidden="true" />
               Request sent
             </span>
-            <button
-              type="button"
-              disabled={busy !== null}
-              className={`${QUIET} ${box}`}
-              onClick={() =>
-                void run('withdraw', async () => {
-                  await withdrawConnection(id);
-                  return { state: 'none' };
-                })
-              }
-            >
-              {busy === 'withdraw' ? spinner : null}
-              Withdraw
-            </button>
+            {/* Withdraw is the rarer choice: one step away, in the More menu. */}
+            <MoreMenu
+              size={size}
+              label={name ? `More options for your request to ${name}` : 'More options for your request'}
+              items={[
+                {
+                  label: 'Withdraw request',
+                  icon: <Undo2 className="h-4 w-4 shrink-0" strokeWidth={2.2} aria-hidden="true" />,
+                  onSelect: () => setConfirmWithdraw(true),
+                },
+              ]}
+            />
           </>
+        ) : null}
+
+        {status.state === 'outgoing' && id && confirmWithdraw ? (
+          // The warning before a withdrawal: it cannot be taken back.
+          <div role="alertdialog" aria-label="Withdraw request" className="flex w-full max-w-xs flex-col gap-2 rounded-lg border border-[#e2e6ec] bg-[#f9fafb] p-3">
+            <p className="text-[12px] leading-5 text-[#374151]">
+                Withdraw your request{name ? ` to ${name}` : ''}? It disappears from their invitations, and you cannot send{' '}
+                {name ? 'them' : 'this person'} a new request for {WITHDRAW_COOLDOWN_DAYS} days.
+              </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                autoFocus
+                disabled={busy !== null}
+                className={`${BASE} ${SIZE.sm.box} bg-[#b00020] text-white hover:bg-[#8f001a]`}
+                onClick={() =>
+                  void run('withdraw', async () => {
+                    await withdrawConnection(id);
+                    setConfirmWithdraw(false);
+                    return { state: 'none', retryAfter: new Date(Date.now() + WITHDRAW_COOLDOWN_DAYS * 86_400_000).toISOString() };
+                  })
+                }
+              >
+                {busy === 'withdraw' ? spinner : null}
+                Withdraw
+              </button>
+              <button
+                type="button"
+                disabled={busy !== null}
+                className={`${QUIET} ${SIZE.sm.box}`}
+                onClick={() => setConfirmWithdraw(false)}
+              >
+                Keep request
+              </button>
+            </div>
+          </div>
         ) : null}
 
         {status.state === 'incoming' && id ? (
@@ -185,7 +232,7 @@ export default function ConnectButton({
         ) : null}
 
         {status.state === 'connected' ? (
-          <span className={`${STATUS} ${box} ${grow} justify-center bg-[#e8f5e9] text-[#0d6b06]`}>
+          <span className={`${STATUS} ${box} ${grow} justify-center text-[#4b5563]`}>
             <UserCheck className={ICON} strokeWidth={2.2} aria-hidden="true" />
             Connected
           </span>
