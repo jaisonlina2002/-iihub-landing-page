@@ -113,7 +113,7 @@ describe('My network page', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'More actions for Person 1' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Block' }));
     expect(blockPerson).not.toHaveBeenCalled(); // choosing Block only asks
-    expect(screen.getByRole('alertdialog', { name: 'Block Person 1' })).toHaveTextContent(/can no longer find you/);
+    expect(screen.getByRole('alertdialog', { name: 'Block Person 1' })).toHaveTextContent(/won't be able to see your profile/);
     await userEvent.click(screen.getByRole('button', { name: 'Confirm block' }));
 
     expect(blockPerson).toHaveBeenCalledWith('u1');

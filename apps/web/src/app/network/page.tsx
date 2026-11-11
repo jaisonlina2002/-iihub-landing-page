@@ -49,12 +49,12 @@ import { ListSkeleton } from '@/components/app/PageSkeletons';
 
 type Tab = 'connections' | 'requests' | 'suggestions' | 'following' | 'blocked';
 
-const TABS: ReadonlyArray<readonly [Tab, string, LucideIcon, string]> = [
-  ['connections', 'Connections', Users, 'People you are connected with.'],
-  ['requests', 'Requests', Inbox, 'Invitations you received, and the ones you sent.'],
-  ['suggestions', 'People you may know', UserPlus, 'People who share your college, workplace, connections or city.'],
-  ['following', 'Following', Building2, 'Organisations whose posts reach your notifications.'],
-  ['blocked', 'Blocked', Ban, 'People who cannot find you, see your profile or contact you.'],
+const TABS: ReadonlyArray<readonly [Tab, string, LucideIcon]> = [
+  ['connections', 'Connections', Users],
+  ['requests', 'Requests', Inbox],
+  ['suggestions', 'People you may know', UserPlus],
+  ['following', 'Following', Building2],
+  ['blocked', 'Blocked', Ban],
 ];
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]';
@@ -306,9 +306,7 @@ function ConnectionsTab() {
         state={state}
         label="Loading your connections…"
         empty={
-          <Empty icon={Users} title="No connections yet">
-            Connect from a profile, a post or People you may know.
-          </Empty>
+          <Empty icon={Users} title="No connections yet" />
         }
       >
         {state.items.map((c) => (
@@ -341,7 +339,7 @@ function ConnectionsTab() {
               confirming === c.id ? (
                 <Confirm
                   label={`Block ${c.user.fullName}`}
-                  text={`Block ${firstName(c.user)}? Your connection ends, and they can no longer find you, see your profile or contact you. You can unblock them later from Blocked.`}
+                  text={`Block ${firstName(c.user)}? They won't be able to see your profile or contact you.`}
                   confirm="Confirm block"
                   cancel="Cancel"
                   busy={busy}
@@ -384,7 +382,7 @@ function RequestsTab() {
       <List
         state={incoming}
         label="Loading requests you received…"
-        empty={<p className="px-4 py-5 text-sm text-[#565e74] sm:px-5">No invitations waiting for you.</p>}
+        empty={<p className="px-4 py-5 text-sm text-[#6b7280] sm:px-5">No pending invitations</p>}
       >
         {incoming.items.map((r) => (
           <Row
@@ -393,7 +391,7 @@ function RequestsTab() {
             href={profileHref(r.user)}
             avatarUrl={r.user.avatarUrl}
             sub={personSub(r.user)}
-            meta={since(r.requestedAt) ? `Wants to connect · ${since(r.requestedAt)}` : 'Wants to connect'}
+            meta={since(r.requestedAt) || null}
             actions={
               <>
                 <button
@@ -422,7 +420,7 @@ function RequestsTab() {
       <List
         state={outgoing}
         label="Loading requests you sent…"
-        empty={<p className="px-4 py-5 text-sm text-[#565e74] sm:px-5">You have no pending requests.</p>}
+        empty={<p className="px-4 py-5 text-sm text-[#6b7280] sm:px-5">No sent requests</p>}
       >
         {outgoing.items.map((r) => (
           <Row
@@ -446,7 +444,7 @@ function RequestsTab() {
               withdrawing === r.id ? (
                 <Confirm
                   label={`Withdraw request to ${r.user.fullName}`}
-                  text={`Withdraw your request to ${firstName(r.user)}? It disappears from their invitations, and you cannot send them a new request for ${WITHDRAW_COOLDOWN_DAYS} days.`}
+                  text={`Withdraw request? You can't invite ${firstName(r.user)} again for ${WITHDRAW_COOLDOWN_DAYS} days.`}
                   confirm="Withdraw"
                   cancel="Keep request"
                   busy={busy === r.id}
@@ -477,9 +475,7 @@ function FollowingTab() {
         state={state}
         label="Loading organisations you follow…"
         empty={
-          <Empty icon={Building2} title="You are not following any organisations yet">
-            Follow an organisation from its page to see its posts in your notifications.
-          </Empty>
+          <Empty icon={Building2} title="Not following any organisations" />
         }
       >
         {state.items.map((f) => (
@@ -571,7 +567,7 @@ function SuggestionsTab() {
   if (data.items.length === 0) {
     return (
       <Empty icon={UserPlus} title="No suggestions yet">
-        {data.reason ? NO_SUGGESTIONS[data.reason] : 'Add your college or workplace to your profile to see people you may know.'}
+        {data.reason ? NO_SUGGESTIONS[data.reason] : 'Add your college or workplace to get suggestions.'}
       </Empty>
     );
   }
@@ -628,9 +624,7 @@ function BlockedTab() {
         state={state}
         label="Loading people you blocked…"
         empty={
-          <Empty icon={Ban} title="You have not blocked anyone">
-            Block someone from the More menu on their profile or in your connections.
-          </Empty>
+          <Empty icon={Ban} title="No blocked people" />
         }
       >
         {state.items.map((b) => (
@@ -733,7 +727,6 @@ export default function NetworkPage() {
         <section aria-labelledby={`network-tab-${tab}`} className={CARD}>
           <header className="border-b border-[#eef0f3] px-4 py-4 sm:px-5">
             <h2 className="text-base font-semibold text-[#0b1c30]">{current[1]}</h2>
-            <p className="mt-0.5 text-[13px] text-[#6b7280]">{current[3]}</p>
           </header>
           <div id="network-panel" role="tabpanel" aria-labelledby={`network-tab-${tab}`}>
             {tab === 'connections' ? <ConnectionsTab /> : null}

@@ -1,6 +1,6 @@
 'use client';
 
-import { CircleCheck, CircleX, KeyRound, Laptop, LogOut, Mail, MonitorSmartphone, Smartphone, Timer, TriangleAlert } from 'lucide-react';
+import { CircleCheck, CircleX, Laptop, LogOut, Smartphone, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import {
@@ -125,7 +125,7 @@ export function SessionsCard() {
     setError(null);
     try {
       await signOutSession(session.id);
-      setNotice(`${session.device} was signed out.`);
+      setNotice(`Signed out of ${session.device}`);
       await load();
     } catch (cause) {
       setError(getErrorMessage(cause));
@@ -139,7 +139,7 @@ export function SessionsCard() {
     setError(null);
     try {
       const revoked = await signOutOtherSessions();
-      setNotice(revoked > 0 ? `${revoked} other session${revoked === 1 ? '' : 's'} signed out.` : 'No other sessions were open.');
+      setNotice(revoked > 0 ? `Signed out of ${revoked} other device${revoked === 1 ? '' : 's'}` : 'No other devices were signed in');
       await load();
     } catch (cause) {
       setError(getErrorMessage(cause));
@@ -157,7 +157,7 @@ export function SessionsCard() {
       <section aria-labelledby="sessions-devices">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h3 id="sessions-devices" className="text-[15px] font-semibold text-[#0b1c30]">
-            Where you are signed in
+            Where you&apos;re signed in
           </h3>
           {!loading && sessions.length > 0 ? (
             <span className="text-[13px] text-[#6b7280]">
@@ -165,36 +165,6 @@ export function SessionsCard() {
             </span>
           ) : null}
         </div>
-        <p className="mt-1 text-[13px] leading-5 text-[#565e74]">
-          We show the browser and the network of each device. The network is shortened so it cannot point at one address,
-          and a device you have not used for six months is removed.
-        </p>
-
-        {/* The rules, as plain facts: what keeps you signed in and what ends it. */}
-        <ul aria-label="How sessions work" className="mt-3 grid gap-x-6 gap-y-2 text-[13px] text-[#374151] sm:grid-cols-2">
-          <li className="flex items-start gap-2">
-            <MonitorSmartphone className="mt-0.5 h-4 w-4 shrink-0 text-[#6b7280]" strokeWidth={1.8} aria-hidden="true" />
-            Up to {SESSION_POLICY.maxDevices} devices at once; signing in on another ends the oldest.
-          </li>
-          <li className="flex items-start gap-2">
-            <Timer className="mt-0.5 h-4 w-4 shrink-0 text-[#6b7280]" strokeWidth={1.8} aria-hidden="true" />
-            Signed out after {SESSION_POLICY.idleMinutes} minutes without activity, and every {SESSION_POLICY.lifetimeDays} days.
-          </li>
-          <li className="flex items-start gap-2">
-            <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-[#6b7280]" strokeWidth={1.8} aria-hidden="true" />
-            A device that passed the emailed code is remembered for {SESSION_POLICY.rememberedDays} days.
-          </li>
-          <li className="flex items-start gap-2">
-            <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#6b7280]" strokeWidth={1.8} aria-hidden="true" />
-            <span>
-              We email you when a new device signs in. Always on, with{' '}
-              <a href="#notifications-alerts" className="font-semibold text-[#3525cd] hover:underline">
-                Account &amp; Security alerts
-              </a>
-              .
-            </span>
-          </li>
-        </ul>
 
         {error ? (
           <p role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
@@ -211,7 +181,7 @@ export function SessionsCard() {
         {loading ? (
           <SettingsRowsSkeleton label="Loading your sessions…" rows={2} />
         ) : sessions.length === 0 ? (
-          <p className="mt-4 text-sm text-[#565e74]">No active sessions.</p>
+          <p className="mt-4 text-sm text-[#6b7280]">No active sessions</p>
         ) : (
           <div className="mt-4 overflow-hidden rounded-xl border border-[#e2e6ec] bg-white">
             {current.length > 0 ? (
@@ -232,13 +202,9 @@ export function SessionsCard() {
                   ))}
                 </ul>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#eef0f3] px-4 py-3">
-                  <p className="text-[13px] text-[#565e74]">
-                    Don&apos;t recognise a device? Sign it out, then{' '}
-                    <a href="#password-security" className="font-semibold text-[#3525cd] hover:underline">
-                      change your password
-                    </a>
-                    .
-                  </p>
+                  <a href="#password-security" className="text-[13px] font-semibold text-[#3525cd] hover:underline">
+                    Change password
+                  </a>
                   <button
                     type="button"
                     onClick={() => void endOthers()}
@@ -252,10 +218,26 @@ export function SessionsCard() {
                 </div>
               </>
             ) : (
-              <p className="border-t border-[#eef0f3] px-4 py-3 text-[13px] text-[#565e74]">You are not signed in anywhere else.</p>
+              <p className="border-t border-[#eef0f3] px-4 py-3 text-[13px] text-[#6b7280]">No other devices</p>
             )}
           </div>
         )}
+
+        <dl className="mt-3 grid gap-y-1 text-[13px] sm:grid-cols-[auto_1fr] sm:gap-x-6">
+          <dt className="text-[#6b7280]">Sign-out</dt>
+          <dd className="text-[#374151]">
+            After {SESSION_POLICY.idleMinutes} min idle or {SESSION_POLICY.lifetimeDays} days · up to {SESSION_POLICY.maxDevices} devices
+          </dd>
+          <dt className="text-[#6b7280]">Remembered devices</dt>
+          <dd className="text-[#374151]">{SESSION_POLICY.rememberedDays} days after the email code</dd>
+          <dt className="text-[#6b7280]">New sign-in alerts</dt>
+          <dd className="text-[#374151]">
+            On ·{' '}
+            <a href="#notifications-alerts" className="font-semibold text-[#3525cd] hover:underline">
+              Manage
+            </a>
+          </dd>
+        </dl>
       </section>
 
       <section aria-labelledby="sessions-history">
@@ -269,11 +251,10 @@ export function SessionsCard() {
             </span>
           ) : null}
         </div>
-        <p className="mt-1 text-[13px] text-[#565e74]">Every sign-in and every failed attempt on your account, newest first.</p>
         {loading ? (
           <SettingsRowsSkeleton label="Loading your sign-ins…" rows={3} className="space-y-2" />
         ) : events.length === 0 ? (
-          <p className="mt-4 text-sm text-[#565e74]">No sign-ins yet.</p>
+          <p className="mt-4 text-sm text-[#6b7280]">No sign-ins yet</p>
         ) : (
           <ol className="mt-4 overflow-hidden rounded-xl border border-[#e2e6ec] bg-white">
             {events.slice(0, 10).map((event, index) => {
