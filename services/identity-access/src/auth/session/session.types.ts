@@ -6,6 +6,13 @@ export interface SessionRecord {
   refreshHash: string;
   createdAt: number;
   lastSeenAt: number;
+  /**
+   * The last REAL user action (M2-6-16A). The idle window is measured
+   * against this, not against lastSeenAt: a tab that only polls must not keep
+   * a session alive. Absent on a session created before this field existed -
+   * such a session is treated as if it had just been active.
+   */
+  lastActiveAt?: number;
   /** createdAt + absolute lifetime; refresh never extends it. */
   expiresAt: number;
   /**
@@ -50,6 +57,12 @@ export interface LiveSession {
   id: string;
   createdAt: Date;
   lastSeenAt: Date;
+  /**
+   * The last REAL user action (M2-6-16A). The idle timeout is measured
+   * against this, so it - not lastSeenAt - says how long the person has been
+   * away.
+   */
+  lastActiveAt: Date;
   /** The device this session belongs to, when it was recorded. */
   deviceHash?: string;
 }

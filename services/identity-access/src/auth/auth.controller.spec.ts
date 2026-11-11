@@ -13,6 +13,7 @@ import { LoginDto } from './dto/login.dto';
 import { RegistrationService } from './registration/registration.service';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
 import { SessionService } from './session/session.service';
+import { SessionEvictionNotifier } from './session/session-eviction.notifier';
 import { SignInDeviceService } from './session/sign-in-device.service';
 import { TrustedDeviceService } from './session/trusted-device.service';
 
@@ -45,7 +46,12 @@ describe('AuthController', () => {
     })),
   };
 
-  const mockAudit = {
+  // M2-6-16B: the sign-in tells the person when another session was signed out.
+const mockEvictions = {
+  notify: jest.fn<SessionEvictionNotifier['notify']>(async () => undefined),
+};
+
+const mockAudit = {
     logAction: jest.fn<AuditService['logAction']>(async () => undefined),
   };
 
@@ -153,6 +159,12 @@ describe('AuthController', () => {
         {
           provide: SignInDeviceService,
           useValue: mockSignInDevice,
+        },
+        {
+          // M2-6-16B: the sign-in tells the person when another session was
+          // signed out.
+          provide: SessionEvictionNotifier,
+          useValue: mockEvictions,
         },
         {
           provide: AuditService,

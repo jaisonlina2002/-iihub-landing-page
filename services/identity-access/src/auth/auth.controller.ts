@@ -36,7 +36,7 @@ import {
   parseCookies,
   serializeCookie,
 } from './session/cookie.util';
-import { CurrentSession, Public } from './session/session.decorators';
+import { BackgroundRequest, CurrentSession, Public } from './session/session.decorators';
 import {
   SESSION_ABSOLUTE_LIFETIME_SECONDS,
   TRUSTED_DEVICE_LIFETIME_SECONDS,
@@ -44,6 +44,7 @@ import {
 import { SessionExpiredException } from './session/session-expired.exception';
 import { sessionCookies } from './session/session-cookies';
 import { SessionService } from './session/session.service';
+import { SessionEvictionNotifier } from './session/session-eviction.notifier';
 import { SignInDeviceService } from './session/sign-in-device.service';
 import { TrustedDeviceService } from './session/trusted-device.service';
 import type { SessionPrincipal } from './session/session.types';
@@ -78,6 +79,7 @@ export class AuthController {
     private readonly sessionService: SessionService,
     private readonly trustedDevices: TrustedDeviceService,
     private readonly signInDevice: SignInDeviceService,
+    private readonly evictions: SessionEvictionNotifier,
     private readonly audit: AuditService,
   ) {}
 
@@ -172,6 +174,9 @@ export class AuthController {
         ipAddress: request.ip,
       });
       const tokens = await this.sessionService.createSession(user.userId, device.deviceHash);
+      // M2-6-16B: if this sign-in pushed the person past three devices, tell
+      // them which session was signed out.
+      await this.evictions.notify(user.userId, tokens.evictedSessionIds);
 
       await this.audit.logAction({
         actorId: user.userId,
@@ -267,6 +272,7 @@ export class AuthController {
    * clients) or the httpOnly refresh cookie (browser flow).
    */
   @Public()
+  @BackgroundRequest()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(
@@ -404,6 +410,7 @@ export class AuthController {
       ipAddress: request.ip,
     });
     const tokens = await this.sessionService.createSession(account.id, device.deviceHash);
+    await this.evictions.notify(account.id, tokens.evictedSessionIds);
 
     await this.audit.logAction({
       actorId: account.id,

@@ -19,6 +19,7 @@ import {
 import { generateUsername, type RequestContext } from '../registration/registration.service';
 import type { CreatedSession } from '../session/session.types';
 import { SessionService } from '../session/session.service';
+import { SessionEvictionNotifier } from '../session/session-eviction.notifier';
 import { SignInDeviceService } from '../session/sign-in-device.service';
 import type { GoogleConfirmDto } from './dto/google-confirm.dto';
 import type { GoogleOAuthClient, GoogleProfile } from './google-oauth.client';
@@ -61,6 +62,7 @@ export class GoogleAuthService {
     private readonly audit: AuditService,
     private readonly sessions: SessionService,
     private readonly signInDevice: SignInDeviceService,
+    private readonly evictions: SessionEvictionNotifier,
     private readonly store: GoogleSessionStore,
     @Inject(GOOGLE_OAUTH_CLIENT) private readonly client: GoogleOAuthClient,
   ) {}
@@ -324,6 +326,8 @@ export class GoogleAuthService {
       ipAddress: context.ipAddress,
     });
     const tokens = await this.sessions.createSession(userId, device.deviceHash);
+    // M2-6-16B: tell the person if this sign-in signed another session out.
+    await this.evictions.notify(userId, tokens.evictedSessionIds);
     await this.audit.logAction({
       actorId: userId,
       actorType: 'user',

@@ -83,6 +83,8 @@ describe('OrgAuthController.register', () => {
       {} as never,
       {} as never,
       {} as never,
+      // M2-6-16B: the eviction notifier.
+      {} as never,
       {} as never,
     );
     return { controller, orgRegistration };

@@ -98,13 +98,13 @@ describeRedis('SessionService (Redis)', () => {
       expect(raw).not.toContain(secret);
     });
 
-    it('expires the Redis key no later than the 7-day absolute lifetime', async () => {
+    it('expires the Redis key no later than the 30-day absolute lifetime', async () => {
       const userId = newUser();
       await sessions.createSession(userId);
       const ttl = await redis.ttl(sessionKey(userId));
 
-      expect(ttl).toBeGreaterThan(7 * 24 * 3600 - 10);
-      expect(ttl).toBeLessThanOrEqual(7 * 24 * 3600);
+      expect(ttl).toBeGreaterThan(30 * 24 * 3600 - 10);
+      expect(ttl).toBeLessThanOrEqual(30 * 24 * 3600);
     });
   });
 
@@ -194,19 +194,24 @@ describeRedis('SessionService (Redis)', () => {
     });
   });
 
-  describe('absolute lifetime (7 days)', () => {
-    it('ends the session after 7 days however active it is', async () => {
-      const created = await sessions.createSession(newUser());
+  describe('absolute lifetime (30 days)', () => {
+    it('ends the session after 30 days however active it is', async () => {
+      const userId = newUser();
+      const created = await sessions.createSession(userId);
       let refreshToken = created.refreshToken;
 
-      // Stay active: refresh every 25 minutes up to just short of 7 days.
-      const steps = Math.floor((7 * 24 * 60 - 1) / 25);
+      // Stay active: a real user action every 25 minutes up to just short of
+      // 30 days. Since M2-6-16A a refresh alone does not count as activity, so
+      // the test records an action each round - that is what "however active
+      // it is" has to mean now.
+      const steps = Math.floor((30 * 24 * 60 - 1) / 25);
       for (let i = 0; i < steps; i++) {
         clock.advanceMinutes(25);
+        await sessions.recordActivity(userId, created.sessionId);
         ({ refreshToken } = await sessions.refresh(refreshToken));
       }
 
-      clock.advanceMinutes(25); // now past 7 days since login
+      clock.advanceMinutes(25); // now past 30 days since login
       await rejects(sessions.refresh(refreshToken));
     });
   });

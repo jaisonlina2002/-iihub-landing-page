@@ -33,9 +33,10 @@ const me = {
   portfolio: '',
 };
 
-jest.mock('./useMe', () => ({
-  useMe: () => ({ me, error: null }),
-}));
+// The panel draws placeholder shapes while the profile is still being read, so
+// the mock has to be able to say "still loading" as well as "loaded".
+const mockUseMe = jest.fn<{ me: typeof me | null; error: string | null }, []>(() => ({ me, error: null }));
+jest.mock('./useMe', () => ({ useMe: () => mockUseMe() }));
 jest.mock('@/components/account/AccountSections', () => ({
   useAccountDetails: () => ({ fullName: 'Abhishek Patel', emailVerified: true }),
   ResumeCard: () => <section aria-label="Resume">resume card</section>,
@@ -49,6 +50,7 @@ jest.mock('@/lib/api/activity', () => ({
 // Unless a test says otherwise, the person has no activity yet.
 beforeEach(() => {
   mockFetchActivity.mockReset().mockResolvedValue([]);
+  mockUseMe.mockReset().mockReturnValue({ me, error: null });
   // Visibility switches live in localStorage; every test starts neutral.
   window.localStorage.clear();
 });
@@ -110,6 +112,32 @@ describe('Profile panel', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Edit skills and links' })[0]);
     expect(heard).toEqual(['education', 'skills']);
     window.removeEventListener('iihub:edit-profile', listen);
+  });
+
+  describe('while the profile is still loading', () => {
+    it('draws placeholder shapes instead of the empty-state wording', () => {
+      mockUseMe.mockReturnValue({ me: null, error: null });
+      render(<ProfilePanel />);
+
+      // The empty-state wording would read as "you have nothing here yet".
+      expect(screen.queryByText('Tell people who you are and what you build.')).toBeNull();
+      expect(screen.queryByText('Nothing here yet —')).toBeNull();
+      expect(screen.queryByText(/Your profile$/)).toBeNull();
+
+      // The shapes are there instead, and they are hidden from screen readers
+      // (the real text arrives later).
+      const shapes = Array.from(document.querySelectorAll('[data-skeleton="line"]'));
+      expect(shapes.length).toBeGreaterThan(0);
+      for (const shape of shapes) expect(shape).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    it('still shows the section cards, so the panel does not change shape', () => {
+      mockUseMe.mockReturnValue({ me: null, error: null });
+      render(<ProfilePanel />);
+      expect(screen.getByRole('region', { name: 'Profile' })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Education' })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Work Experience' })).toBeInTheDocument();
+    });
   });
 
   describe('section visibility (privacy)', () => {

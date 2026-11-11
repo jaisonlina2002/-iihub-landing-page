@@ -4,35 +4,65 @@
  * concurrent requests - a read-then-write from Node could be interleaved.
  *
  * KEYS[1] is always session:<userId>. Every field is a session id whose value
- * is JSON: { refreshHash, createdAt, lastSeenAt, expiresAt } (epoch ms).
- * `now` is passed in rather than read from Redis TIME so the app's clock is
- * the single source of truth (and tests can move it).
+ * is JSON: { refreshHash, createdAt, lastSeenAt, lastActiveAt, expiresAt }
+ * (epoch ms). `now` is passed in rather than read from Redis TIME so the app's
+ * clock is the single source of truth (and tests can move it).
  */
 
+/**
+ * The ONE liveness rule (M2-6-16A).
+ *
+ * A session is alive while it is inside the idle window AND before its
+ * absolute cap. The idle window is measured against lastActiveAt - the last
+ * REAL user action - and NOT against lastSeenAt. That is what makes a tab
+ * that only polls (the bell's unread count, the socket heartbeat, a token
+ * refresh) go idle after an hour instead of living forever.
+ *
+ * A session with no lastActiveAt yet - one created before this field existed
+ * - falls back to lastSeenAt, so the upgrade does not sign anybody out.
+ */
 const IS_ALIVE = `
 local function alive(s, now, idleMs)
-  return (now - s.lastSeenAt) < idleMs and now < s.expiresAt
+  local last = s.lastActiveAt or s.lastSeenAt
+  return (now - last) < idleMs and now < s.expiresAt
 end
 `;
 
 /**
- * ARGV: now, idleMs, maxSessions, sessionId, recordJson, keyTtlSeconds
- * Returns the ids evicted to make room (oldest first).
+ * ARGV: now, idleMs, maxSessions, sessionId, recordJson, keyTtlSeconds, deviceHash
+ * Returns the ids evicted to make room (least recently used first).
+ *
+ * M2-6-16B: a browser that signs in again REPLACES its own session - the
+ * deviceHash argument names the device, and any live session with the same
+ * device is dropped before the count is taken. Otherwise signing in twice
+ * from one browser would use two of the three slots and sign the person out
+ * somewhere else.
  */
 export const CREATE_SESSION_SCRIPT = `${IS_ALIVE}
 local now, idleMs, max = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
+local deviceHash = ARGV[7]
 local fields = redis.call('HGETALL', KEYS[1])
 local live = {}
 for i = 1, #fields, 2 do
   local s = cjson.decode(fields[i + 1])
   if alive(s, now, idleMs) then
-    table.insert(live, { id = fields[i], createdAt = s.createdAt })
+    if deviceHash ~= '' and s.deviceHash == deviceHash then
+      -- The same device: replace its own session rather than adding one.
+      redis.call('HDEL', KEYS[1], fields[i])
+    else
+      -- M2-6-16B: least recently USED goes first. A session that was active a
+      -- moment ago is worth more than one that was only created earlier.
+      table.insert(live, { id = fields[i], createdAt = s.createdAt, lastActiveAt = s.lastActiveAt or s.lastSeenAt })
+    end
   else
     -- Dead sessions are pruned first so they never cost a live one its slot.
     redis.call('HDEL', KEYS[1], fields[i])
   end
 end
-table.sort(live, function(a, b) return a.createdAt < b.createdAt end)
+table.sort(live, function(a, b)
+  if a.lastActiveAt ~= b.lastActiveAt then return a.lastActiveAt < b.lastActiveAt end
+  return a.createdAt < b.createdAt
+end)
 local evicted = {}
 while #live >= max do
   local oldest = table.remove(live, 1)
@@ -47,7 +77,13 @@ return evicted
 
 /**
  * ARGV: now, idleMs, sessionId
- * Returns 1 and slides the idle window if the session is alive, else 0.
+ * Returns 1 and slides lastSeenAt if the session is alive, else 0.
+ *
+ * This is the "seen" touch: any authenticated request, including the
+ * background ones. It does NOT move lastActiveAt, so it cannot keep an idle
+ * session alive on its own (M2-6-16A). A session that is past the idle window
+ * is refused AND deleted here, which is why a background poll on an abandoned
+ * tab eventually answers 401.
  */
 export const TOUCH_SESSION_SCRIPT = `${IS_ALIVE}
 local now, idleMs = tonumber(ARGV[1]), tonumber(ARGV[2])
@@ -60,6 +96,36 @@ if not alive(s, now, idleMs) then
 end
 s.lastSeenAt = now
 redis.call('HSET', KEYS[1], ARGV[3], cjson.encode(s))
+return 1
+`;
+
+/**
+ * ARGV: now, idleMs, sessionId, minIntervalMs
+ * Returns 1 and slides lastActiveAt (and lastSeenAt) when the session is alive
+ * AND the last real action was more than minIntervalMs ago, else 0.
+ *
+ * The idle window is measured against lastActiveAt, so a session whose owner
+ * has not done anything for the whole window is refused - even though the
+ * session was seen a moment ago. The once-a-minute floor keeps a burst of
+ * clicks from writing to Redis on every keystroke (M2-6-16A).
+ */
+export const TOUCH_ACTIVITY_SCRIPT = `${IS_ALIVE}
+local now, idleMs, minInterval = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
+local raw = redis.call('HGET', KEYS[1], ARGV[4])
+if not raw then return 0 end
+local s = cjson.decode(raw)
+if not alive(s, now, idleMs) then
+  redis.call('HDEL', KEYS[1], ARGV[4])
+  return 0
+end
+local last = s.lastActiveAt or s.lastSeenAt
+if (now - last) < minInterval then
+  -- Too soon to count as a new action, but the session is alive.
+  return 1
+end
+s.lastActiveAt = now
+s.lastSeenAt = now
+redis.call('HSET', KEYS[1], ARGV[4], cjson.encode(s))
 return 1
 `;
 
@@ -89,6 +155,8 @@ local now, idleMs = tonumber(ARGV[1]), tonumber(ARGV[2])
 local raw = redis.call('HGET', KEYS[1], ARGV[3])
 if not raw then return 0 end
 local s = cjson.decode(raw)
+-- M2-6-16A: a refresh is refused once the session is idle. Polling for a new
+-- token must not be a way to keep an abandoned session alive.
 if not alive(s, now, idleMs) then
   redis.call('HDEL', KEYS[1], ARGV[3])
   return 0

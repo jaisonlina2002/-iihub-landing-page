@@ -8,6 +8,7 @@ import { REDIS_CLIENT } from '../../redis/redis.constants';
 import {
   MAX_SESSIONS_PER_USER,
   SESSION_ABSOLUTE_LIFETIME_SECONDS,
+  SESSION_ACTIVITY_MIN_INTERVAL_MS,
   SESSION_IDLE_TIMEOUT_SECONDS,
   sessionKey,
 } from './session.constants';
@@ -16,6 +17,7 @@ import {
   CREATE_SESSION_SCRIPT,
   REAP_SESSION_SCRIPT,
   ROTATE_REFRESH_SCRIPT,
+  TOUCH_ACTIVITY_SCRIPT,
   TOUCH_SESSION_SCRIPT,
 } from './session.scripts';
 import type {
@@ -68,6 +70,8 @@ export class SessionService {
       refreshHash: sha256(refreshSecret),
       createdAt: now,
       lastSeenAt: now,
+      // A fresh session counts as active: the person just signed in.
+      lastActiveAt: now,
       expiresAt: now + SESSION_ABSOLUTE_LIFETIME_SECONDS * 1000,
       ...(deviceHash ? { deviceHash } : {}),
     };
@@ -82,6 +86,7 @@ export class SessionService {
       sessionId,
       JSON.stringify(record),
       SESSION_ABSOLUTE_LIFETIME_SECONDS,
+      deviceHash ?? '',
     )) as string[];
 
     return {
@@ -91,8 +96,18 @@ export class SessionService {
     };
   }
 
-  /** Verifies the JWT, then requires a live session and slides its idle window. */
-  async authenticate(accessToken: string): Promise<SessionPrincipal> {
+  /**
+   * Verifies the JWT, then requires a live session.
+   *
+   * `countsAsActivity` is false for a BACKGROUND request (M2-6-16A): it checks
+   * the session but does not count as a user action, so polling alone cannot
+   * keep an abandoned session alive. A user-initiated request counts and
+   * moves lastActiveAt, at most once a minute.
+   */
+  async authenticate(
+    accessToken: string,
+    countsAsActivity = true,
+  ): Promise<SessionPrincipal> {
     let payload: AccessTokenPayload;
     try {
       payload = await this.jwt.verifyAsync<AccessTokenPayload>(accessToken);
@@ -106,17 +121,41 @@ export class SessionService {
       throw new SessionExpiredException();
     }
 
+    const now = Date.now();
     const alive = await this.redis.eval(
-      TOUCH_SESSION_SCRIPT,
+      countsAsActivity ? TOUCH_ACTIVITY_SCRIPT : TOUCH_SESSION_SCRIPT,
       1,
       sessionKey(payload.sub),
-      Date.now(),
+      now,
       IDLE_TIMEOUT_MS,
-      payload.sid,
+      ...(countsAsActivity ? [SESSION_ACTIVITY_MIN_INTERVAL_MS, payload.sid] : [payload.sid]),
     );
     if (alive !== 1) throw new SessionExpiredException();
 
     return { userId: payload.sub, sessionId: payload.sid };
+  }
+
+  /**
+   * Records that the person did something (M2-6-16A).
+   *
+   * The browser calls POST /api/session/activity after a scroll, click,
+   * keypress, touch, page change or the tab becoming visible. It moves
+   * lastActiveAt, so the idle timeout measures real activity and not polling.
+   *
+   * At most once a minute: a burst of clicks must not write to Redis on every
+   * keystroke. Returns false when the session is gone or idle.
+   */
+  async recordActivity(userId: string, sessionId: string): Promise<boolean> {
+    const alive = await this.redis.eval(
+      TOUCH_ACTIVITY_SCRIPT,
+      1,
+      sessionKey(userId),
+      Date.now(),
+      IDLE_TIMEOUT_MS,
+      SESSION_ACTIVITY_MIN_INTERVAL_MS,
+      sessionId,
+    );
+    return alive === 1;
   }
 
   /**
@@ -180,20 +219,25 @@ export class SessionService {
    * The user's LIVE sessions, oldest first (M2-6-12A).
    *
    * A session is live while it is inside the idle window and before its
-   * absolute cap - the same rule the guard applies. Dead sessions are not
-   * listed: they are already rejected, so showing them would be noise.
+   * absolute cap - the same rule the guard applies, measured against the last
+   * REAL user action (M2-6-16A). Dead sessions are not listed: they are
+   * already rejected, so showing them would be noise.
    */
   async listSessions(userId: string): Promise<LiveSession[]> {
     const now = Date.now();
     const fields = await this.redis.hgetall(sessionKey(userId));
     return Object.entries(fields)
       .map(([id, raw]) => ({ id, record: JSON.parse(raw) as SessionRecord }))
-      .filter(({ record }) => now - record.lastSeenAt < IDLE_TIMEOUT_MS && now < record.expiresAt)
+      .filter(({ record }) => {
+        const last = record.lastActiveAt ?? record.lastSeenAt;
+        return now - last < IDLE_TIMEOUT_MS && now < record.expiresAt;
+      })
       .sort((a, b) => a.record.createdAt - b.record.createdAt)
       .map(({ id, record }) => ({
         id,
         createdAt: new Date(record.createdAt),
         lastSeenAt: new Date(record.lastSeenAt),
+        lastActiveAt: new Date(record.lastActiveAt ?? record.lastSeenAt),
         deviceHash: record.deviceHash,
       }));
   }

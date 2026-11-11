@@ -22,6 +22,7 @@ describe('useSessionKeepAlive: stay signed in while someone is using the screen'
   afterEach(() => jest.useRealTimers());
 
   const refreshCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/api/auth/refresh'));
+  const activityCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/api/session/activity'));
 
   it('refreshes once the sign-in cookie is getting old, after recent activity', async () => {
     render(<Probe />);
@@ -56,7 +57,11 @@ describe('useSessionKeepAlive: stay signed in while someone is using the screen'
   });
 
   it('shrugs off a failed refresh and tries again later', async () => {
-    fetchMock.mockRejectedValueOnce(new Error('offline'));
+    // Only the refresh fails; the activity ping (M2-6-16A) still goes out.
+    fetchMock.mockImplementation(async (url: string) => {
+      if (String(url).endsWith('/api/auth/refresh')) throw new Error('offline');
+      return { ok: true };
+    });
     render(<Probe />);
     for (let minute = 0; minute < 24; minute += 1) {
       window.dispatchEvent(new Event('pointerdown'));
@@ -65,5 +70,35 @@ describe('useSessionKeepAlive: stay signed in while someone is using the screen'
       });
     }
     expect(refreshCalls().length).toBeGreaterThanOrEqual(2);
+  });
+
+  // M2-6-16A: the server measures the idle window against real user action,
+  // so the browser tells it. A refresh is a background request and never
+  // counts, so without this ping an active reader would still be signed out.
+  it('tells the server the person is still there, at most every five minutes', async () => {
+    render(<Probe />);
+    for (let minute = 0; minute < 21; minute += 1) {
+      window.dispatchEvent(new Event('pointerdown'));
+      await act(async () => {
+        jest.advanceTimersByTime(MINUTE);
+      });
+    }
+    expect(activityCalls().length).toBeGreaterThanOrEqual(1);
+    expect(activityCalls().length).toBeLessThanOrEqual(Math.ceil(21 / 5));
+    expect(activityCalls()[0][1]).toMatchObject({ method: 'POST', credentials: 'include' });
+  });
+
+  it('does not ping for a screen nobody has touched', async () => {
+    render(<Probe />);
+    // The first half hour still counts as active - the person was just there.
+    await act(async () => {
+      jest.advanceTimersByTime(ACTIVE_WITHIN_MS + MINUTE);
+    });
+    const afterActive = activityCalls().length;
+    // After that, an untouched screen is not reported any more.
+    await act(async () => {
+      jest.advanceTimersByTime(90 * MINUTE);
+    });
+    expect(activityCalls().length).toBe(afterActive);
   });
 });

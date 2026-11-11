@@ -20,6 +20,8 @@ import { previewEducation, previewExperience, type PreviewEntry } from "@/lib/pr
 import type { FeedCertificationEntry, FeedEducationEntry, FeedExperienceEntry } from "@/lib/api/feed";
 import type { ExperienceProject } from "@/lib/profile/entries";
 
+import { SkeletonLine } from "@/components/ui/Skeleton";
+
 import ActivityLog from "./ActivityLog";
 import Avatar from "./Avatar";
 import CoverPicker from "./CoverPicker";
@@ -379,7 +381,15 @@ function SectionCardHeader({
 }
 
 /** One list of entries (education or work), newest first, with an add link when empty. */
-function EntryList({ items, empty, section, cta }: { items: TimelineItem[]; empty: string; section: ProfileSection; cta: string }) {
+function EntryList({ items, empty, section, cta, loading }: { items: TimelineItem[]; empty: string; section: ProfileSection; cta: string; loading?: boolean }) {
+  if (loading) {
+    return (
+      <div className="space-y-2">
+        <SkeletonLine className="h-3 w-2/5" soft />
+        <SkeletonLine className="h-3 w-1/4" soft />
+      </div>
+    );
+  }
   if (items.length === 0) {
     return (
       <p className="text-[11px] text-slate-500">
@@ -443,6 +453,11 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
   const details = useAccountDetails();
   const visibility = useSectionVisibility();
 
+  // While the profile is still being read, the panel draws the shape of the
+  // content it is about to show (a name, a handle, a line of text) instead of
+  // the empty-state wording, which would read as "you have no profile yet".
+  const loading = me === null && error === null;
+
   // Work and study as one timeline, newest first.
   const timeline = useMemo<TimelineItem[]>(() => {
     if (!me) return [];
@@ -488,28 +503,41 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
         <div className="space-y-3 px-4 pb-4 pt-9">
           <div className="space-y-2">
             <div className="flex items-center gap-1.5">
-              <h3 className="truncate text-sm font-black text-[#0F172A]">{displayName}</h3>
+              {loading ? (
+                <SkeletonLine className="h-4 w-32" />
+              ) : (
+                <h3 className="truncate text-sm font-black text-[#0F172A]">{displayName}</h3>
+              )}
               {details?.emailVerified ? (
                 <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0 text-indigo-600" fill="currentColor" role="img" aria-label="Verified">
                   <path d="M10 1.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zm3.7 6.7-4.2 4.2a.75.75 0 0 1-1.06 0L6.3 10.3a.75.75 0 1 1 1.06-1.06l1.6 1.6 3.68-3.7a.75.75 0 1 1 1.06 1.06z" />
                 </svg>
               ) : null}
             </div>
-            {headline ? <p className="leading-4"><span className="inline-block rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-bold text-[#3525cd]">{headline}</span></p> : null}
-            {/* Handle and location as their own rows, so both icons share one left edge and the texts line up. */}
-            {username ? (
-              <p className="flex items-center gap-1.5 text-[11px]">
-                <AtSign className="h-3 w-3 shrink-0 text-slate-400" strokeWidth={2} aria-hidden="true" />
-                <span className="truncate font-semibold text-slate-600">{username}</span>
-              </p>
-            ) : null}
-            {me?.location ? (
-              <p className="flex items-center gap-1.5 text-[11px]">
-                <MapPin className="h-3 w-3 shrink-0 text-slate-400" strokeWidth={2} aria-hidden="true" />
-                {/* A location saved without a space after the comma ("Trichy,TamilNadu") still reads cleanly. */}
-                <span className="truncate text-slate-600">{me.location.replace(/\s*,\s*/, ", ")}</span>
-              </p>
-            ) : null}
+            {loading ? (
+              <>
+                <SkeletonLine className="h-5 w-24" soft />
+                <SkeletonLine className="h-3 w-36" soft />
+              </>
+            ) : (
+              <>
+                {headline ? <p className="leading-4"><span className="inline-block rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-bold text-[#3525cd]">{headline}</span></p> : null}
+                {/* Handle and location as their own rows, so both icons share one left edge and the texts line up. */}
+                {username ? (
+                  <p className="flex items-center gap-1.5 text-[11px]">
+                    <AtSign className="h-3 w-3 shrink-0 text-slate-400" strokeWidth={2} aria-hidden="true" />
+                    <span className="truncate font-semibold text-slate-600">{username}</span>
+                  </p>
+                ) : null}
+                {me?.location ? (
+                  <p className="flex items-center gap-1.5 text-[11px]">
+                    <MapPin className="h-3 w-3 shrink-0 text-slate-400" strokeWidth={2} aria-hidden="true" />
+                    {/* A location saved without a space after the comma ("Trichy,TamilNadu") still reads cleanly. */}
+                    <span className="truncate text-slate-600">{me.location.replace(/\s*,\s*/, ", ")}</span>
+                  </p>
+                ) : null}
+              </>
+            )}
             {me && me.personas.length > 0 ? (
               <p className="flex flex-wrap gap-1.5" aria-label="Roles">
                 {me.personas.slice(0, 3).map((persona) => {
@@ -534,7 +562,12 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
                   <EditSectionButton section="about" label="Edit about me" />
                 </span>
               </div>
-              {me?.about ? (
+              {loading ? (
+                <div className="space-y-1.5 px-3 py-2">
+                  <SkeletonLine className="h-3 w-full" soft />
+                  <SkeletonLine className="h-3 w-4/5" soft />
+                </div>
+              ) : me?.about ? (
                 <p className="whitespace-pre-line break-words px-3 py-2 text-[11px] leading-relaxed text-slate-600">{me.about}</p>
               ) : (
                 <p className="px-3 py-2 text-[11px] text-slate-500">Tell people who you are and what you build.</p>
@@ -555,7 +588,7 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
             visibility={visibility}
             Icon={GraduationCap}
           />
-          <EntryList items={education} empty="Add your school, college or university." section="education" cta="Add education" />
+          <EntryList items={education} empty="Add your school, college or university." section="education" cta="Add education" loading={loading} />
         </section>
       ) : null}
 
@@ -570,7 +603,7 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
             visibility={visibility}
             Icon={Briefcase}
           />
-          <EntryList items={experience} empty="Add your jobs, internships and projects." section="experience" cta="Add work experience" />
+          <EntryList items={experience} empty="Add your jobs, internships and projects." section="experience" cta="Add work experience" loading={loading} />
         </section>
       ) : null}
 
@@ -585,7 +618,12 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
             visibility={visibility}
             Icon={Award}
           />
-          {me && me.certifications.length > 0 ? (
+          {loading ? (
+            <div className="space-y-2">
+              <SkeletonLine className="h-3 w-2/5" soft />
+              <SkeletonLine className="h-3 w-1/3" soft />
+            </div>
+          ) : me && me.certifications.length > 0 ? (
             <ul className="space-y-3">
               {me.certifications.map((c, i) => (
                 <li key={`${c.name}-${i}`}>
@@ -620,7 +658,13 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
               visibility={visibility}
               Icon={Sparkles}
             />
-            {me && (me.skills.length > 0 || me.languages.some((l) => l.name)) ? (
+            {loading ? (
+              <div className="flex flex-wrap gap-1.5">
+                <SkeletonLine className="h-5 w-16" soft />
+                <SkeletonLine className="h-5 w-20" soft />
+                <SkeletonLine className="h-5 w-14" soft />
+              </div>
+            ) : me && (me.skills.length > 0 || me.languages.some((l) => l.name)) ? (
               <div className="space-y-2.5">
                 {me.skills.length > 0 ? (
                   <ul aria-label="Skills" className="flex flex-wrap gap-1.5">
@@ -651,7 +695,12 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
               </h3>
               <EditSectionButton section="skills" label="Edit skills and links" />
             </div>
-            {me && (me.linkedin || me.portfolio) ? (
+            {loading ? (
+              <div className="flex flex-wrap gap-2">
+                <SkeletonLine className="h-8 w-28" soft />
+                <SkeletonLine className="h-8 w-24" soft />
+              </div>
+            ) : me && (me.linkedin || me.portfolio) ? (
               <ul className="flex flex-wrap gap-2">
                 {me.linkedin ? (
                   <li>

@@ -30,6 +30,7 @@ import {
 import { SESSION_ABSOLUTE_LIFETIME_SECONDS } from './session/session.constants';
 import { Public } from './session/session.decorators';
 import { SessionService } from './session/session.service';
+import { SessionEvictionNotifier } from './session/session-eviction.notifier';
 import { SignInDeviceService } from './session/sign-in-device.service';
 
 /** TC_AUTH_006: identical body for every failed login - never says which half. */
@@ -52,6 +53,7 @@ export class OrgAuthController {
     private readonly authService: AuthService,
     private readonly sessionService: SessionService,
     private readonly signInDevice: SignInDeviceService,
+    private readonly evictions: SessionEvictionNotifier,
     private readonly audit: AuditService,
   ) {}
 
@@ -136,6 +138,8 @@ export class OrgAuthController {
       ipAddress: request.ip,
     });
     const tokens = await this.sessionService.createSession(user.userId, device.deviceHash);
+    // M2-6-16B: tell the person if this sign-in signed another session out.
+    await this.evictions.notify(user.userId, tokens.evictedSessionIds);
 
     await this.audit.logAction({
       actorId: user.userId,

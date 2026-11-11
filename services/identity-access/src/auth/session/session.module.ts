@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 
 import { jwtOptionsFromConfig } from './jwt.config';
+import { SessionActivityController } from './session-activity.controller';
 import { SessionService } from './session.service';
 
 /**
@@ -25,6 +26,7 @@ import { SessionService } from './session.service';
       useFactory: jwtOptionsFromConfig,
     }),
   ],
+  controllers: [SessionActivityController],
   providers: [SessionService],
   exports: [SessionService, JwtModule],
 })

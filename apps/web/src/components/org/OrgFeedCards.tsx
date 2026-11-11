@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Building2, CircleCheck, CirclePlus, Settings } from 'lucide-react';
 import { getOrgProfile, type OrgProfileView } from '@/lib/api/orgProfile';
+import { SkeletonLine } from '@/components/ui/Skeleton';
 
 /**
  * What an organisation or institute sees on the feed instead of a person's
@@ -57,6 +58,9 @@ function initials(name: string): string {
 export function OrgProfileCard({ org }: { org: OrgProfileView | null }) {
   const place = org?.profile.city ?? org?.profile.state ?? '';
   const kindLabel = org?.kind === 'institution' ? 'Institute' : 'Organisation';
+  // Still reading the page: show the shape of the card, not the placeholder
+  // name "Your organisation", which would read as "you have no page yet".
+  const loading = org === null;
   return (
     <section aria-label="Your organisation" className="rounded-2xl border border-[#c3ceec] bg-white shadow-card">
       <div className="relative aspect-[4/1] w-full">
@@ -69,6 +73,8 @@ export function OrgProfileCard({ org }: { org: OrgProfileView | null }) {
         {org?.logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={org.logoUrl} alt={`${org.name} logo`} className="absolute -bottom-7 left-5 h-14 w-14 rounded-2xl bg-white object-cover shadow-md ring-[3px] ring-white" />
+        ) : loading ? (
+          <span aria-hidden="true" className="absolute -bottom-7 left-5 h-14 w-14 rounded-2xl bg-[#e5eeff] shadow-md ring-[3px] ring-white" />
         ) : (
           <span
             aria-hidden="true"
@@ -80,7 +86,11 @@ export function OrgProfileCard({ org }: { org: OrgProfileView | null }) {
       </div>
       <div className="flex flex-col px-5 pb-5 pt-10">
         <div className="flex items-center gap-1.5">
-          <span className={`${HEADING} min-w-0 truncate text-xl font-semibold leading-7 text-[#0b1c30]`}>{org?.name ?? 'Your organisation'}</span>
+          {loading ? (
+            <SkeletonLine className="h-6 w-44" />
+          ) : (
+            <span className={`${HEADING} min-w-0 truncate text-xl font-semibold leading-7 text-[#0b1c30]`}>{org?.name ?? 'Your organisation'}</span>
+          )}
           {org?.verified ? (
             <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[#128807]" fill="currentColor" role="img" aria-label="Verified">
               <title>Domain verified</title>
@@ -88,10 +98,14 @@ export function OrgProfileCard({ org }: { org: OrgProfileView | null }) {
             </svg>
           ) : null}
         </div>
-        <span className="mt-1 flex items-center gap-1 text-[13px] text-[#565e74]">
-          <Building2 className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-          <span className="truncate">{[kindLabel, place].filter(Boolean).join(' • ')}</span>
-        </span>
+        {loading ? (
+          <SkeletonLine className="mt-1.5 h-3.5 w-48" soft />
+        ) : (
+          <span className="mt-1 flex items-center gap-1 text-[13px] text-[#565e74]">
+            <Building2 className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+            <span className="truncate">{[kindLabel, place].filter(Boolean).join(' • ')}</span>
+          </span>
+        )}
         {org?.profile.tagline ? <p className="mt-2 text-[13px] text-[#464555]">{org.profile.tagline}</p> : null}
 
         <div className="mt-4 flex items-center justify-between border-t border-[#e8edfb] pt-3 text-xs">
@@ -114,11 +128,19 @@ export function OrgProfileCard({ org }: { org: OrgProfileView | null }) {
 export function OrgStrengthCard({ org }: { org: OrgProfileView | null }) {
   const percent = org?.completeness.percent ?? 0;
   const missing = org?.completeness.missing ?? [];
+  // The page summary is still being read: draw the shape of the card (a
+  // percentage, a bar, a line of text) rather than a bare "…", which reads
+  // as "you have nothing here" instead of "this is still arriving".
+  const loading = org === null;
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-[#c3ceec] bg-white p-5 shadow-card">
       <div className="flex items-center justify-between">
         <span className={`${HEADING} text-[15px] font-bold text-[#0b1c30]`}>Strengthen your page</span>
-        <span className="text-xs font-bold tracking-[0.025em] text-[#128807]">{org ? `${percent}% Complete` : '…'}</span>
+        {loading ? (
+          <SkeletonLine className="h-3 w-20" />
+        ) : (
+          <span className="text-xs font-bold tracking-[0.025em] text-[#128807]">{percent}% Complete</span>
+        )}
       </div>
       <div
         className="h-2 w-full overflow-hidden rounded-full bg-[#e5eeff]"
@@ -131,7 +153,12 @@ export function OrgStrengthCard({ org }: { org: OrgProfileView | null }) {
         <div className="h-full rounded-full bg-[#128807] transition-all duration-700" style={{ width: `${percent}%` }} />
       </div>
       <div className="mt-1 flex flex-col gap-2">
-        {org && missing.length > 0 ? (
+        {loading ? (
+          <>
+            <SkeletonLine className="h-3.5 w-3/5" soft />
+            <SkeletonLine className="h-3.5 w-2/5" soft />
+          </>
+        ) : org && missing.length > 0 ? (
           missing.slice(0, 3).map((field) => (
             <div key={field} className="flex items-center justify-between gap-2 text-[13px] text-[#464555]">
               <span className="flex min-w-0 items-center gap-1.5">

@@ -617,7 +617,7 @@ const draftsView = tab === "drafts";
               <div className="flex flex-col gap-3 rounded-2xl border border-[#c3ceec] bg-white p-5 shadow-card">
                 <div className="flex items-center justify-between">
                   <span className={`${HEADING} text-[15px] font-bold text-[#0b1c30]`}>Strengthen Profile</span>
-                  <span className="text-xs font-bold tracking-[0.025em] text-[#128807]">{me ? `${percent}% Complete` : "…"}</span>
+                  <span className="text-xs font-bold tracking-[0.025em] text-[#128807]">{percent}% Complete</span>
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-[#e5eeff]" role="progressbar" aria-label="Profile strength" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
                   <div className="h-full rounded-full bg-[#128807] transition-all duration-700" style={{ width: `${percent}%` }} />

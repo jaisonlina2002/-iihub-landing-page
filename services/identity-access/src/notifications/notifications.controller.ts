@@ -18,7 +18,7 @@ import type { Request, Response } from 'express';
 
 import { ConfigService } from '@nestjs/config';
 
-import { CurrentSession, Public } from '../auth/session/session.decorators';
+import { BackgroundRequest, CurrentSession, Public } from '../auth/session/session.decorators';
 import { verifyUnsubscribeToken } from '../mail/email-templates';
 import type { SessionPrincipal } from '../auth/session/session.types';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
@@ -76,11 +76,19 @@ export class NotificationsController {
     return this.notifications.list(session.userId, query);
   }
 
+  /**
+   * The bell's badge. The shell polls this every 15 seconds, so it is a
+   * BACKGROUND request: it must not count as a user action, or an open tab
+   * would keep its session alive forever (M2-6-16A).
+   */
+  @BackgroundRequest()
   @Get('unread-count')
   unreadCount(@CurrentSession() session: SessionPrincipal) {
     return this.notifications.unreadCount(session.userId);
   }
 
+  /** A background read: the settings screen fetches it, the shell refreshes it. */
+  @BackgroundRequest()
   @Get('preferences')
   preferences(@CurrentSession() session: SessionPrincipal) {
     return this.notifications.preferences(session.userId);

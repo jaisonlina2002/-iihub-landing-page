@@ -15,12 +15,16 @@ export function sessionCookies(tokens: {
   refreshToken: string;
   expiresIn: number;
 }): string[] {
+  // M2-6-16B: neither cookie may outlive the session it belongs to. The
+  // access token is capped at the absolute lifetime too, so a token handed out
+  // on day 29 does not still work on day 31.
+  const absolute = SESSION_ABSOLUTE_LIFETIME_SECONDS;
   return [
     serializeCookie(ACCESS_TOKEN_COOKIE, tokens.accessToken, {
-      maxAgeSeconds: tokens.expiresIn,
+      maxAgeSeconds: Math.min(tokens.expiresIn, absolute),
     }),
     serializeCookie(REFRESH_TOKEN_COOKIE, tokens.refreshToken, {
-      maxAgeSeconds: SESSION_ABSOLUTE_LIFETIME_SECONDS,
+      maxAgeSeconds: absolute,
       path: '/api/auth',
     }),
   ];

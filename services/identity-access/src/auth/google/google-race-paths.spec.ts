@@ -95,6 +95,8 @@ describe('GoogleAuthService race and defensive paths (M2-4-07)', () => {
       audit as never,
       sessions as never,
       signInDevice as never,
+      // M2-6-16B: the eviction notifier.
+      { notify: jest.fn<Fn>().mockResolvedValue(undefined) } as never,
       store as never,
       client as never,
     );

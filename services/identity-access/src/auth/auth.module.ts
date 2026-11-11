@@ -19,6 +19,7 @@ import { RegistrationService } from './registration/registration.service';
 import { SessionGuard } from './session/session.guard';
 import { SessionModule } from './session/session.module';
 import { DeviceRetentionService } from './session/device-retention.service';
+import { SessionEvictionNotifier } from './session/session-eviction.notifier';
 import { SignInDeviceService } from './session/sign-in-device.service';
 import { TrustedDeviceService } from './session/trusted-device.service';
 import { PlatformAdminAuthService } from './rbac/platform-admin-auth.service';
@@ -48,6 +49,8 @@ import { RbacService } from './rbac/rbac.service';
     TrustedDeviceService,
     // Ties a sign-in to its device and raises the new-device alert.
     SignInDeviceService,
+    // M2-6-16B: tells the person when a sign-in signed another session out.
+    SessionEvictionNotifier,
     // Removes devices nobody has used for six months.
     DeviceRetentionService,
     // Global: every route in the app needs a live session unless @Public().

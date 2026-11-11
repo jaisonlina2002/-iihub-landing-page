@@ -91,7 +91,11 @@ export class NotificationsGateway implements OnGatewayInit, OnGatewayConnection 
     if (!accessToken) return null;
 
     try {
-      const principal = await this.sessions.authenticate(accessToken);
+      // A BACKGROUND check (M2-6-16A): the socket's handshake and its
+      // reconnects are not user actions. The browser reports real activity
+      // itself, so a socket that stays connected - or keeps reconnecting -
+      // can never be what keeps an idle session alive.
+      const principal = await this.sessions.authenticate(accessToken, false);
       return principal.userId;
     } catch {
       return null;

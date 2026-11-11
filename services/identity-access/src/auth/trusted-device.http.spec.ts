@@ -152,6 +152,32 @@ describeStack('Remember this device (HTTP)', () => {
     await app.close();
   });
 
+  /**
+   * M2-6-16B: at most three devices may be signed in at once. The fourth
+   * sign-in pushes the least recently used session out, and the person is
+   * told - an Account & Security notification, which always arrives.
+   */
+  it('tells the person when a sign-in signed another of their sessions out', async () => {
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: emailA } });
+    await notes.deleteMany({ where: { userId: user.id } });
+    await clearState(emailA);
+
+    // Four sign-ins, each from a different device (no device cookie), so the
+    // fourth has to push one out.
+    for (let i = 0; i < 4; i += 1) {
+      await clearState(emailA);
+      await login(emailA, PASSWORD).expect(200);
+      const code = (await redis.get(`otp:code:${emailA}`))!;
+      await verify(emailA, code).expect(201);
+    }
+
+    // The notice is in the notification centre, as a security alert.
+    const notices = await notes.findMany({ where: { userId: user.id } });
+    const eviction = notices.find((n) => /signed out/i.test(n.title));
+    expect(eviction).toBeDefined();
+    expect(eviction!.type).toBe('security_alert');
+  });
+
   it('leaves no cookie when the box is not ticked, and asks for the code again next time', async () => {
     const res = await signInWithCode(emailA);
 

@@ -36,6 +36,7 @@ import {
   REQUIRE_ACCOUNT_TYPES_KEY,
 } from './rbac/rbac.decorators';
 import { IS_PUBLIC_KEY } from './session/session.decorators';
+import { SessionActivityController } from './session/session-activity.controller';
 
 const SRC_DIR = path.resolve(process.cwd(), 'src');
 
@@ -138,6 +139,8 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'pages.controller.ts', controller: PagesController },
   { file: 'account.controller.ts', controller: AccountController },
   { file: 'notifications.controller.ts', controller: NotificationsController },
+  // M2-6-16A: the browser tells the server the person did something.
+  { file: 'session-activity.controller.ts', controller: SessionActivityController },
   { file: 'relationships.controller.ts', controller: RelationshipsController },
   { file: 'people.controller.ts', controller: PeopleController },
   { file: 'org-follow.controller.ts', controller: OrgFollowController },
@@ -253,6 +256,9 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/notifications/unread-count': 'session',
   'GET /api/notifications/preferences': 'session',
   'PUT /api/notifications/preferences': 'session',
+  // M2-6-16A: the browser tells the server the person did something, so the
+  // idle window measures real activity rather than polling.
+  'POST /api/session/activity': 'session',
   'POST /api/notifications/mark-all-read': 'session',
   'PUT /api/notifications/:id/read': 'session',
   'GET /api/relationships/': 'session',

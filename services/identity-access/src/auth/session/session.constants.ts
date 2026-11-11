@@ -12,8 +12,21 @@
  */
 export const SESSION_IDLE_TIMEOUT_SECONDS = 60 * 60;
 
-/** Hard cap from login, however active the session stays (7 days). */
-export const SESSION_ABSOLUTE_LIFETIME_SECONDS = 7 * 24 * 60 * 60;
+/**
+ * The floor between two counted user actions (M2-6-16A). A burst of clicks
+ * must not write to Redis on every keystroke, so lastActiveAt moves at most
+ * once a minute. The idle window is an hour, so a minute of lag is noise.
+ */
+export const SESSION_ACTIVITY_MIN_INTERVAL_MS = 60 * 1000;
+
+/**
+ * Hard cap from login, however active the session stays (30 days).
+ *
+ * Product decision 2026-11-10 (change request section 2): a session lives at
+ * most 30 days. It was 7 days before. Nothing may outlive this - the access
+ * token and the refresh cookie are both capped at it.
+ */
+export const SESSION_ABSOLUTE_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
 
 /**
  * "Remember this device": how long a device that passed the emailed code once
