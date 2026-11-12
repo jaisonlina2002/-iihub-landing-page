@@ -108,7 +108,7 @@ describe('useDrafts', () => {
     act(() => {
       result.current.loadMore();
     });
-    await waitFor(() => expect(result.current.error).toMatch(/Cannot reach/));
+    await waitFor(() => expect(result.current.error).toMatch(/could not reach the server/));
     expect(result.current.drafts).toHaveLength(1); // nothing vanished
 
     listMock.mockResolvedValueOnce({ drafts: [draft('d2')], total: 3 });
