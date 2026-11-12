@@ -2,9 +2,25 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 
 import type { OrgKind, OrgProfileFields } from '@/lib/api/orgProfile';
+import {
+  OPENING_DESCRIPTION_MAX,
+  OPENING_KIND_LABELS,
+  OPENING_TITLE_MAX,
+  POST_MAX,
+  createOpening,
+  createOrgPost,
+  deleteOrgPost,
+  listOpenings,
+  listOrgPosts,
+  removeOpening,
+  type OpeningKind,
+  type OrgOpening,
+  type OrgPostItem,
+} from '@/lib/org/content';
+import { formatDate } from '@/lib/org/status';
 
 /**
  * An organisation or institution page.
@@ -395,70 +411,341 @@ function StatusChip({ status }: { status: string }) {
   );
 }
 
-const comingSoon =
-  'rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-slate-500';
+const inputClass = `w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 ${focus}`;
+const labelClass = 'mb-1 block text-xs font-semibold text-slate-700';
+const dangerLink = `inline-flex min-h-[36px] shrink-0 cursor-pointer items-center rounded-lg px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 ${focus}`;
 
 /**
  * "Start a post" box at the top of the owner's Home tab, as on a company page
- * elsewhere. Posting for organisations is not built yet, so it is disabled and
- * says so.
+ * elsewhere. Posts are kept in the browser for now (lib/org/content.ts) and
+ * show in the "Recent posts" card below.
  */
-function PostComposer({ page }: { page: OrgPageData }) {
+function PostComposer({
+  page,
+  scope,
+  onPosted,
+}: {
+  page: OrgPageData;
+  scope: string;
+  onPosted: (post: OrgPostItem) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  function cancel() {
+    setOpen(false);
+    setText('');
+    setError(null);
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const post = await createOrgPost(scope, text);
+      onPosted(post);
+      cancel();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not post. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <div className={`${card} p-4 sm:p-5`} aria-labelledby="composer-heading">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="composer-heading" className="sr-only">
-          Start a post
-        </h2>
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="font-heading flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-slate-800 to-indigo-900 text-sm font-black text-white"
-          >
-            {initials(page.name)}
-          </span>
+    <div className={`${card} p-4 sm:p-5`}>
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="font-heading flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-slate-800 to-indigo-900 text-sm font-black text-white"
+        >
+          {initials(page.name)}
+        </span>
+        {open ? (
+          <p className="min-w-0 truncate text-sm font-semibold text-slate-700">Posting as {page.name}</p>
+        ) : (
           <button
             type="button"
-            disabled
-            className="min-h-[44px] min-w-0 flex-1 cursor-not-allowed truncate rounded-xl border border-slate-200 bg-slate-50 px-4 text-left text-sm font-semibold text-slate-400"
+            onClick={() => setOpen(true)}
+            className={`min-h-[44px] min-w-0 flex-1 cursor-pointer truncate rounded-xl border border-slate-200 bg-slate-50 px-4 text-left text-sm font-semibold text-slate-500 transition-colors hover:bg-slate-100 ${focus}`}
           >
             Start a post as {page.name}
           </button>
-        </div>
-        <span className={comingSoon}>Coming soon</span>
+        )}
       </div>
-      <p className="mt-3 text-xs text-slate-500">
-        Openings, challenges and updates you post will show on this page.
-      </p>
+
+      {open ? (
+        <form onSubmit={submit} className="mt-3 space-y-3">
+          <label htmlFor="org-post-body" className="sr-only">
+            Post text
+          </label>
+          <textarea
+            id="org-post-body"
+            rows={4}
+            maxLength={POST_MAX}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Share an update, an opening or a challenge"
+            className={`${inputClass} py-3 leading-6`}
+          />
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs text-slate-500">
+              {text.length}/{POST_MAX}
+            </span>
+            <div className="flex gap-2">
+              <button type="button" onClick={cancel} className={`${outlineButton} min-h-[40px]`}>
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busy || !text.trim()}
+                className={`${primaryButton} min-h-[40px] disabled:cursor-not-allowed disabled:opacity-50`}
+              >
+                Post
+              </button>
+            </div>
+          </div>
+          {error ? (
+            <p role="alert" className="text-sm text-rose-700">
+              {error}
+            </p>
+          ) : null}
+        </form>
+      ) : (
+        <p className="mt-3 text-xs text-slate-500">
+          Openings, challenges and updates you post will show on this page.
+        </p>
+      )}
     </div>
   );
 }
 
-/** What the page will list once posting opens. Empty today, and says why. */
-function OpenPositions({ manage }: { manage: boolean }) {
+/** The page's posts, newest first. Nothing is drawn until there is a post. */
+function PostFeed({
+  page,
+  posts,
+  canManage,
+  onDelete,
+}: {
+  page: OrgPageData;
+  posts: OrgPostItem[];
+  canManage: boolean;
+  onDelete: (id: string) => void;
+}) {
+  if (posts.length === 0) return null;
+  return (
+    <section className={`${card} p-5 sm:p-7`} aria-labelledby="feed-heading">
+      <h2 id="feed-heading" className="font-heading text-lg font-bold text-slate-900">
+        Recent posts
+      </h2>
+      <ul className="mt-2 divide-y divide-slate-100">
+        {posts.map((post) => (
+          <li key={post.id} className="py-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-slate-900">{page.name}</p>
+                <p className="text-xs text-slate-500">{formatDate(post.createdAt)}</p>
+              </div>
+              {canManage ? (
+                <button type="button" aria-label="Delete post" onClick={() => onDelete(post.id)} className={dangerLink}>
+                  Delete
+                </button>
+              ) : null}
+            </div>
+            <p className="mt-2 whitespace-pre-line break-words text-[15px] leading-7 text-slate-700">{post.body}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** The page's openings and challenges, with the form the admin posts them from. */
+function OpenPositions({
+  canManage,
+  scope,
+  openings,
+  onChange,
+}: {
+  canManage: boolean;
+  scope: string;
+  openings: OrgOpening[];
+  onChange: (list: OrgOpening[]) => void;
+}) {
+  const [formOpen, setFormOpen] = useState(false);
+  const [kind, setKind] = useState<OpeningKind>('job');
+  const [title, setTitle] = useState('');
+  const [location, setLocation] = useState('');
+  const [description, setDescription] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  function closeForm() {
+    setFormOpen(false);
+    setKind('job');
+    setTitle('');
+    setLocation('');
+    setDescription('');
+    setError(null);
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await createOpening(scope, { kind, title, location, description });
+      onChange([created, ...openings]);
+      closeForm();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not post the opening. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(id: string) {
+    await removeOpening(scope, id);
+    onChange(openings.filter((o) => o.id !== id));
+  }
+
+  const postButton =
+    canManage && !formOpen ? (
+      <button type="button" onClick={() => setFormOpen(true)} className={`${primaryButton} min-h-[40px]`}>
+        Post an opening
+      </button>
+    ) : null;
+
   return (
     <div className={`${card} p-5 sm:p-7`}>
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-heading text-lg font-bold text-slate-900">Open positions and challenges</h2>
-        <span className={comingSoon}>Coming soon</span>
+        {openings.length > 0 ? postButton : null}
       </div>
-      <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 py-8 text-center">
-        <p className="text-sm font-bold text-slate-900">No openings yet</p>
-        <p className="mx-auto mt-1 max-w-sm text-sm text-slate-600">
-          {manage
-            ? 'Internships, jobs and challenges you post will appear here.'
-            : 'This organisation has not posted any openings or challenges yet.'}
-        </p>
-        {manage ? (
-          <button
-            type="button"
-            disabled
-            className="mt-4 min-h-[40px] cursor-not-allowed rounded-xl bg-slate-200 px-5 text-sm font-semibold text-slate-500"
-          >
-            Post an opening (Coming soon)
-          </button>
-        ) : null}
-      </div>
+
+      {formOpen ? (
+        <form onSubmit={submit} className="mt-4 space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="opening-kind" className={labelClass}>
+                Type
+              </label>
+              <select
+                id="opening-kind"
+                value={kind}
+                onChange={(e) => setKind(e.target.value as OpeningKind)}
+                className={`${inputClass} min-h-[44px]`}
+              >
+                {(Object.keys(OPENING_KIND_LABELS) as OpeningKind[]).map((k) => (
+                  <option key={k} value={k}>
+                    {OPENING_KIND_LABELS[k]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="opening-location" className={labelClass}>
+                Location
+              </label>
+              <input
+                id="opening-location"
+                type="text"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                placeholder="City, or Remote"
+                className={`${inputClass} min-h-[44px]`}
+              />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="opening-title" className={labelClass}>
+              Title
+            </label>
+            <input
+              id="opening-title"
+              type="text"
+              required
+              maxLength={OPENING_TITLE_MAX}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="For example, Frontend intern"
+              className={`${inputClass} min-h-[44px]`}
+            />
+          </div>
+          <div>
+            <label htmlFor="opening-description" className={labelClass}>
+              Description
+            </label>
+            <textarea
+              id="opening-description"
+              rows={4}
+              maxLength={OPENING_DESCRIPTION_MAX}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="What the role or challenge is about, and who should apply"
+              className={`${inputClass} py-3 leading-6`}
+            />
+          </div>
+          {error ? (
+            <p role="alert" className="text-sm text-rose-700">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={closeForm} className={`${outlineButton} min-h-[40px]`}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={busy || !title.trim()}
+              className={`${primaryButton} min-h-[40px] disabled:cursor-not-allowed disabled:opacity-50`}
+            >
+              Publish opening
+            </button>
+          </div>
+        </form>
+      ) : null}
+
+      {openings.length > 0 ? (
+        <ul className="mt-2 divide-y divide-slate-100">
+          {openings.map((o) => (
+            <li key={o.id} className="flex items-start justify-between gap-3 py-4">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-indigo-700">
+                    {OPENING_KIND_LABELS[o.kind]}
+                  </span>
+                  <h3 className="break-words text-sm font-bold text-slate-900">{o.title}</h3>
+                </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  {[o.location, `Posted ${formatDate(o.createdAt)}`].filter(Boolean).join(' · ')}
+                </p>
+                {o.description ? (
+                  <p className="mt-2 whitespace-pre-line break-words text-sm leading-6 text-slate-700">{o.description}</p>
+                ) : null}
+              </div>
+              {canManage ? (
+                <button type="button" aria-label={`Remove ${o.title}`} onClick={() => remove(o.id)} className={dangerLink}>
+                  Remove
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : !formOpen ? (
+        <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 py-8 text-center">
+          <p className="text-sm font-bold text-slate-900">No openings yet</p>
+          <p className="mx-auto mt-1 max-w-sm text-sm text-slate-600">
+            {canManage
+              ? 'Internships, jobs and challenges you post will appear here.'
+              : 'This organisation has not posted any openings or challenges yet.'}
+          </p>
+          {postButton ? <div className="mt-4">{postButton}</div> : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -613,6 +900,28 @@ export default function OrgPage({
   banner?: ReactNode;
 }) {
   const [tab, setTab] = useState<Tab>('home');
+  // Posts and openings are kept in this browser for now (lib/org/content.ts).
+  const scope = page.slug ?? page.name;
+  const [posts, setPosts] = useState<OrgPostItem[]>([]);
+  const [openings, setOpenings] = useState<OrgOpening[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    listOrgPosts(scope).then((list) => {
+      if (!cancelled) setPosts(list);
+    });
+    listOpenings(scope).then((list) => {
+      if (!cancelled) setOpenings(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [scope]);
+
+  async function removePost(id: string) {
+    await deleteOrgPost(scope, id);
+    setPosts((list) => list.filter((post) => post.id !== id));
+  }
+
   const p = page.profile;
   const f = facts(page);
   const tabs: { id: Tab; label: string }[] = [
@@ -730,7 +1039,9 @@ export default function OrgPage({
             className="anim-rise space-y-5"
             style={{ animationDelay: '0.08s' }}
           >
-            {tab === 'home' && manage ? <PostComposer page={page} /> : null}
+            {tab === 'home' && manage ? (
+              <PostComposer page={page} scope={scope} onPosted={(post) => setPosts((list) => [post, ...list])} />
+            ) : null}
 
             {tab === 'home' ? (
               <div className={`${card} p-5 sm:p-7`}>
@@ -761,7 +1072,13 @@ export default function OrgPage({
               </div>
             ) : null}
 
-            {tab === 'home' ? <OpenPositions manage={!!manage} /> : null}
+            {tab === 'home' ? (
+              <OpenPositions canManage={!!manage} scope={scope} openings={openings} onChange={setOpenings} />
+            ) : null}
+
+            {tab === 'home' ? (
+              <PostFeed page={page} posts={posts} canManage={!!manage} onDelete={removePost} />
+            ) : null}
 
             {tab === 'about' ? (
               <div className={`${card} p-5 sm:p-7`}>

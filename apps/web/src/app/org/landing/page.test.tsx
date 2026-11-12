@@ -67,9 +67,8 @@ describe('Organisation landing page', () => {
     expect(screen.getByText('Admin')).toBeInTheDocument();
 
     // Posting is not built, so the box is disabled and says so.
-    expect(screen.getByRole('button', { name: /start a post as acme labs/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /post an opening/i })).toBeDisabled();
-
+    expect(screen.getByRole('button', { name: /start a post as acme labs/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /post an opening/i })).toBeEnabled();
     const tools = screen.getByRole('region', { name: 'Admin tools' });
     expect(tools).toHaveTextContent('Edit page details');
     expect(tools).toHaveTextContent('Invite your team');
