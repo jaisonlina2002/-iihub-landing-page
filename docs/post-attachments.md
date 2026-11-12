@@ -50,9 +50,62 @@ Every upload is checked on the server, independently of the browser:
 4. **Content** - the first and last bytes must match: `%PDF-`, the PNG and JPEG
    signatures, a ZIP header, and for DOCX/PPTX/XLSX a ZIP that contains
    `[Content_Types].xml` and `word/`, `ppt/` or `xl/` respectively.
+5. **Payload** - the whole file is scanned for content that carries attack
+   surface beyond its type, and is refused: `<?php`, a `<script` tag, a PE
+   (`MZ`) executable glued onto an image, and a PDF carrying `/JavaScript`,
+   `/JS`, `/Launch`, `/OpenAction` or `/AcroForm`.
+6. **Archive** - a ZIP is opened and READ (never unpacked) so what it carries is
+   judged too: an executable or a script inside is refused, a file name that
+   escapes its folder (`../`, an absolute path, a Windows drive letter) is
+   refused, and an archive that expands far beyond its own size is refused.
 
 The stored and served `Content-Type` is the canonical one for the detected kind,
 never the client's value.
+
+Checks 1-6 are the upload guard (`src/media/upload-guard.ts`) and they run in
+**every** environment. They are not a simulation: a renamed file, an embedded
+payload, a PDF exploit or a hostile archive is refused the same way everywhere.
+
+## The malware scan
+
+The guard decides what a file **is**. The malware scanner decides whether it
+may be **served**. They are separate on purpose.
+
+`MALWARE_SCANNER` chooses the mode:
+
+| Mode | Meaning |
+|---|---|
+| `quarantine-all` | No scanner can give a verdict, so every upload stays in `quarantine/` and is never served. Downloads answer **409**. |
+| `simulated-clean` | **A simulation - no real scanning happens.** Every upload is treated as clean and moves to `clean/`. |
+
+**In production the mode is forced to `quarantine-all`.** The simulation is
+refused there with a loud error, whatever the settings say, so an unscanned file
+can never be served in production - not by accident, and not by a copied
+environment file.
+
+Outside production the simulation is the default, so the feature is usable
+while there is no antivirus; `MALWARE_SCANNER=quarantine-all` holds every file
+there instead, which is how the quarantine path gets exercised.
+
+AEMS 10.1 specifies ClamAV (run by AWS Lambda on the S3 ingest bucket), which
+does not exist in this repository yet. Until a real scanner is bound to
+`MALWARE_SCANNER`, production serves no attachments at all - which is the
+correct behaviour for a platform that has not yet met its own scanning
+requirement.
+
+## The profile resume
+
+A resume is a file the person can download again, so it is held to the same
+rule. `user_resumes` carries a `scan_status` column - `clean`, `pending` or
+`infected` - which is the scan state for that row, the way the storage area is
+for an attachment:
+
+- a file the guard accepted is scanned on upload; an infected one is not stored;
+- a file no scanner has cleared is stored (so the person keeps their upload and
+  the fields parsed from it still reach them) but **is never downloaded** - the
+  download answers **409**;
+- the upload guard runs on a resume too, so a renamed file, a PDF carrying
+  JavaScript, or a `.docx` that is really a ZIP of something else is refused.
 
 ## API
 

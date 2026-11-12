@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import JSZip from 'jszip';
 
 import { parseResumeText } from './resume-parser';
-import { extractResumeText, RESUME_MESSAGES, type UploadedResume } from './resume-text';
+import { extractResumeText, RESUME_MESSAGES, RESUME_UPLOAD, type UploadedResume } from './resume-text';
 
 /** A tiny but valid one-page PDF with one line of text per entry. */
 function buildPdf(lines: string[]): Buffer {
@@ -74,20 +74,25 @@ const RESUME_LINES = [
 
 describe('extractResumeText', () => {
   it('reads a PDF', async () => {
-    const text = await extractResumeText(file(buildPdf(RESUME_LINES), 'cv.pdf'));
+    const { text, kind } = await extractResumeText(file(buildPdf(RESUME_LINES), 'cv.pdf'));
     expect(text).toContain('PSG College of Technology');
     expect(text).toContain('Java, SQL, AWS');
+    expect(kind).toBe('pdf');
   });
 
   it('reads a .docx', async () => {
-    const text = await extractResumeText(file(await buildDocx(RESUME_LINES), 'cv.docx'));
+    const { text, kind } = await extractResumeText(file(await buildDocx(RESUME_LINES), 'cv.docx'));
     expect(text).toContain('PSG College of Technology');
     expect(text).toContain('Software Engineer, Infosys');
+    expect(kind).toBe('docx');
   });
 
   it('reads plain text', async () => {
-    const text = await extractResumeText(file(Buffer.from(RESUME_LINES.join('\n')), 'cv.txt'));
+    const { text, kind } = await extractResumeText(
+      file(Buffer.from(RESUME_LINES.join('\n')), 'cv.txt'),
+    );
     expect(text).toContain('Java, SQL, AWS');
+    expect(kind).toBe('txt');
   });
 
   it('feeds the parser end to end, from a PDF and from a .docx', async () => {
@@ -95,7 +100,7 @@ describe('extractResumeText', () => {
       file(buildPdf(RESUME_LINES), 'cv.pdf'),
       file(await buildDocx(RESUME_LINES), 'cv.docx'),
     ]) {
-      const parsed = parseResumeText(await extractResumeText(upload));
+      const parsed = parseResumeText((await extractResumeText(upload)).text);
       expect(parsed.education[0]).toMatchObject({ level: 'bachelor', startYear: 2017, endYear: 2021 });
       expect(parsed.experience[0]).toMatchObject({
         title: 'Software Engineer',
@@ -109,8 +114,9 @@ describe('extractResumeText', () => {
 
   it('decides by the file contents, not by its name', async () => {
     // A PDF renamed .txt is still read as a PDF.
-    const text = await extractResumeText(file(buildPdf(RESUME_LINES), 'renamed.txt'));
+    const { text, kind } = await extractResumeText(file(buildPdf(RESUME_LINES), 'renamed.txt'));
     expect(text).toContain('PSG College of Technology');
+    expect(kind).toBe('pdf');
   });
 
   it.each([
@@ -125,6 +131,19 @@ describe('extractResumeText', () => {
       status: 400,
       message,
     });
+  });
+
+  it('refuses a PDF that carries an OpenAction', async () => {
+    const evil = Buffer.concat([buildPdf(RESUME_LINES), Buffer.from('/OpenAction (attack)')]);
+    await expect(extractResumeText(file(evil, 'cv.pdf'))).rejects.toMatchObject({
+      status: 400,
+      message: RESUME_MESSAGES.UNSAFE_CONTENT,
+    });
+  });
+
+  it('refuses a file larger than the allowance', async () => {
+    const big = Buffer.alloc(RESUME_UPLOAD.MAX_BYTES + 1, 0x41);
+    await expect(extractResumeText(file(big, 'cv.txt'))).rejects.toMatchObject({ status: 413 });
   });
 
   it('says so when a PDF is corrupt or has no text', async () => {

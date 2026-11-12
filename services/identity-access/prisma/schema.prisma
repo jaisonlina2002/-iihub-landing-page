@@ -365,6 +365,9 @@ model UserResume {
   sizeBytes   Int      @map("size_bytes") @db.Integer
   content     Bytes
   uploadedAt  DateTime @default(now()) @map("uploaded_at") @db.Timestamptz
+  // Whether a malware scanner has cleared the file. The same rule as a post
+  // attachment: a file no scanner has cleared is never served.
+  scanStatus  String   @default("pending") @map("scan_status") @db.VarChar(20)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@map("user_resumes")

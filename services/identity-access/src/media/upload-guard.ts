@@ -1,5 +1,14 @@
 import * as crypto from 'node:crypto';
 
+import {
+  type ByteSource,
+  bufferSource,
+  fileSource,
+  inspectZip,
+  isTextEntry,
+  readZipEntry,
+} from './zip-inspection';
+
 /**
  * Upload security gate (M2-5-PST-03 support).
  *
@@ -18,22 +27,35 @@ import * as crypto from 'node:crypto';
  *                   match the magic bytes we actually see. A mismatch is a
  *                   refusal, which kills the "rename png to pdf" tricks;
  *  - payloads:      files whose content carries attack surface beyond their
- *                   type are refused outright — script/PHP code inside an
+ *                   type are refused outright - script/PHP code inside an
  *                   image, PE/MZ executables posing as media, and PDFs with
  *                   JavaScript, embedded launches or acroform macro action
  *                   tags that drive PDF-reader exploits;
+ *  - archives:      a ZIP is opened and READ (never unpacked) so the files it
+ *                   carries are judged too: an executable or a script inside
+ *                   an archive is refused, a name that escapes its folder is
+ *                   refused, and an archive that expands absurdly is refused;
  *  - empty:         zero-byte or all-null payloads are refused.
  *
- * This module has no dependency on a framework: the PST-03 controller (and
- * anybody else — profile resume etc.) calls it directly, so flooring the
- * same rules everywhere needs no wiring work.
+ * This module has no dependency on a framework: the attachment controller and
+ * the profile resume both call it directly, so flooring the same rules
+ * everywhere needs no wiring work.
  */
 
 export interface UploadRules {
-  /** Hard byte ceiling, measured from the received buffer. */
+  /** Hard byte ceiling, measured from the received bytes. */
   maxBytes: number;
   /** The only content types allowed, each with its magic-byte probe. */
   allowedTypes: readonly AllowedType[];
+  /**
+   * Whether the client's declared Content-Type must be one the matched kind
+   * accepts.
+   *
+   * A post attachment wants this: the name and the type the client sent must
+   * agree with the bytes. A profile resume does not: a person may name a PDF
+   * ".txt" and the content still decides what it is.
+   */
+  requireDeclaredTypeMatch?: boolean;
 }
 
 export interface AllowedType {
@@ -41,22 +63,69 @@ export interface AllowedType {
   mime: string;
   /** Extensions this content type may take, checked case-insensitively. */
   extensions: readonly string[];
+  /** The caller's name for this kind, so it can map the result back. */
+  kind: string;
+  /**
+   * Content-Type values a browser may declare for this kind. A browser that
+   * sends none at all is allowed: the magic bytes are the authority.
+   */
+  declaredTypes?: readonly string[];
+  /**
+   * The client's file name must end with one of these extensions. A kind
+   * with no byte signature (plain text) needs this, or any file with a
+   * matching declared type would be taken for one.
+   */
+  requiredExtensions?: readonly string[];
   /** Each of these byte runs must appear at its exact offset. */
   signature: readonly { readonly offset: number; readonly bytes: Uint8Array }[];
+  /**
+   * At least ONE of these byte runs must appear at its offset. A ZIP may
+   * start with a local file header or with an empty-archive marker, and both
+   * are the same kind.
+   */
+  signatureAny?: readonly { readonly offset: number; readonly bytes: Uint8Array }[];
+  /**
+   * Byte runs that must NOT appear in the first bytes of the file. Plain
+   * text uses this to tell text from a binary blob.
+   */
+  forbiddenInHead?: readonly Uint8Array[];
+  /**
+   * Strings that must appear in the file's TAIL. An Office file keeps its
+   * part list at the end, which is what tells a DOCX from a renamed ZIP.
+   */
+  tailContains?: readonly string[];
   /** Signatures that appearing ANYWHERE in the file are an instant refusal. */
   hostileSignatures?: readonly Uint8Array[];
+  /** Whether the file is an archive whose contents must be judged too. */
+  archive?: boolean;
 }
 
 export interface GuardInput {
   filename: string;
   declaredMime: string | undefined;
   /** The exact upload; never trust len for it. */
-  buffer: Buffer;
+  buffer?: Buffer;
+  /** Or a file already on disk, for an upload too large to hold in memory. */
+  path?: string;
 }
 
 export type GuardResult =
-  | { ok: true; storedName: string; mime: string; displayFilename: string }
-  | { ok: false; reason: string };
+  | { ok: true; storedName: string; mime: string; displayFilename: string; kind: string }
+  | { ok: false; reason: string; code: GuardFailure };
+
+/**
+ * Why an upload was refused, in a form a caller can map to its own wording.
+ * The `reason` is for a log; the `code` is for the person.
+ */
+export type GuardFailure =
+  | 'empty'
+  | 'too-large'
+  | 'unsafe-name'
+  | 'no-name'
+  | 'type-mismatch'
+  | 'hostile-payload'
+  | 'unsafe-archive'
+  | 'unreadable';
 
 const asc = (text: string) => text.split('').map((c) => c.charCodeAt(0));
 
@@ -67,23 +136,48 @@ const HOSTILE = {
   peExecutable: Buffer.from([0x4d, 0x5a]),
 } as const;
 
-/** The baseline allow-list: content that staging actually needs today.
- *  Extend by adding types to a caller's rule set, never by removing checks. */
+/**
+ * Markers checked inside an ARCHIVE's text parts. The raw bytes of a ZIP are
+ * compressed, so a byte-wise grep of the archive would trip over noise; the
+ * parts are read back and judged instead. Only PHP is looked for here: a
+ * script tag inside an Office part is inert when the file is opened as an
+ * Office file, and grepping for it would refuse honest documents.
+ */
+const ARCHIVE_HOSTILE = {
+  php: Buffer.from(asc('<?php')),
+} as const;
+
+/** How many bytes are read from the head to match a type's signature. */
+export const SNIFF_HEAD_BYTES = 16;
+/** How many bytes are read from the tail to match an Office part list. */
+export const SNIFF_TAIL_BYTES = 256 * 1024;
+/** How many bytes are read to judge whether the payload carries any content. */
+export const SNIFF_SAMPLE_BYTES = 4096;
+
+/**
+ * The baseline allow-list: the image and PDF kinds, at a small size.
+ *  Kept for the guard's own tests and for callers that want the strict
+ *  baseline; production callers use ATTACHMENT_GUARD_RULES or
+ *  RESUME_GUARD_RULES.
+ */
 export const BASE_TYPES: AllowedType[] = [
   {
     mime: 'image/png',
+    kind: 'png',
     extensions: ['png'],
     signature: [{ offset: 0, bytes: Buffer.from(asc('\x89PNG\r\n\x1a\n')) }],
     hostileSignatures: [HOSTILE.php, HOSTILE.scriptTag, HOSTILE.peExecutable],
   },
   {
     mime: 'image/jpeg',
+    kind: 'jpg',
     extensions: ['jpg', 'jpeg'],
     signature: [{ offset: 0, bytes: Buffer.from([0xff, 0xd8, 0xff]) }],
     hostileSignatures: [HOSTILE.php, HOSTILE.scriptTag, HOSTILE.peExecutable, Buffer.from(asc('%PDF-'))],
   },
   {
     mime: 'image/webp',
+    kind: 'webp',
     extensions: ['webp'],
     signature: [
       { offset: 0, bytes: Buffer.from(asc('RIFF')) },
@@ -96,6 +190,7 @@ export const BASE_TYPES: AllowedType[] = [
     // /AcroForm action entries; all are refused outright, whichever reader
     // a reporter opens the file with later.
     mime: 'application/pdf',
+    kind: 'pdf',
     extensions: ['pdf'],
     signature: [{ offset: 0, bytes: Buffer.from(asc('%PDF-')) }],
     hostileSignatures: [
@@ -112,6 +207,166 @@ export const BASE_RULES: UploadRules = {
   allowedTypes: BASE_TYPES,
 };
 
+/** The Office part that tells each Office format apart from a renamed ZIP. */
+const OFFICE_PART: Record<string, string> = {
+  docx: 'word/',
+  pptx: 'ppt/',
+  xlsx: 'xl/',
+};
+
+const ZIP_LOCAL_HEADER = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
+const ZIP_EMPTY_ARCHIVE = Buffer.from([0x50, 0x4b, 0x05, 0x06]);
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/**
+ * Every kind a post attachment may be.
+ *
+ * The allow-list is the test case TC_POST_007's list ("File types: PDF, DOCX,
+ * PPTX, XLSX, PNG, JPG, ZIP; Max 50MB", executables refused), plus WEBP for
+ * the create-flow's image flyers. Change it only together with that case.
+ */
+export const ATTACHMENT_TYPES: AllowedType[] = [
+  {
+    mime: 'application/pdf',
+    kind: 'pdf',
+    extensions: ['pdf'],
+    // Browsers disagree on the declared type for PDFs (empty, x-pdf,
+    // force-download, generic octet-stream); the %PDF sniff is the authority.
+    declaredTypes: ['application/pdf', 'application/x-pdf', 'application/force-download', 'application/octet-stream'],
+    signature: [{ offset: 0, bytes: Buffer.from(asc('%PDF-')) }],
+    hostileSignatures: [
+      HOSTILE.php, HOSTILE.scriptTag, HOSTILE.peExecutable,
+      Buffer.from(asc('/JavaScript')), Buffer.from(asc('/JS')),
+      Buffer.from(asc('/Launch')), Buffer.from(asc('/OpenAction')),
+      Buffer.from(asc('/AcroForm')),
+    ],
+  },
+  {
+    mime: 'image/png',
+    kind: 'png',
+    extensions: ['png'],
+    declaredTypes: ['image/png'],
+    signature: [{ offset: 0, bytes: PNG_SIGNATURE }],
+    hostileSignatures: [HOSTILE.php, HOSTILE.scriptTag, HOSTILE.peExecutable],
+  },
+  {
+    mime: 'image/jpeg',
+    kind: 'jpg',
+    extensions: ['jpg', 'jpeg'],
+    declaredTypes: ['image/jpeg'],
+    signature: [{ offset: 0, bytes: Buffer.from([0xff, 0xd8, 0xff]) }],
+    hostileSignatures: [HOSTILE.php, HOSTILE.scriptTag, HOSTILE.peExecutable, Buffer.from(asc('%PDF-'))],
+  },
+  {
+    mime: 'image/webp',
+    kind: 'webp',
+    extensions: ['webp'],
+    declaredTypes: ['image/webp'],
+    signature: [
+      { offset: 0, bytes: Buffer.from(asc('RIFF')) },
+      { offset: 8, bytes: Buffer.from(asc('WEBP')) },
+    ],
+    hostileSignatures: [HOSTILE.php, HOSTILE.scriptTag, HOSTILE.peExecutable],
+  },
+  {
+    mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    kind: 'docx',
+    extensions: ['docx'],
+    declaredTypes: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    signature: [{ offset: 0, bytes: ZIP_LOCAL_HEADER }],
+    tailContains: ['[Content_Types].xml', OFFICE_PART.docx as string],
+    archive: true,
+  },
+  {
+    mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    kind: 'pptx',
+    extensions: ['pptx'],
+    declaredTypes: ['application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+    signature: [{ offset: 0, bytes: ZIP_LOCAL_HEADER }],
+    tailContains: ['[Content_Types].xml', OFFICE_PART.pptx as string],
+    archive: true,
+  },
+  {
+    mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    kind: 'xlsx',
+    extensions: ['xlsx'],
+    declaredTypes: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+    signature: [{ offset: 0, bytes: ZIP_LOCAL_HEADER }],
+    tailContains: ['[Content_Types].xml', OFFICE_PART.xlsx as string],
+    archive: true,
+  },
+  {
+    mime: 'application/zip',
+    kind: 'zip',
+    extensions: ['zip'],
+    // Windows browsers declare ZIPs as x-zip-compressed.
+    declaredTypes: ['application/zip', 'application/x-zip-compressed'],
+    signature: [],
+    signatureAny: [
+      { offset: 0, bytes: ZIP_LOCAL_HEADER },
+      { offset: 0, bytes: ZIP_EMPTY_ARCHIVE },
+    ],
+    archive: true,
+  },
+];
+
+/** Post attachments: the test case's list, 50 MB, judged as archives too. */
+export const ATTACHMENT_GUARD_RULES: UploadRules = {
+  maxBytes: 50 * 1024 * 1024,
+  allowedTypes: ATTACHMENT_TYPES,
+  // The name and the type the client sent must agree with the bytes.
+  requireDeclaredTypeMatch: true,
+};
+
+/**
+ * The kinds a profile resume may be. A resume is small, so the ceiling is
+ * low, and a plain text resume is allowed (it is served as text/plain with
+ * nosniff and a forced download).
+ */
+export const RESUME_TYPES: AllowedType[] = [
+  {
+    mime: 'application/pdf',
+    kind: 'pdf',
+    extensions: ['pdf'],
+    declaredTypes: ['application/pdf', 'application/x-pdf', 'application/force-download', 'application/octet-stream'],
+    signature: [{ offset: 0, bytes: Buffer.from(asc('%PDF-')) }],
+    hostileSignatures: [
+      HOSTILE.php, HOSTILE.scriptTag, HOSTILE.peExecutable,
+      Buffer.from(asc('/JavaScript')), Buffer.from(asc('/JS')),
+      Buffer.from(asc('/Launch')), Buffer.from(asc('/OpenAction')),
+      Buffer.from(asc('/AcroForm')),
+    ],
+  },
+  {
+    mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    kind: 'docx',
+    extensions: ['docx'],
+    declaredTypes: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    signature: [{ offset: 0, bytes: ZIP_LOCAL_HEADER }],
+    tailContains: ['[Content_Types].xml', OFFICE_PART.docx as string],
+    archive: true,
+  },
+  {
+    mime: 'text/plain',
+    kind: 'txt',
+    extensions: ['txt'],
+    declaredTypes: ['text/plain'],
+    // A text resume has no byte signature of its own, so it is told apart by
+    // its name and by the absence of binary noise.
+    requiredExtensions: ['txt'],
+    forbiddenInHead: [Buffer.from([0x00])],
+    signature: [],
+  },
+];
+
+export const RESUME_GUARD_RULES: UploadRules = {
+  maxBytes: 5 * 1024 * 1024,
+  allowedTypes: RESUME_TYPES,
+  // The content decides what a resume is: a person may name a PDF ".txt" and
+  // the bytes still say PDF.
+  requireDeclaredTypeMatch: false,
+};
+
 /** Windows terminal-device and classic harmful names, refused caselessly. */
 const BAD_NAMES = new Set([
   'con', 'prn', 'aux', 'nul',
@@ -126,36 +381,53 @@ export class UploadGuard {
   constructor(private readonly rules: UploadRules) {}
 
   /** Runs every check; one refusal reason at a time, first one wins. */
-  guard(input: GuardInput): GuardResult {
-    const { buffer, declaredMime, filename } = input;
+  async guard(input: GuardInput): Promise<GuardResult> {
+    const source = input.buffer
+      ? bufferSource(input.buffer)
+      : input.path
+        ? await fileSource(input.path)
+        : null;
+    if (!source) return fail('The upload could not be read.', 'unreadable');
 
-    if (buffer.length === 0) return fail('The uploaded file is empty.');
-    if (buffer.length > this.rules.maxBytes) {
+    const size = source.size;
+
+    if (size === 0) return fail('The uploaded file is empty.', 'empty');
+    if (size > this.rules.maxBytes) {
       return fail(
-        `The uploaded file is ${buffer.length} bytes, over the ${this.rules.maxBytes}-byte allowance.`,
+        `The uploaded file is ${size} bytes, over the ${this.rules.maxBytes}-byte allowance.`,
+        'too-large',
       );
     }
-    if (isMostlyNull(buffer)) return fail('The uploaded file carries no readable content.');
 
     // Inspect the RAW client name first: a traversal or null byte in it is a
     // refusal, never something to wash clean and continue with.
-    if (isDangerousName(filename)) {
-      return fail('The uploaded file has an unsafe file name.');
+    if (isDangerousName(input.filename)) {
+      return fail('The uploaded file has an unsafe file name.', 'unsafe-name');
     }
-    const display = sanitiseDisplayName(filename);
-    if (!display) return fail('The uploaded file has no usable file name.');
+    const display = sanitiseDisplayName(input.filename);
+    if (!display) return fail('The uploaded file has no usable file name.', 'no-name');
 
-    const type = this.matchType(declaredMime, buffer);
+    const head = await source.read(0, SNIFF_HEAD_BYTES);
+    const tail = await source.read(Math.max(0, size - SNIFF_TAIL_BYTES), SNIFF_TAIL_BYTES);
+    const sample = await source.read(0, SNIFF_SAMPLE_BYTES);
+    if (isMostlyNull(sample)) return fail('The uploaded file carries no readable content.', 'empty');
+    const type = this.matchType(input.filename, input.declaredMime, head, tail, sample);
     if (!type) {
       return fail(
         'The uploaded file type is not supported or the file content does not match what it claims to be.',
+        'type-mismatch',
       );
     }
 
     for (const hostile of type.hostileSignatures ?? []) {
-      if (containsBytes(buffer, hostile)) {
-        return fail('The uploaded file contains executable instructions and was refused.');
+      if (await sourceContains(source, hostile)) {
+        return fail('The uploaded file contains executable instructions and was refused.', 'hostile-payload');
       }
+    }
+
+    if (type.archive) {
+      const archiveProblem = await this.inspectArchive(source);
+      if (archiveProblem) return fail(archiveProblem, 'unsafe-archive');
     }
 
     return {
@@ -163,26 +435,93 @@ export class UploadGuard {
       storedName: `${Date.now().toString(36)}.${extensionFor(type, display)}.${crypto.randomBytes(12).toString('hex')}`,
       mime: type.mime,
       displayFilename: display,
+      kind: type.kind,
     };
   }
 
-  private matchType(declaredMime: string | undefined, buffer: Buffer): AllowedType | null {
+  /**
+   * Reads the archive's directory and judges what it carries: an executable
+   * or a script inside is refused, a name that escapes its folder is refused,
+   * and an archive that expands absurdly is refused.
+   */
+  private async inspectArchive(source: ByteSource): Promise<string | null> {
+    const inspection = await inspectZip(source);
+    if (!inspection.ok) return inspection.reason ?? 'The archive could not be read.';
+
+    for (const entry of inspection.entries) {
+      if (!isTextEntry(entry.name)) continue;
+      const content = await readZipEntry(source, entry);
+      if (!content) continue;
+      for (const hostile of Object.values(ARCHIVE_HOSTILE)) {
+        if (content.indexOf(hostile) !== -1) {
+          return 'The archive contains executable instructions and was refused.';
+        }
+      }
+    }
+    return null;
+  }
+
+  private matchType(
+    filename: string,
+    declaredMime: string | undefined,
+    head: Buffer,
+    tail: Buffer,
+    sample: Buffer,
+  ): AllowedType | null {
+    const extension = extensionOfName(filename);
     for (const type of this.rules.allowedTypes) {
-      const magicOk = type.signature.every(({ offset, bytes }) =>
-        buffer
-          .subarray(offset, offset + bytes.length)
-          .equals(Buffer.from(bytes)),
-      );
-      if (!magicOk) continue;
-      if (declaredMime && declaredMime.toLowerCase() !== type.mime) return null;
+      if (type.requiredExtensions && !type.requiredExtensions.includes(extension)) continue;
+      if (!this.magicMatches(type, head)) continue;
+      if (type.forbiddenInHead?.some((run) => sample.includes(Buffer.from(run)))) continue;
+      if (type.tailContains && !type.tailContains.every((needle) => tail.includes(needle))) continue;
+      if (declaredMime && this.rules.requireDeclaredTypeMatch !== false) {
+        const accepted = type.declaredTypes ?? [type.mime];
+        if (!accepted.includes(declaredMime.toLowerCase())) return null;
+      }
       return type;
     }
     return null;
   }
+
+  /**
+   * Whether the head of the file matches the type's byte rules.
+   *
+   * `signature` lists runs that must ALL be there. `signatureAny` lists runs
+   * of which at least one must be there (a ZIP may start with a local file
+   * header or with an empty-archive marker). A type with neither - a plain
+   * text file - is decided by its declared type alone.
+   */
+  private magicMatches(type: AllowedType, head: Buffer): boolean {
+    const matches = (run: { offset: number; bytes: Uint8Array }) =>
+      head.subarray(run.offset, run.offset + run.bytes.length).equals(Buffer.from(run.bytes));
+    if (type.signature.length > 0) return type.signature.every(matches);
+    if ((type.signatureAny?.length ?? 0) > 0) return type.signatureAny!.some(matches);
+    return true;
+  }
 }
 
-function fail(reason: string): GuardResult {
-  return { ok: false, reason };
+function fail(reason: string, code: GuardFailure): GuardResult {
+  return { ok: false, reason, code };
+}
+
+/**
+ * A display name reduced to something safe to store and to serve: the last
+ * path segment, no control characters, no shell-hostile punctuation, bounded
+ * length.
+ *
+ * The guard's own name rules are stricter still (they also refuse `..`, a
+ * leading dot and Windows device names), so a name that comes back from here
+ * is one the guard will accept.
+ */
+export function safeUploadName(name: string): string | null {
+  const lastSegment = name.split(/[\\/]/).pop() ?? '';
+  const cleaned = lastSegment
+    .replace(/[<>"'&|;$`]/g, '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .trim();
+  if (!cleaned) return null;
+  return cleaned.length > MAX_DISPLAY_NAME ? cleaned.slice(0, MAX_DISPLAY_NAME) : cleaned;
 }
 
 /** Traversal pieces, control characters, null bytes: gone. */
@@ -211,8 +550,36 @@ function stripExt(name: string): string {
   return dot === -1 ? name : name.slice(0, dot);
 }
 
-function containsBytes(haystack: Buffer, sig: Uint8Array): boolean {
+/** Whether the bytes contain the run anywhere in them. */
+export function containsBytes(haystack: Buffer, sig: Uint8Array): boolean {
   return haystack.indexOf(Buffer.from(sig)) !== -1;
+}
+
+/**
+ * Whether the source contains the run anywhere in it.
+ *
+ * The file is read in chunks with a small overlap, so a run that straddles a
+ * chunk boundary is still found - and a 50 MB upload never has to fit in
+ * memory.
+ */
+export async function sourceContains(source: ByteSource, sig: Uint8Array): Promise<boolean> {
+  const needle = Buffer.from(sig);
+  if (needle.length === 0 || source.size === 0) return false;
+  const chunkSize = 1024 * 1024;
+  const overlap = needle.length - 1;
+  let position = 0;
+  let carry: Buffer = Buffer.alloc(0);
+
+  while (position < source.size) {
+    const chunk = await source.read(position, chunkSize);
+    if (chunk.length === 0) break;
+    const window = carry.length > 0 ? Buffer.concat([carry, chunk]) : chunk;
+    if (window.indexOf(needle) !== -1) return true;
+    carry = Buffer.from(window.subarray(Math.max(0, window.length - overlap)));
+    position += chunk.length;
+    if (chunk.length < chunkSize) break;
+  }
+  return false;
 }
 
 /** A payload that is overwhelmingly zeros is not a file anyone sent on purpose. */
@@ -221,6 +588,12 @@ function isMostlyNull(buffer: Buffer): boolean {
   let zeros = 0;
   for (const byte of sample) if (byte === 0) zeros += 1;
   return zeros / sample.length > 0.99;
+}
+
+/** The text after the last dot of a name, lower-cased; '' when there is none. */
+function extensionOfName(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
 }
 
 /** Extension decided by content family (which the caller allow-listed). */

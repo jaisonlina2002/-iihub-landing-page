@@ -1,10 +1,15 @@
 import path from 'node:path';
 
-import { Module } from '@nestjs/common';
+import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { LocalObjectStorage } from './local-object-storage';
-import { MALWARE_SCANNER, UnavailableMalwareScanner } from './malware-scanner';
+import {
+  MALWARE_SCANNER,
+  SimulatedCleanMalwareScanner,
+  UnavailableMalwareScanner,
+  malwareScannerMode,
+} from './malware-scanner';
 import { OBJECT_STORAGE } from './object-storage';
 
 /** Nest injection token for StorageConfig. */
@@ -43,7 +48,27 @@ export function storageConfigFrom(config: ConfigService): StorageConfig {
         return storage;
       },
     },
-    { provide: MALWARE_SCANNER, useClass: UnavailableMalwareScanner },
+    // In production every upload stays in quarantine until a scanner can clear
+    // it. Elsewhere the simulation is bound by default, so the feature is
+    // usable; MALWARE_SCANNER=quarantine-all holds the files there instead.
+    {
+      provide: MALWARE_SCANNER,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => {
+        const mode = malwareScannerMode({
+          MALWARE_SCANNER: config.get<string>('MALWARE_SCANNER'),
+          APP_ENV: config.get<string>('APP_ENV'),
+        });
+        new Logger('StorageModule').warn(
+          mode === 'simulated-clean'
+            ? 'Malware scanning is SIMULATED: uploads are treated as clean without being scanned. Not a production mode.'
+            : 'Malware scanning is UNAVAILABLE: uploads stay in quarantine and are never served.',
+        );
+        return mode === 'simulated-clean'
+          ? new SimulatedCleanMalwareScanner()
+          : new UnavailableMalwareScanner();
+      },
+    },
   ],
   exports: [STORAGE_CONFIG, OBJECT_STORAGE, MALWARE_SCANNER],
 })
