@@ -17,15 +17,15 @@ import {
 } from '@/lib/api/network';
 
 const FOCUS =
-  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]';
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 const SIZE = {
   sm: { box: 'min-h-[32px] px-3 text-[12px] gap-1', icon: 'h-3.5 w-3.5 shrink-0' },
   md: { box: 'min-h-[36px] px-4 text-[13px] gap-1.5', icon: 'h-4 w-4 shrink-0' },
 } as const;
 const BASE = `inline-flex cursor-pointer items-center justify-center rounded-full font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`;
-const PRIMARY = `${BASE} bg-[#3525cd] text-white hover:bg-[#2b1ea8] active:bg-[#24198d]`;
-const OUTLINE = `${BASE} border border-[#3525cd] bg-white text-[#3525cd] hover:bg-[#f5f4ff]`;
-const QUIET = `${BASE} border border-[#cbd2db] bg-white text-[#374151] hover:border-[#9ca3af] hover:bg-[#f6f7f9]`;
+const PRIMARY = `${BASE} bg-primary text-white hover:bg-primary-hover active:bg-primary-hover`;
+const OUTLINE = `${BASE} border border-primary bg-white text-primary hover:bg-primary-soft`;
+const QUIET = `${BASE} border border-line-strong bg-white text-ink hover:border-primary/40 hover:bg-surface-muted`;
 const STATUS = 'inline-flex items-center rounded-full font-semibold';
 
 type Busy = null | 'connect' | 'withdraw' | 'accept' | 'decline';
@@ -114,7 +114,7 @@ export default function ConnectButton({
       <div className={`flex flex-wrap items-center gap-2 ${stretch ? 'w-full' : ''}`}>
         {status.state === 'none' && status.retryAfter ? (
           // Held back after a withdrawal (or a decline): say until when, instead of failing on the click.
-          <span className={`${STATUS} ${box} ${grow} justify-center text-[#6b7280]`}>
+          <span className={`${STATUS} ${box} ${grow} justify-center text-muted`}>
             <Clock3 className={ICON} strokeWidth={2.2} aria-hidden="true" />
             Connect from {new Date(status.retryAfter).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
           </span>
@@ -139,7 +139,7 @@ export default function ConnectButton({
 
         {status.state === 'outgoing' && id && !confirmWithdraw ? (
           <>
-            <span className={`${STATUS} ${box} ${grow} justify-center border border-[#cbd2db] text-[#4b5563]`}>
+            <span className={`${STATUS} ${box} ${grow} justify-center border border-line-strong text-muted`}>
               <Clock3 className={ICON} strokeWidth={2.2} aria-hidden="true" />
               Request sent
             </span>
@@ -160,8 +160,8 @@ export default function ConnectButton({
 
         {status.state === 'outgoing' && id && confirmWithdraw ? (
           // The warning before a withdrawal: it cannot be taken back.
-          <div role="alertdialog" aria-label="Withdraw request" className="flex w-full max-w-xs flex-col gap-2 rounded-lg border border-[#e2e6ec] bg-[#f9fafb] p-3">
-            <p className="text-[12px] leading-5 text-[#374151]">
+          <div role="alertdialog" aria-label="Withdraw request" className="flex w-full max-w-xs flex-col gap-2 rounded-lg border border-line bg-surface-muted p-3">
+            <p className="text-[12px] leading-5 text-ink">
                 Withdraw request? You can&apos;t invite {name ?? 'them'} again for {WITHDRAW_COOLDOWN_DAYS} days.
               </p>
             <div className="flex flex-wrap gap-2">
@@ -169,7 +169,7 @@ export default function ConnectButton({
                 type="button"
                 autoFocus
                 disabled={busy !== null}
-                className={`${BASE} ${SIZE.sm.box} bg-[#b00020] text-white hover:bg-[#8f001a]`}
+                className={`${BASE} ${SIZE.sm.box} bg-danger text-white hover:bg-danger/90`}
                 onClick={() =>
                   void run('withdraw', async () => {
                     await withdrawConnection(id);
@@ -227,7 +227,7 @@ export default function ConnectButton({
         ) : null}
 
         {status.state === 'connected' ? (
-          <span className={`${STATUS} ${box} ${grow} justify-center text-[#4b5563]`}>
+          <span className={`${STATUS} ${box} ${grow} justify-center text-muted`}>
             <UserCheck className={ICON} strokeWidth={2.2} aria-hidden="true" />
             Connected
           </span>
@@ -235,7 +235,7 @@ export default function ConnectButton({
       </div>
 
       {error ? (
-        <p role="alert" className="text-xs font-medium text-[#b00020]">
+        <p role="alert" className="text-xs font-medium text-danger">
           {error}
         </p>
       ) : null}
