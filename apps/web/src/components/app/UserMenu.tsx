@@ -83,7 +83,7 @@ export default function UserMenu({
       // eslint-disable-next-line @next/next/no-img-element
       <img src={avatarUrl} alt="" className={`${size} shrink-0 rounded-full object-cover`} />
     ) : (
-      <span aria-hidden="true" className={`${size} flex shrink-0 items-center justify-center rounded-full bg-[#3525cd] text-white`}>
+      <span aria-hidden="true" className={`${size} flex shrink-0 items-center justify-center rounded-full bg-primary text-white`}>
         <Glyph d={ICON.user} className="h-[18px] w-[18px]" />
       </span>
     );

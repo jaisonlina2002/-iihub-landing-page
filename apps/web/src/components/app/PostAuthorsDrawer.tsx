@@ -50,10 +50,10 @@ const PATH = {
   link: "M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1",
 } as const;
 
-const BANNER = "h-14 rounded-xl bg-gradient-to-r from-[#3525cd] via-[#4f46e5] to-[#0D9488]";
+const BANNER = "h-14 rounded-xl bg-gradient-to-r from-primary via-[#4f46e5] to-[#0D9488]";
 
 const IDENTITY_PILL =
-  "w-fit rounded-full border border-[#C7D2FE] bg-[#EEF2FF] px-2.5 py-1 text-xs font-semibold text-[#3525cd]";
+  "w-fit rounded-full border border-[#C7D2FE] bg-[#EEF2FF] px-2.5 py-1 text-xs font-semibold text-primary";
 
 const MEMBER_PILL =
   "w-fit rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 text-xs font-semibold text-[#128807]";
@@ -68,8 +68,8 @@ function panelTitle(panel: Panel): string {
 /** One titled white box of the profile, like My Profile's sections. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="rounded-xl border border-[#c3ceec] bg-white p-3.5 shadow-sm">
-      <h3 className="text-[11px] font-black uppercase tracking-wider text-[#565e74]">{title}</h3>
+    <section className="rounded-xl border border-line-strong bg-white p-3.5 shadow-sm">
+      <h3 className="text-[11px] font-black uppercase tracking-wider text-muted">{title}</h3>
       <div className="mt-1.5">{children}</div>
     </section>
   );
@@ -125,7 +125,7 @@ function AuthorProfile({ post, look }: { post: FeedPost; look: Look }) {
       <div className="flex items-start gap-3 px-1">
         {post.author.avatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <img loading="lazy" decoding="async"
             src={post.author.avatarUrl}
             alt=""
             className={`relative -top-8 h-14 w-14 shrink-0 border-4 border-slate-50 object-cover ${avatarShape}`}
@@ -140,13 +140,13 @@ function AuthorProfile({ post, look }: { post: FeedPost; look: Look }) {
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="flex flex-wrap items-center gap-1.5">
-            <span className="break-words text-[15px] font-bold leading-tight text-[#0b1c30]">
+            <span className="break-words text-[15px] font-bold leading-tight text-ink">
               {post.author.displayName}
             </span>
             {verified ? <VerifiedTick /> : null}
           </span>
           {profile?.username || profile?.location ? (
-            <span className="break-words text-xs text-[#565e74]">
+            <span className="break-words text-xs text-muted">
               {profile.username ? `@${profile.username}` : null}
               {profile.username && profile.location ? " \u00b7 " : null}
               {profile.location ?? null}
@@ -170,13 +170,13 @@ function AuthorProfile({ post, look }: { post: FeedPost; look: Look }) {
       {individual && !post.mine && profile?.id ? <ConnectButton userId={profile.id} /> : null}
 
       {view.sub && view.sub !== affiliation ? (
-        <p className="break-words text-xs text-[#565e74]">{view.sub}</p>
+        <p className="break-words text-xs text-muted">{view.sub}</p>
       ) : null}
 
       {profile === null ? (
         // The person set their profile to private/custom: name and picture
         // stay (they published the post), the profile body does not.
-        <p className="rounded-xl border border-dashed border-[#c3ceec] bg-white p-3 text-xs italic text-[#777587]">
+        <p className="rounded-xl border border-dashed border-line-strong bg-white p-3 text-xs italic text-[#777587]">
           This profile is private.
         </p>
       ) : (
@@ -192,7 +192,7 @@ function AuthorProfile({ post, look }: { post: FeedPost; look: Look }) {
           {affiliation ? (
             <Section title="Affiliation">
               <p className="flex items-start gap-2 text-sm text-[#464555]">
-                <Glyph d={PATH.school} className="mt-0.5 h-4 w-4 shrink-0 text-[#3525cd]" />
+                <Glyph d={PATH.school} className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                 <span className="min-w-0 break-words">{affiliation}</span>
               </p>
             </Section>
@@ -219,12 +219,12 @@ function AuthorProfile({ post, look }: { post: FeedPost; look: Look }) {
                       href={url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-start gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2 transition hover:border-[#b8b3ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+                      className="flex items-start gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2 transition hover:border-[#b8b3ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
-                      <Glyph d={PATH.link} className="mt-0.5 h-4 w-4 shrink-0 text-[#3525cd]" />
+                      <Glyph d={PATH.link} className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                       <span className="flex min-w-0 flex-col">
-                        <span className="text-sm font-semibold text-[#3525cd]">{label}</span>
-                        <span className="truncate text-xs text-[#565e74]">{url}</span>
+                        <span className="text-sm font-semibold text-primary">{label}</span>
+                        <span className="truncate text-xs text-muted">{url}</span>
                       </span>
                       <span className="sr-only"> (opens in a new tab)</span>
                     </a>
@@ -249,16 +249,16 @@ function TeamList({ members, onOpen }: { members: TeamMember[]; onOpen: (index: 
             type="button"
             onClick={() => onOpen(index)}
             aria-label={`View profile of ${member.name}`}
-            className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-[#c3ceec] bg-white p-3 text-left shadow-sm transition hover:border-[#b8b3ff] hover:shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+            className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-line-strong bg-white p-3 text-left shadow-sm transition hover:border-[#b8b3ff] hover:shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <span
               aria-hidden="true"
-              className="[font-family:var(--font-outfit),var(--font-inter),sans-serif] flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EEF2FF] text-sm font-bold text-[#3525cd]"
+              className="[font-family:var(--font-outfit),var(--font-inter),sans-serif] flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EEF2FF] text-sm font-bold text-primary"
             >
               {initialsOf(member.name)}
             </span>
             <span className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="truncate text-sm font-semibold leading-5 text-[#0b1c30]">{member.name}</span>
+              <span className="truncate text-sm font-semibold leading-5 text-ink">{member.name}</span>
               <span className={MEMBER_PILL}>{member.role}</span>
             </span>
             <Glyph d={PATH.chevron} className="h-4 w-4 shrink-0 text-[#777587]" />
@@ -280,19 +280,19 @@ function MemberProfile({ post, member }: { post: FeedPost; member: TeamMember })
       <div className="flex items-start gap-3 px-1">
         <span
           aria-hidden="true"
-          className="[font-family:var(--font-outfit),var(--font-inter),sans-serif] relative -top-8 flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-4 border-slate-50 bg-[#EEF2FF] text-base font-bold text-[#3525cd]"
+          className="[font-family:var(--font-outfit),var(--font-inter),sans-serif] relative -top-8 flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-4 border-slate-50 bg-[#EEF2FF] text-base font-bold text-primary"
         >
           {initialsOf(member.name)}
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <span className="break-words text-[15px] font-bold leading-tight text-[#0b1c30]">{member.name}</span>
+          <span className="break-words text-[15px] font-bold leading-tight text-ink">{member.name}</span>
           <span className={MEMBER_PILL}>{member.role}</span>
         </div>
       </div>
 
-      <p className="break-words text-xs text-[#565e74]">
+      <p className="break-words text-xs text-muted">
         Team member on{" "}
-        <span className="font-semibold text-[#0b1c30]">{post.title ?? "this project"}</span>
+        <span className="font-semibold text-ink">{post.title ?? "this project"}</span>
       </p>
 
       <Section title="About">
@@ -355,7 +355,7 @@ export default function PostAuthorsDrawer({
                 type="button"
                 onClick={back}
                 aria-label="Back to previous view"
-                className="-ml-1 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#3525cd] transition hover:bg-slate-200"
+                className="-ml-1 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-primary transition hover:bg-slate-200"
               >
                 <Glyph d={PATH.back} className="h-4 w-4" />
               </button>

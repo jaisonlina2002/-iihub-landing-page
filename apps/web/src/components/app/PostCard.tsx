@@ -70,7 +70,7 @@ const PILL_ICON = {
 /** The pill colours of the design. */
 export const TONE = {
   amber: "bg-amber-50 text-amber-800 border border-amber-200",
-  indigo: "bg-[#EEF2FF] text-[#3525cd] border border-[#C7D2FE]",
+  indigo: "bg-[#EEF2FF] text-primary border border-[#C7D2FE]",
   green: "bg-[#ECFDF5] text-[#128807] border border-[#A7F3D0]",
   blue: "bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE]",
   brown: "bg-amber-50 text-[#924f00] border border-amber-200",
@@ -80,7 +80,7 @@ export const TONE = {
 /** The button colours of the design. */
 export const BUTTON = {
   saffron: "bg-[#FF9933] text-[#0F172A] hover:bg-[#F59E0B] font-semibold shadow-sm",
-  primary: "bg-[#3525cd] text-white hover:bg-[#2b1ea8] font-semibold shadow-sm",
+  primary: "bg-primary text-white hover:bg-primary-hover font-semibold shadow-sm",
   green: "bg-[#128807] text-white hover:bg-[#0f6f06] font-semibold shadow-sm",
   brown: "bg-[#924f00] text-white hover:bg-[#6f3b00] font-semibold shadow-sm",
 } as const;
@@ -95,16 +95,16 @@ export interface Look {
 export const LOOKS: Record<string, Look> = {
   ug_stem_project: { avatar: "bg-[#4f46e5] text-white", square: false, button: "primary", pill: { tone: "amber", icon: "lock", mono: true, text: (f, v) => (f("ip") ? `IP: ${f("ip")}` : v.badge ? `Stage: ${v.badge}` : "") } },
   pg_project: { avatar: "bg-[#1E1B4B] text-white", square: false, button: "primary", pill: { tone: "indigo", icon: "chip", mono: true, text: (_f, v) => (v.badge ? `Stage: ${v.badge}` : "") } },
-  thesis: { avatar: "bg-[#3525cd] text-white", square: false, button: "primary", pill: { tone: "green", icon: "check", mono: true, text: (_f, v) => (v.badge ? `Thesis: ${v.badge}` : "") } },
+  thesis: { avatar: "bg-primary text-white", square: false, button: "primary", pill: { tone: "green", icon: "check", mono: true, text: (_f, v) => (v.badge ? `Thesis: ${v.badge}` : "") } },
   research_paper: { avatar: "bg-[#4f46e5] text-white", square: false, button: "primary", pill: { tone: "blue", icon: "globe", mono: true, text: (_f, v) => (v.badge ? `Paper: ${v.badge}` : "") } },
   startup_idea: { avatar: "bg-[#924f00]/20 text-[#924f00]", square: false, button: "brown", pill: { tone: "brown", icon: "users", text: (f, v) => (f("lookingFor") ? `Looking for: ${f("lookingFor")}` : v.badge ? `Stage: ${v.badge}` : "") } },
   startup_venture: { avatar: "bg-[#924f00] text-white", square: false, button: "saffron", pill: { tone: "green", icon: "check", mono: true, text: (_f, v) => (v.badge ? `Stage: ${v.badge}` : "") } },
   problem_statement: { avatar: "bg-[#0F172A] text-white", square: true, button: "saffron", pill: { tone: "red", icon: "timer", text: (f, v) => (v.deadline ? `Closes ${v.deadline.value}${f("bounty") ? ` • Prize ₹${f("bounty").replace(/^₹\s*/, "")}` : ""}` : v.badge ?? "") } },
   internship_opening: { avatar: "bg-[#1E1B4B] text-white", square: true, button: "saffron", pill: { tone: "red", icon: "timer", text: (_f, v) => (v.deadline ? `Apply by ${v.deadline.value}` : v.badge ? `Work mode: ${v.badge}` : "") } },
-  job_opening: { avatar: "bg-[#3525cd] text-white", square: true, button: "primary", pill: { tone: "green", text: (f, v) => (f("salary") ? `Salary: ${f("salary")}` : v.badge ?? "") } },
-  freelance_gig: { avatar: "bg-[#dce9ff] text-[#3525cd]", square: true, button: "primary", pill: { tone: "blue", icon: "coins", text: (f, v) => (f("budget") ? `Budget: ${f("budget")}` : v.badge ?? "") } },
+  job_opening: { avatar: "bg-primary text-white", square: true, button: "primary", pill: { tone: "green", text: (f, v) => (f("salary") ? `Salary: ${f("salary")}` : v.badge ?? "") } },
+  freelance_gig: { avatar: "bg-[#dce9ff] text-primary", square: true, button: "primary", pill: { tone: "blue", icon: "coins", text: (f, v) => (f("budget") ? `Budget: ${f("budget")}` : v.badge ?? "") } },
   mentor_opportunity: { avatar: "bg-[#128807] text-white", square: false, button: "green", pill: { tone: "green", icon: "heart", text: (_f, v) => (v.badge ? `Mentoring: ${v.badge}` : "") } },
-  hackathon: { avatar: "bg-gradient-to-r from-[#1E1B4B] to-[#3525cd] text-white", square: true, button: "primary", pill: { tone: "blue", text: (f, v) => (f("prize") ? `Prize pool: ${f("prize")}` : v.badge ? `Format: ${v.badge}` : "") } },
+  hackathon: { avatar: "bg-gradient-to-r from-[#1E1B4B] to-primary text-white", square: true, button: "primary", pill: { tone: "blue", text: (f, v) => (f("prize") ? `Prize pool: ${f("prize")}` : v.badge ? `Format: ${v.badge}` : "") } },
   challenge_competition: { avatar: "bg-[#0F172A] text-[#FF9933]", square: true, button: "saffron", pill: { tone: "amber", text: (f, v) => (f("reward") ? `Reward: ${f("reward")}` : v.badge ?? "") } },
   funding_opportunity: { avatar: "bg-[#128807] text-white", square: true, button: "primary", pill: { tone: "green", text: (f, v) => [f("fundingType"), f("grantSize")].filter(Boolean).join(" • ") || (v.badge ?? "") } },
   lab_resource: { avatar: "bg-[#4f46e5] text-white", square: false, button: "primary", pill: { tone: "blue", icon: "event", text: (_f, v) => (v.badge ? `Booking: ${v.badge}` : "") } },
@@ -135,8 +135,8 @@ function Inline({ items }: { items: CardFact[] }) {
       {items.map((item, index) => (
         <span key={item.key} className="flex items-center gap-x-2">
           {index > 0 ? <Dot /> : null}
-          <span className="text-[#565e74]">
-            {item.label ? <strong className="font-semibold text-[#0b1c30]">{item.label}: </strong> : null}
+          <span className="text-muted">
+            {item.label ? <strong className="font-semibold text-ink">{item.label}: </strong> : null}
             {item.value}
           </span>
         </span>
@@ -222,7 +222,7 @@ export default function PostCard({
       href={view.cta.href}
       target="_blank"
       rel="noopener noreferrer"
-      className={`relative z-10 inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${BUTTON[look.button]}`}
+      className={`relative z-10 inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${BUTTON[look.button]}`}
     >
       {view.cta.label}
       <span className="sr-only"> (opens in a new tab)</span>
@@ -230,7 +230,7 @@ export default function PostCard({
   ) : null;
 
   const deadline = view.deadline ? (
-    <span className={`text-[13px] ${view.deadline.past ? "font-semibold text-[#ba1a1a]" : "text-[#565e74]"}`}>
+    <span className={`text-[13px] ${view.deadline.past ? "font-semibold text-[#ba1a1a]" : "text-muted"}`}>
       {view.deadline.label}
       {view.deadline.past ? " (closed)" : ""}: {view.deadline.value}
     </span>
@@ -242,7 +242,7 @@ export default function PostCard({
   return (
     <article
       data-testid="feed-post"
-      className="relative flex flex-col overflow-hidden rounded-2xl border border-[#c3ceec] bg-white shadow-card transition hover:border-[#b8b3ff] hover:shadow-[0_4px_20px_rgba(53,37,205,0.10)] focus-within:ring-2 focus-within:ring-[#4f46e5]/25"
+      className="relative flex flex-col overflow-hidden rounded-2xl border border-line-strong bg-white shadow-card transition hover:border-[#b8b3ff] hover:shadow-[0_4px_20px_rgba(53,37,205,0.10)] focus-within:ring-2 focus-within:ring-[#4f46e5]/25"
     >
       <div className="flex flex-col gap-3.5 p-5 sm:p-6">
         {/* Header: Author info, verified status & Domain/Status badges */}
@@ -252,11 +252,11 @@ export default function PostCard({
             type="button"
             onClick={() => setDrawer("author")}
             aria-label={`About ${post.author.displayName}`}
-            className="relative z-10 -m-1 flex min-w-0 cursor-pointer items-center gap-3 rounded-xl p-1 text-left transition-colors hover:bg-[#F8FAFC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+            className="relative z-10 -m-1 flex min-w-0 cursor-pointer items-center gap-3 rounded-xl p-1 text-left transition-colors hover:bg-[#F8FAFC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             {post.author.avatarUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={post.author.avatarUrl} alt="" className={`h-11 w-11 shrink-0 object-cover ${avatarShape}`} />
+              <img loading="lazy" decoding="async" src={post.author.avatarUrl} alt="" className={`h-11 w-11 shrink-0 object-cover ${avatarShape}`} />
             ) : (
               <span
                 aria-hidden="true"
@@ -267,7 +267,7 @@ export default function PostCard({
             )}
             <div className="flex min-w-0 flex-col">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-heading break-words text-[16px] sm:text-[17px] font-bold leading-tight text-[#0b1c30]">
+                <span className="font-heading break-words text-[16px] sm:text-[17px] font-bold leading-tight text-ink">
                   {post.author.displayName}
                 </span>
                 {isVerifiedAccount ? (
@@ -282,7 +282,7 @@ export default function PostCard({
                   </svg>
                 ) : null}
               </div>
-              <span className="flex min-w-0 items-center text-xs text-[#565e74]">
+              <span className="flex min-w-0 items-center text-xs text-muted">
                 <span className="truncate">{view.sub ?? accountLine}</span>
                 {when ? (
                   <span className="shrink-0">
@@ -332,10 +332,10 @@ export default function PostCard({
         {showMentorRow ? (
           <div className="relative z-10 flex flex-wrap items-center gap-2">
             {mentorText ? (
-              <span className="inline-flex min-w-0 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium leading-snug text-[#565e74]">
-                <Glyph d={PATH.userTie} className="h-3.5 w-3.5 shrink-0 text-[#3525cd]" />
+              <span className="inline-flex min-w-0 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium leading-snug text-muted">
+                <Glyph d={PATH.userTie} className="h-3.5 w-3.5 shrink-0 text-primary" />
                 <span className="min-w-0 break-words">
-                  <strong className="font-bold text-[#0b1c30]">{mentorLabel}: </strong>
+                  <strong className="font-bold text-ink">{mentorLabel}: </strong>
                   {mentorText}
                 </span>
               </span>
@@ -344,7 +344,7 @@ export default function PostCard({
               <button
                 type="button"
                 onClick={() => setDrawer(team.length > 1 ? "team" : "member")}
-                className="ml-auto inline-flex min-w-0 max-w-full cursor-pointer items-start gap-1.5 rounded-lg border border-[#C7D2FE] bg-[#EEF2FF]/70 px-3 py-1.5 text-left text-xs font-semibold leading-snug text-[#3525cd] transition hover:bg-[#EEF2FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+                className="ml-auto inline-flex min-w-0 max-w-full cursor-pointer items-start gap-1.5 rounded-lg border border-[#C7D2FE] bg-[#EEF2FF]/70 px-3 py-1.5 text-left text-xs font-semibold leading-snug text-primary transition hover:bg-[#EEF2FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <Glyph d={PATH.users} className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span className="min-w-0 break-words">
@@ -358,7 +358,7 @@ export default function PostCard({
 
         {/* Chips row: post category / type and status */}
         <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-[#EEF2FF] text-[#3525cd] border border-[#C7D2FE] px-2.5 py-0.5 text-xs font-semibold">
+          <span className="rounded-full bg-[#EEF2FF] text-primary border border-[#C7D2FE] px-2.5 py-0.5 text-xs font-semibold">
             {typeName}
           </span>
           {pillText && isVerifiedAccount ? (
@@ -375,10 +375,10 @@ export default function PostCard({
 
         {/* Info strip under header (academic & project posts) */}
         {topStrip.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E2E8F0]/80 bg-[#F8FAFC] px-3 py-2 text-xs font-medium text-[#565e74]">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E2E8F0]/80 bg-[#F8FAFC] px-3 py-2 text-xs font-medium text-muted">
             <svg
               viewBox="0 0 24 24"
-              className="h-4 w-4 shrink-0 text-[#3525cd]"
+              className="h-4 w-4 shrink-0 text-primary"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
@@ -395,11 +395,11 @@ export default function PostCard({
 
         {/* Title and Excerpt */}
         <div className="flex flex-col gap-2">
-          <h3 className="font-heading break-words text-xl sm:text-[22px] font-bold leading-snug tracking-tight text-[#0b1c30]">
+          <h3 className="font-heading break-words text-xl sm:text-[22px] font-bold leading-snug tracking-tight text-ink">
             <Link
               href={`/post/${post.id}`}
               onClick={open(false)}
-              className="transition-colors after:absolute after:inset-0 after:content-[''] hover:text-[#3525cd] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+              className="transition-colors after:absolute after:inset-0 after:content-[''] hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               {post.title ?? "Open post"}
             </Link>
@@ -410,7 +410,7 @@ export default function PostCard({
             </p>
           ) : null}
           {truncated ? (
-            <span aria-hidden="true" className="text-[13px] font-semibold text-[#3525cd]">
+            <span aria-hidden="true" className="text-[13px] font-semibold text-primary">
               Read more
             </span>
           ) : null}
@@ -433,7 +433,7 @@ export default function PostCard({
             ) : null}
           </div>
         ) : (post.attachmentCount ?? 0) > 0 ? (
-          <p className="flex items-center gap-1.5 text-xs font-medium text-[#565e74]">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-muted">
             <Paperclip className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
             {post.attachmentCount} {post.attachmentCount === 1 ? "file" : "files"} attached
           </p>
@@ -451,7 +451,7 @@ export default function PostCard({
                     {now ? (
                       <span
                         className={`rounded-full px-2.5 py-0.5 font-semibold text-white ${
-                          post.postType === "startup_idea" || post.postType === "startup_venture" ? "bg-[#924f00]" : "bg-[#3525cd]"
+                          post.postType === "startup_idea" || post.postType === "startup_venture" ? "bg-[#924f00]" : "bg-primary"
                         }`}
                       >
                         {name}
@@ -464,10 +464,10 @@ export default function PostCard({
               })}
             </ol>
             {f("incubator") || f("location") ? (
-              <span className="text-xs text-[#565e74]">
+              <span className="text-xs text-muted">
                 {f("incubator") ? (
                   <>
-                    Incubated at <strong className="text-[#0b1c30]">{f("incubator")}</strong>
+                    Incubated at <strong className="text-ink">{f("incubator")}</strong>
                   </>
                 ) : (
                   f("location")
@@ -487,10 +487,10 @@ export default function PostCard({
                   index > 0 ? "border-t border-[#E2E8F0] pt-2 sm:border-l sm:border-t-0 sm:pt-0 sm:pl-3" : ""
                 }`}
               >
-                <dt className="text-xs font-medium text-[#565e74]">{tile.label}</dt>
+                <dt className="text-xs font-medium text-muted">{tile.label}</dt>
                 <dd
                   className={`font-heading mt-0.5 break-words text-xl font-bold leading-7 ${
-                    index === 0 && /^[₹\d]/.test(tile.value) ? "text-[#128807]" : "text-[#0b1c30]"
+                    index === 0 && /^[₹\d]/.test(tile.value) ? "text-[#128807]" : "text-ink"
                   }`}
                 >
                   {tile.value}
@@ -504,7 +504,7 @@ export default function PostCard({
         {isThesis && items.length > 0 ? (
           <ul className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[#E2E8F0]/80 bg-[#F8FAFC] p-3 text-xs font-medium">
             {items.map((item) => (
-              <li key={item.key} className="flex items-center gap-2 text-[#0b1c30]">
+              <li key={item.key} className="flex items-center gap-2 text-ink">
                 <CircleCheck className="h-[18px] w-[18px] shrink-0 text-[#128807]" strokeWidth={1.9} aria-hidden="true" />
                 <span>
                   {item.label}: {item.value}
@@ -521,14 +521,14 @@ export default function PostCard({
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
                 {stripFacts.map((item) => (
                   <div key={item.key} className="min-w-0">
-                    <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#565e74]">{item.label}</dt>
-                    <dd className="mt-0.5 break-words text-[13px] font-semibold leading-5 text-[#0b1c30]">{item.value}</dd>
+                    <dt className="text-[11px] font-semibold uppercase tracking-wider text-muted">{item.label}</dt>
+                    <dd className="mt-0.5 break-words text-[13px] font-semibold leading-5 text-ink">{item.value}</dd>
                   </div>
                 ))}
                 {view.deadline ? (
                   <div className="min-w-0">
-                    <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#565e74]">{view.deadline.label}</dt>
-                    <dd className={`mt-0.5 text-[13px] font-semibold leading-5 ${view.deadline.past ? "text-[#ba1a1a]" : "text-[#0b1c30]"}`}>
+                    <dt className="text-[11px] font-semibold uppercase tracking-wider text-muted">{view.deadline.label}</dt>
+                    <dd className={`mt-0.5 text-[13px] font-semibold leading-5 ${view.deadline.past ? "text-[#ba1a1a]" : "text-ink"}`}>
                       {view.deadline.value}
                       {view.deadline.past ? " (closed)" : ""}
                     </dd>
@@ -552,7 +552,7 @@ export default function PostCard({
                 {tags.map((t) => (
                   <li
                     key={t}
-                    className="rounded-full bg-[#EEF2FF] text-[#3525cd] border border-[#E0E7FF] px-2.5 py-0.5 text-xs font-semibold transition hover:bg-[#E0E7FF]"
+                    className="rounded-full bg-[#EEF2FF] text-primary border border-[#E0E7FF] px-2.5 py-0.5 text-xs font-semibold transition hover:bg-[#E0E7FF]"
                   >
                     #{t}
                   </li>
@@ -566,7 +566,7 @@ export default function PostCard({
             {post.mine ? (
               <Link
                 href={`/create?draft=${post.id}`}
-                className="relative z-10 inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#c3ceec] bg-white px-3 py-1.5 text-[13px] font-semibold text-[#0b1c30] shadow-sm transition hover:border-[#b8b3ff] hover:text-[#3525cd] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+                className="relative z-10 inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-line-strong bg-white px-3 py-1.5 text-[13px] font-semibold text-ink shadow-sm transition hover:border-[#b8b3ff] hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <Glyph d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" className="h-3.5 w-3.5" />
                 Edit Project
@@ -593,20 +593,12 @@ export default function PostCard({
         <PostCardTabs post={post} viewerName={viewerName} commentCount={commentCount} onCommentAdded={() => setCommentCount((n) => n + 1)} />
       </div>
 
-      {/* Engagement counts and the Connect CTA. The legacy action buttons -
-          Endorse, Discuss, Reshare and Share - no longer sit on the feed
-          card; the counts stay as plain text. */}
-      {summary || isVerifiedAccount ? (
+      {/* Engagement counts, as plain text. (Organisation and institution posts
+          had a "Connect" link here that went nowhere; you follow a page from
+          its own page, and connect with a person from their post's header.) */}
+      {summary ? (
         <div className="flex items-center justify-between gap-3 border-t border-[#F1F5F9] px-5 py-2.5 sm:px-6">
-          <span className="min-w-0 truncate text-xs text-[#565e74]">{summary}</span>
-          {isVerifiedAccount ? (
-            <a
-              href="#connect"
-              className="relative z-10 inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#3525cd] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
-            >
-              Connect
-            </a>
-          ) : null}
+          <span className="min-w-0 truncate text-xs text-muted">{summary}</span>
         </div>
       ) : null}
 

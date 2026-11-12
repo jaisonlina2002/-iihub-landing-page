@@ -492,7 +492,7 @@ function AdminTools({ onDashboard }: { onDashboard: () => void }) {
           </button>
         </li>
         <li>
-          <span className={`${row} cursor-not-allowed text-slate-400`} aria-disabled="true">
+          <span className={`${row} cursor-not-allowed text-muted`} aria-disabled="true">
             Invite your team
             <span className={comingSoon}>Soon</span>
           </span>
@@ -658,7 +658,7 @@ export default function OrgPage({
           <div className="relative h-36 overflow-hidden bg-gradient-to-br from-indigo-700 via-indigo-600 to-sky-500 sm:h-48" aria-hidden="true">
             {page.coverUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={page.coverUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
+              <img loading="lazy" decoding="async" src={page.coverUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
             ) : (
               <>
                 <div

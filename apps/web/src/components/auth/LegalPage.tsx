@@ -131,13 +131,13 @@ export default function LegalPage({
         <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
           <Link
             href="/settings#help-legal"
-            className="inline-flex items-center gap-1.5 rounded text-sm font-bold text-[#3525cd] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+            className="inline-flex items-center gap-1.5 rounded text-sm font-bold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <ArrowLeft className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" /> Back to settings
           </Link>
-          <article className="mt-4 rounded-3xl border border-[#dde5fa] bg-white p-5 shadow-card sm:p-8">
-            <h1 className="font-heading text-2xl font-bold text-[#0b1c30]">{title}</h1>
-            <p className="mb-5 mt-1 text-[15px] text-[#565e74]">{subtitle}</p>
+          <article className="mt-4 rounded-3xl border border-line bg-white p-5 shadow-card sm:p-8">
+            <h1 className="font-heading text-2xl font-bold text-ink">{title}</h1>
+            <p className="mb-5 mt-1 text-[15px] text-muted">{subtitle}</p>
             {tabs}
             {text}
           </article>

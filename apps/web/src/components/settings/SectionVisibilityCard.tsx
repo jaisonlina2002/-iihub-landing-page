@@ -36,7 +36,7 @@ export default function SectionVisibilityCard() {
 
   return (
     <div className="space-y-2">
-      <p className="text-[14px] text-[#565e74]">
+      <p className="text-[14px] text-muted">
         Choose what other people see when they open your profile. You always see every section yourself — each card in
         My profile marks whether it is public or hidden.
       </p>
@@ -49,7 +49,7 @@ export default function SectionVisibilityCard() {
               className="flex items-center justify-between gap-3 rounded-xl border border-[#e8edfb] bg-white px-3.5 py-3"
             >
               <div className="min-w-0">
-                <p className="flex items-center gap-1.5 text-[15px] font-semibold text-[#0b1c30]">
+                <p className="flex items-center gap-1.5 text-[15px] font-semibold text-ink">
                   {isPublic ? (
                     <Eye className="h-4 w-4 shrink-0 text-[#128807]" strokeWidth={1.9} aria-hidden="true" />
                   ) : (
@@ -57,7 +57,7 @@ export default function SectionVisibilityCard() {
                   )}
                   {label}
                 </p>
-                <p className="mt-0.5 truncate text-[13px] text-[#565e74]">{hint}</p>
+                <p className="mt-0.5 truncate text-[13px] text-muted">{hint}</p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <span
@@ -71,7 +71,7 @@ export default function SectionVisibilityCard() {
                   aria-checked={isPublic}
                   aria-label={`Show ${label} to other users`}
                   onClick={() => setState(setSectionPublic(key, !isPublic))}
-                  className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                  className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                     isPublic ? "bg-[#128807]" : "bg-slate-300"
                   }`}
                 >

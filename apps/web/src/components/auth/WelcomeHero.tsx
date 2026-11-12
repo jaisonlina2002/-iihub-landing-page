@@ -16,14 +16,14 @@ export default function WelcomeHero() {
     >
       <style>{`
         @keyframes wl-ring { from { stroke-dashoffset: 440; } to { stroke-dashoffset: 0; } }
-        @keyframes wl-pop { 0% { transform: scale(0); opacity: 0; } 70% { transform: scale(1.25); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+        @keyframes wl-pop { 0% { transform: scale(0.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
         @keyframes wl-rise { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
         @keyframes wl-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
         @keyframes wl-twinkle { 0%, 100% { opacity: 0.25; transform: scale(0.7); } 50% { opacity: 1; transform: scale(1.15); } }
         @keyframes wl-glow { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.95; } }
         .wl-ring { stroke-dasharray: 440; animation: wl-ring 1.6s cubic-bezier(.4,0,.2,1) 0.2s both; }
         .wl-card { animation: wl-rise 0.6s ease-out 0.1s both; }
-        .wl-badge { transform-box: fill-box; transform-origin: center; animation: wl-pop 0.55s cubic-bezier(.3,1.4,.5,1) 1.5s both; }
+        .wl-badge { transform-box: fill-box; transform-origin: center; animation: wl-pop 0.45s cubic-bezier(.22,1,.36,1) 1.5s both; }
         .wl-glow { animation: wl-glow 3s ease-in-out infinite; }
         .wl-f1 { animation: wl-float 3.2s ease-in-out infinite; }
         .wl-f2 { animation: wl-float 4s ease-in-out -1.2s infinite; }

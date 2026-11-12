@@ -70,7 +70,7 @@ function Avatar({ name, url, size = 48, square = false }: { name: string; url: s
   const style = { width: size, height: size };
   return url ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={url} alt="" style={style} className={`shrink-0 object-cover ${shape}`} />
+    <img loading="lazy" decoding="async" src={url} alt="" style={style} className={`shrink-0 object-cover ${shape}`} />
   ) : (
     <span
       aria-hidden="true"

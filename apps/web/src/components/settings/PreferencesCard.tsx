@@ -30,7 +30,7 @@ import { SettingsCard, SoonBadge } from "./SettingsCard";
  */
 
 const control =
-  "min-h-[44px] w-full cursor-pointer appearance-none rounded-xl border border-[#dde5fa] bg-white pl-3 pr-9 text-[14px] font-semibold text-[#0b1c30] outline-none transition-colors hover:border-[#c3cff0] focus:border-[#3525cd] focus:ring-4 focus:ring-indigo-100 disabled:cursor-not-allowed disabled:border-[#e4e9f7] disabled:bg-[#f6f8ff] disabled:text-[#777587]";
+  "min-h-[44px] w-full cursor-pointer appearance-none rounded-xl border border-line bg-white pl-3 pr-9 text-[14px] font-semibold text-ink outline-none transition-colors hover:border-[#c3cff0] focus:border-primary focus:ring-4 focus:ring-indigo-100 disabled:cursor-not-allowed disabled:border-[#e4e9f7] disabled:bg-surface-muted disabled:text-[#777587]";
 
 const fieldLabel = "text-[12px] font-bold uppercase tracking-[0.08em] text-[#4a5570]";
 
@@ -81,7 +81,7 @@ function Select<T extends string>({
           strokeWidth={2.2}
         />
       </div>
-      {hint ? <p className="mt-1.5 text-[12px] leading-snug text-[#565e74]">{hint}</p> : null}
+      {hint ? <p className="mt-1.5 text-[12px] leading-snug text-muted">{hint}</p> : null}
     </div>
   );
 }
@@ -111,21 +111,21 @@ function Block({
 
   return (
     <section aria-labelledby={headingId}>
-      <h3 id={headingId} className="text-[15px] font-bold text-[#0b1c30]">
+      <h3 id={headingId} className="text-[15px] font-bold text-ink">
         <button
           type="button"
           aria-expanded={open}
           aria-controls={bodyId}
           onClick={onToggle}
-          className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl py-2 text-left transition-colors hover:bg-[#f4f7ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3525cd]"
+          className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl py-2 text-left transition-colors hover:bg-[#f4f7ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
         >
           <span className="min-w-0">
-            <span className="block text-[15px] font-bold text-[#0b1c30]">{title}</span>
-            <span className="mt-0.5 block truncate text-[12px] font-medium text-[#565e74]">{summary}</span>
+            <span className="block text-[15px] font-bold text-ink">{title}</span>
+            <span className="mt-0.5 block truncate text-[12px] font-medium text-muted">{summary}</span>
           </span>
           <span
             aria-hidden="true"
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#eff4ff] text-[#3525cd] transition-transform duration-300 ease-out motion-reduce:transition-none ${
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary transition-transform duration-300 ease-out motion-reduce:transition-none ${
               open ? "rotate-180" : ""
             }`}
           >
@@ -191,7 +191,7 @@ export default function PreferencesCard() {
         <button
           type="button"
           onClick={resetPreferences}
-          className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl px-3 text-[13px] font-bold text-[#565e74] transition-colors hover:bg-[#eff4ff] hover:text-[#3525cd] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3525cd]"
+          className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl px-3 text-[13px] font-bold text-muted transition-colors hover:bg-primary-soft hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
         >
           <RotateCcw className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" /> Reset
         </button>
@@ -251,16 +251,16 @@ export default function PreferencesCard() {
           </div>
 
           {/* The one live preview: it answers "what will a date actually look like?" */}
-          <div className="mt-4 flex items-start gap-3 rounded-2xl border border-[#dde5fa] bg-[#f7f9ff] px-4 py-3.5">
+          <div className="mt-4 flex items-start gap-3 rounded-2xl border border-line bg-[#f7f9ff] px-4 py-3.5">
             <span
               aria-hidden="true"
-              className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#3525cd] ring-1 ring-[#dde5fa]"
+              className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-primary ring-1 ring-line"
             >
               <CalendarClock className="h-5 w-5" strokeWidth={1.8} />
             </span>
             <div className="min-w-0">
               <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#777587]">Preview</p>
-              <p aria-label="Preview" className="mt-0.5 text-[15px] font-semibold leading-snug text-[#0b1c30]">
+              <p aria-label="Preview" className="mt-0.5 text-[15px] font-semibold leading-snug text-ink">
                 Now: {sample ? formatDateTime(sample, preferences) : "—"}
               </p>
             </div>
@@ -277,11 +277,11 @@ export default function PreferencesCard() {
           open={textOpen}
           onToggle={() => setTextOpen((v) => !v)}
         >
-          <p className="mb-3 text-[13px] leading-snug text-[#565e74]">
+          <p className="mb-3 text-[13px] leading-snug text-muted">
             Makes everything on the site larger or smaller. Dark mode is not available yet.
           </p>
 
-          <div role="group" aria-label="Text size" className="grid w-full grid-cols-3 gap-1 rounded-2xl bg-[#eff4ff] p-1 sm:max-w-xs">
+          <div role="group" aria-label="Text size" className="grid w-full grid-cols-3 gap-1 rounded-2xl bg-primary-soft p-1 sm:max-w-xs">
             {TEXT_SIZES.map((option) => {
               const on = preferences.textSize === option.value;
               return (
@@ -291,10 +291,10 @@ export default function PreferencesCard() {
                   aria-pressed={on}
                   aria-label={option.label}
                   onClick={() => set({ textSize: option.value })}
-                  className={`flex min-h-[48px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-3 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                  className={`flex min-h-[48px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl px-3 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                     on
-                      ? "bg-white text-[#3525cd] shadow-sm ring-1 ring-[#dde5fa]"
-                      : "text-[#565e74] hover:bg-white/60 hover:text-[#0b1c30]"
+                      ? "bg-white text-primary shadow-sm ring-1 ring-line"
+                      : "text-muted hover:bg-white/60 hover:text-ink"
                   }`}
                 >
                   <span aria-hidden="true" className="font-heading leading-none" style={{ fontSize: SPECIMEN[option.value] }}>

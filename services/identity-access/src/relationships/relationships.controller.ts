@@ -79,11 +79,31 @@ export class RelationshipsController {
     if (!limit.allowed) {
       res.header('Retry-After', String(limit.retryAfter));
       throw new HttpException(
-        { statusCode: 429, message: 'Too many requests', retryAfter: limit.retryAfter },
+        { statusCode: 429, message: 'You are sending requests too quickly. Try again in a moment.', retryAfter: limit.retryAfter },
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
-    return this.relationships.request(session.userId, userId, ip);
+    // The limit a person can actually meet: invitations sent in the last 7 days.
+    const week = await this.rateLimit.invitationAllowance(session.userId);
+    if (!week.allowed) {
+      res.header('Retry-After', String(week.retryAfter));
+      const after = week.resetAt
+        ? week.resetAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })
+        : 'next week';
+      throw new HttpException(
+        {
+          statusCode: 429,
+          message: `You've reached the weekly invitation limit. You can send more after ${after}.`,
+          retryAfter: week.retryAfter,
+          resetAt: week.resetAt?.toISOString() ?? null,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    const sent = await this.relationships.request(session.userId, userId, ip);
+    // Counted only once the invitation exists; a failure to count never undoes it.
+    await this.rateLimit.recordInvitation(session.userId).catch(() => undefined);
+    return sent;
   }
 
   @Post('block/:userId')

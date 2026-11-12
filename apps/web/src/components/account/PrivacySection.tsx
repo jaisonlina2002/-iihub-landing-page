@@ -64,7 +64,7 @@ export default function PrivacySection({ values, onChange, error }: PrivacySecti
   return (
     <div className="space-y-5">
       <fieldset>
-        <legend className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-[#565e74]">Who can see your profile</legend>
+        <legend className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-muted">Who can see your profile</legend>
         <div className="grid gap-3 sm:grid-cols-3">
           {VISIBILITY_OPTIONS.map((option) => {
             const selected = values.visibility === option.value;
@@ -72,8 +72,8 @@ export default function PrivacySection({ values, onChange, error }: PrivacySecti
             return (
               <label
                 key={option.value}
-                className={`flex cursor-pointer flex-col gap-2 rounded-2xl p-4 text-sm transition focus-within:ring-4 focus-within:ring-[#3525cd]/25 ${
-                  selected ? "bg-[#eff4ff] ring-2 ring-[#3525cd]" : "bg-[#f6f8ff] ring-1 ring-[#e3e9fb] hover:bg-[#eff4ff]"
+                className={`flex cursor-pointer flex-col gap-2 rounded-2xl p-4 text-sm transition focus-within:ring-4 focus-within:ring-primary/25 ${
+                  selected ? "bg-primary-soft ring-2 ring-primary" : "bg-surface-muted ring-1 ring-[#e3e9fb] hover:bg-primary-soft"
                 }`}
               >
                 <input
@@ -86,17 +86,17 @@ export default function PrivacySection({ values, onChange, error }: PrivacySecti
                 />
                 <span className="flex items-center justify-between">
                   <span className="flex items-center gap-2">
-                    <Icon className={`h-5 w-5 ${selected ? "text-[#3525cd]" : "text-[#565e74]"}`} strokeWidth={1.9} aria-hidden="true" />
-                    <span className="font-bold text-[#0b1c30]">{option.value}</span>
+                    <Icon className={`h-5 w-5 ${selected ? "text-primary" : "text-muted"}`} strokeWidth={1.9} aria-hidden="true" />
+                    <span className="font-bold text-ink">{option.value}</span>
                   </span>
                   <span
                     aria-hidden="true"
-                    className={`flex h-[18px] w-[18px] items-center justify-center rounded-full border-2 ${selected ? "border-[#3525cd]" : "border-[#b8bfd6]"}`}
+                    className={`flex h-[18px] w-[18px] items-center justify-center rounded-full border-2 ${selected ? "border-primary" : "border-[#b8bfd6]"}`}
                   >
-                    {selected ? <span className="h-2 w-2 rounded-full bg-[#3525cd]" /> : null}
+                    {selected ? <span className="h-2 w-2 rounded-full bg-primary" /> : null}
                   </span>
                 </span>
-                <span className="block text-[13px] leading-5 text-[#565e74]">{option.hint}</span>
+                <span className="block text-[13px] leading-5 text-muted">{option.hint}</span>
               </label>
             );
           })}
@@ -212,12 +212,12 @@ export default function PrivacySection({ values, onChange, error }: PrivacySecti
         ) : null}
       </fieldset>
 
-      <div className="flex items-start justify-between gap-4 rounded-2xl bg-[#eff4ff] px-4 py-3.5">
+      <div className="flex items-start justify-between gap-4 rounded-2xl bg-primary-soft px-4 py-3.5">
         <div>
-          <p id="hide-contact-label" className="text-[15px] font-semibold text-[#0b1c30]">
+          <p id="hide-contact-label" className="text-[15px] font-semibold text-ink">
             Hide my contact details
           </p>
-          <p id="hide-contact-hint" className="mt-0.5 text-[13px] leading-5 text-[#565e74]">
+          <p id="hide-contact-hint" className="mt-0.5 text-[13px] leading-5 text-muted">
             Keeps your email address and mobile number off your profile, whoever can see it.
           </p>
         </div>
@@ -229,7 +229,7 @@ export default function PrivacySection({ values, onChange, error }: PrivacySecti
           aria-describedby="hide-contact-hint"
           onClick={() => onChange({ hideContactInfo: !values.hideContactInfo })}
           className={`relative mt-0.5 h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 ${
-            values.hideContactInfo ? "bg-[#3525cd]" : "bg-slate-300"
+            values.hideContactInfo ? "bg-primary" : "bg-slate-300"
           }`}
         >
           <span
@@ -241,12 +241,12 @@ export default function PrivacySection({ values, onChange, error }: PrivacySecti
         </button>
       </div>
 
-      <div className="flex items-start justify-between gap-4 rounded-2xl bg-[#eff4ff] px-4 py-3.5">
+      <div className="flex items-start justify-between gap-4 rounded-2xl bg-primary-soft px-4 py-3.5">
         <div>
-          <p id="alert-matching-label" className="text-[15px] font-semibold text-[#0b1c30]">
+          <p id="alert-matching-label" className="text-[15px] font-semibold text-ink">
             Let alerts and suggestions use my profile
           </p>
-          <p id="alert-matching-hint" className="mt-0.5 text-[13px] leading-5 text-[#565e74]">
+          <p id="alert-matching-hint" className="mt-0.5 text-[13px] leading-5 text-muted">
             People can set an alert such as &quot;posts from people at my school&quot;, and we suggest people you may know to others who share your school or organisation. When this is on, your public school, organisation, city and skills can be used for both. Turn it off and only what a post says can match an alert, and you are not suggested to anyone. It never applies while your profile is private.
           </p>
         </div>
@@ -258,7 +258,7 @@ export default function PrivacySection({ values, onChange, error }: PrivacySecti
           aria-describedby="alert-matching-hint"
           onClick={() => onChange({ allowAlertMatching: !values.allowAlertMatching })}
           className={`relative mt-0.5 h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40 ${
-            values.allowAlertMatching ? "bg-[#3525cd]" : "bg-slate-300"
+            values.allowAlertMatching ? "bg-primary" : "bg-slate-300"
           }`}
         >
           <span

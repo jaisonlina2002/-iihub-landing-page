@@ -250,7 +250,7 @@ function searchShapes() {
   return (
     <>
       <SkeletonLine className="h-11 w-full rounded-xl" />
-      <div className="mt-4 flex gap-4 border-b border-[#c3ceec] pb-3">
+      <div className="mt-4 flex gap-4 border-b border-line-strong pb-3">
         {[0, 1, 2].map((i) => (
           <SkeletonLine key={i} className="h-4 w-20" />
         ))}
@@ -300,7 +300,7 @@ function settingsShapes() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[18.5rem_minmax(0,1fr)]">
       <div className="min-w-0 space-y-4">
-        <div className="rounded-3xl border border-[#dde5fa] bg-white p-2 shadow-card lg:p-5">
+        <div className="rounded-3xl border border-line bg-white p-2 shadow-card lg:p-5">
           <SkeletonLine className="hidden h-6 w-40 lg:block" />
           <div className="flex gap-1.5 overflow-hidden lg:mt-4 lg:block lg:space-y-2">
             {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -308,7 +308,7 @@ function settingsShapes() {
             ))}
           </div>
         </div>
-        <div className="flex items-center gap-3 rounded-3xl border border-[#dde5fa] bg-white p-4 shadow-card">
+        <div className="flex items-center gap-3 rounded-3xl border border-line bg-white p-4 shadow-card">
           <SkeletonAvatar size={44} />
           <div className="flex-1 space-y-1.5">
             <SkeletonLine soft className="h-3 w-24" />
@@ -317,7 +317,7 @@ function settingsShapes() {
         </div>
       </div>
       <div className="min-w-0 space-y-6">
-        <div className="overflow-hidden rounded-3xl border border-[#dde5fa] bg-white shadow-card">
+        <div className="overflow-hidden rounded-3xl border border-line bg-white shadow-card">
           <div className={`aspect-[4/1] w-full ${SOFT}`} />
           <div className="flex items-center gap-4 px-5 py-5 sm:px-7">
             <SkeletonAvatar size={64} />
@@ -357,7 +357,7 @@ export function SettingsRowsSkeleton({ label, rows = 3, className = 'space-y-2.5
     <SkeletonRegion label={label} testId="settings-rows-skeleton" className="mt-4">
       <div className={className}>
         {Array.from({ length: rows }, (_, i) => (
-          <div key={i} className="flex items-center gap-3.5 rounded-2xl bg-[#eff4ff] px-4 py-3.5">
+          <div key={i} className="flex items-center gap-3.5 rounded-2xl bg-primary-soft px-4 py-3.5">
             <div className="h-11 w-11 shrink-0 rounded-full bg-white" />
             <div className="flex-1 space-y-1.5">
               <div className="h-3.5 w-2/5 rounded bg-white" />
@@ -622,7 +622,7 @@ export function AuthScreenSkeleton({ label = 'Loading…', variant = 'split' }: 
   if (variant === 'card') {
     return (
       <SkeletonRegion label={label} testId="auth-skeleton" className="mx-auto flex min-h-screen max-w-md items-center px-4">
-        <div className="w-full rounded-2xl border border-[#c3ceec] bg-white p-6">
+        <div className="w-full rounded-2xl border border-line-strong bg-white p-6">
           <SkeletonLine className="mx-auto h-6 w-3/5" />
           <SkeletonLine soft className="mx-auto mt-3 h-3.5 w-4/5" />
           <SkeletonLine className="mx-auto mt-5 h-10 w-40 rounded-full" />

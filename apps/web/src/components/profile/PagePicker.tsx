@@ -179,7 +179,7 @@ export default function PagePicker({
               >
                 {result.logoUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={result.logoUrl} alt="" className="h-8 w-8 rounded-md object-cover" />
+                  <img loading="lazy" decoding="async" src={result.logoUrl} alt="" className="h-8 w-8 rounded-md object-cover" />
                 ) : (
                   <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-100 text-xs font-bold text-slate-600">
                     {result.name.slice(0, 2).toUpperCase()}

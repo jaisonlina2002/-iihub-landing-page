@@ -97,12 +97,12 @@ function SecurityMeter({ checks }: { checks: SecurityCheck[] }) {
   return (
     <div aria-label="Security meter" className="rounded-2xl border border-[#e3e9fb] bg-white p-4 sm:p-5">
       <div className="flex items-center gap-4">
-        <p className="font-heading text-[30px] font-bold leading-none text-[#0b1c30]">
+        <p className="font-heading text-[30px] font-bold leading-none text-ink">
           {done}
           <span className="text-[18px] text-[#8a93ab]">/{checks.length}</span>
         </p>
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-bold text-[#0b1c30]">{strong ? "Your account is well protected" : "Security checks"}</p>
+          <p className="text-[13px] font-bold text-ink">{strong ? "Your account is well protected" : "Security checks"}</p>
           <div
             role="progressbar"
             aria-label="Security checks done"
@@ -122,11 +122,11 @@ function SecurityMeter({ checks }: { checks: SecurityCheck[] }) {
               {ok ? <Check className="h-4 w-4" strokeWidth={2.6} /> : <Icon className="h-4 w-4" strokeWidth={2} />}
             </span>
             <span className="min-w-0">
-              <span className="block text-[13px] font-bold text-[#0b1c30]">
+              <span className="block text-[13px] font-bold text-ink">
                 {label}
                 <span className="sr-only"> ({ok ? "done" : "not done"})</span>
               </span>
-              {ok ? null : <span className="block text-[12px] leading-snug text-[#565e74]">{hint}</span>}
+              {ok ? null : <span className="block text-[12px] leading-snug text-muted">{hint}</span>}
             </span>
           </li>
         ))}
@@ -193,7 +193,7 @@ export function SecurityCard({ email, checks }: { email: string | null; checks?:
   }
 
   return (
-    <SettingsCard id="password-security" Icon={KeyRound} tile="bg-[#e8e6ff] text-[#3525cd]" title="Password & Security" text="Safeguard your account and your sign-in.">
+    <SettingsCard id="password-security" Icon={KeyRound} tile="bg-[#e8e6ff] text-primary" title="Password & Security" text="Safeguard your account and your sign-in.">
       <div className="space-y-3">
         {checks && checks.length > 0 ? <SecurityMeter checks={checks} /> : null}
         <SettingsRow
