@@ -145,10 +145,13 @@ function Block({
           id={bodyId}
           aria-hidden={!open}
           className="overflow-hidden"
-          // React 18 types `inert` as a boolean but writes the DOM attribute, so
-          // the string form is what actually keeps collapsed fields out of the
-          // tab order. `aria-hidden` above covers screen readers either way.
-          {...(open ? {} : { inert: "" as unknown as boolean })}
+          // React 19 knows `inert` as a boolean attribute, so it is passed as
+          // one: `true` writes the attribute, `false` takes it away. (The React
+          // 18 workaround of spreading `inert: ""` only warned about an empty
+          // string for a boolean attribute - and React treated that as false,
+          // so the closed block was never actually taken out of the tab order.)
+          // `aria-hidden` above covers screen readers either way.
+          inert={!open}
         >
           <div className="pt-4">{children}</div>
         </div>
