@@ -1,5 +1,7 @@
 'use client';
 
+import { use } from 'react';
+
 import LegalPage, { legalFrom } from '@/components/auth/LegalPage';
 import { LEGAL_VERSION_LINE, grievanceContactText } from '@/lib/legal';
 
@@ -9,10 +11,16 @@ import { LEGAL_VERSION_LINE, grievanceContactText } from '@/lib/legal';
  * TERMS_VERSION in the identity service together, so new sign-ups record the
  * version they accepted.
  */
-export default function TermsPage({ searchParams }: { searchParams?: { from?: string } }) {
+export default function TermsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ from?: string | string[] }>;
+}) {
+  // Next 15 hands page props over as a Promise; unwrap it with use() in a client page.
+  const query = searchParams ? use(searchParams) : undefined;
   return (
     <LegalPage
-      from={legalFrom(searchParams)}
+      from={legalFrom(query)}
       current="terms"
       title="Terms & Conditions"
       subtitle="Indian Innovators Hub (IIHub) User Agreement & Terms of Use."
