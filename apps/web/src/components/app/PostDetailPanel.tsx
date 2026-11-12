@@ -52,7 +52,7 @@ export default function PostDetailPanel({
   onCommentCount?: (count: number) => void;
   /** Id of the comments block, so a Comment button can scroll to it. */
   commentsId?: string;
-  inputRef?: RefObject<HTMLTextAreaElement>;
+  inputRef?: RefObject<HTMLTextAreaElement | null>;
   /** In the modal the middle scrolls between the fixed header and footer. */
   scrollBody?: boolean;
 }) {

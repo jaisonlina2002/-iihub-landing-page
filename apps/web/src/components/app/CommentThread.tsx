@@ -25,7 +25,7 @@ export default function CommentThread({
   postId: string;
   /** Told the new total whenever a comment is added or removed. */
   onCount?: (count: number) => void;
-  inputRef?: React.RefObject<HTMLTextAreaElement>;
+  inputRef?: React.RefObject<HTMLTextAreaElement | null>;
 }) {
   const [comments, setComments] = useState<PostComment[] | null>(null);
   const [error, setError] = useState("");
