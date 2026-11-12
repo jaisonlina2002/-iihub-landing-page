@@ -1,7 +1,17 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { Laptop, LogIn, Monitor, MonitorSmartphone, ShieldAlert, Smartphone, Tablet, TriangleAlert, type LucideIcon } from 'lucide-react';
+import {
+  CircleCheck,
+  CircleX,
+  Laptop,
+  Monitor,
+  MonitorSmartphone,
+  Smartphone,
+  Tablet,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import {
@@ -17,26 +27,44 @@ import { getErrorMessage } from '@/lib/api/client';
 import { signOutOrg } from '@/lib/api/orgProfile';
 import { formatDateTime } from '@/lib/preferences';
 import { SettingsRowsSkeleton } from '@/components/app/PageSkeletons';
-import { rowButton } from '@/components/settings/SettingsCard';
 
 /**
- * Active sessions (M2-6-12D) in the Settings page's own form: tinted rows with a
- * white icon circle and a white pill button, as every other section.
- *
- * Every device signed in, this one first and marked Current, each with its own
- * Sign out (on this device that is an ordinary sign-out); "Sign out of all
- * devices" in the header, which asks once because it signs this device out too.
- * Then the recent sign-ins in the same rows, a failed attempt marked in red.
+ * Active sessions (M2-6-12D), laid out the way account pages on Google, GitHub and
+ * LinkedIn do it: the session you are using pinned on top and marked Current, the
+ * other devices as a quiet divided list with "last active" in words and a Sign out
+ * on each, one "Sign out of all devices" for the whole account, and the recent
+ * sign-ins as a short log in which a failed attempt stands out.
  *
  * The network is the shortened one the server stores (never a full address or a
- * guessed city); dates follow the person's date, time and time-zone settings.
+ * guessed city); exact dates follow the person's date, time and time-zone settings
+ * and are kept in each relative time's tooltip.
  */
 
-const ROW = 'flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-primary-soft px-4 py-3.5';
-const DANGER_BUTTON =
-  'inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-danger px-4 text-sm font-bold text-white transition-colors hover:bg-danger/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger disabled:cursor-not-allowed disabled:opacity-60';
+const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+const QUIET = `inline-flex min-h-[36px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-line-strong bg-white px-3.5 text-[13px] font-semibold text-ink transition-colors hover:border-primary/40 hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`;
+const LINK = `cursor-pointer whitespace-nowrap rounded text-[13px] font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS}`;
+const DANGER = `inline-flex min-h-[36px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-danger px-3.5 text-[13px] font-semibold text-white transition-colors hover:bg-danger/90 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`;
 
-const when = (iso: string | null | undefined) => formatDateTime(iso) || 'unknown';
+/** "just now", "5 minutes ago", "3 days ago"; the exact date is the tooltip. */
+function ago(iso: string | null | undefined): string {
+  const then = iso ? new Date(iso).getTime() : NaN;
+  if (Number.isNaN(then)) return 'unknown';
+  const minutes = Math.round((Date.now() - then) / 60000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+  const days = Math.round(hours / 24);
+  return `${days} day${days === 1 ? '' : 's'} ago`;
+}
+
+function When({ iso }: { iso: string | null | undefined }) {
+  return (
+    <time dateTime={iso ?? undefined} title={formatDateTime(iso) || undefined}>
+      {ago(iso)}
+    </time>
+  );
+}
 
 /** The kind of device, from its own name ("Safari on iPhone", "Chrome on Windows"). */
 export function deviceIcon(device: string | null | undefined): LucideIcon {
@@ -46,19 +74,6 @@ export function deviceIcon(device: string | null | undefined): LucideIcon {
   if (/mac ?os|macintosh|chromeos|chrome os/i.test(name)) return Laptop;
   if (/windows|linux|ubuntu/i.test(name)) return Monitor;
   return MonitorSmartphone;
-}
-
-function IconCircle({ Icon, tone = 'brand' }: { Icon: LucideIcon; tone?: 'brand' | 'danger' }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white shadow-sm ${
-        tone === 'danger' ? 'text-danger' : 'text-primary'
-      }`}
-    >
-      <Icon className="h-5 w-5" strokeWidth={1.8} />
-    </span>
-  );
 }
 
 export function SessionsCard() {
@@ -129,17 +144,19 @@ export function SessionsCard() {
   const ordered = [...sessions].sort(
     (a, b) => Number(b.current) - Number(a.current) || new Date(b.lastSeenAt).getTime() - new Date(a.lastSeenAt).getTime(),
   );
-  // The latest few by default; the rest on request. A failed attempt further down is still announced.
+  // The latest few sign-ins by default; a failed attempt further down is still announced.
   const recent = events.slice(0, 10);
   const history = showAll ? recent : recent.slice(0, 3);
   const hiddenFailures = showAll ? 0 : recent.slice(3).filter((event) => event.result === 'failure').length;
 
   return (
-    <div className="space-y-7">
-      <div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-8">
+      <section aria-labelledby="sessions-devices">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-[15px] font-semibold text-ink">Where you&apos;re signed in</p>
+            <h3 id="sessions-devices" className="text-[15px] font-semibold text-ink">
+              Where you&apos;re signed in
+            </h3>
             {!loading && sessions.length > 0 ? (
               <p className="text-[13px] text-muted">
                 {sessions.length} of {SESSION_POLICY.maxDevices} devices
@@ -147,20 +164,24 @@ export function SessionsCard() {
             ) : null}
           </div>
           {!loading && sessions.length > 0 && !confirmAll ? (
-            <button type="button" onClick={() => setConfirmAll(true)} disabled={busy !== null} className={rowButton}>
+            <button type="button" onClick={() => setConfirmAll(true)} disabled={busy !== null} className={QUIET}>
               Sign out of all devices
             </button>
           ) : null}
         </div>
 
         {confirmAll ? (
-          <div role="alertdialog" aria-label="Sign out of all devices" className={`motion-reveal ${ROW} mt-3 bg-danger-soft`}>
+          <div
+            role="alertdialog"
+            aria-label="Sign out of all devices"
+            className="motion-reveal mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/25 bg-danger-soft px-4 py-3"
+          >
             <p className="text-[13px] font-medium text-danger">Sign out of all devices? You&apos;ll need to sign in again here too.</p>
             <div className="flex gap-2">
-              <button type="button" autoFocus onClick={() => void endAll()} disabled={busy !== null} className={DANGER_BUTTON}>
+              <button type="button" autoFocus onClick={() => void endAll()} disabled={busy !== null} className={DANGER}>
                 Sign out everywhere
               </button>
-              <button type="button" onClick={() => setConfirmAll(false)} disabled={busy !== null} className={rowButton}>
+              <button type="button" onClick={() => setConfirmAll(false)} disabled={busy !== null} className={QUIET}>
                 Cancel
               </button>
             </div>
@@ -168,13 +189,13 @@ export function SessionsCard() {
         ) : null}
 
         {error ? (
-          <p role="alert" className="motion-reveal mt-3 flex items-start gap-2 rounded-2xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
+          <p role="alert" className="motion-reveal mt-3 flex items-start gap-2 text-sm font-medium text-danger">
             <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
             {error}
           </p>
         ) : null}
         {notice ? (
-          <p role="status" className="motion-reveal mt-3 rounded-2xl border border-line bg-primary-soft px-4 py-3 text-sm font-medium text-primary">
+          <p role="status" className="motion-reveal mt-3 text-sm text-ink">
             {notice}
           </p>
         ) : null}
@@ -184,73 +205,78 @@ export function SessionsCard() {
         ) : sessions.length === 0 ? (
           <p className="mt-4 text-sm text-muted">No active sessions</p>
         ) : (
-          <ul aria-label="Devices signed in" className="mt-4 space-y-2.5">
-            {ordered.map((session) => (
-              <li key={session.id} className={ROW}>
-                <div className="flex min-w-0 items-center gap-3.5">
-                  <IconCircle Icon={deviceIcon(session.device)} />
-                  <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-ink">
+          <ul aria-label="Devices signed in" className="mt-4 divide-y divide-line-soft overflow-hidden rounded-2xl border border-line bg-white">
+            {ordered.map((session) => {
+              const Icon = deviceIcon(session.device);
+              return (
+                <li
+                  key={session.id}
+                  className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 ${session.current ? 'bg-primary-soft/60' : ''}`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                      session.current ? 'bg-white text-primary shadow-sm' : 'bg-line-soft text-muted'
+                    }`}
+                  >
+                    <Icon className="h-5 w-5" strokeWidth={1.8} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">
                       {session.device}
                       {session.current ? (
-                        <span className="rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-primary">
+                        <span className="rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-success">
                           Current
                         </span>
                       ) : null}
                     </p>
                     <p className="text-[13px] text-muted">
-                      {[
-                        session.maskedIp ? `${session.maskedIp} network` : null,
-                        `Signed in ${when(session.createdAt)}`,
-                        session.current ? null : `Last active ${when(session.lastSeenAt)}`,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
                       {session.current ? (
+                        <span className="inline-flex items-center gap-1 font-semibold text-success">
+                          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-success" />
+                          Active now
+                        </span>
+                      ) : (
                         <>
-                          {' · '}
-                          <span className="inline-flex items-center gap-1 font-semibold text-success">
-                            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-success" />
-                            Active now
-                          </span>
+                          Last active <When iso={session.lastSeenAt} />
                         </>
-                      ) : null}
+                      )}
+                      {session.maskedIp ? ` · ${session.maskedIp} network` : ''}
+                      {' · '}Signed in <When iso={session.createdAt} />
                     </p>
                   </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void endOne(session)}
-                  disabled={busy !== null}
-                  aria-label={session.current ? 'Sign out of this device' : `Sign out ${session.device}`}
-                  className={rowButton}
-                >
-                  Sign out
-                </button>
-              </li>
-            ))}
+                  <button
+                    type="button"
+                    onClick={() => void endOne(session)}
+                    disabled={busy !== null}
+                    aria-label={session.current ? 'Sign out of this device' : `Sign out ${session.device}`}
+                    className={LINK}
+                  >
+                    Sign out
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         )}
 
         <p className="mt-3 text-[13px] text-muted">
-          Sessions end after {SESSION_POLICY.idleMinutes} minutes of inactivity or {SESSION_POLICY.lifetimeDays} days. New sign-ins are emailed to
-          you.{' '}
-          <a href="#password-security" className="font-semibold text-primary hover:underline">
-            Change password
+          Sessions end after {SESSION_POLICY.idleMinutes} minutes of inactivity or {SESSION_POLICY.lifetimeDays} days. Don&apos;t
+          recognise a device? Sign it out and{' '}
+          <a href="#password-security" className={`font-semibold text-primary hover:underline ${FOCUS}`}>
+            change your password
           </a>
+          .
         </p>
-      </div>
+      </section>
 
-      <div>
+      <section aria-labelledby="sessions-history">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[15px] font-semibold text-ink">Recent sign-ins</p>
+          <h3 id="sessions-history" className="text-[15px] font-semibold text-ink">
+            Recent sign-ins
+          </h3>
           {!loading && recent.length > 3 ? (
-            <button
-              type="button"
-              aria-expanded={showAll}
-              onClick={() => setShowAll((value) => !value)}
-              className="cursor-pointer text-[13px] font-semibold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
+            <button type="button" aria-expanded={showAll} onClick={() => setShowAll((value) => !value)} className={LINK}>
               {showAll ? 'Show less' : `Show all (${recent.length})`}
             </button>
           ) : null}
@@ -265,35 +291,30 @@ export function SessionsCard() {
         ) : history.length === 0 ? (
           <p className="mt-4 text-sm text-muted">No sign-ins yet</p>
         ) : (
-          <ul aria-label="Recent sign-ins" className="mt-4 space-y-2">
+          <ol aria-label="Recent sign-ins" className="mt-3 divide-y divide-line-soft">
             {history.map((event) => {
               const failed = event.result === 'failure';
+              const Icon = failed ? CircleX : CircleCheck;
               return (
-                <li key={event.id} className={`${ROW} py-3`}>
-                  <div className="flex min-w-0 items-center gap-3.5">
-                    <IconCircle Icon={failed ? ShieldAlert : event.device ? deviceIcon(event.device) : LogIn} tone={failed ? 'danger' : 'brand'} />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-ink">
-                        {failed ? 'Failed sign-in' : 'Signed in'}
-                        {event.device ? <span className="font-normal text-muted"> · {event.device}</span> : null}
-                      </p>
-                      <p className="text-[13px] text-muted">
-                        {event.maskedIp ? `${event.maskedIp} network · ` : ''}
-                        {when(event.at)}
-                      </p>
-                    </div>
+                <li key={event.id} className="flex items-start gap-3 py-2.5">
+                  <Icon className={`mt-0.5 h-[18px] w-[18px] shrink-0 ${failed ? 'text-danger' : 'text-success'}`} strokeWidth={2} aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-ink">
+                      <span className={failed ? 'font-semibold text-danger' : 'font-semibold'}>{failed ? 'Failed sign-in' : 'Signed in'}</span>
+                      {event.device ? <span className="text-muted"> · {event.device}</span> : null}
+                    </p>
+                    {event.maskedIp ? <p className="text-xs text-muted">{event.maskedIp} network</p> : null}
                   </div>
-                  {failed ? (
-                    <span className="rounded-full bg-danger-soft px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-danger">
-                      Failed
-                    </span>
-                  ) : null}
+                  <span className="shrink-0 text-right text-xs text-muted">
+                    {failed ? <span className="mr-2 font-bold uppercase tracking-wide text-danger">Failed</span> : null}
+                    <When iso={event.at} />
+                  </span>
                 </li>
               );
             })}
-          </ul>
+          </ol>
         )}
-      </div>
+      </section>
     </div>
   );
 }
