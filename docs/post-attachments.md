@@ -107,6 +107,13 @@ for an attachment:
 - the upload guard runs on a resume too, so a renamed file, a PDF carrying
   JavaScript, or a `.docx` that is really a ZIP of something else is refused.
 
+The web says so rather than leaving a dead link: while a resume is waiting, its
+name is shown as text with "waiting for a security scan" beside it, and the
+download link is not offered at all. The profile fields parsed from the resume
+- the education, the experience, the skills - reach the person either way, and
+so does the PDF the web builds from those fields; only the original uploaded
+file waits.
+
 ## API
 
 All routes need a signed-in user (Bearer token or the access-token cookie) and

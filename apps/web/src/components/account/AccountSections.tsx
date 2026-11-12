@@ -483,9 +483,18 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5">
           <Glyph d={ICON.file} className="h-5 w-5 shrink-0 text-indigo-600" />
           <div className="min-w-0 flex-1">
-            <a href={RESUME_DOWNLOAD_URL} title="Download" className="block truncate text-sm font-semibold text-[#0F172A] hover:text-indigo-700 hover:underline">
-              {file.fileName}
-            </a>
+            {file.scanStatus && file.scanStatus !== "clean" ? (
+              <>
+                <p className="block truncate text-sm font-semibold text-[#0F172A]">{file.fileName}</p>
+                <p className="text-xs text-slate-500">
+                  Waiting for a security scan - this file cannot be downloaded yet.
+                </p>
+              </>
+            ) : (
+              <a href={RESUME_DOWNLOAD_URL} title="Download" className="block truncate text-sm font-semibold text-[#0F172A] hover:text-indigo-700 hover:underline">
+                {file.fileName}
+              </a>
+            )}
             <p className="text-xs text-slate-500">
               {formatSize(file.sizeBytes)} • Active Profile
               {formatDate(file.uploadedAt) ? ` • ${formatDate(file.uploadedAt)}` : ""}
