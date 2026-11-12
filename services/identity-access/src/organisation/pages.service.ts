@@ -3,6 +3,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ORG_PROFILE_MESSAGES } from './organisation.constants';
 import type { OrgKind, OrganisationProfile } from './organisation-profile.service';
+import { fetchPublicCourses, type PublicCourseView } from './public-courses';
 
 /** Only an approved, undeleted page can be opened. */
 const VISIBLE_STATUS = 'approved';
@@ -22,11 +23,17 @@ export interface PublicPageView {
   type: string;
   domain: string | null;
   verified: boolean;
+  /** Stable URL for the logo, set only while a clean logo is stored; null otherwise (the page shows initials). */
   logoUrl: string | null;
   coverUrl: string | null;
   profile: OrganisationProfile;
   /** True when the caller is this page's own admin, so the UI can point them at their dashboard. */
   canManage: boolean;
+  /**
+   * Institution pages only: the programmes to list on the About tab.
+   * Empty for organisations. Bounded by the course cap.
+   */
+  courses: PublicCourseView[];
 }
 
 /** One row of the "Institutes & Labs" list: just enough to name a page and link to it. */
@@ -135,6 +142,7 @@ export class PagesService {
           establishedYear: null,
           accreditation: null,
         },
+        courses: [],
       };
     }
 
@@ -152,6 +160,9 @@ export class PagesService {
       },
       select: { id: true },
     });
+
+    const courses = await fetchPublicCourses(this.prisma, inst.institutionId);
+
     return {
       kind,
       id: inst.institutionId,
@@ -189,6 +200,7 @@ export class PagesService {
         establishedYear: inst.establishedYear,
         accreditation: inst.accreditation,
       },
+      courses,
     };
   }
 }

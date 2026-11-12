@@ -204,7 +204,7 @@ export const POST_DOMAINS: ReadonlyArray<{
   {
     title: 'Ecosystem and Enablement',
     blurb: 'The events and resources around innovation.',
-    items: ['Hackathon', 'Challenge / Competition', 'Funding Opportunity', 'Lab Resource'],
+    items: ['Hackathon', 'Challenge/Competition', 'Funding Opportunity', 'Lab Resource'],
   },
 ];
 

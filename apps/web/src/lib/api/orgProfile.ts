@@ -5,8 +5,10 @@
  */
 
 import { API_BASE_URL } from './client';
+import type { OrgKind } from '@/lib/org/kind';
 
-export type OrgKind = 'organization' | 'institution';
+/** The one definition of the account kind lives in lib/org/kind.ts. */
+export type { OrgKind };
 
 export interface OrgProfileFields {
   about: string | null;
@@ -52,6 +54,8 @@ export interface OrgProfileView {
   coverUrl: string | null;
   profile: OrgProfileFields;
   completeness: { percent: number; missing: string[] };
+  /** Institution pages only; empty for organisations. */
+  courses?: PublicCourse[];
 }
 
 /** What a save sends: text fields as strings (empty clears), years as numbers. */
@@ -238,6 +242,15 @@ export interface OrgVerification {
 export const getOrgVerification = () =>
   call<OrgVerification>('GET', undefined, '/api/org/verification');
 
+/** One public programme row on an institution page. */
+export interface PublicCourse {
+  name: string;
+  type: string;
+  duration: string;
+  /** The department's name, or null for an institution-wide programme. */
+  department: string | null;
+}
+
 /** What every signed-in user sees of a page. No dashboard data. */
 export interface PublicPage {
   kind: OrgKind;
@@ -247,11 +260,14 @@ export interface PublicPage {
   type: string;
   domain: string | null;
   verified: boolean;
+  /** Small image data URLs the admin uploaded; null until they do. */
   logoUrl: string | null;
   coverUrl: string | null;
   profile: OrgProfileFields;
   /** True when the viewer is this page's own admin. */
   canManage: boolean;
+  /** Institution pages only; empty for organisations. */
+  courses: PublicCourse[];
 }
 
 export const getPublicPage = (kind: OrgKind, slug: string) =>

@@ -11,12 +11,15 @@ import { AuthModule } from './auth/auth.module';
 import { OrganisationModule } from './organisation/organisation.module';
 import { PlatformModule } from './platform/platform.module';
 import { AccountModule } from './account/account.module';
+import { AcademicModule } from './academic/academic.module';
+import { LogoModule } from './logo/logo.module';
+import { ApplicationsModule } from './applications/applications.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { PostModule } from './post/post.module';
 import { AffiliationsModule } from './affiliations/affiliations.module';
 import { ProfileModule } from './profile/profile.module';
 import { PostsModule } from './posts/posts.module';
 import { AlertsModule } from './alerts/alerts.module';
-import { NotificationsModule } from './notifications/notifications.module';
 import { PeopleModule } from './people/people.module';
 import { RelationshipsModule } from './relationships/relationships.module';
 import { RedisModule } from './redis/redis.module';
@@ -66,6 +69,9 @@ const observeModule = observeEnabled
     AlertsModule,
     RelationshipsModule,
     PeopleModule,
+    AcademicModule,
+    LogoModule,
+    ApplicationsModule,
     RedisModule,
     RateLimitModule,
   ],

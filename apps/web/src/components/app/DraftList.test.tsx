@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 import type { PostRecord } from '@/lib/posts/api';
 
-import FeedList from './FeedList';
+import DraftList from './DraftList';
 
 const draft = (overrides: Partial<PostRecord> = {}): PostRecord => ({
   id: 'd1',
@@ -19,20 +19,20 @@ const draft = (overrides: Partial<PostRecord> = {}): PostRecord => ({
   ...overrides,
 });
 
-describe('FeedList', () => {
+describe('DraftList', () => {
   it('shows draft-card skeletons, then an empty state with a way to start', () => {
-    const { rerender } = render(<FeedList name="asha" drafts={null} onRemove={jest.fn()} />);
+    const { rerender } = render(<DraftList name="asha" drafts={null} onRemove={jest.fn()} />);
     const region = screen.getByTestId('drafts-skeleton');
     expect(region).toHaveAttribute('aria-busy', 'true');
-    expect(region).toHaveTextContent('Loading your drafts…');
+    expect(region).toHaveTextContent('Loading your drafts');
 
-    rerender(<FeedList name="asha" drafts={[]} onRemove={jest.fn()} />);
+    rerender(<DraftList name="asha" drafts={[]} onRemove={jest.fn()} />);
     expect(screen.getByText('Nothing in your feed yet')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Start a post' })).toHaveAttribute('href', '/create');
   });
 
   it('lists a saved draft with its type, tags, and a Resume link to that draft', () => {
-    render(<FeedList name="asha" drafts={[draft()]} onRemove={jest.fn()} />);
+    render(<DraftList name="asha" drafts={[draft()]} onRemove={jest.fn()} />);
 
     expect(screen.getByText('Smart Mobility Challenge')).toBeInTheDocument();
     expect(screen.getByText('Hackathon')).toBeInTheDocument();
@@ -42,7 +42,7 @@ describe('FeedList', () => {
   });
 
   it('shows tags saved as the create page writes them (one comma-joined string) without crashing', () => {
-    render(<FeedList name="asha" drafts={[draft({ details: { tags: 'robotics, iot' } })]} onRemove={jest.fn()} />);
+    render(<DraftList name="asha" drafts={[draft({ details: { tags: 'robotics, iot' } })]} onRemove={jest.fn()} />);
 
     const tags = screen.getByRole('list', { name: 'Tags' });
     expect(tags).toHaveTextContent('#robotics');
@@ -51,7 +51,7 @@ describe('FeedList', () => {
 
   it('never breaks on a tags value it does not understand', () => {
     const odd = { tags: { a: 1 } } as unknown as PostRecord['details'];
-    render(<FeedList name="asha" drafts={[draft({ details: odd }), draft({ id: 'd2', details: { tags: '' } })]} onRemove={jest.fn()} />);
+    render(<DraftList name="asha" drafts={[draft({ details: odd }), draft({ id: 'd2', details: { tags: '' } })]} onRemove={jest.fn()} />);
 
     expect(screen.queryByRole('list', { name: 'Tags' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Resume' })).toHaveLength(2);
@@ -59,7 +59,7 @@ describe('FeedList', () => {
 
   it('hands Delete to the caller, and calls an untitled draft that', () => {
     const onRemove = jest.fn();
-    render(<FeedList name="asha" drafts={[draft({ title: null, body: null, details: {} })]} onRemove={onRemove} />);
+    render(<DraftList name="asha" drafts={[draft({ title: null, body: null, details: {} })]} onRemove={onRemove} />);
 
     expect(screen.getByText('Untitled draft')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
@@ -68,7 +68,7 @@ describe('FeedList', () => {
 
   it('filters by domain', () => {
     render(
-      <FeedList
+      <DraftList
         name="asha"
         drafts={[draft(), draft({ id: 'd2', postType: 'thesis', title: 'A thesis' })]}
         onRemove={jest.fn()}
@@ -82,14 +82,14 @@ describe('FeedList', () => {
   });
 
   it('shows why the drafts could not be loaded', () => {
-    render(<FeedList name="asha" drafts={[]} error="Your session has ended. Sign in again." onRemove={jest.fn()} />);
+    render(<DraftList name="asha" drafts={[]} error="Your session has ended. Sign in again." onRemove={jest.fn()} />);
     expect(screen.getByRole('alert')).toHaveTextContent('Your session has ended');
   });
 
   it('keeps loading and failure apart, and hands the error to a retry', () => {
     const onRetry = jest.fn();
     render(
-      <FeedList
+      <DraftList
         name="asha"
         drafts={null}
         error="Cannot reach the server. Check your connection."
@@ -108,25 +108,25 @@ describe('FeedList', () => {
   it('offers Load more while drafts remain, shows progress while loading, then hides', () => {
     const onLoadMore = jest.fn();
     const { rerender } = render(
-      <FeedList name="asha" drafts={[draft()]} total={3} onRemove={jest.fn()} onLoadMore={onLoadMore} />,
+      <DraftList name="asha" drafts={[draft()]} total={3} onRemove={jest.fn()} onLoadMore={onLoadMore} />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Load more (2 more)' }));
     expect(onLoadMore).toHaveBeenCalledTimes(1);
 
     rerender(
-      <FeedList name="asha" drafts={[draft()]} total={3} loadingMore onRemove={jest.fn()} onLoadMore={onLoadMore} />,
+      <DraftList name="asha" drafts={[draft()]} total={3} loadingMore onRemove={jest.fn()} onLoadMore={onLoadMore} />,
     );
     expect(screen.getByRole('button', { name: 'Loading…' })).toBeDisabled();
 
     rerender(
-      <FeedList name="asha" drafts={[draft()]} total={1} onRemove={jest.fn()} onLoadMore={onLoadMore} />,
+      <DraftList name="asha" drafts={[draft()]} total={1} onRemove={jest.fn()} onLoadMore={onLoadMore} />,
     );
     expect(screen.queryByRole('button', { name: /Load more/ })).not.toBeInTheDocument();
   });
 
   it('shows the time of the last edit, not only the date', () => {
     render(
-      <FeedList name="asha" drafts={[draft({ updatedAt: '2026-10-29T15:42:00.000Z' })]} onRemove={jest.fn()} />,
+      <DraftList name="asha" drafts={[draft({ updatedAt: '2026-10-29T15:42:00.000Z' })]} onRemove={jest.fn()} />,
     );
     const time = document.querySelector('time');
     expect(time).toHaveAttribute('dateTime', '2026-10-29T15:42:00.000Z');

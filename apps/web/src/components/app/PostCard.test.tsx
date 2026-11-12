@@ -30,7 +30,7 @@ const base: FeedPost = {
   excerpt: 'A 24-hour build sprint.',
   tags: ['agri', 'iot'],
   publishedAt: '2026-10-30T10:00:00.000Z',
-  author: { displayName: 'Asha Rao', avatarUrl: null },
+  author: { displayName: 'Asha Rao', avatarUrl: null, logoUrl: null, verified: false },
   details: {},
     stats: { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false },
 };
@@ -172,6 +172,8 @@ describe('PostCard: the left profile drawer', () => {
     author: {
       displayName: 'Asha Rao',
       avatarUrl: null,
+      logoUrl: null,
+      verified: false,
       profile: {
         username: 'asha.r',
         bio: 'Builds soil sensors for small farms.',
@@ -586,5 +588,46 @@ describe('PostCard: the Like button', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Like, 0' }));
     await waitFor(() => expect(setLike).toHaveBeenCalledWith('p1', true));
     expect(onOpen).not.toHaveBeenCalled();
+  });
+});
+
+describe("PostCard: the verified tick and the logo are the server's facts", () => {
+  const orgPost = (author: Partial<FeedPost['author']>): Partial<FeedPost> => ({
+    accountType: 'organization',
+    author: { displayName: 'Acme Labs', avatarUrl: null, logoUrl: null, verified: false, ...author },
+  });
+
+  it('draws the tick and "Domain verified" only when the body is verified', () => {
+    card(orgPost({ verified: true }));
+    expect(screen.getByTitle('Verified Entity')).toBeInTheDocument();
+    expect(screen.getByText('Domain verified')).toBeInTheDocument();
+  });
+
+  it('never draws them for an unverified organisation — account type alone proves nothing', () => {
+    card(orgPost({ verified: false }));
+    expect(screen.queryByTitle('Verified Entity')).toBeNull();
+    expect(screen.queryByText('Domain verified')).toBeNull();
+    // Still an organisation: the Connect offer is about entity-ness, not verification.
+    expect(screen.getByText('Connect')).toBeInTheDocument();
+  });
+
+  it('never draws them for a person either', () => {
+    card({ accountType: 'individual', author: { displayName: 'Asha Rao', avatarUrl: null, logoUrl: null, verified: false } });
+    expect(screen.queryByTitle('Verified Entity')).toBeNull();
+    expect(screen.queryByText('Domain verified')).toBeNull();
+    expect(screen.queryByText('Connect')).toBeNull();
+  });
+
+  it("shows the body logo when it has one, instead of a person's avatar slot", () => {
+    const { container } = card(orgPost({ logoUrl: 'https://cdn.test/acme.png' }));
+    expect(container.querySelector('img')).toHaveAttribute('src', 'https://cdn.test/acme.png');
+  });
+
+  it("falls back to the avatar when there is no logo (a person's picture)", () => {
+    const { container } = card({
+      accountType: 'individual',
+      author: { displayName: 'Asha Rao', avatarUrl: 'https://cdn.test/asha.png', logoUrl: null, verified: false },
+    });
+    expect(container.querySelector('img')).toHaveAttribute('src', 'https://cdn.test/asha.png');
   });
 });

@@ -12,10 +12,10 @@ import { SkeletonAvatar, SkeletonLine, SkeletonRegion } from '@/components/ui/Sk
 import { formatDateTime } from '@/lib/preferences';
 
 /**
- * The stream of posts, filtered by domain, as pill buttons and white cards like
- * the prototype's feed. Posts from other people need a feed service, which does
- * not exist yet; until then it lists the person's own saved drafts (from the
- * posts service) with Resume and Delete, and says so.
+ * The "My drafts" tab of the feed: the account's own saved drafts (from the
+ * posts service) with Resume and Delete, filtered by domain as pill buttons.
+ * Published posts from everyone render in the All posts tab (usePublishedFeed
+ * driving PostCard on the feed page).
  *
  * States it owns: loading (null, no error), the empty list, a failed load
  * with the server's words plus a retry, and a "Load more" seam whenever the
@@ -31,7 +31,7 @@ const TONES = [
 
 const domainIndex = (type: string) => POST_DOMAINS.findIndex((d) => d.items.includes(type));
 
-export default function FeedList({
+export default function DraftList({
   name,
   avatarUrl,
   drafts,
@@ -115,7 +115,8 @@ export default function FeedList({
             {drafts.length === 0 ? 'Nothing in your feed yet' : 'Nothing in this domain'}
           </p>
           <p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-slate-500">
-            Posts from the people and organisations you follow will appear here once the feed opens. Your saved drafts show here.
+            Drafts you save show up here; published posts live in the All posts tab. Your drafts keep their type and
+            tags until you publish or delete them.
           </p>
           <Link href="/create" className="mt-4 inline-flex min-h-[40px] items-center rounded-xl bg-indigo-600 px-5 text-xs font-bold text-white hover:bg-indigo-700">
             Start a post

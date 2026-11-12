@@ -184,6 +184,11 @@ export class AccountService {
         if (!dto.password) throw new BadRequestException(ACCOUNT_MESSAGES.PASSWORD_REQUIRED);
         await this.assertCurrentPassword(userId, user.passwordHash, dto.password);
       }
+      // An organisation or institution admin may only move to an address on
+      // its verified work domain: the email is the proof of that domain.
+      if (channel === 'email') {
+        await this.assertWorkDomainChangeAllowed(userId, user, wanted);
+      }
       await this.assertFree(channel, wanted);
       target = wanted;
       mode = 'change';
@@ -264,6 +269,62 @@ export class AccountService {
 
   /* ------------------------------------------------------------ helpers */
 
+  /**
+   * The sign-in email proves an organisation's or institution's verified
+   * work domain, so an account bound to one may only move its email within
+   * that domain - never to a free-mail or unrelated one. Individuals are
+   * unaffected, and re-verifying the current address is not a move.
+   *
+   * Refused (403) when the account's organisation/institution has no
+   * verified domain or has no domain on file at all: there is no safe
+   * destination until the team verifies it, and the platform decision is
+   * that the proof is protected, not that the UX is convenient.
+   */
+  private async assertWorkDomainChangeAllowed(
+    userId: string,
+    user: { accountType?: string },
+    wanted: string,
+  ): Promise<void> {
+    const accountType = user.accountType;
+    if (accountType !== 'organization' && accountType !== 'institution') return;
+
+    const isOrg = accountType === 'organization';
+    const membership = isOrg
+      ? await this.prisma.orgMember.findFirst({
+          where: { userId, status: 'active', role: 'admin' },
+          select: { orgId: true },
+        })
+      : await this.prisma.institutionMember.findFirst({
+          where: { userId, status: 'active', role: 'admin' },
+          select: { institutionId: true },
+        });
+
+    if (!membership) {
+      // A bound account with no active admin membership has no verified
+      // work domain to move within; the proof stays put.
+      throw new ForbiddenException(ACCOUNT_MESSAGES.WORK_DOMAIN_ONLY);
+    }
+
+    const row = isOrg
+      ? await this.prisma.organization.findFirst({
+          where: { id: (membership as { orgId: string }).orgId, deletedAt: null },
+          select: { domain: true, verified: true },
+        })
+      : await this.prisma.institution.findFirst({
+          where: { id: (membership as { institutionId: string }).institutionId, deletedAt: null },
+          select: { domain: true, verified: true },
+        });
+
+    if (!row?.domain || !row.verified) {
+      throw new ForbiddenException(ACCOUNT_MESSAGES.NO_VERIFIED_WORK_DOMAIN);
+    }
+
+    const wantedDomain = wanted.slice(wanted.lastIndexOf('@') + 1).toLowerCase();
+    if (wantedDomain !== row.domain.trim().toLowerCase()) {
+      throw new ForbiddenException(ACCOUNT_MESSAGES.WORK_DOMAIN_ONLY);
+    }
+  }
+
   private normalise(channel: ContactChannel, raw: string): string {
     if (channel === 'email') {
       const email = raw.trim().toLowerCase();
@@ -318,6 +379,7 @@ export class AccountService {
         emailVerified: true,
         phoneVerified: true,
         passwordHash: true,
+        accountType: true,
       },
     });
     if (!user) throw new NotFoundException('Account not found');

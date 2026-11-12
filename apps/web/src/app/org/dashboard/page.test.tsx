@@ -157,6 +157,9 @@ describe('Organisation dashboard overview', () => {
     expect(screen.getByText('Add About')).toBeInTheDocument();
     expect(screen.getByText('Add City')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Edit profile' })).toHaveAttribute('href', '/org/profile-setup');
+    expect(
+      within(screen.getByRole('region', { name: 'Quick actions' })).getByRole('link', { name: 'Create post' }),
+    ).toHaveAttribute('href', '/create');
     expect(screen.getByRole('link', { name: 'View public page' })).toHaveAttribute('href', '/company/acme-labs');
   });
 
@@ -275,8 +278,8 @@ describe('Organisation dashboard overview', () => {
     expect(within(posts).getByRole('link', { name: 'Embedded Systems Intern' })).toHaveAttribute('href', '/post/p1');
     expect(within(posts).getByText(/Internship Opening · Published/)).toBeInTheDocument();
     expect(within(posts).getByText('6 likes · 3 reviews · 1 reshares')).toBeInTheDocument();
-    // Drafts are listed without a link (organisation posting is not open yet).
-    expect(within(posts).getByText('Untitled draft').tagName).toBe('P');
+    // Drafts resume in the composer; published posts open their page.
+    expect(within(posts).getByRole('link', { name: 'Untitled draft' })).toHaveAttribute('href', '/create?draft=p2');
 
     expect(section('Engagement')).toHaveTextContent('11');
     const credits = section('Credits');

@@ -59,11 +59,11 @@ describe('Public organisation page', () => {
     expect(screen.queryByText(/% complete/)).not.toBeInTheDocument();
     // The review status is for the owner only.
     expect(screen.queryByText('Approved')).not.toBeInTheDocument();
-    // So are the admin view and the disabled post box.
+    // So are the admin view and the owner's post box.
     expect(screen.queryByText(/This is your page/)).not.toBeInTheDocument();
     expect(screen.queryByText('Organisation Console')).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Admin tools' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /start a post/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /start a post/i })).not.toBeInTheDocument();
   });
 
   it('shows the size and the founded year in the header facts', async () => {
@@ -94,6 +94,76 @@ describe('Public organisation page', () => {
     expect(await screen.findByText('This is how everyone on IIHub sees your page.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open your dashboard' })).toHaveAttribute('href', '/org/landing');
     expect(screen.queryByRole('tab', { name: 'Dashboard' })).not.toBeInTheDocument();
+  });
+
+  it('lists the programmes on an institution’s About tab, grouped under departments', async () => {
+    fetchMock.mockReturnValueOnce(
+      reply(200, {
+        ...page({
+          kind: 'institution',
+          slug: 'city-college',
+          name: 'City College',
+          type: 'college',
+          profile: {
+            about: 'A city college.', city: 'Kochi', website: null,
+            linkedinUrl: null, contactEmail: null, tagline: null,
+            industry: null, sizeBand: null, foundedYear: null, address: null,
+            state: 'Kerala', establishedYear: 1960, accreditation: 'NAAC-A',
+          },
+          courses: [
+            { name: 'B.Tech CSE', type: 'degree', duration: '4 years', department: 'Engineering' },
+            { name: 'M.Tech CSE', type: 'degree', duration: '2 years', department: 'Engineering' },
+            { name: 'B.Sc Physics', type: 'degree', duration: '3 years', department: 'Science' },
+            { name: 'Entrepreneurship Certificate', type: 'certificate', duration: '6 months', department: null },
+          ],
+        }),
+        kind: 'institution',
+      }),
+    );
+    render(<PublicOrgPage kind="institution" slug="city-college" />);
+    await screen.findByRole('heading', { name: 'City College' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'About' }));
+
+    expect(screen.getByRole('heading', { name: 'Programmes & courses' })).toBeInTheDocument();
+    expect(screen.getByText('Engineering')).toBeInTheDocument();
+    expect(screen.getByText('Science')).toBeInTheDocument();
+    expect(screen.getByText('Institution-wide')).toBeInTheDocument();
+    expect(screen.getByText('B.Tech CSE')).toBeInTheDocument();
+    expect(screen.getAllByText(/Degree · 4 years|Degree · 2 years/).length).toBeGreaterThan(0);
+    expect(screen.getByText('Certificate · 6 months')).toBeInTheDocument();
+  });
+
+  it('shows no programmes block for an institution with none, or for an organisation', async () => {
+    fetchMock.mockReturnValueOnce(reply(200, page({ courses: [] })));
+    render(<PublicOrgPage kind="organization" slug="acme-labs" />);
+    await screen.findByRole('heading', { name: 'Acme Labs' });
+
+    fireEvent.click(screen.getByRole('tab', { name: 'About' }));
+    expect(screen.queryByRole('heading', { name: 'Programmes & courses' })).not.toBeInTheDocument();
+  });
+
+  it('shows the logo image in the header when the page has one, and the initials when not', async () => {
+    fetchMock.mockReturnValueOnce(
+      reply(200, page({
+        kind: 'institution',
+        slug: 'city-college',
+        name: 'City College',
+        logoUrl: '/api/pages/institution/city-college/logo',
+      })),
+    );
+    const { unmount } = render(<PublicOrgPage kind="institution" slug="city-college" />);
+
+    const logo = await screen.findByRole('img', { name: 'City College logo' });
+    expect(logo).toHaveAttribute('src', '/api/pages/institution/city-college/logo');
+    // The alt text plays the role-img part, so the tile's aria-label is not duplicated.
+    expect(screen.queryByText('CC')).not.toBeInTheDocument();
+
+    unmount();
+    fetchMock.mockReturnValueOnce(reply(200, page({ kind: 'institution', slug: 'city-college', name: 'City College' })));
+    render(<PublicOrgPage kind="institution" slug="city-college" />);
+    await screen.findByRole('heading', { name: 'City College' });
+    expect(screen.getByRole('img', { name: 'City College logo' })).toHaveTextContent('CC');
   });
 
   it('asks a signed-out visitor to log in', async () => {

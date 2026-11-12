@@ -5,7 +5,7 @@
 
 /** Why an organisation admin cannot change their email on the settings page. */
 export const EMAIL_LOCKED_REASON =
-  "This email proves your organisation's work domain, so it cannot be changed here.";
+  "This email proves your organisation's work domain; it may only change to another address on that same verified domain.";
 
 /** What the one admin of an organisation can do today. */
 export const ADMIN_CAN = [

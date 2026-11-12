@@ -271,7 +271,16 @@ export default function PostCard({
   ) : null;
 
   const avatarShape = look.square ? "rounded-xl" : "rounded-full";
-  const isVerifiedAccount = post.accountType === "organization" || post.accountType === "institution";
+  // Two different facts, never conflated again:
+  //   isEntity   — the poster is an organisation/institution (drives "Connect")
+  //   isVerified — the platform verified THAT body (drives the tick, the
+  //                "Domain verified" badge, and the pill's second home in the
+  //                chips row when the badge took the top-right slot)
+  // An unverified organisation is still an organisation, but it gets no tick.
+  const isEntity = post.accountType === "organization" || post.accountType === "institution";
+  const isVerified = post.author.verified;
+  // The body's own picture: a logo for an entity, a person's avatar otherwise.
+  const authorPicture = post.author.logoUrl ?? post.author.avatarUrl;
 
   return (
     <article
@@ -288,9 +297,9 @@ export default function PostCard({
             aria-label={`About ${post.author.displayName}`}
             className="relative z-10 -m-1 flex min-w-0 cursor-pointer items-center gap-3 rounded-xl p-1 text-left transition-colors hover:bg-[#F8FAFC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
           >
-            {post.author.avatarUrl ? (
+            {authorPicture ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={post.author.avatarUrl} alt="" className={`h-11 w-11 shrink-0 object-cover ${avatarShape}`} />
+              <img src={authorPicture} alt="" className={`h-11 w-11 shrink-0 object-cover ${avatarShape}`} />
             ) : (
               <span
                 aria-hidden="true"
@@ -304,7 +313,7 @@ export default function PostCard({
                 <span className="font-heading break-words text-[16px] sm:text-[17px] font-bold leading-tight text-[#0b1c30]">
                   {post.author.displayName}
                 </span>
-                {isVerifiedAccount ? (
+                {isVerified ? (
                   <svg
                     viewBox="0 0 24 24"
                     className="h-[17px] w-[17px] shrink-0 text-[#128807]"
@@ -330,7 +339,7 @@ export default function PostCard({
 
           {/* Top Right Badges */}
           <div className="flex items-center gap-2 self-start sm:self-auto">
-            {isVerifiedAccount ? (
+            {isVerified ? (
               <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#128807]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#128807]" />
                 Domain verified
@@ -395,7 +404,7 @@ export default function PostCard({
           <span className="rounded-full bg-[#EEF2FF] text-[#3525cd] border border-[#C7D2FE] px-2.5 py-0.5 text-xs font-semibold">
             {typeName}
           </span>
-          {pillText && isVerifiedAccount ? (
+          {pillText && isVerified ? (
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs ${TONE[look.pill.tone]} ${
                 look.pill.mono ? "tabular-nums font-semibold" : "font-semibold"
@@ -641,7 +650,7 @@ export default function PostCard({
             </span>
           ) : null}
         </div>
-        {isVerifiedAccount ? (
+        {isEntity ? (
           <a
             href="#connect"
             className="relative z-10 inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#3525cd] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"

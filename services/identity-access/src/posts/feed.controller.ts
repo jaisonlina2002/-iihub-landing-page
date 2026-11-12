@@ -25,6 +25,7 @@ import { FeedService } from './feed.service';
  * service, so a product decision on privacy changes it in one place.
  *
  *   GET /api/feed?limit&offset&domain&type            the page
+ *   GET /api/feed?account=mine&limit&cursor           one account's own posts
  *   GET /api/feed/:postId                             one published post (+ attachment metadata)
  *   GET /api/feed/:postId/attachments/:attachmentId/file  the file, clean scans only
  */

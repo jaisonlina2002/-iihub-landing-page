@@ -11,6 +11,7 @@ import { initialsOf } from "@/lib/text";
 
 import CommentThread from "./CommentThread";
 import EngagementBar from "./EngagementBar";
+import ApplyButton from "./ApplyButton";
 import Glyph from "./Glyph";
 import { BUTTON, FALLBACK_LOOK, LOOKS, timeAgo, TONE } from "./PostCard";
 
@@ -236,7 +237,7 @@ export default function PostDetailPanel({
 
       {/* Footer */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] bg-white px-4 py-3.5 sm:px-6 sm:py-4">
-        <div className="flex items-center gap-3">{cta}</div>
+        <div className="flex items-center gap-3">{cta}<ApplyButton post={post} /></div>
         <EngagementBar
           variant="icons"
           postId={post.id}

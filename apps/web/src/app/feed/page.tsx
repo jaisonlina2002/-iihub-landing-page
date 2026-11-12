@@ -16,7 +16,7 @@ import {
 import PostModal from "@/components/app/PostModal";
 import { fetchProfileMetrics, type PostStats, type ProfileMetrics } from "@/lib/api/engagement";
 import PostCard from "@/components/app/PostCard";
-import FeedList from "@/components/app/FeedList";
+import DraftList from "@/components/app/DraftList";
 import { editProfileSection, openProfilePanel, type ProfileSection } from "@/components/app/profileEvents";
 import { profileSteps, useMe } from "@/components/app/useMe";
 import { POST_DOMAINS } from "@/components/landing/content";
@@ -516,7 +516,7 @@ const draftsView = tab === "drafts";
                     <h2 className="font-semibold text-[#0b1c30]">My drafts {draftCount > 0 ? `(${draftCount})` : ""}</h2>
                   </div>
                 </div>
-                <FeedList
+                <DraftList
                   name={name}
                   avatarUrl={me?.avatarUrl}
                   drafts={drafts}

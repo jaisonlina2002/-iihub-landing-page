@@ -6,6 +6,10 @@ import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 
 import { AccountController } from '../account/account.controller';
+import { InstitutionAcademicController } from '../academic/institution-academic.controller';
+import { OrgLogoController } from '../logo/org-logo.controller';
+import { ApplicationsController } from '../applications/applications.controller';
+import { NotificationsController } from '../notifications/notifications.controller';
 import { AppController } from '../app.controller';
 import { HealthController } from '../health/health.controller';
 import { OrganisationProfileController } from '../organisation/organisation-profile.controller';
@@ -21,7 +25,6 @@ import { PostsController as DraftPostsController } from '../post/drafts/posts.co
 import { PlatformController } from '../platform/platform.controller';
 import { PostsController as CatalogPostsController } from '../posts/posts.controller';
 import { ProfileController } from '../profile/profile.controller';
-import { NotificationsController } from '../notifications/notifications.controller';
 import { AlertsController } from '../alerts/alerts.controller';
 import { PeopleController } from '../people/people.controller';
 import { OrgFollowController } from '../relationships/org-follow.controller';
@@ -120,7 +123,11 @@ function listControllerFiles(dir: string): string[] {
 const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'app.controller.ts', controller: AppController },
   { file: 'health.controller.ts', controller: HealthController },
+  { file: 'institution-academic.controller.ts', controller: InstitutionAcademicController },
+  { file: 'org-logo.controller.ts', controller: OrgLogoController },
+  { file: 'applications.controller.ts', controller: ApplicationsController },
   { file: 'auth.controller.ts', controller: AuthController },
+  { file: 'notifications.controller.ts', controller: NotificationsController },
   { file: 'google-auth.controller.ts', controller: GoogleAuthController },
   { file: 'org-auth.controller.ts', controller: OrgAuthController },
   { file: 'profile.controller.ts', controller: ProfileController },
@@ -138,7 +145,6 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'platform.controller.ts', controller: PlatformController },
   { file: 'pages.controller.ts', controller: PagesController },
   { file: 'account.controller.ts', controller: AccountController },
-  { file: 'notifications.controller.ts', controller: NotificationsController },
   // M2-6-16A: the browser tells the server the person did something.
   { file: 'session-activity.controller.ts', controller: SessionActivityController },
   { file: 'relationships.controller.ts', controller: RelationshipsController },
@@ -209,6 +215,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/org/verification/': 'account-types:institution+organization',
   'GET /api/pages/': 'session',
   'GET /api/pages/:kind/:slug': 'session',
+  'GET /api/pages/:kind/:slug/logo': 'session',
   'GET /api/platform/organisations': 'platform-admin',
   'POST /api/platform/login': 'public',
   'POST /api/platform/logout': 'platform-admin',
@@ -295,6 +302,30 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'DELETE /api/account/sessions/:id': 'session',
   'DELETE /api/account/sessions': 'session',
   'GET /api/account/login-activity': 'session',
+  // In-app applications: individuals apply and see their own; entity admins
+  // see their own account's received applications (bound to the post).
+  'POST /api/applications/': 'account-types:individual',
+  'GET /api/applications/state': 'account-types:individual',
+  'GET /api/applications/sent': 'account-types:individual',
+  'POST /api/applications/:id/withdraw': 'account-types:individual',
+  'GET /api/applications/received': 'account-types:institution+organization',
+  'PATCH /api/applications/:id': 'account-types:institution+organization',
+  'GET /api/applications/:id/resume': 'account-types:institution+organization',
+  // Organisation and institution logos: the account is resolved from the
+  // session (active admin of that account), individuals and non-admins 403.
+  // The file is never served until a malware scan moves it to the clean area.
+  'GET /api/org/logo/': 'account-types:institution+organization',
+  'POST /api/org/logo/': 'account-types:institution+organization',
+  'DELETE /api/org/logo/': 'account-types:institution+organization',
+  // Institution academic lists (departments and courses & programmes): the
+  // institution comes from the session; individuals get 403, as do organisations.
+  'GET /api/institution/academic/': 'institution-admin',
+  'POST /api/institution/academic/departments': 'institution-admin',
+  'PATCH /api/institution/academic/departments/:id': 'institution-admin',
+  'DELETE /api/institution/academic/departments/:id': 'institution-admin',
+  'POST /api/institution/academic/courses': 'institution-admin',
+  'PATCH /api/institution/academic/courses/:id': 'institution-admin',
+  'DELETE /api/institution/academic/courses/:id': 'institution-admin',
 };
 
 const allRoutes = (): RouteInfo[] =>

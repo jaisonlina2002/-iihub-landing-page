@@ -50,6 +50,14 @@ export const USER_ACTIONS = [
   'contact_verify',
   'contact_change',
   'name_change',
+  'logo_upload',
+  'logo_delete',
+  'application_create',
+  'application_withdraw',
+  'application_status',
+  'notification_create',
+  'notification_read',
+  'notification_read_all',
   // M2-4-06: an organisation and its one admin sign up together.
   'org_register',
   // A page admin removes a person's self-declared link to their page.

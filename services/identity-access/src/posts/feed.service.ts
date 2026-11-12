@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service';
+import { RbacService } from '../auth/rbac/rbac.service';
 import {
   PostAttachmentsService,
   type AttachmentView,
@@ -84,6 +85,15 @@ export interface FeedAuthor {
   displayName: string;
   /** Profile picture of a person; null for an organisation or institution. */
   avatarUrl: string | null;
+  /** The organisation's / institution's logo; always null for a person. */
+  logoUrl: string | null;
+  /**
+   * True when the platform has verified the organisation or institution
+   * (organizations.verified / institutions.verified - the work-email domain
+   * approval, M2-5-02). A person has no entity verification, so their posts
+   * always carry false and the web never shows a badge for them.
+   */
+  verified: boolean;
   /**
    * Present on individual accounts: the public profile object, `null` when
    * the person's profile is not public, absent for organisations/institutions.
@@ -162,6 +172,20 @@ export function canViewPublished(
 const DETAIL_VALUE_MAX = 300;
 const DETAIL_KEYS_MAX = 30;
 
+/** The rows both feed pages read, as one selection (see toItems). */
+const FEED_ROW_SELECT = {
+  id: true,
+  postType: true,
+  accountType: true,
+  accountId: true,
+  authorId: true,
+  title: true,
+  body: true,
+  details: true,
+  publishedAt: true,
+  author: { select: { fullName: true, avatarUrl: true } },
+} as const;
+
 /**
  * The author's type-specific details as plain short text. Tags travel in their
  * own field; anything that is not text, and anything oversized, is left out so
@@ -183,9 +207,46 @@ export function publicDetails(raw: unknown): Record<string, string> {
 export const bodyToExcerpt = (body: string | null): string | null =>
   body === null ? null : body.length <= EXCERPT_MAX ? body : `${body.slice(0, EXCERPT_MAX)}…`;
 
-/** The types one domain holds, straight from the catalog. */
+/** Types the one domain holds, straight from the catalog. */
 const typesOfDomain = (domain: PostDomainId): string[] =>
   POST_TYPES.filter((t) => t.domain === domain).map((t) => t.id);
+
+/** Refusals unique to reading the feed page (M2-5-PST-09, account=mine). */
+export const FEED_ERRORS = {
+  /** No user row, or an organisation/institution user with no active membership. */
+  NO_ACCOUNT: 'This account cannot read its own posts.',
+  /** The cursor is not one this endpoint handed out. */
+  CURSOR: 'That page cursor is not valid.',
+  /** A cursor outside account=mine would be silently ignored - refuse it. */
+  CURSOR_SCOPE: 'cursor only belongs to account=mine.',
+} as const;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The `account=mine` page cursor is opaque to clients: base64url of
+ * "<epoch ms>|<post id>", naming the last row of the page just served. The
+ * next page asks for rows strictly after it in (published_at desc, id desc),
+ * which is exactly the walk of posts_account_published_idx - no OFFSET, no
+ * count(*).
+ */
+export function encodeCursor(row: { publishedAt: Date; id: string }): string {
+  return Buffer.from(`${row.publishedAt.getTime()}|${row.id}`, 'utf8').toString('base64url');
+}
+
+/** Parses a cursor, or refuses it: garbage is a 400, never a silent first page. */
+export function decodeCursor(raw: string): { publishedAt: Date; id: string } {
+  const text = Buffer.from(raw, 'base64url').toString('utf8');
+  const at = text.indexOf('|');
+  const ms = at > 0 ? text.slice(0, at) : '';
+  const id = at > 0 ? text.slice(at + 1) : '';
+  // Buffer.from never throws on junk (it skips invalid characters), so the
+  // decoded shape is the validation: digits within Date range, then a uuid.
+  if (!/^\d{1,15}$/.test(ms) || !UUID_RE.test(id)) {
+    throw new BadRequestException(FEED_ERRORS.CURSOR);
+  }
+  return { publishedAt: new Date(Number(ms)), id };
+}
 
 @Injectable()
 export class FeedService {
@@ -193,6 +254,7 @@ export class FeedService {
     private readonly prisma: PrismaService,
     private readonly attachments: PostAttachmentsService,
     private readonly engagement: EngagementService,
+    private readonly rbac: RbacService,
   ) {}
 
   /**
@@ -221,12 +283,24 @@ export class FeedService {
     return { total, domains };
   }
 
-  async page(viewerUserId: string, options: {
-    limit?: number;
-    offset?: number;
-    domain?: string;
-    type?: string;
-  }): Promise<{ posts: FeedItem[]; total: number }> {
+  async page(
+    viewerUserId: string,
+    options: {
+      limit?: number;
+      offset?: number;
+      domain?: string;
+      type?: string;
+      account?: string;
+      cursor?: string;
+    },
+  ): Promise<
+    { posts: FeedItem[]; total: number } | { posts: FeedItem[]; nextCursor: string | null }
+  > {
+    if (options.cursor !== undefined && options.account !== 'mine') {
+      throw new BadRequestException(FEED_ERRORS.CURSOR_SCOPE);
+    }
+    if (options.account === 'mine') return this.minePage(viewerUserId, options);
+
     const where = {
       status: 'published' as const,
       deletedAt: null,
@@ -243,58 +317,155 @@ export class FeedService {
         orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
         take: Math.min(Math.max(options.limit ?? 20, 1), FEED_MAX_LIMIT),
         skip: Math.max(options.offset ?? 0, 0),
-        select: {
-          id: true,
-          postType: true,
-          accountType: true,
-          accountId: true,
-          authorId: true,
-          title: true,
-          body: true,
-          details: true,
-          publishedAt: true,
-          author: { select: { fullName: true, avatarUrl: true } },
-        },
+        select: FEED_ROW_SELECT,
       }),
       this.prisma.post.count({ where }),
     ]);
 
+    return { posts: await this.toItems(rows, viewerUserId), total };
+  }
+
+  /**
+   * One account's own feed (`GET /api/feed?account=mine`): a person's own
+   * published posts, or their organisation's / institution's. Newest first,
+   * walked with a keyset cursor rather than OFFSET, and answered WITHOUT a
+   * count(*) - "is there more?" is the one row beyond the page (limit + 1),
+   * so the request stays two bounded index scans however large the account
+   * grows. Drafts and deleted posts stay out through the same visibility
+   * words every feed read shares.
+   */
+  private async minePage(
+    viewerUserId: string,
+    options: { limit?: number; domain?: string; type?: string; cursor?: string },
+  ): Promise<{ posts: FeedItem[]; nextCursor: string | null }> {
+    const account = await this.mineAccount(viewerUserId);
+    const limit = Math.min(Math.max(options.limit ?? 20, 1), FEED_MAX_LIMIT);
+    const after = options.cursor === undefined ? null : decodeCursor(options.cursor);
+
+    const where = {
+      accountType: account.accountType,
+      accountId: account.accountId,
+      status: 'published' as const,
+      deletedAt: null,
+      ...(options.type
+        ? { postType: options.type }
+        : options.domain
+          ? { postType: { in: typesOfDomain(options.domain as PostDomainId) } }
+          : {}),
+      // Strictly after the cursor row in (published_at DESC, id DESC): the
+      // row-wise "older than" expansion Prisma can express.
+      ...(after
+        ? {
+            OR: [
+              { publishedAt: { lt: after.publishedAt } },
+              { publishedAt: after.publishedAt, id: { lt: after.id } },
+            ],
+          }
+        : {}),
+    };
+
+    const rows = await this.prisma.post.findMany({
+      where,
+      orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      select: FEED_ROW_SELECT,
+    });
+
+    const hasMore = rows.length > limit;
+    const pageRows = hasMore ? rows.slice(0, limit) : rows;
+    const posts = await this.toItems(pageRows, viewerUserId);
+    const last = pageRows[pageRows.length - 1];
+    // Same database CHECK as every feed read: a published row carries
+    // published_at, so the cursor names a real instant.
+    return { posts, nextCursor: hasMore && last ? encodeCursor({ publishedAt: last.publishedAt as Date, id: last.id }) : null };
+  }
+
+  /**
+   * The account this session reads as, from the session user alone - never
+   * from a query parameter. A person reads their own posts; an organisation
+   * or institution reads its own through an ACTIVE membership. Deliberately
+   * not the admin check the posting path uses: reading the account's feed is
+   * membership, not administration, and Members (the Owner/Admin/Member
+   * roles) must still see their organisation's posts. No row at all - a
+   * deleted user, or an org account whose membership was removed - is a 403,
+   * never a silent empty page that would read as "you have no posts".
+   */
+  private async mineAccount(
+    userId: string,
+  ): Promise<{ accountType: 'individual' | 'organization' | 'institution'; accountId: string }> {
+    const account = await this.rbac.loadAccount(userId);
+    if (!account) throw new ForbiddenException(FEED_ERRORS.NO_ACCOUNT);
+
+    if (account.accountType === 'individual') {
+      return { accountType: 'individual', accountId: userId };
+    }
+    if (account.accountState !== 'active') throw new ForbiddenException(FEED_ERRORS.NO_ACCOUNT);
+
+    if (account.accountType === 'organization') {
+      const membership = await this.rbac.findActiveOrgMembership(userId);
+      if (membership) return { accountType: 'organization', accountId: membership.orgId };
+    }
+    if (account.accountType === 'institution') {
+      const membership = await this.rbac.findActiveInstitutionMembership(userId);
+      if (membership) return { accountType: 'institution', accountId: membership.institutionId };
+    }
+    throw new ForbiddenException(FEED_ERRORS.NO_ACCOUNT);
+  }
+
+  /** The columns both feed pages read: one shape, so the mapping cannot drift. */
+  private async toItems(
+    rows: {
+      id: string;
+      postType: string;
+      accountType: string;
+      accountId: string;
+      authorId: string;
+      title: string | null;
+      body: string | null;
+      details: unknown;
+      publishedAt: Date | null;
+      author: { fullName: string; avatarUrl: string | null };
+    }[],
+    viewerUserId: string,
+  ): Promise<FeedItem[]> {
     const accounts = await this.accountsFor(rows);
     const stats = await this.engagement.statsFor(rows.map((r) => r.id), viewerUserId);
     const attachments = await this.attachments.attachmentsFor(rows.map((r) => r.id));
-    return {
-      posts: rows.map((row) => {
-        const files = attachments.get(row.id) ?? [];
-        return {
-          id: row.id,
-          postType: row.postType,
-          accountType: row.accountType,
-          title: row.title,
-          excerpt: bodyToExcerpt(row.body),
-          // Deliberately the saved value, not a normalised copy: the web reads
-          // it with tagsOf(), which already handles the list and the
-          // comma-joined string the create page writes.
-          tags: (row.details as { tags?: string[] | string } | null)?.tags ?? null,
-          // The database CHECK forces a published post to carry published_at,
-          // and the where clause only takes published rows.
-          publishedAt: row.publishedAt as Date,
-          author: accounts.get(row.accountId) ?? {
-            displayName: row.author.fullName,
-            avatarUrl: row.author.avatarUrl ?? null,
-          },
-          details: publicDetails(row.details),
-          stats: stats.get(row.id)!,
-          // Derived from the same rows the list carries, so the count, the
-          // cover and the list can never disagree.
-          attachmentCount: files.length,
-          coverId: files.find((f) => f.scanStatus === 'clean' && /^image\/(png|jpeg)$/.test(f.contentType))?.id ?? null,
-          attachments: files,
-          // The reader's own post, computed here where both ids live.
-          mine: row.authorId === viewerUserId,
-        };
-      }),
-      total,
-    };
+    return rows.map((row) => {
+      const files = attachments.get(row.id) ?? [];
+      return {
+        id: row.id,
+        postType: row.postType,
+        accountType: row.accountType,
+        title: row.title,
+        excerpt: bodyToExcerpt(row.body),
+        // Deliberately the saved value, not a normalised copy: the web reads
+        // it with tagsOf(), which already handles the list and the
+        // comma-joined string the create page writes.
+        tags: (row.details as { tags?: string[] | string } | null)?.tags ?? null,
+        // The database CHECK forces a published post to carry published_at,
+        // and the where clause only takes published rows.
+        publishedAt: row.publishedAt as Date,
+        author: accounts.get(row.accountId) ?? {
+          displayName: row.author.fullName,
+          avatarUrl: row.author.avatarUrl ?? null,
+          // The account row itself is gone (or unreadable): the post keeps its
+          // author's name from the posts row and claims no logo and no
+          // verification it cannot check.
+          logoUrl: null,
+          verified: false,
+        },
+        details: publicDetails(row.details),
+        stats: stats.get(row.id)!,
+        // Derived from the same rows the list carries, so the count, the
+        // cover and the list can never disagree.
+        attachmentCount: files.length,
+        coverId: files.find((f) => f.scanStatus === 'clean' && /^image\/(png|jpeg)$/.test(f.contentType))?.id ?? null,
+        attachments: files,
+        // The reader's own post, computed here where both ids live.
+        mine: row.authorId === viewerUserId,
+      };
+    });
   }
 
   /** One published post, or 404 - also for a draft, whoever owns it. */
@@ -340,6 +511,8 @@ export class FeedService {
         author: accounts.get(row.accountId) ?? {
           displayName: row.author.fullName,
           avatarUrl: row.author.avatarUrl ?? null,
+          logoUrl: null,
+          verified: false,
         },
         details: publicDetails(row.details),
         stats: await this.engagement.statsOne(postId, viewerUserId),
@@ -435,29 +608,45 @@ export class FeedService {
       organisations.size
         ? this.prisma.organization.findMany({
             where: { id: { in: [...organisations] } },
-            select: { id: true, legalName: true },
+            select: { id: true, legalName: true, logoUrl: true, verified: true },
           })
         : Promise.resolve([]),
       institutions.size
         ? this.prisma.institution.findMany({
             where: { institutionId: { in: [...institutions] } },
-            select: { institutionId: true, name: true },
+            select: { institutionId: true, name: true, logoUrl: true, verified: true },
           })
         : Promise.resolve([]),
     ]);
 
     const map = new Map<string, FeedAuthor>();
     for (const user of users) {
+      // A person has no entity verification and no logo: their avatar and
+      // the honest `verified: false` travel, plus the public profile block
+      // for the card's left drawer.
       map.set(user.id, {
         displayName: user.fullName,
         avatarUrl: user.avatarUrl ?? null,
+        logoUrl: null,
+        verified: false,
         profile: feedProfileOf(user),
       });
-    }    for (const org of orgRows) {
-      map.set(org.id, { displayName: org.legalName, avatarUrl: null });
+    }
+    for (const org of orgRows) {
+      map.set(org.id, {
+        displayName: org.legalName,
+        avatarUrl: null,
+        logoUrl: org.logoUrl ?? null,
+        verified: org.verified,
+      });
     }
     for (const inst of instRows) {
-      map.set(inst.institutionId, { displayName: inst.name, avatarUrl: null });
+      map.set(inst.institutionId, {
+        displayName: inst.name,
+        avatarUrl: null,
+        logoUrl: inst.logoUrl ?? null,
+        verified: inst.verified,
+      });
     }
     return map;
   }

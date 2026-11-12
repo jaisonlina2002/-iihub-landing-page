@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { signOutOrg } from '@/lib/api/orgProfile';
+import { ORG_BAR_NAV } from '@/lib/org/nav';
 import { fetchCreditState } from '@/lib/posts/credits';
 
 import { Wallet } from 'lucide-react';
@@ -45,8 +46,6 @@ interface NavItem {
   barOnly?: boolean;
 }
 
-const HOME_ICON = 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10';
-
 /**
  * People have no row of links: every place is reachable exactly once. Home is
  * the logo, search is the field in the bar, a post comes from the feed's
@@ -57,12 +56,11 @@ const PERSON_NAV: readonly NavItem[] = [];
 
 /** Organisations and institutes manage a page instead. */
 const ORG_NAV: readonly NavItem[] = [
-  { key: 'feed', href: '/feed', label: 'Feed', icon: ICON.network },
-  { key: 'page', href: '/org/landing', label: 'My page', icon: HOME_ICON },
+  { key: 'feed', href: '/org/feed', label: 'Feed', icon: ICON.network },
+  { key: 'page', href: '/org/landing', label: 'My page', icon: ICON.home },
   { key: 'dashboard', href: '/org/dashboard', label: 'Dashboard', icon: ICON.network },
   { key: 'edit', href: '/org/profile-setup', label: 'Edit page', icon: ICON.edit },
 ];
-
 const focusOnDark =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
 
@@ -79,7 +77,7 @@ export default function AppShell({
   const pathname = usePathname() ?? '';
   const router = useRouter();
   const isOrg = variant === 'org';
-  const NAV = isOrg ? ORG_NAV : PERSON_NAV;
+  const NAV = isOrg ? ORG_BAR_NAV : PERSON_NAV;
   const [profileOpen, setProfileOpen] = useState(false);
   const { me } = useMe();
   const orgSummary = useOrgSummary(variant === 'org');
@@ -150,6 +148,13 @@ export default function AppShell({
     : [
         { key: 'profile', label: 'My profile', icon: ICON.user, onSelect: () => setProfileOpen(true) },
         { key: 'network', label: 'My network', icon: ICON.network, href: '/network', current: onPage('/network') },
+        {
+          key: 'applications',
+          label: 'My applications',
+          icon: ICON.briefcase,
+          href: '/applications',
+          current: onPage('/applications'),
+        },
         { key: 'settings', label: 'Settings & privacy', icon: ICON.sliders, href: '/settings', current: onPage('/settings') },
         {
           key: 'wallet',

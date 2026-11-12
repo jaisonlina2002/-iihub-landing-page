@@ -6,109 +6,39 @@ import { useState, type ReactNode } from 'react';
 
 import Glyph from '@/components/app/Glyph';
 import { ICON } from '@/components/app/icons';
+import { orgNavFor, type OrgNavGroup } from '@/lib/org/nav';
+
+import { useOrgKind } from './org-session';
 
 /**
  * The organisation workspace: a grouped sidebar beside the page. It sits
  * inside <AppShell variant="org">, so the top bar - and every individual
  * user's screens, which use the person variant - stay exactly as they are.
  *
- * Only built pages are links. Everything else is listed, disabled, with a
- * "Pending" badge and the reason, so nothing pretends to work.
+ * The nav itself lives in lib/org/nav.ts (shared with the AppShell bar);
+ * this file only renders it. Only built pages are links. Everything else is
+ * listed, disabled, with a "Pending" badge and the reason, so nothing
+ * pretends to work.
  */
-
-export interface OrgNavItem {
-  key: string;
-  label: string;
-  icon: string;
-  /** A built page. Left out for pending items. */
-  href?: string;
-  /** Why the item is not available yet (shown for pending items). */
-  pending?: string;
-}
-
-export interface OrgNavGroup {
-  key: string;
-  label: string;
-  items: OrgNavItem[];
-}
-
-const PENDING = {
-  team: 'Waiting on a product decision: organisations have one admin today.',
-  documents: 'Waiting on the malware-scanning service: uploaded files cannot be opened yet.',
-  posting: 'Posting as an organisation is not switched on yet.',
-  applications: 'Applications are not part of I2HUB yet.',
-  notifications: 'Notifications are not part of I2HUB yet.',
-} as const;
-
-export const ORG_NAV: readonly OrgNavGroup[] = [
-  {
-    key: 'overview',
-    label: 'Overview',
-    items: [{ key: 'dashboard', label: 'Dashboard', icon: ICON.network, href: '/org/dashboard' }],
-  },
-  {
-    key: 'organisation',
-    label: 'Organisation',
-    items: [
-      { key: 'profile', label: 'Organisation profile', icon: ICON.edit, href: '/org/profile' },
-      { key: 'verification', label: 'Verification status', icon: ICON.badge, href: '/org/verification' },
-      // Everyone who linked their profile to this page (LinkedIn-style).
-      { key: 'people', label: 'People', icon: ICON.user, href: '/org/people' },
-      { key: 'documents', label: 'Organisation documents', icon: ICON.file, pending: PENDING.documents },
-    ],
-  },
-  {
-    key: 'team',
-    label: 'Team management',
-    items: [
-      { key: 'members', label: 'Members', icon: ICON.user, pending: PENDING.team },
-      { key: 'invitations', label: 'Invitations', icon: ICON.mail, pending: PENDING.team },
-      { key: 'roles', label: 'Roles & permissions', icon: ICON.key, pending: PENDING.team },
-    ],
-  },
-  {
-    key: 'posts',
-    label: 'Posts & activities',
-    items: [
-      { key: 'create', label: 'Create post', icon: ICON.plus, pending: PENDING.posting },
-      { key: 'my-posts', label: 'My posts', icon: ICON.file, href: '/org/posts' },
-      { key: 'drafts', label: 'Drafts', icon: ICON.edit, href: '/org/drafts' },
-    ],
-  },
-  {
-    key: 'applications',
-    label: 'Applications & responses',
-    items: [
-      { key: 'received', label: 'Received applications', icon: ICON.download, pending: PENDING.applications },
-      { key: 'sent', label: 'Sent applications', icon: ICON.upload, pending: PENDING.applications },
-    ],
-  },
-  {
-    key: 'communication',
-    label: 'Communication',
-    items: [{ key: 'notifications', label: 'Notifications', icon: ICON.bell, pending: PENDING.notifications }],
-  },
-  {
-    key: 'settings',
-    label: 'Settings',
-    items: [
-      { key: 'account', label: 'Account settings', icon: ICON.sliders, href: '/org/settings/account' },
-      { key: 'security', label: 'Security settings', icon: ICON.shield, href: '/org/settings/security' },
-      { key: 'preferences', label: 'Organisation preferences', icon: ICON.globe, pending: PENDING.notifications },
-    ],
-  },
-];
 
 const focus =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600';
 
-function NavGroups({ pathname, idPrefix }: { pathname: string; idPrefix: string }) {
+function NavGroups({
+  pathname,
+  idPrefix,
+  groups,
+}: {
+  pathname: string;
+  idPrefix: string;
+  groups: readonly OrgNavGroup[];
+}) {
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   const isCurrent = (href?: string) => Boolean(href) && (pathname === href || pathname.startsWith(`${href}/`));
 
   return (
     <div className="space-y-4">
-      {ORG_NAV.map((group) => {
+      {groups.map((group) => {
         const open = !closed[group.key];
         const listId = `${idPrefix}-${group.key}`;
         return (
@@ -178,6 +108,8 @@ function NavGroups({ pathname, idPrefix }: { pathname: string; idPrefix: string 
 export default function OrgWorkspace({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? '';
   const [menuOpen, setMenuOpen] = useState(false);
+  /** Kind-branded nav for institutions; the shared one for everyone else. */
+  const groups = orgNavFor(useOrgKind());
 
   return (
     <div className="mx-auto flex max-w-7xl gap-6 px-4 py-6 sm:px-6">
@@ -185,7 +117,7 @@ export default function OrgWorkspace({ children }: { children: ReactNode }) {
         aria-label="Organisation dashboard"
         className="sticky top-[88px] hidden max-h-[calc(100vh-110px)] w-64 shrink-0 self-start overflow-y-auto rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] lg:block"
       >
-        <NavGroups pathname={pathname} idPrefix="org-nav" />
+        <NavGroups pathname={pathname} idPrefix="org-nav" groups={groups} />
       </nav>
 
       <div className="min-w-0 flex-1 space-y-6">
@@ -206,7 +138,7 @@ export default function OrgWorkspace({ children }: { children: ReactNode }) {
               aria-label="Organisation dashboard (mobile)"
               className="mt-3 rounded-2xl border border-slate-200/80 bg-white p-3"
             >
-              <NavGroups pathname={pathname} idPrefix="org-nav-m" />
+              <NavGroups pathname={pathname} idPrefix="org-nav-m" groups={groups} />
             </nav>
           ) : null}
         </div>
