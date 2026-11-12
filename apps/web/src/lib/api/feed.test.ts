@@ -23,7 +23,7 @@ const post = (overrides: Partial<FeedPost> = {}): FeedPost => ({
   excerpt: 'Short body.',
   tags: ['ai'],
   publishedAt: '2026-10-30T10:00:00.000Z',
-  author: { displayName: 'Asha Rao', avatarUrl: null },
+  author: { displayName: 'Asha Rao', avatarUrl: null, username: 'asha.rao' },
   details: {},
   stats: { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false },
   attachmentCount: 0,
@@ -136,7 +136,7 @@ describe('feed client (M2-5-PST-09)', () => {
     });
 
     it('accepts what the contract allows: no title, no tags, org author without avatar', () => {
-      const orgPost = post({ title: null, excerpt: null, tags: null, accountType: 'organization', author: { displayName: 'Acme Labs', avatarUrl: null } });
+      const orgPost = post({ title: null, excerpt: null, tags: null, accountType: 'organization', author: { displayName: 'Acme Labs', avatarUrl: null, username: null } });
       expect(parseFeedPage({ posts: [orgPost], total: 1 })).toEqual({ posts: [orgPost], total: 1 });
       // Tags as the create page saves them: a comma-joined string.
       expect(parseFeedPage({ ...good, posts: [{ ...post(), tags: 'ev,ct' }] })).toEqual({ ...good, posts: [{ ...post(), tags: 'ev,ct' }] });

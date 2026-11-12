@@ -8,6 +8,8 @@ jest.mock('@/lib/api/engagement', () => ({
   COMMENT_MAX: 1000,
   fetchPostDetail: (...a: unknown[]) => fetchPostDetail(...a),
   fetchComments: jest.fn().mockResolvedValue([]),
+  fetchCommentPage: jest.fn().mockResolvedValue({ comments: [], nextCursor: null }),
+  fetchReplies: jest.fn().mockResolvedValue({ comments: [], nextCursor: null }),
   addComment: jest.fn(),
   deleteComment: jest.fn(),
   setLike: jest.fn(),
@@ -88,14 +90,17 @@ describe('PostModal: a post opened as a card over the feed', () => {
     render(<PostModal postId="p1" onClose={() => undefined} />);
     await act(async () => undefined);
 
-    expect(screen.getByRole('img', { name: 'prototype.png' })).toHaveAttribute('src', expect.stringMatching(/\/api\/feed\/p1\/attachments\/a1\/file$/));
-    const list = screen.getByRole('region', { name: 'Attachments' });
+    expect(screen.getByRole('img', { name: /prototype\.png/ })).toHaveAttribute(
+      'src',
+      expect.stringMatching(/\/api\/feed\/p1\/attachments\/a1\/file$/),
+    );
+    const list = screen.getByRole('region', { name: 'Code & Document Hub' });
     expect(list).toHaveTextContent('schematics.pdf');
     expect(list).toHaveTextContent('2 KB');
     expect(screen.getByRole('link', { name: /schematics\.pdf/ })).toHaveAttribute('href', expect.stringMatching(/\/attachments\/a2\/file$/));
     // A file still waiting for its scan is listed but cannot be opened.
-    expect(list).toHaveTextContent('waiting for a security scan');
-    expect(screen.getByText('waiting.zip').closest('a')).not.toHaveAttribute('href');
+    expect(list).toHaveTextContent('Checking for viruses');
+    expect(screen.getByText('waiting.zip').closest('a')).toBeNull();
   });
 
   it('closes with the button, with Escape and with a click outside; not with a click inside', async () => {

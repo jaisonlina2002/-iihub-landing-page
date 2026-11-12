@@ -13,6 +13,7 @@ import ProfileDrawer from "./ProfileDrawer";
 import PostAuthorsDrawer from "./PostAuthorsDrawer";
 import PostCardTabs from "./PostCardTabs";
 import PostMedia from "./PostMedia";
+import UserLink from "./UserLink";
 import { ArrowRight, CalendarDays, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Timer, Users } from "lucide-react";
 import ConnectButton from "./ConnectButton";
 import { formatDate } from "@/lib/preferences";
@@ -282,13 +283,14 @@ export default function PostCard({
         {/* Header: Author info, verified status & Domain/Status badges */}
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           {/* The author block opens the left Author & team panel (as on the prototype). */}
-          <button
-            type="button"
-            onClick={() => setDrawer("author")}
-            aria-label={`About ${post.author.displayName}`}
-            className="relative z-10 -m-1 flex min-w-0 cursor-pointer items-center gap-3 rounded-xl p-1 text-left transition-colors hover:bg-[#F8FAFC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            {post.author.avatarUrl ? (
+          <div className="relative z-10 -m-1 flex min-w-0 items-center gap-3 rounded-xl p-1 text-left transition-colors hover:bg-[#F8FAFC]">
+  <button
+    type="button"
+    onClick={() => setDrawer("author")}
+    aria-label={`About ${post.author.displayName}`}
+    className="flex shrink-0 cursor-pointer items-center rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+  >
+    {post.author.avatarUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img loading="lazy" decoding="async" src={post.author.avatarUrl} alt="" className={`h-11 w-11 shrink-0 object-cover ${avatarShape}`} />
             ) : (
@@ -299,11 +301,12 @@ export default function PostCard({
                 {initialsOf(post.author.displayName)}
               </span>
             )}
-            <div className="flex min-w-0 flex-col">
+  </button>
+  <div className="flex min-w-0 flex-col">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-heading break-words text-[16px] sm:text-[17px] font-bold leading-tight text-ink">
-                  {post.author.displayName}
-                </span>
+                <UserLink username={post.author.username} className="font-heading break-words text-[16px] sm:text-[17px] font-bold leading-tight text-ink">
+                    {post.author.displayName}
+                  </UserLink>
                 {isVerifiedAccount ? (
                   <svg
                     viewBox="0 0 24 24"
@@ -326,7 +329,7 @@ export default function PostCard({
                 ) : null}
               </span>
             </div>
-          </button>
+</div>
 
           {/* Top Right Badges */}
           <div className="flex items-center gap-2 self-start sm:self-auto">
@@ -450,13 +453,10 @@ export default function PostCard({
           ) : null}
         </div>
 
-        {/* Pictures straight in the card (LinkedIn style) and documents as
-            document cards - one upload button on the create form, sorted here
-            by file type. See PostMedia. */}
-        <PostMedia
-          post={post}
-          caption="" /* no "Verified Project" / "Field Prototype" pill on pictures */
-        />
+        {/* Pictures straight in the post, below its text and never cropped;
+            documents are counted here and listed in Code & Document Hub.
+            See PostMedia. */}
+        <PostMedia post={post} />
 
         {/* Stage stepper */}
         {view.layout === "stepper" && view.steps ? (

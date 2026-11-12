@@ -96,11 +96,13 @@ export interface FeedPost {
   tags: string[] | string | null;
   publishedAt: string;
   author: {
-    displayName: string;
-    avatarUrl: string | null;
-    /** Public profile block (object), private (`null`), or absent (older server / organisation). */
+      displayName: string;
+      avatarUrl: string | null;
+      /** The person's handle, so the name can open their profile. Null for an organisation. */
+      username: string | null;
+      /** Public profile block (object), private (`null`), or absent (older server / organisation). */
     profile?: FeedAuthorProfile | null;
-  };
+    };
   /**
    * The type-specific fields the author filled in, as text. Which key means
    * what comes from the post schema (lib/posts/post-schema.ts). Always an
@@ -317,6 +319,9 @@ export function parsePost(raw: unknown): FeedPost | null {
     a['avatarUrl'] === null ? null : typeof a['avatarUrl'] === 'string' ? a['avatarUrl'] : undefined;
   if (avatarUrl === undefined) return null;
   const profile = parseAuthorProfile(a['profile']);
+  // The handle, so a name in the feed can open the person's profile. Absent
+  // on an older server, or for an organisation, which has no profile page.
+  const username = typeof a['username'] === 'string' && a['username'] !== '' ? a['username'] : null;
   // Only text values are kept; a missing, mistyped or odd `details` is no details.
   const details: Record<string, string> = {};
   if (typeof r['details'] === 'object' && r['details'] !== null && !Array.isArray(r['details'])) {
@@ -332,7 +337,7 @@ export function parsePost(raw: unknown): FeedPost | null {
     excerpt,
     tags,
     publishedAt: r['publishedAt'],
-    author: { displayName: a['displayName'], avatarUrl, profile },
+    author: { displayName: a['displayName'], avatarUrl, username, profile },
     details,
     stats: parseStats(r['stats']),
     attachmentCount: typeof r['attachmentCount'] === 'number' && r['attachmentCount'] > 0 ? Math.floor(r['attachmentCount']) : 0,

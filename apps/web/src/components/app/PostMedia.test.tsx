@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import { attachmentUrl, type FeedPost } from '@/lib/api/feed';
 
@@ -8,22 +8,38 @@ const base = { id: 'p1', postType: 'ug_stem_project', title: 'Soil', details: {}
 const img = (id: string, clean = true) => ({ id, fileName: `${id}.jpg`, contentType: 'image/jpeg', sizeBytes: 2048, clean });
 const doc = (id: string, name: string, type: string, clean = true) => ({ id, fileName: name, contentType: type, sizeBytes: 1536 * 1024, clean });
 const media = (attachments: unknown[] | undefined, extra: Partial<FeedPost> = {}) =>
-  render(<PostMedia post={{ ...base, ...extra, ...(attachments ? { attachments } : {}) } as FeedPost} caption="Field Prototype" />);
+  render(<PostMedia post={{ ...base, ...extra, ...(attachments ? { attachments } : {}) } as FeedPost} />);
 
-describe('PostMedia: pictures in the card, documents as the file count line', () => {
-  it('shows one image full width with its caption', () => {
+describe('PostMedia: whole pictures in the post, documents as the file count line', () => {
+  it('shows one image whole: its own aspect ratio, never cropped', () => {
     media([img('a')]);
-    const grid = screen.getByTestId('post-images');
-    expect(within(grid).getAllByRole('img')).toHaveLength(1);
-    expect(within(grid).getByRole('img')).toHaveAttribute('src', attachmentUrl('p1', 'a'));
-    expect(grid).toHaveTextContent('Field Prototype');
+    const box = screen.getByTestId('post-images');
+    const picture = within(box).getByRole('img');
+    expect(picture).toHaveAttribute('src', attachmentUrl('p1', 'a'));
+    expect(picture.className).toMatch(/object-contain/);
+    expect(picture.className).not.toMatch(/object-cover/);
+    expect(picture.className).toMatch(/h-auto/);
   });
 
-  it('lays out three images as one large and two stacked', () => {
+  it('lays out three images as one wide tile and two below, each whole', () => {
     media([img('a'), img('b'), img('c')]);
-    const links = within(screen.getByTestId('post-images')).getAllByRole('link');
-    expect(links).toHaveLength(3);
-    expect(links[0].className).toMatch(/row-span-2/);
+    const buttons = within(screen.getByTestId('post-images')).getAllByRole('button');
+    expect(buttons).toHaveLength(3);
+    expect(buttons[0].parentElement?.className).toMatch(/col-span-2/);
+    for (const picture of within(screen.getByTestId('post-images')).getAllByRole('img')) {
+      expect(picture.className).toMatch(/object-contain/);
+    }
+  });
+
+  it('opens a picture in the full-size viewer and closes it with Escape', () => {
+    media([img('a'), img('b')]);
+    fireEvent.click(screen.getByRole('button', { name: /View Picture 2 of 2/ }));
+    const viewer = screen.getByRole('dialog', { name: 'Picture 2 of 2' });
+    expect(within(viewer).getByRole('img')).toHaveAttribute('src', attachmentUrl('p1', 'b'));
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Previous picture' }));
+    expect(within(viewer).getByRole('img')).toHaveAttribute('src', attachmentUrl('p1', 'a'));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('shows four tiles and "+N" for more than four images', () => {
@@ -47,7 +63,6 @@ describe('PostMedia: pictures in the card, documents as the file count line', ()
   });
 
   it('falls back to today’s cover picture and file count when the feed sends no list', () => {
-    // The cover keeps alt="" (decorative), exactly as the card had it.
     const { container, unmount } = media(undefined, { coverId: 'c1', attachmentCount: 3 });
     expect(container.querySelector('img')).toHaveAttribute('src', attachmentUrl('p1', 'c1'));
     expect(screen.getByText('3 files attached')).toBeInTheDocument();

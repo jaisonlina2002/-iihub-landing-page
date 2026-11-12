@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { formatDate } from '@/lib/preferences';
 import { initialsOf } from '@/lib/text';
+import UserLink from '@/components/app/UserLink';
 import type { NotificationItem } from '@/lib/api/notifications';
 
 import { notificationHeadline, notificationPresentation } from './notification-config';
@@ -59,7 +60,11 @@ export default function NotificationContent({
       </span>
       <span className="min-w-0 flex-1">
         <span className={`block text-ink ${big ? 'text-sm leading-6' : 'text-[13px] leading-5'} ${notification.isRead ? '' : 'font-medium'}`}>
-          {headline.actorName ? <strong className="font-bold">{headline.actorName}</strong> : null}
+          {headline.actorName ? (
+              <UserLink username={actor?.username} className="font-bold">
+                {headline.actorName}
+              </UserLink>
+            ) : null}
           {headline.actorName ? ' ' : null}
           {headline.text}
         </span>

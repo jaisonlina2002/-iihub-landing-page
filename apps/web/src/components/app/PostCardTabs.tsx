@@ -7,7 +7,10 @@ import { addComment, fetchComments, type PostComment } from "@/lib/api/engagemen
 import type { FeedPost } from "@/lib/api/feed";
 import { teamMembersOf } from "@/lib/posts/post-schema";
 
+import AttachmentList from "./AttachmentList";
 import CodeDocumentHub from "./CodeDocumentHub";
+import MentionText from "./MentionText";
+import UserLink from "./UserLink";
 
 /**
  * The five-tab project workspace under a feed card, laid out like the
@@ -350,7 +353,29 @@ export default function PostCardTabs({
               <ul className="space-y-1.5">
                 {reviews.map((r) => (
                   <li key={r.id} className="rounded-lg border border-[#E2E8F0] bg-white p-2 text-[#464555]">
-                    <strong className="text-ink">{r.mine ? "You" : r.author.displayName}:</strong> {r.body}
+                    {r.deleted ? (
+                      <span className="italic text-muted">This review was deleted.</span>
+                    ) : (
+                      <>
+                        <UserLink username={r.author.username} className="font-bold text-ink">
+                          {r.mine ? "You" : r.author.displayName}
+                        </UserLink>
+                        :{" "}
+                        <span className="break-words">
+                          <MentionText text={r.body} mentions={r.mentions} />
+                        </span>
+                      </>
+                    )}
+                    {r.replyCount > 0 ? (
+                      // Replies are read in the full discussion, grouped under this review.
+                      <Link
+                        href={`${postPath}#comment-${r.id}`}
+                        className="mt-1 flex w-fit items-center gap-1.5 font-semibold text-muted hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        <span aria-hidden="true" className="h-px w-4 bg-[#CBD5E1]" />
+                        {`View ${r.replyCount} ${r.replyCount === 1 ? "reply" : "replies"}`}
+                      </Link>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -511,7 +536,16 @@ export default function PostCardTabs({
         ) : null}
 
         {/* 📁 Code & Document Hub — its own component: links, demo player and the patent / NDA lock. */}
-        {active === "hub" ? <CodeDocumentHub post={post} /> : null}
+        {active === "hub" ? (
+            <>
+              <CodeDocumentHub post={post} />
+              {/* The documents the person actually uploaded, listed like the rest of the hub. */}
+              <AttachmentList
+                postId={post.id}
+                files={(post.attachments ?? []).filter((file) => !/^image\/(png|jpeg|webp)$/.test(file.contentType))}
+              />
+            </>
+          ) : null}
 
         {/* 📣 Share & Promote */}
         {active === "promote" ? (
@@ -572,7 +606,12 @@ export default function PostCardTabs({
                 <div className="space-y-1 p-3">
                   <span className="font-mono text-[8px] font-bold uppercase tracking-widest text-[#777587]">I2HUB</span>
                   <h4 className="text-xs font-extrabold leading-tight text-ink">{title}</h4>
-                  <p className="text-xs leading-normal text-muted">Shared by {post.author.displayName}</p>
+                  <p className="text-xs leading-normal text-muted">
+                Shared by{' '}
+                <UserLink username={post.author.username} className="font-semibold">
+                  {post.author.displayName}
+                </UserLink>
+              </p>
                 </div>
               </div>
             </div>

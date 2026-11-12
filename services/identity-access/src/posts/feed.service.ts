@@ -85,6 +85,11 @@ export interface FeedAuthor {
   /** Profile picture of a person; null for an organisation or institution. */
   avatarUrl: string | null;
   /**
+   * The person's handle, so a name in the feed can open their profile.
+   * Null for an organisation or an institution, which have no profile page.
+   */
+  username: string | null;
+  /**
    * Present on individual accounts: the public profile object, `null` when
    * the person's profile is not public, absent for organisations/institutions.
    */
@@ -253,7 +258,7 @@ export class FeedService {
           body: true,
           details: true,
           publishedAt: true,
-          author: { select: { fullName: true, avatarUrl: true } },
+          author: { select: { fullName: true, avatarUrl: true, username: true } },
         },
       }),
       this.prisma.post.count({ where }),
@@ -281,6 +286,7 @@ export class FeedService {
           author: accounts.get(row.accountId) ?? {
             displayName: row.author.fullName,
             avatarUrl: row.author.avatarUrl ?? null,
+            username: row.author.username,
           },
           details: publicDetails(row.details),
           stats: stats.get(row.id)!,
@@ -316,7 +322,7 @@ export class FeedService {
         body: true,
         details: true,
         publishedAt: true,
-        author: { select: { fullName: true, avatarUrl: true } },
+        author: { select: { fullName: true, avatarUrl: true, username: true } },
       },
     });
     if (!row || !canViewPublished('', row)) {
@@ -340,6 +346,7 @@ export class FeedService {
         author: accounts.get(row.accountId) ?? {
           displayName: row.author.fullName,
           avatarUrl: row.author.avatarUrl ?? null,
+          username: row.author.username,
         },
         details: publicDetails(row.details),
         stats: await this.engagement.statsOne(postId, viewerUserId),
@@ -451,13 +458,14 @@ export class FeedService {
       map.set(user.id, {
         displayName: user.fullName,
         avatarUrl: user.avatarUrl ?? null,
+        username: user.username,
         profile: feedProfileOf(user),
       });
     }    for (const org of orgRows) {
-      map.set(org.id, { displayName: org.legalName, avatarUrl: null });
+      map.set(org.id, { displayName: org.legalName, avatarUrl: null, username: null });
     }
     for (const inst of instRows) {
-      map.set(inst.institutionId, { displayName: inst.name, avatarUrl: null });
+      map.set(inst.institutionId, { displayName: inst.name, avatarUrl: null, username: null });
     }
     return map;
   }

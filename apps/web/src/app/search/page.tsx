@@ -7,6 +7,7 @@ import { BadgeCheck, Search as SearchIcon, SearchX } from 'lucide-react';
 
 import AppShell from '@/components/app/AppShell';
 import ConnectButton from '@/components/app/ConnectButton';
+import UserLink from '@/components/app/UserLink';
 import { SuggestionPanel, useSearchSuggestions } from '@/components/app/SearchSuggestions';
 import { searchHref } from '@/components/app/SiteSearch';
 import { getErrorMessage } from '@/lib/api/client';
@@ -87,13 +88,15 @@ function PersonRow({ person }: { person: PersonHit }) {
 function PostRow({ post }: { post: PostHit }) {
   const date = formatDate(post.publishedAt);
   return (
-    <li>
-      <Link href={`/post/${post.id}`} className={`group block px-4 py-4 hover:bg-surface-muted sm:px-5 ${FOCUS}`}>
+    <li className="relative">
+        <Link href={`/post/${post.id}`} className={`group block px-4 py-4 after:absolute after:inset-0 hover:bg-surface-muted sm:px-5 ${FOCUS}`}>
         <p className="text-[15px] font-semibold text-ink group-hover:underline">{post.title ?? 'Untitled post'}</p>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted">
           <span className="font-medium text-primary">{postTypeLabel(post.postType)}</span>
           <span aria-hidden="true">·</span>
-          <span>{post.author.displayName}</span>
+          <UserLink username={post.author.username} className="relative z-10 hover:underline">
+              {post.author.displayName}
+            </UserLink>
           {date ? (
             <>
               <span aria-hidden="true">·</span>
