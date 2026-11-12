@@ -19,7 +19,7 @@ const CARD = 'rounded-2xl border border-line-strong bg-white shadow-[0_1px_3px_r
 const BUTTON =
   'inline-flex min-h-[36px] cursor-pointer items-center justify-center rounded-full px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60';
 const QUIET = `${BUTTON} border border-line-strong bg-white text-[#2b3a55] hover:bg-[#f4f7ff]`;
-const DANGER = `${BUTTON} border border-red-300 bg-white text-red-700 hover:bg-red-50`;
+const DANGER = `${BUTTON} bg-danger text-white hover:bg-danger/90`;
 
 const LEVELS: Record<string, string> = {
   school: 'School',
@@ -205,7 +205,7 @@ function Body({
             )}
           </div>
           {confirmBlock && !blockedByMe ? (
-            <div role="alertdialog" aria-label={`Block ${profile.fullName}`} className="mt-3 rounded-lg border border-[#e2e6ec] bg-[#f9fafb] p-3">
+            <div role="alertdialog" aria-label={`Block ${profile.fullName}`} className="motion-reveal mt-3 rounded-lg border border-[#e2e6ec] bg-[#f9fafb] p-3">
               <p className="text-[13px] leading-5 text-[#374151]">
                   Block {profile.fullName}? They won&apos;t be able to see your profile or contact you.
                 </p>
@@ -219,7 +219,7 @@ function Body({
               </div>
             </div>
           ) : null}
-          {actionError ? <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p> : null}
+          {actionError ? <p role="alert" className="motion-reveal mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{actionError}</p> : null}
 
           {full && profile.personas && profile.personas.length > 0 ? (
             <ul className="mt-3 flex flex-wrap gap-2">

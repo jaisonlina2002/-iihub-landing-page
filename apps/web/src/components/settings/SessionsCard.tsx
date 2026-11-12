@@ -154,7 +154,7 @@ export function SessionsCard() {
         </div>
 
         {confirmAll ? (
-          <div role="alertdialog" aria-label="Sign out of all devices" className={`${ROW} mt-3 bg-danger-soft`}>
+          <div role="alertdialog" aria-label="Sign out of all devices" className={`motion-reveal ${ROW} mt-3 bg-danger-soft`}>
             <p className="text-[13px] font-medium text-danger">Sign out of all devices? You&apos;ll need to sign in again here too.</p>
             <div className="flex gap-2">
               <button type="button" autoFocus onClick={() => void endAll()} disabled={busy !== null} className={DANGER_BUTTON}>
@@ -168,13 +168,13 @@ export function SessionsCard() {
         ) : null}
 
         {error ? (
-          <p role="alert" className="mt-3 flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+          <p role="alert" className="motion-reveal mt-3 flex items-start gap-2 rounded-2xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
             <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
             {error}
           </p>
         ) : null}
         {notice ? (
-          <p role="status" className="mt-3 rounded-2xl border border-line bg-primary-soft px-4 py-3 text-sm font-medium text-primary">
+          <p role="status" className="motion-reveal mt-3 rounded-2xl border border-line bg-primary-soft px-4 py-3 text-sm font-medium text-primary">
             {notice}
           </p>
         ) : null}
