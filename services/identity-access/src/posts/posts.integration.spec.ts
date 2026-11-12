@@ -2,6 +2,7 @@
 import 'dotenv/config';
 
 import { randomUUID } from 'node:crypto';
+import type { Readable } from 'node:stream';
 
 import { describe, expect, it, jest } from '@jest/globals';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
@@ -23,14 +24,14 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import { RedisModule } from '../redis/redis.module';
+import { MALWARE_SCANNER } from '../storage/malware-scanner';
 import { AuthModule } from '../auth/auth.module';
 import { FORBIDDEN_MESSAGE } from '../auth/rbac/rbac.constants';
 import { SESSION_EXPIRED_MESSAGE } from '../auth/session/session.constants';
 import { SessionService } from '../auth/session/session.service';
 import { ATTACHMENT_UPLOAD } from '../post/attachments/attachment-policy';
 
-import { notificationsTable } from '../../test/support/notifications-table';
-import { NotificationStore } from '../notifications/notification.store';
+import { notificationsTable } from '../../test/support/notifications-table';import { NotificationStore } from '../notifications/notification.store';
 /**
  * M2-5-PST-02, acceptance checks over real HTTP: the catalog is reachable with
  * no credential at all, the check only ever answers for the account the
@@ -115,6 +116,17 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
     })
       .overrideProvider(OTP_PROVIDER)
       .useValue(noOpOtp)
+      // The scanner cannot give a verdict, so an attachment stays in quarantine.
+      // Stated here rather than left to the module's default, so the check
+      // below is about the pending file and not about which scanner happens
+      // to be bound.
+      .overrideProvider(MALWARE_SCANNER)
+      .useValue({
+        scan: async (content: Readable) => {
+          content.destroy();
+          return 'unavailable';
+        },
+      })
       .compile();
 
     app = moduleRef.createNestApplication();
