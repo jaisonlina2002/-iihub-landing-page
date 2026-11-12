@@ -108,13 +108,13 @@ export default function ConnectButton({
       role="group"
       aria-label={name ? `Connection with ${name}` : 'Connection'}
       aria-busy={busy !== null}
-      className={`flex flex-col gap-1.5 ${stretch ? 'w-full' : 'items-start'}`}
+      className={`motion-fade flex flex-col gap-1.5 ${stretch ? 'w-full' : 'items-start'}`}
       data-testid="connect-button"
     >
       <div className={`flex flex-wrap items-center gap-2 ${stretch ? 'w-full' : ''}`}>
         {status.state === 'none' && status.retryAfter ? (
           // Held back after a withdrawal (or a decline): say until when, instead of failing on the click.
-          <span className={`${STATUS} ${box} ${grow} justify-center text-muted`}>
+          <span className={`motion-state ${STATUS} ${box} ${grow} justify-center text-muted`}>
             <Clock3 className={ICON} strokeWidth={2.2} aria-hidden="true" />
             Connect from {new Date(status.retryAfter).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
           </span>
@@ -139,7 +139,7 @@ export default function ConnectButton({
 
         {status.state === 'outgoing' && id && !confirmWithdraw ? (
           <>
-            <span className={`${STATUS} ${box} ${grow} justify-center bg-pending-soft text-pending`}>
+            <span className={`motion-state ${STATUS} ${box} ${grow} justify-center bg-pending-soft text-pending`}>
               <Clock3 className={ICON} strokeWidth={2.2} aria-hidden="true" />
               Request sent
             </span>
@@ -160,7 +160,7 @@ export default function ConnectButton({
 
         {status.state === 'outgoing' && id && confirmWithdraw ? (
           // The warning before a withdrawal: it cannot be taken back.
-          <div role="alertdialog" aria-label="Withdraw request" className="flex w-full max-w-xs flex-col gap-2 rounded-lg border border-line bg-surface-muted p-3">
+          <div role="alertdialog" aria-label="Withdraw request" className="motion-reveal flex w-full max-w-xs flex-col gap-2 rounded-lg border border-line bg-surface-muted p-3">
             <p className="text-[12px] leading-5 text-ink">
                 Withdraw request? You can&apos;t invite {name ?? 'them'} again for {WITHDRAW_COOLDOWN_DAYS} days.
               </p>
@@ -227,7 +227,7 @@ export default function ConnectButton({
         ) : null}
 
         {status.state === 'connected' ? (
-          <span className={`${STATUS} ${box} ${grow} justify-center bg-success-soft text-success`}>
+          <span className={`motion-state ${STATUS} ${box} ${grow} justify-center bg-success-soft text-success`}>
             <UserCheck className={ICON} strokeWidth={2.2} aria-hidden="true" />
             Connected
           </span>

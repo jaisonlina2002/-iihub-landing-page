@@ -223,3 +223,21 @@ body {
     font-size: 16px !important;
   }
 }
+
+/* Motion for the signed-in screens: feedback and state, never decoration.
+   One authored moment - a connection changing state (Connect -> Request sent,
+   Accept -> Connected) - and quiet support: a menu opening from its button, an
+   inline confirmation unfolding, a tab's list arriving. Natural deceleration,
+   120-220 ms, nothing waits on it. Reduced motion keeps a short fade, so the
+   change still reads, and drops all movement. */
+@keyframes motion-state { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes motion-menu { from { opacity: 0; transform: translateY(-4px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes motion-reveal { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes motion-fade { from { opacity: 0; } to { opacity: 1; } }
+.motion-state { animation: motion-state 220ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.motion-menu { transform-origin: top right; animation: motion-menu 150ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.motion-reveal { animation: motion-reveal 180ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.motion-fade { animation: motion-fade 150ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .motion-state, .motion-menu, .motion-reveal { animation: motion-fade 120ms ease-out both; }
+}
