@@ -149,7 +149,7 @@ function Confirm({
   onCancel: () => void;
 }) {
   return (
-    <div role="alertdialog" aria-label={label} className="mt-3 rounded-lg border border-line bg-surface-muted p-3 sm:ml-[60px]">
+    <div role="alertdialog" aria-label={label} className="motion-reveal mt-3 rounded-lg border border-line bg-surface-muted p-3 sm:ml-[60px]">
       <p className="text-[13px] leading-5 text-ink">{text}</p>
       <div className="mt-2.5 flex flex-wrap gap-2">
         <button type="button" autoFocus disabled={busy} className={DANGER} onClick={onConfirm}>
@@ -594,7 +594,7 @@ function SuggestionsTab() {
               </p>
               <div role="group" aria-label={item.user.fullName} className="mt-auto w-full pt-3">
                 {sent.has(item.user.id) ? (
-                  <span className="inline-flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-full bg-pending-soft text-[13px] font-semibold text-pending">
+                  <span className="motion-state inline-flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-full bg-pending-soft text-[13px] font-semibold text-pending">
                     <Clock3 className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
                     Request sent
                   </span>
@@ -728,7 +728,7 @@ export default function NetworkPage() {
           <header className="border-b border-line-soft px-4 py-4 sm:px-5">
             <h2 className="text-base font-semibold text-ink">{current[1]}</h2>
           </header>
-          <div id="network-panel" role="tabpanel" aria-labelledby={`network-tab-${tab}`}>
+          <div key={tab} id="network-panel" role="tabpanel" aria-labelledby={`network-tab-${tab}`} className="motion-fade">
             {tab === 'connections' ? <ConnectionsTab /> : null}
             {tab === 'requests' ? <RequestsTab /> : null}
             {tab === 'suggestions' ? <SuggestionsTab /> : null}

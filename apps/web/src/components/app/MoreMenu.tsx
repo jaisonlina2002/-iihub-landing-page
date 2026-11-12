@@ -83,7 +83,7 @@ export default function MoreMenu({
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKey}
-          className="absolute right-0 top-full z-40 mt-1.5 min-w-[11rem] overflow-hidden rounded-xl border border-line bg-white py-1 shadow-[0_8px_24px_-6px_rgba(15,23,42,0.18),0_2px_6px_rgba(15,23,42,0.06)]"
+          className="motion-menu absolute right-0 top-full z-40 mt-1.5 min-w-[11rem] overflow-hidden rounded-xl border border-line bg-white py-1 shadow-[0_8px_24px_-6px_rgba(15,23,42,0.18),0_2px_6px_rgba(15,23,42,0.06)]"
         >
           {items.map((item) => (
             <button
