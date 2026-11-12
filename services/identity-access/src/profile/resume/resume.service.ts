@@ -1,11 +1,20 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Readable } from 'node:stream';
 
+import { safeUploadName } from '../../media/upload-guard';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  MALWARE_SCANNER,
+  type MalwareScanner,
+  type ScanVerdict,
+} from '../../storage/malware-scanner';
 import { parseResumeText, type ParsedResume } from './resume-parser';
 import {
   detectKind,
   extractResumeText,
   RESUME_CONTENT_TYPES,
+  RESUME_MESSAGES,
+  type ResumeKind,
   type UploadedResume,
 } from './resume-text';
 
@@ -15,17 +24,41 @@ export interface ResumeInfo {
   contentType: string;
   sizeBytes: number;
   uploadedAt: Date;
+  /** Whether a scanner has cleared the file. Only 'clean' is ever served. */
+  scanStatus: ResumeScanStatus;
 }
 
 export interface StoredResume extends ResumeInfo {
   content: Uint8Array;
 }
 
-/** Control characters and path separators out; a download name only. */
+/**
+ * Whether a scanner has cleared the stored file.
+ *
+ *  - clean      the file may be downloaded.
+ *  - pending    no scanner has cleared it, so it is not served.
+ *  - infected   a scanner found something; the file is never served.
+ */
+export type ResumeScanStatus = 'clean' | 'pending' | 'infected';
+
+/**
+ * The column is CHECK-constrained to these three values; this says so in the
+ * type. Anything unexpected is treated as 'pending', which is the safe answer:
+ * a file whose state is not understood is not served.
+ */
+function asScanStatus(value: string): ResumeScanStatus {
+  if (value === 'clean' || value === 'infected') return value;
+  return 'pending';
+}
+
+/**
+ * Control characters and path separators out; a download name only.
+ *
+ * The name the guard validated is the name that is stored and served, so the
+ * two can never disagree.
+ */
 function safeFileName(name: string): string {
-  // eslint-disable-next-line no-control-regex
-  const cleaned = name.replace(/[\u0000-\u001f\u007f\\/]/g, '').trim().slice(-200);
-  return cleaned || 'resume';
+  return safeUploadName(name) ?? 'resume';
 }
 
 /**
@@ -44,7 +77,10 @@ export class ResumeService {
   // its size, counts and timing - never the resume's content.
   private readonly logger = new Logger(ResumeService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(MALWARE_SCANNER) private readonly scanner: MalwareScanner,
+  ) {}
 
   /** Parses the file and, only if it is a readable resume, stores it (replacing any earlier one). */
   async save(
@@ -59,16 +95,17 @@ export class ResumeService {
     const kindLog = detectKind(upload) ?? 'unknown';
     const bytes = upload?.buffer?.length ?? 0;
     let text: string;
+    let kind: ResumeKind;
     try {
-      text = await extractResumeText(file);
+      const extracted = await extractResumeText(file);
+      text = extracted.text;
+      kind = extracted.kind;
     } catch (error) {
       this.logger.warn(
         `resume.parse.unreadable reason=${(error as Error).message.slice(0, 80)} kind=${kindLog} bytes=${bytes} ms=${Date.now() - startedAt}`,
       );
       throw error;
     }
-    // extractResumeText only returns when the file is a recognised kind.
-    const kind = detectKind(upload)!;
     let fields: ParsedResume;
     try {
       fields = parseResumeText(text);
@@ -99,28 +136,76 @@ export class ResumeService {
       );
     }
 
+    // The file is scanned before it is stored and the verdict is kept with it.
+    // A file no scanner has cleared is stored - so the person does not lose
+    // their upload, and the fields parsed from it still reach them - but it is
+    // never served.
+    const scanStatus = await this.scan(upload.buffer, kind);
+    if (scanStatus === 'infected') {
+      this.logger.warn(
+        `resume.scan.infected kind=${kind} bytes=${bytes} ms=${Date.now() - startedAt}`,
+      );
+      throw new ConflictException(RESUME_MESSAGES.INFECTED);
+    }
+
     const data = {
       fileName: safeFileName(upload.originalname),
       contentType: RESUME_CONTENT_TYPES[kind],
       sizeBytes: upload.buffer.length,
       content: new Uint8Array(upload.buffer),
       uploadedAt: new Date(),
+      scanStatus,
     };
     const stored = await this.prisma.userResume.upsert({
       where: { userId },
       create: { userId, ...data },
       update: data,
-      select: { fileName: true, contentType: true, sizeBytes: true, uploadedAt: true },
+      select: {
+        fileName: true,
+        contentType: true,
+        sizeBytes: true,
+        uploadedAt: true,
+        scanStatus: true,
+      },
     });
-    return { fields, file: stored };
+    return { fields, file: { ...stored, scanStatus: asScanStatus(stored.scanStatus) } };
+  }
+
+  /**
+   * Asks the scanner for a verdict.
+   *
+   * A scanner that cannot be reached is not a scanner that says "clean": the
+   * file is left pending, and pending means not served.
+   */
+  private async scan(content: Buffer, kind: ResumeKind): Promise<ResumeScanStatus> {
+    let verdict: ScanVerdict;
+    try {
+      verdict = await this.scanner.scan(Readable.from(content));
+    } catch (error) {
+      this.logger.warn(
+        `resume.scan.unavailable kind=${kind} reason=${(error as Error).message.slice(0, 80)}`,
+      );
+      return 'pending';
+    }
+    if (verdict === 'clean') return 'clean';
+    if (verdict === 'infected') return 'infected';
+    return 'pending';
   }
 
   /** The stored resume's details, or null when none was uploaded. */
-  info(userId: string): Promise<ResumeInfo | null> {
-    return this.prisma.userResume.findUnique({
+  async info(userId: string): Promise<ResumeInfo | null> {
+    const resume = await this.prisma.userResume.findUnique({
       where: { userId },
-      select: { fileName: true, contentType: true, sizeBytes: true, uploadedAt: true },
+      select: {
+        fileName: true,
+        contentType: true,
+        sizeBytes: true,
+        uploadedAt: true,
+        scanStatus: true,
+      },
     });
+    if (!resume) return null;
+    return { ...resume, scanStatus: asScanStatus(resume.scanStatus) };
   }
 
   async download(userId: string): Promise<StoredResume> {
@@ -131,11 +216,18 @@ export class ResumeService {
         contentType: true,
         sizeBytes: true,
         uploadedAt: true,
+        scanStatus: true,
         content: true,
       },
     });
     if (!resume) throw new NotFoundException('No resume uploaded.');
-    return resume;
+    // Only a file a scanner has cleared is served. A resume that is still
+    // waiting is refused whoever asks - the owner included.
+    const scanStatus = asScanStatus(resume.scanStatus);
+    if (scanStatus !== 'clean') {
+      throw new ConflictException(RESUME_MESSAGES.PENDING_SCAN);
+    }
+    return { ...resume, scanStatus };
   }
 
   /** Deleting when there is nothing stored is fine: the end state is the same. */

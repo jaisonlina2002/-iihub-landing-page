@@ -4,7 +4,7 @@ import type { RefObject } from "react";
 
 import { POST_DOMAINS } from "@/components/landing/content";
 import type { PostDetail, PostStats } from "@/lib/api/engagement";
-import { attachmentUrl, FEED_DOMAIN_IDS, feedTags } from "@/lib/api/feed";
+import { FEED_DOMAIN_IDS, feedTags } from "@/lib/api/feed";
 import { cardView, domainOfType, fieldText, type CardFact } from "@/lib/posts/post-schema";
 import { postTypeLabel } from "@/lib/posts/types";
 import { initialsOf } from "@/lib/text";
@@ -16,17 +16,6 @@ import Glyph from "./Glyph";
 import { BUTTON, FALLBACK_LOOK, LOOKS, timeAgo, TONE } from "./PostCard";
 import PostImages from "./PostImages";
 import UserLink from "./UserLink";
-
-function fileKind(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot >= 0 ? name.slice(dot + 1, dot + 5) : "file";
-}
-
-function sizeLabel(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${bytes} B`;
-}
 
 /**
  * One post in full, laid out like the design's post-detail modal: a header

@@ -2,7 +2,7 @@
 import 'dotenv/config';
 
 import { randomUUID } from 'node:crypto';
-import { Readable } from 'node:stream';
+import type { Readable } from 'node:stream';
 
 import { describe, expect, it, jest } from '@jest/globals';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
@@ -24,12 +24,12 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import { RedisModule } from '../redis/redis.module';
+import { MALWARE_SCANNER } from '../storage/malware-scanner';
 import { AuthModule } from '../auth/auth.module';
 import { FORBIDDEN_MESSAGE } from '../auth/rbac/rbac.constants';
 import { SESSION_EXPIRED_MESSAGE } from '../auth/session/session.constants';
 import { SessionService } from '../auth/session/session.service';
 import { ATTACHMENT_UPLOAD } from '../post/attachments/attachment-policy';
-import { MALWARE_SCANNER } from '../storage/malware-scanner';
 
 import { notificationsTable } from '../../test/support/notifications-table';
 import { NotificationStore } from '../notifications/notification.store';

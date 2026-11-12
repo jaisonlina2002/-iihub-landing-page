@@ -228,12 +228,16 @@ export default function ResumeUpload({
           <span className="min-w-0 truncate font-semibold">
             Saved: {stored.fileName}
           </span>
-          <a
-            href={RESUME_DOWNLOAD_URL}
-            className="font-semibold text-brand-navy underline-offset-2 hover:underline"
-          >
-            Download
-          </a>
+          {stored.scanStatus && stored.scanStatus !== "clean" ? (
+            <span className="text-slate-500">Waiting for a security scan</span>
+          ) : (
+            <a
+              href={RESUME_DOWNLOAD_URL}
+              className="font-semibold text-brand-navy underline-offset-2 hover:underline"
+            >
+              Download
+            </a>
+          )}
           <button
             type="button"
             onClick={() => void remove()}
