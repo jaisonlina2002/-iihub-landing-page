@@ -100,7 +100,7 @@ export default function LegalPage({
           >
             <span
               aria-hidden="true"
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-navy text-[11px] font-bold text-white"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-navy text-xs font-bold text-white"
             >
               {index + 1}
             </span>

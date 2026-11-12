@@ -78,7 +78,7 @@ export default function FeedList({
             type="button"
             onClick={() => setFilter(label)}
             aria-pressed={filter === label}
-            className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[11px] font-bold transition-colors ${
+            className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors ${
               filter === label
                 ? 'border-slate-900 bg-slate-900 text-white'
                 : 'border-slate-200 bg-white text-slate-600 hover:text-slate-900'
@@ -99,7 +99,7 @@ export default function FeedList({
             <button
               type="button"
               onClick={onRetry}
-              className="shrink-0 cursor-pointer rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-rose-300"
+              className="shrink-0 cursor-pointer rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-rose-300"
             >
               Try again
             </button>
@@ -136,10 +136,10 @@ export default function FeedList({
                   {label.charAt(0)}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className={`truncate text-[10px] font-bold uppercase ${tone.split(' ')[0]}`}>{label}</p>
+                  <p className={`truncate text-[11px] font-bold uppercase ${tone.split(' ')[0]}`}>{label}</p>
                   <h2 className="truncate text-xs font-extrabold text-[#0F172A]">{d.title || 'Untitled draft'}</h2>
                 </div>
-                <span className="shrink-0 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 tabular-nums text-[9px] font-bold uppercase text-amber-700">
+                <span className="shrink-0 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 tabular-nums text-[11px] font-bold uppercase text-amber-700">
                   Draft
                 </span>
               </div>
@@ -147,11 +147,11 @@ export default function FeedList({
               {tags.length > 0 ? (
                 <ul className="mt-2 flex flex-wrap gap-1" aria-label="Tags">
                   {tags.map((t) => (
-                    <li key={t} className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-600">#{t}</li>
+                    <li key={t} className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-600">#{t}</li>
                   ))}
                 </ul>
               ) : null}
-              <div className="mt-auto flex items-center justify-between gap-2 pt-3 text-[10px] text-slate-500">
+              <div className="mt-auto flex items-center justify-between gap-2 pt-3 text-xs text-slate-500">
                 <span className="flex min-w-0 items-center gap-1.5">
                   <Avatar src={avatarUrl} name={name} size={18} />
                   <span className="truncate">

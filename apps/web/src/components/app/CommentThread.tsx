@@ -83,7 +83,7 @@ export default function CommentThread({
       <div className="border-b border-[#E2E8F0] pb-2">
         <h2 id="comments-heading" className="inline-flex items-center gap-1.5 text-sm font-bold text-[#3525cd]">
           Public Reviews
-          {comments ? <span className="rounded-full bg-[#3525cd]/10 px-2 py-0.5 tabular-nums text-[11px] text-[#3525cd]">{comments.length}</span> : null}
+          {comments ? <span className="rounded-full bg-[#3525cd]/10 px-2 py-0.5 tabular-nums text-xs text-[#3525cd]">{comments.length}</span> : null}
         </h2>
       </div>
 
@@ -116,7 +116,7 @@ export default function CommentThread({
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={c.author.avatarUrl} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover" />
                   ) : (
-                    <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E1B4B] text-[11px] font-bold text-white">
+                    <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E1B4B] text-xs font-bold text-white">
                       {c.author.displayName.trim().slice(0, 2).toUpperCase() || "·"}
                     </span>
                   )}

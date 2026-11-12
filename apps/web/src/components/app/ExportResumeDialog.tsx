@@ -220,7 +220,7 @@ export default function ExportResumeDialog({
                   />
                   <span>
                     <span className="font-semibold">Projects and posts I published</span>
-                    <span className="block text-[11px] text-slate-500">
+                    <span className="block text-xs text-slate-500">
                       {postsState.status === "loading"
                         ? "Reading your posts…"
                         : postsState.status === "error"
@@ -238,12 +238,12 @@ export default function ExportResumeDialog({
                     <input type="checkbox" disabled className="mt-0.5 h-4 w-4 rounded border-slate-300" />
                     <span>
                       <span className="font-semibold">{label}</span>
-                      <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-500">Coming soon</span>
+                      <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold uppercase text-slate-500">Coming soon</span>
                     </span>
                   </label>
                 ))}
               </fieldset>
-              <p className="mt-3 text-[11px] text-slate-400">Letters outside the Latin alphabet cannot be printed in a PDF yet and show as “?”.</p>
+              <p className="mt-3 text-xs text-slate-400">Letters outside the Latin alphabet cannot be printed in a PDF yet and show as “?”.</p>
             </div>
           ) : step.name === "preparing" ? (
             <div>

@@ -366,7 +366,7 @@ export default function PostCard({
         {showMentorRow ? (
           <div className="relative z-10 flex flex-wrap items-center gap-2">
             {mentorText ? (
-              <span className="inline-flex min-w-0 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-[11px] font-medium leading-snug text-[#565e74]">
+              <span className="inline-flex min-w-0 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium leading-snug text-[#565e74]">
                 <Glyph d={PATH.userTie} className="h-3.5 w-3.5 shrink-0 text-[#3525cd]" />
                 <span className="min-w-0 break-words">
                   <strong className="font-bold text-[#0b1c30]">{mentorLabel}: </strong>
@@ -378,7 +378,7 @@ export default function PostCard({
               <button
                 type="button"
                 onClick={() => setDrawer(team.length > 1 ? "team" : "member")}
-                className="ml-auto inline-flex min-w-0 max-w-full cursor-pointer items-start gap-1.5 rounded-lg border border-[#C7D2FE] bg-[#EEF2FF]/70 px-3 py-1.5 text-left text-[11px] font-semibold leading-snug text-[#3525cd] transition hover:bg-[#EEF2FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+                className="ml-auto inline-flex min-w-0 max-w-full cursor-pointer items-start gap-1.5 rounded-lg border border-[#C7D2FE] bg-[#EEF2FF]/70 px-3 py-1.5 text-left text-xs font-semibold leading-snug text-[#3525cd] transition hover:bg-[#EEF2FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
               >
                 <Glyph d={PATH.users} className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span className="min-w-0 break-words">
@@ -455,7 +455,7 @@ export default function PostCard({
             by file type. See PostMedia. */}
         <PostMedia
           post={post}
-          caption={f("prototype") || (f("stage") ? `Stage: ${f("stage")}` : "") || (post.postType.includes("project") ? "Field Prototype" : "Verified Project")}
+          caption="" /* no "Verified Project" / "Field Prototype" pill on pictures */
         />
 
         {/* Stage stepper */}

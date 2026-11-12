@@ -687,7 +687,7 @@ export default function TypeFields({
                     *
                   </span>
                 ) : (
-                  <span className="text-[11px] font-normal text-[#777587]">Optional</span>
+                  <span className="text-xs font-normal text-[#777587]">Optional</span>
                 )}
               </div>
               {field.kind === "text" &&

@@ -245,7 +245,7 @@ export default function ResumeUpload({
         </p>
       ) : null}
 
-      <p className="mt-2 text-[11px] text-slate-500">
+      <p className="mt-2 text-xs text-slate-500">
         Your resume is saved to your profile. Only you can see or remove it.
         We also read it to fill this form.
       </p>

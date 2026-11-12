@@ -271,7 +271,7 @@ const draftsView = tab === "drafts";
                     {me.personas.slice(0, 3).map((persona) => {
                       const meta = personaMeta(persona);
                       return (
-                        <span key={persona} className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-bold text-[#3525cd]">
+                        <span key={persona} className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FF] px-2 py-0.5 text-xs font-bold text-[#3525cd]">
                           <meta.Icon className="h-3 w-3" strokeWidth={2.2} aria-hidden="true" />
                           {meta.label}
                         </span>
