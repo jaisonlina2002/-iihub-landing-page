@@ -1,7 +1,7 @@
 "use client";
 
 import { CalendarClock, ChevronDown, Palette, RotateCcw } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
   DATE_STYLES,
@@ -108,6 +108,21 @@ function Block({
 }) {
   const headingId = `${id}-title`;
   const bodyId = `${id}-body`;
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  // `inert` is set on the element rather than passed through JSX, because the
+  // two React versions disagree about it: React 19 knows it as a boolean
+  // attribute and warns about the empty string React 18 wants, while React 18
+  // warns about the boolean React 19 wants and - worse - treats a false
+  // boolean as the attribute being present, so an OPEN block would be inert.
+  // Setting it here works the same on both, and neither version complains.
+  // `aria-hidden` covers screen readers either way.
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    if (open) body.removeAttribute("inert");
+    else body.setAttribute("inert", "");
+  }, [open]);
 
   return (
     <section aria-labelledby={headingId}>
@@ -143,15 +158,9 @@ function Block({
       >
         <div
           id={bodyId}
+          ref={bodyRef}
           aria-hidden={!open}
           className="overflow-hidden"
-          // React 19 knows `inert` as a boolean attribute, so it is passed as
-          // one: `true` writes the attribute, `false` takes it away. (The React
-          // 18 workaround of spreading `inert: ""` only warned about an empty
-          // string for a boolean attribute - and React treated that as false,
-          // so the closed block was never actually taken out of the tab order.)
-          // `aria-hidden` above covers screen readers either way.
-          inert={!open}
         >
           <div className="pt-4">{children}</div>
         </div>
