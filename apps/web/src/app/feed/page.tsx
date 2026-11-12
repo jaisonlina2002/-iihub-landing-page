@@ -30,6 +30,7 @@ import { usePublishedFeed } from "@/lib/posts/usePublishedFeed";
 import { usePullToRefresh } from "@/lib/usePullToRefresh";
 import FeedPageSkeleton, { PostListSkeleton } from "@/components/app/FeedSkeleton";
 import PullToRefreshIndicator from "@/components/app/PullToRefreshIndicator";
+import { copyrightLine } from "@/lib/site";
 
 /**
  * Home, built like the prototype's signed-in feed: a profile and shortcuts
@@ -706,7 +707,7 @@ const draftsView = tab === "drafts";
             <Link href="/privacy" className="transition-colors hover:text-primary">Privacy</Link>
             <span aria-hidden="true">•</span>
             <Link href="/terms" className="transition-colors hover:text-primary">Terms</Link>
-            <p className="mt-2 w-full text-xs text-[#777587]">© 2026 I2HUB. Dedicated to Indian students, colleges and enterprises.</p>
+            <p className="mt-2 w-full text-xs text-[#777587]" suppressHydrationWarning>{copyrightLine()}. Dedicated to Indian students, colleges and enterprises.</p>
           </div>
         </aside>
       </div>

@@ -1,5 +1,7 @@
 import Link from 'next/link';
 
+import { SITE_CONTACT, SITE_FULL_NAME, SITE_NAME, copyrightLine } from '@/lib/site';
+
 import AudienceTabs from './AudienceTabs';
 import EcosystemMap from './EcosystemMap';
 import LandingNav from './LandingNav';
@@ -91,7 +93,7 @@ function Hero() {
         <p
           className="lp-rise inline-block rounded-full border border-[#FF9933]/40 bg-[#FF9933]/10 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.18em] text-amber-800"
         >
-          India Innovators Hub
+          Indian Innovators Hub
         </p>
 
         <h1
@@ -457,9 +459,28 @@ function Footer() {
       <div
         className={`${CONTAINER} flex flex-col gap-5 py-8 text-sm text-slate-400 sm:flex-row sm:items-center sm:justify-between`}
       >
-        <p>
-          <span className="font-heading font-bold text-white">I2HUB</span> &ndash; India Innovators Hub
-        </p>
+        <div className="space-y-1">
+          <p>
+            <span className="font-heading font-bold text-white">{SITE_NAME}</span> &ndash; {SITE_FULL_NAME}
+          </p>
+          <p className="text-xs text-slate-500" suppressHydrationWarning>
+            {copyrightLine()}. Dedicated to Indian students, colleges and enterprises.
+          </p>
+          {SITE_CONTACT.email || SITE_CONTACT.phone ? (
+            <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+              {SITE_CONTACT.email ? (
+                <a href={`mailto:${SITE_CONTACT.email}`} className={`break-all rounded hover:text-white ${FOCUS_ON_DARK}`}>
+                  {SITE_CONTACT.email}
+                </a>
+              ) : null}
+              {SITE_CONTACT.phone ? (
+                <a href={`tel:${SITE_CONTACT.phone}`} className={`rounded hover:text-white ${FOCUS_ON_DARK}`}>
+                  {SITE_CONTACT.phone}
+                </a>
+              ) : null}
+            </p>
+          ) : null}
+        </div>
         <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <Link href="/terms" className={`rounded hover:text-white ${FOCUS_ON_DARK}`}>
             Terms

@@ -1,4 +1,5 @@
 import { ApiError, apiClient } from '@/lib/api/client';
+import { GENERIC_MESSAGE } from './user-message';
 
 import { FEED_ROUTE, parsePost, type FeedPost } from '@/lib/api/feed';
 
@@ -150,7 +151,7 @@ export async function fetchPostDetail(postId: string): Promise<DetailState> {
       if (error.status === 404 || error.status === 400) return { status: 'missing' };
       return { status: 'error', message: error.message };
     }
-    return { status: 'error', message: 'Unexpected error' };
+    return { status: 'error', message: GENERIC_MESSAGE };
   }
 }
 

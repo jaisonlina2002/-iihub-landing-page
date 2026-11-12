@@ -57,12 +57,16 @@ export default function AuthSplitShell({
           className="pointer-events-none absolute -bottom-28 -left-24 h-[28rem] w-[28rem] rounded-full bg-[radial-gradient(closest-side,rgba(11,82,189,0.22),transparent)]"
         />
 
-        <div className="relative flex items-center gap-3">
+        <Link
+          href="/"
+          aria-label="I2HUB home"
+          className="relative flex w-fit items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
+        >
           <LogoMark />
           <span className="font-heading text-lg font-bold tracking-tight">
             <BrandName />
           </span>
-        </div>
+        </Link>
 
         <div className="relative mt-10 max-w-lg">
           <h2 className="font-heading text-4xl font-extrabold leading-[1.1] tracking-tight xl:text-5xl">
@@ -80,12 +84,16 @@ export default function AuthSplitShell({
 
       <section className="flex min-h-screen items-center justify-center bg-gradient-to-br from-white via-white to-brand-mist px-5 py-6 sm:px-10">
         <div className="w-full max-w-md">
-          <div className="mb-8 flex items-center gap-3 lg:hidden">
+          <Link
+            href="/"
+            aria-label="I2HUB home"
+            className="mb-8 flex w-fit items-center gap-3 rounded-xl lg:hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
+          >
             <LogoMark />
             <span className="font-heading text-lg font-bold tracking-tight">
               <BrandName />
             </span>
-          </div>
+          </Link>
 
           <div className="space-y-3">
             <h1 className="font-heading text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">

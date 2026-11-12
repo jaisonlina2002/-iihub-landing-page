@@ -200,7 +200,7 @@ export default function IndividualSignupForm({
 
     setShowErrors(false);
     if (!onSubmit) {
-      setFormError('Signup is not connected yet. Please try again later.');
+      setFormError('Sign-up is not available right now. Please try again later.');
       return;
     }
 
@@ -224,7 +224,10 @@ export default function IndividualSignupForm({
       <style>{SLIDE_CSS}</style>
 
       {/* One screen at a time; the key restarts the slide on every step. */}
-      <div key={step} className={direction === 'fwd' ? 'su-fwd' : 'su-back'}>
+      {/* The wrapper clips the 32px slide so it never widens the page on a
+          phone; its 8px of padding keeps focus rings at the edges visible. */}
+      <div className="-mx-2 overflow-x-clip px-2">
+        <div key={step} className={direction === 'fwd' ? 'su-fwd' : 'su-back'}>
         <div className="mb-4 flex flex-col items-center text-center">
           <span className="mb-2 flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-navy to-[#0b52bd] text-white shadow-lg shadow-brand-navy/30 [@media(max-height:700px)]:hidden">
             <svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor" aria-hidden="true">
@@ -478,6 +481,7 @@ export default function IndividualSignupForm({
             </div>
           </section>
         )}
+        </div>
       </div>
 
       {formError && (

@@ -57,7 +57,7 @@ describe('PagePicker', () => {
     expect(mockedSearch).not.toHaveBeenCalled();
   });
 
-  it('suggests I2Hub pages and links the entry when one is picked', async () => {
+  it('suggests I2HUB pages and links the entry when one is picked', async () => {
     render(<Harness />);
     await type('ac');
 
@@ -67,7 +67,7 @@ describe('PagePicker', () => {
     fireEvent.mouseDown(option);
 
     expect(last).toEqual({ text: 'Acme Labs', page: { kind: 'organization', id: 'o1', name: 'Acme Labs', slug: 'acme-labs' } });
-    expect(screen.getByText('Linked to the I2Hub page')).toBeInTheDocument();
+    expect(screen.getByText('Linked to the I2HUB page')).toBeInTheDocument();
     // The notice at the point of choice: what shows, the conditions, and the privacy notice.
     expect(screen.getByText(/show on its People tab while your profile is public and you are 18 or older/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Privacy notice' })).toHaveAttribute('href', '/privacy');
@@ -76,11 +76,11 @@ describe('PagePicker', () => {
 
   it('editing the text after linking unlinks it', async () => {
     render(<Harness start="Acme Labs" startPage={{ kind: 'organization', id: 'o1', name: 'Acme Labs', slug: 'acme-labs' }} />);
-    expect(screen.getByText('Linked to the I2Hub page')).toBeInTheDocument();
+    expect(screen.getByText('Linked to the I2HUB page')).toBeInTheDocument();
 
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Acme Labs Ltd' } });
     expect(last).toEqual({ text: 'Acme Labs Ltd', page: null });
-    expect(screen.queryByText('Linked to the I2Hub page')).toBeNull();
+    expect(screen.queryByText('Linked to the I2HUB page')).toBeNull();
   });
 
   it('Unlink keeps the name as plain text', () => {
@@ -107,6 +107,6 @@ describe('PagePicker', () => {
     await type('zz');
 
     expect(mockedSearch).toHaveBeenCalledWith('zz', 'institution');
-    expect(await screen.findByText(/No I2Hub page matches. It will be saved as typed./)).toBeInTheDocument();
+    expect(await screen.findByText(/No I2HUB page matches. It will be saved as typed./)).toBeInTheDocument();
   });
 });

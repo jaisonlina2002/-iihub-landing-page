@@ -22,6 +22,7 @@ import {
   type MonthYear,
   type PageLink,
 } from "../profile/entries";
+import { safeServerText } from "./user-message";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "";
 
@@ -91,11 +92,11 @@ function authHeaders(): Record<string, string> {
 }
 
 function fallbackMessage(status: number): string {
-  if (status === 401) return "Your session has expired. Please sign in again.";
+  if (status === 401) return "Your session has ended. Please sign in again.";
   if (status === 409) return "This username is already taken.";
   if (status === 429)
     return "You can change your username only once every 30 days.";
-  if (status === 400) return "Some details are not valid. Please check them.";
+  if (status === 400) return "Please check the details you entered and try again.";
   if (status === 413) return "That file is too large. Choose one under 5 MB.";
   return "Something went wrong. Please try again.";
 }
@@ -119,7 +120,7 @@ async function request<T>(
       body: !body ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
     });
   } catch {
-    throw new Error("Cannot reach the server. Check your connection.");
+    throw new Error("We could not reach the server. Check your connection and try again.");
   }
 
   let data: any = null;
@@ -131,13 +132,8 @@ async function request<T>(
 
   if (!res.ok) {
     // Show the server's own message (409 username taken, 429 cooldown, ...)
-    const raw = data?.message ?? data?.error;
-    const message = Array.isArray(raw) ? raw.join(", ") : raw;
-    throw new Error(
-      typeof message === "string" && message
-        ? message
-        : fallbackMessage(res.status)
-    );
+    const message = safeServerText(res.status, data?.message ?? data?.error);
+    throw new Error(message ?? fallbackMessage(res.status));
   }
 
   return data as T;

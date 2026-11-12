@@ -25,6 +25,8 @@ describe('Landing navigation bar', () => {
     expect(screen.getByRole('button', { name: 'Close menu' })).toHaveAttribute('aria-expanded', 'true');
     const menu = screen.getByRole('navigation', { name: 'Mobile' });
     expect(menu).toHaveTextContent('Organisations');
+    // On the narrowest phones Log in lives in the menu, not the bar.
+    expect(menu.querySelector('a[href="/login"]')).toHaveTextContent('Log in');
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('navigation', { name: 'Mobile' })).not.toBeInTheDocument();

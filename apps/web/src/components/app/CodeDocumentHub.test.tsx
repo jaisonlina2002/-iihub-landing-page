@@ -108,7 +108,7 @@ describe('CodeDocumentHub: patent protection', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Sign & Deduct 2 Tokens' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Ledger limit warning: Recharge additional tokens to continue.',
+      'You need 2 tokens to sign this NDA. Add tokens in your wallet, then try again.',
     );
     expect(screen.getByText(/Sign a digital NDA \(costs 2 tokens\)/)).toBeInTheDocument();
   });

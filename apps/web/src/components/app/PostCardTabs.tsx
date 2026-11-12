@@ -221,7 +221,7 @@ export default function PostCardTabs({
   const postPath = `/post/${post.id}`;
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const postUrl = `${origin}${postPath}`;
-  const promoText = `I just shared "${title}" on I2Hub! 🚀 See the project, its documents and the team behind it here: ${postUrl} #I2Hub #BuildForBharat #ScientificInnovation`;
+  const promoText = `I just shared "${title}" on I2HUB! 🚀 See the project, its documents and the team behind it here: ${postUrl} #I2HUB #BuildForBharat #ScientificInnovation`;
 
   const next = () => nextId.current++;
 
@@ -570,7 +570,7 @@ export default function PostCardTabs({
               <div className="overflow-hidden rounded-xl border border-[#E2E8F0]/70 bg-white shadow-sm">
                 <div aria-hidden="true" className="h-10 border-b bg-gradient-to-r from-[#FF9933] via-white to-[#128807]" />
                 <div className="space-y-1 p-3">
-                  <span className="font-mono text-[8px] font-bold uppercase tracking-widest text-[#777587]">I2Hub</span>
+                  <span className="font-mono text-[8px] font-bold uppercase tracking-widest text-[#777587]">I2HUB</span>
                   <h4 className="text-xs font-extrabold leading-tight text-ink">{title}</h4>
                   <p className="text-xs leading-normal text-muted">Shared by {post.author.displayName}</p>
                 </div>

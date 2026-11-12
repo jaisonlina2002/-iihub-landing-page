@@ -32,7 +32,6 @@ export default function EngagementBar({
   onCommentClick,
   onStats,
   variant = "bar",
-  connectLabel,
 }: {
   postId: string;
   title: string;
@@ -42,8 +41,6 @@ export default function EngagementBar({
   onStats?: (stats: PostStats) => void;
   /** "bar": counts and four labelled buttons (the feed). "icons": a compact row of icon buttons (the post's footer). */
   variant?: "bar" | "icons";
-  /** When set, a primary "Connect" CTA is shown on the right of the bar (org/institution posts). */
-  connectLabel?: string;
 }) {
   const [stats, setStats] = useState<PostStats>(initial ?? NO_STATS);
   const [busy, setBusy] = useState(false);
@@ -217,14 +214,6 @@ export default function EngagementBar({
             <span className="hidden sm:inline">Share</span>
           </button>
         </div>
-        {connectLabel ? (
-          <a
-            href="#connect"
-            className="relative z-10 flex shrink-0 items-center gap-1.5 rounded-xl bg-primary px-4 py-1.5 text-xs sm:text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            {connectLabel}
-          </a>
-        ) : null}
       </div>
     </div>
   );
