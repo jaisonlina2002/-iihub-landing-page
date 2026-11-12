@@ -456,7 +456,7 @@ export default function OrgProfileSetupPage() {
       <div className="relative flex shrink-0 items-center justify-between gap-4 max-sm:px-4 max-sm:py-3">
         <Link
           href="/org/landing"
-          aria-label="I2Hub home"
+          aria-label="I2HUB home"
           className="flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
         >
           <LogoMark />

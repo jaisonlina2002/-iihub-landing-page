@@ -1,4 +1,5 @@
 import { ApiError, apiClient } from '@/lib/api/client';
+import { GENERIC_MESSAGE } from '@/lib/api/user-message';
 
 /**
  * Wallet history, the read-only balance screen (M2-5-PST-04B). Credits are
@@ -118,7 +119,7 @@ export async function fetchWalletHistory(
       if (error.status === undefined) return { status: 'unreachable', message: error.message };
       return { status: 'error', message: error.message };
     }
-    return { status: 'unreachable', message: 'Unexpected error' };
+    return { status: 'unreachable', message: GENERIC_MESSAGE };
   }
 }
 

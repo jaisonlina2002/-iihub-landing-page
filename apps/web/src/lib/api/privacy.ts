@@ -10,6 +10,7 @@ import {
 } from '../profile/privacy';
 
 import { API_BASE_URL } from './client';
+import { safeServerText, statusMessage } from './user-message';
 
 export class PrivacyError extends Error {
   readonly status?: number;
@@ -21,7 +22,7 @@ export class PrivacyError extends Error {
 }
 
 const FALLBACKS: Record<number, string> = {
-  401: 'Please log in to manage your account.',
+  401: 'Your session has ended. Please sign in again to manage your account.',
   404: 'We could not find your account.',
 };
 
@@ -35,7 +36,7 @@ async function call(method: 'GET' | 'PUT', body?: object): Promise<PrivacyValues
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new PrivacyError('Cannot reach the server. Check your connection.');
+    throw new PrivacyError('We could not reach the server. Check your connection and try again.');
   }
 
   let data: { message?: string | string[] } | null = null;
@@ -46,12 +47,11 @@ async function call(method: 'GET' | 'PUT', body?: object): Promise<PrivacyValues
   }
 
   if (!response.ok) {
-    const raw = data?.message;
-    const message = Array.isArray(raw) ? raw.join(', ') : raw;
+    const message = safeServerText(response.status, data?.message);
     throw new PrivacyError(
       message && response.status !== 401
         ? message
-        : (FALLBACKS[response.status] ?? 'Something went wrong. Please try again.'),
+        : (FALLBACKS[response.status] ?? statusMessage(response.status)),
       response.status,
     );
   }

@@ -136,14 +136,14 @@ function CreditCheckNote({ status, message }: { status: CreditState["status"]; m
   if (status === "unreachable") {
     return (
       <p role="note" aria-label="Credits" className="mb-2 text-xs font-medium text-slate-500">
-        Could not check credits — the API cannot be reached right now.
+        Could not check your credits — we could not reach the server right now.
       </p>
     );
   }
   if (status === "error") {
     return (
       <p role="note" aria-label="Credits" className="mb-2 text-xs font-medium text-slate-500">
-        {message ? `Could not check credits: ${message}` : "Could not check credits."}
+        {message ? `Could not check your credits. ${message}` : "Could not check your credits."}
       </p>
     );
   }
@@ -572,9 +572,9 @@ function CreatePostForm() {
       return "Your session has ended. Sign in again, then save again — your text is kept below.";
     }
     if (info.status === undefined) {
-      return "Could not save the draft: the API cannot be reached. Your text is kept below.";
+      return "Could not save the draft because we could not reach the server. Your text is kept below.";
     }
-    return `Could not save the draft: ${info.message}`;
+    return `Could not save the draft. ${info.message}`;
   }
 
   /** What a failed publish says; the draft stays a draft and text is kept. */
@@ -693,11 +693,11 @@ function CreatePostForm() {
         return;
       }
       if (fresh.status === 'unreachable') {
-        setError("Could not verify credits: the API cannot be reached. Your text is kept below so nothing is lost.");
+        setError("Could not check your credits because we could not reach the server. Nothing was published; your text is kept below.");
         return;
       }
       if (fresh.status === 'error') {
-        setError(`The server said: ${fresh.message}. Nothing was published; your text is kept below.`);
+        setError(`Could not check your credits. ${fresh.message} Nothing was published; your text is kept below.`);
         return;
       }
       if (fresh.status !== 'ready') {
@@ -816,7 +816,7 @@ function CreatePostForm() {
                 <PostTypesSkeleton />
               ) : catalogState.status === "error" ? (
                 <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-700">
-                  <p>Could not load the post types: {catalogState.message}</p>
+                  <p>Could not load the post types. {catalogState.message}</p>
                   <button
                     type="button"
                     onClick={() => setCatalogAttempt((n) => n + 1)}

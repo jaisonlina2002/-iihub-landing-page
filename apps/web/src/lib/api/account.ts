@@ -4,6 +4,7 @@
  */
 
 import { apiClient, API_BASE_URL } from './client';
+import { safeServerText, statusMessage } from './user-message';
 
 export interface AccountDetails {
   fullName: string;
@@ -64,7 +65,7 @@ async function post<T>(method: 'POST' | 'PATCH' | 'PUT', path: string, body: obj
       body: JSON.stringify(body),
     });
   } catch {
-    throw new AccountError('Cannot reach the server. Check your connection.');
+    throw new AccountError('We could not reach the server. Check your connection and try again.');
   }
 
   let data: { message?: string | string[] } | null = null;
@@ -74,12 +75,11 @@ async function post<T>(method: 'POST' | 'PATCH' | 'PUT', path: string, body: obj
     // no JSON body
   }
   if (!response.ok) {
-    const raw = data?.message;
-    const message = Array.isArray(raw) ? raw.join(', ') : raw;
+    const message = safeServerText(response.status, data?.message);
     throw new AccountError(
       response.status === 401 && !message
-        ? 'Please log in again.'
-        : (message ?? 'Something went wrong. Please try again.'),
+        ? 'Your session has ended. Please sign in again.'
+        : (message ?? statusMessage(response.status)),
       response.status,
     );
   }

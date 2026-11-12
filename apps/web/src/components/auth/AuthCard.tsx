@@ -1,8 +1,9 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 export interface AuthCardProps {
-  /** Heading, e.g. `Create your I2Hub Account`. */
+  /** Heading, e.g. `Create your I2HUB Account`. */
   title: string;
   /** One supporting line under the heading. */
   subtitle?: string;
@@ -106,10 +107,13 @@ export default function AuthCard({
                     : 'flex items-center gap-3'
                 }
               >
-                <span className="flex items-center justify-center rounded-xl bg-white px-3 py-1.5 shadow-md shadow-brand-navy/15 ring-1 ring-slate-200">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/iihub-wordmark-dark.png" alt="I2HUB" className="h-9 w-auto" />
-                </span>
+                <Link
+                  href="/"
+                  aria-label="I2HUB home"
+                  className="flex shrink-0 items-center justify-center rounded-xl bg-white px-3 py-1.5 shadow-md shadow-brand-navy/15 ring-1 ring-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                >
+                  <Image src="/iihub-wordmark-dark.png" alt="" width={145} height={40} priority className="h-9 w-auto" />
+                </Link>
                 <h1 className="font-heading text-xl font-extrabold tracking-tight text-brand-ink sm:text-2xl">
                   {title}
                 </h1>

@@ -14,6 +14,7 @@ import {
   savedRepoUrls,
   type RepoUrls,
 } from "@/lib/posts/nda";
+import { displayMessage } from "@/lib/api/user-message";
 
 /**
  * The "📁 Code & Document Hub" panel of a feed card, laid out like the
@@ -176,7 +177,7 @@ function NdaSignatureModal({
         setBalanceError(null);
       } else {
         setBalance(null);
-        setBalanceError("Your token balance could not be checked right now.");
+        setBalanceError("We could not check your token balance. Please try again.");
       }
     });
     return () => {
@@ -191,11 +192,11 @@ function NdaSignatureModal({
       return;
     }
     if (balance === null) {
-      setError(balanceError ?? "Your token balance could not be checked right now.");
+      setError(balanceError ?? "We could not check your token balance. Please try again.");
       return;
     }
     if (balance < NDA_TOKEN_COST) {
-      setError("Ledger limit warning: Recharge additional tokens to continue.");
+      setError(`You need ${NDA_TOKEN_COST} tokens to sign this NDA. Add tokens in your wallet, then try again.`);
       return;
     }
     setSigning(true);
@@ -204,7 +205,7 @@ function NdaSignatureModal({
       await sign(name);
       onClose();
     } catch (cause) {
-      setError(cause instanceof Error && cause.message ? cause.message : "Could not sign the NDA. Try again.");
+      setError(displayMessage(cause, "Could not sign the NDA. Please try again."));
     } finally {
       setSigning(false);
     }

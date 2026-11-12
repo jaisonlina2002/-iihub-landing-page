@@ -24,13 +24,13 @@ export interface GoogleConfirmFormProps {
 }
 
 const SUBTITLE =
-  'Confirm your details to finish creating your I2Hub account.';
+  'Confirm your details to finish creating your I2HUB account.';
 
 /**
  * First-time Google OAuth confirmation (M2-4-09).
  *
  * The name and email are NOT editable: they were proven by Google, and
- * letting them be changed here would decouple the I2Hub account from the
+ * letting them be changed here would decouple the I2HUB account from the
  * identity it was created with. Only the two things Google cannot know -
  * an Indian mobile number and consent to our terms - are collected.
  *

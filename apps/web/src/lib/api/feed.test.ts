@@ -148,7 +148,7 @@ describe('feed client (M2-5-PST-09)', () => {
       await expect(fetchPublishedFeed(20, 0)).resolves.toEqual({ status: 'unreachable', message: 'offline' });
 
       get.mockRejectedValueOnce(new Error('boom'));
-      await expect(fetchPublishedFeed(20, 0)).resolves.toEqual({ status: 'unreachable', message: 'Unexpected error' });
+      await expect(fetchPublishedFeed(20, 0)).resolves.toEqual({ status: 'unreachable', message: 'Something went wrong. Please try again.' });
     });
 
     it('answers unknown when the body does not parse, never half a page', async () => {

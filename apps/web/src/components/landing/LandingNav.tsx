@@ -69,14 +69,14 @@ export default function LandingNav() {
             <Image
               src="/iihub-wordmark-dark.png"
               alt="I2HUB - Indian Innovators Hub"
-              width={1418}
-              height={392}
+              width={145}
+              height={40}
               priority
               className="h-7 w-auto sm:h-10"
             />
           </Link>
 
-          <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
+          <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
             {NAV_LINKS.map((link) => {
               const isActive = active === link.href;
               return (
@@ -97,9 +97,11 @@ export default function LandingNav() {
           </nav>
 
           <div className="flex items-center gap-1 sm:gap-1.5">
+            {/* Under 400px the bar has room for the logo, Sign up and the menu
+                button only; Log in moves into the menu below. */}
             <Link
               href="/login"
-              className={`group inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-full border border-indigo-200 bg-white/80 px-2.5 text-sm font-semibold text-indigo-700 shadow-sm transition-all hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 hover:shadow sm:px-4 ${FOCUS}`}
+              className={`group hidden min-h-[40px] items-center min-[400px]:inline-flex gap-1.5 whitespace-nowrap rounded-full border border-indigo-200 bg-white/80 px-2.5 text-sm font-semibold text-indigo-700 shadow-sm transition-all hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 hover:shadow sm:px-4 ${FOCUS}`}
             >
               Log in
               <svg viewBox="0 0 24 24" className="hidden h-4 w-4 min-[400px]:block transition-transform duration-200 group-hover:translate-x-0.5 max-[400px]:hidden" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -121,7 +123,7 @@ export default function LandingNav() {
               aria-expanded={menuOpen}
               aria-controls="landing-mobile-menu"
               onClick={() => setMenuOpen((open) => !open)}
-              className={`inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl text-slate-700 transition-colors hover:bg-slate-100 md:hidden ${FOCUS}`}
+              className={`inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl text-slate-700 transition-colors hover:bg-slate-100 lg:hidden ${FOCUS}`}
             >
               <svg
                 viewBox="0 0 24 24"
@@ -146,7 +148,7 @@ export default function LandingNav() {
           <nav
             id="landing-mobile-menu"
             aria-label="Mobile"
-            className="border-t border-slate-100 p-2.5 md:hidden"
+            className="border-t border-slate-100 p-2.5 lg:hidden"
           >
             <ul className="space-y-0.5">
               {NAV_LINKS.map((link) => (
@@ -164,6 +166,15 @@ export default function LandingNav() {
                   </a>
                 </li>
               ))}
+              <li className="min-[400px]:hidden">
+                <Link
+                  href="/login"
+                  onClick={() => setMenuOpen(false)}
+                  className={`flex min-h-[48px] items-center rounded-xl px-4 text-base font-semibold text-indigo-700 hover:bg-indigo-50 ${FOCUS}`}
+                >
+                  Log in
+                </Link>
+              </li>
             </ul>
           </nav>
         ) : null}

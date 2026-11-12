@@ -92,14 +92,14 @@ describe('FeedList', () => {
       <FeedList
         name="asha"
         drafts={null}
-        error="Cannot reach the server. Check your connection."
+        error="We could not reach the server. Check your connection and try again."
         onRemove={jest.fn()}
         onRetry={onRetry}
       />,
     );
     // The alert says what happened; a Loading line would contradict it.
     expect(screen.queryByTestId('drafts-skeleton')).not.toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('Cannot reach the server');
+    expect(screen.getByRole('alert')).toHaveTextContent('We could not reach the server');
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledTimes(1);

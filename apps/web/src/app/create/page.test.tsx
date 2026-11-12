@@ -411,32 +411,35 @@ describe('Create post', () => {
   it('names the network failure on the publish re-check without losing the text', async () => {
     fetchState
       .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, canPublish: true } })
-      .mockResolvedValueOnce({ status: 'unreachable', message: 'Cannot reach the API' });
+      .mockResolvedValueOnce({ status: 'unreachable', message: 'We could not reach the server.' });
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(
-        /Could not verify credits: the API cannot be reached/,
+        /Could not check your credits because we could not reach the server/,
       ),
     );
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/API/);
     expect(screen.getByLabelText('Description')).toHaveValue(
       'My project\nA long enough description.',
     );
     expect(publishDraft).not.toHaveBeenCalled();
   });
 
-  it('shows the server message when the publish re-check fails outright', async () => {
+  it('shows the plain reason when the publish re-check fails outright', async () => {
     fetchState
       .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, canPublish: true } })
-      .mockResolvedValueOnce({ status: 'error', message: 'API responded with 500 Server stopped' });
+      .mockResolvedValueOnce({ status: 'error', message: 'Something went wrong on our side. Please try again in a moment.' });
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     await waitFor(() =>
-      expect(screen.getByRole('alert')).toHaveTextContent(/the server said: API responded with 500/i),
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /Could not check your credits\. Something went wrong on our side\./,
+      ),
     );
     expect(publishDraft).not.toHaveBeenCalled();
   });
@@ -454,12 +457,12 @@ describe('Create post', () => {
   it('names a network-failure check without blocking the composer', async () => {
     fetchState.mockResolvedValue({
       status: 'unreachable',
-      message: 'Cannot reach the API',
+      message: 'We could not reach the server.',
     });
     render(<CreatePostPage />);
     fireEvent.click((await typeTiles())[0]);
     expect(
-      await screen.findByText('Could not check credits — the API cannot be reached right now.'),
+      await screen.findByText('Could not check your credits — we could not reach the server right now.'),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
   });
@@ -467,22 +470,26 @@ describe('Create post', () => {
   it('hands a server-error check to the screen with its message', async () => {
     fetchState.mockResolvedValue({
       status: 'error',
-      message: 'API responded with 500 Server stopped',
+      message: 'Something went wrong on our side. Please try again in a moment.',
     });
     render(<CreatePostPage />);
     fireEvent.click((await typeTiles())[0]);
     expect(
-      await screen.findByText('Could not check credits: API responded with 500 Server stopped'),
+      await screen.findByText(
+        'Could not check your credits. Something went wrong on our side. Please try again in a moment.',
+      ),
     ).toBeInTheDocument();
   });
 
   it('shows the catalog failure with a reason, then loads the types on retry', async () => {
+    // A raw technical error never reaches the screen; a plain sentence does.
     fetchCatalog.mockRejectedValueOnce(new Error('API responded with 500 Internal Server Error'));
     render(<CreatePostPage />);
 
     expect(
-      await screen.findByText(/Could not load the post types: API responded with 500/),
+      await screen.findByText('Could not load the post types. Something went wrong. Please try again.'),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/API responded/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
 

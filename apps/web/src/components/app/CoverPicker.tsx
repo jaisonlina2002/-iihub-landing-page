@@ -7,6 +7,7 @@ import { COVER_PRESETS, COVER_RECOMMENDED, fitCover, presetIdOf } from "@/lib/pr
 
 import Glyph from "./Glyph";
 import { announceProfileUpdated } from "./profileEvents";
+import { displayMessage } from "@/lib/api/user-message";
 
 /**
  * "Change cover" for the profile card: a small button on the cover that opens
@@ -60,7 +61,7 @@ export default function CoverPicker({ current }: { current: string }) {
     try {
       await save(await fitCover(picked));
     } catch (problem) {
-      setError(problem instanceof Error ? problem.message : "That image could not be used.");
+      setError(displayMessage(problem, "That image could not be used."));
     }
   }
 

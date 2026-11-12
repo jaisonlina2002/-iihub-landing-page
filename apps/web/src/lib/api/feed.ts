@@ -1,4 +1,5 @@
 import { API_BASE_URL, ApiError, apiClient } from '@/lib/api/client';
+import { GENERIC_MESSAGE } from './user-message';
 import { tagsOf, type PostDetails } from '@/lib/posts/api';
 import { parseStats, type PostStats } from '@/lib/api/engagement';
 
@@ -345,7 +346,7 @@ export async function fetchPublishedFeed(
       if (error.status === undefined) return { status: 'unreachable', message: error.message };
       return { status: 'error', message: error.message };
     }
-    return { status: 'unreachable', message: 'Unexpected error' };
+    return { status: 'unreachable', message: GENERIC_MESSAGE };
   }
 }
 

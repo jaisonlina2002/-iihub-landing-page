@@ -1,4 +1,5 @@
 import { ApiError, apiClient } from '@/lib/api/client';
+import { GENERIC_MESSAGE } from '@/lib/api/user-message';
 
 /**
  * Credit check, read by the create-post screen before a person writes or
@@ -112,7 +113,7 @@ export async function fetchCreditState(
       }
       return { status: 'error', message: error.message };
     }
-    return { status: 'unreachable', message: 'Unexpected error' };
+    return { status: 'unreachable', message: GENERIC_MESSAGE };
   }
 }
 
@@ -180,7 +181,7 @@ export function creditUi(state: CreditState): {
       note:
         balance === 0
           ? `You are out of credits (${side} balance: 0).`
-          : `Publishing is not available right now (${side} balance: ${balance}).`,
+          : `You cannot publish right now. Your ${side.toLowerCase()} balance is ${balance} credits.`,
       accountType: side,
     };
   }

@@ -58,7 +58,7 @@ export default function SignupShell({
       <Link
         href="/"
         className="relative flex w-fit items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
-        aria-label="I2Hub home"
+        aria-label="I2HUB home"
       >
         <LogoMark />
         <span className="font-heading text-lg font-bold tracking-tight">
