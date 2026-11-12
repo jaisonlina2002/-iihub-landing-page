@@ -33,6 +33,14 @@ const config: Config = {
           DEFAULT: "rgb(var(--danger) / <alpha-value>)",
           soft: "rgb(var(--danger-soft) / <alpha-value>)",
         },
+        success: {
+          DEFAULT: "rgb(var(--success) / <alpha-value>)",
+          soft: "rgb(var(--success-soft) / <alpha-value>)",
+        },
+        pending: {
+          DEFAULT: "rgb(var(--pending) / <alpha-value>)",
+          soft: "rgb(var(--pending-soft) / <alpha-value>)",
+        },
         // I2HUB brand colours, taken from the logo.
         // Defaults are the original blue brand. Inside `.app-theme` (the screens
         // after login) the same names resolve to the prototype palette instead:

@@ -202,10 +202,19 @@ export function SessionsCard() {
                       {[
                         session.maskedIp ? `${session.maskedIp} network` : null,
                         `Signed in ${when(session.createdAt)}`,
-                        session.current ? 'Active now' : `Last active ${when(session.lastSeenAt)}`,
+                        session.current ? null : `Last active ${when(session.lastSeenAt)}`,
                       ]
                         .filter(Boolean)
                         .join(' · ')}
+                      {session.current ? (
+                        <>
+                          {' · '}
+                          <span className="inline-flex items-center gap-1 font-semibold text-success">
+                            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-success" />
+                            Active now
+                          </span>
+                        </>
+                      ) : null}
                     </p>
                   </div>
                 </div>

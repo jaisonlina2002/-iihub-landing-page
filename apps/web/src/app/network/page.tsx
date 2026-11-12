@@ -430,7 +430,7 @@ function RequestsTab() {
             avatarUrl={r.user.avatarUrl}
             sub={personSub(r.user)}
             meta={
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1 font-medium text-pending">
                 <Clock3 className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
                 {since(r.requestedAt) ? `Sent ${since(r.requestedAt)}` : 'Sent'}
               </span>
@@ -589,12 +589,12 @@ function SuggestionsTab() {
                 {item.user.fullName}
               </Link>
               <p className="break-words text-xs text-muted">{personSub(item.user)}</p>
-              <p className="mt-1.5 text-xs text-muted">
+              <p className="mt-1.5 text-xs font-medium text-primary">
                 {item.reasons.map((reason) => REASON_LABEL[reason]).join(' · ')}
               </p>
               <div role="group" aria-label={item.user.fullName} className="mt-auto w-full pt-3">
                 {sent.has(item.user.id) ? (
-                  <span className="inline-flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-full border border-line-strong text-[13px] font-semibold text-muted">
+                  <span className="inline-flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-full bg-pending-soft text-[13px] font-semibold text-pending">
                     <Clock3 className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
                     Request sent
                   </span>
