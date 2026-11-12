@@ -81,7 +81,7 @@ export default function AlertMatches({ ruleId, onRuleChange, onNavigate }: { rul
   return (
     <section aria-label="Matching posts" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="font-heading text-base font-bold text-[#0b1c30]">{selected ? `Matches for “${selected.name}”` : 'All matching posts'}</h3>
+        <h3 className="font-heading text-base font-bold text-ink">{selected ? `Matches for “${selected.name}”` : 'All matching posts'}</h3>
         <label className="flex items-center gap-2 text-sm text-slate-600">
           Show
           <select
@@ -107,7 +107,7 @@ export default function AlertMatches({ ruleId, onRuleChange, onNavigate }: { rul
       ) : null}
 
       {state.done && !state.error && state.items.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[#c3ceec] p-8 text-center text-sm text-slate-600">
+        <div className="rounded-2xl border border-dashed border-line-strong p-8 text-center text-sm text-slate-600">
           <p>No matches yet.</p>
           <p className="mt-1 text-xs text-slate-500">Alerts only look at posts published after you save them. Matches show up here as soon as they are found.</p>
         </div>
@@ -118,15 +118,15 @@ export default function AlertMatches({ ruleId, onRuleChange, onNavigate }: { rul
           {state.items.map((item) => (
             <li key={item.id}>
               <Link href={`/post/${item.post.id}`} onClick={onNavigate} className="block px-4 py-3.5 hover:bg-[#f8faff]">
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#565e74]">
-                  <span className="rounded-full bg-[#eff4ff] px-2 py-0.5 font-semibold text-[#3525cd]">{postTypeLabel(item.post.postType)}</span>
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-muted">
+                  <span className="rounded-full bg-primary-soft px-2 py-0.5 font-semibold text-primary">{postTypeLabel(item.post.postType)}</span>
                   <span>by {item.post.by}</span>
                   {item.post.publishedAt ? <span>· published {formatDate(item.post.publishedAt)}</span> : null}
                 </p>
-                <p className="mt-1.5 break-words font-semibold text-[#0b1c30]">{item.post.title ?? 'Untitled post'}</p>
+                <p className="mt-1.5 break-words font-semibold text-ink">{item.post.title ?? 'Untitled post'}</p>
                 {item.post.excerpt ? <p className="mt-1 line-clamp-2 text-sm leading-6 text-[#464555]">{item.post.excerpt}</p> : null}
                 <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="max-w-full truncate rounded-full bg-[#eef2ff] px-2 py-0.5 text-xs font-bold text-[#3525cd]">Alert: {item.alert.name}</span>
+                  <span className="max-w-full truncate rounded-full bg-[#eef2ff] px-2 py-0.5 text-xs font-bold text-primary">Alert: {item.alert.name}</span>
                   <span className="text-xs text-slate-500">Matched {formatDate(item.matchedAt)}</span>
                   <Delivered item={item} />
                 </p>
@@ -140,7 +140,7 @@ export default function AlertMatches({ ruleId, onRuleChange, onNavigate }: { rul
         <SkeletonRegion label="Loading alert matches…" testId="alert-matches-skeleton">
           <ul className="space-y-3">
             {[0, 1, 2].map((i) => (
-              <li key={i} className="space-y-2 rounded-2xl border border-[#c3ceec] bg-white p-4">
+              <li key={i} className="space-y-2 rounded-2xl border border-line-strong bg-white p-4">
                 <SkeletonLine soft className="h-3 w-1/3" />
                 <SkeletonLine className="h-4 w-3/5" />
                 <SkeletonLine soft className="h-3.5 w-full" />
@@ -155,7 +155,7 @@ export default function AlertMatches({ ruleId, onRuleChange, onNavigate }: { rul
           <button
             type="button"
             onClick={() => void load(state.next)}
-            className="min-h-[36px] cursor-pointer rounded-full border border-[#c3ceec] bg-white px-5 text-[13px] font-semibold text-[#2b3a55] hover:bg-[#f4f7ff]"
+            className="min-h-[36px] cursor-pointer rounded-full border border-line-strong bg-white px-5 text-[13px] font-semibold text-[#2b3a55] hover:bg-[#f4f7ff]"
           >
             Show more
           </button>

@@ -100,7 +100,7 @@ export default function PostModal({
       type="button"
       onClick={onClose}
       aria-label="Close post"
-      className="ml-auto flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[#F8FAFC] text-[#0b1c30] transition-colors hover:bg-[#e5eeff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+      className="ml-auto flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[#F8FAFC] text-ink transition-colors hover:bg-[#e5eeff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     >
       <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
         <path d="M6 6l12 12M18 6L6 18" />

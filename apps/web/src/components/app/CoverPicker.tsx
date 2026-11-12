@@ -78,8 +78,8 @@ export default function CoverPicker({ current }: { current: string }) {
       </button>
 
       {open ? (
-        <div id={panelId} role="dialog" aria-label="Change cover" className="absolute right-0 top-10 w-64 rounded-xl border border-[#E2E8F0] bg-white p-3 text-[#0b1c30] shadow-xl">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#565e74]">Cover</p>
+        <div id={panelId} role="dialog" aria-label="Change cover" className="absolute right-0 top-10 w-64 rounded-xl border border-[#E2E8F0] bg-white p-3 text-ink shadow-xl">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Cover</p>
           <div className="mt-2 grid grid-cols-4 gap-2" role="radiogroup" aria-label="Built-in covers">
             {COVER_PRESETS.map((preset) => {
               const on = selected === preset.id;
@@ -94,7 +94,7 @@ export default function CoverPicker({ current }: { current: string }) {
                   disabled={busy}
                   onClick={() => void save(preset.id === "indigo" ? "" : `preset:${preset.id}`)}
                   style={{ background: preset.css }}
-                  className={`h-9 cursor-pointer rounded-lg ring-offset-2 transition disabled:cursor-wait ${on ? "ring-2 ring-[#3525cd]" : "ring-1 ring-black/10 hover:ring-[#c3c0ff]"}`}
+                  className={`h-9 cursor-pointer rounded-lg ring-offset-2 transition disabled:cursor-wait ${on ? "ring-2 ring-primary" : "ring-1 ring-black/10 hover:ring-[#c3c0ff]"}`}
                 />
               );
             })}
@@ -105,16 +105,16 @@ export default function CoverPicker({ current }: { current: string }) {
             type="button"
             disabled={busy}
             onClick={() => file.current?.click()}
-            className="mt-3 flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#eff4ff] text-sm font-semibold text-[#3525cd] transition-colors hover:bg-[#e5eeff] disabled:cursor-wait disabled:opacity-60"
+            className="mt-3 flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary-soft text-sm font-semibold text-primary transition-colors hover:bg-[#e5eeff] disabled:cursor-wait disabled:opacity-60"
           >
             <Glyph d="M12 16V4M7 9l5-5 5 5M4 20h16" className="h-4 w-4" />
             {busy ? "Saving…" : "Upload your own"}
           </button>
-          <p className="mt-2 text-xs leading-snug text-[#565e74]">
-            Recommended size: <span className="font-semibold text-[#0b1c30]">{COVER_RECOMMENDED}</span>. Your whole picture is kept, never cropped. Other shapes get a soft blurred background.
+          <p className="mt-2 text-xs leading-snug text-muted">
+            Recommended size: <span className="font-semibold text-ink">{COVER_RECOMMENDED}</span>. Your whole picture is kept, never cropped. Other shapes get a soft blurred background.
           </p>
           {selected === null ? (
-            <button type="button" disabled={busy} onClick={() => void save("")} className="mt-2 w-full cursor-pointer text-center text-xs font-semibold text-[#565e74] hover:underline">
+            <button type="button" disabled={busy} onClick={() => void save("")} className="mt-2 w-full cursor-pointer text-center text-xs font-semibold text-muted hover:underline">
               Use the default cover
             </button>
           ) : null}

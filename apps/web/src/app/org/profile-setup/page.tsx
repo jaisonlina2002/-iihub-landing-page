@@ -196,7 +196,7 @@ function Field({
         <label htmlFor={id} className={labelClass}>
           {label}
         </label>
-        {counter ? <span className="text-xs tabular-nums text-slate-400">{counter}</span> : null}
+        {counter ? <span className="text-xs tabular-nums text-muted">{counter}</span> : null}
       </div>
       {children}
       {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
@@ -212,7 +212,7 @@ function IconInput({
 }: { icon: keyof typeof ICON_PATHS } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <div className="relative">
-      <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
+      <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted">
         <Icon name={icon} />
       </span>
       <input {...props} className={`${inputClass} pl-10 ${className}`} />
@@ -526,7 +526,7 @@ export default function OrgProfileSetupPage() {
           ) : (
             <span
               aria-hidden="true"
-              className="relative z-10 -mt-8 ml-5 flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-white bg-gradient-to-br from-indigo-400 to-indigo-600 text-2xl font-bold uppercase text-white shadow-sm"
+              className="relative z-10 -mt-8 ml-5 flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-white bg-primary text-2xl font-bold uppercase text-white shadow-sm"
             >
               {view.name.trim().charAt(0)}
             </span>

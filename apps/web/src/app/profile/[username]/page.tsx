@@ -15,10 +15,10 @@ import { personaMeta } from '@/lib/profile/persona';
 import { initialsOf } from '@/lib/text';
 import { ProfileSkeleton } from '@/components/app/PageSkeletons';
 
-const CARD = 'rounded-2xl border border-[#c3ceec] bg-white shadow-[0_1px_3px_rgba(30,27,75,0.08)]';
+const CARD = 'rounded-2xl border border-line-strong bg-white shadow-[0_1px_3px_rgba(30,27,75,0.08)]';
 const BUTTON =
-  'inline-flex min-h-[36px] cursor-pointer items-center justify-center rounded-full px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-60';
-const QUIET = `${BUTTON} border border-[#c3ceec] bg-white text-[#2b3a55] hover:bg-[#f4f7ff]`;
+  'inline-flex min-h-[36px] cursor-pointer items-center justify-center rounded-full px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60';
+const QUIET = `${BUTTON} border border-line-strong bg-white text-[#2b3a55] hover:bg-[#f4f7ff]`;
 const DANGER = `${BUTTON} border border-red-300 bg-white text-red-700 hover:bg-red-50`;
 
 const LEVELS: Record<string, string> = {
@@ -47,7 +47,7 @@ function Section({ title, icon, children }: { title: string; icon?: ReactNode; c
 
 function Initials({ name }: { name: string }) {
   return (
-    <span aria-hidden="true" className="flex h-full w-full items-center justify-center rounded-full bg-[#eef2ff] text-3xl font-bold text-[#3525cd]">
+    <span aria-hidden="true" className="flex h-full w-full items-center justify-center rounded-full bg-[#eef2ff] text-3xl font-bold text-primary">
       {initialsOf(name)}
     </span>
   );
@@ -147,7 +147,7 @@ function Body({
       <article className={`${CARD}`}>
         {/* The cover clips only itself; the photo sits on a wrapper that does not clip, so the circle is never cut. */}
         <div className="relative">
-          <div className="h-28 overflow-hidden rounded-t-2xl bg-gradient-to-r from-[#1E1B4B] to-[#3525cd] sm:h-40">
+          <div className="h-28 overflow-hidden rounded-t-2xl bg-gradient-to-r from-[#1E1B4B] to-primary sm:h-40">
             {full && profile.coverUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={profile.coverUrl} alt="" className="h-full w-full object-cover" />
@@ -166,7 +166,7 @@ function Body({
         <div className="px-5 pb-5 pt-14 sm:pt-16">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="flex flex-wrap items-center gap-2 break-words font-heading text-xl font-bold text-[#0b1c30] sm:text-2xl">
+              <h1 className="flex flex-wrap items-center gap-2 break-words font-heading text-xl font-bold text-ink sm:text-2xl">
                 {profile.fullName}
                 {profile.verified ? <ShieldCheck className="h-5 w-5 text-[#128807]" aria-label="Verified" /> : null}
               </h1>
@@ -179,7 +179,7 @@ function Body({
               ) : null}
             </div>
             {profile.isSelf ? (
-              <p className="rounded-full bg-[#eef2ff] px-3 py-1 text-xs font-semibold text-[#3525cd]">This is how others see you</p>
+              <p className="rounded-full bg-[#eef2ff] px-3 py-1 text-xs font-semibold text-primary">This is how others see you</p>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
                 {blockedByMe ? null : <ConnectButton userId={profile.id} name={profile.fullName} />}
@@ -226,7 +226,7 @@ function Body({
               {profile.personas.map((role) => {
                 const { label, Icon } = personaMeta(role);
                 return (
-                  <li key={role} className="inline-flex items-center gap-1.5 rounded-full bg-[#eef2ff] px-3 py-1 text-xs font-semibold text-[#3525cd]">
+                  <li key={role} className="inline-flex items-center gap-1.5 rounded-full bg-[#eef2ff] px-3 py-1 text-xs font-semibold text-primary">
                     <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                     {label}
                   </li>
@@ -252,11 +252,11 @@ function Body({
           ) : null}
 
           {profile.experience && profile.experience.length > 0 ? (
-            <Section title="Experience" icon={<Briefcase className="h-4 w-4 text-[#3525cd]" aria-hidden="true" />}>
+            <Section title="Experience" icon={<Briefcase className="h-4 w-4 text-primary" aria-hidden="true" />}>
               <ul className="space-y-3">
                 {profile.experience.map((item, index) => (
                   <li key={index}>
-                    <p className="text-sm font-semibold text-[#0b1c30]">{item.title}</p>
+                    <p className="text-sm font-semibold text-ink">{item.title}</p>
                     <p className="text-sm text-slate-600">
                       {item.organisation}
                       {item.verified ? <span className="ml-2 text-xs font-semibold text-[#128807]">Verified</span> : null}
@@ -269,11 +269,11 @@ function Body({
           ) : null}
 
           {profile.education && profile.education.length > 0 ? (
-            <Section title="Education" icon={<GraduationCap className="h-4 w-4 text-[#3525cd]" aria-hidden="true" />}>
+            <Section title="Education" icon={<GraduationCap className="h-4 w-4 text-primary" aria-hidden="true" />}>
               <ul className="space-y-3">
                 {profile.education.map((item, index) => (
                   <li key={index}>
-                    <p className="text-sm font-semibold text-[#0b1c30]">
+                    <p className="text-sm font-semibold text-ink">
                       {item.institution}
                       {item.verified ? <span className="ml-2 text-xs font-semibold text-[#128807]">Verified</span> : null}
                     </p>
@@ -289,7 +289,7 @@ function Body({
             <Section title="Skills">
               <ul className="flex flex-wrap gap-2">
                 {profile.skills.map((skill) => (
-                  <li key={skill} className="rounded-full border border-[#c3ceec] px-3 py-1 text-xs font-medium text-slate-700">
+                  <li key={skill} className="rounded-full border border-line-strong px-3 py-1 text-xs font-medium text-slate-700">
                     {skill}
                   </li>
                 ))}
@@ -298,11 +298,11 @@ function Body({
           ) : null}
 
           {profile.certifications && profile.certifications.length > 0 ? (
-            <Section title="Certifications" icon={<Award className="h-4 w-4 text-[#3525cd]" aria-hidden="true" />}>
+            <Section title="Certifications" icon={<Award className="h-4 w-4 text-primary" aria-hidden="true" />}>
               <ul className="space-y-2 text-sm text-slate-700">
                 {profile.certifications.map((item, index) => (
                   <li key={index}>
-                    <span className="font-semibold text-[#0b1c30]">{item.name}</span>
+                    <span className="font-semibold text-ink">{item.name}</span>
                     {item.issuer ? ` · ${item.issuer}` : ''}
                     {item.year ? ` · ${item.year}` : ''}
                   </li>
@@ -312,7 +312,7 @@ function Body({
           ) : null}
 
           {profile.languages && profile.languages.length > 0 ? (
-            <Section title="Languages" icon={<Languages className="h-4 w-4 text-[#3525cd]" aria-hidden="true" />}>
+            <Section title="Languages" icon={<Languages className="h-4 w-4 text-primary" aria-hidden="true" />}>
               <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-700">
                 {profile.languages.map((item, index) => (
                   <li key={index}>
@@ -333,7 +333,7 @@ function Body({
                 ].map(([label, href]) =>
                   href ? (
                     <li key={label}>
-                      <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 font-semibold text-[#3525cd] hover:underline">
+                      <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
                         {label}
                         <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                       </a>

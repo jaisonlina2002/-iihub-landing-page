@@ -47,7 +47,7 @@ export default function ActivityLog() {
         <h3 id="panel-activity" className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0F172A]">
           <Activity className="h-4 w-4 text-indigo-600" strokeWidth={2} aria-hidden="true" /> Activity
         </h3>
-        <span className="text-xs font-semibold text-slate-400">Only you can see this</span>
+        <span className="text-xs font-semibold text-muted">Only you can see this</span>
       </div>
 
       {items === undefined ? (
@@ -85,7 +85,7 @@ export default function ActivityLog() {
                         {item.title?.trim() || postTypeLabel(item.postType)}
                       </Link>
                     </p>
-                    <p className="text-xs text-slate-400">{relativeTime(item.at)}</p>
+                    <p className="text-xs text-muted">{relativeTime(item.at)}</p>
                   </div>
                 </li>
               );

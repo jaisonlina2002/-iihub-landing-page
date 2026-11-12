@@ -285,7 +285,7 @@ export default function ForgotPasswordForm({
           {/* Keeps a keyboard/paste shortcut honest: the button is disabled
               until six digits are in, so an incomplete code cannot be sent. */}
           {codeComplete ? null : (
-            <p className="text-center text-xs text-slate-400">
+            <p className="text-center text-xs text-muted">
               Enter all six digits to continue.
             </p>
           )}

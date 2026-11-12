@@ -2,7 +2,9 @@ import { Inject, Injectable } from '@nestjs/common';
 import Redis from 'ioredis';
 
 import { REDIS_CLIENT } from '../redis/redis.constants';
-import { RATE_LIMITS } from './rate-limit.constants';
+import { randomUUID } from 'node:crypto';
+
+import { INVITATION_WINDOW_SECONDS, RATE_LIMITS, WEEKLY_INVITATION_LIMIT } from './rate-limit.constants';
 
 interface WindowLimit {
   maxAttempts: number;
@@ -113,11 +115,35 @@ export class RateLimitService {
     return this.check(`rate:user:${userId}`, RATE_LIMITS.USER);
   }
 
-  /** Connection requests: 3/min per person plus a loose per-IP tripwire. */
+  /** Connection requests: a burst guard per person (10 a second) plus a loose per-IP tripwire. */
   async checkConnectionRequest(userId: string, ip: string) {
     const user = await this.check(`rate:conn-request:${userId}`, RATE_LIMITS.CONNECTION_REQUEST);
     if (!user.allowed) return user;
     return this.check(`rate:conn-request-ip:${ip}`, RATE_LIMITS.CONNECTION_REQUEST_IP);
+  }
+
+  /**
+   * The weekly invitation limit (LinkedIn-style): how many invitations the person
+   * sent in the last 7 days, rolling. Each sent invitation is one member of a sorted
+   * set scored by its time, so the window slides exactly and the set holds at most
+   * WEEKLY_INVITATION_LIMIT members. When the limit is reached, `resetAt` is when the
+   * oldest invitation leaves the window.
+   */
+  async invitationAllowance(userId: string, now = Date.now()): Promise<{ allowed: boolean; retryAfter: number; resetAt: Date | null }> {
+    const key = `invites:${userId}`;
+    await this.redis.zremrangebyscore(key, 0, now - INVITATION_WINDOW_SECONDS * 1000);
+    const sent = await this.redis.zcard(key);
+    if (sent < WEEKLY_INVITATION_LIMIT) return { allowed: true, retryAfter: 0, resetAt: null };
+    const [, oldest] = await this.redis.zrange(key, '0', '0', 'WITHSCORES');
+    const reset = Number(oldest ?? now) + INVITATION_WINDOW_SECONDS * 1000;
+    return { allowed: false, retryAfter: Math.max(1, Math.ceil((reset - now) / 1000)), resetAt: new Date(reset) };
+  }
+
+  /** Counts one sent invitation towards the weekly limit. */
+  async recordInvitation(userId: string, now = Date.now()): Promise<void> {
+    const key = `invites:${userId}`;
+    await this.redis.zadd(key, now, `${now}:${randomUUID()}`);
+    await this.redis.expire(key, INVITATION_WINDOW_SECONDS);
   }
 
   /** Search and typeahead, keyed by the person (120/min). */

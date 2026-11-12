@@ -171,7 +171,7 @@ function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactN
                 {user.roles.slice(0, 3).map((role) => {
                   const meta = personaMeta(role);
                   return (
-                    <span key={role} className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FF] px-2 py-0.5 text-xs font-bold text-[#3525cd]">
+                    <span key={role} className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FF] px-2 py-0.5 text-xs font-bold text-primary">
                       <meta.Icon className="h-3 w-3" strokeWidth={2.2} aria-hidden="true" />
                       {meta.label}
                     </span>
@@ -179,7 +179,7 @@ function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactN
                 })}
               </p>
             ) : user.institution ? (
-              <p className="leading-4"><span className="inline-block rounded-full bg-[#EEF2FF] px-2 py-0.5 text-xs font-bold text-[#3525cd]">{user.institution}</span></p>
+              <p className="leading-4"><span className="inline-block rounded-full bg-[#EEF2FF] px-2 py-0.5 text-xs font-bold text-primary">{user.institution}</span></p>
             ) : null}
             {/* Handle and location as their own rows, so both icons share one left edge. */}
             {user.username ? (
@@ -213,7 +213,7 @@ function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactN
         <OtherSection id="other-panel-skills" title="Skills" Icon={Sparkles}>
           <ul aria-label="Skills" className="flex flex-wrap gap-1.5">
             {user.skills.map((skill) => (
-              <li key={skill} className="rounded-lg border border-[#C7D2FE] bg-[#EEF2FF] px-2 py-0.5 text-xs font-semibold text-[#3525cd]">{skill}</li>
+              <li key={skill} className="rounded-lg border border-[#C7D2FE] bg-[#EEF2FF] px-2 py-0.5 text-xs font-semibold text-primary">{skill}</li>
             ))}
           </ul>
         </OtherSection>
@@ -226,7 +226,7 @@ function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactN
               const MetaIcon = LINK_ICONS[link.label] ?? Globe;
               return (
                 <li key={link.url}>
-                  <a href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1 text-[12px] font-bold text-indigo-700 transition-colors hover:border-indigo-200 hover:bg-[#EEF2FF] hover:text-[#3525cd]">
+                  <a href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1 text-[12px] font-bold text-indigo-700 transition-colors hover:border-indigo-200 hover:bg-[#EEF2FF] hover:text-primary">
                     <MetaIcon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                     {link.label}
                     <ExternalLink className="h-3 w-3 text-slate-400" strokeWidth={2} aria-hidden="true" />
@@ -533,7 +533,7 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
               </>
             ) : (
               <>
-                {headline ? <p className="leading-4"><span className="inline-block rounded-full bg-[#EEF2FF] px-2 py-0.5 text-xs font-bold text-[#3525cd]">{headline}</span></p> : null}
+                {headline ? <p className="leading-4"><span className="inline-block rounded-full bg-[#EEF2FF] px-2 py-0.5 text-xs font-bold text-primary">{headline}</span></p> : null}
                 {/* Handle and location as their own rows, so both icons share one left edge and the texts line up. */}
                 {username ? (
                   <p className="flex items-center gap-1.5 text-xs">
@@ -555,7 +555,7 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
                 {me.personas.slice(0, 3).map((persona) => {
                   const meta = personaMeta(persona);
                   return (
-                    <span key={persona} className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FF] px-2 py-0.5 text-xs font-bold text-[#3525cd]">
+                    <span key={persona} className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FF] px-2 py-0.5 text-xs font-bold text-primary">
                       <meta.Icon className="h-3 w-3" strokeWidth={2.2} aria-hidden="true" />
                       {meta.label}
                     </span>
@@ -681,7 +681,7 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
                 {me.skills.length > 0 ? (
                   <ul aria-label="Skills" className="flex flex-wrap gap-1.5">
                     {me.skills.map((skill) => (
-                      <li key={skill} className="rounded-lg border border-[#C7D2FE] bg-[#EEF2FF] px-2 py-0.5 text-xs font-semibold text-[#3525cd]">{skill}</li>
+                      <li key={skill} className="rounded-lg border border-[#C7D2FE] bg-[#EEF2FF] px-2 py-0.5 text-xs font-semibold text-primary">{skill}</li>
                     ))}
                   </ul>
                 ) : null}
@@ -716,7 +716,7 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
               <ul className="flex flex-wrap gap-2">
                 {me.linkedin ? (
                   <li>
-                    <a href={me.linkedin} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1 text-[12px] font-bold text-indigo-700 transition-colors hover:border-indigo-200 hover:bg-[#EEF2FF] hover:text-[#3525cd]">
+                    <a href={me.linkedin} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1 text-[12px] font-bold text-indigo-700 transition-colors hover:border-indigo-200 hover:bg-[#EEF2FF] hover:text-primary">
                       <Contact className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                       LinkedIn
                       <ExternalLink className="h-3 w-3 text-slate-400" strokeWidth={2} aria-hidden="true" />
@@ -725,7 +725,7 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
                 ) : null}
                 {me.portfolio ? (
                   <li>
-                    <a href={me.portfolio} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1 text-[12px] font-bold text-indigo-700 transition-colors hover:border-indigo-200 hover:bg-[#EEF2FF] hover:text-[#3525cd]">
+                    <a href={me.portfolio} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1 text-[12px] font-bold text-indigo-700 transition-colors hover:border-indigo-200 hover:bg-[#EEF2FF] hover:text-primary">
                       <Globe className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                       Website
                       <ExternalLink className="h-3 w-3 text-slate-400" strokeWidth={2} aria-hidden="true" />

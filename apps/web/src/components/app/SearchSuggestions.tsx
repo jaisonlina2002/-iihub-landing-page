@@ -99,7 +99,7 @@ export function SuggestionPanel({
 }) {
   let last: SuggestionOption['kind'] | null = null;
   return (
-    <div className="overflow-hidden rounded-2xl border border-[#c3ceec] bg-white text-left shadow-[0_12px_32px_rgba(30,27,75,0.18)]">
+    <div className="overflow-hidden rounded-2xl border border-line-strong bg-white text-left shadow-[0_12px_32px_rgba(30,27,75,0.18)]">
       <ul id={id} role="listbox" aria-label="Search suggestions" className="max-h-[70vh] overflow-y-auto py-1">
         {options.map((option) => {
           const heading = option.kind !== last ? GROUP_TITLE[option.kind] : null;
@@ -113,19 +113,19 @@ export function SuggestionPanel({
                 aria-selected={activeKey === option.key}
                 href={option.href}
                 onClick={onPick}
-                className={`flex items-center gap-3 px-4 py-2 text-sm text-[#0b1c30] hover:bg-[#f4f7ff] ${activeKey === option.key ? 'bg-[#eef2ff]' : ''}`}
+                className={`flex items-center gap-3 px-4 py-2 text-sm text-ink hover:bg-[#f4f7ff] ${activeKey === option.key ? 'bg-[#eef2ff]' : ''}`}
               >
                 {option.kind === 'person' ? (
                   option.avatarUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={option.avatarUrl} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+                    <img loading="lazy" decoding="async" src={option.avatarUrl} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
                   ) : (
-                    <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#eef2ff] text-xs font-bold text-[#3525cd]">
+                    <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#eef2ff] text-xs font-bold text-primary">
                       {initialsOf(option.label)}
                     </span>
                   )
                 ) : (
-                  <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#eef2ff] text-[#3525cd]">
+                  <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#eef2ff] text-primary">
                     {option.kind === 'org' ? <Building2 className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
                   </span>
                 )}
@@ -141,7 +141,7 @@ export function SuggestionPanel({
       <Link
         href={`/search?q=${encodeURIComponent(query.trim())}`}
         onClick={onPick}
-        className="block border-t border-[#e3e9f8] px-4 py-2.5 text-sm font-semibold text-[#3525cd] hover:bg-[#f4f7ff]"
+        className="block border-t border-[#e3e9f8] px-4 py-2.5 text-sm font-semibold text-primary hover:bg-[#f4f7ff]"
       >
         See all results for &ldquo;{query.trim()}&rdquo;
       </Link>

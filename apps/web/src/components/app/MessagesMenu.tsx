@@ -22,10 +22,10 @@ export default function MessagesMenu() {
   return (
     <BarPopover label="Messages" icon={MessageSquare} title="Messages">
       <div className="px-6 py-8 text-center">
-        <span aria-hidden="true" className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#eff4ff] text-[#3525cd]">
+        <span aria-hidden="true" className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary-soft text-primary">
           <MessageSquare className="h-6 w-6" strokeWidth={1.8} />
         </span>
-        <p className="mt-3 text-sm font-semibold text-[#0b1c30]">No conversations yet</p>
+        <p className="mt-3 text-sm font-semibold text-ink">No conversations yet</p>
         <p className="mt-1 text-xs leading-5 text-slate-500">
           Team chat lives inside each project workspace. Conversations and unread counts will appear here once
           workspaces are live.

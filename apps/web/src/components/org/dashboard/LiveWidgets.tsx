@@ -305,7 +305,7 @@ export function TopPosts({ posts }: { posts: OrgDashboardTopPost[] }) {
         <ol className="mt-3 space-y-3">
           {posts.map((post, index) => (
             <li key={post.id} className="flex items-start gap-3">
-              <span className="font-heading mt-0.5 w-5 shrink-0 text-sm font-extrabold text-slate-400">{index + 1}</span>
+              <span className="font-heading mt-0.5 w-5 shrink-0 text-sm font-extrabold text-muted">{index + 1}</span>
               <div className="min-w-0 flex-1">
                 <Link href={`/post/${post.id}`} className={`break-words text-sm font-semibold text-slate-900 hover:underline ${focus}`}>
                   {post.title?.trim() || 'Untitled post'}

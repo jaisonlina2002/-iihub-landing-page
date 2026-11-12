@@ -106,10 +106,10 @@ export default function EngagementBar({
 
   if (variant === "icons") {
     const chip =
-      "relative z-10 inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#F8FAFC] px-3 text-sm font-semibold text-[#565e74] transition-colors hover:bg-[#e5eeff] hover:text-[#0b1c30] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]";
+      "relative z-10 inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#F8FAFC] px-3 text-sm font-semibold text-muted transition-colors hover:bg-[#e5eeff] hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
     return (
       <div className="flex items-center gap-2" data-testid="engagement-bar">
-        <span role="status" aria-live="polite" className="mr-1 text-xs font-medium text-[#565e74]">
+        <span role="status" aria-live="polite" className="mr-1 text-xs font-medium text-muted">
           {note}
         </span>
         <button type="button" onClick={() => void toggle("like")} aria-pressed={stats.liked} aria-label={`Like, ${stats.likes}`} title="Like" className={`${chip} ${stats.liked ? "!bg-[#fff1f2] !text-[#e11d48]" : ""}`}>
@@ -135,9 +135,9 @@ export default function EngagementBar({
 
   return (
     <div data-testid="engagement-bar">
-      <div className="flex items-center justify-between px-4 sm:px-6 pt-1 text-xs text-[#565e74]">
+      <div className="flex items-center justify-between px-4 sm:px-6 pt-1 text-xs text-muted">
         <span data-testid="engagement-summary">{summary.join(" · ")}</span>
-        <span role="status" aria-live="polite" className="relative z-10 font-medium text-[#3525cd]">
+        <span role="status" aria-live="polite" className="relative z-10 font-medium text-primary">
           {note}
         </span>
       </div>
@@ -148,10 +148,10 @@ export default function EngagementBar({
             onClick={() => void toggle("like")}
             aria-pressed={stats.liked}
             aria-label={`Like, ${stats.likes}`}
-            className={`relative z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-60 ${
+            className={`relative z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60 ${
               stats.liked
-                ? "bg-[#eff4ff] text-[#3525cd] border border-[#c7d2fe]"
-                : "bg-[#F8FAFC] hover:bg-[#eff4ff] text-[#475569] hover:text-[#3525cd] border border-[#E2E8F0]/70"
+                ? "bg-primary-soft text-primary border border-[#c7d2fe]"
+                : "bg-[#F8FAFC] hover:bg-primary-soft text-[#475569] hover:text-primary border border-[#E2E8F0]/70"
             }`}
           >
             <Ico icon={Heart} filled={stats.liked} />
@@ -166,7 +166,7 @@ export default function EngagementBar({
               type="button"
               onClick={onCommentClick}
               aria-label={commentLabel}
-              className="relative z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-[13px] font-semibold bg-[#F8FAFC] hover:bg-[#eff4ff] text-[#475569] hover:text-[#0b1c30] border border-[#E2E8F0]/70 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+              className="relative z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-[13px] font-semibold bg-[#F8FAFC] hover:bg-primary-soft text-[#475569] hover:text-ink border border-[#E2E8F0]/70 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <Ico icon={MessageCircle} />
               <span>Discuss</span>
@@ -178,7 +178,7 @@ export default function EngagementBar({
             <Link
               href={`/post/${postId}#comments`}
               aria-label={commentLabel}
-              className="relative z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-[13px] font-semibold bg-[#F8FAFC] hover:bg-[#eff4ff] text-[#475569] hover:text-[#0b1c30] border border-[#E2E8F0]/70 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+              className="relative z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-[13px] font-semibold bg-[#F8FAFC] hover:bg-primary-soft text-[#475569] hover:text-ink border border-[#E2E8F0]/70 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <Ico icon={MessageCircle} />
               <span>Discuss</span>
@@ -193,7 +193,7 @@ export default function EngagementBar({
             onClick={() => void toggle("reshare")}
             aria-pressed={stats.reshared}
             aria-label={`Reshare, ${stats.reshares}`}
-            className={`relative z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-60 ${
+            className={`relative z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60 ${
               stats.reshared
                 ? "bg-[#ECFDF5] text-[#128807] border border-[#A7F3D0]"
                 : "bg-[#F8FAFC] hover:bg-[#ECFDF5] text-[#475569] hover:text-[#128807] border border-[#E2E8F0]/70"
@@ -211,7 +211,7 @@ export default function EngagementBar({
             onClick={() => void share()}
             aria-label="Share"
             title="Share"
-            className="relative z-10 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs sm:text-[13px] font-semibold bg-[#F8FAFC] hover:bg-[#eff4ff] text-[#475569] hover:text-[#0b1c30] border border-[#E2E8F0]/70 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+            className="relative z-10 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs sm:text-[13px] font-semibold bg-[#F8FAFC] hover:bg-primary-soft text-[#475569] hover:text-ink border border-[#E2E8F0]/70 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <Ico icon={Share2} />
             <span className="hidden sm:inline">Share</span>
@@ -220,7 +220,7 @@ export default function EngagementBar({
         {connectLabel ? (
           <a
             href="#connect"
-            className="relative z-10 flex shrink-0 items-center gap-1.5 rounded-xl bg-[#3525cd] px-4 py-1.5 text-xs sm:text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+            className="relative z-10 flex shrink-0 items-center gap-1.5 rounded-xl bg-primary px-4 py-1.5 text-xs sm:text-[13px] font-semibold text-white shadow-sm transition-colors hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             {connectLabel}
           </a>
