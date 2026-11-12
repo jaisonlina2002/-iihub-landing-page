@@ -47,7 +47,7 @@ export default function ActivityLog() {
         <h3 id="panel-activity" className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0F172A]">
           <Activity className="h-4 w-4 text-indigo-600" strokeWidth={2} aria-hidden="true" /> Activity
         </h3>
-        <span className="text-[10px] font-semibold text-slate-400">Only you can see this</span>
+        <span className="text-xs font-semibold text-slate-400">Only you can see this</span>
       </div>
 
       {items === undefined ? (
@@ -65,9 +65,9 @@ export default function ActivityLog() {
           </ul>
         </SkeletonRegion>
       ) : items === null ? (
-        <p role="alert" className="text-[11px] text-rose-600">Your activity could not be loaded.</p>
+        <p role="alert" className="text-xs text-rose-600">Your activity could not be loaded.</p>
       ) : items.length === 0 ? (
-        <p className="text-[11px] text-slate-500">Nothing yet. Posts you publish and posts you react to will show up here.</p>
+        <p className="text-xs text-slate-500">Nothing yet. Posts you publish and posts you react to will show up here.</p>
       ) : (
         <>
           <ul className="space-y-2.5">
@@ -85,14 +85,14 @@ export default function ActivityLog() {
                         {item.title?.trim() || postTypeLabel(item.postType)}
                       </Link>
                     </p>
-                    <p className="text-[10px] text-slate-400">{relativeTime(item.at)}</p>
+                    <p className="text-xs text-slate-400">{relativeTime(item.at)}</p>
                   </div>
                 </li>
               );
             })}
           </ul>
           {items.length > SHOWN ? (
-            <button type="button" onClick={() => setAll((v) => !v)} className="cursor-pointer text-[11px] font-bold text-indigo-600 hover:underline">
+            <button type="button" onClick={() => setAll((v) => !v)} className="cursor-pointer text-xs font-bold text-indigo-600 hover:underline">
               {all ? "Show less" : `Show all ${items.length}`}
             </button>
           ) : null}

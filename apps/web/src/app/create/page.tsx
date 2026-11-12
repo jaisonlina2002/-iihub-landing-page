@@ -738,7 +738,7 @@ function CreatePostForm() {
   // while their extra fields below sit on slate-50.
   const titleInput =
     "w-full rounded-lg border border-slate-200 p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40";
-  const labelCls = "block text-[10px] font-bold uppercase text-slate-500";
+  const labelCls = "block text-[11px] font-bold uppercase text-slate-500";
   const selectedTone = toneFor(selectedType?.domain);
 
   return (
@@ -958,7 +958,7 @@ function CreatePostForm() {
                     </span>
                   </div>
                   {docNote.kept.length > 0 ? (
-                    <p className="mt-1 text-[11px] text-slate-500">
+                    <p className="mt-1 text-xs text-slate-500">
                       Kept what you had already typed in: {docNote.kept.join(", ")}.
                     </p>
                   ) : null}
@@ -1051,7 +1051,7 @@ function CreatePostForm() {
                   <h2 id="hub-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
                     Code &amp; Document Hub
                   </h2>
-                  <p className="mt-0.5 text-[11px] text-slate-500">Optional. These links appear in your post&apos;s Code &amp; Document Hub tab.</p>
+                  <p className="mt-0.5 text-xs text-slate-500">Optional. These links appear in your post&apos;s Code &amp; Document Hub tab.</p>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {HUB_LINKS.map(({ key, label, placeholder }) => (
@@ -1089,7 +1089,7 @@ function CreatePostForm() {
             {/* Milestone-2's Tags box. PST-05 has no tags column, so the tags
                 ride inside the draft's `details`. */}
             <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2">
-              <label htmlFor="post-tags" className="shrink-0 text-[10px] font-bold uppercase text-slate-500">
+              <label htmlFor="post-tags" className="shrink-0 text-[11px] font-bold uppercase text-slate-500">
                 Tags
               </label>
               <input

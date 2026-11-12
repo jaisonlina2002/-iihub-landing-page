@@ -39,12 +39,12 @@ function Row({ label, badge, children, actions }: { label: string; badge?: React
 }
 
 const Verified = () => (
-  <span className="inline-flex items-center gap-1 rounded-full bg-[#e8f7ea] px-2.5 py-0.5 text-[11px] font-bold text-[#128807]">
+  <span className="inline-flex items-center gap-1 rounded-full bg-[#e8f7ea] px-2.5 py-0.5 text-xs font-bold text-[#128807]">
     <BadgeCheck className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" /> Verified
   </span>
 );
 const NotVerified = () => (
-  <span className="inline-flex items-center gap-1 rounded-full bg-[#fff4e0] px-2.5 py-0.5 text-[11px] font-bold text-[#a85d00]">
+  <span className="inline-flex items-center gap-1 rounded-full bg-[#fff4e0] px-2.5 py-0.5 text-xs font-bold text-[#a85d00]">
     <TriangleAlert className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" /> Not verified
   </span>
 );
@@ -165,7 +165,7 @@ function DateOfBirthRow({ value }: { value: string }) {
     return (
       <Row
         label="Date of birth"
-        badge={<span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">Private</span>}
+        badge={<span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600">Private</span>}
         actions={
           <button
             type="button"

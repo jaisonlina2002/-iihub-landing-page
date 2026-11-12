@@ -193,7 +193,7 @@ export default function NotificationBell() {
                         group={row}
                         onOpen={(notification) => void openNotification(notification)}
                         footerFor={(notification) => (
-                          <span className="mt-1 block text-[11px] font-medium text-slate-400">{timeAgo(notification.createdAt)}</span>
+                          <span className="mt-1 block text-xs font-medium text-slate-400">{timeAgo(notification.createdAt)}</span>
                         )}
                       />
                     </li>
@@ -212,7 +212,7 @@ export default function NotificationBell() {
                       <NotificationContent
                         notification={notification}
                         footer={
-                          <span className="mt-1 block text-[11px] font-medium text-slate-400">
+                          <span className="mt-1 block text-xs font-medium text-slate-400">
                             {timeAgo(notification.createdAt)}
                           </span>
                         }

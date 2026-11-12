@@ -56,7 +56,7 @@ const IDENTITY_PILL =
   "w-fit rounded-full border border-[#C7D2FE] bg-[#EEF2FF] px-2.5 py-1 text-xs font-semibold text-[#3525cd]";
 
 const MEMBER_PILL =
-  "w-fit rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-semibold text-[#128807]";
+  "w-fit rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 text-xs font-semibold text-[#128807]";
 
 /** What the drawer's header and dialog name say for each screen. */
 function panelTitle(panel: Panel): string {

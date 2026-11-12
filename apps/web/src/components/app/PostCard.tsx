@@ -332,7 +332,7 @@ export default function PostCard({
         {showMentorRow ? (
           <div className="relative z-10 flex flex-wrap items-center gap-2">
             {mentorText ? (
-              <span className="inline-flex min-w-0 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-[11px] font-medium leading-snug text-[#565e74]">
+              <span className="inline-flex min-w-0 items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium leading-snug text-[#565e74]">
                 <Glyph d={PATH.userTie} className="h-3.5 w-3.5 shrink-0 text-[#3525cd]" />
                 <span className="min-w-0 break-words">
                   <strong className="font-bold text-[#0b1c30]">{mentorLabel}: </strong>
@@ -344,7 +344,7 @@ export default function PostCard({
               <button
                 type="button"
                 onClick={() => setDrawer(team.length > 1 ? "team" : "member")}
-                className="ml-auto inline-flex min-w-0 max-w-full cursor-pointer items-start gap-1.5 rounded-lg border border-[#C7D2FE] bg-[#EEF2FF]/70 px-3 py-1.5 text-left text-[11px] font-semibold leading-snug text-[#3525cd] transition hover:bg-[#EEF2FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+                className="ml-auto inline-flex min-w-0 max-w-full cursor-pointer items-start gap-1.5 rounded-lg border border-[#C7D2FE] bg-[#EEF2FF]/70 px-3 py-1.5 text-left text-xs font-semibold leading-snug text-[#3525cd] transition hover:bg-[#EEF2FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
               >
                 <Glyph d={PATH.users} className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span className="min-w-0 break-words">
@@ -426,21 +426,6 @@ export default function PostCard({
               loading="lazy"
               className="h-full w-full object-cover"
             />
-            <div className="absolute bottom-3 left-3 flex items-center gap-2 rounded-lg bg-[#0F172A]/85 px-3 py-1.5 text-xs text-white backdrop-blur-md">
-              <svg
-                viewBox="0 0 24 24"
-                className="h-4 w-4 text-[#128807]"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M9 3v2M15 3v2M9 19v2M15 19v2M3 9h2M3 15h2M19 9h2M19 15h2M7 7h10v10H7z" />
-              </svg>
-              <span>{f("prototype") || (f("stage") ? `Stage: ${f("stage")}` : null) || (post.postType.includes("project") ? "Field Prototype" : "Verified Project")}</span>
-            </div>
             {(post.attachmentCount ?? 0) > 1 ? (
               <span className="absolute right-3 top-3 rounded-lg bg-[#0F172A]/85 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-md">
                 {post.attachmentCount} files attached

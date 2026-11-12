@@ -110,7 +110,7 @@ export default function CoverPicker({ current }: { current: string }) {
             <Glyph d="M12 16V4M7 9l5-5 5 5M4 20h16" className="h-4 w-4" />
             {busy ? "Saving…" : "Upload your own"}
           </button>
-          <p className="mt-2 text-[11px] leading-snug text-[#565e74]">
+          <p className="mt-2 text-xs leading-snug text-[#565e74]">
             Recommended size: <span className="font-semibold text-[#0b1c30]">{COVER_RECOMMENDED}</span>. Your whole picture is kept, never cropped. Other shapes get a soft blurred background.
           </p>
           {selected === null ? (

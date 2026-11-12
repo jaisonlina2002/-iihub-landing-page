@@ -300,7 +300,7 @@ export default function PreferencesCard() {
                   <span aria-hidden="true" className="font-heading leading-none" style={{ fontSize: SPECIMEN[option.value] }}>
                     Aa
                   </span>
-                  <span aria-hidden="true" className="text-[10px] font-bold uppercase tracking-[0.08em]">
+                  <span aria-hidden="true" className="text-[11px] font-bold uppercase tracking-[0.08em]">
                     {option.label}
                   </span>
                 </button>
