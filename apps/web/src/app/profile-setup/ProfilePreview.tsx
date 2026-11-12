@@ -118,8 +118,8 @@ export default function ProfilePreview({
       className="relative hidden min-h-0 flex-col overflow-hidden rounded-3xl bg-white shadow-[0_30px_70px_-30px_rgba(15,23,42,0.35)] ring-1 ring-slate-200 lg:flex"
     >
       <style>{`
-        @keyframes pp-pop { 0% { transform: scale(0.6); opacity: 0; } 70% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
-        .pp-pop { animation: pp-pop 0.45s cubic-bezier(.3,1.4,.5,1) both; }
+        @keyframes pp-pop { 0% { transform: scale(0.85); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+        .pp-pop { animation: pp-pop 0.35s cubic-bezier(.22,1,.36,1) both; }
         @media (prefers-reduced-motion: reduce) { .pp-pop { animation: none; } }
       `}</style>
 
@@ -147,7 +147,7 @@ export default function ProfilePreview({
           <span
             role="img"
             aria-label="Profile picture"
-            className="flex h-[4.5rem] w-[4.5rem] items-center justify-center overflow-hidden rounded-full border-2 border-white bg-gradient-to-br from-indigo-400 to-indigo-600 text-2xl font-bold text-white shadow-md"
+            className="flex h-[4.5rem] w-[4.5rem] items-center justify-center overflow-hidden rounded-full border-2 border-white bg-primary text-2xl font-bold text-white shadow-md"
           >
             {photoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element

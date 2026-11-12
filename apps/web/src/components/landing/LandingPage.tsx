@@ -245,7 +245,7 @@ function Why() {
         <ol className="relative mt-14 grid gap-10 md:grid-cols-3 md:gap-8">
           <span
             aria-hidden="true"
-            className="absolute left-[16.6%] right-[16.6%] top-5 hidden h-px bg-gradient-to-r from-indigo-200 via-indigo-400 to-indigo-200 md:block"
+            className="absolute left-[16.6%] right-[16.6%] top-5 hidden h-px bg-primary/30 md:block"
           />
           {ONE_UPLOAD.map((step, i) => (
             <li key={step.title} className="lp-reveal relative text-center">

@@ -61,7 +61,7 @@ function PersonRow({ person }: { person: PersonHit }) {
       <Link href={`/profile/${encodeURIComponent(person.username)}`} className={`group flex min-w-0 flex-1 items-start gap-3 rounded-lg ${FOCUS}`}>
         {person.avatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={person.avatarUrl} alt="" className="h-14 w-14 shrink-0 rounded-full object-cover" />
+          <img loading="lazy" decoding="async" src={person.avatarUrl} alt="" className="h-14 w-14 shrink-0 rounded-full object-cover" />
         ) : (
           <span aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary-soft text-base font-semibold text-primary">
             {initialsOf(person.fullName)}
@@ -113,7 +113,7 @@ function OrgRow({ org }: { org: OrgHit }) {
       <Link href={pageHref(org)} className={`group flex items-center gap-3 px-4 py-4 hover:bg-surface-muted sm:px-5 ${FOCUS}`}>
         {org.logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={org.logoUrl} alt="" className="h-12 w-12 shrink-0 rounded-lg border border-line-soft object-cover" />
+          <img loading="lazy" decoding="async" src={org.logoUrl} alt="" className="h-12 w-12 shrink-0 rounded-lg border border-line-soft object-cover" />
         ) : (
           <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-brand-navy text-sm font-semibold text-white">
             {pageInitials(org.name)}

@@ -29,7 +29,7 @@ export function personLine(person: PersonOnPage, kind: PageKind): string {
 function Avatar({ person }: { person: PersonOnPage }) {
   if (person.avatarUrl) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={person.avatarUrl} alt="" className="h-12 w-12 rounded-full object-cover" />;
+    return <img loading="lazy" decoding="async" src={person.avatarUrl} alt="" className="h-12 w-12 rounded-full object-cover" />;
   }
   const letters = person.fullName
     .split(/\s+/)

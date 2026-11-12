@@ -42,15 +42,15 @@ function Stat({
   return (
     <a
       href={href}
-      className="group flex flex-col gap-1.5 px-5 py-4 transition-colors hover:bg-[#f6f8ff] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3525cd] sm:px-7"
+      className="group flex flex-col gap-1.5 px-5 py-4 transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary sm:px-7"
     >
       <span className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.08em] text-[#7a859b]">
         <Icon className={`h-4 w-4 ${tone}`} strokeWidth={2.2} aria-hidden="true" />
         {label}
-        <ArrowUpRight className="ml-auto h-3.5 w-3.5 text-[#c3c9dc] transition-colors group-hover:text-[#3525cd]" strokeWidth={2.2} aria-hidden="true" />
+        <ArrowUpRight className="ml-auto h-3.5 w-3.5 text-[#c3c9dc] transition-colors group-hover:text-primary" strokeWidth={2.2} aria-hidden="true" />
       </span>
-      <span className="font-heading text-[26px] font-bold leading-none text-[#0b1c30]">{value}</span>
-      <span className="min-h-[20px] text-[13px] font-medium text-[#565e74]">{children}</span>
+      <span className="font-heading text-[26px] font-bold leading-none text-ink">{value}</span>
+      <span className="min-h-[20px] text-[13px] font-medium text-muted">{children}</span>
     </a>
   );
 }
@@ -73,7 +73,7 @@ export default function SettingsOverview({
   const personas = me?.personas ?? [];
 
   return (
-    <section aria-label="Your account" className="overflow-hidden rounded-3xl border border-[#dde5fa] bg-white shadow-card">
+    <section aria-label="Your account" className="overflow-hidden rounded-3xl border border-line bg-white shadow-card">
       {/* The cover is shown whole and nothing sits on top of it: a picture with its own photo or text stays readable */}
       <div className="aspect-[4/1] w-full border-b border-[#e8edfb]" style={coverStyle(me?.coverUrl)} aria-hidden="true" />
 
@@ -81,11 +81,11 @@ export default function SettingsOverview({
         <div className="flex min-w-0 items-center gap-4">
           <Avatar src={me?.avatarUrl} name={me?.username} size={72} className="shrink-0 ring-2 ring-[#e3e9fb]" />
           <div className="min-w-0">
-            <p className="flex items-center gap-1.5 font-heading text-[26px] font-bold leading-tight text-[#0b1c30]">
+            <p className="flex items-center gap-1.5 font-heading text-[26px] font-bold leading-tight text-ink">
               <span className="truncate">{name}</span>
               {details?.emailVerified ? <BadgeCheck className="h-5 w-5 shrink-0 text-[#128807]" strokeWidth={2.2} aria-label="Verified" /> : null}
             </p>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[14px] text-[#565e74]">
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[14px] text-muted">
               {me?.username ? <span className="font-semibold">@{me.username}</span> : null}
               {me?.location ? (
                 <span className="inline-flex items-center gap-1">
@@ -99,7 +99,7 @@ export default function SettingsOverview({
             {personas.length > 0 ? (
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {personas.slice(0, 4).map((persona, i) => (
-                  <span key={persona} className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${i === 0 ? "bg-[#eceaff] text-[#3525cd]" : "bg-[#f0f3fb] text-[#5c647a]"}`}>
+                  <span key={persona} className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${i === 0 ? "bg-[#eceaff] text-primary" : "bg-[#f0f3fb] text-[#5c647a]"}`}>
                     {persona}
                   </span>
                 ))}
@@ -112,14 +112,14 @@ export default function SettingsOverview({
           <button
             type="button"
             onClick={() => editProfileSection("all")}
-            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#3525cd] px-4 sm:min-h-[40px] sm:flex-none text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-primary px-4 sm:min-h-[40px] sm:flex-none text-sm font-bold text-white shadow-sm transition-colors hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <Pencil className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" /> Edit profile
           </button>
           <button
             type="button"
             onClick={openProfilePanel}
-            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center rounded-xl px-4 text-sm font-bold text-[#3525cd] sm:min-h-[40px] sm:flex-none transition-colors hover:bg-[#eceaff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+            className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center rounded-xl px-4 text-sm font-bold text-primary sm:min-h-[40px] sm:flex-none transition-colors hover:bg-[#eceaff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             View profile
           </button>
@@ -128,7 +128,7 @@ export default function SettingsOverview({
 
       {/* Two figures, divided by hairlines inside the same card */}
       <div aria-label="At a glance" className="grid grid-cols-1 divide-y divide-[#e8edfb] border-t border-[#e8edfb] sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-        <Stat href="#account-details" label="Profile" Icon={UserRound} tone="text-[#3525cd]" value={`${percent}%`}>
+        <Stat href="#account-details" label="Profile" Icon={UserRound} tone="text-primary" value={`${percent}%`}>
           <span className="flex items-center gap-2.5">
             <span
               role="progressbar"

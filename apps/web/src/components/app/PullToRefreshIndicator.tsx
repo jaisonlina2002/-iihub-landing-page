@@ -22,10 +22,10 @@ export default function PullToRefreshIndicator({ pull }: { pull: PullToRefresh }
       className="flex items-end justify-center overflow-hidden"
     >
       {state === 'idle' ? null : (
-        <span className="mb-2 flex items-center gap-2 text-xs font-semibold text-[#565e74]">
+        <span className="mb-2 flex items-center gap-2 text-xs font-semibold text-muted">
           <span
             aria-hidden="true"
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#3525cd] shadow-card"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-primary shadow-card"
             style={{ opacity: Math.max(0.35, progress) }}
           >
             <RefreshCw

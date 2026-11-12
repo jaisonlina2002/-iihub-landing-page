@@ -34,8 +34,8 @@ function Switch({ checked, disabled, label, onChange }: { checked: boolean; disa
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-50 ${
-        checked ? 'bg-[#3525cd]' : 'bg-slate-300'
+      className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 ${
+        checked ? 'bg-primary' : 'bg-slate-300'
       }`}
     >
       <span aria-hidden="true" className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${checked ? 'left-[22px]' : 'left-0.5'}`} />
@@ -46,7 +46,7 @@ function Switch({ checked, disabled, label, onChange }: { checked: boolean; disa
 /** A switch that is on and cannot be changed. It looks locked and says so to a screen reader. */
 function LockedOn({ label }: { label: string }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#eef2ff] px-2.5 py-1 text-xs font-bold text-[#3525cd]" role="img" aria-label={`${label}: always on`}>
+    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#eef2ff] px-2.5 py-1 text-xs font-bold text-primary" role="img" aria-label={`${label}: always on`}>
       <Lock className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" /> Always on
     </span>
   );
@@ -56,10 +56,10 @@ function Row({ Icon, title, text, control, indent, muted }: { Icon: LucideIcon; 
   return (
     <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 max-sm:items-start ${indent ? 'pl-8 max-sm:pl-4' : ''} ${muted ? 'opacity-60' : ''}`}>
       <div className="flex min-w-0 flex-1 items-start gap-3.5">
-        <Icon className="mt-0.5 h-5 w-5 shrink-0 text-[#565e74]" strokeWidth={1.8} aria-hidden="true" />
+        <Icon className="mt-0.5 h-5 w-5 shrink-0 text-muted" strokeWidth={1.8} aria-hidden="true" />
         <div className="min-w-0">
-          <p className="text-[15px] font-semibold text-[#0b1c30]">{title}</p>
-          <p className="mt-0.5 text-[13px] leading-5 text-[#565e74]">{text}</p>
+          <p className="text-[15px] font-semibold text-ink">{title}</p>
+          <p className="mt-0.5 text-[13px] leading-5 text-muted">{text}</p>
         </div>
       </div>
       {control}
@@ -70,8 +70,8 @@ function Row({ Icon, title, text, control, indent, muted }: { Icon: LucideIcon; 
 function Group({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
   return (
     <section aria-label={title} className="rounded-2xl border border-[#e6ecfb] px-4 pb-1 pt-4 sm:px-5">
-      <h3 className="text-xs font-bold uppercase tracking-wide text-[#565e74]">{title}</h3>
-      {note ? <p className="mt-1 text-[13px] leading-5 text-[#565e74]">{note}</p> : null}
+      <h3 className="text-xs font-bold uppercase tracking-wide text-muted">{title}</h3>
+      {note ? <p className="mt-1 text-[13px] leading-5 text-muted">{note}</p> : null}
       <div className="mt-2 divide-y divide-[#eef2fc]">{children}</div>
     </section>
   );
@@ -137,7 +137,7 @@ export default function NotificationPreferencesCard() {
       <SkeletonRegion label="Loading your notification choices…" testId="settings-card-skeleton" className="py-1">
         <div className="space-y-3">
           {[0, 1, 2].map((index) => (
-            <div key={index} className="flex h-14 items-center justify-between gap-3 rounded-lg bg-[#eff4ff] px-4">
+            <div key={index} className="flex h-14 items-center justify-between gap-3 rounded-lg bg-primary-soft px-4">
               <div className="h-3.5 w-2/5 rounded bg-white" />
               <div className="h-6 w-11 rounded-full bg-white" />
             </div>
@@ -206,11 +206,11 @@ export default function NotificationPreferencesCard() {
           <button
             type="button"
             onClick={() => openAlertsModal({ tab: 'alerts' })}
-            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl bg-[#3525cd] px-5 text-sm font-bold text-white transition-colors hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl bg-primary px-5 text-sm font-bold text-white transition-colors hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             Manage custom alerts
           </button>
-          <button type="button" onClick={() => openAlertsModal({ tab: 'matches' })} className="cursor-pointer text-sm font-semibold text-[#3525cd] hover:underline">
+          <button type="button" onClick={() => openAlertsModal({ tab: 'matches' })} className="cursor-pointer text-sm font-semibold text-primary hover:underline">
             See all matching posts
           </button>
         </div>
@@ -221,7 +221,7 @@ export default function NotificationPreferencesCard() {
         note={
           <>
             Off until you turn it on. One email a day, at the time you pick, with the matches of the alerts you chose to get by email: at most 10, newest first. We use your email address only for this, and you can switch it off here at any time.{' '}
-            <Link href="/privacy?from=settings" className="font-semibold text-[#3525cd] hover:underline">
+            <Link href="/privacy?from=settings" className="font-semibold text-primary hover:underline">
               How we use your data
             </Link>
           </>
@@ -240,7 +240,7 @@ export default function NotificationPreferencesCard() {
               value={prefs.digestHour}
               disabled={!prefs.emailDigest || pending.has('digestHour')}
               onChange={(event) => void apply({ digestHour: Number(event.target.value) })}
-              className="min-h-[40px] shrink-0 cursor-pointer rounded-xl border border-[#c3ceec] bg-white px-3 text-sm font-semibold text-[#0b1c30] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-[40px] shrink-0 cursor-pointer rounded-xl border border-line-strong bg-white px-3 text-sm font-semibold text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
             >
               {DIGEST_HOURS.map(({ hour, label }) => (
                 <option key={hour} value={hour}>

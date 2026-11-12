@@ -81,9 +81,9 @@ export default function CommentThread({
   return (
     <section id="comments" aria-labelledby="comments-heading" className="flex flex-col gap-4">
       <div className="border-b border-[#E2E8F0] pb-2">
-        <h2 id="comments-heading" className="inline-flex items-center gap-1.5 text-sm font-bold text-[#3525cd]">
+        <h2 id="comments-heading" className="inline-flex items-center gap-1.5 text-sm font-bold text-primary">
           Public Reviews
-          {comments ? <span className="rounded-full bg-[#3525cd]/10 px-2 py-0.5 tabular-nums text-xs text-[#3525cd]">{comments.length}</span> : null}
+          {comments ? <span className="rounded-full bg-primary/10 px-2 py-0.5 tabular-nums text-xs text-primary">{comments.length}</span> : null}
         </h2>
       </div>
 
@@ -105,7 +105,7 @@ export default function CommentThread({
           </ul>
         </SkeletonRegion>
       ) : comments && comments.length === 0 ? (
-        <p className="text-sm text-[#565e74]">No reviews yet. Be the first.</p>
+        <p className="text-sm text-muted">No reviews yet. Be the first.</p>
       ) : (
         <ul className="flex flex-col gap-3.5">
           {(comments ?? []).map((c) => (
@@ -114,16 +114,16 @@ export default function CommentThread({
                 <div className="flex min-w-0 items-center gap-2">
                   {c.author.avatarUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={c.author.avatarUrl} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover" />
+                    <img loading="lazy" decoding="async" src={c.author.avatarUrl} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover" />
                   ) : (
                     <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1E1B4B] text-xs font-bold text-white">
                       {c.author.displayName.trim().slice(0, 2).toUpperCase() || "·"}
                     </span>
                   )}
-                  <span className="truncate text-sm font-bold text-[#0b1c30]">{c.author.displayName}</span>
+                  <span className="truncate text-sm font-bold text-ink">{c.author.displayName}</span>
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
-                  <time dateTime={c.createdAt} className="text-[13px] text-[#565e74]">{when(c.createdAt)}</time>
+                  <time dateTime={c.createdAt} className="text-[13px] text-muted">{when(c.createdAt)}</time>
                   {c.mine ? (
                     <button type="button" onClick={() => void remove(c.id)} className="cursor-pointer text-xs font-semibold text-rose-600 hover:underline">
                       Delete
@@ -147,14 +147,14 @@ export default function CommentThread({
           maxLength={COMMENT_MAX}
           rows={3}
           placeholder="Add a review or a technical question…"
-          className="w-full resize-none rounded-xl bg-[#F8FAFC] p-3 text-[13px] text-[#0b1c30] outline-none transition-colors placeholder:text-[#565e74] focus:bg-white focus:ring-2 focus:ring-[#4f46e5]"
+          className="w-full resize-none rounded-xl bg-[#F8FAFC] p-3 text-[13px] text-ink outline-none transition-colors placeholder:text-muted focus:bg-white focus:ring-2 focus:ring-[#4f46e5]"
         />
         <div className="flex items-center justify-between gap-3">
-          <span className="text-xs text-[#565e74]">{text.length}/{COMMENT_MAX}</span>
+          <span className="text-xs text-muted">{text.length}/{COMMENT_MAX}</span>
           <button
             type="submit"
             disabled={sending || text.trim() === ""}
-            className="cursor-pointer rounded-lg bg-[#3525cd] px-4 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-[#4338CA] disabled:cursor-not-allowed disabled:opacity-50"
+            className="cursor-pointer rounded-lg bg-primary px-4 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-[#4338CA] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {sending ? "Posting…" : "Post review"}
           </button>

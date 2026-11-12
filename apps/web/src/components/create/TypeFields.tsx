@@ -27,9 +27,9 @@ import { initialsOf } from "@/lib/text";
 
 const HEADING = "font-heading";
 
-const labelCls = "block text-[13px] font-semibold text-[#0b1c30]";
+const labelCls = "block text-[13px] font-semibold text-ink";
 const controlCls =
-  "w-full rounded-xl border border-transparent bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-[#0b1c30] outline-none transition-colors placeholder:text-[#777587] focus:border-[#4f46e5] focus:bg-white focus:ring-4 focus:ring-[#4f46e5]/15";
+  "w-full rounded-xl border border-transparent bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-[#777587] focus:border-[#4f46e5] focus:bg-white focus:ring-4 focus:ring-[#4f46e5]/15";
 const invalidCls = "!border-rose-400 !bg-rose-50/50";
 
 function FieldControl({
@@ -72,10 +72,10 @@ function FieldControl({
               onChange={() => onChange(option.value)}
               className="peer sr-only"
             />
-            <span className="flex h-full flex-col gap-1 rounded-xl border-2 border-[#E2E8F0] bg-white p-3.5 pr-9 transition-colors hover:border-[#c3c0ff] peer-checked:border-[#4f46e5] peer-checked:bg-[#eff4ff] peer-focus-visible:ring-4 peer-focus-visible:ring-[#4f46e5]/20 peer-checked:[&_[data-dot]]:border-[#4f46e5] peer-checked:[&_[data-dot]]:bg-[#4f46e5] peer-checked:[&_[data-dot]]:shadow-[inset_0_0_0_3px_#fff]">
+            <span className="flex h-full flex-col gap-1 rounded-xl border-2 border-[#E2E8F0] bg-white p-3.5 pr-9 transition-colors hover:border-[#c3c0ff] peer-checked:border-[#4f46e5] peer-checked:bg-primary-soft peer-focus-visible:ring-4 peer-focus-visible:ring-[#4f46e5]/20 peer-checked:[&_[data-dot]]:border-[#4f46e5] peer-checked:[&_[data-dot]]:bg-[#4f46e5] peer-checked:[&_[data-dot]]:shadow-[inset_0_0_0_3px_#fff]">
               <span data-dot aria-hidden="true" className="absolute right-3 top-3 h-4 w-4 rounded-full border-2 border-[#c7c4d8] bg-white" />
-              <span className="text-sm font-semibold text-[#0b1c30]">{option.label}</span>
-              <span className="text-xs leading-4 text-[#565e74]">{option.note}</span>
+              <span className="text-sm font-semibold text-ink">{option.label}</span>
+              <span className="text-xs leading-4 text-muted">{option.note}</span>
             </span>
           </label>
         ))}
@@ -128,7 +128,7 @@ function FieldControl({
     return (
       <div className="relative">
         {input}
-        <span aria-hidden="true" className="pointer-events-none absolute left-3.5 top-[calc(0.375rem+0.625rem)] text-sm font-semibold text-[#565e74]">
+        <span aria-hidden="true" className="pointer-events-none absolute left-3.5 top-[calc(0.375rem+0.625rem)] text-sm font-semibold text-muted">
           {field.prefix}
         </span>
       </div>
@@ -439,7 +439,7 @@ function PersonField({
           role="listbox"
           aria-label="Platform members"
           data-testid="team-typeahead"
-          className="absolute inset-x-0 top-[calc(100%+4px)] z-20 overflow-hidden rounded-xl border border-[#c3ceec] bg-white shadow-lg"
+          className="absolute inset-x-0 top-[calc(100%+4px)] z-20 overflow-hidden rounded-xl border border-line-strong bg-white shadow-lg"
         >
           {suggestions.map((person, index) => (
             <li
@@ -459,14 +459,14 @@ function PersonField({
               ) : (
                 <span
                   aria-hidden="true"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EEF2FF] text-xs font-bold text-[#3525cd]"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EEF2FF] text-xs font-bold text-primary"
                 >
                   {initialsOf(person.fullName)}
                 </span>
               )}
               <span className="flex min-w-0 flex-col">
-                <span className="truncate text-sm font-semibold text-[#0b1c30]">{person.fullName}</span>
-                <span className="truncate text-xs text-[#565e74]">
+                <span className="truncate text-sm font-semibold text-ink">{person.fullName}</span>
+                <span className="truncate text-xs text-muted">
                   {person.affiliation ?? (person.username ? `@${person.username}` : null)}
                 </span>
               </span>
@@ -478,7 +478,7 @@ function PersonField({
           id={listboxId}
           role="status"
           data-testid="team-typeahead"
-          className="absolute inset-x-0 top-[calc(100%+4px)] z-20 rounded-xl border border-[#c3ceec] bg-white px-3 py-2.5 text-xs text-[#777587] shadow-lg"
+          className="absolute inset-x-0 top-[calc(100%+4px)] z-20 rounded-xl border border-line-strong bg-white px-3 py-2.5 text-xs text-[#777587] shadow-lg"
         >
           No users found for &ldquo;{query}&rdquo;.
         </div>
@@ -514,12 +514,12 @@ export default function TypeFields({
   return (
     <section aria-label={`${schema.schemaName} details`} className="flex flex-col gap-4">
       <div className="flex items-start gap-3">
-        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#eff4ff] text-[#3525cd]">
+        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
           <Icon name={iconForType(typeId)} className="h-5 w-5" />
         </span>
         <div className="min-w-0">
-          <h3 className={`${HEADING} text-base font-semibold leading-6 text-[#0b1c30]`}>{typeName} details</h3>
-          <p className="text-[13px] leading-5 text-[#565e74]">{schema.blurb}</p>
+          <h3 className={`${HEADING} text-base font-semibold leading-6 text-ink`}>{typeName} details</h3>
+          <p className="text-[13px] leading-5 text-muted">{schema.blurb}</p>
         </div>
       </div>
 
@@ -560,7 +560,7 @@ export default function TypeFields({
                   {error}
                 </p>
               ) : field.hint ? (
-                <p id={`${id}-hint`} className="mt-1.5 text-xs text-[#565e74]">
+                <p id={`${id}-hint`} className="mt-1.5 text-xs text-muted">
                   {field.hint}
                 </p>
               ) : null}

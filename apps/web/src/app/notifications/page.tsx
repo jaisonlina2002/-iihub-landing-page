@@ -137,10 +137,10 @@ export default function NotificationsPage() {
   return (
     <AppShell>
       <div className="mx-auto w-full max-w-3xl space-y-4 px-4 py-6 sm:px-6">
-        <section aria-labelledby="notifications-heading" className="overflow-hidden rounded-2xl border border-[#c3ceec] bg-white shadow-card">
+        <section aria-labelledby="notifications-heading" className="overflow-hidden rounded-2xl border border-line-strong bg-white shadow-card">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
             <div>
-              <h1 id="notifications-heading" className="text-xl font-black text-[#0b1c30]">
+              <h1 id="notifications-heading" className="text-xl font-black text-ink">
                 Notifications
               </h1>
               <p className="mt-1 text-sm text-slate-500">
@@ -151,7 +151,7 @@ export default function NotificationsPage() {
               <button
                 type="button"
                 onClick={() => void markAllRead()}
-                className="min-h-[40px] cursor-pointer rounded-xl bg-[#3525cd] px-4 text-sm font-bold text-white transition-colors hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+                className="min-h-[40px] cursor-pointer rounded-xl bg-primary px-4 text-sm font-bold text-white transition-colors hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 Mark all read
               </button>
@@ -169,13 +169,13 @@ export default function NotificationsPage() {
                 role="tab"
                 aria-selected={tab === value}
                 onClick={() => setTab(value)}
-                className={`relative min-h-[44px] cursor-pointer px-3 pt-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
-                  tab === value ? 'text-[#3525cd]' : 'text-slate-500 hover:text-[#3525cd]'
+                className={`relative min-h-[44px] cursor-pointer px-3 pt-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  tab === value ? 'text-primary' : 'text-slate-500 hover:text-primary'
                 }`}
               >
                 {label}
                 {tab === value ? (
-                  <span aria-hidden="true" className="pointer-events-none absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-[#3525cd]" />
+                  <span aria-hidden="true" className="pointer-events-none absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary" />
                 ) : null}
               </button>
             ))}
@@ -198,10 +198,10 @@ export default function NotificationsPage() {
             <ListSkeleton label="Loading notifications…" rows={5} lines={2} rowClassName="px-5 py-4" />
           ) : !data || data.items.length === 0 ? (
             <div className="px-6 py-14 text-center">
-              <span aria-hidden="true" className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#eff4ff] text-[#3525cd]">
+              <span aria-hidden="true" className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-primary-soft text-primary">
                 <Bell className="h-7 w-7" strokeWidth={1.8} />
               </span>
-              <h2 className="mt-4 text-base font-bold text-[#0b1c30]">You&apos;re all caught up</h2>
+              <h2 className="mt-4 text-base font-bold text-ink">You&apos;re all caught up</h2>
               <p className="mx-auto mt-1 max-w-sm text-sm leading-6 text-slate-500">
                 New likes, comments, connections, and system updates will appear here.
               </p>
@@ -217,7 +217,7 @@ export default function NotificationsPage() {
                         size="md"
                         onOpen={(notification) => void openNotification(notification)}
                         footerFor={(notification) => (
-                          <span className="mt-2 flex items-center gap-2 text-xs font-medium text-slate-400">
+                          <span className="mt-2 flex items-center gap-2 text-xs font-medium text-muted">
                             <span>{timeAgo(notification.createdAt)}</span>
                           </span>
                         )}
@@ -240,7 +240,7 @@ export default function NotificationsPage() {
                         notification={notification}
                         size="md"
                         footer={
-                          <span className="mt-2 flex items-center gap-2 text-xs font-medium text-slate-400">
+                          <span className="mt-2 flex items-center gap-2 text-xs font-medium text-muted">
                             <span>{timeAgo(notification.createdAt)}</span>
                             <span aria-hidden="true">·</span>
                             <span>{presentation.label}</span>
@@ -248,7 +248,7 @@ export default function NotificationsPage() {
                         }
                       />
                       {!notification.isRead ? (
-                        <span aria-label="Unread" className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-[#3525cd]" />
+                        <span aria-label="Unread" className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full bg-primary" />
                       ) : null}
                     </button>
                   </li>
@@ -271,7 +271,7 @@ export default function NotificationsPage() {
           ) : null}
 
           <div className="border-t border-slate-100 px-5 py-4">
-            <Link href="/settings#notifications-alerts" className="text-sm font-semibold text-[#3525cd] hover:underline">
+            <Link href="/settings#notifications-alerts" className="text-sm font-semibold text-primary hover:underline">
               Manage notification settings
             </Link>
           </div>

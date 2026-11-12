@@ -61,7 +61,7 @@ function Stages({ current }: { current: number }) {
             >
               {done ? "✓" : i + 1}
             </span>
-            <span className={on ? "text-[#0F172A]" : done ? "text-emerald-700" : "text-slate-400"}>{label}</span>
+            <span className={on ? "text-[#0F172A]" : done ? "text-emerald-700" : "text-muted"}>{label}</span>
             {i < STAGES.length - 1 ? <span aria-hidden="true" className={`h-px flex-1 ${done ? "bg-emerald-300" : "bg-slate-200"}`} /> : null}
           </li>
         );
@@ -209,7 +209,7 @@ export default function ExportResumeDialog({
                 {RESUME_TEMPLATES.find((t) => t.id === picked)?.blurb}
               </p>
               <fieldset className="mt-5 space-y-2 border-t border-slate-100 pt-4">
-                <legend className="mb-1 text-xs font-extrabold uppercase tracking-wider text-[#0F172A]">Add from I2HUB <span className="font-medium normal-case tracking-normal text-slate-400">(optional)</span></legend>
+                <legend className="mb-1 text-xs font-extrabold uppercase tracking-wider text-[#0F172A]">Add from I2HUB <span className="font-medium normal-case tracking-normal text-muted">(optional)</span></legend>
                 <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-1 py-1 text-sm text-slate-700">
                   <input
                     type="checkbox"
@@ -234,7 +234,7 @@ export default function ExportResumeDialog({
                   </span>
                 </label>
                 {["Endorsements", "Mentor appreciation"].map((label) => (
-                  <label key={label} className="flex items-start gap-2.5 rounded-lg px-1 py-1 text-sm text-slate-400">
+                  <label key={label} className="flex items-start gap-2.5 rounded-lg px-1 py-1 text-sm text-muted">
                     <input type="checkbox" disabled className="mt-0.5 h-4 w-4 rounded border-slate-300" />
                     <span>
                       <span className="font-semibold">{label}</span>
@@ -243,7 +243,7 @@ export default function ExportResumeDialog({
                   </label>
                 ))}
               </fieldset>
-              <p className="mt-3 text-xs text-slate-400">Letters outside the Latin alphabet cannot be printed in a PDF yet and show as “?”.</p>
+              <p className="mt-3 text-xs text-muted">Letters outside the Latin alphabet cannot be printed in a PDF yet and show as “?”.</p>
             </div>
           ) : step.name === "preparing" ? (
             <div>

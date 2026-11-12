@@ -223,7 +223,7 @@ function NdaSignatureModal({
             <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-rose-500" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4" />
             </svg>
-            <h3 id="nda-modal-title" className="text-sm font-extrabold text-[#0b1c30]">
+            <h3 id="nda-modal-title" className="text-sm font-extrabold text-ink">
               Protected Intellectual Property
             </h3>
           </div>
@@ -237,14 +237,14 @@ function NdaSignatureModal({
           </button>
         </div>
 
-        <p className="text-xs leading-relaxed text-[#565e74]">
-          The author has flagged this project as <strong className="text-[#0b1c30]">{statusLabel}</strong>
+        <p className="text-xs leading-relaxed text-muted">
+          The author has flagged this project as <strong className="text-ink">{statusLabel}</strong>
           {authorName ? ` (authored by ${authorName})` : ""}. System rules require you to sign a secure digital NDA
-          (Non-Disclosure Agreement) and exchange <strong className="text-[#0b1c30]">{NDA_TOKEN_COST} tokens</strong> to
+          (Non-Disclosure Agreement) and exchange <strong className="text-ink">{NDA_TOKEN_COST} tokens</strong> to
           gain developer folder access.
         </p>
 
-        <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-[#565e74]">
+        <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-muted">
           <span className="block text-[11px] font-bold uppercase text-rose-600">NDA clauses summary</span>
           <p>1. You promise not to reproduce or copy the protected files.</p>
           <p>2. The IP stays under the author&apos;s ownership.</p>
@@ -399,13 +399,13 @@ export default function CodeDocumentHub({
     return (
       <div className="space-y-2">
         <PatentBadge status={status} />
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-[#c3ceec] bg-white p-5 text-center">
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong bg-white p-5 text-center">
           <svg viewBox="0 0 24 24" className="h-6 w-6 text-rose-500" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4" />
           </svg>
-          <p className="text-xs font-extrabold text-[#0b1c30]">Code &amp; Document Hub is Protected</p>
-          <p className="max-w-xs text-xs leading-relaxed text-[#565e74]">
-            This project is tagged <strong className="text-[#0b1c30]">{copy.label}</strong>. Sign a digital NDA (costs{" "}
+          <p className="text-xs font-extrabold text-ink">Code &amp; Document Hub is Protected</p>
+          <p className="max-w-xs text-xs leading-relaxed text-muted">
+            This project is tagged <strong className="text-ink">{copy.label}</strong>. Sign a digital NDA (costs{" "}
             {NDA_TOKEN_COST} tokens) to reveal the GitHub link, Google Drive link, research PDFs, and hardware demo video.
           </p>
           <button
@@ -434,11 +434,11 @@ export default function CodeDocumentHub({
       {gated ? (
         <div className="flex flex-wrap items-center gap-2">
           <PatentBadge status={status} />
-          <span className="text-xs text-[#565e74]">
+          <span className="text-xs text-muted">
             {post.mine === true ? "Visible to you as the author." : "Unlocked with your NDA."}
           </span>
           {deducted > 0 ? (
-            <span className="text-xs font-semibold text-[#565e74]">
+            <span className="text-xs font-semibold text-muted">
               {deducted} tokens deducted from your wallet ledger.
             </span>
           ) : null}
@@ -446,7 +446,7 @@ export default function CodeDocumentHub({
       ) : null}
 
       {nothing ? (
-        <p className="rounded-lg border border-dashed border-[#c3ceec] bg-white px-3 py-2.5 text-xs text-[#565e74]">
+        <p className="rounded-lg border border-dashed border-line-strong bg-white px-3 py-2.5 text-xs text-muted">
           No research document, repositories or demo video are linked to this post yet.
         </p>
       ) : null}
@@ -462,7 +462,7 @@ export default function CodeDocumentHub({
                 </span>
                 <span className="min-w-0">
                   <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="block truncate text-xs font-bold text-[#0b1c30]">{pdfFileName(post.title)}</span>
+                    <span className="block truncate text-xs font-bold text-ink">{pdfFileName(post.title)}</span>
                     <span className="shrink-0 rounded-full bg-[#0F172A] px-2 py-0.5 text-xs font-bold text-white">
                       Watermarked PDF
                     </span>
@@ -482,10 +482,10 @@ export default function CodeDocumentHub({
           ) : null}
           {files > 0 ? (
             <Link href={`/post/${post.id}`} className="flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white p-2.5 hover:border-[#c3c0ff]">
-              <span className="text-xs font-bold text-[#0b1c30]">
+              <span className="text-xs font-bold text-ink">
                 {files} {files === 1 ? "file" : "files"} attached
               </span>
-              <span className="text-xs font-semibold text-[#3525cd]">Open post to download</span>
+              <span className="text-xs font-semibold text-primary">Open post to download</span>
             </Link>
           ) : null}
         </div>
@@ -599,7 +599,7 @@ export default function CodeDocumentHub({
           ) : embed?.kind === "video" ? (
             <video src={embed.src} controls preload="metadata" className="aspect-video w-full rounded-lg bg-[#0F172A]" />
           ) : null}
-          <a href={links.demo} target="_blank" rel="noopener noreferrer" className="inline-block text-xs font-semibold text-[#3525cd] hover:underline">
+          <a href={links.demo} target="_blank" rel="noopener noreferrer" className="inline-block text-xs font-semibold text-primary hover:underline">
             {embed ? "Open the video" : `Watch the demo on ${hostOf(links.demo)}`}
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
