@@ -27,7 +27,7 @@ function Delivered({ item }: { item: AlertMatchItem }) {
   ].filter(Boolean);
   if (parts.length === 0) return null;
   return (
-    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+    <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
       {item.inBell ? <Bell className="h-3 w-3" aria-hidden="true" /> : <Mail className="h-3 w-3" aria-hidden="true" />}
       {parts.join(' · ')}
     </span>
@@ -126,8 +126,8 @@ export default function AlertMatches({ ruleId, onRuleChange, onNavigate }: { rul
                 <p className="mt-1.5 break-words font-semibold text-[#0b1c30]">{item.post.title ?? 'Untitled post'}</p>
                 {item.post.excerpt ? <p className="mt-1 line-clamp-2 text-sm leading-6 text-[#464555]">{item.post.excerpt}</p> : null}
                 <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="max-w-full truncate rounded-full bg-[#eef2ff] px-2 py-0.5 text-[11px] font-bold text-[#3525cd]">Alert: {item.alert.name}</span>
-                  <span className="text-[11px] text-slate-500">Matched {formatDate(item.matchedAt)}</span>
+                  <span className="max-w-full truncate rounded-full bg-[#eef2ff] px-2 py-0.5 text-xs font-bold text-[#3525cd]">Alert: {item.alert.name}</span>
+                  <span className="text-xs text-slate-500">Matched {formatDate(item.matchedAt)}</span>
                   <Delivered item={item} />
                 </p>
               </Link>

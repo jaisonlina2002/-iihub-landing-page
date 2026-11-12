@@ -171,7 +171,7 @@ function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactN
                 {user.roles.slice(0, 3).map((role) => {
                   const meta = personaMeta(role);
                   return (
-                    <span key={role} className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[10px] font-bold text-[#3525cd]">
+                    <span key={role} className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FF] px-2 py-0.5 text-xs font-bold text-[#3525cd]">
                       <meta.Icon className="h-3 w-3" strokeWidth={2.2} aria-hidden="true" />
                       {meta.label}
                     </span>
@@ -179,17 +179,17 @@ function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactN
                 })}
               </p>
             ) : user.institution ? (
-              <p className="leading-4"><span className="inline-block rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-bold text-[#3525cd]">{user.institution}</span></p>
+              <p className="leading-4"><span className="inline-block rounded-full bg-[#EEF2FF] px-2 py-0.5 text-xs font-bold text-[#3525cd]">{user.institution}</span></p>
             ) : null}
             {/* Handle and location as their own rows, so both icons share one left edge. */}
             {user.username ? (
-              <p className="flex items-center gap-1.5 text-[11px]">
+              <p className="flex items-center gap-1.5 text-xs">
                 <AtSign className="h-3 w-3 shrink-0 text-slate-400" strokeWidth={2} aria-hidden="true" />
                 <span className="truncate font-semibold text-slate-600">{user.username}</span>
               </p>
             ) : null}
             {user.location ? (
-              <p className="flex items-center gap-1.5 text-[11px]">
+              <p className="flex items-center gap-1.5 text-xs">
                 <MapPin className="h-3 w-3 shrink-0 text-slate-400" strokeWidth={2} aria-hidden="true" />
                 <span className="truncate text-slate-600">{user.location.replace(/\s*,\s*/, ", ")}</span>
               </p>
@@ -198,12 +198,12 @@ function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactN
 
           <div className="overflow-hidden rounded-xl bg-slate-50 ring-1 ring-slate-100">
             <div className="border-b border-slate-200/70 px-3 py-2">
-              <h4 className="font-mono text-[10px] font-bold uppercase tracking-wider text-indigo-600">About Me</h4>
+              <h4 className="font-mono text-[11px] font-bold uppercase tracking-wider text-indigo-600">About Me</h4>
             </div>
             {user.bio ? (
-              <p className="whitespace-pre-line break-words px-3 py-2 text-[11px] leading-relaxed text-slate-600">{user.bio}</p>
+              <p className="whitespace-pre-line break-words px-3 py-2 text-xs leading-relaxed text-slate-600">{user.bio}</p>
             ) : (
-              <p className="px-3 py-2 text-[11px] text-slate-500">No about text shared yet.</p>
+              <p className="px-3 py-2 text-xs text-slate-500">No about text shared yet.</p>
             )}
           </div>
         </div>
@@ -213,7 +213,7 @@ function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactN
         <OtherSection id="other-panel-skills" title="Skills" Icon={Sparkles}>
           <ul aria-label="Skills" className="flex flex-wrap gap-1.5">
             {user.skills.map((skill) => (
-              <li key={skill} className="rounded-lg border border-[#C7D2FE] bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-semibold text-[#3525cd]">{skill}</li>
+              <li key={skill} className="rounded-lg border border-[#C7D2FE] bg-[#EEF2FF] px-2 py-0.5 text-xs font-semibold text-[#3525cd]">{skill}</li>
             ))}
           </ul>
         </OtherSection>
@@ -246,9 +246,9 @@ function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactN
               .map((e, i) => (
                 <li key={`${e.institutionName}-${i}`} className="relative">
                   <span aria-hidden="true" className={`absolute -left-[20.5px] top-1 h-2.5 w-2.5 rounded-full border-2 border-white ${DOT_TONES[Math.min(i, 2)]}`} />
-                  {rangeText(e.startYear, e.endYear) ? <div className="tabular-nums text-[11px] font-bold text-slate-500">{rangeText(e.startYear, e.endYear)}</div> : null}
+                  {rangeText(e.startYear, e.endYear) ? <div className="tabular-nums text-xs font-bold text-slate-500">{rangeText(e.startYear, e.endYear)}</div> : null}
                   <h4 className="text-xs font-bold text-[#0F172A]">{e.institutionName}</h4>
-                  <p className="text-[10px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     {[QUALIFICATION_LABELS[e.qualificationLevel] ?? e.qualificationLevel, e.degreeField, e.grade].filter(Boolean).join(" · ")}
                   </p>
                 </li>
@@ -265,9 +265,9 @@ function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactN
               .map((e, i) => (
                 <li key={`${e.organisationName}-${i}`} className="relative">
                   <span aria-hidden="true" className={`absolute -left-[20.5px] top-1 h-2.5 w-2.5 rounded-full border-2 border-white ${DOT_TONES[Math.min(i, 2)]}`} />
-                  {rangeText(e.startYear, e.endYear) ? <div className="tabular-nums text-[11px] font-bold text-slate-500">{rangeText(e.startYear, e.endYear)}</div> : null}
+                  {rangeText(e.startYear, e.endYear) ? <div className="tabular-nums text-xs font-bold text-slate-500">{rangeText(e.startYear, e.endYear)}</div> : null}
                   <h4 className="text-xs font-bold text-[#0F172A]">{e.title}</h4>
-                  <p className="text-[10px] text-slate-500">{e.organisationName}</p>
+                  <p className="text-xs text-slate-500">{e.organisationName}</p>
                 </li>
               ))}
           </ol>
@@ -280,7 +280,7 @@ function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactN
             {user.certifications.map((c, i) => (
               <li key={`${c.name}-${i}`}>
                 <p className="text-xs font-bold text-[#0F172A]">{c.name}</p>
-                <p className="text-[11px] text-slate-500">{[c.issuer, c.year].filter(Boolean).join(" · ")}</p>
+                <p className="text-xs text-slate-500">{[c.issuer, c.year].filter(Boolean).join(" · ")}</p>
               </li>
             ))}
           </ul>
@@ -318,7 +318,7 @@ function EditSectionButton({ section, label }: { section: ProfileSection; label:
       type="button"
       onClick={() => editProfileSection(section)}
       aria-label={label}
-      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"
+      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"
     >
       <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4" />
@@ -338,7 +338,7 @@ function VisibilityPill({ section, isPublic }: { section: VisibilitySection; isP
       aria-label={`Show this section to other users`}
       title={isPublic ? "Shown to other users — click to hide" : "Hidden from other users — click to show"}
       onClick={() => setSectionPublic(section, !isPublic)}
-      className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+      className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
         isPublic ? "bg-emerald-50 text-[#128807] hover:bg-emerald-100" : "bg-rose-50 text-[#93000a] hover:bg-rose-100"
       }`}
     >
@@ -395,7 +395,7 @@ function EntryList({ items, empty, section, cta, loading }: { items: TimelineIte
   }
   if (items.length === 0) {
     return (
-      <p className="text-[11px] text-slate-500">
+      <p className="text-xs text-slate-500">
         {empty}{" "}
         <button type="button" onClick={() => editProfileSection(section)} className="cursor-pointer font-bold text-indigo-600 hover:underline">{cta}</button>
       </p>
@@ -406,20 +406,20 @@ function EntryList({ items, empty, section, cta, loading }: { items: TimelineIte
       {items.map((item, i) => (
         <li key={`${item.title}-${item.org}-${i}`} className="relative">
           <span aria-hidden="true" className={`absolute -left-[20.5px] top-1 h-2.5 w-2.5 rounded-full border-2 border-white ${DOT_TONES[Math.min(i, 2)]}`} />
-          {item.years ? <div className="tabular-nums text-[11px] font-bold text-slate-500">{item.years}</div> : null}
+          {item.years ? <div className="tabular-nums text-xs font-bold text-slate-500">{item.years}</div> : null}
           <h4 className="text-xs font-bold text-[#0F172A]">{item.title}</h4>
-          {item.org ? <p className="text-[10px] text-slate-500">{item.org}</p> : null}
+          {item.org ? <p className="text-xs text-slate-500">{item.org}</p> : null}
           {item.projects && item.projects.length > 0 ? (
             <ul className="mt-1.5 space-y-1.5 border-l border-dashed border-slate-200 pl-3">
               {item.projects.map((project, p) => (
                 <li key={`${project.projectName}-${p}`}>
-                  <p className="text-[11px] font-bold text-slate-700">
+                  <p className="text-xs font-bold text-slate-700">
                     {project.projectName}
                     {project.projectRole ? <span className="font-medium text-slate-500"> · {project.projectRole}</span> : null}
                   </p>
-                  {project.techStack ? <p className="text-[10px] text-slate-500">{project.techStack}</p> : null}
+                  {project.techStack ? <p className="text-xs text-slate-500">{project.techStack}</p> : null}
                   {project.projectUrl || project.githubUrl ? (
-                    <p className="flex gap-2 text-[10px] font-bold">
+                    <p className="flex gap-2 text-xs font-bold">
                       {project.projectUrl ? <a href={project.projectUrl} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">Project</a> : null}
                       {project.githubUrl ? <a href={project.githubUrl} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">GitHub</a> : null}
                     </p>
@@ -496,7 +496,7 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
   return (
     <div className="flex flex-col gap-4">
       {error ? (
-        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-medium text-rose-700">
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
           {error}{" "}
           <Link href="/login" className="font-semibold underline">Log in</Link>
         </p>
@@ -533,16 +533,16 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
               </>
             ) : (
               <>
-                {headline ? <p className="leading-4"><span className="inline-block rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-bold text-[#3525cd]">{headline}</span></p> : null}
+                {headline ? <p className="leading-4"><span className="inline-block rounded-full bg-[#EEF2FF] px-2 py-0.5 text-xs font-bold text-[#3525cd]">{headline}</span></p> : null}
                 {/* Handle and location as their own rows, so both icons share one left edge and the texts line up. */}
                 {username ? (
-                  <p className="flex items-center gap-1.5 text-[11px]">
+                  <p className="flex items-center gap-1.5 text-xs">
                     <AtSign className="h-3 w-3 shrink-0 text-slate-400" strokeWidth={2} aria-hidden="true" />
                     <span className="truncate font-semibold text-slate-600">{username}</span>
                   </p>
                 ) : null}
                 {me?.location ? (
-                  <p className="flex items-center gap-1.5 text-[11px]">
+                  <p className="flex items-center gap-1.5 text-xs">
                     <MapPin className="h-3 w-3 shrink-0 text-slate-400" strokeWidth={2} aria-hidden="true" />
                     {/* A location saved without a space after the comma ("Trichy,TamilNadu") still reads cleanly. */}
                     <span className="truncate text-slate-600">{me.location.replace(/\s*,\s*/, ", ")}</span>
@@ -555,7 +555,7 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
                 {me.personas.slice(0, 3).map((persona) => {
                   const meta = personaMeta(persona);
                   return (
-                    <span key={persona} className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[10px] font-bold text-[#3525cd]">
+                    <span key={persona} className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FF] px-2 py-0.5 text-xs font-bold text-[#3525cd]">
                       <meta.Icon className="h-3 w-3" strokeWidth={2.2} aria-hidden="true" />
                       {meta.label}
                     </span>
@@ -568,7 +568,7 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
           {show("about") ? (
             <div className="overflow-hidden rounded-xl bg-slate-50 ring-1 ring-slate-100">
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-slate-200/70 px-3 py-2">
-                <h4 className="font-mono text-[10px] font-bold uppercase tracking-wider text-indigo-600">About Me</h4>
+                <h4 className="font-mono text-[11px] font-bold uppercase tracking-wider text-indigo-600">About Me</h4>
                 <span className="flex shrink-0 items-center gap-1.5">
                   {isOwner ? <VisibilityPill section="about" isPublic={visibility.about} /> : null}
                   <EditSectionButton section="about" label="Edit about me" />
@@ -580,9 +580,9 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
                   <SkeletonLine className="h-3 w-4/5" soft />
                 </div>
               ) : me?.about ? (
-                <p className="whitespace-pre-line break-words px-3 py-2 text-[11px] leading-relaxed text-slate-600">{me.about}</p>
+                <p className="whitespace-pre-line break-words px-3 py-2 text-xs leading-relaxed text-slate-600">{me.about}</p>
               ) : (
-                <p className="px-3 py-2 text-[11px] text-slate-500">Tell people who you are and what you build.</p>
+                <p className="px-3 py-2 text-xs text-slate-500">Tell people who you are and what you build.</p>
               )}
             </div>
           ) : null}
@@ -640,9 +640,9 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
               {me.certifications.map((c, i) => (
                 <li key={`${c.name}-${i}`}>
                   <p className="text-xs font-bold text-[#0F172A]">{c.name}</p>
-                  <p className="text-[11px] text-slate-500">{[c.issuer, c.year].filter(Boolean).join(" · ")}</p>
+                  <p className="text-xs text-slate-500">{[c.issuer, c.year].filter(Boolean).join(" · ")}</p>
                   {/^https?:\/\//i.test(c.credentialUrl) ? (
-                    <a href={c.credentialUrl} target="_blank" rel="noopener noreferrer" className="text-[11px] font-bold text-indigo-600 hover:underline">
+                    <a href={c.credentialUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-bold text-indigo-600 hover:underline">
                       View credential
                     </a>
                   ) : null}
@@ -650,7 +650,7 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
               ))}
             </ul>
           ) : (
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-slate-500">
               Courses, licences and awards you have earned.{" "}
               <button type="button" onClick={() => editProfileSection("certifications")} className="cursor-pointer font-bold text-indigo-600 hover:underline">Add a certification</button>
             </p>
@@ -681,19 +681,19 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
                 {me.skills.length > 0 ? (
                   <ul aria-label="Skills" className="flex flex-wrap gap-1.5">
                     {me.skills.map((skill) => (
-                      <li key={skill} className="rounded-lg border border-[#C7D2FE] bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-semibold text-[#3525cd]">{skill}</li>
+                      <li key={skill} className="rounded-lg border border-[#C7D2FE] bg-[#EEF2FF] px-2 py-0.5 text-xs font-semibold text-[#3525cd]">{skill}</li>
                     ))}
                   </ul>
                 ) : null}
                 {me.languages.some((l) => l.name) ? (
-                  <p className="text-[11px] text-slate-600">
+                  <p className="text-xs text-slate-600">
                     <span className="font-bold text-slate-700">Languages: </span>
                     {me.languages.filter((l) => l.name).map((l) => l.name).join(", ")}
                   </p>
                 ) : null}
               </div>
             ) : (
-              <p className="text-[11px] text-slate-500">Nothing here yet — <button type="button" onClick={() => editProfileSection("skills")} className="cursor-pointer font-bold text-indigo-600 hover:underline">add your skills</button>.</p>
+              <p className="text-xs text-slate-500">Nothing here yet — <button type="button" onClick={() => editProfileSection("skills")} className="cursor-pointer font-bold text-indigo-600 hover:underline">add your skills</button>.</p>
             )}
           </section>
 
@@ -734,7 +734,7 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
                 ) : null}
               </ul>
             ) : (
-              <p className="text-[11px] text-slate-500">Nothing here yet — <button type="button" onClick={() => editProfileSection("skills")} className="cursor-pointer font-bold text-indigo-600 hover:underline">add your portfolio or LinkedIn</button>.</p>
+              <p className="text-xs text-slate-500">Nothing here yet — <button type="button" onClick={() => editProfileSection("skills")} className="cursor-pointer font-bold text-indigo-600 hover:underline">add your portfolio or LinkedIn</button>.</p>
             )}
           </section>
         </>

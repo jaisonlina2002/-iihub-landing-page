@@ -347,7 +347,7 @@ function OrgPagePreview() {
           <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
           <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
           <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
-          <span className="ml-3 rounded bg-white px-3 py-1 text-[11px] text-slate-500">iihub / company / acme-labs</span>
+          <span className="ml-3 rounded bg-white px-3 py-1 text-xs text-slate-500">iihub / company / acme-labs</span>
         </div>
         <div aria-hidden="true">
           <div className="h-24 bg-gradient-to-r from-indigo-700 via-indigo-600 to-sky-500" />

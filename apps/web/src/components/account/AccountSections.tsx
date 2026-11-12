@@ -446,7 +446,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
           <button
             type="button"
             onClick={() => setClosed(false)}
-            className="cursor-pointer rounded-lg px-2 py-1 text-[11px] font-bold text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"
+            className="cursor-pointer rounded-lg px-2 py-1 text-xs font-bold text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"
           >
             Show
           </button>
@@ -462,11 +462,11 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 id="resume-heading" className="text-sm font-extrabold text-[#0F172A]">Resume</h2>
-            <span className="rounded-full bg-indigo-100 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide text-indigo-700">
+            <span className="rounded-full bg-indigo-100 px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide text-indigo-700">
               AI READY
             </span>
           </div>
-          <p className="mt-0.5 text-[11px] text-slate-500">Manage documents, analyze role readiness, and practice interviews.</p>
+          <p className="mt-0.5 text-xs text-slate-500">Manage documents, analyze role readiness, and practice interviews.</p>
         </div>
         <button
           type="button"
@@ -486,14 +486,14 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
             <a href={RESUME_DOWNLOAD_URL} title="Download" className="block truncate text-sm font-semibold text-[#0F172A] hover:text-indigo-700 hover:underline">
               {file.fileName}
             </a>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-slate-500">
               {formatSize(file.sizeBytes)} • Active Profile
               {formatDate(file.uploadedAt) ? ` • ${formatDate(file.uploadedAt)}` : ""}
             </p>
           </div>
           <label
             htmlFor="resume-file"
-            className={`flex shrink-0 cursor-pointer items-center gap-1 text-[11px] font-bold text-indigo-600 hover:text-indigo-800 ${busy ? "pointer-events-none opacity-60" : ""}`}
+            className={`flex shrink-0 cursor-pointer items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-800 ${busy ? "pointer-events-none opacity-60" : ""}`}
           >
             <Glyph d={ICON.upload} className="h-3.5 w-3.5" />
             {busy ? "Uploading…" : "Replace"}
@@ -501,7 +501,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
           <button
             type="button"
             onClick={remove}
-            className="shrink-0 cursor-pointer text-[11px] font-bold text-rose-600 hover:text-rose-800"
+            className="shrink-0 cursor-pointer text-xs font-bold text-rose-600 hover:text-rose-800"
           >
             Remove
           </button>
@@ -535,7 +535,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
               <span className="block text-sm font-bold text-[#0F172A]">
                 {busy ? "Reading your resume…" : dragging ? "Drop it here" : file ? "Upload New Resume" : "Upload resume"}
               </span>
-              <span className="block text-[11px] text-slate-500">PDF, DOCX up to 5MB</span>
+              <span className="block text-xs text-slate-500">PDF, DOCX up to 5MB</span>
             </span>
           </label>
         </li>
@@ -551,7 +551,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-bold text-white">Export CV / PDF</span>
-              <span className="block text-[11px] text-slate-300">Choose 3 smart templates</span>
+              <span className="block text-xs text-slate-300">Choose 3 smart templates</span>
             </span>
           </button>
         </li>
@@ -569,10 +569,10 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
                 and it collapses into one word per line. */}
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-bold text-[#0F172A]">Run Skill Gap Analysis</span>
-              <span className="mt-0.5 block text-[11px] text-slate-500">
+              <span className="mt-0.5 block text-xs text-slate-500">
                 {match === null ? "Match against Target JD" : "Based on your resume and profile"}
               </span>
-              <span className="mt-1.5 inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-[#b45309]">
+              <span className="mt-1.5 inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-[#b45309]">
                 {match === null ? "Analyze Readiness" : `Match ${match}%`}
               </span>
             </span>
@@ -591,14 +591,14 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
                 badge steals the title's width at drawer width. */}
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-bold text-[#0F172A]">Launch Mock Interview</span>
-              <span className="mt-0.5 block text-[11px] text-slate-500">AI roleplay &amp; live rubric score</span>
-              <span className="mt-1.5 inline-block rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-[#128807]">Live</span>
+              <span className="mt-0.5 block text-xs text-slate-500">AI roleplay &amp; live rubric score</span>
+              <span className="mt-1.5 inline-block rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-[#128807]">Live</span>
             </span>
           </button>
         </li>
       </ul>
 
-      {tool ? <p role="status" className="text-[11px] font-medium text-slate-600">{tool}</p> : null}
+      {tool ? <p role="status" className="text-xs font-medium text-slate-600">{tool}</p> : null}
       {notice ? (
         <p role="status" className="flex items-start gap-1.5 text-xs font-medium text-emerald-700">
           <Glyph d={ICON.check} className="mt-px h-3.5 w-3.5 shrink-0" /> {notice}

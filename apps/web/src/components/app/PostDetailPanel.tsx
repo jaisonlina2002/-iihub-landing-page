@@ -99,7 +99,7 @@ export default function PostDetailPanel({
         </div>
         {onClose ? (
           <div className="flex shrink-0 items-center gap-2">
-            <span className="hidden rounded bg-[#F8FAFC] px-2 py-1 tabular-nums text-[11px] text-[#565e74] sm:inline-block">ESC to close</span>
+            <span className="hidden rounded bg-[#F8FAFC] px-2 py-1 tabular-nums text-xs text-[#565e74] sm:inline-block">ESC to close</span>
             <button
               type="button"
               onClick={onClose}
@@ -130,7 +130,7 @@ export default function PostDetailPanel({
             <span className={`${heading} break-words text-xl font-bold leading-tight text-[#0b1c30]`}>{post.author.displayName}</span>
             <p className="text-[13px] text-[#565e74]">{view.sub ?? accountLine}</p>
             {when ? (
-              <p className="mt-0.5 tabular-nums text-[11px] text-[#565e74]">
+              <p className="mt-0.5 tabular-nums text-xs text-[#565e74]">
                 Published <time dateTime={post.publishedAt}>{when}</time>
               </p>
             ) : null}

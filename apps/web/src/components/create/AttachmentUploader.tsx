@@ -252,7 +252,7 @@ export default function AttachmentUploader({
         >
           Attachments
         </h2>
-        <span className="text-[11px] text-slate-500">
+        <span className="text-xs text-slate-500">
           PDF, DOCX, PPTX, XLSX, PNG, JPG, WEBP, ZIP · up to 20 MB
         </span>
       </div>
@@ -273,11 +273,11 @@ export default function AttachmentUploader({
         Choose files
       </label>
       {onDocumentText ? (
-        <p className="text-[11px] text-slate-500">
+        <p className="text-xs text-slate-500">
           Add a PDF, Word (.docx) file or a flyer image and the form below fills itself in — check and edit anything it fills.
         </p>
       ) : null}
-      <p role="note" className="text-[11px] text-slate-500">
+      <p role="note" className="text-xs text-slate-500">
         {postId
           ? "Files upload to this post as you add them."
           : "Files are checked here and start uploading as soon as the draft is saved on the server."}
@@ -286,13 +286,13 @@ export default function AttachmentUploader({
       {listError ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-medium text-rose-700"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700"
         >
           <span>{listError}</span>
           <button
             type="button"
             onClick={() => setAttempt((n) => n + 1)}
-            className="shrink-0 cursor-pointer rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-rose-300"
+            className="shrink-0 cursor-pointer rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-rose-300"
           >
             Try again
           </button>
@@ -300,7 +300,7 @@ export default function AttachmentUploader({
       ) : null}
 
       {removeError ? (
-        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-medium text-rose-700">
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
           {removeError}
         </p>
       ) : null}
@@ -317,7 +317,7 @@ export default function AttachmentUploader({
                   <p className="truncate text-sm font-semibold text-slate-700">
                     {item.name}
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     {formatSize(item.size)}
                     {item.reading === "busy"
                       ? documentKindOf(item.name) === "image"
@@ -334,17 +334,17 @@ export default function AttachmentUploader({
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   {item.status === "queued" ? (
-                    <span className="text-[11px] font-semibold text-slate-500">
+                    <span className="text-xs font-semibold text-slate-500">
                       Ready to upload
                     </span>
                   ) : null}
                   {item.status === "uploading" ? (
-                    <span className="text-[11px] font-semibold text-slate-600">
+                    <span className="text-xs font-semibold text-slate-600">
                       {item.progress}%
                     </span>
                   ) : null}
                   {item.status === "failed" ? (
-                    <span className="text-[11px] font-semibold text-rose-600">
+                    <span className="text-xs font-semibold text-rose-600">
                       Failed
                     </span>
                   ) : null}
@@ -352,7 +352,7 @@ export default function AttachmentUploader({
                     <button
                       type="button"
                       onClick={() => item.file && postId && void upload(item, postId)}
-                      className="cursor-pointer rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-rose-300"
+                      className="cursor-pointer rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-rose-300"
                     >
                       Retry
                     </button>

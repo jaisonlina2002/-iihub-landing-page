@@ -619,7 +619,7 @@ export default function CustomAlertsCard({ onViewMatches }: { onViewMatches?: (r
                   <p className="break-words text-[15px] font-semibold text-[#0b1c30]">{alert.name}</p>
                   <p className="mt-0.5 break-words text-[13px] leading-5 text-[#565e74]">{describeAlert(alert.conditions, data.labels)}</p>
                   {alert.originalQuery ? <p className="mt-0.5 break-words text-xs italic text-slate-500">You wrote: &ldquo;{alert.originalQuery}&rdquo;</p> : null}
-                  <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                  <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs font-bold">
                     <span className="inline-flex items-center gap-1 rounded-full bg-[#eef2ff] px-2 py-0.5 text-[#3525cd]">
                       <Bell className="h-3 w-3" aria-hidden="true" /> In your notifications
                     </span>

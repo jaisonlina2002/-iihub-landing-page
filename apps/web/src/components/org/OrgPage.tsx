@@ -748,7 +748,7 @@ export default function OrgPage({
                 >
                   {t.label}
                   {t.id === 'dashboard' ? (
-                    <span className="ml-2 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-indigo-700">
+                    <span className="ml-2 rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-indigo-700">
                       Owner
                     </span>
                   ) : null}

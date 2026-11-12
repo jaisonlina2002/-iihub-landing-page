@@ -319,7 +319,7 @@ export default function ProfileEditor() {
         <div>
           <div className="flex items-baseline justify-between gap-3">
             <label htmlFor="edit-about" className="block text-[13px] font-semibold text-slate-700">About me</label>
-            <span className="text-[11px] font-semibold tabular-nums text-[#565e74]">
+            <span className="text-xs font-semibold tabular-nums text-[#565e74]">
               {words} {words === 1 ? "word" : "words"}
             </span>
           </div>
@@ -335,7 +335,7 @@ export default function ProfileEditor() {
           />
           <div className="mt-1.5 flex items-center justify-between gap-3">
             <p id="edit-about-help" className="text-xs leading-5 text-[#565e74]">A short introduction is enough. You can change it any time.</p>
-            <span id="edit-about-count" className={`shrink-0 text-[11px] font-semibold tabular-nums ${aboutCount}`}>
+            <span id="edit-about-count" className={`shrink-0 text-xs font-semibold tabular-nums ${aboutCount}`}>
               {aboutUsed}/{ABOUT_MAX}
             </span>
           </div>
