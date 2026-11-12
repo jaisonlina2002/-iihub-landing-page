@@ -144,6 +144,8 @@ ever returned.
 | 400 | bad name | `That file name is not valid. Rename the file and try again.` |
 | 400 | type not allowed / wrong declared type | `Upload a PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), PNG, JPG or ZIP file.` |
 | 400 | content does not match the type | `The file does not match its type. Save it again in a supported format and re-upload.` |
+| 400 | the file carries executable instructions | `This file contains content this service will not accept.` |
+| 400 | the archive carries a file it will not accept | `This archive contains files this service will not accept.` |
 | 400 | malformed post id, or an extra form field | Nest validation message |
 | 401 | not signed in | `Session Expired - Please Login Again` |
 | 404 | post missing, deleted, or not the caller's | `Post not found.` |
