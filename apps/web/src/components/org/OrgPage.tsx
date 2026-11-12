@@ -484,10 +484,9 @@ function AdminTools({ onDashboard }: { onDashboard: () => void }) {
           </button>
         </li>
         <li>
-          <span className={`${row} cursor-not-allowed text-slate-400`} aria-disabled="true">
+          <Link href="/org/team/invite" className={row}>
             Invite your team
-            <span className={comingSoon}>Soon</span>
-          </span>
+          </Link>
         </li>
       </ul>
     </section>
