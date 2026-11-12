@@ -47,7 +47,8 @@ export function statusMessage(status: number | undefined): string {
  */
 const TECHNICAL = [
   /\bapi\b/i,
-  /\bhttps?:\/\//i,
+  // A real address (scheme + host), not a sentence that mentions "https://".
+  /\bhttps?:\/\/\w/i,
   /\blocalhost\b/i,
   /\bhttp\b/i,
   /internal server error/i,
@@ -56,9 +57,11 @@ const TECHNICAL = [
   /status code \d{3}/i,
   /should not exist/i,
   /\bmust be (a|an) (string|number|integer|boolean|uuid|array|object|instance)\b/i,
-  /\b(prisma|sql|postgres|mongo\w*|redis|typeorm|nestjs|axios|fetch)\b/i,
+  // No closing \b on the first group: class names run on ("PrismaClientKnownRequestError").
+  /\b(prisma|postgres|mongo|typeorm|nestjs|axios)\w*/i,
+  /\b(sql|redis|fetch)\b/i,
   /\b(type|reference|syntax|range)error\b/i,
-  /\bexception\b/i,
+  /exception/i,
   /\bstack\b/i,
   /\bundefined\b|\bnull\b|\bnan\b/i,
   /unexpected token/i,
