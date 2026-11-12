@@ -19,7 +19,10 @@
      surface-muted hover and quiet panels            #f6f8ff
      primary       main action, selected, links      #3525cd (hover #2b1ea8)
      primary-soft  selected and highlighted fills    #eff4ff
-     danger        destructive actions and errors   #b3261e (soft #fff1f0) */
+     danger        destructive actions and errors   #b3261e (soft #fff1f0)
+     success       done, connected, active          #0f7a08 India green for text: 5.5:1 on white, 5.0:1 on its soft #ebf6ea
+     pending       waiting on someone, sent         #a35405 saffron for text: 5.5:1 on white, 5.1:1 on its soft #fff4e6
+   State colours always come with an icon or words, never colour alone. */
 :root {
   --ink: 11 28 48;
   --muted: 86 94 116;
@@ -32,6 +35,10 @@
   --primary-soft: 239 244 255;
   --danger: 179 38 30;
   --danger-soft: 255 241 240;
+  --success: 15 122 8;
+  --success-soft: 235 246 234;
+  --pending: 163 84 5;
+  --pending-soft: 255 244 230;
 }
 
 /* Brand colours as RGB channels (see tailwind.config.ts). These are the

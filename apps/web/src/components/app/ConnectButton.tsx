@@ -139,7 +139,7 @@ export default function ConnectButton({
 
         {status.state === 'outgoing' && id && !confirmWithdraw ? (
           <>
-            <span className={`${STATUS} ${box} ${grow} justify-center border border-line-strong text-muted`}>
+            <span className={`${STATUS} ${box} ${grow} justify-center bg-pending-soft text-pending`}>
               <Clock3 className={ICON} strokeWidth={2.2} aria-hidden="true" />
               Request sent
             </span>
@@ -227,7 +227,7 @@ export default function ConnectButton({
         ) : null}
 
         {status.state === 'connected' ? (
-          <span className={`${STATUS} ${box} ${grow} justify-center text-muted`}>
+          <span className={`${STATUS} ${box} ${grow} justify-center bg-success-soft text-success`}>
             <UserCheck className={ICON} strokeWidth={2.2} aria-hidden="true" />
             Connected
           </span>
