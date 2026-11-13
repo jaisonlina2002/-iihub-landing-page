@@ -21,7 +21,11 @@ const item = (over: Partial<NotificationItem>): NotificationItem => ({
 describe('NotificationContent', () => {
   it('names the person, says what they did, and quotes the comment', () => {
     render(<NotificationContent notification={item({})} />);
-    expect(screen.getByText('Random Stack').tagName).toBe('STRONG');
+      // The name opens their profile.
+      expect(screen.getByRole('link', { name: 'Random Stack' })).toHaveAttribute(
+        'href',
+        '/profile/randomstack',
+      );
     expect(screen.getByText(/reviewed your post/)).toBeInTheDocument();
     expect(screen.getByText('\u201CGreat work on the sensor\u201D')).toBeInTheDocument();
     expect(screen.getByText('RS')).toBeInTheDocument();

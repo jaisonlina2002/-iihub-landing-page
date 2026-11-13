@@ -62,17 +62,17 @@ export function OrgProfileCard({ org }: { org: OrgProfileView | null }) {
   // name "Your organisation", which would read as "you have no page yet".
   const loading = org === null;
   return (
-    <section aria-label="Your organisation" className="rounded-2xl border border-[#c3ceec] bg-white shadow-card">
+    <section aria-label="Your organisation" className="rounded-2xl border border-line-strong bg-white shadow-card">
       <div className="relative aspect-[4/1] w-full">
-        <div aria-hidden="true" className="absolute inset-0 overflow-hidden rounded-t-2xl bg-gradient-to-r from-[#1E1B4B] to-[#3525cd]">
+        <div aria-hidden="true" className="absolute inset-0 overflow-hidden rounded-t-2xl bg-gradient-to-r from-[#1E1B4B] to-primary">
           {org?.coverUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={org.coverUrl} alt="" className="h-full w-full object-cover" />
+            <img loading="lazy" decoding="async" src={org.coverUrl} alt="" className="h-full w-full object-cover" />
           ) : null}
         </div>
         {org?.logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={org.logoUrl} alt={`${org.name} logo`} className="absolute -bottom-7 left-5 h-14 w-14 rounded-2xl bg-white object-cover shadow-md ring-[3px] ring-white" />
+          <img loading="lazy" decoding="async" src={org.logoUrl} alt={`${org.name} logo`} className="absolute -bottom-7 left-5 h-14 w-14 rounded-2xl bg-white object-cover shadow-md ring-[3px] ring-white" />
         ) : loading ? (
           <span aria-hidden="true" className="absolute -bottom-7 left-5 h-14 w-14 rounded-2xl bg-[#e5eeff] shadow-md ring-[3px] ring-white" />
         ) : (
@@ -89,7 +89,7 @@ export function OrgProfileCard({ org }: { org: OrgProfileView | null }) {
           {loading ? (
             <SkeletonLine className="h-6 w-44" />
           ) : (
-            <span className={`${HEADING} min-w-0 truncate text-xl font-semibold leading-7 text-[#0b1c30]`}>{org?.name ?? 'Your organisation'}</span>
+            <span className={`${HEADING} min-w-0 truncate text-xl font-semibold leading-7 text-ink`}>{org?.name ?? 'Your organisation'}</span>
           )}
           {org?.verified ? (
             <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[#128807]" fill="currentColor" role="img" aria-label="Verified">
@@ -101,7 +101,7 @@ export function OrgProfileCard({ org }: { org: OrgProfileView | null }) {
         {loading ? (
           <SkeletonLine className="mt-1.5 h-3.5 w-48" soft />
         ) : (
-          <span className="mt-1 flex items-center gap-1 text-[13px] text-[#565e74]">
+          <span className="mt-1 flex items-center gap-1 text-[13px] text-muted">
             <Building2 className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden="true" />
             <span className="truncate">{[kindLabel, place].filter(Boolean).join(' • ')}</span>
           </span>
@@ -111,11 +111,11 @@ export function OrgProfileCard({ org }: { org: OrgProfileView | null }) {
         <div className="mt-4 flex items-center justify-between border-t border-[#e8edfb] pt-3 text-xs">
           <Link
             href={org?.slug ? `/${org.kind === 'organization' ? 'company' : 'institution'}/${org.slug}` : '/org/landing'}
-            className="font-semibold text-[#3525cd] transition-colors hover:text-[#4338CA]"
+            className="font-semibold text-primary transition-colors hover:text-[#4338CA]"
           >
             View my page
           </Link>
-          <Link href="/org/settings/account" className="flex items-center gap-1 text-[#464555] transition-colors hover:text-[#0b1c30]">
+          <Link href="/org/settings/account" className="flex items-center gap-1 text-[#464555] transition-colors hover:text-ink">
             <Settings className="h-[15px] w-[15px]" strokeWidth={1.9} aria-hidden="true" />
             Settings
           </Link>
@@ -133,9 +133,9 @@ export function OrgStrengthCard({ org }: { org: OrgProfileView | null }) {
   // as "you have nothing here" instead of "this is still arriving".
   const loading = org === null;
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-[#c3ceec] bg-white p-5 shadow-card">
+    <div className="flex flex-col gap-3 rounded-2xl border border-line-strong bg-white p-5 shadow-card">
       <div className="flex items-center justify-between">
-        <span className={`${HEADING} text-[15px] font-bold text-[#0b1c30]`}>Strengthen your page</span>
+        <span className={`${HEADING} text-[15px] font-bold text-ink`}>Strengthen your page</span>
         {loading ? (
           <SkeletonLine className="h-3 w-20" />
         ) : (
@@ -162,7 +162,7 @@ export function OrgStrengthCard({ org }: { org: OrgProfileView | null }) {
           missing.slice(0, 3).map((field) => (
             <div key={field} className="flex items-center justify-between gap-2 text-[13px] text-[#464555]">
               <span className="flex min-w-0 items-center gap-1.5">
-                <CirclePlus className="h-[18px] w-[18px] shrink-0 text-[#565e74]" strokeWidth={1.9} aria-hidden="true" />
+                <CirclePlus className="h-[18px] w-[18px] shrink-0 text-muted" strokeWidth={1.9} aria-hidden="true" />
                 <span className="truncate">Add your {(FIELD_LABELS[field] ?? field).toLowerCase()}</span>
               </span>
               <Link href={`/org/profile-setup?step=${FIELD_STEP[field] ?? 1}`} className="text-xs font-bold text-indigo-600 hover:underline">

@@ -1,3 +1,6 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 /**
  * Headers applied to every response the web app serves.
  *
@@ -35,6 +38,8 @@ if (process.env.NODE_ENV === 'production') {
   });
 }
 
+const appDir = path.dirname(fileURLToPath(import.meta.url));
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Emits .next/standalone/server.js so the production image can ship just the
@@ -52,6 +57,12 @@ const nextConfig = {
 
   // Do not advertise the framework: it is a known fingerprint for scanners.
   poweredByHeader: false,
+
+  // Next 15 guesses the workspace root from lockfiles and would pick the repo
+  // root (it has its own package-lock.json), nesting server.js under
+  // .next/standalone/apps/web/. Pin it to this app so the standalone layout is
+  // the same locally and in the Docker build (whose context is apps/web).
+  outputFileTracingRoot: appDir,
 
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];

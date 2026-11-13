@@ -66,6 +66,11 @@ export const NOTIFICATION_CONFIG: Record<
     Icon: MessageCircle,
     href: `${baseHref(notification)}#comment`,
   }),
+  comment_reply: (notification) => ({
+    label: 'Reply to your review',
+    Icon: MessageCircle,
+    href: `${baseHref(notification)}#comment`,
+  }),
   mention: (notification) => ({
     label: 'You were mentioned',
     Icon: AtSign,

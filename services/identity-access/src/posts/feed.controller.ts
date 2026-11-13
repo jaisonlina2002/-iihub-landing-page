@@ -111,13 +111,31 @@ export class FeedController {
     return this.engagement.addReply(session.userId, postId, commentId, typeof body?.body === 'string' ? body.body : '');
   }
 
+  /** The replies in one conversation, oldest first, paged with `cursor`. */
+  @Get(':postId/comments/:commentId/replies')
+  replies(
+    @CurrentSession() session: SessionPrincipal,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Param('commentId', ParseUUIDPipe) commentId: string,
+    @Query('cursor') cursor?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.engagement.replies(session.userId, postId, commentId, cursor || undefined, limit ? Number(limit) : undefined);
+  }
+
+  /** A top-level comment, or a reply when `parentId` names a comment on the same post. */
   @Post(':postId/comments')
   addComment(
     @CurrentSession() session: SessionPrincipal,
     @Param('postId', ParseUUIDPipe) postId: string,
-    @Body() body: { body?: string },
+    @Body() body: { body?: string; parentId?: string | null },
   ) {
-    return this.engagement.addComment(session.userId, postId, typeof body?.body === 'string' ? body.body : '');
+    return this.engagement.addComment(
+      session.userId,
+      postId,
+      typeof body?.body === 'string' ? body.body : '',
+      typeof body?.parentId === 'string' && body.parentId ? body.parentId : null,
+    );
   }
 
   @Delete(':postId/comments/:commentId')

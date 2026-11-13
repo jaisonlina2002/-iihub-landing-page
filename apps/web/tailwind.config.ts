@@ -15,6 +15,32 @@ const config: Config = {
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",
+        // Semantic UI colours (values and when to use each: globals.css).
+        ink: "rgb(var(--ink) / <alpha-value>)",
+        muted: "rgb(var(--muted) / <alpha-value>)",
+        line: {
+          DEFAULT: "rgb(var(--line) / <alpha-value>)",
+          strong: "rgb(var(--line-strong) / <alpha-value>)",
+          soft: "rgb(var(--line-soft) / <alpha-value>)",
+        },
+        "surface-muted": "rgb(var(--surface-muted) / <alpha-value>)",
+        primary: {
+          DEFAULT: "rgb(var(--primary) / <alpha-value>)",
+          hover: "rgb(var(--primary-hover) / <alpha-value>)",
+          soft: "rgb(var(--primary-soft) / <alpha-value>)",
+        },
+        danger: {
+          DEFAULT: "rgb(var(--danger) / <alpha-value>)",
+          soft: "rgb(var(--danger-soft) / <alpha-value>)",
+        },
+        success: {
+          DEFAULT: "rgb(var(--success) / <alpha-value>)",
+          soft: "rgb(var(--success-soft) / <alpha-value>)",
+        },
+        pending: {
+          DEFAULT: "rgb(var(--pending) / <alpha-value>)",
+          soft: "rgb(var(--pending-soft) / <alpha-value>)",
+        },
         // I2HUB brand colours, taken from the logo.
         // Defaults are the original blue brand. Inside `.app-theme` (the screens
         // after login) the same names resolve to the prototype palette instead:

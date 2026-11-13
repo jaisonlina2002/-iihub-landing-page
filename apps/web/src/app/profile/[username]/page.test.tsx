@@ -106,8 +106,11 @@ describe('Another person\'s profile', () => {
     fetchPersonProfile.mockResolvedValue(full());
     render(<PersonProfilePage />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Block' }));
+    // Block lives in the More menu and asks first.
+    await userEvent.click(await screen.findByRole('button', { name: /^More actions for / }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Block' }));
     expect(blockPerson).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(/won.t be able to see your profile/);
     await userEvent.click(screen.getByRole('button', { name: 'Confirm block' }));
     expect(blockPerson).toHaveBeenCalledWith('u1');
     expect(fetchPersonProfile).toHaveBeenCalledTimes(2);
@@ -127,7 +130,7 @@ describe('Another person\'s profile', () => {
     render(<PersonProfilePage />);
 
     expect(await screen.findByText('This is how others see you')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Block' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^More actions for / })).toBeNull();
   });
 
   it('says the profile is not available on a 404', async () => {

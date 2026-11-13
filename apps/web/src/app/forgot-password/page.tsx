@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { NOINDEX } from '@/lib/site';
 import { ForgotPasswordScreen } from '@/components/auth/ForgotPasswordForm';
 import { AuthScreenSkeleton } from '@/components/app/PageSkeletons';
 
 export const metadata: Metadata = {
   title: 'Forgot your password',
-  description:
-    'Request a verification code to reset the password on your I2Hub account.',
+  description: 'Request a verification code to reset the password on your I2HUB account.',
+  robots: NOINDEX,
 };
 
 /**

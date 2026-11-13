@@ -97,7 +97,7 @@ describe('wallet history (M2-5-PST-04B)', () => {
       await expect(fetchWalletHistory(20, 0)).resolves.toEqual({ status: 'unreachable', message: 'timeout' });
 
       get.mockRejectedValueOnce(new Error('boom'));
-      await expect(fetchWalletHistory(20, 0)).resolves.toEqual({ status: 'unreachable', message: 'Unexpected error' });
+      await expect(fetchWalletHistory(20, 0)).resolves.toEqual({ status: 'unreachable', message: 'Something went wrong. Please try again.' });
     });
 
     it('returns unknown when the answer does not match the contract', async () => {

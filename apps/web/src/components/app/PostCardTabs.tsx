@@ -9,7 +9,10 @@ import type { FeedPost } from "@/lib/api/feed";
 import { teamMembersOf } from "@/lib/posts/post-schema";
 import { tabsFor } from "@/lib/posts/workspace";
 
+import AttachmentList from "./AttachmentList";
 import CodeDocumentHub from "./CodeDocumentHub";
+import MentionText from "./MentionText";
+import UserLink from "./UserLink";
 
 /**
  * The five-tab project workspace under a feed card, laid out like the
@@ -117,10 +120,10 @@ function hostOf(href: string): string {
 /* ------------------------------------------------------- shared bits */
 
 const inputCls =
-  "w-full rounded-lg border border-[#E2E8F0] bg-white p-2 text-xs text-[#0b1c30] placeholder:text-[#777587] focus:border-[#4f46e5] focus:outline-none focus:ring-2 focus:ring-[#4f46e5]/20";
+  "w-full rounded-lg border border-[#E2E8F0] bg-white p-2 text-xs text-ink placeholder:text-[#777587] focus:border-[#4f46e5] focus:outline-none focus:ring-2 focus:ring-[#4f46e5]/20";
 const sendCls =
-  "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg bg-[#4f46e5] px-4 py-2 text-xs font-bold text-white shadow transition-colors hover:bg-[#4338CA] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-50";
-const sectionLabel = "block text-[9px] font-bold uppercase tracking-widest text-[#777587]";
+  "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg bg-[#4f46e5] px-4 py-2 text-xs font-bold text-white shadow transition-colors hover:bg-[#4338CA] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50";
+const sectionLabel = "block text-[11px] font-bold uppercase tracking-widest text-[#777587]";
 
 function SendIcon() {
   return (
@@ -131,7 +134,7 @@ function SendIcon() {
 }
 
 function Empty({ children }: { children: ReactNode }) {
-  return <p className="rounded-lg border border-dashed border-[#c3ceec] bg-white px-3 py-2.5 text-[11px] text-[#565e74]">{children}</p>;
+  return <p className="rounded-lg border border-dashed border-line-strong bg-white px-3 py-2.5 text-xs text-muted">{children}</p>;
 }
 
 /** One-line composer: the input and its send button; Enter sends. */
@@ -226,7 +229,7 @@ export default function PostCardTabs({
   const postPath = `/post/${post.id}`;
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const postUrl = `${origin}${postPath}`;
-  const promoText = `I just shared "${title}" on I2Hub! 🚀 See the project, its documents and the team behind it here: ${postUrl} #I2Hub #BuildForBharat #ScientificInnovation`;
+  const promoText = `I just shared "${title}" on I2HUB! 🚀 See the project, its documents and the team behind it here: ${postUrl} #I2HUB #BuildForBharat #ScientificInnovation`;
 
   const next = () => nextId.current++;
 
@@ -319,7 +322,7 @@ export default function PostCardTabs({
       <div
         role="tablist"
         aria-label="Project workspace"
-        className="no-scrollbar flex items-center gap-1 overflow-x-auto border-b border-[#E2E8F0] pb-1.5 text-[11px] font-bold text-[#777587]"
+        className="no-scrollbar flex items-center gap-1 overflow-x-auto border-b border-[#E2E8F0] pb-1.5 text-xs font-bold text-[#777587]"
       >
         {tabs.map((tab, index) => {
           const on = tab.key === active;
@@ -337,8 +340,8 @@ export default function PostCardTabs({
               tabIndex={on ? 0 : -1}
               onClick={() => setActive(tab.key)}
               onKeyDown={(e) => onTabKey(e, index)}
-              className={`shrink-0 cursor-pointer whitespace-nowrap px-3 py-1 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3525cd] ${
-                on ? "border-b border-[#4f46e5] text-[#4f46e5]" : "border-b border-transparent hover:text-[#0b1c30]"
+              className={`shrink-0 cursor-pointer whitespace-nowrap px-3 py-1 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary ${
+                on ? "border-b border-[#4f46e5] text-[#4f46e5]" : "border-b border-transparent hover:text-ink"
               }`}
             >
               <span aria-hidden="true">{tab.icon}</span> {tab.label}
@@ -347,7 +350,7 @@ export default function PostCardTabs({
         })}
       </div>
 
-      <div role="tabpanel" id={panelId(active)} aria-labelledby={tabId(active)} className="space-y-2.5 text-[11px]">
+      <div role="tabpanel" id={panelId(active)} aria-labelledby={tabId(active)} className="space-y-2.5 text-xs">
         {/* 💬 Public Reviews */}
         {active === "reviews" ? (
           <>
@@ -375,13 +378,13 @@ export default function PostCardTabs({
                 type="button"
                 disabled={reviewBusy}
                 onClick={() => void showReviews()}
-                className="text-[11px] font-semibold text-[#3525cd] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:opacity-60"
+                className="text-xs font-semibold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
               >
                 {`Show ${comments} ${comments === 1 ? "review" : "reviews"}`}
               </button>
             ) : null}
             {reviewError ? (
-              <p role="alert" className="text-[11px] font-medium text-[#b00020]">
+              <p role="alert" className="text-xs font-medium text-[#b00020]">
                 {reviewError}
               </p>
             ) : null}
@@ -395,7 +398,7 @@ export default function PostCardTabs({
             />
             <Link
               href={`${postPath}#comments`}
-              className="inline-block text-[11px] font-semibold text-[#3525cd] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+              className="inline-block text-xs font-semibold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               {comments > 0
                 ? `See all ${comments} ${comments === 1 ? "review" : "reviews"}`
@@ -412,7 +415,7 @@ export default function PostCardTabs({
                 <ul className="space-y-1.5">
                   {chat.map((c) => (
                     <li key={c.id} className="flex flex-col rounded-lg border border-[#E2E8F0]/60 bg-[#eef2f8] p-2">
-                      <span className="font-mono text-[9px] font-bold text-[#4f46e5]">{c.who}</span>
+                      <span className="font-mono text-xs font-bold text-[#4f46e5]">{c.who}</span>
                       <p className="text-[#464555]">{c.text}</p>
                     </li>
                   ))}
@@ -430,12 +433,12 @@ export default function PostCardTabs({
               />
             </>
           ) : (
-            <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-[#c3ceec] bg-white p-5 text-center">
+            <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong bg-white p-5 text-center">
               <svg viewBox="0 0 24 24" className="h-5 w-5 text-rose-500" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4" />
               </svg>
-              <p className="text-xs font-extrabold text-[#0b1c30]">Team Live Chat is private</p>
-              <p className="max-w-xs text-[10px] leading-relaxed text-[#565e74]">
+              <p className="text-xs font-extrabold text-ink">Team Live Chat is private</p>
+              <p className="max-w-xs text-xs leading-relaxed text-muted">
                 Only the post&apos;s author and its tagged team members can read and post here.
               </p>
             </div>
@@ -458,8 +461,8 @@ export default function PostCardTabs({
                       rel="noopener noreferrer"
                       className="flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white p-3 transition-colors hover:border-[#c3c0ff]"
                     >
-                      <span className="text-xs font-extrabold text-[#0b1c30]">{l.label}</span>
-                      <span className="truncate font-mono text-[9px] text-[#777587]">{hostOf(l.href)}</span>
+                      <span className="text-xs font-extrabold text-ink">{l.label}</span>
+                      <span className="truncate font-mono text-xs text-[#777587]">{hostOf(l.href)}</span>
                       <span className="sr-only"> (opens in a new tab)</span>
                     </a>
                   </li>
@@ -470,11 +473,11 @@ export default function PostCardTabs({
               <ul className="space-y-3">
                 {milestones.map((m) => (
                   <li key={m.id} className="space-y-1 rounded-xl border border-[#E2E8F0] bg-white p-3">
-                    <div className="flex justify-between font-mono text-[9px] text-[#777587]">
+                    <div className="flex justify-between font-mono text-xs text-[#777587]">
                       <span>{m.date || "Today"}</span>
                       <span className="font-bold text-[#4f46e5]">Research Milestone</span>
                     </div>
-                    <h5 className="text-xs font-extrabold text-[#0b1c30]">{m.title}</h5>
+                    <h5 className="text-xs font-extrabold text-ink">{m.title}</h5>
                     <p className="leading-relaxed text-[#464555]">{m.text}</p>
                   </li>
                 ))}
@@ -512,11 +515,11 @@ export default function PostCardTabs({
                   onChange={(e) => setMsText(e.target.value)}
                   className={`resize-none ${inputCls}`}
                 />
-                {msError ? <p role="alert" className="text-[11px] font-medium text-rose-600">{msError}</p> : null}
+                {msError ? <p role="alert" className="text-xs font-medium text-rose-600">{msError}</p> : null}
                 <button
                   type="button"
                   onClick={publishMilestone}
-                  className="w-full cursor-pointer rounded-lg bg-[#4f46e5] py-1.5 text-xs font-extrabold text-white shadow transition-colors hover:bg-[#4338CA] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+                  className="w-full cursor-pointer rounded-lg bg-[#4f46e5] py-1.5 text-xs font-extrabold text-white shadow transition-colors hover:bg-[#4338CA] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   Publish milestone blog
                 </button>
@@ -526,26 +529,35 @@ export default function PostCardTabs({
         ) : null}
 
         {/* 📁 Code & Document Hub — its own component: links, demo player and the patent / NDA lock. */}
-        {active === "hub" ? <CodeDocumentHub post={post} /> : null}
+        {active === "hub" ? (
+            <>
+              <CodeDocumentHub post={post} />
+              {/* The documents the person actually uploaded, listed like the rest of the hub. */}
+              <AttachmentList
+                postId={post.id}
+                files={(post.attachments ?? []).filter((file) => !/^image\/(png|jpeg|webp)$/.test(file.contentType))}
+              />
+            </>
+          ) : null}
 
         {/* 📣 Share & Promote */}
         {active === "promote" ? (
           <div className="space-y-3">
             <span className={sectionLabel}>Social media syndication hub</span>
             <div className="space-y-2.5 rounded-xl border border-[#E2E8F0] bg-white p-3">
-              <p className="text-[10px] text-[#565e74]">A ready-to-post draft for this project:</p>
+              <p className="text-xs text-muted">A ready-to-post draft for this project:</p>
               <textarea
                 aria-label="Post draft to share"
                 readOnly
                 rows={4}
                 value={promoText}
-                className="w-full resize-none rounded-lg border border-[#E2E8F0]/70 bg-[#F8FAFC] p-2.5 font-mono text-[10px] text-[#464555] focus:outline-none"
+                className="w-full resize-none rounded-lg border border-[#E2E8F0]/70 bg-[#F8FAFC] p-2.5 font-mono text-xs text-[#464555] focus:outline-none"
               />
               <div className="flex flex-wrap gap-2 pt-1">
                 <button
                   type="button"
                   onClick={copyPromo}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 py-1.5 text-[10px] font-bold text-white shadow-sm transition-colors hover:bg-[#1E293B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#1E293B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   {copied === "done" ? "Copied" : "Copy post draft"}
                 </button>
@@ -553,7 +565,7 @@ export default function PostCardTabs({
                   href={`https://www.linkedin.com/sharing/share-offsite/?url=${share}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#0077b5] px-3 py-1.5 text-[10px] font-bold text-white"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#0077b5] px-3 py-1.5 text-xs font-bold text-white"
                 >
                   LinkedIn<span className="sr-only"> (opens in a new tab)</span>
                 </a>
@@ -561,7 +573,7 @@ export default function PostCardTabs({
                   href={`https://twitter.com/intent/tweet?text=${shareText}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg bg-black px-3 py-1.5 text-[10px] font-bold text-white"
+                  className="inline-flex items-center gap-1 rounded-lg bg-black px-3 py-1.5 text-xs font-bold text-white"
                 >
                   Share on X<span className="sr-only"> (opens in a new tab)</span>
                 </a>
@@ -569,13 +581,13 @@ export default function PostCardTabs({
                   href={`https://wa.me/?text=${shareText}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#25D366] px-3 py-1.5 text-[10px] font-bold text-white"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#25D366] px-3 py-1.5 text-xs font-bold text-white"
                 >
                   WhatsApp<span className="sr-only"> (opens in a new tab)</span>
                 </a>
               </div>
               {copied === "failed" ? (
-                <p role="alert" className="text-[10px] font-medium text-rose-600">
+                <p role="alert" className="text-xs font-medium text-rose-600">
                   Could not copy automatically — select the text above and copy it.
                 </p>
               ) : null}
@@ -585,9 +597,14 @@ export default function PostCardTabs({
               <div className="overflow-hidden rounded-xl border border-[#E2E8F0]/70 bg-white shadow-sm">
                 <div aria-hidden="true" className="h-10 border-b bg-gradient-to-r from-[#FF9933] via-white to-[#128807]" />
                 <div className="space-y-1 p-3">
-                  <span className="font-mono text-[8px] font-bold uppercase tracking-widest text-[#777587]">I2Hub</span>
-                  <h4 className="text-xs font-extrabold leading-tight text-[#0b1c30]">{title}</h4>
-                  <p className="text-[9px] leading-normal text-[#565e74]">Shared by {post.author.displayName}</p>
+                  <span className="font-mono text-[8px] font-bold uppercase tracking-widest text-[#777587]">I2HUB</span>
+                  <h4 className="text-xs font-extrabold leading-tight text-ink">{title}</h4>
+                  <p className="text-xs leading-normal text-muted">
+                Shared by{' '}
+                <UserLink username={post.author.username} className="font-semibold">
+                  {post.author.displayName}
+                </UserLink>
+              </p>
                 </div>
               </div>
             </div>

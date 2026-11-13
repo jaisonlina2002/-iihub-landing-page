@@ -10,6 +10,12 @@ on:
     branches: [ main, development, 'milestone-*', 'Milestone-*' ]
   pull_request:
     branches: [ main, development, 'milestone-*', 'Milestone-*' ]
+  # A branch can also be checked on its own, without a pull request. This is
+  # how a feature branch is verified while its pull request is still waiting
+  # for conflicts to be resolved: GitHub does not run the pull_request
+  # workflow for a conflicting pull request, so the pipeline is started by
+  # hand against the branch instead.
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

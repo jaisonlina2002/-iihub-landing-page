@@ -6,7 +6,7 @@ import { getErrorMessage } from '@/lib/api/client';
 import { fetchFollowStatus, followOrg, unfollowOrg, type FollowStatus } from '@/lib/api/network';
 
 const BASE =
-  'inline-flex min-h-[36px] cursor-pointer items-center justify-center rounded-full px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-[36px] cursor-pointer items-center justify-center rounded-full px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60';
 
 /**
  * Follow / Following for one organisation. Following needs no approval: the
@@ -59,8 +59,8 @@ export default function FollowButton({ orgId }: { orgId: string }) {
         onClick={() => void toggle()}
         className={`${BASE} ${
           status.following
-            ? 'border border-[#c3ceec] bg-white text-[#2b3a55] hover:bg-[#f4f7ff]'
-            : 'bg-[#3525cd] text-white hover:bg-[#2b1ea8]'
+            ? 'border border-line-strong bg-white text-[#2b3a55] hover:bg-[#f4f7ff]'
+            : 'bg-primary text-white hover:bg-primary-hover'
         }`}
       >
         {status.following ? 'Following' : 'Follow'}

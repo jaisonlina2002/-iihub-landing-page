@@ -98,7 +98,14 @@ export class SearchService {
     take: number,
   ): Promise<Page<Record<string, unknown>>> {
     const c = decode(cursor, 3);
-    if (c && (!/^[01]$/.test(c[0]!) || !UUID.test(c[2]!))) throw invalid();
+    if (c && (!/^[0-3]$/.test(c[0]!) || !UUID.test(c[2]!))) throw invalid();
+    // "@priya" searches the username "priya": people type the handle as they see it.
+    const handle = p.text.replace(/^@+/, '') || p.text;
+    const handleLike = `%${escapeLike(handle)}%`;
+    const handlePrefix = `${escapeLike(handle)}%`;
+    // Typo tolerance on usernames only, through the trigram index (pg_trgm "%"):
+    // short queries would match almost anything, so it starts at 4 characters.
+    const fuzzy = handle.length >= 4 ? Prisma.sql`OR u.username % ${handle}` : Prisma.empty;
     const after = c ? Prisma.sql`AND (t.rank, t.lname, t.user_id) > (${Number(c[0])}::int, ${c[1]!}, ${c[2]!}::uuid)` : Prisma.empty;
 
     const part = (value?: string) => {
@@ -121,13 +128,17 @@ export class SearchService {
     >(Prisma.sql`
       SELECT * FROM (
         SELECT u.user_id, u.full_name, u.username, u.avatar_url, u.location, u.account_role,
-               CASE WHEN lower(u.full_name) LIKE ${p.prefix} OR u.username LIKE ${p.prefix} THEN 0 ELSE 1 END AS rank,
+               -- 0 exact username, 1 name or username starts with it, 2 contains it, 3 close spelling
+               CASE WHEN u.username = ${handle} THEN 0
+                    WHEN lower(u.full_name) LIKE ${p.prefix} OR u.username LIKE ${handlePrefix} THEN 1
+                    WHEN lower(u.full_name) LIKE ${p.like} OR u.username LIKE ${handleLike} THEN 2
+                    ELSE 3 END AS rank,
                lower(u.full_name) AS lname
         FROM users u
         WHERE u.deleted_at IS NULL AND u.account_type = 'individual' AND u.account_state = 'active'
           AND u.visibility = 'public' AND u.allow_alert_matching
           AND u.user_id <> ${viewerId}::uuid
-          AND (lower(u.full_name) LIKE ${p.like} OR u.username LIKE ${p.like})
+          AND (lower(u.full_name) LIKE ${p.like} OR u.username LIKE ${handleLike} ${fuzzy})
           AND NOT EXISTS (
             SELECT 1 FROM user_connections b
              WHERE b.status = 'blocked'
@@ -196,7 +207,7 @@ export class SearchService {
     // organisations still search from SEARCH_MIN_CHARS.
     if (p.text.length < POST_SEARCH_MIN_CHARS) return { items: [], nextCursor: null };
     const after = c ? Prisma.sql`AND (p.published_at, p.id) < (${new Date(c[0]!)}, ${c[1]!}::uuid)` : Prisma.empty;
-    type Row = { id: string; post_type: string; title: string | null; body: string | null; published_at: Date; author_name: string; author_avatar: string | null };
+    type Row = { id: string; post_type: string; title: string | null; body: string | null; published_at: Date; author_name: string; author_avatar: string | null; author_username: string | null };
     // The planner cannot pick between "walk the newest posts" (right for a common term) and
     // "ask the trigram index" (right for a rare one), and a wrong pick costs seconds to
     // minutes. So it is two explicit, bounded steps that share one outer query.
@@ -204,7 +215,7 @@ export class SearchService {
       this.prisma.$queryRaw<Row[]>(Prisma.sql`
         WITH cand AS MATERIALIZED (${candidates})
         SELECT p.id, p.post_type, p.title, left(p.body, 240) AS body, p.published_at,
-               a.full_name AS author_name, a.avatar_url AS author_avatar
+               a.full_name AS author_name, a.avatar_url AS author_avatar, a.username AS author_username
           FROM cand
           JOIN posts p ON p.id = cand.id
           JOIN users a ON a.user_id = p.author_id
@@ -242,7 +253,7 @@ export class SearchService {
         title: r.title,
         excerpt: r.body,
         publishedAt: r.published_at,
-        author: { displayName: r.author_name, avatarUrl: r.author_avatar },
+        author: { displayName: r.author_name, avatarUrl: r.author_avatar, username: r.author_username },
       })),
       nextCursor: rows.length > take && last ? encode([last.published_at.toISOString(), last.id]) : null,
     };

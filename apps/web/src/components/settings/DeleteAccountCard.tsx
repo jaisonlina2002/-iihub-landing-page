@@ -34,14 +34,14 @@ export default function DeleteAccountCard() {
     <div className="scroll-mt-28 rounded-2xl bg-[#fff3f2] px-4 py-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[15px] font-bold text-[#b3261e]">Delete my account</p>
-          <p className="text-[13px] text-[#565e74]">Permanently erase your account and your data. This cannot be undone.</p>
+          <p className="text-[15px] font-bold text-danger">Delete my account</p>
+          <p className="text-[13px] text-muted">Permanently erase your account and your data. This cannot be undone.</p>
         </div>
         {open ? null : (
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center rounded-xl bg-white px-4 text-sm font-bold text-[#b3261e] ring-1 ring-[#f5c6c2] hover:bg-[#fff8f7]"
+            className="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center rounded-xl bg-white px-4 text-sm font-bold text-danger ring-1 ring-[#f5c6c2] hover:bg-[#fff8f7]"
           >
             Delete my account
           </button>
@@ -80,7 +80,7 @@ export default function DeleteAccountCard() {
               value={confirm}
               onChange={(event) => setConfirm(event.target.value)}
               autoComplete="off"
-              className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#b3261e] focus:ring-4 focus:ring-[#b3261e]/20"
+              className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-danger focus:ring-4 focus:ring-[#b3261e]/20"
             />
           </div>
 
@@ -94,7 +94,7 @@ export default function DeleteAccountCard() {
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               autoComplete="current-password"
-              className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#b3261e] focus:ring-4 focus:ring-[#b3261e]/20"
+              className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-danger focus:ring-4 focus:ring-[#b3261e]/20"
             />
           </div>
 
@@ -108,7 +108,7 @@ export default function DeleteAccountCard() {
             <button
               type="submit"
               disabled={busy || confirm !== "DELETE"}
-              className="min-h-[40px] cursor-pointer rounded-xl bg-[#b3261e] px-5 text-sm font-bold text-white transition-colors hover:bg-[#8c1d17] disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-[40px] cursor-pointer rounded-xl bg-danger px-5 text-sm font-bold text-white transition-colors hover:bg-[#8c1d17] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy ? "Deleting…" : "Delete permanently"}
             </button>

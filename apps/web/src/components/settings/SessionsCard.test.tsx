@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { SessionsCard } from './SessionsCard';
@@ -13,7 +13,13 @@ jest.mock('@/lib/api/loginActivity', () => ({
   fetchLoginActivity: (...a: unknown[]) => fetchLoginActivity(...a),
   signOutSession: (...a: unknown[]) => signOutSession(...a),
   signOutOtherSessions: (...a: unknown[]) => signOutOtherSessions(...a),
+  SESSION_POLICY: { maxDevices: 3, idleMinutes: 60, lifetimeDays: 30, rememberedDays: 30 },
 }));
+
+const signOutOrg = jest.fn();
+jest.mock('@/lib/api/orgProfile', () => ({ signOutOrg: (...a: unknown[]) => signOutOrg(...a) }));
+const push = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 
 const SESSIONS = [
   {
@@ -61,50 +67,96 @@ describe('SessionsCard', () => {
     fetchLoginActivity.mockReset().mockResolvedValue(EVENTS);
     signOutSession.mockReset().mockResolvedValue(undefined);
     signOutOtherSessions.mockReset().mockResolvedValue(1);
+    signOutOrg.mockReset().mockResolvedValue(undefined);
+    push.mockReset();
   });
 
-  it('lists every device, marks this one, and shows the masked network', async () => {
+  it('lists every device, this one first and marked Current, with the masked network only', async () => {
     render(<SessionsCard />);
-
     await waitFor(() => expect(screen.getByText('Chrome on Windows')).toBeInTheDocument());
-    expect(screen.getByText('Safari on iPhone')).toBeInTheDocument();
-    expect(screen.getByText('This device')).toBeInTheDocument();
-    // The masked network is shown for the device.
-    expect(screen.getAllByText(/203\.0\.113\.x/).length).toBeGreaterThan(0);
-    // The full address is never shown: the server already masked it.
+
+    const devices = within(screen.getByRole('list', { name: 'Devices signed in' })).getAllByRole('listitem');
+    expect(devices).toHaveLength(2);
+    expect(devices[0]).toHaveTextContent('Chrome on Windows');
+    expect(devices[0]).toHaveTextContent('Current');
+    expect(devices[0]).toHaveTextContent('Active now');
+    expect(devices[1]).toHaveTextContent('Safari on iPhone');
+    expect(devices[1]).toHaveTextContent('198.51.100.x network');
+    expect(screen.getByText('2 of 3 devices')).toBeInTheDocument();
     expect(screen.queryByText(/203\.0\.113\.42/)).toBeNull();
   });
 
-  it('says in plain words that the network is shortened and old devices go', async () => {
-    render(<SessionsCard />);
-    await waitFor(() => expect(screen.getByText(/shortened/)).toBeInTheDocument());
-    expect(screen.getByText(/six months/)).toBeInTheDocument();
-  });
-
-  it('offers to sign out another session, and leaves this one alone', async () => {
+  it('gives every device its own Sign out; on this device it is an ordinary sign-out', async () => {
     render(<SessionsCard />);
     await waitFor(() => expect(screen.getByText('Safari on iPhone')).toBeInTheDocument());
 
-    // Only the other device has a sign-out button.
-    expect(screen.getAllByRole('button', { name: /Sign out/ })).toHaveLength(2);
     await userEvent.click(screen.getByRole('button', { name: 'Sign out Safari on iPhone' }));
-
     await waitFor(() => expect(signOutSession).toHaveBeenCalledWith('s-2'));
+    expect(push).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out of this device' }));
+    await waitFor(() => expect(signOutOrg).toHaveBeenCalled());
+    expect(push).toHaveBeenCalledWith('/login');
   });
 
-  it('signs out every other session at once', async () => {
+  it('signs out of all devices only after asking, this one included', async () => {
     render(<SessionsCard />);
     await waitFor(() => expect(screen.getByText('Chrome on Windows')).toBeInTheDocument());
 
-    await userEvent.click(screen.getByRole('button', { name: 'Sign out all other devices' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out of all devices' }));
+    expect(signOutOtherSessions).not.toHaveBeenCalled();
+    const ask = screen.getByRole('alertdialog', { name: 'Sign out of all devices' });
+    await userEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out of all devices' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out everywhere' }));
     await waitFor(() => expect(signOutOtherSessions).toHaveBeenCalled());
+    await waitFor(() => expect(signOutOrg).toHaveBeenCalled());
+    expect(push).toHaveBeenCalledWith('/login');
   });
 
   it('shows failed sign-ins as well as successful ones', async () => {
     render(<SessionsCard />);
-    await waitFor(() => expect(screen.getByText(/Failed sign-in/)).toBeInTheDocument());
-    expect(screen.getByText(/Sign-in/)).toBeInTheDocument();
-    expect(screen.getByText('Failed')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Failed')).toBeInTheDocument());
+    const items = within(screen.getByRole('list', { name: 'Recent sign-ins' })).getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent('Failed sign-in');
+    expect(items[1]).toHaveTextContent('Signed in');
+  });
+
+  it('shows the latest three sign-ins, the rest on request, and says when a failure is further down', async () => {
+    const many = Array.from({ length: 6 }, (_, i) => ({
+      id: `m-${i}`,
+      result: i === 5 ? 'failure' : 'success',
+      action: i === 5 ? 'login_failed' : 'login',
+      device: 'Chrome on Windows',
+      maskedIp: '203.0.113.x',
+      at: `2026-11-1${i}T08:00:00.000Z`,
+    }));
+    fetchLoginActivity.mockResolvedValue(many);
+    render(<SessionsCard />);
+
+    const toggle = await screen.findByRole('button', { name: 'Show all (6)' });
+    const list = () => within(screen.getByRole('list', { name: 'Recent sign-ins' })).getAllByRole('listitem');
+    expect(list()).toHaveLength(3);
+    expect(screen.getByText('1 more failed attempt below.')).toBeInTheDocument();
+
+    await userEvent.click(toggle);
+    expect(list()).toHaveLength(6);
+    expect(screen.queryByText(/more failed attempt/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('picks the icon from the kind of device', async () => {
+    const { deviceIcon } = await import('./SessionsCard');
+    const lucide = await import('lucide-react');
+    expect(deviceIcon('Safari on iPhone')).toBe(lucide.Smartphone);
+    expect(deviceIcon('Chrome on Android')).toBe(lucide.Smartphone);
+    expect(deviceIcon('Safari on iPad')).toBe(lucide.Tablet);
+    expect(deviceIcon('Safari on macOS')).toBe(lucide.Laptop);
+    expect(deviceIcon('Chrome on Windows')).toBe(lucide.Monitor);
+    expect(deviceIcon('Firefox on Linux')).toBe(lucide.Monitor);
+    expect(deviceIcon('Unknown device')).toBe(lucide.MonitorSmartphone);
   });
 
   it('says what went wrong when the sessions cannot be read', async () => {

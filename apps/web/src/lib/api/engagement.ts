@@ -1,4 +1,5 @@
 import { ApiError, apiClient } from '@/lib/api/client';
+import { GENERIC_MESSAGE } from './user-message';
 
 import { FEED_ROUTE, parsePost, type FeedPost } from '@/lib/api/feed';
 
@@ -29,7 +30,8 @@ export interface PostComment {
   id: string;
   body: string;
   createdAt: string;
-  author: { displayName: string; avatarUrl: string | null };
+  /** `username` links the name to /profile/<username>; null when the account has none. */
+  author: { displayName: string; avatarUrl: string | null; username: string | null };
   mine: boolean;
   /** The top-level comment this replies to; null for a top-level comment (older servers send none). */
   parentId: string | null;
@@ -79,11 +81,17 @@ function parseComment(raw: unknown): PostComment | null {
   const a = r['author'] as Record<string, unknown> | null;
   if (typeof r['id'] !== 'string' || typeof r['body'] !== 'string' || typeof r['createdAt'] !== 'string') return null;
   if (typeof a !== 'object' || a === null || typeof a['displayName'] !== 'string') return null;
+  const id = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  const to = r['replyTo'] as Record<string, unknown> | null;
   return {
     id: r['id'],
     body: r['body'],
     createdAt: r['createdAt'],
-    author: { displayName: a['displayName'], avatarUrl: typeof a['avatarUrl'] === 'string' ? a['avatarUrl'] : null },
+    author: {
+      displayName: a['displayName'],
+      avatarUrl: typeof a['avatarUrl'] === 'string' ? a['avatarUrl'] : null,
+      username: id(a['username']),
+    },
     mine: r['mine'] === true,
     parentId: typeof r['parentId'] === 'string' ? r['parentId'] : null,
     replyCount:
@@ -119,8 +127,30 @@ export async function fetchComments(postId: string): Promise<PostComment[]> {
   return Array.isArray(list) ? list.map(parseComment).filter((c): c is PostComment => c !== null) : [];
 }
 
-export async function addComment(postId: string, body: string): Promise<PostComment> {
-  const { data } = await apiClient.post(`${FEED_ROUTE}/${postId}/comments`, { body });
+/** One page of a post's top-level comments, oldest first. */
+export async function fetchCommentPage(postId: string, cursor?: string | null): Promise<CommentPage> {
+  const { data } = await apiClient.get(`${FEED_ROUTE}/${postId}/comments`, {
+    params: cursor ? { cursor } : undefined,
+  });
+  return parsePage(data, 'comments');
+}
+
+/** The first page of a post's top-level comments (kept for callers that need only the list). */
+export async function fetchComments(postId: string): Promise<PostComment[]> {
+  return (await fetchCommentPage(postId)).comments;
+}
+
+/** One page of the replies under a top-level comment, oldest first. */
+export async function fetchReplies(postId: string, commentId: string, cursor?: string | null): Promise<CommentPage> {
+  const { data } = await apiClient.get(`${FEED_ROUTE}/${postId}/comments/${commentId}/replies`, {
+    params: cursor ? { cursor } : undefined,
+  });
+  return parsePage(data, 'replies');
+}
+
+/** A top-level comment, or a reply when `parentId` is given. */
+export async function addComment(postId: string, body: string, parentId?: string | null): Promise<PostComment> {
+  const { data } = await apiClient.post(`${FEED_ROUTE}/${postId}/comments`, parentId ? { body, parentId } : { body });
   const comment = parseComment((data as { comment?: unknown } | null)?.comment);
   if (!comment) throw new ApiError('The server answered in a shape this screen does not understand.');
   return comment;
@@ -189,7 +219,7 @@ export async function fetchPostDetail(postId: string): Promise<DetailState> {
       if (error.status === 404 || error.status === 400) return { status: 'missing' };
       return { status: 'error', message: error.message };
     }
-    return { status: 'error', message: 'Unexpected error' };
+    return { status: 'error', message: GENERIC_MESSAGE };
   }
 }
 

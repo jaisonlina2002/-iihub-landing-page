@@ -1,5 +1,7 @@
 import Link from 'next/link';
 
+import { SITE_CONTACT, SITE_FULL_NAME, SITE_NAME, copyrightLine } from '@/lib/site';
+
 import AudienceTabs from './AudienceTabs';
 import EcosystemMap from './EcosystemMap';
 import LandingNav from './LandingNav';
@@ -91,7 +93,7 @@ function Hero() {
         <p
           className="lp-rise inline-block rounded-full border border-[#FF9933]/40 bg-[#FF9933]/10 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.18em] text-amber-800"
         >
-          India Innovators Hub
+          Indian Innovators Hub
         </p>
 
         <h1
@@ -245,7 +247,7 @@ function Why() {
         <ol className="relative mt-14 grid gap-10 md:grid-cols-3 md:gap-8">
           <span
             aria-hidden="true"
-            className="absolute left-[16.6%] right-[16.6%] top-5 hidden h-px bg-gradient-to-r from-indigo-200 via-indigo-400 to-indigo-200 md:block"
+            className="absolute left-[16.6%] right-[16.6%] top-5 hidden h-px bg-primary/30 md:block"
           />
           {ONE_UPLOAD.map((step, i) => (
             <li key={step.title} className="lp-reveal relative text-center">
@@ -347,7 +349,7 @@ function OrgPagePreview() {
           <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
           <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
           <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
-          <span className="ml-3 rounded bg-white px-3 py-1 text-[11px] text-slate-500">iihub / company / acme-labs</span>
+          <span className="ml-3 rounded bg-white px-3 py-1 text-xs text-slate-500">iihub / company / acme-labs</span>
         </div>
         <div aria-hidden="true">
           <div className="h-24 bg-gradient-to-r from-indigo-700 via-indigo-600 to-sky-500" />
@@ -457,9 +459,28 @@ function Footer() {
       <div
         className={`${CONTAINER} flex flex-col gap-5 py-8 text-sm text-slate-400 sm:flex-row sm:items-center sm:justify-between`}
       >
-        <p>
-          <span className="font-heading font-bold text-white">I2HUB</span> &ndash; India Innovators Hub
-        </p>
+        <div className="space-y-1">
+          <p>
+            <span className="font-heading font-bold text-white">{SITE_NAME}</span> &ndash; {SITE_FULL_NAME}
+          </p>
+          <p className="text-xs text-slate-500" suppressHydrationWarning>
+            {copyrightLine()}. Dedicated to Indian students, colleges and enterprises.
+          </p>
+          {SITE_CONTACT.email || SITE_CONTACT.phone ? (
+            <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+              {SITE_CONTACT.email ? (
+                <a href={`mailto:${SITE_CONTACT.email}`} className={`break-all rounded hover:text-white ${FOCUS_ON_DARK}`}>
+                  {SITE_CONTACT.email}
+                </a>
+              ) : null}
+              {SITE_CONTACT.phone ? (
+                <a href={`tel:${SITE_CONTACT.phone}`} className={`rounded hover:text-white ${FOCUS_ON_DARK}`}>
+                  {SITE_CONTACT.phone}
+                </a>
+              ) : null}
+            </p>
+          ) : null}
+        </div>
         <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-6 gap-y-2">
           <Link href="/terms" className={`rounded hover:text-white ${FOCUS_ON_DARK}`}>
             Terms

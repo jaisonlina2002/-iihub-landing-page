@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Delete,
   Get,
@@ -18,7 +19,9 @@ import { CurrentSession } from '../auth/session/session.decorators';
 import type { SessionPrincipal } from '../auth/session/session.types';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
 import { PageQueryDto, PendingQueryDto } from './dto/page-query.dto';
-import { RelationshipsService } from './relationships.service';
+import { MAX_STATUS_BATCH, RelationshipsService } from './relationships.service';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** People-to-people connections and blocks. The caller is always the session user. */
 @Controller('api/relationships')
@@ -48,6 +51,17 @@ export class RelationshipsController {
     return this.relationships.pending(session.userId, query.direction, query.cursor, query.limit);
   }
 
+  /** Where the caller stands with up to 50 people at once: ?ids=<uuid>,<uuid>,... */
+  @Get('statuses')
+  statuses(@CurrentSession() session: SessionPrincipal, @Query('ids') ids?: string) {
+    const list = (ids ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (list.length === 0) return {};
+    if (list.length > MAX_STATUS_BATCH || list.some((id) => !UUID.test(id))) {
+      throw new BadRequestException(`ids must be 1 to ${MAX_STATUS_BATCH} user ids`);
+    }
+    return this.relationships.statuses(session.userId, list.map((id) => id.toLowerCase()));
+  }
+
   @Get('status/:userId')
   status(@CurrentSession() session: SessionPrincipal, @Param('userId', new ParseUUIDPipe()) userId: string) {
     return this.relationships.status(session.userId, userId);
@@ -65,11 +79,31 @@ export class RelationshipsController {
     if (!limit.allowed) {
       res.header('Retry-After', String(limit.retryAfter));
       throw new HttpException(
-        { statusCode: 429, message: 'Too many requests', retryAfter: limit.retryAfter },
+        { statusCode: 429, message: 'You are sending requests too quickly. Try again in a moment.', retryAfter: limit.retryAfter },
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
-    return this.relationships.request(session.userId, userId, ip);
+    // The limit a person can actually meet: invitations sent in the last 7 days.
+    const week = await this.rateLimit.invitationAllowance(session.userId);
+    if (!week.allowed) {
+      res.header('Retry-After', String(week.retryAfter));
+      const after = week.resetAt
+        ? week.resetAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })
+        : 'next week';
+      throw new HttpException(
+        {
+          statusCode: 429,
+          message: `You've reached the weekly invitation limit. You can send more after ${after}.`,
+          retryAfter: week.retryAfter,
+          resetAt: week.resetAt?.toISOString() ?? null,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    const sent = await this.relationships.request(session.userId, userId, ip);
+    // Counted only once the invitation exists; a failure to count never undoes it.
+    await this.rateLimit.recordInvitation(session.userId).catch(() => undefined);
+    return sent;
   }
 
   @Post('block/:userId')

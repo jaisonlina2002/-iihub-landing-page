@@ -1,15 +1,17 @@
 import { Paperclip } from "lucide-react";
 
-import { attachmentUrl, type FeedAttachment, type FeedPost } from "@/lib/api/feed";
+import { type FeedAttachment, type FeedPost } from "@/lib/api/feed";
+
+import PostImages from "./PostImages";
 
 /**
- * A post's attachments on its feed card, the way LinkedIn shows them:
+ * A post's attachments on its feed card:
  *
- *   pictures (PNG / JPEG /   straight in the card — one full width, two side by
- *   WEBP)                    side, three as one large + two stacked, four or more
- *                            as a 2×2 grid with "+N" on the last tile
- *   documents (PDF, DOCX,   the "N files attached" line with a paperclip —
- *   PPTX, XLSX, ZIP)        the format documents have always had on the card
+ *   pictures (PNG / JPEG /   straight in the post, below its text, always whole
+ *   WEBP)                    and never cropped (see PostImages), each opening the
+ *                            full-size viewer
+ *   documents (PDF, DOCX,   the "N files attached" line; the files themselves are
+ *   PPTX, XLSX, ZIP, code)  listed in the card's Code & Document Hub tab
  *
  * Only files the virus scan passed are drawn as pictures; a document counts
  * towards the line whether or not its scan has passed (the line is metadata,
@@ -61,65 +63,7 @@ function FileCount({ count }: { count: number }) {
   );
 }
 
-/** The picture caption the card has always shown on its cover. */
-function Caption({ text }: { text: string }) {
-  return (
-    <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-2 rounded-lg bg-[#0F172A]/85 px-3 py-1.5 text-xs text-white backdrop-blur-md">
-      <svg viewBox="0 0 24 24" className="h-4 w-4 text-[#128807]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M9 3v2M15 3v2M9 19v2M15 19v2M3 9h2M3 15h2M19 9h2M19 15h2M7 7h10v10H7z" />
-      </svg>
-      <span>{text}</span>
-    </div>
-  );
-}
-
-function ImageGrid({ postId, images, caption }: { postId: string; images: FeedAttachment[]; caption: string }) {
-  const shown = images.slice(0, 4);
-  const extra = images.length - shown.length;
-  const grid =
-    shown.length === 1
-      ? "grid-cols-1"
-      : shown.length === 2
-        ? "grid-cols-2"
-        : shown.length === 3
-          ? "grid-cols-2 grid-rows-2"
-          : "grid-cols-2 grid-rows-2";
-  return (
-    <div
-      data-testid="post-images"
-      className={`relative z-10 -mx-5 grid gap-0.5 overflow-hidden bg-[#e5eeff] sm:-mx-6 ${grid} ${
-        shown.length === 1 ? "aspect-[16/10] sm:aspect-[16/9]" : "aspect-[4/3] sm:aspect-[16/10]"
-      }`}
-    >
-      {shown.map((image, index) => (
-        <a
-          key={image.id}
-          href={attachmentUrl(postId, image.id)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={`relative block min-h-0 overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#3525cd] ${
-            shown.length === 3 && index === 0 ? "row-span-2" : ""
-          }`}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={attachmentUrl(postId, image.id)}
-            alt={image.fileName}
-            loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-300 hover:scale-[1.02]"
-          />
-          {index === shown.length - 1 && extra > 0 ? (
-            <span className="absolute inset-0 flex items-center justify-center bg-[#0F172A]/55 text-2xl font-bold text-white">+{extra}</span>
-          ) : null}
-          <span className="sr-only"> (opens in a new tab)</span>
-        </a>
-      ))}
-      {caption ? <Caption text={caption} /> : null}
-    </div>
-  );
-}
-
-export default function PostMedia({ post, caption }: { post: FeedPost; caption: string }) {
+export default function PostMedia({ post }: { post: FeedPost }) {
   const list = attachmentsOf(post);
 
   if (list) {
@@ -131,7 +75,7 @@ export default function PostMedia({ post, caption }: { post: FeedPost; caption: 
     if (images.length > 0 || docs.length > 0) {
       return (
         <>
-          {images.length > 0 ? <ImageGrid postId={post.id} images={images} caption={caption} /> : null}
+          {images.length > 0 ? <PostImages postId={post.id} images={images} title={post.title} /> : null}
           {docs.length > 0 ? <FileCount count={docs.length} /> : null}
         </>
       );
@@ -143,16 +87,10 @@ export default function PostMedia({ post, caption }: { post: FeedPost; caption: 
   const count = post.attachmentCount ?? 0;
   if (post.coverId) {
     return (
-      <div className="relative -mx-5 aspect-[16/10] overflow-hidden bg-[#e5eeff] sm:-mx-6 sm:aspect-[16/9]">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={attachmentUrl(post.id, post.coverId)} alt="" loading="lazy" className="h-full w-full object-cover" />
-        {caption ? <Caption text={caption} /> : null}
-        {count > 1 ? (
-          <span className="absolute right-3 top-3 rounded-lg bg-[#0F172A]/85 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-md">
-            {count} files attached
-          </span>
-        ) : null}
-      </div>
+      <>
+        <PostImages postId={post.id} images={[{ id: post.coverId, fileName: "Cover picture" }]} title={post.title} />
+        {count > 1 ? <FileCount count={count} /> : null}
+      </>
     );
   }
   if (count > 0) {

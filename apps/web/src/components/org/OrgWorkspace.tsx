@@ -33,8 +33,8 @@ export interface OrgNavGroup {
 }
 
 const PENDING = {
-  team: 'Waiting on a product decision: organisations have one admin today.',
-  documents: 'Waiting on the malware-scanning service: uploaded files cannot be opened yet.',
+  team: 'Each organisation has one admin for now. Adding teammates is coming soon.',
+  documents: 'Organisation documents are coming soon.',
   posting: 'Posting as an organisation is not switched on yet.',
   applications: 'Applications are not part of I2HUB yet.',
   notifications: 'Notifications are not part of I2HUB yet.',
@@ -156,7 +156,7 @@ function NavGroups({ pathname, idPrefix }: { pathname: string; idPrefix: string 
                           className="flex min-h-[40px] cursor-not-allowed items-center gap-2.5 rounded-lg px-2.5 text-sm text-slate-400"
                         >
                           {body}
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">
                             Pending
                           </span>
                           <span className="sr-only">: {item.pending}</span>

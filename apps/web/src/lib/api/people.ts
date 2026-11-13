@@ -28,7 +28,7 @@ export interface PostHit {
   title: string | null;
   excerpt: string | null;
   publishedAt: string;
-  author: { displayName: string; avatarUrl: string | null };
+  author: { displayName: string; avatarUrl: string | null; username: string | null };
 }
 
 export type SearchKind = 'people' | 'posts' | 'orgs';

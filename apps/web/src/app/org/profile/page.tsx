@@ -42,7 +42,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-const notAdded = <span className="font-normal text-slate-400">Not added</span>;
+const notAdded = <span className="font-normal text-muted">Not added</span>;
 const text = (value: string | number | null) => (value === null || value === '' ? notAdded : String(value));
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {

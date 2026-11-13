@@ -34,9 +34,9 @@ import { usePrivacySettings } from "@/lib/profile/usePrivacySettings";
  * a tinted icon tile and tinted rows.
  *
  * Account details, your public profile, privacy, password and the resume are
- * live (the same APIs as My profile). Notifications, signed-in devices, feed
- * controls, data export and deletion have no service behind them yet, so they
- * are listed as "Soon" and cannot be switched on, rather than pretending to save.
+ * live (the same APIs as My profile), and so are notifications, active sessions
+ * and account deletion. Feed controls and data export have no service behind
+ * them yet, so they are listed as "Soon" and cannot be switched on.
  */
 
 const NAV: readonly {
@@ -52,7 +52,7 @@ const NAV: readonly {
   { id: "preferences", label: "Preferences", Icon: SlidersHorizontal },
   { id: "help-legal", label: "Help & Legal", Icon: LifeBuoy },
   { id: "notifications-alerts", label: "Notifications", Icon: Bell },
-  { id: "active-sessions", label: "Active Sessions", Icon: MonitorSmartphone, state: "soon" },
+  { id: "active-sessions", label: "Active Sessions", Icon: MonitorSmartphone },
   { id: "danger-zone", label: "Account Deletion", Icon: Trash2, state: "danger" },
 ];
 
@@ -124,24 +124,24 @@ export default function SettingsPage() {
       <div className="mx-auto max-w-[1240px] px-4 py-6 sm:px-6">
         <h1 className="sr-only">Settings &amp; privacy</h1>
 
-        <nav aria-label="Breadcrumb" className="mb-5 text-[15px] font-medium text-[#565e74]">
+        <nav aria-label="Breadcrumb" className="mb-5 text-[15px] font-medium text-muted">
           Settings <span aria-hidden="true" className="mx-1.5 text-[#b8bfd6]">/</span>
-          <span className="font-bold text-[#3525cd]">My Account</span>
+          <span className="font-bold text-primary">My Account</span>
         </nav>
 
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[18.5rem_minmax(0,1fr)]">
           {/* ---------------------------------------------- left: Account Center */}
           <aside aria-label="Settings sections" className="min-w-0 space-y-4 lg:sticky lg:top-[96px]">
-            <div className="rounded-3xl border border-[#dde5fa] bg-white p-2 shadow-card lg:p-5">
-              <p className="hidden font-heading text-xl font-bold text-[#0b1c30] lg:block">Account Center</p>
-              <p className="mt-0.5 hidden text-[13px] text-[#565e74] lg:block">Manage identity, privacy &amp; credentials</p>
+            <div className="rounded-3xl border border-line bg-white p-2 shadow-card lg:p-5">
+              <p className="hidden font-heading text-xl font-bold text-ink lg:block">Account Center</p>
+              <p className="mt-0.5 hidden text-[13px] text-muted lg:block">Manage identity, privacy &amp; credentials</p>
               <nav aria-label="Settings" className="no-scrollbar flex gap-1.5 overflow-x-auto lg:mt-4 lg:block lg:space-y-1 lg:overflow-visible">
                 {NAV.map((item) => {
                   const on = active === item.id;
                   const danger = item.state === "danger";
                   const className = `flex shrink-0 items-center justify-between gap-2 whitespace-nowrap rounded-xl px-3 py-2.5 text-left text-[15px] lg:w-full font-semibold transition-colors ${
                     on
-                      ? danger ? "bg-rose-50 text-rose-700" : "bg-[#e5eeff] text-[#3525cd]"
+                      ? danger ? "bg-rose-50 text-rose-700" : "bg-[#e5eeff] text-primary"
                       : danger ? "text-rose-600 hover:bg-rose-50" : item.state === "soon" ? "text-[#777587] hover:bg-[#f4f7ff]" : "text-[#2b3a55] hover:bg-[#f4f7ff]"
                   }`;
                   const body = (
@@ -154,7 +154,7 @@ export default function SettingsPage() {
                       {item.id === "resume-portfolio" && resume ? <span className="text-[12px] font-bold text-[#128807]">1 File</span> : null}
                       {danger ? <TriangleAlert className="h-4 w-4" strokeWidth={2} aria-hidden="true" /> : null}
                       {on && !item.state && item.id !== "resume-portfolio" ? (
-                        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#3525cd]" />
+                        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-primary" />
                       ) : null}
                     </>
                   );
@@ -173,18 +173,18 @@ export default function SettingsPage() {
               </nav>
             </div>
 
-            <div className="flex items-center justify-between gap-3 rounded-3xl border border-[#dde5fa] bg-white p-4 shadow-card">
+            <div className="flex items-center justify-between gap-3 rounded-3xl border border-line bg-white p-4 shadow-card">
               <div className="flex items-center gap-3">
-                <span aria-hidden="true" className="flex h-11 w-11 items-center justify-center rounded-full bg-[#dfe3ff] text-[#3525cd]">
+                <span aria-hidden="true" className="flex h-11 w-11 items-center justify-center rounded-full bg-[#dfe3ff] text-primary">
                   <Coins className="h-5 w-5" strokeWidth={1.8} />
                 </span>
                 <div>
-                  <p className="text-[13px] font-medium text-[#565e74]">Credit balance</p>
-                  <p className="font-heading text-[17px] font-bold text-[#0b1c30]">{balance === null ? "—" : `${balance} credit${balance === 1 ? "" : "s"}`}</p>
+                  <p className="text-[13px] font-medium text-muted">Credit balance</p>
+                  <p className="font-heading text-[17px] font-bold text-ink">{balance === null ? "—" : `${balance} credit${balance === 1 ? "" : "s"}`}</p>
                 </div>
               </div>
               {topUp ? (
-                <Link href={topUp} className="rounded-full bg-[#dfe3ff] px-3.5 py-1.5 text-[13px] font-bold text-[#3525cd] hover:bg-[#d3d7ff]">Top-up</Link>
+                <Link href={topUp} className="rounded-full bg-[#dfe3ff] px-3.5 py-1.5 text-[13px] font-bold text-primary hover:bg-[#d3d7ff]">Top-up</Link>
               ) : (
                 <span className="text-[12px] font-medium text-[#777587]">Top up soon</span>
               )}
@@ -198,7 +198,7 @@ export default function SettingsPage() {
             <SettingsCard
               id="account-details"
               Icon={IdCard}
-              tile="bg-[#dfe3ff] text-[#3525cd]"
+              tile="bg-[#dfe3ff] text-primary"
               title="Account details"
               text="Your name, email and mobile number. Changing the email or mobile is confirmed with a code."
             >
@@ -222,7 +222,7 @@ export default function SettingsPage() {
                   <SkeletonRegion label="Loading your privacy settings…" testId="privacy-skeleton">
                     <div className="space-y-3">
                       {[0, 1, 2, 3].map((i) => (
-                        <div key={i} className="flex h-14 items-center justify-between gap-3 rounded-2xl bg-[#eff4ff] px-4">
+                        <div key={i} className="flex h-14 items-center justify-between gap-3 rounded-2xl bg-primary-soft px-4">
                           <div className="h-3.5 w-2/5 rounded bg-white" />
                           <div className="h-6 w-11 rounded-full bg-white" />
                         </div>
@@ -237,13 +237,13 @@ export default function SettingsPage() {
                       {privacy.justSaved ? (
                         <p role="status" className="text-[14px] font-semibold text-[#128807]">Saved.</p>
                       ) : (
-                        <p className="text-[14px] font-medium text-[#565e74]">{privacy.changed ? "You have unsaved changes." : "Everything is saved."}</p>
+                        <p className="text-[14px] font-medium text-muted">{privacy.changed ? "You have unsaved changes." : "Everything is saved."}</p>
                       )}
                       <button
                         type="button"
                         onClick={privacy.save}
                         disabled={privacy.saving || !privacy.changed}
-                        className="inline-flex min-h-[44px] cursor-pointer items-center rounded-xl bg-[#FF9933] px-6 text-[15px] font-bold text-[#0F172A] shadow-sm transition-colors hover:bg-[#F59E0B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-50"
+                        className="inline-flex min-h-[44px] cursor-pointer items-center rounded-xl bg-[#FF9933] px-6 text-[15px] font-bold text-[#0F172A] shadow-sm transition-colors hover:bg-[#F59E0B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {privacy.saving ? "Saving…" : "Save privacy changes"}
                       </button>
@@ -262,7 +262,7 @@ export default function SettingsPage() {
               title="Resume & portfolio"
               text="Powers your profile and the resume you can export."
               action={
-                <button type="button" onClick={openProfilePanel} className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl bg-[#3525cd] px-5 text-[15px] font-bold text-white shadow-sm transition-colors hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]">
+                <button type="button" onClick={openProfilePanel} className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl bg-primary px-5 text-[15px] font-bold text-white shadow-sm transition-colors hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
                   Manage in My profile
                 </button>
               }
@@ -328,27 +328,33 @@ export default function SettingsPage() {
             </SettingsCard>
 
             <SettingsCard
-              id="account-data"
+              id="active-sessions"
               Icon={MonitorSmartphone}
               tile="bg-[#e8f0ff] text-[#2b4a7d]"
-              title="Sessions and your data"
-              text="Where you are signed in, what your feed shows, and a copy of your data."
+              title="Active sessions"
+              text="Devices signed in to your account."
             >
-              <div id="active-sessions" className="scroll-mt-28">
-                <SessionsCard />
-              </div>
+              <SessionsCard />
+            </SettingsCard>
 
-              <div className="mt-6 divide-y divide-[#e6ecfb]">
+            <SettingsCard
+              id="account-data"
+              Icon={Download}
+              tile="bg-[#e8f0ff] text-[#2b4a7d]"
+              title="Your data"
+              text="What your feed shows, and a copy of your data."
+            >
+              <div className="divide-y divide-[#e6ecfb]">
                 {[
                   { id: undefined, Icon: SlidersHorizontal, title: "Feed & curation controls", text: "Hide expired posts and choose what your feed shows." },
                   { id: undefined, Icon: Download, title: "Export all my data", text: "A download of your profile, posts and credit history." },
                 ].map((row) => (
                   <div key={row.title} id={row.id} className="flex scroll-mt-28 items-center justify-between gap-4 py-3.5 first:pt-0">
                     <div className="flex min-w-0 items-start gap-3.5">
-                      <row.Icon className="mt-0.5 h-5 w-5 shrink-0 text-[#565e74]" strokeWidth={1.8} aria-hidden="true" />
+                      <row.Icon className="mt-0.5 h-5 w-5 shrink-0 text-muted" strokeWidth={1.8} aria-hidden="true" />
                       <div className="min-w-0">
-                        <p className="text-[15px] font-semibold text-[#0b1c30]">{row.title}</p>
-                        <p className="text-[13px] text-[#565e74]">{row.text}</p>
+                        <p className="text-[15px] font-semibold text-ink">{row.title}</p>
+                        <p className="text-[13px] text-muted">{row.text}</p>
                       </div>
                     </div>
                     <SoonBadge />
@@ -361,7 +367,7 @@ export default function SettingsPage() {
             <SettingsCard
               id="danger-zone"
               Icon={Trash2}
-              tile="bg-[#ffe9e6] text-[#b3261e]"
+              tile="bg-[#ffe9e6] text-danger"
               title="Account deletion"
               text="Permanently remove your account."
             >

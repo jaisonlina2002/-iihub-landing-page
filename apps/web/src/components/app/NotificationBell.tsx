@@ -141,14 +141,14 @@ export default function NotificationBell() {
           <Link
             href="/notifications"
             onClick={close}
-            className="flex min-h-[44px] items-center px-3 text-sm font-semibold text-[#3525cd] transition-colors hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none"
+            className="flex min-h-[44px] items-center px-3 text-sm font-semibold text-primary transition-colors hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none"
           >
             Show all
           </Link>
           <Link
             href="/settings#notifications-alerts"
             onClick={close}
-            className="flex min-h-[44px] items-center px-3 text-sm font-semibold text-[#3525cd] transition-colors hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none"
+            className="flex min-h-[44px] items-center px-3 text-sm font-semibold text-primary transition-colors hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none"
           >
             Notification settings
           </Link>
@@ -162,10 +162,10 @@ export default function NotificationBell() {
           </SkeletonRegion>
         ) : items.length === 0 ? (
           <div className="px-6 py-8 text-center">
-            <span aria-hidden="true" className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#eff4ff] text-[#3525cd]">
+            <span aria-hidden="true" className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary-soft text-primary">
               <Bell className="h-6 w-6" strokeWidth={1.8} />
             </span>
-            <p className="mt-3 text-sm font-semibold text-[#0b1c30]">You&apos;re all caught up</p>
+            <p className="mt-3 text-sm font-semibold text-ink">You&apos;re all caught up</p>
             <p className="mt-1 text-xs leading-5 text-slate-500">
               Likes, reviews and replies will show up here as they happen.
             </p>
@@ -178,7 +178,7 @@ export default function NotificationBell() {
                 <button
                   type="button"
                   onClick={() => void markAllRead()}
-                  className="cursor-pointer text-xs font-semibold text-[#3525cd] hover:underline"
+                  className="cursor-pointer text-xs font-semibold text-primary hover:underline"
                 >
                   Mark all read
                 </button>
@@ -193,7 +193,7 @@ export default function NotificationBell() {
                         group={row}
                         onOpen={(notification) => void openNotification(notification)}
                         footerFor={(notification) => (
-                          <span className="mt-1 block text-[11px] font-medium text-slate-400">{timeAgo(notification.createdAt)}</span>
+                          <span className="mt-1 block text-xs font-medium text-muted">{timeAgo(notification.createdAt)}</span>
                         )}
                       />
                     </li>
@@ -212,13 +212,13 @@ export default function NotificationBell() {
                       <NotificationContent
                         notification={notification}
                         footer={
-                          <span className="mt-1 block text-[11px] font-medium text-slate-400">
+                          <span className="mt-1 block text-xs font-medium text-muted">
                             {timeAgo(notification.createdAt)}
                           </span>
                         }
                       />
                       {!notification.isRead ? (
-                        <span aria-label="Unread" className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#3525cd]" />
+                        <span aria-label="Unread" className="mt-2 h-2 w-2 shrink-0 rounded-full bg-primary" />
                       ) : null}
                     </button>
                   </li>

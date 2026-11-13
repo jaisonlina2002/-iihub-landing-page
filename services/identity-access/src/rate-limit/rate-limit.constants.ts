@@ -89,13 +89,14 @@ export const RATE_LIMITS = {
     maxAttempts: 10,
     windowSeconds: 60,
   },
-  // POST /api/relationships/request/:userId. The control is per person: 3 a
-  // minute. The baseline also asks for 5/min per IP, but a campus is one IP and
-  // AGENTS.md says authenticated routes are limited per user, so the IP bucket is
-  // only a flood tripwire (like LOGIN_IP).
+  // POST /api/relationships/request/:userId. A burst guard against scripts only
+  // (TC_NOTIF_010: 10 a second per person); nobody clicking reaches it. The limit
+  // people can meet is the weekly invitation limit below, as LinkedIn does. A
+  // campus is one IP and AGENTS.md says authenticated routes are limited per user,
+  // so the IP bucket is only a flood tripwire (like LOGIN_IP).
   CONNECTION_REQUEST: {
-    maxAttempts: 3,
-    windowSeconds: 60,
+    maxAttempts: 10,
+    windowSeconds: 1,
   },
   CONNECTION_REQUEST_IP: {
     maxAttempts: 600,
@@ -142,3 +143,11 @@ export const RATE_LIMITS = {
     windowSeconds: 60,
   },
 } as const;
+
+/**
+ * Connection invitations a person may send in any rolling 7 days, as LinkedIn
+ * limits them (about 100 a week): only invitations that were actually sent count,
+ * a withdrawn one included.
+ */
+export const WEEKLY_INVITATION_LIMIT = 100;
+export const INVITATION_WINDOW_SECONDS = 7 * 24 * 60 * 60;

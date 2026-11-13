@@ -11,10 +11,42 @@ export function previewOf(text: string, max = 140): string {
   return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
 }
 
-/** Longest comment, same as the database column. */
-export /** Most people one review can mention. */
+/** Most people one review can mention. */
 const MENTIONS_MAX = 5;
+/** Longest comment, same as the database column. */
 const COMMENT_MAX = 1000;
+/** Comments and replies per page; a client may ask for fewer, never more. */
+export const COMMENT_PAGE = 20;
+export const COMMENT_PAGE_MAX = 50;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * "@username" handles in a text, the way usernames are written (lowercase
+ * letter first, then letters, digits, "." or "_", 3-30 long). A handle glued
+ * to a word ("me@home.in") is not a mention: the "@" must start the text or
+ * follow a character that cannot be part of a username. A trailing full stop
+ * ends the sentence, not the handle.
+ */
+export function mentionHandles(text: string): string[] {
+  const found = [...text.toLowerCase().matchAll(/(?:^|[^a-z0-9._@])@([a-z][a-z0-9._]{2,29})/g)].map((m) =>
+    m[1]!.replace(/\.+$/, ''),
+  );
+  return [...new Set(found)].filter((handle) => handle.length >= 3);
+}
+
+/** Keyset cursor over (created_at, id), oldest first. */
+function encodeCursor(createdAt: Date, id: string): string {
+  return Buffer.from(`${createdAt.toISOString()}|${id}`).toString('base64url');
+}
+function decodeCursor(cursor: string | undefined): { createdAt: Date; id: string } | null {
+  if (!cursor) return null;
+  const [iso, id] = Buffer.from(cursor, 'base64url').toString().split('|');
+  const createdAt = new Date(iso ?? '');
+  if (!id || !UUID.test(id) || Number.isNaN(createdAt.getTime())) throw new BadRequestException('Invalid cursor');
+  return { createdAt, id };
+}
+const pageSize = (limit?: number) =>
+  Math.min(Math.max(limit && Number.isFinite(limit) ? Math.trunc(limit) : COMMENT_PAGE, 1), COMMENT_PAGE_MAX);
 
 /** Top-level comments per page (the old unpaged list returned up to 200). */
 export const COMMENTS_PAGE_MAX = 200;
@@ -58,7 +90,8 @@ export interface CommentView {
   id: string;
   body: string;
   createdAt: Date;
-  author: { displayName: string; avatarUrl: string | null };
+  /** Username is null only for an account that has none. */
+  author: { displayName: string; avatarUrl: string | null; username: string | null };
   /** True when the reader wrote it, so the web can offer Delete. */
   mine: boolean;
   /** The top-level comment this replies to; null for a top-level comment. */
@@ -89,6 +122,32 @@ function toCommentView(
     replyCount,
   };
 }
+
+const COMMENT_SELECT = {
+  id: true,
+  body: true,
+  createdAt: true,
+  deletedAt: true,
+  authorId: true,
+  parentId: true,
+  rootId: true,
+  replyToUserId: true,
+  replyCount: true,
+  author: { select: { fullName: true, avatarUrl: true, username: true } },
+} as const;
+
+type CommentRow = {
+  id: string;
+  body: string;
+  createdAt: Date;
+  deletedAt: Date | null;
+  authorId: string;
+  parentId: string | null;
+  rootId: string | null;
+  replyToUserId: string | null;
+  replyCount: number;
+  author: { fullName: string; avatarUrl: string | null; username: string | null };
+};
 
 const EMPTY: PostStats = { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false };
 
@@ -291,7 +350,7 @@ export class EngagementService {
     return body;
   }
 
-  /** A person deletes only their own comment. */
+  /** A person deletes only their own comment. Replies to it stay under it. */
   async deleteComment(viewerId: string, postId: string, commentId: string): Promise<void> {
     const row = await this.prisma.postComment.findFirst({
       where: { id: commentId, postId, deletedAt: null },
@@ -311,6 +370,64 @@ export class EngagementService {
       this.prisma.postComment.update({ where: { id: commentId }, data: { deletedAt: now } }),
       this.prisma.postComment.updateMany({ where: { parentId: commentId, deletedAt: null }, data: { deletedAt: now } }),
     ]);
+  }
+
+  /**
+   * Rows to what the web shows, with two extra queries for the whole page
+   * (never one per comment): who each reply answers, and which "@handles" are
+   * real people the reader may reach (active, not in a block with the reader).
+   */
+  private async views(rows: CommentRow[], viewerId: string): Promise<CommentView[]> {
+    const replyToIds = [...new Set(rows.map((r) => r.replyToUserId).filter((id): id is string => Boolean(id)))];
+    const handles = [...new Set(rows.flatMap((r) => (r.deletedAt ? [] : mentionHandles(r.body))))];
+    const [replyTo, reachable] = await Promise.all([
+      replyToIds.length
+        ? this.prisma.user.findMany({
+            where: { id: { in: replyToIds } },
+            select: { id: true, username: true, fullName: true },
+          })
+        : Promise.resolve([] as { id: string; username: string | null; fullName: string }[]),
+      handles.length ? this.reachableUsernames(handles, viewerId) : Promise.resolve(new Set<string>()),
+    ]);
+    const replyToById = new Map(replyTo.map((u) => [u.id, u]));
+    return rows.map((r) => {
+      const to = r.replyToUserId ? replyToById.get(r.replyToUserId) : undefined;
+      const deleted = Boolean(r.deletedAt);
+      return {
+        id: r.id,
+        body: deleted ? '' : r.body,
+        createdAt: r.createdAt,
+        author: deleted
+          ? { displayName: 'Deleted review', avatarUrl: null, username: null }
+          : { displayName: r.author.fullName, avatarUrl: r.author.avatarUrl ?? null, username: r.author.username || null },
+        mine: !deleted && r.authorId === viewerId,
+        parentId: r.parentId,
+        rootId: r.rootId,
+        replyCount: r.rootId ? 0 : r.replyCount,
+        replyTo: to?.username ? { username: to.username, displayName: to.fullName } : null,
+        mentions: deleted ? [] : mentionHandles(r.body).filter((handle) => reachable.has(handle)),
+        deleted,
+      };
+    });
+  }
+
+  /** Of these usernames, the active accounts not in a block with `viewerId`. */
+  private async reachableUsernames(handles: string[], viewerId: string): Promise<Set<string>> {
+    const people = await this.prisma.user.findMany({
+      where: {
+        username: { in: handles },
+        deletedAt: null,
+        accountState: 'active',
+        NOT: {
+          OR: [
+            { connectionsSent: { some: { addresseeId: viewerId, status: 'blocked' } } },
+            { connectionsReceived: { some: { requesterId: viewerId, status: 'blocked' } } },
+          ],
+        },
+      },
+      select: { username: true },
+    });
+    return new Set(people.map((p) => p.username).filter((u): u is string => Boolean(u)));
   }
 
   private async requirePublished(postId: string): Promise<{ id: string; authorId: string; title: string | null }> {
@@ -350,7 +467,7 @@ export class EngagementService {
     alreadyNotified: ReadonlySet<string> = new Set(),
   ): Promise<void> {
     if (!this.notifications) return;
-    const handles = [...new Set([...body.toLowerCase().matchAll(/(?:^|[^a-z0-9._])@([a-z][a-z0-9._]{2,29})/g)].map((m) => m[1]!))].slice(0, MENTIONS_MAX);
+    const handles = mentionHandles(body).slice(0, MENTIONS_MAX);
     if (handles.length === 0) return;
     try {
       const people = await this.prisma.user.findMany({

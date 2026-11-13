@@ -29,15 +29,15 @@ export function SettingsCard({
 }) {
   const headingId = id ? `${id}-title` : undefined;
   return (
-    <section id={id} aria-labelledby={headingId} className="scroll-mt-28 rounded-3xl border border-[#dde5fa] bg-white p-5 shadow-card sm:p-7">
+    <section id={id} aria-labelledby={headingId} className="scroll-mt-28 rounded-3xl border border-line bg-white p-5 shadow-card sm:p-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3.5">
           <span aria-hidden="true" className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${tile}`}>
             <Icon className="h-6 w-6" strokeWidth={1.8} />
           </span>
           <div className="min-w-0">
-            <h2 id={headingId} className="font-heading text-xl font-bold leading-tight text-[#0b1c30]">{title}</h2>
-            <p className="mt-0.5 text-sm text-[#565e74]">{text}</p>
+            <h2 id={headingId} className="font-heading text-xl font-bold leading-tight text-ink">{title}</h2>
+            <p className="mt-0.5 text-sm text-muted">{text}</p>
           </div>
         </div>
         {action}
@@ -64,17 +64,17 @@ export function SettingsRow({
   id?: string;
 }) {
   return (
-    <div id={id} className="flex scroll-mt-28 flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#eff4ff] px-4 py-3.5">
+    <div id={id} className="flex scroll-mt-28 flex-wrap items-center justify-between gap-3 rounded-2xl bg-primary-soft px-4 py-3.5">
       <div className="flex min-w-0 items-center gap-3.5">
-        <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#3525cd] shadow-sm">
+        <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-primary shadow-sm">
           <Icon className="h-5 w-5" strokeWidth={1.8} />
         </span>
         <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-[#0b1c30]">
+          <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-ink">
             {title}
             {badge}
           </p>
-          <div className="text-[13px] text-[#565e74]">{text}</div>
+          <div className="text-[13px] text-muted">{text}</div>
         </div>
       </div>
       {action}
@@ -89,4 +89,4 @@ export function SoonBadge() {
 
 /** The white pill button the prototype uses on its tinted rows. */
 export const rowButton =
-  "inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white px-4 text-sm font-bold text-[#3525cd] shadow-sm ring-1 ring-[#dde5fa] transition-colors hover:bg-[#f6f8ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white px-4 text-sm font-bold text-primary shadow-sm ring-1 ring-line transition-colors hover:bg-surface-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60";

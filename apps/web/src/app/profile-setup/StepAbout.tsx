@@ -23,7 +23,7 @@ interface StepAboutProps {
   usernameStatus: UsernameStatus;
   initials: string;
   avatar: {
-    inputRef: RefObject<HTMLInputElement>;
+    inputRef: RefObject<HTMLInputElement | null>;
     busy: boolean;
     error: string | null;
     choose: (file: File | undefined) => void;

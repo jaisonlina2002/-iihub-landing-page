@@ -5,6 +5,7 @@
  */
 
 import { API_BASE_URL } from './client';
+import { safeServerText, statusMessage } from './user-message';
 
 export type OrgKind = 'organization' | 'institution';
 
@@ -94,7 +95,7 @@ async function call<T = OrgProfileView>(
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new OrgProfileError('Cannot reach the server. Check your connection.');
+    throw new OrgProfileError('We could not reach the server. Check your connection and try again.');
   }
 
   let data: { message?: string | string[] } | null = null;
@@ -105,12 +106,11 @@ async function call<T = OrgProfileView>(
   }
 
   if (!response.ok) {
-    const raw = data?.message;
-    const message = Array.isArray(raw) ? raw.join(', ') : raw;
+    const message = safeServerText(response.status, data?.message);
     throw new OrgProfileError(
       message && response.status !== 401 && response.status !== 403
         ? message
-        : (FALLBACKS[response.status] ?? 'Something went wrong. Please try again.'),
+        : (FALLBACKS[response.status] ?? statusMessage(response.status)),
       response.status,
     );
   }

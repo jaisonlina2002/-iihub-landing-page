@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { PostsError, discardDraft, listDrafts, type PostRecord } from "./api";
+import { displayMessage } from "@/lib/api/user-message";
 
 /** One page per ask; the service allows `limit` up to 50. */
 const PAGE = 20;
@@ -79,7 +80,7 @@ export function useDrafts() {
       } catch (e) {
         setDrafts(before);
         setTotal((n) => n + 1);
-        setError(e instanceof Error ? e.message : "Could not delete the draft.");
+        setError(displayMessage(e, "Could not delete the draft."));
       }
     },
     [drafts],

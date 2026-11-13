@@ -17,6 +17,7 @@ import Avatar from "./Avatar";
 import CertificationsEditor, { validateCertifications } from "./CertificationsEditor";
 import { EDIT_PROFILE_EVENT, announceProfileUpdated, type ProfileSection } from "./profileEvents";
 import { SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
+import { displayMessage } from '@/lib/api/user-message';
 
 /**
  * Edit the whole profile after setup: a left rail picks the section - About
@@ -130,7 +131,7 @@ export default function ProfileEditor() {
       setAvatarError(null);
       getProfileSetup()
         .then((data) => setForm(fromSetup(data)))
-        .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : "Could not load your profile."));
+        .catch((e: unknown) => setLoadError(displayMessage(e, "Could not load your profile.")));
     };
     window.addEventListener(EDIT_PROFILE_EVENT, openDialog);
     return () => window.removeEventListener(EDIT_PROFILE_EVENT, openDialog);
@@ -162,7 +163,7 @@ export default function ProfileEditor() {
       patch({ avatarUrl: await fitAvatar(file) });
       setAvatarTouched(true);
     } catch (error) {
-      setAvatarError(error instanceof Error ? error.message : "We could not use that image.");
+      setAvatarError(displayMessage(error, "We could not use that image."));
     } finally {
       if (fileInput.current) fileInput.current.value = "";
     }
@@ -224,7 +225,7 @@ export default function ProfileEditor() {
       announceProfileUpdated();
       close();
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Something went wrong. Please try again.");
+      setSaveError(displayMessage(error, "Something went wrong. Please try again."));
     } finally {
       setSaving(false);
     }
@@ -237,8 +238,8 @@ export default function ProfileEditor() {
   const aboutUsed = form?.about.length ?? 0;
   const aboutRatio = Math.min(1, aboutUsed / ABOUT_MAX);
   const aboutNearLimit = aboutUsed >= ABOUT_MAX * 0.9;
-  const aboutCount = aboutUsed >= ABOUT_MAX ? "text-rose-600" : aboutNearLimit ? "text-amber-600" : "text-[#565e74]";
-  const aboutMeter = aboutUsed >= ABOUT_MAX ? "bg-rose-500" : aboutNearLimit ? "bg-amber-400" : "bg-[#3525cd]";
+  const aboutCount = aboutUsed >= ABOUT_MAX ? "text-rose-600" : aboutNearLimit ? "text-amber-600" : "text-muted";
+  const aboutMeter = aboutUsed >= ABOUT_MAX ? "bg-rose-500" : aboutNearLimit ? "bg-amber-400" : "bg-primary";
 
   const aboutFields = form ? (
     <div className="space-y-5">
@@ -248,10 +249,10 @@ export default function ProfileEditor() {
         <div className="flex items-start gap-4">
           <Avatar src={form.avatarUrl} name={form.username} size={72} className="ring-4 ring-white shadow-sm" />
           <div className="min-w-0 flex-1">
-            <p className="truncate font-heading text-[15px] font-bold text-[#0b1c30]">@{form.username}</p>
-            <p className="mt-0.5 text-xs leading-5 text-[#565e74]">JPG, PNG or WebP. We crop it to a square for you.</p>
+            <p className="truncate font-heading text-[15px] font-bold text-ink">@{form.username}</p>
+            <p className="mt-0.5 text-xs leading-5 text-muted">JPG, PNG or WebP. We crop it to a square for you.</p>
             <div className="mt-2.5 flex flex-wrap items-center gap-2">
-              <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#3525cd] px-3 text-xs font-bold text-white shadow-sm shadow-indigo-600/20 transition-colors hover:bg-[#2b1ea8] focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#3525cd]">
+              <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-bold text-white shadow-sm shadow-indigo-600/20 transition-colors hover:bg-primary-hover focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary">
                 <Camera className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                 {form.avatarUrl ? "Change photo" : "Add photo"}
                 <input
@@ -269,7 +270,7 @@ export default function ProfileEditor() {
                     patch({ avatarUrl: "" });
                     setAvatarTouched(true);
                   }}
-                  className="inline-flex min-h-[36px] cursor-pointer items-center rounded-xl px-2.5 text-xs font-bold text-[#565e74] transition-colors hover:bg-white/70 hover:text-rose-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3525cd]"
+                  className="inline-flex min-h-[36px] cursor-pointer items-center rounded-xl px-2.5 text-xs font-bold text-muted transition-colors hover:bg-white/70 hover:text-rose-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                 >
                   Remove
                 </button>
@@ -287,7 +288,7 @@ export default function ProfileEditor() {
             <MapPin className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" strokeWidth={2} aria-hidden="true" />
             <input id="edit-location" value={form.location} onChange={(e) => patch({ location: e.target.value })} placeholder="City, State" className={`${inputClass()} pl-10`} />
           </div>
-          <p className="mt-1 text-xs text-[#565e74]">City and state, so people nearby can find you.</p>
+          <p className="mt-1 text-xs text-muted">City and state, so people nearby can find you.</p>
         </div>
 
         <fieldset>
@@ -301,10 +302,10 @@ export default function ProfileEditor() {
                   type="button"
                   aria-pressed={on}
                   onClick={() => patch({ personas: on ? form.personas.filter((p) => p !== persona) : [...form.personas, persona] })}
-                  className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                  className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                     on
-                      ? "border-[#3525cd] bg-[#3525cd] text-white shadow-sm shadow-indigo-600/20"
-                      : "border-slate-300 bg-white text-slate-700 hover:border-[#3525cd] hover:text-[#3525cd]"
+                      ? "border-primary bg-primary text-white shadow-sm shadow-indigo-600/20"
+                      : "border-slate-300 bg-white text-slate-700 hover:border-primary hover:text-primary"
                   }`}
                 >
                   {on ? <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" /> : null}
@@ -313,13 +314,13 @@ export default function ProfileEditor() {
               );
             })}
           </div>
-          <p className="mt-2 text-xs text-[#565e74]">Choose all that apply. They show on your profile.</p>
+          <p className="mt-2 text-xs text-muted">Choose all that apply. They show on your profile.</p>
         </fieldset>
 
         <div>
           <div className="flex items-baseline justify-between gap-3">
             <label htmlFor="edit-about" className="block text-[13px] font-semibold text-slate-700">About me</label>
-            <span className="text-[11px] font-semibold tabular-nums text-[#565e74]">
+            <span className="text-xs font-semibold tabular-nums text-muted">
               {words} {words === 1 ? "word" : "words"}
             </span>
           </div>
@@ -334,8 +335,8 @@ export default function ProfileEditor() {
             className={`${inputClass()} h-auto min-h-[9rem] resize-y py-2.5 leading-6`}
           />
           <div className="mt-1.5 flex items-center justify-between gap-3">
-            <p id="edit-about-help" className="text-xs leading-5 text-[#565e74]">A short introduction is enough. You can change it any time.</p>
-            <span id="edit-about-count" className={`shrink-0 text-[11px] font-semibold tabular-nums ${aboutCount}`}>
+            <p id="edit-about-help" className="text-xs leading-5 text-muted">A short introduction is enough. You can change it any time.</p>
+            <span id="edit-about-count" className={`shrink-0 text-xs font-semibold tabular-nums ${aboutCount}`}>
               {aboutUsed}/{ABOUT_MAX}
             </span>
           </div>
@@ -371,12 +372,12 @@ export default function ProfileEditor() {
       <div role="dialog" aria-modal="true" aria-label={locked ? `Edit ${active.label}` : TITLE} className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div className="flex min-w-0 items-center gap-3">
-            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e5e8ff] text-[#3525cd]">
+            <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e5e8ff] text-primary">
               <User className="h-5 w-5" strokeWidth={2} />
             </span>
             <div className="min-w-0">
               <h2 className="text-base font-extrabold text-[#0F172A]">{locked ? `Edit ${active.label}` : TITLE}</h2>
-              <p className="mt-0.5 text-xs leading-5 text-[#565e74]">
+              <p className="mt-0.5 text-xs leading-5 text-muted">
                 {locked ? "Only this section is being edited here." : "Everything other members see on your profile."}
               </p>
             </div>
@@ -386,7 +387,7 @@ export default function ProfileEditor() {
             onClick={close}
             disabled={saving}
             aria-label="Close editor"
-            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
@@ -409,8 +410,8 @@ export default function ProfileEditor() {
                   type="button"
                   onClick={() => setSection(item.id)}
                   aria-current={on ? "true" : undefined}
-                  className={`flex shrink-0 cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
-                    on ? "bg-[#eef2ff] text-[#3525cd]" : "text-[#0b1c30] hover:bg-[#f8fafc] hover:text-[#3525cd]"
+                  className={`flex shrink-0 cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                    on ? "bg-[#eef2ff] text-primary" : "text-ink hover:bg-[#f8fafc] hover:text-primary"
                   }`}
                 >
                   <item.Icon className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
@@ -442,14 +443,14 @@ export default function ProfileEditor() {
                 className="space-y-5 rounded-2xl border border-[#e3e9fb] bg-white p-4 sm:p-5"
               >
                 <div className="flex items-start gap-3">
-                  <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#eef2ff] text-[#3525cd]">
+                  <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#eef2ff] text-primary">
                     <active.Icon className="h-5 w-5" strokeWidth={2} />
                   </span>
                   <div className="min-w-0">
-                    <h3 id={`edit-${active.id}-heading`} className="font-heading text-[15px] font-bold text-[#0b1c30]">
+                    <h3 id={`edit-${active.id}-heading`} className="font-heading text-[15px] font-bold text-ink">
                       {active.title}
                     </h3>
-                    <p className="mt-0.5 text-xs leading-5 text-[#565e74]">{active.blurb}</p>
+                    <p className="mt-0.5 text-xs leading-5 text-muted">{active.blurb}</p>
                   </div>
                 </div>
                 {sectionBody(active.id)}
@@ -461,16 +462,16 @@ export default function ProfileEditor() {
         <div className="border-t border-slate-200 px-5 py-3">
           {saveError ? <p role="alert" className="mb-2 text-sm font-medium text-rose-700">{saveError}</p> : null}
           <div className="flex items-center justify-between gap-3">
-            <p className="hidden text-xs text-[#565e74] sm:block">{locked ? null : "Every section saves together."}</p>
+            <p className="hidden text-xs text-muted sm:block">{locked ? null : "Every section saves together."}</p>
             <div className="ml-auto flex w-full gap-2 sm:w-auto">
-              <button type="button" onClick={close} disabled={saving} className="min-h-[44px] flex-1 cursor-pointer whitespace-nowrap rounded-xl px-4 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3525cd] sm:flex-none">
+              <button type="button" onClick={close} disabled={saving} className="min-h-[44px] flex-1 cursor-pointer whitespace-nowrap rounded-xl px-4 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:flex-none">
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={save}
                 disabled={saving || !form}
-                className="min-h-[44px] flex-1 cursor-pointer whitespace-nowrap rounded-xl bg-[#3525cd] px-4 text-sm font-bold text-white shadow-md shadow-indigo-600/20 transition-colors hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-6"
+                className="min-h-[44px] flex-1 cursor-pointer whitespace-nowrap rounded-xl bg-primary px-4 text-sm font-bold text-white shadow-md shadow-indigo-600/20 transition-colors hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-6"
               >
                 {saving ? "Saving…" : "Save changes"}
               </button>

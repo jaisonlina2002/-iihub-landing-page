@@ -168,7 +168,7 @@ function TrendAndTopSkeleton() {
           <SkeletonLine soft className="mt-2 h-3 w-64 max-w-full" />
           <div className="mt-3 flex h-44 items-end gap-1">
             {Array.from({ length: 30 }, (_, i) => (
-              <div key={i} style={{ height: `${20 + ((i * 37) % 70)}%` }} className="flex-1 rounded-t bg-[#eff4ff]" />
+              <div key={i} style={{ height: `${20 + ((i * 37) % 70)}%` }} className="flex-1 rounded-t bg-primary-soft" />
             ))}
           </div>
         </div>

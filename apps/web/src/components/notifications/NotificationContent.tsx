@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { formatDate } from '@/lib/preferences';
 import { initialsOf } from '@/lib/text';
+import UserLink from '@/components/app/UserLink';
 import type { NotificationItem } from '@/lib/api/notifications';
 
 import { notificationHeadline, notificationPresentation } from './notification-config';
@@ -35,31 +36,35 @@ export default function NotificationContent({
       <span className="relative mt-0.5 shrink-0">
         {actor?.avatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={actor.avatarUrl} alt="" className={`${avatar} rounded-full object-cover`} />
+          <img loading="lazy" decoding="async" src={actor.avatarUrl} alt="" className={`${avatar} rounded-full object-cover`} />
         ) : actor ? (
           <span
             aria-hidden="true"
-            className={`${avatar} flex items-center justify-center rounded-full bg-[#eef2ff] text-xs font-bold text-[#3525cd]`}
+            className={`${avatar} flex items-center justify-center rounded-full bg-[#eef2ff] text-xs font-bold text-primary`}
           >
             {initialsOf(actor.fullName)}
           </span>
         ) : (
-          <span aria-hidden="true" className={`${avatar} flex items-center justify-center rounded-full bg-[#eef2ff] text-[#3525cd]`}>
+          <span aria-hidden="true" className={`${avatar} flex items-center justify-center rounded-full bg-[#eef2ff] text-primary`}>
             <Icon className="h-4 w-4" strokeWidth={2} />
           </span>
         )}
         {actor ? (
           <span
             aria-hidden="true"
-            className="absolute -bottom-0.5 -right-0.5 flex h-[18px] w-[18px] items-center justify-center rounded-full border-2 border-white bg-[#3525cd] text-white"
+            className="absolute -bottom-0.5 -right-0.5 flex h-[18px] w-[18px] items-center justify-center rounded-full border-2 border-white bg-primary text-white"
           >
             <Icon className="h-2.5 w-2.5" strokeWidth={2.5} />
           </span>
         ) : null}
       </span>
       <span className="min-w-0 flex-1">
-        <span className={`block text-[#0b1c30] ${big ? 'text-sm leading-6' : 'text-[13px] leading-5'} ${notification.isRead ? '' : 'font-medium'}`}>
-          {headline.actorName ? <strong className="font-bold">{headline.actorName}</strong> : null}
+        <span className={`block text-ink ${big ? 'text-sm leading-6' : 'text-[13px] leading-5'} ${notification.isRead ? '' : 'font-medium'}`}>
+          {headline.actorName ? (
+              <UserLink username={actor?.username} className="font-bold">
+                {headline.actorName}
+              </UserLink>
+            ) : null}
           {headline.actorName ? ' ' : null}
           {headline.text}
         </span>
@@ -74,7 +79,7 @@ export default function NotificationContent({
           </span>
         ) : null}
         {match?.alertName ? (
-          <span className="mt-1 inline-block max-w-full truncate rounded-full bg-[#eef2ff] px-2 py-0.5 text-[11px] font-bold text-[#3525cd]">
+          <span className="mt-1 inline-block max-w-full truncate rounded-full bg-[#eef2ff] px-2 py-0.5 text-xs font-bold text-primary">
             Alert: {match.alertName}
           </span>
         ) : null}

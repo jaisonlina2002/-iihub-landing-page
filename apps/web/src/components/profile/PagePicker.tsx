@@ -10,7 +10,7 @@ import type { PageLink } from '@/lib/profile/entries';
 export const PICKER_DEBOUNCE_MS = 250;
 
 /**
- * A name field that can link to an I2Hub page, LinkedIn-style. Typing keeps
+ * A name field that can link to an I2HUB page, LinkedIn-style. Typing keeps
  * the entry as plain text; choosing a suggestion links it (the person then
  * shows on that page's People tab). Editing the text after linking unlinks it,
  * so a link can never point at a page with a different name.
@@ -130,7 +130,7 @@ export default function PagePicker({
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-            Linked to the I2Hub page
+            Linked to the I2HUB page
           </span>
           <span>
             Your name and this role show on its People tab while your profile is public and you are 18 or older.
@@ -153,14 +153,14 @@ export default function PagePicker({
         <ul
           id={listId}
           role="listbox"
-          aria-label="Matching I2Hub pages"
+          aria-label="Matching I2HUB pages"
           className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
         >
           {loading && results.length === 0 ? (
             <li className="px-3 py-2 text-sm text-slate-500">Searching…</li>
           ) : results.length === 0 ? (
             <li className="px-3 py-2 text-sm text-slate-500">
-              No I2Hub page matches. It will be saved as typed.
+              No I2HUB page matches. It will be saved as typed.
             </li>
           ) : (
             results.map((result, index) => (
@@ -179,7 +179,7 @@ export default function PagePicker({
               >
                 {result.logoUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={result.logoUrl} alt="" className="h-8 w-8 rounded-md object-cover" />
+                  <img loading="lazy" decoding="async" src={result.logoUrl} alt="" className="h-8 w-8 rounded-md object-cover" />
                 ) : (
                   <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-100 text-xs font-bold text-slate-600">
                     {result.name.slice(0, 2).toUpperCase()}

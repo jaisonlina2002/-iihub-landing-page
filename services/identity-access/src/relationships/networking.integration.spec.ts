@@ -222,6 +222,28 @@ describeDb('Networking (real database)', () => {
     });
   });
 
+  describe('statuses for many people at once (the feed)', () => {
+    it('answers each person as status() does, in one read, and never reveals a block by them', async () => {
+      const [me, friend, asked, asking, blocker, stranger] = await Promise.all([1, 2, 3, 4, 5, 6].map(() => person()));
+      await connect(me, friend);
+      await relationships.request(me, asked);
+      await relationships.request(asking, me);
+      await relationships.block(blocker, me);
+
+      const all = await relationships.statuses(me, [friend, asked, asking, blocker, stranger, me, friend]);
+      expect(all[friend]!.state).toBe('connected');
+      expect(all[asked]!.state).toBe('outgoing');
+      expect(all[asking]!.state).toBe('incoming');
+      expect(all[blocker]!.state).toBe('none');
+      expect(all[stranger]!.state).toBe('none');
+      expect(all[me]!.state).toBe('self');
+      expect(Object.keys(all)).toHaveLength(6);
+      for (const id of [friend, asked, asking, blocker, stranger]) {
+        expect(all[id]).toEqual(await relationships.status(me, id));
+      }
+    });
+  });
+
   describe('an answer that arrives after the request changed', () => {
     // The row is read before the transaction; these replay that read as it was
     // (still pending) after a block or withdrawal has already landed.

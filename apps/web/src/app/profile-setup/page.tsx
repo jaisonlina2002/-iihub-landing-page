@@ -37,6 +37,7 @@ import type { ResumeOutcome } from "./ResumeUpload";
 import type { FormErrors, ProfileForm } from "./constants";
 import BrandName from '@/components/auth/BrandName';
 import { SetupSkeleton } from '@/components/app/PageSkeletons';
+import { displayMessage } from '@/lib/api/user-message';
 
 const SLIDE_CSS = `
 @keyframes ps-in-fwd { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
@@ -274,7 +275,7 @@ export default function ProfileSetupPage() {
       setAvatarTouched(true);
     } catch (error) {
       setAvatarError(
-        error instanceof Error ? error.message : "We could not use that image."
+        displayMessage(error, "We could not use that image.")
       );
     } finally {
       setAvatarBusy(false);
@@ -459,9 +460,7 @@ export default function ProfileSetupPage() {
       return true;
     } catch (error) {
       setSaveError(
-        error instanceof Error
-          ? error.message
-          : "Something went wrong. Please try again."
+        displayMessage(error, "Something went wrong. Please try again.")
       );
       return false;
     } finally {
@@ -557,7 +556,7 @@ export default function ProfileSetupPage() {
       <div className="relative flex shrink-0 items-center justify-between gap-4 max-sm:px-4 max-sm:py-3">
         <Link
           href="/"
-          aria-label="I2Hub home"
+          aria-label="I2HUB home"
           className="flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
         >
           <LogoMark />

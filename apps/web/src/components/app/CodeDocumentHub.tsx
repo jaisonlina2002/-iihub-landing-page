@@ -14,6 +14,7 @@ import {
   savedRepoUrls,
   type RepoUrls,
 } from "@/lib/posts/nda";
+import { displayMessage } from "@/lib/api/user-message";
 
 /**
  * The "📁 Code & Document Hub" panel of a feed card, laid out like the
@@ -65,7 +66,7 @@ export function PatentBadge({ status }: { status: PatentStatus }) {
   if (status === "NONE") return null;
   const copy = STATUS_COPY[status];
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold ${copy.badge}`}>
+    <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-xs font-bold ${copy.badge}`}>
       <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3z" />
       </svg>
@@ -135,7 +136,7 @@ function pdfFileName(title: string | null | undefined): string {
   return base ? `${base}.pdf` : "research-document.pdf";
 }
 
-const sectionLabel = "block text-[9px] font-bold uppercase tracking-widest text-[#777587]";
+const sectionLabel = "block text-[11px] font-bold uppercase tracking-widest text-[#777587]";
 
 /**
  * The digital signature modal (home.html's nda-request-modal): the patent
@@ -176,7 +177,7 @@ function NdaSignatureModal({
         setBalanceError(null);
       } else {
         setBalance(null);
-        setBalanceError("Your token balance could not be checked right now.");
+        setBalanceError("We could not check your token balance. Please try again.");
       }
     });
     return () => {
@@ -191,11 +192,11 @@ function NdaSignatureModal({
       return;
     }
     if (balance === null) {
-      setError(balanceError ?? "Your token balance could not be checked right now.");
+      setError(balanceError ?? "We could not check your token balance. Please try again.");
       return;
     }
     if (balance < NDA_TOKEN_COST) {
-      setError("Ledger limit warning: Recharge additional tokens to continue.");
+      setError(`You need ${NDA_TOKEN_COST} tokens to sign this NDA. Add tokens in your wallet, then try again.`);
       return;
     }
     setSigning(true);
@@ -204,7 +205,7 @@ function NdaSignatureModal({
       await sign(name);
       onClose();
     } catch (cause) {
-      setError(cause instanceof Error && cause.message ? cause.message : "Could not sign the NDA. Try again.");
+      setError(displayMessage(cause, "Could not sign the NDA. Please try again."));
     } finally {
       setSigning(false);
     }
@@ -223,7 +224,7 @@ function NdaSignatureModal({
             <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-rose-500" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4" />
             </svg>
-            <h3 id="nda-modal-title" className="text-sm font-extrabold text-[#0b1c30]">
+            <h3 id="nda-modal-title" className="text-sm font-extrabold text-ink">
               Protected Intellectual Property
             </h3>
           </div>
@@ -237,15 +238,15 @@ function NdaSignatureModal({
           </button>
         </div>
 
-        <p className="text-xs leading-relaxed text-[#565e74]">
-          The author has flagged this project as <strong className="text-[#0b1c30]">{statusLabel}</strong>
+        <p className="text-xs leading-relaxed text-muted">
+          The author has flagged this project as <strong className="text-ink">{statusLabel}</strong>
           {authorName ? ` (authored by ${authorName})` : ""}. System rules require you to sign a secure digital NDA
-          (Non-Disclosure Agreement) and exchange <strong className="text-[#0b1c30]">{NDA_TOKEN_COST} tokens</strong> to
+          (Non-Disclosure Agreement) and exchange <strong className="text-ink">{NDA_TOKEN_COST} tokens</strong> to
           gain developer folder access.
         </p>
 
-        <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-[11px] text-[#565e74]">
-          <span className="block text-[9px] font-bold uppercase text-rose-600">NDA clauses summary</span>
+        <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-muted">
+          <span className="block text-[11px] font-bold uppercase text-rose-600">NDA clauses summary</span>
           <p>1. You promise not to reproduce or copy the protected files.</p>
           <p>2. The IP stays under the author&apos;s ownership.</p>
           <p>3. This signature is recorded against the post as an audit entry.</p>
@@ -256,11 +257,11 @@ function NdaSignatureModal({
             Wallet Token Ledger: <span aria-hidden="true">🪙</span>{" "}
             {balance !== null ? balance : balanceError ? "—" : "…"}
           </span>
-          <span className="text-[10px] font-semibold">costs {NDA_TOKEN_COST} tokens</span>
+          <span className="text-xs font-semibold">costs {NDA_TOKEN_COST} tokens</span>
         </div>
 
         <div className="space-y-1">
-          <label htmlFor="nda-signature" className="block text-[10px] font-bold uppercase text-slate-500">
+          <label htmlFor="nda-signature" className="block text-[11px] font-bold uppercase text-slate-500">
             Input Electronic Signature to Unlock
           </label>
           <input
@@ -275,7 +276,7 @@ function NdaSignatureModal({
         </div>
 
         {error ? (
-          <p role="alert" className="text-[11px] font-medium text-rose-600">
+          <p role="alert" className="text-xs font-medium text-rose-600">
             {error}
           </p>
         ) : null}
@@ -399,19 +400,19 @@ export default function CodeDocumentHub({
     return (
       <div className="space-y-2">
         <PatentBadge status={status} />
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-[#c3ceec] bg-white p-5 text-center">
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong bg-white p-5 text-center">
           <svg viewBox="0 0 24 24" className="h-6 w-6 text-rose-500" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4" />
           </svg>
-          <p className="text-xs font-extrabold text-[#0b1c30]">Code &amp; Document Hub is Protected</p>
-          <p className="max-w-xs text-[10px] leading-relaxed text-[#565e74]">
-            This project is tagged <strong className="text-[#0b1c30]">{copy.label}</strong>. Sign a digital NDA (costs{" "}
+          <p className="text-xs font-extrabold text-ink">Code &amp; Document Hub is Protected</p>
+          <p className="max-w-xs text-xs leading-relaxed text-muted">
+            This project is tagged <strong className="text-ink">{copy.label}</strong>. Sign a digital NDA (costs{" "}
             {NDA_TOKEN_COST} tokens) to reveal the GitHub link, Google Drive link, research PDFs, and hardware demo video.
           </p>
           <button
             type="button"
             onClick={() => setModalOpen(true)}
-            className="mt-1 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-[10px] font-bold text-white shadow transition-colors hover:bg-rose-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
+            className="mt-1 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow transition-colors hover:bg-rose-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
           >
             Sign NDA to Unlock
           </button>
@@ -434,11 +435,11 @@ export default function CodeDocumentHub({
       {gated ? (
         <div className="flex flex-wrap items-center gap-2">
           <PatentBadge status={status} />
-          <span className="text-[10px] text-[#565e74]">
+          <span className="text-xs text-muted">
             {post.mine === true ? "Visible to you as the author." : "Unlocked with your NDA."}
           </span>
           {deducted > 0 ? (
-            <span className="text-[10px] font-semibold text-[#565e74]">
+            <span className="text-xs font-semibold text-muted">
               {deducted} tokens deducted from your wallet ledger.
             </span>
           ) : null}
@@ -446,7 +447,7 @@ export default function CodeDocumentHub({
       ) : null}
 
       {nothing ? (
-        <p className="rounded-lg border border-dashed border-[#c3ceec] bg-white px-3 py-2.5 text-[11px] text-[#565e74]">
+        <p className="rounded-lg border border-dashed border-line-strong bg-white px-3 py-2.5 text-xs text-muted">
           No research document, repositories or demo video are linked to this post yet.
         </p>
       ) : null}
@@ -457,24 +458,24 @@ export default function CodeDocumentHub({
           {links.pdf ? (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white p-2.5">
               <span className="flex min-w-0 items-center gap-2">
-                <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-[9px] font-bold text-rose-600">
+                <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-xs font-bold text-rose-600">
                   PDF
                 </span>
                 <span className="min-w-0">
                   <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="block truncate text-xs font-bold text-[#0b1c30]">{pdfFileName(post.title)}</span>
-                    <span className="shrink-0 rounded-full bg-[#0F172A] px-2 py-0.5 text-[9px] font-bold text-white">
+                    <span className="block truncate text-xs font-bold text-ink">{pdfFileName(post.title)}</span>
+                    <span className="shrink-0 rounded-full bg-[#0F172A] px-2 py-0.5 text-xs font-bold text-white">
                       Watermarked PDF
                     </span>
                   </span>
-                  <span className="block truncate font-mono text-[9px] text-[#777587]">{hostOf(links.pdf)}</span>
+                  <span className="block truncate font-mono text-xs text-[#777587]">{hostOf(links.pdf)}</span>
                 </span>
               </span>
               <a
                 href={links.pdf}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="shrink-0 rounded-lg bg-[#0F172A] px-3 py-1.5 text-[10px] font-bold text-white shadow hover:bg-[#1E293B]"
+                className="shrink-0 rounded-lg bg-[#0F172A] px-3 py-1.5 text-xs font-bold text-white shadow hover:bg-[#1E293B]"
               >
                 Open PDF<span className="sr-only"> (opens in a new tab)</span>
               </a>
@@ -482,10 +483,10 @@ export default function CodeDocumentHub({
           ) : null}
           {files > 0 ? (
             <Link href={`/post/${post.id}`} className="flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white p-2.5 hover:border-[#c3c0ff]">
-              <span className="text-xs font-bold text-[#0b1c30]">
+              <span className="text-xs font-bold text-ink">
                 {files} {files === 1 ? "file" : "files"} attached
               </span>
-              <span className="text-[10px] font-semibold text-[#3525cd]">Open post to download</span>
+              <span className="text-xs font-semibold text-primary">Open post to download</span>
             </Link>
           ) : null}
         </div>
@@ -500,10 +501,10 @@ export default function CodeDocumentHub({
                 href={links.github}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-between gap-2 rounded-lg bg-[#0F172A] px-3 py-2 text-left text-[11px] font-bold text-white shadow hover:bg-[#1E293B]"
+                className="flex items-center justify-between gap-2 rounded-lg bg-[#0F172A] px-3 py-2 text-left text-xs font-bold text-white shadow hover:bg-[#1E293B]"
               >
                 <span className="shrink-0">GitHub Repo</span>
-                <span className="truncate font-mono text-[9px] text-slate-300">{shortUrl(links.github)}</span>
+                <span className="truncate font-mono text-xs text-slate-300">{shortUrl(links.github)}</span>
                 <span className="sr-only"> (opens in a new tab)</span>
               </a>
             ) : null}
@@ -512,10 +513,10 @@ export default function CodeDocumentHub({
                 href={links.drive}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-between gap-2 rounded-lg bg-[#24a0ed] px-3 py-2 text-left text-[11px] font-bold text-white shadow hover:brightness-95"
+                className="flex items-center justify-between gap-2 rounded-lg bg-[#24a0ed] px-3 py-2 text-left text-xs font-bold text-white shadow hover:brightness-95"
               >
                 <span className="shrink-0">Google Drive</span>
-                <span className="truncate font-mono text-[9px] text-blue-100">{hostOf(links.drive)}</span>
+                <span className="truncate font-mono text-xs text-blue-100">{hostOf(links.drive)}</span>
                 <span className="sr-only"> (opens in a new tab)</span>
               </a>
             ) : null}
@@ -524,11 +525,11 @@ export default function CodeDocumentHub({
           {/* The author's live repository anchors (prototype's author view). */}
           {post.mine === true ? (
             <div className="space-y-2 rounded-xl border border-indigo-100 bg-indigo-50/50 p-2.5">
-              <span className="block text-[9px] font-bold uppercase text-indigo-700">
+              <span className="block text-[11px] font-bold uppercase text-indigo-700">
                 Adjust repository anchors (author view)
               </span>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <label htmlFor="repo-github" className="space-y-1 text-[10px] font-semibold text-[#777587]">
+                <label htmlFor="repo-github" className="space-y-1 text-xs font-semibold text-[#777587]">
                   GitHub Link
                   <input
                     id="repo-github"
@@ -539,10 +540,10 @@ export default function CodeDocumentHub({
                       setRepoSaved(false);
                     }}
                     placeholder="https://github.com/org/repo"
-                    className="w-full rounded-lg border border-slate-300 bg-white p-1.5 font-mono text-[11px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full rounded-lg border border-slate-300 bg-white p-1.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </label>
-                <label htmlFor="repo-drive" className="space-y-1 text-[10px] font-semibold text-[#777587]">
+                <label htmlFor="repo-drive" className="space-y-1 text-xs font-semibold text-[#777587]">
                   Google Drive Link
                   <input
                     id="repo-drive"
@@ -553,12 +554,12 @@ export default function CodeDocumentHub({
                       setRepoSaved(false);
                     }}
                     placeholder="https://drive.google.com/drive/folders/…"
-                    className="w-full rounded-lg border border-slate-300 bg-white p-1.5 font-mono text-[11px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full rounded-lg border border-slate-300 bg-white p-1.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </label>
               </div>
               {repoError ? (
-                <p role="alert" className="text-[10px] font-medium text-rose-600">
+                <p role="alert" className="text-xs font-medium text-rose-600">
                   {repoError}
                 </p>
               ) : null}
@@ -566,12 +567,12 @@ export default function CodeDocumentHub({
                 <button
                   type="button"
                   onClick={saveRepos}
-                  className="cursor-pointer rounded-lg bg-indigo-600 px-3 py-1.5 text-[10px] font-extrabold text-white shadow hover:bg-indigo-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-300"
+                  className="cursor-pointer rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-extrabold text-white shadow hover:bg-indigo-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-300"
                 >
                   Save Repo URLs
                 </button>
                 {repoSaved ? (
-                  <span role="status" className="text-[10px] font-semibold text-emerald-700">
+                  <span role="status" className="text-xs font-semibold text-emerald-700">
                     Repo URLs saved.
                   </span>
                 ) : null}
@@ -599,7 +600,7 @@ export default function CodeDocumentHub({
           ) : embed?.kind === "video" ? (
             <video src={embed.src} controls preload="metadata" className="aspect-video w-full rounded-lg bg-[#0F172A]" />
           ) : null}
-          <a href={links.demo} target="_blank" rel="noopener noreferrer" className="inline-block text-[10px] font-semibold text-[#3525cd] hover:underline">
+          <a href={links.demo} target="_blank" rel="noopener noreferrer" className="inline-block text-xs font-semibold text-primary hover:underline">
             {embed ? "Open the video" : `Watch the demo on ${hostOf(links.demo)}`}
             <span className="sr-only"> (opens in a new tab)</span>
           </a>

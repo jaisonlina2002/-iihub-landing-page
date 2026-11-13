@@ -38,11 +38,11 @@ import { formatDate } from '@/lib/preferences';
 import { SkeletonRegion } from '@/components/ui/Skeleton';
 
 const BUTTON =
-  'inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-50';
-const PRIMARY = `${BUTTON} bg-[#3525cd] text-white hover:bg-[#2b1ea8]`;
-const QUIET = `${BUTTON} border border-[#c3ceec] bg-white text-[#2b3a55] hover:bg-[#f4f7ff]`;
+  'inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50';
+const PRIMARY = `${BUTTON} bg-primary text-white hover:bg-primary-hover`;
+const QUIET = `${BUTTON} border border-line-strong bg-white text-[#2b3a55] hover:bg-[#f4f7ff]`;
 const INPUT =
-  'h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-[#3525cd] focus:ring-4 focus:ring-[#3525cd]/15';
+  'h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-primary focus:ring-4 focus:ring-primary/15';
 
 function Switch({ checked, label, disabled, onChange }: { checked: boolean; label: string; disabled?: boolean; onChange: (value: boolean) => void }) {
   return (
@@ -53,7 +53,7 @@ function Switch({ checked, label, disabled, onChange }: { checked: boolean; labe
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-50 ${checked ? 'bg-[#3525cd]' : 'bg-slate-300'}`}
+      className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 ${checked ? 'bg-primary' : 'bg-slate-300'}`}
     >
       <span aria-hidden="true" className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${checked ? 'left-[22px]' : 'left-0.5'}`} />
     </button>
@@ -62,7 +62,7 @@ function Switch({ checked, label, disabled, onChange }: { checked: boolean; labe
 
 function Chip({ children, onRemove, remove }: { children: ReactNode; onRemove: () => void; remove: string }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-[#eef2ff] py-1 pl-3 pr-1.5 text-[13px] font-semibold text-[#3525cd]">
+    <span className="inline-flex items-center gap-1 rounded-full bg-[#eef2ff] py-1 pl-3 pr-1.5 text-[13px] font-semibold text-primary">
       {children}
       <button type="button" aria-label={remove} onClick={onRemove} className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full hover:bg-[#dfe3ff]">
         <X className="h-3 w-3" strokeWidth={2.5} aria-hidden="true" />
@@ -205,7 +205,7 @@ function Pills({ label, options, selected, onChange }: { label: string; options:
               type="button"
               aria-pressed={on}
               onClick={() => onChange(on ? selected.filter((x) => x !== o.id) : [...selected, o.id])}
-              className={`min-h-[34px] cursor-pointer rounded-full border px-3 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${on ? 'border-[#3525cd] bg-[#3525cd] text-white' : 'border-[#c3ceec] bg-white text-[#2b3a55] hover:bg-[#f4f7ff]'}`}
+              className={`min-h-[34px] cursor-pointer rounded-full border px-3 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${on ? 'border-primary bg-primary text-white' : 'border-line-strong bg-white text-[#2b3a55] hover:bg-[#f4f7ff]'}`}
             >
               {o.label}
             </button>
@@ -219,7 +219,7 @@ function Pills({ label, options, selected, onChange }: { label: string; options:
 function CheckLine({ checked, onChange, children }: { checked: boolean; onChange: (value: boolean) => void; children: ReactNode }) {
   return (
     <label className="mb-2 flex cursor-pointer items-center gap-2 text-sm text-slate-800">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-4 w-4 cursor-pointer accent-[#3525cd]" />
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-4 w-4 cursor-pointer accent-primary" />
       {children}
     </label>
   );
@@ -271,7 +271,7 @@ function AlertEditor({
     }
   };
 
-  const wrap = 'space-y-4 rounded-2xl border border-[#c3ceec] bg-[#f8faff] p-4 sm:p-5';
+  const wrap = 'space-y-4 rounded-2xl border border-line-strong bg-[#f8faff] p-4 sm:p-5';
 
   if (stage === 'write') {
     return (
@@ -291,7 +291,7 @@ function AlertEditor({
             rows={3}
             onChange={(e) => set({ text: e.target.value })}
             placeholder="Data Analyst jobs around Trichy"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 outline-none focus:border-[#3525cd] focus:ring-4 focus:ring-[#3525cd]/15 sm:text-sm"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 outline-none focus:border-primary focus:ring-4 focus:ring-primary/15 sm:text-sm"
           />
         </Field>
         <p className="text-xs leading-5 text-slate-500">
@@ -311,7 +311,7 @@ function AlertEditor({
           </button>
           <button
             type="button"
-            className="min-h-[40px] cursor-pointer px-2 text-sm font-semibold text-[#3525cd] hover:underline"
+            className="min-h-[40px] cursor-pointer px-2 text-sm font-semibold text-primary hover:underline"
             onClick={() => {
               setNotes([]);
               setStage('review');
@@ -342,7 +342,7 @@ function AlertEditor({
         <div className="rounded-xl bg-white p-3 text-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">You wrote</p>
           <p className="mt-1 break-words text-slate-900">&ldquo;{draft.text.trim()}&rdquo;</p>
-          <button type="button" className="mt-1 cursor-pointer text-[13px] font-semibold text-[#3525cd] hover:underline" onClick={() => setStage('write')}>
+          <button type="button" className="mt-1 cursor-pointer text-[13px] font-semibold text-primary hover:underline" onClick={() => setStage('write')}>
             Change my sentence
           </button>
         </div>
@@ -350,7 +350,7 @@ function AlertEditor({
 
       <div aria-label="What we understood" className="rounded-xl bg-white p-3 text-sm">
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">We will tell you about</p>
-        <p className="mt-1 text-[#0b1c30]">{hasConditions(toConditions(draft)) ? describeAlert(toConditions(draft), { school: {}, org: {} }) : 'Nothing yet. Choose at least one condition below.'}</p>
+        <p className="mt-1 text-ink">{hasConditions(toConditions(draft)) ? describeAlert(toConditions(draft), { school: {}, org: {} }) : 'Nothing yet. Choose at least one condition below.'}</p>
       </div>
 
       {notes.length ? (
@@ -410,7 +410,7 @@ function AlertEditor({
       </CheckLine>
 
       <details className="rounded-xl border border-[#e0e7fb] bg-white p-3">
-        <summary className="cursor-pointer text-sm font-semibold text-[#0b1c30]">More options: who wrote the post</summary>
+        <summary className="cursor-pointer text-sm font-semibold text-ink">More options: who wrote the post</summary>
         <div className="mt-3 space-y-4">
           <PlacePicker
             kind="school"
@@ -437,7 +437,7 @@ function AlertEditor({
       <fieldset className="rounded-xl bg-white p-3 text-sm text-slate-700">
         <legend className="px-1 text-[13px] font-semibold text-slate-700">How do you want to hear?</legend>
         <p className="mt-1.5 flex items-start gap-2">
-          <Bell className="mt-0.5 h-4 w-4 shrink-0 text-[#3525cd]" aria-hidden="true" />
+          <Bell className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
           <span>
             <span className="font-semibold text-slate-900">Every match is kept in this window for 60 days.</span>
             <span className="block text-xs text-slate-500">It also appears in your notifications, unless you switch those off in the notification settings.</span>
@@ -449,7 +449,7 @@ function AlertEditor({
             checked={draft.email}
             disabled={emailBlocked && !initial.email}
             onChange={(e) => set({ email: e.target.checked })}
-            className="mt-0.5 h-4 w-4 accent-[#3525cd]"
+            className="mt-0.5 h-4 w-4 accent-primary"
           />
           <span>
             Also email me these matches in my daily digest
@@ -523,7 +523,7 @@ export default function CustomAlertsCard({ onViewMatches }: { onViewMatches?: (r
       <SkeletonRegion label="Loading your alerts…" testId="settings-card-skeleton" className="py-1">
         <div className="space-y-3">
           {[0, 1].map((index) => (
-            <div key={index} className="flex h-14 items-center justify-between gap-3 rounded-lg bg-[#eff4ff] px-4">
+            <div key={index} className="flex h-14 items-center justify-between gap-3 rounded-lg bg-primary-soft px-4">
               <div className="h-3.5 w-2/5 rounded bg-white" />
               <div className="h-6 w-11 rounded-full bg-white" />
             </div>
@@ -587,9 +587,9 @@ export default function CustomAlertsCard({ onViewMatches }: { onViewMatches?: (r
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-[#565e74]">
+      <p className="text-sm text-muted">
         Describe what you want to hear about, in your own words. Each alert tells you when a new post matches.{' '}
-        <span className="font-semibold text-[#0b1c30]">
+        <span className="font-semibold text-ink">
           {data.items.length} of {data.limits.alerts} alerts · {emailCount} by email
         </span>
       </p>
@@ -601,7 +601,7 @@ export default function CustomAlertsCard({ onViewMatches }: { onViewMatches?: (r
       ) : null}
 
       {data.items.length === 0 && editing === null ? (
-        <p className="rounded-2xl border border-dashed border-[#c3ceec] px-4 py-6 text-center text-sm text-slate-500">
+        <p className="rounded-2xl border border-dashed border-line-strong px-4 py-6 text-center text-sm text-slate-500">
           You have no alerts yet. Create one, for example &quot;Data Analyst jobs around Trichy&quot;.
         </p>
       ) : null}
@@ -616,14 +616,14 @@ export default function CustomAlertsCard({ onViewMatches }: { onViewMatches?: (r
             <li key={alert.id} className={`rounded-2xl border border-[#e6ecfb] px-4 py-3 ${alert.enabled ? '' : 'opacity-70'}`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="break-words text-[15px] font-semibold text-[#0b1c30]">{alert.name}</p>
-                  <p className="mt-0.5 break-words text-[13px] leading-5 text-[#565e74]">{describeAlert(alert.conditions, data.labels)}</p>
+                  <p className="break-words text-[15px] font-semibold text-ink">{alert.name}</p>
+                  <p className="mt-0.5 break-words text-[13px] leading-5 text-muted">{describeAlert(alert.conditions, data.labels)}</p>
                   {alert.originalQuery ? <p className="mt-0.5 break-words text-xs italic text-slate-500">You wrote: &ldquo;{alert.originalQuery}&rdquo;</p> : null}
-                  <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#eef2ff] px-2 py-0.5 text-[#3525cd]">
+                  <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#eef2ff] px-2 py-0.5 text-primary">
                       <Bell className="h-3 w-3" aria-hidden="true" /> In your notifications
                     </span>
-                    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${alert.email ? 'bg-[#eef2ff] text-[#3525cd]' : 'bg-slate-100 text-slate-600'}`}>
+                    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${alert.email ? 'bg-[#eef2ff] text-primary' : 'bg-slate-100 text-slate-600'}`}>
                       <Mail className="h-3 w-3" aria-hidden="true" /> {alert.email ? 'Email on' : 'Email off'}
                     </span>
                     <span className={`rounded-full px-2 py-0.5 ${alert.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>{alert.enabled ? 'Active' : 'Paused'}</span>
@@ -641,11 +641,11 @@ export default function CustomAlertsCard({ onViewMatches }: { onViewMatches?: (r
                 <button
                   type="button"
                   onClick={() => viewMatches(alert.id)}
-                  className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg px-2 text-[13px] font-semibold text-[#3525cd] hover:bg-[#eef2ff]"
+                  className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg px-2 text-[13px] font-semibold text-primary hover:bg-[#eef2ff]"
                 >
                   <History className="h-3.5 w-3.5" aria-hidden="true" /> View matches
                 </button>
-                <button type="button" className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg px-2 text-[13px] font-semibold text-[#3525cd] hover:bg-[#eef2ff]" onClick={() => { setFormError(null); setEditing(alert.id); }}>
+                <button type="button" className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg px-2 text-[13px] font-semibold text-primary hover:bg-[#eef2ff]" onClick={() => { setFormError(null); setEditing(alert.id); }}>
                   <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
                 </button>
                 {confirmDelete === alert.id ? (
@@ -675,7 +675,7 @@ export default function CustomAlertsCard({ onViewMatches }: { onViewMatches?: (r
           <button type="button" disabled={full} className={PRIMARY} onClick={() => { setFormError(null); setEditing('new'); }}>
             <Plus className="h-4 w-4" aria-hidden="true" /> Create an alert
           </button>
-          <button type="button" onClick={() => viewMatches()} className="cursor-pointer text-sm font-semibold text-[#3525cd] hover:underline">
+          <button type="button" onClick={() => viewMatches()} className="cursor-pointer text-sm font-semibold text-primary hover:underline">
             See all matching posts
           </button>
           {overLimit ? (

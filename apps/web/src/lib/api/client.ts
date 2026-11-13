@@ -1,6 +1,7 @@
 import axios, { type AxiosInstance } from 'axios';
 
 import { refreshSessionOnce } from './sessionRefresh';
+import { GENERIC_MESSAGE, NETWORK_MESSAGE, TIMEOUT_MESSAGE, isDisplaySafe, userMessage } from './user-message';
 
 /**
  * Base URL of the backend API.
@@ -33,13 +34,17 @@ export function resolveTimeoutMs(): number {
  * Normalised error raised by the response interceptor.
  *
  * Every failure — timeout, network/CORS failure, HTTP error status or a
- * non-`Error` rejection — arrives at the caller as an `ApiError` with a
- * human-readable `message`, so UI code never has to inspect Axios internals.
+ * non-`Error` rejection — arrives at the caller as an `ApiError` whose
+ * `message` is a plain sentence a person can read (see user-message.ts), so
+ * UI code can show it as it is. The technical description (status line, URL,
+ * timeout) is in `detail`, for logs and debugging only.
  */
 export class ApiError extends Error {
   readonly status?: number;
   readonly code?: string;
   readonly url?: string;
+  /** Developer-facing description of the failure. Never shown on screen. */
+  readonly detail?: string;
 
   constructor(
     message: string,
@@ -47,6 +52,7 @@ export class ApiError extends Error {
       status?: number;
       code?: string;
       url?: string;
+      detail?: string;
       cause?: unknown;
     } = {}
   ) {
@@ -58,6 +64,7 @@ export class ApiError extends Error {
     this.status = options.status;
     this.code = options.code;
     this.url = options.url;
+    this.detail = options.detail;
   }
 }
 
@@ -65,11 +72,15 @@ export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
 }
 
-/** Extracts a display-ready message from anything thrown by the client. */
+/**
+ * Extracts a message that is safe to show from anything thrown. An ApiError's
+ * message is already plain; any other error's text is shown only when it
+ * reads like a sentence for people, never a raw technical one.
+ */
 export function getErrorMessage(error: unknown): string {
   if (isApiError(error)) return error.message;
-  if (error instanceof Error) return error.message;
-  return 'Unexpected API error';
+  if (error instanceof Error && isDisplaySafe(error.message)) return error.message;
+  return GENERIC_MESSAGE;
 }
 
 function toApiError(error: unknown, baseURL: string): ApiError {
@@ -81,27 +92,41 @@ function toApiError(error: unknown, baseURL: string): ApiError {
     const statusText = error.response?.statusText;
 
     if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
-      return new ApiError(
-        `Request to ${url} timed out after ${resolveTimeoutMs()}ms`,
-        { code: error.code, url, cause: error }
-      );
+      return new ApiError(TIMEOUT_MESSAGE, {
+        code: error.code,
+        url,
+        detail: `Request to ${url} timed out after ${resolveTimeoutMs()}ms`,
+        cause: error,
+      });
     }
 
     if (error.response) {
-      return new ApiError(
-        `API responded with ${status}${statusText ? ` ${statusText}` : ''} for ${url}`,
-        { status, code: error.code, url, cause: error }
-      );
+      // The server's own sentence when it is written for people (a 4xx such
+      // as "This link has expired"); otherwise the plain sentence for the status.
+      const body = error.response.data as { message?: unknown } | undefined;
+      return new ApiError(userMessage(status, body?.message), {
+        status,
+        code: error.code,
+        url,
+        detail: `API responded with ${status}${statusText ? ` ${statusText}` : ''} for ${url}`,
+        cause: error,
+      });
     }
 
-    return new ApiError(
-      `Cannot reach the API at ${url}. The server refused the connection, ` +
+    return new ApiError(NETWORK_MESSAGE, {
+      code: error.code,
+      url,
+      detail:
+        `Cannot reach the API at ${url}. The server refused the connection, ` +
         `the host is unreachable, or the request was blocked by CORS.`,
-      { code: error.code, url, cause: error }
-    );
+      cause: error,
+    });
   }
 
-  return new ApiError(getErrorMessage(error), { cause: error });
+  return new ApiError(getErrorMessage(error), {
+    detail: error instanceof Error ? error.message : String(error),
+    cause: error,
+  });
 }
 
 export interface CreateApiClientOptions {
