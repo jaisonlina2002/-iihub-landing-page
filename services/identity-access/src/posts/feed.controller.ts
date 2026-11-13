@@ -79,6 +79,18 @@ export class FeedController {
     return this.engagement.setReshare(session.userId, postId, false).then((stats) => ({ stats }));
   }
 
+  /**
+   * Apply to a job or internship opening. The post's author hears that
+   * someone is interested; the applicant is told their request went through.
+   * Asking twice answers that the request is in - it never sends a second
+   * notification.
+   */
+  @Post(':postId/apply')
+  @HttpCode(200)
+  apply(@CurrentSession() session: SessionPrincipal, @Param('postId', ParseUUIDPipe) postId: string) {
+    return this.engagement.applyToPost(session.userId, postId);
+  }
+
   /** Top-level comments, oldest first, keyset-paged; each carries its replyCount. */
   @Get(':postId/comments')
   comments(

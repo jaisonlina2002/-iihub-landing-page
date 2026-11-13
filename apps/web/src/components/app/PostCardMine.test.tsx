@@ -47,4 +47,12 @@ describe('author drawer on one\'s own post', () => {
     expect(screen.getByTestId('other-panel')).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: "Asha Rao's profile" })).toBeInTheDocument();
   });
+
+  it('opens the same drawer from the author name, instead of a link to the profile page', () => {
+    render(<PostCard post={cardWithMine(false)} viewerName="Asha Rao" />);
+    // The profile belongs beside the feed, not in the middle of it.
+    expect(screen.queryByRole('link', { name: 'Asha Rao' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Asha Rao' }));
+    expect(screen.getByTestId('other-panel')).toBeInTheDocument();
+  });
 });

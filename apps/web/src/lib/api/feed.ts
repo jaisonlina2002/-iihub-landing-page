@@ -129,6 +129,11 @@ export interface FeedPost {
    * Older servers send none, and no post is treated as the reader's.
    */
   mine?: boolean;
+  /**
+   * True when the reader has already applied to this opening: the server
+   * knows it, so the Apply button comes back dimmed and asks for nothing more.
+   */
+  applied?: boolean;
 }
 
 /** One file attached to a post, as the feed list sends it: metadata and scan only. */
@@ -349,6 +354,7 @@ export function parsePost(raw: unknown): FeedPost | null {
     // Absent (undefined) on an older server, so every post reads as not mine
     // and nobody but the author is ever offered Edit.
     mine: r['mine'] === undefined ? undefined : r['mine'] === true,
+    applied: r['applied'] === undefined ? undefined : r['applied'] === true,
   };
 }
 

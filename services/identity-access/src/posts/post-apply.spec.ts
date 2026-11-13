@@ -1,0 +1,103 @@
+import { describe, expect, it, jest } from '@jest/globals';
+
+import { NotificationType } from '../notifications/notification-types';
+import type { NotificationsService } from '../notifications/notifications.service';
+import type { PrismaService } from '../prisma/prisma.service';
+import { EngagementService } from './engagement.service';
+
+const POST_AUTHOR = '00000000-0000-4000-8000-0000000000a1';
+const APPLICANT = '00000000-0000-4000-8000-0000000000a2';
+const POST = '00000000-0000-4000-8000-0000000000c3';
+
+type Application = { postId: string; applicantId: string };
+
+/**
+ * Prisma, just enough for the Apply button: one post, one application table.
+ */
+function setup(opts: { postType?: string; authorId?: string; existing?: boolean } = {}) {
+  const applications: Application[] = [];
+  if (opts.existing) applications.push({ postId: POST, applicantId: APPLICANT });
+  const prisma = {
+    post: {
+      findFirst: jest.fn(async () => ({
+        id: POST,
+        authorId: opts.authorId ?? POST_AUTHOR,
+        title: 'UI/UX design intern',
+        postType: opts.postType ?? 'internship_opening',
+      })),
+    },
+    postApplication: {
+      findUnique: jest.fn(async ({ where }: { where: { postId_applicantId: { postId: string; applicantId: string } } }) =>
+        applications.find(
+          (a) =>
+            a.postId === where.postId_applicantId.postId &&
+            a.applicantId === where.postId_applicantId.applicantId,
+        ) ?? null,
+      ),
+      create: jest.fn(async ({ data }: { data: Application }) => {
+        applications.push(data);
+        return { id: 'app-1', ...data };
+      }),
+      findMany: jest.fn(async () => applications.map((a) => ({ postId: a.postId }))),
+    },
+  };
+  const write = jest.fn(async () => ({}));
+  const notifications = {
+    write,
+    writeMany: jest.fn(async () => 0),
+    eventIdFor: (...parts: string[]) => parts.join('|'),
+  };
+  const service = new EngagementService(
+    prisma as unknown as PrismaService,
+    notifications as unknown as NotificationsService,
+  );
+  return { service, prisma, write, notifications, applications };
+}
+
+describe('applying to an opening', () => {
+  it('tells the post author that someone is interested, and the applicant that it went through', async () => {
+    const { service, write } = setup();
+
+    await expect(service.applyToPost(APPLICANT, POST)).resolves.toEqual({
+      applied: true,
+      alreadyApplied: false,
+    });
+
+    const author = write.mock.calls.find(([i]) => i.userId === POST_AUTHOR);
+    expect(author?.[0]).toMatchObject({
+      type: NotificationType.APPLICATION_REQUEST,
+      title: 'Someone is interested in applying to your post',
+    });
+    const applicant = write.mock.calls.find(([i]) => i.userId === APPLICANT);
+    expect(applicant?.[0]).toMatchObject({
+      type: NotificationType.APPLICATION_REQUEST,
+      title: 'Application request sent',
+    });
+  });
+
+  it('sends nothing the second time: the request is already in', async () => {
+    const { service, write, prisma } = setup({ existing: true });
+
+    await expect(service.applyToPost(APPLICANT, POST)).resolves.toEqual({
+      applied: true,
+      alreadyApplied: true,
+    });
+    expect(prisma.postApplication.create).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('refuses a post that is not an opening, and your own post', async () => {
+    const { service } = setup({ postType: 'ug_stem_project' });
+    await expect(service.applyToPost(APPLICANT, POST)).rejects.toThrow(
+      'This post is not an opening you can apply to.',
+    );
+
+    const own = setup({ authorId: APPLICANT });
+    await expect(own.service.applyToPost(APPLICANT, POST)).rejects.toThrow('This is your own post.');
+  });
+
+  it('says which of the posts the reader has already applied to', async () => {
+    const { service } = setup({ existing: true });
+    await expect(service.appliedPosts(APPLICANT, [POST, 'other'])).resolves.toEqual(new Set([POST]));
+  });
+});

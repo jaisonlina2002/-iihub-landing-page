@@ -238,24 +238,24 @@ describe('feed page (M2-5-PST-09)', () => {
     expect(screen.getByText('Loading…')).toHaveClass('sr-only');
   });
 
-  it("shows the person's own posts, likes and reshares on the profile card, and dashes when they cannot be read", async () => {
+  it("shows the person's own posts and connections on the profile card, and dashes when they cannot be read", async () => {
     const get = (jest.requireMock('@/lib/api/client') as { apiClient: { get: jest.Mock } }).apiClient.get;
     get.mockImplementation(async (url: string) =>
       String(url).startsWith('/api/me/post-stats')
-        ? { data: { posts: 4, likes: 12, reshares: 3 } }
+        ? { data: { posts: 4, likes: 12, reshares: 3, connections: 7 } }
         : { data: { accountType: 'individual', balance: 0, entries: [], total: 0 } },
     );
     setState({ posts: [feedPost], total: 1, status: 'ready' });
     const numbers = await screen.findByRole('group', { name: 'Your numbers' }).catch(() => null);
     const list = numbers ?? (await screen.findByLabelText('Your numbers'));
-    await waitFor(() => expect(list).toHaveTextContent('4Posts12Likes3Reshares'));
+    await waitFor(() => expect(list).toHaveTextContent('4Posts7Connections'));
 
     get.mockImplementation(async () => {
       throw new Error('down');
     });
     setState({ posts: [feedPost], total: 1, status: 'ready' });
     const dashes = await screen.findByLabelText('Your numbers');
-    await waitFor(() => expect(dashes).toHaveTextContent('—Posts—Likes—Reshares'));
+    await waitFor(() => expect(dashes).toHaveTextContent('—Posts—Connections'));
   });
 
   it('shows the real number of posts on each domain pill, and no number when they cannot be read', async () => {

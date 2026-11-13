@@ -156,6 +156,17 @@ export async function addComment(postId: string, body: string, parentId?: string
   return comment;
 }
 
+/**
+ * Applies to a job or internship opening. The server is idempotent: asking
+ * again answers that the request is already in, and sends no second
+ * notification.
+ */
+export async function applyToPost(postId: string): Promise<{ applied: boolean; alreadyApplied: boolean }> {
+  const { data } = await apiClient.post(`${FEED_ROUTE}/${postId}/apply`);
+  const body = (data ?? {}) as Record<string, unknown>;
+  return { applied: body['applied'] !== false, alreadyApplied: body['alreadyApplied'] === true };
+}
+
 /** A reply to a comment (or to a reply, which is stored under the same root). */
 export async function addReply(postId: string, commentId: string, body: string): Promise<PostComment> {
   const { data } = await apiClient.post(`${FEED_ROUTE}/${postId}/comments/${commentId}/replies`, { body });
@@ -236,6 +247,8 @@ export interface ProfileMetrics {
   posts: number;
   likes: number;
   reshares: number;
+  /** How many connections this person has. */
+  connections: number;
 }
 
 export function parseProfileMetrics(raw: unknown): ProfileMetrics | null {
@@ -245,7 +258,10 @@ export function parseProfileMetrics(raw: unknown): ProfileMetrics | null {
   const posts = count(r['posts']);
   const likes = count(r['likes']);
   const reshares = count(r['reshares']);
-  return posts === null || likes === null || reshares === null ? null : { posts, likes, reshares };
+  const connections = count(r['connections']);
+  return posts === null || likes === null || reshares === null || connections === null
+    ? null
+    : { posts, likes, reshares, connections };
 }
 
 /** The numbers, or null when they cannot be read (the card then shows dashes, never made-up figures). */

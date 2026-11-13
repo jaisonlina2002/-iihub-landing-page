@@ -912,7 +912,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
 
         // B wrote nothing, so B's own numbers are zero whatever A received.
         const mineB = await api().get('/api/me/post-stats').set(bearer(feedUserB.token)).expect(200);
-        expect(mineB.body).toEqual({ posts: 0, likes: 0, reshares: 0 });
+        expect(mineB.body).toEqual({ posts: 0, likes: 0, reshares: 0, connections: 0 });
 
         await api().get('/api/me/post-stats').expect(401);
         await api().delete(`/api/feed/${id}/like`).set(bearer(feedUserB.token)).expect(200);
@@ -1025,6 +1025,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       );
       expect(Object.keys(first as Record<string, unknown>).sort()).toEqual([
         'accountType',
+        'applied',
         'attachmentCount',
         'attachments',
         'author',

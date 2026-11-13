@@ -11,7 +11,7 @@ import Avatar from "@/components/app/Avatar";
 import CoverPicker from "@/components/app/CoverPicker";
 import {
   AtSign, Briefcase, Building2, ChevronRight, CircleCheck, CircleHelp, CirclePlus, FileText, Flame, FlaskConical, GraduationCap,
-  Heart, LayoutGrid, MapPin, Network, Plus, Repeat2, Rocket, Settings, Trophy, type LucideIcon,
+  LayoutGrid, MapPin, Network, Plus, Rocket, Settings, Trophy, Users, type LucideIcon,
 } from "lucide-react";
 import PostModal from "@/components/app/PostModal";
 import { fetchProfileMetrics, type PostStats, type ProfileMetrics } from "@/lib/api/engagement";
@@ -283,8 +283,7 @@ const draftsView = tab === "drafts";
                 <dl className="mt-4 flex items-stretch border-y border-[#e8edfb] py-2.5 text-ink" aria-label="Your numbers">
                   {[
                     { label: "Posts", value: metrics?.posts, Icon: FileText, tone: "text-primary" },
-                    { label: "Likes", value: metrics?.likes, Icon: Heart, tone: "text-[#e11d48]" },
-                    { label: "Reshares", value: metrics?.reshares, Icon: Repeat2, tone: "text-[#128807]" },
+                    { label: "Connections", value: metrics?.connections, Icon: Users, tone: "text-[#128807]" },
                   ].map((item, index) => (
                     <div key={item.label} title={item.label} className={`flex flex-1 items-center justify-center gap-1.5 ${index > 0 ? "border-l border-[#e8edfb]" : ""}`}>
                       <item.Icon className={`h-4 w-4 ${item.tone}`} strokeWidth={2} aria-hidden="true" />

@@ -82,6 +82,7 @@ model User {
   postLikes       PostLike[]
   postReshares    PostReshare[]
   postComments    PostComment[]
+  postApplications PostApplication[]
   documentAccessRequests DocumentAccessRequest[] @relation("DocumentAccessRequester")
 notificationPreference NotificationPreference?
   @@index([institutionId])
@@ -412,6 +413,7 @@ model Post {
   reshares    PostReshare[]
   stats       PostStats?
   comments    PostComment[]
+  applications PostApplication[]
   documentAccessRequests DocumentAccessRequest[]
 
   // NOTE: the indexes that matter for the feed and the drafts list are PARTIAL,
@@ -506,6 +508,23 @@ model CreditLedger {
   @@index([accountType, accountId, createdAt])
   @@index([postId])
   @@map("credit_ledger")
+}
+
+/// A person's interest in a job or internship opening: the Apply button of
+/// that post. One row per (post, applicant) - the row is what keeps the
+/// button dimmed and stops a second request. Deleted with the post.
+model PostApplication {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId      String   @map("post_id") @db.Uuid
+  applicantId String   @map("applicant_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  post      Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  applicant User @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, applicantId])
+  @@index([applicantId])
+  @@map("post_applications")
 }
 
 // Likes, reshares and comments on a published post (see the post_engagement

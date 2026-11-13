@@ -249,6 +249,12 @@ export class FeedService {
     const accounts = await this.accountsFor(rows);
     const stats = await this.engagement.statsFor(rows.map((r) => r.id), viewerUserId);
     const attachments = await this.attachments.attachmentsFor(rows.map((r) => r.id));
+    // Which of these posts the reader has already applied to, so the Apply
+    // button on the card comes back dimmed.
+    const applied = await this.engagement.appliedPosts(
+      viewerUserId,
+      rows.map((r) => r.id),
+    );
     return {
       posts: rows.map((row) => {
         const files = attachments.get(row.id) ?? [];
@@ -279,6 +285,8 @@ export class FeedService {
           attachments: files,
           // The reader's own post, computed here where both ids live.
           mine: row.authorId === viewerUserId,
+          // The reader's own application, so the card's Apply button knows.
+          applied: applied.has(row.id),
         };
       }),
       total,

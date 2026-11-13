@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { feedTags, type FeedPost } from "@/lib/api/feed";
-import { setLike } from "@/lib/api/engagement";
+import { applyToPost, setLike } from "@/lib/api/engagement";
 import { cardView, fieldText, teamMembersOf, type CardFact, type CardView } from "@/lib/posts/post-schema";
 import { postTypeLabel } from "@/lib/posts/types";
 import { initialsOf } from "@/lib/text";
@@ -14,7 +14,6 @@ import PostAuthorsDrawer from "./PostAuthorsDrawer";
 import PostCardTabs from "./PostCardTabs";
 import PostOptionsMenu from "./PostOptionsMenu";
 import PostMedia from "./PostMedia";
-import UserLink from "./UserLink";
 import { ArrowRight, CalendarDays, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Timer, Users } from "lucide-react";
 import { formatDate } from "@/lib/preferences";
 
@@ -184,6 +183,36 @@ export default function PostCard({
   );
   const [likeBusy, setLikeBusy] = useState(false);
   const [likeError, setLikeError] = useState(false);
+  // The Apply button of a job or internship opening: it tells the post's
+  // author that someone is interested. Once it has gone through, the button
+  // is dimmed and asks for nothing more.
+  const isOpening = post.postType === "job_opening" || post.postType === "internship_opening";
+  const [applyState, setApplyState] = useState({
+    applied: post.applied === true,
+    busy: false,
+    sent: false,
+    error: false,
+  });
+  useEffect(
+    () => setApplyState((s) => ({ ...s, applied: post.applied === true })),
+    [post.applied],
+  );
+
+  const apply = async () => {
+    if (applyState.busy || applyState.applied) return;
+    setApplyState((s) => ({ ...s, busy: true, error: false }));
+    try {
+      const answer = await applyToPost(post.id);
+      setApplyState({
+        applied: true,
+        busy: false,
+        sent: !answer.alreadyApplied,
+        error: false,
+      });
+    } catch {
+      setApplyState((s) => ({ ...s, busy: false, error: true }));
+    }
+  };
   const PillIcon = look.pill.icon ? PILL_ICON[look.pill.icon] : null;
   const f = (key: string) => fieldText(post.postType, post.details, key);
   const team = teamMembersOf(post.details);
@@ -307,9 +336,16 @@ export default function PostCard({
   </button>
   <div className="flex min-w-0 flex-col">
               <div className="flex flex-wrap items-center gap-1.5">
-                <UserLink username={post.author.username} className="font-heading break-words text-[16px] sm:text-[17px] font-bold leading-tight text-ink">
-                    {post.author.displayName}
-                  </UserLink>
+                {/* The name opens the LEFT profile drawer, like the picture
+                    next to it: the profile is shown beside the feed, not in
+                    the middle of it. */}
+                <button
+                  type="button"
+                  onClick={() => setDrawer("author")}
+                  className="font-heading cursor-pointer break-words text-left text-[16px] font-bold leading-tight text-ink transition-colors hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:text-[17px]"
+                >
+                  {post.author.displayName}
+                </button>
                 {isVerifiedAccount ? (
                   <svg
                     viewBox="0 0 24 24"
@@ -629,6 +665,37 @@ export default function PostCard({
             </span>
           ) : null}
         </div>
+        {/* The Apply button of a job or internship opening: it tells the
+            post's author that this person is interested. It is dimmed once
+            it has gone through, so a second click asks for nothing. */}
+        {isOpening && !post.mine ? (
+          <div className="flex shrink-0 items-center gap-2">
+            {applyState.error ? (
+              <span role="status" className="text-xs font-medium text-[#b42318]">
+                That did not go through. Try again.
+              </span>
+            ) : null}
+            {applyState.sent ? (
+              <span role="status" className="text-xs font-medium text-[#128807]">
+                Application request sent
+              </span>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void apply()}
+              disabled={applyState.busy || applyState.applied}
+              aria-pressed={applyState.applied}
+              aria-label={applyState.applied ? "Applied" : "Apply"}
+              className={`relative z-10 inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#c3ceec] px-3 py-1.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed ${
+                applyState.applied
+                  ? "bg-[#F1F5F9] text-[#565e74] opacity-60"
+                  : "bg-white text-[#0b1c30] hover:border-[#b8b3ff] hover:text-[#3525cd]"
+              }`}
+            >
+              {applyState.applied ? "Applied" : "Apply"}
+            </button>
+          </div>
+        ) : null}
       </div>
 
       {/* The left slide-over: the ONE profile drawer (the same one the

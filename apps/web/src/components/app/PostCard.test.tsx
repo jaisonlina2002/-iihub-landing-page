@@ -123,13 +123,14 @@ describe('PostCard: a published post drawn by its type', () => {
     expect(within(article).getByRole('list', { name: 'Tags' })).toHaveTextContent('#agri');
     // No fields, no stat tiles, no button: nothing is invented.
     expect(within(article).queryAllByRole('definition')).toHaveLength(0);
-      // The card's own links: the author's name (their profile), the title
-      // (the post) and Comment.
+      // The card's own links: the title (the post) and Comment. The author's
+      // name is not a link any more: it opens the LEFT profile drawer, like
+      // the picture next to it.
       expect(within(article).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
-        '/profile/asha.rao',
         '/post/p1',
         '/post/p1#comments',
       ]);
+      expect(within(article).getByRole('button', { name: 'Asha Rao' })).toBeInTheDocument();
   });
 
   it('never makes a button from a link that is not http(s)', () => {
