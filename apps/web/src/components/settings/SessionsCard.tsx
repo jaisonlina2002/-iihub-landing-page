@@ -35,9 +35,10 @@ import { SettingsRowsSkeleton } from '@/components/app/PageSkeletons';
  * on each, one "Sign out of all devices" for the whole account, and the recent
  * sign-ins as a short log in which a failed attempt stands out.
  *
- * The network is the shortened one the server stores (never a full address or a
- * guessed city); exact dates follow the person's date, time and time-zone settings
- * and are kept in each relative time's tooltip.
+ * Places are the city the server works out from each SHORTENED network (never a
+ * full address; nothing extra is stored), falling back to the network itself; the
+ * DB-IP credit its licence asks for shows whenever a city is on screen. Exact dates
+ * follow the person's date, time and time-zone settings, in each time's tooltip.
  */
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
@@ -64,6 +65,12 @@ function When({ iso }: { iso: string | null | undefined }) {
       {ago(iso)}
     </time>
   );
+}
+
+/** Where a device is: the city when the server knows it (network in the tooltip), else the network. */
+function Place({ location, maskedIp }: { location?: string | null; maskedIp: string | null }) {
+  if (location) return <span title={maskedIp ? `${maskedIp} network` : undefined}>{location}</span>;
+  return maskedIp ? <span>{maskedIp} network</span> : null;
 }
 
 /** The kind of device, from its own name ("Safari on iPhone", "Chrome on Windows"). */
@@ -148,6 +155,7 @@ export function SessionsCard() {
   const recent = events.slice(0, 10);
   const history = showAll ? recent : recent.slice(0, 3);
   const hiddenFailures = showAll ? 0 : recent.slice(3).filter((event) => event.result === 'failure').length;
+  const showsCities = sessions.some((session) => session.location) || history.some((event) => event.location);
 
   return (
     <div className="space-y-8">
@@ -241,7 +249,12 @@ export function SessionsCard() {
                           Last active <When iso={session.lastSeenAt} />
                         </>
                       )}
-                      {session.maskedIp ? ` · ${session.maskedIp} network` : ''}
+                      {session.location || session.maskedIp ? (
+                        <>
+                          {' · '}
+                          <Place location={session.location} maskedIp={session.maskedIp} />
+                        </>
+                      ) : null}
                       {' · '}Signed in <When iso={session.createdAt} />
                     </p>
                   </div>
@@ -268,6 +281,14 @@ export function SessionsCard() {
           </a>
           .
         </p>
+        {showsCities ? (
+          <p className="mt-1 text-xs text-muted">
+            Locations are approximate, from each device&apos;s network.{' '}
+            <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer" className={`underline ${FOCUS}`}>
+              IP geolocation by DB-IP
+            </a>
+          </p>
+        ) : null}
       </section>
 
       <section aria-labelledby="sessions-history">
@@ -303,7 +324,11 @@ export function SessionsCard() {
                       <span className={failed ? 'font-semibold text-danger' : 'font-semibold'}>{failed ? 'Failed sign-in' : 'Signed in'}</span>
                       {event.device ? <span className="text-muted"> · {event.device}</span> : null}
                     </p>
-                    {event.maskedIp ? <p className="text-xs text-muted">{event.maskedIp} network</p> : null}
+                    {event.location || event.maskedIp ? (
+                      <p className="text-xs text-muted">
+                        <Place location={event.location} maskedIp={event.maskedIp} />
+                      </p>
+                    ) : null}
                   </div>
                   <span className="shrink-0 text-right text-xs text-muted">
                     {failed ? <span className="mr-2 font-bold uppercase tracking-wide text-danger">Failed</span> : null}

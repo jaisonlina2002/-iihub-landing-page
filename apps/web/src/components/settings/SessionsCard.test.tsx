@@ -164,4 +164,26 @@ describe('SessionsCard', () => {
     render(<SessionsCard />);
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Network down'));
   });
+  it('shows the city of each device and sign-in when the server knows it, with the network as a tooltip and the DB-IP credit', async () => {
+    fetchSessions.mockResolvedValue([
+      { ...SESSIONS[0], location: 'Chennai, Tamil Nadu, IN' },
+      { ...SESSIONS[1], location: null },
+    ]);
+    fetchLoginActivity.mockResolvedValue([{ ...EVENTS[0], location: 'Pune, Maharashtra, IN' }, EVENTS[1]]);
+    render(<SessionsCard />);
+    await waitFor(() => expect(screen.getByText('Chennai, Tamil Nadu, IN')).toBeInTheDocument());
+
+    expect(screen.getByText('Chennai, Tamil Nadu, IN')).toHaveAttribute('title', '203.0.113.x network');
+    // No city known: the network instead.
+    const devices = within(screen.getByRole('list', { name: 'Devices signed in' })).getAllByRole('listitem');
+    expect(devices[1]).toHaveTextContent('198.51.100.x network');
+    expect(screen.getByText('Pune, Maharashtra, IN')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'IP geolocation by DB-IP' })).toHaveAttribute('href', 'https://db-ip.com');
+  });
+
+  it('shows no DB-IP credit when no city is on screen', async () => {
+    render(<SessionsCard />);
+    await waitFor(() => expect(screen.getByText('Chrome on Windows')).toBeInTheDocument());
+    expect(screen.queryByRole('link', { name: 'IP geolocation by DB-IP' })).toBeNull();
+  });
 });

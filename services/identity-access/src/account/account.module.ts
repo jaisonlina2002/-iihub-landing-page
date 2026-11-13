@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { AuthModule } from '../auth/auth.module';
+import { GeoModule } from '../geo/geo.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { OtpModule } from '../otp/otp.module';
 import { AccountDeletionService } from './account-deletion.service';
@@ -10,7 +11,7 @@ import { LoginActivityService } from './login-activity.service';
 
 /** Password, email and mobile management for the signed-in person. */
 @Module({
-  imports: [AuthModule, NotificationsModule, OtpModule],
+  imports: [AuthModule, NotificationsModule, OtpModule, GeoModule],
   controllers: [AccountController],
   providers: [AccountService, AccountDeletionService, LoginActivityService],
 })

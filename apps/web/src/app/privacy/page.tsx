@@ -1,5 +1,7 @@
 'use client';
 
+import { use } from 'react';
+
 import LegalPage, { legalFrom } from '@/components/auth/LegalPage';
 import { LEGAL_CONTACT, LEGAL_VERSION_LINE, grievanceContactText } from '@/lib/legal';
 
@@ -11,10 +13,16 @@ import { LEGAL_CONTACT, LEGAL_VERSION_LINE, grievanceContactText } from '@/lib/l
  * text changes, change LEGAL_VERSION in lib/legal.ts and TERMS_VERSION in the
  * identity service together.
  */
-export default function PrivacyPage({ searchParams }: { searchParams?: { from?: string } }) {
+export default function PrivacyPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ from?: string | string[] }>;
+}) {
+  // Next 15 hands page props over as a Promise; unwrap it with use() in a client page.
+  const query = searchParams ? use(searchParams) : undefined;
   return (
     <LegalPage
-      from={legalFrom(searchParams)}
+      from={legalFrom(query)}
       current="privacy"
       title="Privacy Policy"
       subtitle="What we collect, why, who sees it, and how you stay in control."
@@ -35,7 +43,7 @@ export default function PrivacyPage({ searchParams }: { searchParams?: { from?: 
             'Posts and activity: the posts and files you publish, your reviews, likes, reshares, connections, follows and blocks. We use these to run the feed, send you notifications and let people respond to you.',
             'Notifications and alerts: your notification settings, the alerts you create, and the hour you chose for the daily email digest. We use these to send you only what you asked for.',
             'Credits: the record of credits added, charged and refunded. We keep it because it is a financial record.',
-            'Security and logs: sign-in events, the device and IP address used, and changes to your account. We keep them to protect the platform and to meet legal duties.',
+            'Security and logs: sign-in events, the device and IP address used, and changes to your account. We keep them to protect the platform and to meet legal duties. In Settings we show you the approximate city of each device, worked out on our own servers from a shortened form of its network address; we do not store the city.',
             'Google sign-in (optional): if you choose it, Google shares your name, email address and profile photo with us. We use them to create or sign in to your account.',
           ],
         },
