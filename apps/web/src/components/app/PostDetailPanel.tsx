@@ -4,26 +4,18 @@ import type { RefObject } from "react";
 
 import { POST_DOMAINS } from "@/components/landing/content";
 import type { PostDetail, PostStats } from "@/lib/api/engagement";
-import { attachmentUrl, FEED_DOMAIN_IDS, feedTags } from "@/lib/api/feed";
+import { FEED_DOMAIN_IDS, feedTags } from "@/lib/api/feed";
 import { cardView, domainOfType, fieldText, type CardFact } from "@/lib/posts/post-schema";
 import { postTypeLabel } from "@/lib/posts/types";
 import { initialsOf } from "@/lib/text";
 
+import AttachmentList from "./AttachmentList";
 import CommentThread from "./CommentThread";
 import EngagementBar from "./EngagementBar";
 import Glyph from "./Glyph";
 import { BUTTON, FALLBACK_LOOK, LOOKS, timeAgo, TONE } from "./PostCard";
-
-function fileKind(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot >= 0 ? name.slice(dot + 1, dot + 5) : "file";
-}
-
-function sizeLabel(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${bytes} B`;
-}
+import PostImages from "./PostImages";
+import UserLink from "./UserLink";
 
 /**
  * One post in full, laid out like the design's post-detail modal: a header
@@ -127,7 +119,12 @@ export default function PostDetailPanel({
             </span>
           )}
           <div className="flex min-w-0 flex-col">
-            <span className={`${heading} break-words text-xl font-bold leading-tight text-ink`}>{post.author.displayName}</span>
+            <UserLink
+                username={post.author.username}
+                className={`${heading} break-words text-xl font-bold leading-tight text-ink`}
+              >
+                {post.author.displayName}
+              </UserLink>
             <p className="text-[13px] text-muted">{view.sub ?? accountLine}</p>
             {when ? (
               <p className="mt-0.5 tabular-nums text-xs text-muted">
@@ -159,17 +156,11 @@ export default function PostDetailPanel({
         ) : null}
 
         {/* Pictures first, like the design's project banner */}
-        {images.length > 0 ? (
-          <div className={`grid gap-3 ${images.length === 1 ? "grid-cols-1" : "sm:grid-cols-2"}`}>
-            {images.map((image) => (
-              <a key={image.id} href={attachmentUrl(post.id, image.id)} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-xl bg-[#e5eeff]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={attachmentUrl(post.id, image.id)} alt={image.fileName} loading="lazy" className="aspect-[16/10] w-full object-cover" />
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
-            ))}
-          </div>
-        ) : null}
+        <PostImages
+            postId={post.id}
+            images={images.map((image) => ({ id: image.id, fileName: image.fileName }))}
+            title={post.title}
+          />
 
         {/* Every field as a tile */}
         {tiles.length > 0 ? (
@@ -184,32 +175,11 @@ export default function PostDetailPanel({
         ) : null}
 
         {files.length > 0 ? (
-          <section aria-label="Attachments" className="flex flex-col gap-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Attachments</h2>
-            <ul className="flex flex-col gap-2">
-              {files.map((file) => (
-                <li key={file.id}>
-                  <a
-                    href={file.clean ? attachmentUrl(post.id, file.id) : undefined}
-                    aria-disabled={!file.clean}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`flex items-center gap-3 rounded-xl bg-[#F8FAFC] p-3 transition-colors ${file.clean ? "hover:bg-[#e5eeff]" : "opacity-60"}`}
-                  >
-                    <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white tabular-nums text-[11px] font-bold uppercase text-primary shadow-sm">
-                      {fileKind(file.fileName)}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold text-ink">{file.fileName}</span>
-                      <span className="block text-xs text-muted">{sizeLabel(file.sizeBytes)}{file.clean ? "" : " • waiting for a security scan"}</span>
-                    </span>
-                    {file.clean ? <span className="text-xs font-semibold text-primary">Download</span> : null}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
+            <section aria-label="Code & Document Hub" className="flex flex-col gap-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Code &amp; Document Hub</h2>
+              <AttachmentList postId={post.id} files={files} />
+            </section>
+          ) : null}
 
         {view.deadline && !tiles.some((t) => t.value === view.deadline?.value) ? (
           <p className={`text-[13px] ${view.deadline.past ? "font-semibold text-[#ba1a1a]" : "text-muted"}`}>
@@ -230,7 +200,7 @@ export default function PostDetailPanel({
 
         {/* Comments */}
         <div id={commentsId} className="pt-2">
-          <CommentThread postId={post.id} onCount={onCommentCount} inputRef={inputRef} />
+          <CommentThread postId={post.id} onCount={onCommentCount} inputRef={inputRef} total={post.stats.comments} />
         </div>
       </div>
 

@@ -74,7 +74,7 @@ describe('posts API client', () => {
     fetchMock.mockRejectedValueOnce(new Error('offline'));
     const error = await createDraft(input).catch((e) => e);
     expect(error).toBeInstanceOf(PostsError);
-    expect(error.message).toMatch(/Cannot reach the server/);
+    expect(error.message).toMatch(/We could not reach the server/);
     expect(error.status).toBeUndefined();
   });
 });

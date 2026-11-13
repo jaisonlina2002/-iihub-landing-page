@@ -92,11 +92,22 @@ describe('ConnectButton', () => {
 
   it('shows the server message when a request is refused', async () => {
     fetchRelationshipStatus.mockResolvedValue({ state: 'none' });
+    sendConnectionRequest.mockRejectedValue(new Error('You have sent the most invitations allowed this week.'));
+    render(<ConnectButton userId="u1" />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Connect' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'You have sent the most invitations allowed this week.',
+    );
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled();
+  });
+
+  it('never shows the framework default text, only a plain sentence', async () => {
+    fetchRelationshipStatus.mockResolvedValue({ state: 'none' });
     sendConnectionRequest.mockRejectedValue(new Error('Too many requests'));
     render(<ConnectButton userId="u1" />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Connect' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Too many requests');
-    expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong. Please try again.');
   });
 });

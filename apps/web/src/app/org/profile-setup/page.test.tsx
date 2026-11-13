@@ -126,13 +126,26 @@ describe('Organisation profile setup', () => {
   it('stays on the step and shows the server message when a save is refused', async () => {
     fetchMock
       .mockReturnValueOnce(reply(200, view()))
+      .mockReturnValueOnce(reply(400, { message: ['Enter a website that starts with https://.'] }));
+    render(<OrgProfileSetupPage />);
+
+    await screen.findByLabelText('About');
+    next();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter a website that starts with https://.');
+    expect(screen.getByLabelText('About')).toBeInTheDocument();
+  });
+
+  it('replaces raw validator text from the server with a plain sentence', async () => {
+    fetchMock
+      .mockReturnValueOnce(reply(200, view()))
       .mockReturnValueOnce(reply(400, { message: ['website must be a URL address'] }));
     render(<OrgProfileSetupPage />);
 
     await screen.findByLabelText('About');
     next();
-    expect(await screen.findByRole('alert')).toHaveTextContent('website must be a URL address');
-    expect(screen.getByLabelText('About')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Please check the details you entered and try again.',
+    );
   });
 
   it('finishes on step 3 and goes to the dashboard', async () => {

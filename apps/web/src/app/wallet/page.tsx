@@ -143,8 +143,8 @@ export default function WalletPage() {
           <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
             <p role="alert" data-testid="wallet-error" className="text-sm font-medium text-rose-700">
               {state.status === "unreachable"
-                ? "Could not reach the wallet - the API cannot be reached right now."
-                : `Could not load the wallet${state.message ? `: ${state.message}` : "."}`}
+                ? "Could not load your wallet because we could not reach the server. Please try again."
+                : `Could not load your wallet.${state.message ? ` ${state.message}` : ""}`}
             </p>
             <button
               type="button"

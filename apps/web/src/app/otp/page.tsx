@@ -7,6 +7,7 @@ import { useOtpTimer } from '@/hooks/useOtpTimer';
 import { resendOtp, verifyOtp } from '@/lib/api/auth';
 import { resolvePostAuthPath } from '@/lib/validation/auth';
 import { AuthScreenSkeleton } from '@/components/app/PageSkeletons';
+import { displayMessage } from '@/lib/api/user-message';
 
 function OtpScreen() {
   const searchParams = useSearchParams();
@@ -38,8 +39,8 @@ function OtpScreen() {
     if (!identifier) {
       setResendError(
         isLogin
-          ? 'Missing account details. Please sign in again.'
-          : 'Missing account details. Please sign up again.'
+          ? 'We could not tell which account this code is for. Please sign in again.'
+          : 'We could not tell which account this code is for. Please sign up again.'
       );
       return;
     }
@@ -107,9 +108,7 @@ function OtpScreen() {
       otp.focusBox(0);
     } catch (error) {
       setResendError(
-        error instanceof Error
-          ? error.message
-          : 'Something went wrong. Please try again.'
+        displayMessage(error, 'Something went wrong. Please try again.')
       );
     } finally {
       setResending(false);

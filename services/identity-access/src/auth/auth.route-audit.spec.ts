@@ -244,6 +244,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/feed/:postId/comments': 'session',
   'POST /api/feed/:postId/comments': 'session',
   'DELETE /api/feed/:postId/comments/:commentId': 'session',
+  'GET /api/feed/:postId/comments/:commentId/replies': 'session',
   'GET /api/me/post-stats': 'session',
   'GET /api/me/activity': 'session',
   // Own sign-in details: signed-in only; each route acts on the session's own user,

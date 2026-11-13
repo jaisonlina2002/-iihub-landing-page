@@ -23,6 +23,7 @@ import {
   type ProfileSetupData,
   type StoredResume,
 } from "@/lib/api/profileSetup";
+import { displayMessage } from "@/lib/api/user-message";
 
 /**
  * The cards on My account: who the account belongs to, how the person signs
@@ -415,7 +416,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
           setError("We could not read your profile to add details from it. Use Edit to add them.");
         }
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not upload the resume. Try again.");
+        setError(displayMessage(e, "Could not upload the resume. Try again."));
       } finally {
         setBusy(false);
       }

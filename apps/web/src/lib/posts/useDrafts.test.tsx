@@ -80,11 +80,11 @@ describe('useDrafts', () => {
 
   it('keeps a failed load from looking like an empty list, and retries the same ask', async () => {
     listMock.mockRejectedValueOnce(
-      new PostsError('Cannot reach the server. Check your connection.'),
+      new PostsError('We could not reach the server. Check your connection and try again.'),
     );
     const { result } = renderHook(() => useDrafts());
 
-    await waitFor(() => expect(result.current.error).toMatch(/Cannot reach the server/));
+    await waitFor(() => expect(result.current.error).toMatch(/We could not reach the server/));
     expect(result.current.drafts).toBeNull(); // error, not "nothing here"
 
     listMock.mockResolvedValueOnce({ drafts: [draft('d1')], total: 1 });
@@ -103,12 +103,12 @@ describe('useDrafts', () => {
     await waitFor(() => expect(result.current.drafts).toHaveLength(1));
 
     listMock.mockRejectedValueOnce(
-      new PostsError('Cannot reach the server. Check your connection.'),
+      new PostsError('We could not reach the server. Check your connection and try again.'),
     );
     act(() => {
       result.current.loadMore();
     });
-    await waitFor(() => expect(result.current.error).toMatch(/Cannot reach/));
+    await waitFor(() => expect(result.current.error).toMatch(/could not reach the server/));
     expect(result.current.drafts).toHaveLength(1); // nothing vanished
 
     listMock.mockResolvedValueOnce({ drafts: [draft('d2')], total: 3 });

@@ -85,6 +85,11 @@ export interface FeedAuthor {
   /** Profile picture of a person; null for an organisation or institution. */
   avatarUrl: string | null;
   /**
+   * The person's handle, so a name in the feed can open their profile.
+   * Null for an organisation or an institution, which have no profile page.
+   */
+  username: string | null;
+  /**
    * Present on individual accounts: the public profile object, `null` when
    * the person's profile is not public, absent for organisations/institutions.
    */
@@ -114,6 +119,13 @@ export interface FeedItem {
   attachmentCount: number;
   /** The attachment to show as the card's picture (a clean PNG or JPG), or null. */
   coverId: string | null;
+  /**
+   * The attachments themselves, metadata and scan status only - no storage
+   * key. The card draws pictures from the clean images and file cards from
+   * the documents; `attachmentCount` and `coverId` are derived from these
+   * same rows so the three always agree. Absent attachments read as `[]`.
+   */
+  attachments: AttachmentView[];
   /**
    * True when the reader wrote this post (the server's own
    * `currentUserId === post.authorId`, decided where both ids exist). The
@@ -246,7 +258,7 @@ export class FeedService {
           body: true,
           details: true,
           publishedAt: true,
-          author: { select: { fullName: true, avatarUrl: true } },
+          author: { select: { fullName: true, avatarUrl: true, username: true } },
         },
       }),
       this.prisma.post.count({ where }),
@@ -254,32 +266,39 @@ export class FeedService {
 
     const accounts = await this.accountsFor(rows);
     const stats = await this.engagement.statsFor(rows.map((r) => r.id), viewerUserId);
-    const covers = await this.attachments.coversFor(rows.map((r) => r.id));
+    const attachments = await this.attachments.attachmentsFor(rows.map((r) => r.id));
     return {
-      posts: rows.map((row) => ({
-        id: row.id,
-        postType: row.postType,
-        accountType: row.accountType,
-        title: row.title,
-        excerpt: bodyToExcerpt(row.body),
-        // Deliberately the saved value, not a normalised copy: the web reads
-        // it with tagsOf(), which already handles the list and the
-        // comma-joined string the create page writes.
-        tags: (row.details as { tags?: string[] | string } | null)?.tags ?? null,
-        // The database CHECK forces a published post to carry published_at,
-        // and the where clause only takes published rows.
-        publishedAt: row.publishedAt as Date,
-        author: accounts.get(row.accountId) ?? {
-          displayName: row.author.fullName,
-          avatarUrl: row.author.avatarUrl ?? null,
-        },
-        details: publicDetails(row.details),
-        stats: stats.get(row.id)!,
-        attachmentCount: covers.get(row.id)?.count ?? 0,
-        coverId: covers.get(row.id)?.coverId ?? null,
-        // The reader's own post, computed here where both ids live.
-        mine: row.authorId === viewerUserId,
-      })),
+      posts: rows.map((row) => {
+        const files = attachments.get(row.id) ?? [];
+        return {
+          id: row.id,
+          postType: row.postType,
+          accountType: row.accountType,
+          title: row.title,
+          excerpt: bodyToExcerpt(row.body),
+          // Deliberately the saved value, not a normalised copy: the web reads
+          // it with tagsOf(), which already handles the list and the
+          // comma-joined string the create page writes.
+          tags: (row.details as { tags?: string[] | string } | null)?.tags ?? null,
+          // The database CHECK forces a published post to carry published_at,
+          // and the where clause only takes published rows.
+          publishedAt: row.publishedAt as Date,
+          author: accounts.get(row.accountId) ?? {
+            displayName: row.author.fullName,
+            avatarUrl: row.author.avatarUrl ?? null,
+            username: row.author.username,
+          },
+          details: publicDetails(row.details),
+          stats: stats.get(row.id)!,
+          // Derived from the same rows the list carries, so the count, the
+          // cover and the list can never disagree.
+          attachmentCount: files.length,
+          coverId: files.find((f) => f.scanStatus === 'clean' && /^image\/(png|jpeg)$/.test(f.contentType))?.id ?? null,
+          attachments: files,
+          // The reader's own post, computed here where both ids live.
+          mine: row.authorId === viewerUserId,
+        };
+      }),
       total,
     };
   }
@@ -303,7 +322,7 @@ export class FeedService {
         body: true,
         details: true,
         publishedAt: true,
-        author: { select: { fullName: true, avatarUrl: true } },
+        author: { select: { fullName: true, avatarUrl: true, username: true } },
       },
     });
     if (!row || !canViewPublished('', row)) {
@@ -327,6 +346,7 @@ export class FeedService {
         author: accounts.get(row.accountId) ?? {
           displayName: row.author.fullName,
           avatarUrl: row.author.avatarUrl ?? null,
+          username: row.author.username,
         },
         details: publicDetails(row.details),
         stats: await this.engagement.statsOne(postId, viewerUserId),
@@ -438,13 +458,14 @@ export class FeedService {
       map.set(user.id, {
         displayName: user.fullName,
         avatarUrl: user.avatarUrl ?? null,
+        username: user.username,
         profile: feedProfileOf(user),
       });
     }    for (const org of orgRows) {
-      map.set(org.id, { displayName: org.legalName, avatarUrl: null });
+      map.set(org.id, { displayName: org.legalName, avatarUrl: null, username: null });
     }
     for (const inst of instRows) {
-      map.set(inst.institutionId, { displayName: inst.name, avatarUrl: null });
+      map.set(inst.institutionId, { displayName: inst.name, avatarUrl: null, username: null });
     }
     return map;
   }

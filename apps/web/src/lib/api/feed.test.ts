@@ -23,7 +23,7 @@ const post = (overrides: Partial<FeedPost> = {}): FeedPost => ({
   excerpt: 'Short body.',
   tags: ['ai'],
   publishedAt: '2026-10-30T10:00:00.000Z',
-  author: { displayName: 'Asha Rao', avatarUrl: null },
+  author: { displayName: 'Asha Rao', avatarUrl: null, username: 'asha.rao' },
   details: {},
   stats: { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false },
   attachmentCount: 0,
@@ -48,6 +48,29 @@ describe('feed client (M2-5-PST-09)', () => {
       expect(parseFeedPage(good)?.posts[0]?.mine).toBeUndefined();
       // A wrong-shaped value reads as false, never as "this is mine".
       expect(parseFeedPage({ posts: [{ ...post(), mine: 'yes' }], total: 1 })?.posts[0]?.mine).toBe(false);
+    });
+
+    it('reads the attachment list: scan status becomes the clean flag, junk is dropped', () => {
+      const attachments = [
+        { id: 'a1', fileName: 'field.png', contentType: 'image/png', sizeBytes: 2048, scanStatus: 'clean' },
+        { id: 'a2', fileName: 'brief.pdf', contentType: 'application/pdf', sizeBytes: 1536 * 1024, scanStatus: 'pending' },
+        { junk: true },
+      ];
+      // Only a file the virus scan passed comes back `clean`, which is what
+      // the card draws; a junk entry is dropped, never guessed at.
+      expect(parseFeedPage({ posts: [{ ...post(), attachments }], total: 1 })?.posts[0]?.attachments).toEqual([
+        { id: 'a1', fileName: 'field.png', contentType: 'image/png', sizeBytes: 2048, clean: true },
+        { id: 'a2', fileName: 'brief.pdf', contentType: 'application/pdf', sizeBytes: 1536 * 1024, clean: false },
+      ]);
+    });
+
+    it('keeps an absent or wrong-shaped attachment list absent, so the card falls back to its cover', () => {
+      // An older server sends none: the card keeps the cover + count path.
+      expect(parseFeedPage(good)?.posts[0]?.attachments).toBeUndefined();
+      expect(
+        parseFeedPage({ posts: [{ ...post(), attachments: 'nope' as unknown as never }], total: 1 })?.posts[0]?.attachments,
+      ).toBeUndefined();
+      expect(parseFeedPage({ posts: [{ ...post(), attachments: [] }], total: 1 })?.posts[0]?.attachments).toEqual([]);
     });
 
     it('reads the embedded author profile: object when public, null when private, none when absent', () => {
@@ -113,7 +136,7 @@ describe('feed client (M2-5-PST-09)', () => {
     });
 
     it('accepts what the contract allows: no title, no tags, org author without avatar', () => {
-      const orgPost = post({ title: null, excerpt: null, tags: null, accountType: 'organization', author: { displayName: 'Acme Labs', avatarUrl: null } });
+      const orgPost = post({ title: null, excerpt: null, tags: null, accountType: 'organization', author: { displayName: 'Acme Labs', avatarUrl: null, username: null } });
       expect(parseFeedPage({ posts: [orgPost], total: 1 })).toEqual({ posts: [orgPost], total: 1 });
       // Tags as the create page saves them: a comma-joined string.
       expect(parseFeedPage({ ...good, posts: [{ ...post(), tags: 'ev,ct' }] })).toEqual({ ...good, posts: [{ ...post(), tags: 'ev,ct' }] });
@@ -148,7 +171,7 @@ describe('feed client (M2-5-PST-09)', () => {
       await expect(fetchPublishedFeed(20, 0)).resolves.toEqual({ status: 'unreachable', message: 'offline' });
 
       get.mockRejectedValueOnce(new Error('boom'));
-      await expect(fetchPublishedFeed(20, 0)).resolves.toEqual({ status: 'unreachable', message: 'Unexpected error' });
+      await expect(fetchPublishedFeed(20, 0)).resolves.toEqual({ status: 'unreachable', message: 'Something went wrong. Please try again.' });
     });
 
     it('answers unknown when the body does not parse, never half a page', async () => {

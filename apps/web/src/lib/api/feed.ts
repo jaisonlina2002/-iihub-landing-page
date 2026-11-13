@@ -1,4 +1,5 @@
 import { API_BASE_URL, ApiError, apiClient } from '@/lib/api/client';
+import { GENERIC_MESSAGE } from './user-message';
 import { tagsOf, type PostDetails } from '@/lib/posts/api';
 import { parseStats, type PostStats } from '@/lib/api/engagement';
 
@@ -95,11 +96,13 @@ export interface FeedPost {
   tags: string[] | string | null;
   publishedAt: string;
   author: {
-    displayName: string;
-    avatarUrl: string | null;
-    /** Public profile block (object), private (`null`), or absent (older server / organisation). */
+      displayName: string;
+      avatarUrl: string | null;
+      /** The person's handle, so the name can open their profile. Null for an organisation. */
+      username: string | null;
+      /** Public profile block (object), private (`null`), or absent (older server / organisation). */
     profile?: FeedAuthorProfile | null;
-  };
+    };
   /**
    * The type-specific fields the author filled in, as text. Which key means
    * what comes from the post schema (lib/posts/post-schema.ts). Always an
@@ -113,12 +116,29 @@ export interface FeedPost {
   /** The attachment to show as the card's picture (a clean PNG or JPG), or null. */
   coverId?: string | null;
   /**
+   * The attachments themselves, metadata and scan status only — the card
+   * draws pictures from the clean images and file cards from the documents.
+   * Absent on older servers, where the card falls back to `coverId` and
+   * `attachmentCount`; junk inside the list is dropped, never guessed.
+   */
+  attachments?: FeedAttachment[];
+  /**
    * True when the reader wrote this post: the server's own
    * `currentUserId === post.authorId`, decided where both ids exist (the feed
    * never carries either id). Only then does the card offer Edit Project.
    * Older servers send none, and no post is treated as the reader's.
    */
   mine?: boolean;
+}
+
+/** One file attached to a post, as the feed list sends it: metadata and scan only. */
+export interface FeedAttachment {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  /** True once the virus scan passed; only clean files are ever shown or linked. */
+  clean: boolean;
 }
 
 /** Where an attachment's file is served from (the session cookie is sent with it). */
@@ -247,6 +267,29 @@ function parseAuthorProfile(raw: unknown): FeedAuthorProfile | null | undefined 
   };
 }
 
+/**
+ * The feed's attachment list, read defensively: an absent list (an older
+ * server) stays `undefined` so the card falls back to its cover and count,
+ * junk entries are dropped rather than guessed at, and the server's
+ * `scanStatus` becomes the `clean` flag the card filters on — only a file
+ * the virus scan passed is ever shown or linked.
+ */
+function parseAttachments(raw: unknown): FeedAttachment[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw.flatMap((item): FeedAttachment[] => {
+    if (typeof item !== 'object' || item === null) return [];
+    const a = item as Record<string, unknown>;
+    if (typeof a['id'] !== 'string' || typeof a['fileName'] !== 'string') return [];
+    return [{
+      id: a['id'],
+      fileName: a['fileName'],
+      contentType: typeof a['contentType'] === 'string' ? a['contentType'] : '',
+      sizeBytes: typeof a['sizeBytes'] === 'number' && a['sizeBytes'] >= 0 ? Math.floor(a['sizeBytes']) : 0,
+      clean: a['scanStatus'] === 'clean',
+    }];
+  });
+}
+
 /** Validates one post; anything missing or mistyped rejects the whole page. */
 export function parsePost(raw: unknown): FeedPost | null {
   if (typeof raw !== 'object' || raw === null) return null;
@@ -276,6 +319,9 @@ export function parsePost(raw: unknown): FeedPost | null {
     a['avatarUrl'] === null ? null : typeof a['avatarUrl'] === 'string' ? a['avatarUrl'] : undefined;
   if (avatarUrl === undefined) return null;
   const profile = parseAuthorProfile(a['profile']);
+  // The handle, so a name in the feed can open the person's profile. Absent
+  // on an older server, or for an organisation, which has no profile page.
+  const username = typeof a['username'] === 'string' && a['username'] !== '' ? a['username'] : null;
   // Only text values are kept; a missing, mistyped or odd `details` is no details.
   const details: Record<string, string> = {};
   if (typeof r['details'] === 'object' && r['details'] !== null && !Array.isArray(r['details'])) {
@@ -291,11 +337,12 @@ export function parsePost(raw: unknown): FeedPost | null {
     excerpt,
     tags,
     publishedAt: r['publishedAt'],
-    author: { displayName: a['displayName'], avatarUrl, profile },
+    author: { displayName: a['displayName'], avatarUrl, username, profile },
     details,
     stats: parseStats(r['stats']),
     attachmentCount: typeof r['attachmentCount'] === 'number' && r['attachmentCount'] > 0 ? Math.floor(r['attachmentCount']) : 0,
     coverId: typeof r['coverId'] === 'string' && r['coverId'] !== '' ? r['coverId'] : null,
+    attachments: parseAttachments(r['attachments']),
     // Absent (undefined) on an older server, so every post reads as not mine
     // and nobody but the author is ever offered Edit.
     mine: r['mine'] === undefined ? undefined : r['mine'] === true,
@@ -345,7 +392,7 @@ export async function fetchPublishedFeed(
       if (error.status === undefined) return { status: 'unreachable', message: error.message };
       return { status: 'error', message: error.message };
     }
-    return { status: 'unreachable', message: 'Unexpected error' };
+    return { status: 'unreachable', message: GENERIC_MESSAGE };
   }
 }
 

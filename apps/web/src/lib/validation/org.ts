@@ -194,7 +194,7 @@ export const GENERIC_ORG_LOGIN_ERROR =
 
 /** Shown for `423 Locked` / `429 Too Many Requests`. */
 export const ACCOUNT_LOCKED_MESSAGE =
-  'Too many failed attempts. Your account is temporarily locked - please try again in a few minutes.';
+  'Too many failed attempts. Your account is locked for a few minutes. Please try again later.';
 
 /** Shown when the request never reached our backend (network / CORS). */
 export const NETWORK_ERROR_MESSAGE =

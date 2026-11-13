@@ -2,7 +2,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { attachmentUrl, feedTags, type FeedPost } from "@/lib/api/feed";
+import { feedTags, type FeedPost } from "@/lib/api/feed";
+import { setLike } from "@/lib/api/engagement";
 import { cardView, fieldText, teamMembersOf, type CardFact, type CardView } from "@/lib/posts/post-schema";
 import { postTypeLabel } from "@/lib/posts/types";
 import { initialsOf } from "@/lib/text";
@@ -11,8 +12,10 @@ import Glyph from "./Glyph";
 import ProfileDrawer from "./ProfileDrawer";
 import PostAuthorsDrawer from "./PostAuthorsDrawer";
 import PostCardTabs from "./PostCardTabs";
+import PostMedia from "./PostMedia";
+import UserLink from "./UserLink";
+import { ArrowRight, CalendarDays, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Timer, Users } from "lucide-react";
 import ConnectButton from "./ConnectButton";
-import { ArrowRight, CalendarDays, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Paperclip, Timer, Users } from "lucide-react";
 import { formatDate } from "@/lib/preferences";
 
 /**
@@ -30,8 +33,9 @@ import { formatDate } from "@/lib/preferences";
  *   the five-tab workspace: Public Reviews, Team Live Chat, Research Blogs,
  *   Code & Document Hub, Share & Promote
  *   ---------------------------------------------------------------------
- *   footer: engagement counts (no action buttons - Endorse, Discuss,
- *   Reshare and Share are gone from the feed card) and the Connect CTA
+ *   footer: a Like button with its count, the engagement counts as plain
+ *   text (Endorse, Discuss, Reshare and Share stay off the feed card) and
+ *   the Connect CTA
  *
  * The author block opens the left profile drawer straight into the author's
  * full profile; the "Team Project" badge opens the same drawer on the team
@@ -167,6 +171,16 @@ export default function PostCard({
   // the count in the footer too. It follows the post again when the feed reloads.
   const [commentCount, setCommentCount] = useState(post.stats.comments);
   useEffect(() => setCommentCount(post.stats.comments), [post.stats.comments]);
+  // The Like button's own state: it moves on the click, the server's fresh
+  // counts correct it, and a failed call puts the old state back. It follows
+  // the post again when the feed reloads.
+  const [likeState, setLikeState] = useState({ liked: post.stats.liked, likes: post.stats.likes });
+  useEffect(
+    () => setLikeState({ liked: post.stats.liked, likes: post.stats.likes }),
+    [post.stats.liked, post.stats.likes],
+  );
+  const [likeBusy, setLikeBusy] = useState(false);
+  const [likeError, setLikeError] = useState(false);
   const PillIcon = look.pill.icon ? PILL_ICON[look.pill.icon] : null;
   const f = (key: string) => fieldText(post.postType, post.details, key);
   const team = teamMembersOf(post.details);
@@ -181,9 +195,10 @@ export default function PostCard({
   const pillText = look.pill.text(f, view).trim();
   const text = (post.excerpt ?? "").replace(/\s*\n+\s*/g, " ").trim();
   const truncated = text.endsWith("…");
-  // The footer's plain-text engagement counts (no buttons any more).
+  // The footer's plain-text engagement counts; the Like button below moves
+  // the first number.
   const summary = [
-    post.stats.likes > 0 ? `${post.stats.likes} ${post.stats.likes === 1 ? "like" : "likes"}` : "",
+    likeState.likes > 0 ? `${likeState.likes} ${likeState.likes === 1 ? "like" : "likes"}` : "",
     commentCount > 0 ? `${commentCount} ${commentCount === 1 ? "review" : "reviews"}` : "",
     post.stats.reshares > 0 ? `${post.stats.reshares} ${post.stats.reshares === 1 ? "reshare" : "reshares"}` : "",
   ]
@@ -194,6 +209,26 @@ export default function PostCard({
     if (!onOpen || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
     event.preventDefault();
     onOpen(post.id, { comment });
+  };
+
+  // Like / unlike: the button moves at once, the server's own answer wins,
+  // and a failed call puts the previous state back and says so.
+  const toggleLike = async () => {
+    if (likeBusy) return;
+    const before = likeState;
+    const on = !before.liked;
+    setLikeBusy(true);
+    setLikeError(false);
+    setLikeState({ liked: on, likes: Math.max(0, before.likes + (on ? 1 : -1)) });
+    try {
+      const fresh = await setLike(post.id, on);
+      setLikeState({ liked: fresh.liked, likes: fresh.likes });
+    } catch {
+      setLikeState(before);
+      setLikeError(true);
+    } finally {
+      setLikeBusy(false);
+    }
   };
 
   const notShown = (s: CardFact) => s.value !== view.sub && s.key !== view.lead?.key;
@@ -248,13 +283,14 @@ export default function PostCard({
         {/* Header: Author info, verified status & Domain/Status badges */}
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           {/* The author block opens the left Author & team panel (as on the prototype). */}
-          <button
-            type="button"
-            onClick={() => setDrawer("author")}
-            aria-label={`About ${post.author.displayName}`}
-            className="relative z-10 -m-1 flex min-w-0 cursor-pointer items-center gap-3 rounded-xl p-1 text-left transition-colors hover:bg-[#F8FAFC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            {post.author.avatarUrl ? (
+          <div className="relative z-10 -m-1 flex min-w-0 items-center gap-3 rounded-xl p-1 text-left transition-colors hover:bg-[#F8FAFC]">
+  <button
+    type="button"
+    onClick={() => setDrawer("author")}
+    aria-label={`About ${post.author.displayName}`}
+    className="flex shrink-0 cursor-pointer items-center rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+  >
+    {post.author.avatarUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img loading="lazy" decoding="async" src={post.author.avatarUrl} alt="" className={`h-11 w-11 shrink-0 object-cover ${avatarShape}`} />
             ) : (
@@ -265,11 +301,12 @@ export default function PostCard({
                 {initialsOf(post.author.displayName)}
               </span>
             )}
-            <div className="flex min-w-0 flex-col">
+  </button>
+  <div className="flex min-w-0 flex-col">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-heading break-words text-[16px] sm:text-[17px] font-bold leading-tight text-ink">
-                  {post.author.displayName}
-                </span>
+                <UserLink username={post.author.username} className="font-heading break-words text-[16px] sm:text-[17px] font-bold leading-tight text-ink">
+                    {post.author.displayName}
+                  </UserLink>
                 {isVerifiedAccount ? (
                   <svg
                     viewBox="0 0 24 24"
@@ -292,7 +329,7 @@ export default function PostCard({
                 ) : null}
               </span>
             </div>
-          </button>
+</div>
 
           {/* Top Right Badges */}
           <div className="flex items-center gap-2 self-start sm:self-auto">
@@ -416,28 +453,10 @@ export default function PostCard({
           ) : null}
         </div>
 
-        {/* Visual Banner / Cover Picture */}
-        {post.coverId ? (
-          <div className="relative -mx-5 aspect-[16/10] overflow-hidden bg-[#e5eeff] sm:-mx-6 sm:aspect-[16/9]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={attachmentUrl(post.id, post.coverId)}
-              alt=""
-              loading="lazy"
-              className="h-full w-full object-cover"
-            />
-            {(post.attachmentCount ?? 0) > 1 ? (
-              <span className="absolute right-3 top-3 rounded-lg bg-[#0F172A]/85 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-md">
-                {post.attachmentCount} files attached
-              </span>
-            ) : null}
-          </div>
-        ) : (post.attachmentCount ?? 0) > 0 ? (
-          <p className="flex items-center gap-1.5 text-xs font-medium text-muted">
-            <Paperclip className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
-            {post.attachmentCount} {post.attachmentCount === 1 ? "file" : "files"} attached
-          </p>
-        ) : null}
+        {/* Pictures straight in the post, below its text and never cropped;
+            documents are counted here and listed in Code & Document Hub.
+            See PostMedia. */}
+        <PostMedia post={post} />
 
         {/* Stage stepper */}
         {view.layout === "stepper" && view.steps ? (
@@ -593,14 +612,36 @@ export default function PostCard({
         <PostCardTabs post={post} viewerName={viewerName} commentCount={commentCount} onCommentAdded={() => setCommentCount((n) => n + 1)} />
       </div>
 
-      {/* Engagement counts, as plain text. (Organisation and institution posts
-          had a "Connect" link here that went nowhere; you follow a page from
-          its own page, and connect with a person from their post's header.) */}
-      {summary ? (
-        <div className="flex items-center justify-between gap-3 border-t border-[#F1F5F9] px-5 py-2.5 sm:px-6">
-          <span className="min-w-0 truncate text-xs text-muted">{summary}</span>
+      {/* The Like button (like/unlike through the existing endpoint), the
+          counts as plain text and the Connect CTA. The legacy action
+          buttons - Endorse, Discuss, Reshare and Share - stay off the feed
+          card. The button sits above the title's stretched link (relative
+          z-10), so liking never opens the post. */}
+      <div className="flex items-center justify-between gap-3 border-t border-[#F1F5F9] px-5 py-2.5 sm:px-6">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <button
+            type="button"
+            onClick={() => void toggleLike()}
+            aria-pressed={likeState.liked}
+            aria-label={likeState.liked ? `Liked, ${likeState.likes}` : `Like, ${likeState.likes}`}
+            disabled={likeBusy}
+            className={`relative z-10 inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-60 ${
+              likeState.liked
+                ? "bg-[#fff1f2] text-[#e11d48] hover:bg-[#ffe4e6]"
+                : "text-[#565e74] hover:bg-[#e5eeff] hover:text-[#0b1c30]"
+            }`}
+          >
+            <Heart className="h-4 w-4" strokeWidth={1.9} fill={likeState.liked ? "currentColor" : "none"} aria-hidden="true" />
+            {likeState.liked ? "Liked" : "Like"}
+          </button>
+          <span className="min-w-0 truncate text-xs text-[#565e74]">{summary}</span>
+          {likeError ? (
+            <span role="status" className="shrink-0 text-xs font-medium text-[#b42318]">
+              That did not go through. Try again.
+            </span>
+          ) : null}
         </div>
-      ) : null}
+      </div>
 
       {/* The left slide-over: the ONE profile drawer (the same one the
           header's "My Profile" opens). Clicking the author shows their

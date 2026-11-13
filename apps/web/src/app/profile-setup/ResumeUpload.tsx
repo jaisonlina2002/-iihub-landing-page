@@ -2,6 +2,7 @@
 
 import { useRef, useState, type DragEvent } from "react";
 import { RESUME_DOWNLOAD_URL, type StoredResume } from "@/lib/api/profileSetup";
+import { displayMessage } from "@/lib/api/user-message";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const ACCEPTED = /\.(pdf|docx|txt)$/i;
@@ -72,9 +73,7 @@ export default function ResumeUpload({
       setState({
         kind: "error",
         message:
-          error instanceof Error
-            ? error.message
-            : "We could not read that file. Please try again.",
+          displayMessage(error, "We could not read that file. Please try again."),
       });
     } finally {
       // Lets the same file be chosen again.
@@ -96,7 +95,7 @@ export default function ResumeUpload({
       setState({
         kind: "error",
         message:
-          error instanceof Error ? error.message : "We could not remove that file.",
+          displayMessage(error, "We could not remove that file."),
       });
     }
   }

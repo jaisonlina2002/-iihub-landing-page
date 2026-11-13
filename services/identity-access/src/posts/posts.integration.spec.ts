@@ -31,7 +31,8 @@ import { SESSION_EXPIRED_MESSAGE } from '../auth/session/session.constants';
 import { SessionService } from '../auth/session/session.service';
 import { ATTACHMENT_UPLOAD } from '../post/attachments/attachment-policy';
 
-import { notificationsTable } from '../../test/support/notifications-table';import { NotificationStore } from '../notifications/notification.store';
+import { notificationsTable } from '../../test/support/notifications-table';
+import { NotificationStore } from '../notifications/notification.store';
 /**
  * M2-5-PST-02, acceptance checks over real HTTP: the catalog is reachable with
  * no credential at all, the check only ever answers for the account the
@@ -116,10 +117,11 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
     })
       .overrideProvider(OTP_PROVIDER)
       .useValue(noOpOtp)
-      // The scanner cannot give a verdict, so an attachment stays in quarantine.
-      // Stated here rather than left to the module's default, so the check
-      // below is about the pending file and not about which scanner happens
-      // to be bound.
+      // The app is bound to the local-testing scan simulation, which clears
+      // every upload. This suite checks the other half of the contract - an
+      // attachment that has NOT been cleared is never served - so it holds
+      // its uploads in quarantine with a scanner that gives no verdict. The
+      // stream is released, exactly as the real scanner does.
       .overrideProvider(MALWARE_SCANNER)
       .useValue({
         scan: async (content: Readable) => {
@@ -957,6 +959,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       expect(hack?.author).toEqual({
         displayName: 'Posts feda',
         avatarUrl: `https://cdn.iihub.test/feed-a-${suffix}.png`,
+        username: `feda${suffix}.p`,
         // The individual's public profile rides along for the left drawer.
         profile: {
           id: expect.stringMatching(/^[0-9a-f-]{36}$/),
@@ -1009,7 +1012,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       const post = (await base()).posts.find((p) => p.title === `Grant call ${suffix}`);
       expect(post).toBeDefined();
       expect(post?.accountType).toBe('organization');
-      expect(post?.author).toEqual({ displayName: `Org a ${suffix}`, avatarUrl: null });
+      expect(post?.author).toEqual({ displayName: `Org a ${suffix}`, avatarUrl: null, username: null });
     });
 
     it('carries no private data and no internal account ids', async () => {
@@ -1023,6 +1026,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       expect(Object.keys(first as Record<string, unknown>).sort()).toEqual([
         'accountType',
         'attachmentCount',
+        'attachments',
         'author',
         'coverId',
         'details',
@@ -1039,6 +1043,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
         'avatarUrl',
         'displayName',
         'profile',
+        'username',
       ]);
       // The embedded profile is the public half of the person's own profile:
       // no contact data, only what the profile card shows.

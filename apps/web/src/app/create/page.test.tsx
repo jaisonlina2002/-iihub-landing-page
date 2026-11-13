@@ -411,32 +411,35 @@ describe('Create post', () => {
   it('names the network failure on the publish re-check without losing the text', async () => {
     fetchState
       .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, canPublish: true } })
-      .mockResolvedValueOnce({ status: 'unreachable', message: 'Cannot reach the API' });
+      .mockResolvedValueOnce({ status: 'unreachable', message: 'We could not reach the server.' });
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(
-        /Could not verify credits: the API cannot be reached/,
+        /Could not check your credits because we could not reach the server/,
       ),
     );
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/API/);
     expect(screen.getByLabelText('Description')).toHaveValue(
       'My project\nA long enough description.',
     );
     expect(publishDraft).not.toHaveBeenCalled();
   });
 
-  it('shows the server message when the publish re-check fails outright', async () => {
+  it('shows the plain reason when the publish re-check fails outright', async () => {
     fetchState
       .mockResolvedValueOnce({ status: 'ready', summary: { accountType: 'individual', balance: 2, canPublish: true } })
-      .mockResolvedValueOnce({ status: 'error', message: 'API responded with 500 Server stopped' });
+      .mockResolvedValueOnce({ status: 'error', message: 'Something went wrong on our side. Please try again in a moment.' });
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     await waitFor(() =>
-      expect(screen.getByRole('alert')).toHaveTextContent(/the server said: API responded with 500/i),
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /Could not check your credits\. Something went wrong on our side\./,
+      ),
     );
     expect(publishDraft).not.toHaveBeenCalled();
   });
@@ -454,12 +457,12 @@ describe('Create post', () => {
   it('names a network-failure check without blocking the composer', async () => {
     fetchState.mockResolvedValue({
       status: 'unreachable',
-      message: 'Cannot reach the API',
+      message: 'We could not reach the server.',
     });
     render(<CreatePostPage />);
     fireEvent.click((await typeTiles())[0]);
     expect(
-      await screen.findByText('Could not check credits — the API cannot be reached right now.'),
+      await screen.findByText('Could not check your credits — we could not reach the server right now.'),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
   });
@@ -467,22 +470,26 @@ describe('Create post', () => {
   it('hands a server-error check to the screen with its message', async () => {
     fetchState.mockResolvedValue({
       status: 'error',
-      message: 'API responded with 500 Server stopped',
+      message: 'Something went wrong on our side. Please try again in a moment.',
     });
     render(<CreatePostPage />);
     fireEvent.click((await typeTiles())[0]);
     expect(
-      await screen.findByText('Could not check credits: API responded with 500 Server stopped'),
+      await screen.findByText(
+        'Could not check your credits. Something went wrong on our side. Please try again in a moment.',
+      ),
     ).toBeInTheDocument();
   });
 
   it('shows the catalog failure with a reason, then loads the types on retry', async () => {
+    // A raw technical error never reaches the screen; a plain sentence does.
     fetchCatalog.mockRejectedValueOnce(new Error('API responded with 500 Internal Server Error'));
     render(<CreatePostPage />);
 
     expect(
-      await screen.findByText(/Could not load the post types: API responded with 500/),
+      await screen.findByText('Could not load the post types. Something went wrong. Please try again.'),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/API responded/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
 
@@ -773,13 +780,13 @@ describe('Per-type fields, as the reference shows them', () => {
         .map((option) => option.textContent),
     ).toEqual(['Select…', '2 months', '3 months', '4 months', '5 months', '6 months']);
     const stipend = screen.getByLabelText('Monthly stipend');
-    expect(stipend).toHaveAttribute('type', 'number');
-    expect(stipend).toHaveAttribute('min', '15000');
-    expect(screen.getByText(/at least ₹15,000 a month/)).toBeInTheDocument();
+    expect(stipend).toHaveAttribute('type', 'text');
+    expect(screen.getByText(/A fixed amount or a range per month/)).toBeInTheDocument();
     expect(screen.getByLabelText('Work mode')).toBeInTheDocument();
     expect(screen.getByLabelText('Required skills')).toBeInTheDocument();
     expect(screen.getByLabelText('Apply by')).toHaveAttribute('type', 'date');
-    expect(screen.getByLabelText('Application link')).toHaveAttribute('type', 'url');
+    // The link accepts an email address too, so it is a plain text field now.
+    expect(screen.getByLabelText('Application link or email')).toHaveAttribute('type', 'text');
     // No "free" internship: the old Paid / Fee / Free choice is gone.
     expect(screen.queryByLabelText('Payment')).toBeNull();
   });
@@ -935,7 +942,7 @@ describe('Per-type fields, as the reference shows them', () => {
     );
   });
 
-  it('holds an internship to the minimum stipend and a link to being a real link', async () => {
+  it('accepts a fixed stipend or a range and holds the application link to a real link or email', async () => {
     fetchState.mockResolvedValue({ status: 'ready', summary: { accountType: 'individual', balance: 3, canPublish: true } });
     render(<CreatePostPage />);
     await pickType('Internship Opening');
@@ -943,16 +950,19 @@ describe('Per-type fields, as the reference shows them', () => {
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A long enough description.' } });
     fireEvent.change(screen.getByLabelText('Company'), { target: { value: 'Acme' } });
     fireEvent.change(screen.getByLabelText('Duration'), { target: { value: '3 months' } });
-    fireEvent.change(screen.getByLabelText('Monthly stipend'), { target: { value: '9000' } });
+    // A range is a valid monthly stipend now, so this never blocks publishing.
+    fireEvent.change(screen.getByLabelText('Monthly stipend'), { target: { value: '9,000 – 12,000' } });
     fireEvent.change(screen.getByLabelText('Work mode'), { target: { value: 'Hybrid' } });
     fireEvent.change(screen.getByLabelText('Required skills'), { target: { value: 'STM32' } });
-    fireEvent.change(screen.getByLabelText('Application link'), { target: { value: 'apply by email' } });
+    fireEvent.change(screen.getByLabelText('Application link or email'), { target: { value: 'apply by email' } });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).not.toHaveAttribute('aria-disabled', 'true'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
 
-    expect(await screen.findByText('Monthly stipend must be at least 15,000.')).toBeInTheDocument();
-    expect(screen.getByText(/Application link must be a full link/)).toBeInTheDocument();
+    // "apply by email" is neither a link nor an email address, so it is still refused.
+    expect(
+      await screen.findByText('Application link or email must be a full link (https://…) or an email address.'),
+    ).toBeInTheDocument();
     expect(publishDraft).not.toHaveBeenCalled();
   });
 

@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -35,8 +36,7 @@ function GuestView() {
       <div className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4 py-10">
         <section className="w-full space-y-6 rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-[0_1px_2px_0_rgba(15,23,42,0.04),0_16px_40px_-16px_rgba(15,23,42,0.18)] sm:p-8">
           <span className="mx-auto flex items-center justify-center rounded-lg bg-white px-3 py-1.5 ring-1 ring-slate-200">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/iihub-wordmark-dark.png" alt="I2HUB" className="h-9 w-auto" />
+            <Image src="/iihub-wordmark-dark.png" alt="I2HUB" width={145} height={40} priority className="h-9 w-auto" />
           </span>
 
           <div className="space-y-2">

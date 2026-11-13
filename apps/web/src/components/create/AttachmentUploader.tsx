@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getErrorMessage } from "@/lib/api/client";
+import { attachmentUrl } from "@/lib/api/feed";
 import { documentKindOf, extractDocumentText } from "@/lib/autofill/extract-document";
 import {
   isNetworkFailure,
@@ -13,7 +14,7 @@ import {
 
 /**
  * PST-03 attachment uploader: picks files, checks them against the
- * TC_POST_007 rules (allowlist; the create form caps files at 20 MB) before a byte leaves the browser,
+ * TC_POST_007 rules (allowlist + 50 MB) before a byte leaves the browser,
  * and shows one of queued / uploading (progress) / uploaded / failed per
  * file. Uploads target a post that already exists on the server — the page
  * passes the id from the PST-05 draft response. Files picked before the
@@ -34,11 +35,9 @@ import {
  */
 
 /** Mirror of attachment-policy.ts (the server stays the authority). */
-const ALLOWED = [".pdf", ".docx", ".pptx", ".xlsx", ".png", ".jpg", ".jpeg", ".webp", ".zip"];
-const MAX_BYTES = 20 * 1024 * 1024;
-// Extensions plus the explicit PDF MIME: some browsers report application/pdf
-// without a usable extension, and the picker should accept both shapes.
-const ACCEPT = [...ALLOWED, "application/pdf"].join(",");
+const ALLOWED = [".pdf", ".docx", ".pptx", ".xlsx", ".png", ".jpg", ".jpeg", ".zip"];
+const MAX_BYTES = 50 * 1024 * 1024;
+const ACCEPT = ALLOWED.join(",");
 
 type ItemStatus = "queued" | "uploading" | "done" | "failed";
 
@@ -63,10 +62,10 @@ interface Item {
 function checkFile(file: File): string | null {
   const lower = file.name.toLowerCase();
   if (!ALLOWED.some((ext) => lower.endsWith(ext))) {
-    return "That file type is not allowed. Use PDF, DOCX, PPTX, XLSX, PNG, JPG, WEBP or ZIP.";
+    return "That file type is not allowed. Use PDF, DOCX, PPTX, XLSX, PNG, JPG or ZIP.";
   }
   if (file.size === 0) return "That file is empty.";
-  if (file.size > MAX_BYTES) return "File size must not exceed 20MB.";
+  if (file.size > MAX_BYTES) return "Files can be up to 50 MB.";
   return null;
 }
 
@@ -76,6 +75,35 @@ function formatSize(bytes: number): string {
 }
 
 let seq = 0;
+
+const isImageName = (name: string) => /\.(png|jpe?g)$/i.test(name);
+
+/**
+ * One upload button for every file; the row tells the kinds apart: a picture
+ * shows its own thumbnail (it goes into the post as an image), anything else
+ * a document badge (it goes into the post as a document card).
+ */
+function FileThumb({ item, postId }: { item: Item; postId: string | null }) {
+  const [preview, setPreview] = useState<string | null>(null);
+  const picture = isImageName(item.name);
+  useEffect(() => {
+    if (!picture || !item.file || typeof URL.createObjectURL !== "function") return;
+    const url = URL.createObjectURL(item.file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [picture, item.file]);
+  const src = preview ?? (picture && item.attachment && postId ? attachmentUrl(postId, item.attachment.id) : null);
+  if (picture && src) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={src} alt="" data-testid="upload-thumb" className="h-10 w-10 shrink-0 rounded-lg object-cover" />;
+  }
+  const ext = (item.name.split(".").pop() ?? "").slice(0, 4).toUpperCase() || "FILE";
+  return (
+    <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-[10px] font-bold text-slate-600 shadow-sm">
+      {picture ? "IMG" : ext}
+    </span>
+  );
+}
 
 export default function AttachmentUploader({
   postId,
@@ -253,7 +281,7 @@ export default function AttachmentUploader({
           Attachments
         </h2>
         <span className="text-xs text-slate-500">
-          PDF, DOCX, PPTX, XLSX, PNG, JPG, WEBP, ZIP · up to 20 MB
+          PDF, DOCX, PPTX, XLSX, PNG, JPG, ZIP · up to 50 MB
         </span>
       </div>
 
@@ -313,9 +341,14 @@ export default function AttachmentUploader({
               className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2"
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <FileThumb item={item} postId={postId} />
+                  <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-slate-700">
                     {item.name}
+                  </p>
+                  <p className="text-xs font-medium text-slate-500">
+                    {isImageName(item.name) ? "Image · shown in the post" : "Document · shown as a file card"}
                   </p>
                   <p className="text-xs text-slate-500">
                     {formatSize(item.size)}
@@ -331,6 +364,7 @@ export default function AttachmentUploader({
                             ? " · Could not read this file to fill the form"
                             : ""}
                   </p>
+                  </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   {item.status === "queued" ? (

@@ -507,6 +507,14 @@ model PostComment {
   body      String    @db.VarChar(1000)
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
   deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  // Threaded replies (migration 20261112130000_comment_threads). NULL parent/root =
+  // a top-level comment. The same-post composite foreign keys, the partial indexes
+  // and the reply_count trigger live in that migration's SQL (Prisma cannot model them).
+  parentId      String? @map("parent_id") @db.Uuid
+  rootId        String? @map("root_id") @db.Uuid
+  replyToUserId String? @map("reply_to_user_id") @db.Uuid
+  /// Live replies under a top-level comment; maintained by a trigger, never written by the app.
+  replyCount    Int     @default(0) @map("reply_count")
 
   post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
   author User @relation(fields: [authorId], references: [id])

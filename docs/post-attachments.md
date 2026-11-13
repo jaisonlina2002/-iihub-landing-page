@@ -215,10 +215,14 @@ decisions).
 AEMS 10.1 requires every file to be scanned (ClamAV, run by AWS Lambda on the
 S3 ingest bucket) before it can be used. That pipeline does not exist yet, so:
 
-- The scanner is an interface (`MALWARE_SCANNER`). The only implementation,
-  `UnavailableMalwareScanner`, returns "unavailable".
-- **Every upload therefore stays in `quarantine/` with `scanStatus: "pending"`
-  and cannot be downloaded - not even by its owner.** Owner-only access is not
+- The scanner is an interface (`MALWARE_SCANNER`).
+- **What is bound today is `SimulatedCleanMalwareScanner`: every upload is
+  reported clean.** It is the agreed local-testing simulation, so an attachment
+  moves from `quarantine/` to `clean/` straight away and shows in the feed for
+  every user. It performs no scanning at all - it is not a security control.
+- `UnavailableMalwareScanner` is the conservative alternative and is not bound:
+  every upload then stays in `quarantine/` with `scanStatus: "pending"` and
+  cannot be downloaded - not even by its owner. Owner-only access is not
   treated as a substitute for scanning.
 - A scanner error is treated the same way: the file stays pending, never clean.
 - When a real scanner is bound, `clean` moves the file to `clean/`, `infected`

@@ -30,6 +30,7 @@ import { usePublishedFeed } from "@/lib/posts/usePublishedFeed";
 import { usePullToRefresh } from "@/lib/usePullToRefresh";
 import FeedPageSkeleton, { PostListSkeleton } from "@/components/app/FeedSkeleton";
 import PullToRefreshIndicator from "@/components/app/PullToRefreshIndicator";
+import { copyrightLine } from "@/lib/site";
 
 /**
  * Home, built like the prototype's signed-in feed: a profile and shortcuts
@@ -226,7 +227,7 @@ const draftsView = tab === "drafts";
   return (
     <AppShell variant={isOrg ? "org" : "person"} credits={balance}>
       <PullToRefreshIndicator pull={pull} />
-      <div className="mx-auto grid max-w-[1240px] gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[17rem_minmax(0,1fr)_17.5rem]">
+      <div className="mx-auto grid max-w-[1400px] gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[17rem_minmax(0,1fr)_17.5rem]">
         <aside aria-label="Your profile" className="order-2 space-y-5 lg:order-none lg:col-start-2 lg:row-start-1 xl:sticky xl:top-[88px] xl:col-start-1 xl:max-h-[calc(100vh-104px)] xl:self-start no-scrollbar xl:overflow-y-auto xl:overscroll-contain xl:pb-2">
           {/* The profile card, as in the design: cover with the photo on its edge, name, handle, place, school, roles, links */}
           {isOrg ? (
@@ -706,7 +707,7 @@ const draftsView = tab === "drafts";
             <Link href="/privacy" className="transition-colors hover:text-primary">Privacy</Link>
             <span aria-hidden="true">•</span>
             <Link href="/terms" className="transition-colors hover:text-primary">Terms</Link>
-            <p className="mt-2 w-full text-xs text-[#777587]">© 2026 I2HUB. Dedicated to Indian students, colleges and enterprises.</p>
+            <p className="mt-2 w-full text-xs text-[#777587]" suppressHydrationWarning>{copyrightLine()}. Dedicated to Indian students, colleges and enterprises.</p>
           </div>
         </aside>
       </div>

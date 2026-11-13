@@ -247,9 +247,9 @@ const SAFE_STATUS_MESSAGES: Readonly<Record<number, string | undefined>> = {
   400: 'Please check the details you entered.',
   401: 'Email or password is incorrect.',
   403: 'You do not have permission to do that.',
-  404: 'We could not find what you asked for.',
+  404: 'We could not find what you were looking for.',
   409: 'An account with this email address already exists.',
-  410: 'That code has expired. Please request a new one.',
+  410: 'This code has expired. Please request a new one.',
   422: 'Please check the details you entered.',
   429: 'Too many attempts. Please wait a moment and try again.',
 };
@@ -311,7 +311,7 @@ export const GENERIC_LOGIN_ERROR = 'Invalid email or password.';
  * knows the credentials they typed were accepted far enough to be counted.
  */
 export const ACCOUNT_LOCKED_MESSAGE =
-  'Too many failed attempts. Your account is temporarily locked - please try again in a few minutes.';
+  'Too many failed attempts. Your account is locked for a few minutes. Please try again later.';
 
 /**
  * The response `/forgot-password` shows, ALWAYS.
@@ -374,12 +374,12 @@ export function sanitizeRecoveryError(error: unknown): string {
  */
 export const RESET_MESSAGES = {
   /** `410 Gone` - the code aged out. */
-  expired: 'That code has expired. Please request a new one.',
+  expired: 'This code has expired. Please request a new one.',
   /** `400` / `401` / `422` - wrong digits (the server answers a wrong code with 401). */
   incorrect: 'That code is not correct. Please check it and try again.',
   /** `429` - throttled. */
   tooManyRequests:
-    'Too many attempts. Please wait a moment before trying again.',
+    'Too many attempts. Please wait a moment and try again.',
   /** `423` - the account itself is locked. */
   locked: ACCOUNT_LOCKED_MESSAGE,
   /** Anything else. */

@@ -17,6 +17,7 @@ import Avatar from "./Avatar";
 import CertificationsEditor, { validateCertifications } from "./CertificationsEditor";
 import { EDIT_PROFILE_EVENT, announceProfileUpdated, type ProfileSection } from "./profileEvents";
 import { SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
+import { displayMessage } from '@/lib/api/user-message';
 
 /**
  * Edit the whole profile after setup: a left rail picks the section - About
@@ -130,7 +131,7 @@ export default function ProfileEditor() {
       setAvatarError(null);
       getProfileSetup()
         .then((data) => setForm(fromSetup(data)))
-        .catch((e: unknown) => setLoadError(e instanceof Error ? e.message : "Could not load your profile."));
+        .catch((e: unknown) => setLoadError(displayMessage(e, "Could not load your profile.")));
     };
     window.addEventListener(EDIT_PROFILE_EVENT, openDialog);
     return () => window.removeEventListener(EDIT_PROFILE_EVENT, openDialog);
@@ -162,7 +163,7 @@ export default function ProfileEditor() {
       patch({ avatarUrl: await fitAvatar(file) });
       setAvatarTouched(true);
     } catch (error) {
-      setAvatarError(error instanceof Error ? error.message : "We could not use that image.");
+      setAvatarError(displayMessage(error, "We could not use that image."));
     } finally {
       if (fileInput.current) fileInput.current.value = "";
     }
@@ -224,7 +225,7 @@ export default function ProfileEditor() {
       announceProfileUpdated();
       close();
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Something went wrong. Please try again.");
+      setSaveError(displayMessage(error, "Something went wrong. Please try again."));
     } finally {
       setSaving(false);
     }

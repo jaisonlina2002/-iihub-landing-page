@@ -10,10 +10,42 @@ export function previewOf(text: string, max = 140): string {
   return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
 }
 
-/** Longest comment, same as the database column. */
-export /** Most people one review can mention. */
+/** Most people one review can mention. */
 const MENTIONS_MAX = 5;
+/** Longest comment, same as the database column. */
 const COMMENT_MAX = 1000;
+/** Comments and replies per page; a client may ask for fewer, never more. */
+export const COMMENT_PAGE = 20;
+export const COMMENT_PAGE_MAX = 50;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * "@username" handles in a text, the way usernames are written (lowercase
+ * letter first, then letters, digits, "." or "_", 3-30 long). A handle glued
+ * to a word ("me@home.in") is not a mention: the "@" must start the text or
+ * follow a character that cannot be part of a username. A trailing full stop
+ * ends the sentence, not the handle.
+ */
+export function mentionHandles(text: string): string[] {
+  const found = [...text.toLowerCase().matchAll(/(?:^|[^a-z0-9._@])@([a-z][a-z0-9._]{2,29})/g)].map((m) =>
+    m[1]!.replace(/\.+$/, ''),
+  );
+  return [...new Set(found)].filter((handle) => handle.length >= 3);
+}
+
+/** Keyset cursor over (created_at, id), oldest first. */
+function encodeCursor(createdAt: Date, id: string): string {
+  return Buffer.from(`${createdAt.toISOString()}|${id}`).toString('base64url');
+}
+function decodeCursor(cursor: string | undefined): { createdAt: Date; id: string } | null {
+  if (!cursor) return null;
+  const [iso, id] = Buffer.from(cursor, 'base64url').toString().split('|');
+  const createdAt = new Date(iso ?? '');
+  if (!id || !UUID.test(id) || Number.isNaN(createdAt.getTime())) throw new BadRequestException('Invalid cursor');
+  return { createdAt, id };
+}
+const pageSize = (limit?: number) =>
+  Math.min(Math.max(limit && Number.isFinite(limit) ? Math.trunc(limit) : COMMENT_PAGE, 1), COMMENT_PAGE_MAX);
 
 /** What the feed shows under a post: three counts and what this reader did. */
 export interface PostStats {
@@ -28,10 +60,49 @@ export interface CommentView {
   id: string;
   body: string;
   createdAt: Date;
-  author: { displayName: string; avatarUrl: string | null };
+  /** Username is null only for an account that has none. */
+  author: { displayName: string; avatarUrl: string | null; username: string | null };
   /** True when the reader wrote it, so the web can offer Delete. */
   mine: boolean;
+  /** The comment this one answers; null for a top-level comment. */
+  parentId: string | null;
+  /** The top-level comment of the conversation; null for a top-level comment. */
+  rootId: string | null;
+  /** Live replies under a top-level comment (0 for a reply). */
+  replyCount: number;
+  /** Whose comment this answers, for "Replying to @username"; null for a top-level comment. */
+  replyTo: { username: string; displayName: string } | null;
+  /** The "@handles" in the body that are real, reachable accounts; only these become links. */
+  mentions: string[];
+  /** A deleted comment still shown because people replied to it; its body is empty. */
+  deleted: boolean;
 }
+
+const COMMENT_SELECT = {
+  id: true,
+  body: true,
+  createdAt: true,
+  deletedAt: true,
+  authorId: true,
+  parentId: true,
+  rootId: true,
+  replyToUserId: true,
+  replyCount: true,
+  author: { select: { fullName: true, avatarUrl: true, username: true } },
+} as const;
+
+type CommentRow = {
+  id: string;
+  body: string;
+  createdAt: Date;
+  deletedAt: Date | null;
+  authorId: string;
+  parentId: string | null;
+  rootId: string | null;
+  replyToUserId: string | null;
+  replyCount: number;
+  author: { fullName: string; avatarUrl: string | null; username: string | null };
+};
 
 const EMPTY: PostStats = { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false };
 
@@ -125,62 +196,136 @@ export class EngagementService {
     return this.statsOne(postId, viewerId);
   }
 
-  async comments(viewerId: string, postId: string): Promise<{ comments: CommentView[] }> {
+  /**
+   * One page of a post's top-level comments, oldest first, each with its live
+   * reply count (the replies themselves come from {@link replies}). A deleted
+   * comment stays in the list, without its words, while replies hang under it.
+   */
+  async comments(
+    viewerId: string,
+    postId: string,
+    cursor?: string,
+    limit?: number,
+  ): Promise<{ comments: CommentView[]; nextCursor: string | null }> {
     await this.requirePublished(postId);
+    const take = pageSize(limit);
+    const after = decodeCursor(cursor);
     const rows = await this.prisma.postComment.findMany({
-      where: { postId, deletedAt: null },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      take: 200,
-      select: {
-        id: true,
-        body: true,
-        createdAt: true,
-        authorId: true,
-        author: { select: { fullName: true, avatarUrl: true } },
+      where: {
+        postId,
+        rootId: null,
+        AND: [
+          { OR: [{ deletedAt: null }, { replyCount: { gt: 0 } }] },
+          ...(after
+            ? [{ OR: [{ createdAt: { gt: after.createdAt } }, { createdAt: after.createdAt, id: { gt: after.id } }] }]
+            : []),
+        ],
       },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: take + 1,
+      select: COMMENT_SELECT,
     });
+    const page = rows.slice(0, take);
+    const last = page[page.length - 1];
     return {
-      comments: rows.map((r) => ({
-        id: r.id,
-        body: r.body,
-        createdAt: r.createdAt,
-        author: { displayName: r.author.fullName, avatarUrl: r.author.avatarUrl ?? null },
-        mine: r.authorId === viewerId,
-      })),
+      comments: await this.views(page, viewerId),
+      nextCursor: rows.length > take && last ? encodeCursor(last.createdAt, last.id) : null,
     };
   }
 
-  async addComment(viewerId: string, postId: string, text: string): Promise<{ comment: CommentView }> {
+  /** One page of the replies in a conversation (under one top-level comment), oldest first. */
+  async replies(
+    viewerId: string,
+    postId: string,
+    commentId: string,
+    cursor?: string,
+    limit?: number,
+  ): Promise<{ replies: CommentView[]; nextCursor: string | null }> {
+    await this.requirePublished(postId);
+    const root = await this.prisma.postComment.findFirst({
+      where: { id: commentId, postId, rootId: null },
+      select: { id: true },
+    });
+    if (!root) throw new NotFoundException('Comment not found.');
+    const take = pageSize(limit);
+    const after = decodeCursor(cursor);
+    const rows = await this.prisma.postComment.findMany({
+      where: {
+        rootId: root.id,
+        deletedAt: null,
+        ...(after
+          ? { OR: [{ createdAt: { gt: after.createdAt } }, { createdAt: after.createdAt, id: { gt: after.id } }] }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: take + 1,
+      select: COMMENT_SELECT,
+    });
+    const page = rows.slice(0, take);
+    const last = page[page.length - 1];
+    return {
+      replies: await this.views(page, viewerId),
+      nextCursor: rows.length > take && last ? encodeCursor(last.createdAt, last.id) : null,
+    };
+  }
+
+  /**
+   * A top-level comment, or (with `parentId`) a reply to any live comment on
+   * the same post. A reply joins the conversation of its parent's top-level
+   * comment and names whom it answers. Replying to someone in a block with you
+   * is refused, the same rule as everywhere else.
+   */
+  async addComment(
+    viewerId: string,
+    postId: string,
+    text: string,
+    parentId?: string | null,
+  ): Promise<{ comment: CommentView }> {
     const post = await this.requirePublished(postId);
     const body = (text ?? '').trim();
     if (body.length === 0) throw new BadRequestException('Write something before posting.');
     if (body.length > COMMENT_MAX) {
       throw new BadRequestException(`A comment can be at most ${COMMENT_MAX} characters.`);
     }
+
+    let parent: { id: string; rootId: string | null; authorId: string } | null = null;
+    if (parentId) {
+      if (!UUID.test(parentId)) throw new BadRequestException('That comment cannot be replied to.');
+      parent = await this.prisma.postComment.findFirst({
+        where: { id: parentId, postId, deletedAt: null },
+        select: { id: true, rootId: true, authorId: true },
+      });
+      if (!parent) throw new NotFoundException('The comment you are replying to is no longer there.');
+      if (parent.authorId !== viewerId && (await this.blockedEitherWay(viewerId, parent.authorId))) {
+        throw new ForbiddenException('You cannot reply to this person.');
+      }
+    }
+
     const row = await this.prisma.postComment.create({
-      data: { postId, authorId: viewerId, body },
-      select: {
-        id: true,
-        body: true,
-        createdAt: true,
-        author: { select: { fullName: true, avatarUrl: true } },
+      data: {
+        postId,
+        authorId: viewerId,
+        body,
+        parentId: parent?.id ?? null,
+        rootId: parent ? (parent.rootId ?? parent.id) : null,
+        replyToUserId: parent?.authorId ?? null,
       },
+      select: COMMENT_SELECT,
     });
+
     // Each comment is its own event, so the author hears about every one.
     await this.notifyPostAuthor(post, viewerId, NotificationType.COMMENT, 'New review on your post', row.id, previewOf(body));
-    await this.notifyMentions(post, viewerId, row.id, body);
-    return {
-      comment: {
-        id: row.id,
-        body: row.body,
-        createdAt: row.createdAt,
-        author: { displayName: row.author.fullName, avatarUrl: row.author.avatarUrl ?? null },
-        mine: true,
-      },
-    };
+    const told = new Set<string>([post.authorId]);
+    if (parent && !told.has(parent.authorId)) {
+      await this.notifyReply(post, parent.authorId, viewerId, row.id, body);
+      told.add(parent.authorId);
+    }
+    await this.notifyMentions(post, viewerId, row.id, body, told);
+    const [view] = await this.views([row], viewerId);
+    return { comment: view! };
   }
 
-  /** A person deletes only their own comment. */
+  /** A person deletes only their own comment. Replies to it stay under it. */
   async deleteComment(viewerId: string, postId: string, commentId: string): Promise<void> {
     const row = await this.prisma.postComment.findFirst({
       where: { id: commentId, postId, deletedAt: null },
@@ -189,6 +334,64 @@ export class EngagementService {
     if (!row) throw new NotFoundException('Comment not found.');
     if (row.authorId !== viewerId) throw new ForbiddenException('You can delete only your own comment.');
     await this.prisma.postComment.update({ where: { id: commentId }, data: { deletedAt: new Date() } });
+  }
+
+  /**
+   * Rows to what the web shows, with two extra queries for the whole page
+   * (never one per comment): who each reply answers, and which "@handles" are
+   * real people the reader may reach (active, not in a block with the reader).
+   */
+  private async views(rows: CommentRow[], viewerId: string): Promise<CommentView[]> {
+    const replyToIds = [...new Set(rows.map((r) => r.replyToUserId).filter((id): id is string => Boolean(id)))];
+    const handles = [...new Set(rows.flatMap((r) => (r.deletedAt ? [] : mentionHandles(r.body))))];
+    const [replyTo, reachable] = await Promise.all([
+      replyToIds.length
+        ? this.prisma.user.findMany({
+            where: { id: { in: replyToIds } },
+            select: { id: true, username: true, fullName: true },
+          })
+        : Promise.resolve([] as { id: string; username: string | null; fullName: string }[]),
+      handles.length ? this.reachableUsernames(handles, viewerId) : Promise.resolve(new Set<string>()),
+    ]);
+    const replyToById = new Map(replyTo.map((u) => [u.id, u]));
+    return rows.map((r) => {
+      const to = r.replyToUserId ? replyToById.get(r.replyToUserId) : undefined;
+      const deleted = Boolean(r.deletedAt);
+      return {
+        id: r.id,
+        body: deleted ? '' : r.body,
+        createdAt: r.createdAt,
+        author: deleted
+          ? { displayName: 'Deleted review', avatarUrl: null, username: null }
+          : { displayName: r.author.fullName, avatarUrl: r.author.avatarUrl ?? null, username: r.author.username || null },
+        mine: !deleted && r.authorId === viewerId,
+        parentId: r.parentId,
+        rootId: r.rootId,
+        replyCount: r.rootId ? 0 : r.replyCount,
+        replyTo: to?.username ? { username: to.username, displayName: to.fullName } : null,
+        mentions: deleted ? [] : mentionHandles(r.body).filter((handle) => reachable.has(handle)),
+        deleted,
+      };
+    });
+  }
+
+  /** Of these usernames, the active accounts not in a block with `viewerId`. */
+  private async reachableUsernames(handles: string[], viewerId: string): Promise<Set<string>> {
+    const people = await this.prisma.user.findMany({
+      where: {
+        username: { in: handles },
+        deletedAt: null,
+        accountState: 'active',
+        NOT: {
+          OR: [
+            { connectionsSent: { some: { addresseeId: viewerId, status: 'blocked' } } },
+            { connectionsReceived: { some: { requesterId: viewerId, status: 'blocked' } } },
+          ],
+        },
+      },
+      select: { username: true },
+    });
+    return new Set(people.map((p) => p.username).filter((u): u is string => Boolean(u)));
   }
 
   private async requirePublished(postId: string): Promise<{ id: string; authorId: string; title: string | null }> {
@@ -220,9 +423,20 @@ export class EngagementService {
    * never the post's author (they already hear about the review), and never someone in a block
    * with the writer. A failure never fails the review.
    */
-  private async notifyMentions(post: { id: string; authorId: string }, writerId: string, commentId: string, body: string): Promise<void> {
+  /**
+   * "@username" in a review tells that person. At most 5 people per review, never the writer,
+   * never someone already told about this comment (the post's author, the person replied to),
+   * and never someone in a block with the writer. A failure never fails the review.
+   */
+  private async notifyMentions(
+    post: { id: string; authorId: string },
+    writerId: string,
+    commentId: string,
+    body: string,
+    alreadyTold: ReadonlySet<string> = new Set(),
+  ): Promise<void> {
     if (!this.notifications) return;
-    const handles = [...new Set([...body.toLowerCase().matchAll(/(?:^|[^a-z0-9._])@([a-z][a-z0-9._]{2,29})/g)].map((m) => m[1]!))].slice(0, MENTIONS_MAX);
+    const handles = mentionHandles(body).slice(0, MENTIONS_MAX);
     if (handles.length === 0) return;
     try {
       const people = await this.prisma.user.findMany({
@@ -230,7 +444,7 @@ export class EngagementService {
           username: { in: handles },
           deletedAt: null,
           accountState: 'active',
-          id: { notIn: [writerId, post.authorId] },
+          id: { notIn: [writerId, ...alreadyTold] },
           NOT: {
             OR: [
               { connectionsSent: { some: { addresseeId: writerId, status: 'blocked' } } },
@@ -254,6 +468,32 @@ export class EngagementService {
       }
     } catch (error) {
       this.logger.warn(`notification.mention.failed post=${post.id} reason=${(error as Error).message.slice(0, 80)}`);
+    }
+  }
+
+  /** "Someone replied to your review": the parent comment's author, never yourself, never across a block. */
+  private async notifyReply(
+    post: { id: string },
+    parentAuthorId: string,
+    writerId: string,
+    commentId: string,
+    body: string,
+  ): Promise<void> {
+    if (!this.notifications || parentAuthorId === writerId) return;
+    if (await this.blockedEitherWay(writerId, parentAuthorId)) return;
+    try {
+      await this.notifications.write({
+        userId: parentAuthorId,
+        type: NotificationType.COMMENT_REPLY,
+        title: 'New reply to your review',
+        body: previewOf(body),
+        actorId: writerId,
+        entityType: 'post',
+        entityId: post.id,
+        eventId: this.notifications.eventIdFor(NotificationType.COMMENT_REPLY, commentId, parentAuthorId),
+      });
+    } catch (error) {
+      this.logger.warn(`notification.reply.failed post=${post.id} reason=${(error as Error).message.slice(0, 80)}`);
     }
   }
 

@@ -1,4 +1,5 @@
 import { ApiError, apiClient } from '@/lib/api/client';
+import { GENERIC_MESSAGE } from './user-message';
 
 import { FEED_ROUTE, parsePost, type FeedPost } from '@/lib/api/feed';
 
@@ -9,7 +10,10 @@ import { FEED_ROUTE, parsePost, type FeedPost } from '@/lib/api/feed';
  *
  *   POST/DELETE /api/feed/:id/like        { stats }
  *   POST/DELETE /api/feed/:id/reshare     { stats }
- *   GET/POST    /api/feed/:id/comments    { comments } / { comment }
+ *   GET/POST    /api/feed/:id/comments    { comments, nextCursor } / { comment }
+ *                                         (top-level comments, oldest first; POST takes
+ *                                         an optional parentId to reply)
+ *   GET         /api/feed/:id/comments/:commentId/replies   { replies, nextCursor }
  *   DELETE      /api/feed/:id/comments/:commentId
  *   GET         /api/feed/:id             { post }
  */
@@ -28,8 +32,27 @@ export interface PostComment {
   id: string;
   body: string;
   createdAt: string;
-  author: { displayName: string; avatarUrl: string | null };
+  /** `username` links the name to /profile/<username>; null when the account has none. */
+  author: { displayName: string; avatarUrl: string | null; username: string | null };
   mine: boolean;
+  /** The comment this one answers; null for a top-level comment. */
+  parentId: string | null;
+  /** The top-level comment of the conversation; null for a top-level comment. */
+  rootId: string | null;
+  /** Live replies under a top-level comment. */
+  replyCount: number;
+  /** Whose comment this answers ("Replying to @username"). */
+  replyTo: { username: string; displayName: string } | null;
+  /** "@handles" in the body that are real accounts; only these become links. */
+  mentions: string[];
+  /** Deleted, kept only as the head of a conversation that has replies. */
+  deleted: boolean;
+}
+
+/** A page of comments or replies, oldest first. */
+export interface CommentPage {
+  comments: PostComment[];
+  nextCursor: string | null;
 }
 
 /** The longest comment the server accepts. */
@@ -68,23 +91,66 @@ function parseComment(raw: unknown): PostComment | null {
   const a = r['author'] as Record<string, unknown> | null;
   if (typeof r['id'] !== 'string' || typeof r['body'] !== 'string' || typeof r['createdAt'] !== 'string') return null;
   if (typeof a !== 'object' || a === null || typeof a['displayName'] !== 'string') return null;
+  const id = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  const to = r['replyTo'] as Record<string, unknown> | null;
   return {
     id: r['id'],
     body: r['body'],
     createdAt: r['createdAt'],
-    author: { displayName: a['displayName'], avatarUrl: typeof a['avatarUrl'] === 'string' ? a['avatarUrl'] : null },
+    author: {
+      displayName: a['displayName'],
+      avatarUrl: typeof a['avatarUrl'] === 'string' ? a['avatarUrl'] : null,
+      username: id(a['username']),
+    },
     mine: r['mine'] === true,
+    parentId: id(r['parentId']),
+    rootId: id(r['rootId']),
+    replyCount:
+      typeof r['replyCount'] === 'number' && Number.isFinite(r['replyCount']) && r['replyCount'] > 0
+        ? Math.floor(r['replyCount'])
+        : 0,
+    replyTo:
+      to && typeof to === 'object' && typeof to['username'] === 'string' && to['username']
+        ? { username: to['username'], displayName: typeof to['displayName'] === 'string' ? to['displayName'] : to['username'] }
+        : null,
+    mentions: Array.isArray(r['mentions']) ? r['mentions'].filter((m): m is string => typeof m === 'string') : [],
+    deleted: r['deleted'] === true,
   };
 }
 
-export async function fetchComments(postId: string): Promise<PostComment[]> {
-  const { data } = await apiClient.get(`${FEED_ROUTE}/${postId}/comments`);
-  const list = (data as { comments?: unknown } | null)?.comments;
-  return Array.isArray(list) ? list.map(parseComment).filter((c): c is PostComment => c !== null) : [];
+function parsePage(data: unknown, key: 'comments' | 'replies'): CommentPage {
+  const body = (data ?? {}) as Record<string, unknown>;
+  const list = body[key];
+  return {
+    comments: Array.isArray(list) ? list.map(parseComment).filter((c): c is PostComment => c !== null) : [],
+    nextCursor: typeof body['nextCursor'] === 'string' && body['nextCursor'] ? body['nextCursor'] : null,
+  };
 }
 
-export async function addComment(postId: string, body: string): Promise<PostComment> {
-  const { data } = await apiClient.post(`${FEED_ROUTE}/${postId}/comments`, { body });
+/** One page of a post's top-level comments, oldest first. */
+export async function fetchCommentPage(postId: string, cursor?: string | null): Promise<CommentPage> {
+  const { data } = await apiClient.get(`${FEED_ROUTE}/${postId}/comments`, {
+    params: cursor ? { cursor } : undefined,
+  });
+  return parsePage(data, 'comments');
+}
+
+/** The first page of a post's top-level comments (kept for callers that need only the list). */
+export async function fetchComments(postId: string): Promise<PostComment[]> {
+  return (await fetchCommentPage(postId)).comments;
+}
+
+/** One page of the replies under a top-level comment, oldest first. */
+export async function fetchReplies(postId: string, commentId: string, cursor?: string | null): Promise<CommentPage> {
+  const { data } = await apiClient.get(`${FEED_ROUTE}/${postId}/comments/${commentId}/replies`, {
+    params: cursor ? { cursor } : undefined,
+  });
+  return parsePage(data, 'replies');
+}
+
+/** A top-level comment, or a reply when `parentId` is given. */
+export async function addComment(postId: string, body: string, parentId?: string | null): Promise<PostComment> {
+  const { data } = await apiClient.post(`${FEED_ROUTE}/${postId}/comments`, parentId ? { body, parentId } : { body });
   const comment = parseComment((data as { comment?: unknown } | null)?.comment);
   if (!comment) throw new ApiError('The server answered in a shape this screen does not understand.');
   return comment;
@@ -150,7 +216,7 @@ export async function fetchPostDetail(postId: string): Promise<DetailState> {
       if (error.status === 404 || error.status === 400) return { status: 'missing' };
       return { status: 'error', message: error.message };
     }
-    return { status: 'error', message: 'Unexpected error' };
+    return { status: 'error', message: GENERIC_MESSAGE };
   }
 }
 

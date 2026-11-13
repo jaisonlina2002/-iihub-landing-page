@@ -6,18 +6,31 @@ import PostCard from './PostCard';
 
 const addComment = jest.fn();
 const fetchComments = jest.fn();
+const fetchCommentPage = jest.fn();
+const fetchReplies = jest.fn().mockResolvedValue({ comments: [], nextCursor: null });
+const setLike = jest.fn();
 jest.mock('@/lib/api/engagement', () => ({
   ...jest.requireActual('@/lib/api/engagement'),
   addComment: (...a: unknown[]) => addComment(...a),
   fetchComments: (...a: unknown[]) => fetchComments(...a),
+  fetchCommentPage: (...a: unknown[]) => fetchCommentPage(...a),
+  fetchReplies: (...a: unknown[]) => fetchReplies(...a),
+  setLike: (...a: unknown[]) => setLike(...a),
 }));
 
 const saved = (body: string, mine = true, name = 'Asha Rao') => ({
   id: 'c1',
   body,
   createdAt: '2026-11-07T06:00:00.000Z',
-  author: { displayName: name, avatarUrl: null },
+  author: { displayName: name, avatarUrl: null, username: 'asha.rao' },
   mine,
+
+  parentId: null,
+  rootId: null,
+  replyCount: 0,
+  replyTo: null,
+  mentions: [],
+  deleted: false,
 });
 
 const base: FeedPost = {
@@ -28,7 +41,7 @@ const base: FeedPost = {
   excerpt: 'A 24-hour build sprint.',
   tags: ['agri', 'iot'],
   publishedAt: '2026-10-30T10:00:00.000Z',
-  author: { displayName: 'Asha Rao', avatarUrl: null },
+  author: { displayName: 'Asha Rao', avatarUrl: null, username: 'asha.rao' },
   details: {},
     stats: { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false },
 };
@@ -110,8 +123,13 @@ describe('PostCard: a published post drawn by its type', () => {
     expect(within(article).getByRole('list', { name: 'Tags' })).toHaveTextContent('#agri');
     // No fields, no stat tiles, no button: nothing is invented.
     expect(within(article).queryAllByRole('definition')).toHaveLength(0);
-    // Only the card's own links: the title (opens the post) and Comment.
-    expect(within(article).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/post/p1', '/post/p1#comments']);
+      // The card's own links: the author's name (their profile), the title
+      // (the post) and Comment.
+      expect(within(article).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
+        '/profile/asha.rao',
+        '/post/p1',
+        '/post/p1#comments',
+      ]);
   });
 
   it('never makes a button from a link that is not http(s)', () => {
@@ -170,6 +188,7 @@ describe('PostCard: the left profile drawer', () => {
     author: {
       displayName: 'Asha Rao',
       avatarUrl: null,
+      username: 'asha.rao',
       profile: {
         username: 'asha.r',
         bio: 'Builds soil sensors for small farms.',
@@ -524,5 +543,65 @@ describe('PostCard: no legacy action buttons', () => {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
     expect(screen.getByText('3 likes · 2 reviews · 1 reshare')).toBeInTheDocument();
+  });
+});
+
+describe('PostCard: the Like button', () => {
+  const stats = (likes: number, liked: boolean) => ({ likes, comments: 0, reshares: 0, liked, reshared: false });
+
+  it('likes with one click: optimistic first, then the server’s fresh counts win', async () => {
+    setLike.mockReset();
+    setLike.mockResolvedValue({ likes: 6, comments: 2, reshares: 1, liked: true, reshared: false });
+    card({ stats: { likes: 4, comments: 2, reshares: 1, liked: false, reshared: false } });
+    const button = screen.getByRole('button', { name: 'Like, 4' });
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('4 likes · 2 reviews · 1 reshare')).toBeInTheDocument();
+
+    fireEvent.click(button);
+    // Optimistic: it flips and the count moves before the answer lands.
+    expect(screen.getByRole('button', { name: 'Liked, 5' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('5 likes · 2 reviews · 1 reshare')).toBeInTheDocument();
+    expect(setLike).toHaveBeenCalledWith('p1', true);
+
+    // The server's own answer corrects the count (someone else liked too).
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Liked, 6' })).toBeInTheDocument());
+    expect(screen.getByText('6 likes · 2 reviews · 1 reshare')).toBeInTheDocument();
+  });
+
+  it('unlikes back down through the same endpoint', async () => {
+    setLike.mockReset();
+    setLike.mockResolvedValue(stats(0, false));
+    card({ stats: stats(1, true) });
+    const button = screen.getByRole('button', { name: 'Liked, 1' });
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(button);
+    expect(setLike).toHaveBeenCalledWith('p1', false);
+    expect(screen.getByRole('button', { name: 'Like, 0' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByText('1 like')).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Like, 0' })).toBeInTheDocument());
+  });
+
+  it('puts the old state back and says so when the call fails', async () => {
+    setLike.mockReset();
+    setLike.mockRejectedValue(new Error('offline'));
+    card({ stats: stats(2, false) });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Like, 2' }));
+    const note = await screen.findByRole('status');
+    expect(note).toHaveTextContent('That did not go through. Try again.');
+    expect(screen.getByRole('button', { name: 'Like, 2' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('2 likes')).toBeInTheDocument();
+  });
+
+  it('never opens the post when the Like button is clicked', async () => {
+    setLike.mockReset();
+    setLike.mockResolvedValue(stats(1, true));
+    const onOpen = jest.fn();
+    render(<PostCard post={{ ...base }} onOpen={onOpen} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Like, 0' }));
+    await waitFor(() => expect(setLike).toHaveBeenCalledWith('p1', true));
+    expect(onOpen).not.toHaveBeenCalled();
   });
 });
