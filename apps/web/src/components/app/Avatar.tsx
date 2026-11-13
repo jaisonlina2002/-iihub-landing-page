@@ -14,7 +14,7 @@ export default function Avatar({
 }) {
   const style = { width: size, height: size };
   if (src) {
-    return <img src={src} alt="" style={style} className={`shrink-0 rounded-full object-cover ${className}`} />;
+    return <img loading="lazy" decoding="async" src={src} alt="" style={style} className={`shrink-0 rounded-full object-cover ${className}`} />;
   }
   return (
     <span

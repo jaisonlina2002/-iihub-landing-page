@@ -2,6 +2,7 @@
 
 import { useRef, useState, type DragEvent } from "react";
 import { RESUME_DOWNLOAD_URL, type StoredResume } from "@/lib/api/profileSetup";
+import { displayMessage } from "@/lib/api/user-message";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const ACCEPTED = /\.(pdf|docx|txt)$/i;
@@ -72,9 +73,7 @@ export default function ResumeUpload({
       setState({
         kind: "error",
         message:
-          error instanceof Error
-            ? error.message
-            : "We could not read that file. Please try again.",
+          displayMessage(error, "We could not read that file. Please try again."),
       });
     } finally {
       // Lets the same file be chosen again.
@@ -96,7 +95,7 @@ export default function ResumeUpload({
       setState({
         kind: "error",
         message:
-          error instanceof Error ? error.message : "We could not remove that file.",
+          displayMessage(error, "We could not remove that file."),
       });
     }
   }
@@ -229,12 +228,16 @@ export default function ResumeUpload({
           <span className="min-w-0 truncate font-semibold">
             Saved: {stored.fileName}
           </span>
-          <a
-            href={RESUME_DOWNLOAD_URL}
-            className="font-semibold text-brand-navy underline-offset-2 hover:underline"
-          >
-            Download
-          </a>
+          {stored.scanStatus && stored.scanStatus !== "clean" ? (
+            <span className="text-slate-500">Waiting for a security scan</span>
+          ) : (
+            <a
+              href={RESUME_DOWNLOAD_URL}
+              className="font-semibold text-brand-navy underline-offset-2 hover:underline"
+            >
+              Download
+            </a>
+          )}
           <button
             type="button"
             onClick={() => void remove()}
@@ -245,7 +248,7 @@ export default function ResumeUpload({
         </p>
       ) : null}
 
-      <p className="mt-2 text-[11px] text-slate-500">
+      <p className="mt-2 text-xs text-slate-500">
         Your resume is saved to your profile. Only you can see or remove it.
         We also read it to fill this form.
       </p>

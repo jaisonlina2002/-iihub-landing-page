@@ -26,7 +26,7 @@ function UnsubscribeView() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md items-center px-4">
-      <div className="w-full rounded-2xl border border-[#c3ceec] bg-white p-6 text-center shadow-[0_1px_3px_rgba(30,27,75,0.08)]">
+      <div className="w-full rounded-2xl border border-line-strong bg-white p-6 text-center shadow-[0_1px_3px_rgba(30,27,75,0.08)]">
         <h1 className="font-heading text-xl font-bold text-[#1E1B4B]">
           {state === 'done' ? 'You are unsubscribed' : 'Stop the daily digest?'}
         </h1>
@@ -48,7 +48,7 @@ function UnsubscribeView() {
               type="button"
               disabled={!token || state === 'working'}
               onClick={() => void confirm()}
-              className="mt-5 min-h-[40px] cursor-pointer rounded-full bg-[#3525cd] px-6 text-sm font-semibold text-white hover:bg-[#2b1ea8] disabled:cursor-not-allowed disabled:opacity-60"
+              className="mt-5 min-h-[40px] cursor-pointer rounded-full bg-primary px-6 text-sm font-semibold text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
             >
               {state === 'working' ? 'Stopping…' : 'Stop the digest'}
             </button>
@@ -56,7 +56,7 @@ function UnsubscribeView() {
           </>
         )}
         <p className="mt-5 text-xs">
-          <Link href="/settings" className="font-semibold text-[#3525cd] hover:underline">
+          <Link href="/settings" className="font-semibold text-primary hover:underline">
             Go to Settings
           </Link>
         </p>

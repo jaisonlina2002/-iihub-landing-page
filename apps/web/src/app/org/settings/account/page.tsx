@@ -104,7 +104,7 @@ export default function OrgAccountSettingsPage() {
             </span>
           </Row>
           <Row label="Contact email">
-            {view.profile.contactEmail ?? <span className="font-normal text-slate-400">Not added</span>}
+            {view.profile.contactEmail ?? <span className="font-normal text-muted">Not added</span>}
           </Row>
         </dl>
         <div className="mt-4 flex flex-wrap gap-2">

@@ -14,11 +14,11 @@ import {
   PNG,
   SHELL_SCRIPT,
   WEBP,
+  zipWith,
 } from '../../../test/support/attachment-fixtures';
 import {
   ATTACHMENT_MESSAGES,
   ATTACHMENT_UPLOAD,
-  contentMatches,
   extensionOf,
   type IncomingFile,
   inspectUpload,
@@ -177,16 +177,66 @@ describe('attachment policy', () => {
       expect(kindForExtension('exe')).toBeNull();
     });
 
-    it('treats an empty ZIP archive as a ZIP but not as an Office file', () => {
+    it('treats an empty ZIP archive as a ZIP but not as an Office file', async () => {
       const empty = Buffer.from([0x50, 0x4b, 0x05, 0x06, ...Array(18).fill(0)]);
-      expect(contentMatches('zip', empty, empty)).toBe(true);
-      expect(contentMatches('docx', empty, empty)).toBe(false);
+      await expect(
+        inspectUpload(await upload('bundle.zip', MIME.zip, empty)),
+      ).resolves.toMatchObject({ kind: 'zip' });
+      await rejected(
+        await upload('notes.docx', MIME.docx, empty),
+        ATTACHMENT_MESSAGES.CONTENT_MISMATCH,
+      );
     });
 
-    it('does not crash on a file shorter than a signature', () => {
+    it('does not crash on a file shorter than a signature', async () => {
       const tiny = Buffer.from([0x89]);
-      expect(contentMatches('png', tiny, tiny)).toBe(false);
-      expect(contentMatches('jpg', tiny, tiny)).toBe(false);
+      await rejected(
+        await upload('photo.png', MIME.png, tiny),
+        ATTACHMENT_MESSAGES.CONTENT_MISMATCH,
+      );
+      await rejected(
+        await upload('photo.jpg', MIME.jpg, tiny),
+        ATTACHMENT_MESSAGES.CONTENT_MISMATCH,
+      );
+    });
+  });
+
+  describe('content that carries attack surface', () => {
+    it.each([
+      ['PHP code hidden inside a PNG', 'shell.png', MIME.png, () => Buffer.concat([PNG, Buffer.from('<?php system($_GET["c"]); ?>')])],
+      ['a script tag hidden inside a JPEG', 'xss.jpg', MIME.jpg, () => Buffer.concat([JPG, Buffer.from('<script>alert(1)</script>')])],
+      ['a PE executable glued onto a WEBP', 'trojan.webp', MIME.webp, () => Buffer.concat([WEBP, Buffer.from('MZ\x90\x00\x03')])],
+      ['a PDF carrying an OpenAction', 'evil.pdf', MIME.pdf, () => Buffer.concat([PDF, Buffer.from('/OpenAction (attack)')])],
+      ['a PDF carrying JavaScript', 'evil.pdf', MIME.pdf, () => Buffer.concat([PDF, Buffer.from('/JavaScript (attack)')])],
+    ])('refuses %s', async (_label, name, declared, make) => {
+      await rejected(
+        await upload(name, declared, make()),
+        ATTACHMENT_MESSAGES.UNSAFE_CONTENT,
+      );
+    });
+
+    it('refuses an archive that carries an executable', async () => {
+      const zip = await zipWith({ 'payload.exe': 'MZ...' });
+      await rejected(
+        await upload('bundle.zip', MIME.zip, zip),
+        ATTACHMENT_MESSAGES.UNSAFE_ARCHIVE,
+      );
+    });
+
+    it('refuses an archive whose file name escapes its folder', async () => {
+      const zip = await zipWith({ '../escape.txt': 'nope' });
+      await rejected(
+        await upload('bundle.zip', MIME.zip, zip),
+        ATTACHMENT_MESSAGES.UNSAFE_ARCHIVE,
+      );
+    });
+
+    it('still accepts an honest archive', async () => {
+      const zip = await zipWith({ 'notes.txt': 'hello', 'data/values.csv': '1,2,3' });
+      await expect(inspectUpload(await upload('bundle.zip', MIME.zip, zip))).resolves.toMatchObject({
+        kind: 'zip',
+        contentType: 'application/zip',
+      });
     });
   });
 });

@@ -48,7 +48,7 @@ const FAILURE_MESSAGES: Record<OtpFailureFlag, string> = {
   'wrong-otp': 'That code is not correct. Please check it and try again.',
   'expired-otp': 'This code has expired. Please request a new one.',
   'account-locked':
-    'Too many failed attempts. Please wait and try again later.',
+    'Too many attempts. Please wait a moment and try again.',
   'network-error':
     'We could not reach the server. Check your connection and try again.',
   unknown: GENERIC_ERROR_MESSAGE,

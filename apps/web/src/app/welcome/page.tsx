@@ -46,7 +46,7 @@ export default function WelcomePage() {
       <AuthHeading
         icon={ICONS.sparkle}
         visual={<WelcomeHero />}
-        title="Welcome to I2Hub!"
+        title="Welcome to I2HUB!"
         subtitle="Your account is ready and you're signed in."
       />
 

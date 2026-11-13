@@ -57,25 +57,25 @@ const TABS: ReadonlyArray<readonly [Tab, string, LucideIcon]> = [
   ['blocked', 'Blocked', Ban],
 ];
 
-const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]';
+const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 const BUTTON = `inline-flex min-h-[34px] cursor-pointer items-center justify-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`;
-const PRIMARY = `${BUTTON} bg-[#3525cd] text-white hover:bg-[#2b1ea8]`;
-const OUTLINE = `${BUTTON} border border-[#3525cd] bg-white text-[#3525cd] hover:bg-[#f5f4ff]`;
-const QUIET = `${BUTTON} border border-[#cbd2db] bg-white text-[#374151] hover:border-[#9ca3af] hover:bg-[#f6f7f9]`;
-const DANGER = `${BUTTON} bg-[#b00020] text-white hover:bg-[#8f001a]`;
-const CARD = 'rounded-xl border border-[#e2e6ec] bg-white';
+const PRIMARY = `${BUTTON} bg-primary text-white hover:bg-primary-hover`;
+const OUTLINE = `${BUTTON} border border-primary bg-white text-primary hover:bg-primary-soft`;
+const QUIET = `${BUTTON} border border-line-strong bg-white text-ink hover:border-primary/40 hover:bg-surface-muted`;
+const DANGER = `${BUTTON} bg-danger text-white hover:bg-danger/90`;
+const CARD = 'rounded-xl border border-line bg-white';
 
 function Avatar({ name, url, size = 48, square = false }: { name: string; url: string | null; size?: number; square?: boolean }) {
   const shape = square ? 'rounded-xl' : 'rounded-full';
   const style = { width: size, height: size };
   return url ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={url} alt="" style={style} className={`shrink-0 object-cover ${shape}`} />
+    <img loading="lazy" decoding="async" src={url} alt="" style={style} className={`shrink-0 object-cover ${shape}`} />
   ) : (
     <span
       aria-hidden="true"
       style={style}
-      className={`flex shrink-0 items-center justify-center bg-[#eff4ff] text-sm font-semibold text-[#3525cd] ${shape}`}
+      className={`flex shrink-0 items-center justify-center bg-primary-soft text-sm font-semibold text-primary ${shape}`}
     >
       {initialsOf(name)}
     </span>
@@ -109,14 +109,14 @@ function Row({
         <Avatar name={name} url={avatarUrl} square={square} />
         <div className="min-w-0 flex-1">
           {href ? (
-            <Link href={href} className={`break-words text-sm font-semibold text-[#0b1c30] hover:underline ${FOCUS}`}>
+            <Link href={href} className={`break-words text-sm font-semibold text-ink hover:underline ${FOCUS}`}>
               {name}
             </Link>
           ) : (
-            <p className="break-words text-sm font-bold text-[#0b1c30]">{name}</p>
+            <p className="break-words text-sm font-bold text-ink">{name}</p>
           )}
-          {sub ? <p className="break-words text-[13px] text-[#4b5563]">{sub}</p> : null}
-          {meta ? <p className="mt-0.5 text-xs text-[#6b7280]">{meta}</p> : null}
+          {sub ? <p className="break-words text-[13px] text-muted">{sub}</p> : null}
+          {meta ? <p className="mt-0.5 text-xs text-muted">{meta}</p> : null}
         </div>
         {/* Named after the person, so a screen reader says whose Accept or Block this is. */}
         {actions ? (
@@ -149,8 +149,8 @@ function Confirm({
   onCancel: () => void;
 }) {
   return (
-    <div role="alertdialog" aria-label={label} className="mt-3 rounded-lg border border-[#e2e6ec] bg-[#f9fafb] p-3 sm:ml-[60px]">
-      <p className="text-[13px] leading-5 text-[#374151]">{text}</p>
+    <div role="alertdialog" aria-label={label} className="motion-reveal mt-3 rounded-lg border border-line bg-surface-muted p-3 sm:ml-[60px]">
+      <p className="text-[13px] leading-5 text-ink">{text}</p>
       <div className="mt-2.5 flex flex-wrap gap-2">
         <button type="button" autoFocus disabled={busy} className={DANGER} onClick={onConfirm}>
           {busy ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : null}
@@ -225,9 +225,9 @@ function usePagedList<T extends { id: string }>(load: (cursor?: string | null) =
 function Empty({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col items-center px-6 py-10 text-center">
-      <Icon className="h-6 w-6 text-[#9ca3af]" strokeWidth={1.6} aria-hidden="true" />
-      <p className="mt-2.5 text-sm font-semibold text-[#0b1c30]">{title}</p>
-      {children ? <p className="mt-1 max-w-sm text-[13px] text-[#4b5563]">{children}</p> : null}
+      <Icon className="h-6 w-6 text-muted/60" strokeWidth={1.6} aria-hidden="true" />
+      <p className="mt-2.5 text-sm font-semibold text-ink">{title}</p>
+      {children ? <p className="mt-1 max-w-sm text-[13px] text-muted">{children}</p> : null}
     </div>
   );
 }
@@ -247,7 +247,7 @@ function List<T extends { id: string }>({
   if (state.loading) return <ListSkeleton label={label} action />;
   if (state.error) {
     return (
-      <p role="alert" className="px-5 py-8 text-center text-sm text-[#b00020]">
+      <p role="alert" className="px-5 py-8 text-center text-sm text-danger">
         {state.error}
       </p>
     );
@@ -255,9 +255,9 @@ function List<T extends { id: string }>({
   if (state.items.length === 0) return <>{empty}</>;
   return (
     <>
-      <ul className="divide-y divide-[#eef0f3]">{children}</ul>
+      <ul className="divide-y divide-line-soft">{children}</ul>
       {state.next ? (
-        <div className="flex justify-center border-t border-[#eef0f3] px-5 py-4">
+        <div className="flex justify-center border-t border-line-soft px-5 py-4">
           <button type="button" onClick={() => void state.more()} className={QUIET}>
             Load more
           </button>
@@ -269,7 +269,7 @@ function List<T extends { id: string }>({
 
 function Alert({ error }: { error: string | null }) {
   return error ? (
-    <p role="alert" className="mx-4 mt-3 text-sm text-[#b42318] sm:mx-5">
+    <p role="alert" className="mx-4 mt-3 text-sm text-danger sm:mx-5">
       {error}
     </p>
   ) : null;
@@ -378,11 +378,11 @@ function RequestsTab() {
   return (
     <div>
       <Alert error={error} />
-      <h3 className="px-4 pt-4 text-[13px] font-semibold text-[#0b1c30] sm:px-5">Received</h3>
+      <h3 className="px-4 pt-4 text-[13px] font-semibold text-ink sm:px-5">Received</h3>
       <List
         state={incoming}
         label="Loading requests you received…"
-        empty={<p className="px-4 py-5 text-sm text-[#6b7280] sm:px-5">No pending invitations</p>}
+        empty={<p className="px-4 py-5 text-sm text-muted sm:px-5">No pending invitations</p>}
       >
         {incoming.items.map((r) => (
           <Row
@@ -416,11 +416,11 @@ function RequestsTab() {
         ))}
       </List>
 
-      <h3 className="mt-2 border-t border-[#eef0f3] px-4 pt-4 text-[13px] font-semibold text-[#0b1c30] sm:px-5">Sent</h3>
+      <h3 className="mt-2 border-t border-line-soft px-4 pt-4 text-[13px] font-semibold text-ink sm:px-5">Sent</h3>
       <List
         state={outgoing}
         label="Loading requests you sent…"
-        empty={<p className="px-4 py-5 text-sm text-[#6b7280] sm:px-5">No sent requests</p>}
+        empty={<p className="px-4 py-5 text-sm text-muted sm:px-5">No sent requests</p>}
       >
         {outgoing.items.map((r) => (
           <Row
@@ -430,7 +430,7 @@ function RequestsTab() {
             avatarUrl={r.user.avatarUrl}
             sub={personSub(r.user)}
             meta={
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1 font-medium text-pending">
                 <Clock3 className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
                 {since(r.requestedAt) ? `Sent ${since(r.requestedAt)}` : 'Sent'}
               </span>
@@ -517,7 +517,7 @@ const NO_SUGGESTIONS: Record<NonNullable<Suggestions['reason']>, ReactNode> = {
   no_dob: (
     <>
       Add your date of birth to see people you may know.{' '}
-      <Link href="/settings#account-details" className="font-semibold text-[#3525cd] hover:underline">
+      <Link href="/settings#account-details" className="font-semibold text-primary hover:underline">
         Add it in Settings
       </Link>
     </>
@@ -558,7 +558,7 @@ function SuggestionsTab() {
 
   if (error && !data) {
     return (
-      <p role="alert" className="px-5 py-8 text-center text-sm text-[#b00020]">
+      <p role="alert" className="px-5 py-8 text-center text-sm text-danger">
         {error}
       </p>
     );
@@ -576,25 +576,25 @@ function SuggestionsTab() {
       <Alert error={error} />
       <ul className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-3">
         {data.items.map((item) => (
-          <li key={item.user.id} className="flex flex-col overflow-hidden rounded-lg border border-[#e2e6ec] bg-white">
-            <div aria-hidden="true" className="h-12 bg-[#eef0f3]" />
+          <li key={item.user.id} className="flex flex-col overflow-hidden rounded-lg border border-line bg-white">
+            <div aria-hidden="true" className="h-12 bg-line-soft" />
             <div className="-mt-8 flex flex-1 flex-col items-center px-3 pb-3 text-center">
               <span className="rounded-full ring-4 ring-white">
                 <Avatar name={item.user.fullName} url={item.user.avatarUrl} size={64} />
               </span>
               <Link
                 href={profileHref(item.user)}
-                className={`mt-2 break-words text-sm font-semibold text-[#0b1c30] hover:underline ${FOCUS}`}
+                className={`mt-2 break-words text-sm font-semibold text-ink hover:underline ${FOCUS}`}
               >
                 {item.user.fullName}
               </Link>
-              <p className="break-words text-xs text-[#4b5563]">{personSub(item.user)}</p>
-              <p className="mt-1.5 text-xs text-[#6b7280]">
+              <p className="break-words text-xs text-muted">{personSub(item.user)}</p>
+              <p className="mt-1.5 text-xs font-medium text-primary">
                 {item.reasons.map((reason) => REASON_LABEL[reason]).join(' · ')}
               </p>
               <div role="group" aria-label={item.user.fullName} className="mt-auto w-full pt-3">
                 {sent.has(item.user.id) ? (
-                  <span className="inline-flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-full border border-[#cbd2db] text-[13px] font-semibold text-[#4b5563]">
+                  <span className="motion-state inline-flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-full bg-pending-soft text-[13px] font-semibold text-pending">
                     <Clock3 className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
                     Request sent
                   </span>
@@ -665,7 +665,7 @@ export default function NetworkPage() {
     <AppShell>
       <div className="mx-auto grid w-full max-w-6xl gap-4 px-4 py-6 sm:px-6 lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:items-start lg:gap-5">
         <aside className={`${CARD} p-3 lg:sticky lg:top-24`}>
-          <h1 id="network-heading" className="px-2 pb-2 pt-1 text-base font-semibold text-[#0b1c30]">
+          <h1 id="network-heading" className="px-2 pb-2 pt-1 text-base font-semibold text-ink">
             My network
           </h1>
           <div
@@ -707,10 +707,10 @@ export default function NetworkPage() {
                   tabIndex={selected ? 0 : -1}
                   onClick={() => setTab(value)}
                   className={`flex min-h-[40px] shrink-0 cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-lg px-3 text-sm transition-colors ${FOCUS} ${
-                    selected ? 'bg-[#eff4ff] font-semibold text-[#3525cd]' : 'font-medium text-[#4b5563] hover:bg-[#f6f7f9] hover:text-[#0b1c30]'
+                    selected ? 'bg-primary-soft font-semibold text-primary' : 'font-medium text-muted hover:bg-surface-muted hover:text-ink'
                   }`}
                 >
-                  <Icon className={`h-4 w-4 shrink-0 ${selected ? 'text-[#3525cd]' : 'text-[#6b7280]'}`} strokeWidth={2} aria-hidden="true" />
+                  <Icon className={`h-4 w-4 shrink-0 ${selected ? 'text-primary' : 'text-muted'}`} strokeWidth={2} aria-hidden="true" />
                   {label}
                 </button>
               );
@@ -718,17 +718,17 @@ export default function NetworkPage() {
           </div>
           <Link
             href="/search"
-            className={`mt-1 hidden items-center gap-2 border-t border-[#eef0f3] px-3 pb-1 pt-3 text-sm font-semibold text-[#3525cd] hover:underline lg:flex ${FOCUS}`}
+            className={`mt-1 hidden items-center gap-2 border-t border-line-soft px-3 pb-1 pt-3 text-sm font-semibold text-primary hover:underline lg:flex ${FOCUS}`}
           >
             Find people
           </Link>
         </aside>
 
         <section aria-labelledby={`network-tab-${tab}`} className={CARD}>
-          <header className="border-b border-[#eef0f3] px-4 py-4 sm:px-5">
-            <h2 className="text-base font-semibold text-[#0b1c30]">{current[1]}</h2>
+          <header className="border-b border-line-soft px-4 py-4 sm:px-5">
+            <h2 className="text-base font-semibold text-ink">{current[1]}</h2>
           </header>
-          <div id="network-panel" role="tabpanel" aria-labelledby={`network-tab-${tab}`}>
+          <div key={tab} id="network-panel" role="tabpanel" aria-labelledby={`network-tab-${tab}`} className="motion-fade">
             {tab === 'connections' ? <ConnectionsTab /> : null}
             {tab === 'requests' ? <RequestsTab /> : null}
             {tab === 'suggestions' ? <SuggestionsTab /> : null}

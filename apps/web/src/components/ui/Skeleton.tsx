@@ -15,11 +15,11 @@ import type { CSSProperties, ReactNode } from 'react';
 /** The darker fill: headings, avatars, buttons. */
 export const BONE = 'bg-[#e5eeff]';
 /** The lighter fill: body text, pictures. */
-export const SOFT = 'bg-[#eff4ff]';
+export const SOFT = 'bg-primary-soft';
 /** The shimmer, only when the person has not asked for reduced motion. */
 export const PULSE = 'motion-safe:animate-pulse';
 /** The white card the real content sits in. */
-export const CARD = 'rounded-2xl border border-[#c3ceec] bg-white shadow-card';
+export const CARD = 'rounded-2xl border border-line-strong bg-white shadow-card';
 
 /** One bar of text. Pass the height and width the real line has (`h-4 w-2/5`). */
 export function SkeletonLine({ className = 'h-3 w-full', soft = false, style }: { className?: string; soft?: boolean; style?: CSSProperties }) {

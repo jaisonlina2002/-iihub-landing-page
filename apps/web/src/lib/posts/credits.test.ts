@@ -177,7 +177,7 @@ describe('credit check (M2-5-PST-04)', () => {
         summary: { accountType: 'individual', balance: 3, canPublish: false },
       });
       expect(ui).toMatchObject({ show: true, blocked: true, zero: false });
-      expect(ui.note).toBe('Publishing is not available right now (Individual balance: 3).');
+      expect(ui.note).toBe('You cannot publish right now. Your individual balance is 3 credits.');
     });
   });
 

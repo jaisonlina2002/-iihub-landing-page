@@ -2,7 +2,7 @@
 import 'dotenv/config';
 
 import { randomUUID } from 'node:crypto';
-import { Readable } from 'node:stream';
+import type { Readable } from 'node:stream';
 
 import { describe, expect, it, jest } from '@jest/globals';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
@@ -25,12 +25,12 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import { RedisModule } from '../redis/redis.module';
+import { MALWARE_SCANNER } from '../storage/malware-scanner';
 import { AuthModule } from '../auth/auth.module';
 import { FORBIDDEN_MESSAGE } from '../auth/rbac/rbac.constants';
 import { SESSION_EXPIRED_MESSAGE } from '../auth/session/session.constants';
 import { SessionService } from '../auth/session/session.service';
 import { ATTACHMENT_UPLOAD } from '../post/attachments/attachment-policy';
-import { MALWARE_SCANNER } from '../storage/malware-scanner';
 
 import { notificationsTable } from '../../test/support/notifications-table';
 import { NotificationStore } from '../notifications/notification.store';
@@ -972,6 +972,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       expect(hack?.author).toEqual({
         displayName: 'Posts feda',
         avatarUrl: `https://cdn.iihub.test/feed-a-${suffix}.png`,
+        username: `feda${suffix}.p`,
         logoUrl: null,
         verified: false,
         // The individual's public profile rides along for the left drawer.
@@ -1027,10 +1028,12 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       expect(post).toBeDefined();
       expect(post?.accountType).toBe('organization');
       // The tick the web draws comes from this real `verified`, not from
-      // "the author is an organisation" (see PostCard).
+      // "the author is an organisation" (see PostCard). An organisation has no
+      // profile page, so no username.
       expect(post?.author).toEqual({
         displayName: `Org a ${suffix}`,
         avatarUrl: null,
+        username: null,
         logoUrl: null,
         verified: true,
       });
@@ -1065,6 +1068,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
         'displayName',
         'logoUrl',
         'profile',
+        'username',
         'verified',
       ]);
       // The embedded profile is the public half of the person's own profile:
@@ -1263,6 +1267,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       expect(body.posts[0].author).toEqual({
         displayName: `Org a ${suffix}`,
         avatarUrl: null,
+        username: null,
         logoUrl: null,
         verified: true,
       });

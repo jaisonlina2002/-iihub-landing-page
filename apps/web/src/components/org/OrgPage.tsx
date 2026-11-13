@@ -164,7 +164,7 @@ function TopBar({ page, manage }: { page: OrgPageData; manage?: OrgPageManage })
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <Link href="/" className={`shrink-0 rounded ${focus}`} aria-label="I2HUB home">
-            <Image src="/iihub-wordmark-dark.png" alt="I2HUB" width={1418} height={392} className="h-9 w-auto" />
+            <Image src="/iihub-wordmark-dark.png" alt="I2HUB" width={145} height={40} className="h-9 w-auto" />
           </Link>
           {manage ? (
             <>
@@ -673,7 +673,7 @@ export default function OrgPage({
           <div className="relative h-36 overflow-hidden bg-gradient-to-br from-indigo-700 via-indigo-600 to-sky-500 sm:h-48" aria-hidden="true">
             {page.coverUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={page.coverUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
+              <img loading="lazy" decoding="async" src={page.coverUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
             ) : (
               <>
                 <div
@@ -763,7 +763,7 @@ export default function OrgPage({
                 >
                   {t.label}
                   {t.id === 'dashboard' ? (
-                    <span className="ml-2 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-indigo-700">
+                    <span className="ml-2 rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-indigo-700">
                       Owner
                     </span>
                   ) : null}

@@ -1,6 +1,6 @@
-import { open } from 'node:fs/promises';
-
 import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
+
+import { ATTACHMENT_GUARD_RULES, UploadGuard } from '../../media/upload-guard';
 
 /**
  * Attachment rules. The allowlist and the 50 MB limit are TC_POST_007
@@ -74,6 +74,10 @@ export const ATTACHMENT_MESSAGES = {
     'Upload a PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), PNG, JPG, WEBP or ZIP file.',
   CONTENT_MISMATCH:
     'The file does not match its type. Save it again in a supported format and re-upload.',
+  UNSAFE_CONTENT:
+    'This file contains content this service will not accept.',
+  UNSAFE_ARCHIVE:
+    'This archive contains files this service will not accept.',
 } as const;
 
 /** The file as multer hands it over (disk storage). */
@@ -124,72 +128,16 @@ export function kindForExtension(extension: string): AttachmentKind | null {
   return match ?? null;
 }
 
-const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const ZIP_LOCAL_HEADER = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
-const ZIP_EMPTY_ARCHIVE = Buffer.from([0x50, 0x4b, 0x05, 0x06]);
-
-/** The folder every Office Open XML file of that kind contains. */
-const OOXML_PART: Partial<Record<AttachmentKind, string>> = {
-  docx: 'word/',
-  pptx: 'ppt/',
-  xlsx: 'xl/',
-};
-
-/** How much of the start and end of a file is read to check its content. */
-export const SNIFF_HEAD_BYTES = 16;
-export const SNIFF_TAIL_BYTES = 256 * 1024;
-
-/**
- * Does the content really look like `kind`? `head` is the first bytes of the
- * file; `tail` its last bytes, where a ZIP keeps its central directory (the
- * list of entry names), so an Office file can be told apart from any ZIP.
- */
-export function contentMatches(kind: AttachmentKind, head: Buffer, tail: Buffer): boolean {
-  const startsWith = (signature: Buffer) =>
-    head.length >= signature.length && head.subarray(0, signature.length).equals(signature);
-
-  switch (kind) {
-    case 'pdf':
-      return head.subarray(0, 5).toString('latin1') === '%PDF-';
-    case 'png':
-      return startsWith(PNG_SIGNATURE);
-    case 'jpg':
-      return head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
-    case 'webp':
-      // RIFF….WEBP: "RIFF" at 0, "WEBP" at 8 (the size sits between them).
-      return (
-        head.length >= 12 &&
-        head.subarray(0, 4).toString('latin1') === 'RIFF' &&
-        head.subarray(8, 12).toString('latin1') === 'WEBP'
-      );
-    case 'zip':
-      return startsWith(ZIP_LOCAL_HEADER) || startsWith(ZIP_EMPTY_ARCHIVE);
-    default:
-      return (
-        startsWith(ZIP_LOCAL_HEADER) &&
-        tail.includes('[Content_Types].xml') &&
-        tail.includes(OOXML_PART[kind] as string)
-      );
-  }
-}
-
-async function readHeadAndTail(filePath: string, size: number): Promise<{ head: Buffer; tail: Buffer }> {
-  const handle = await open(filePath, 'r');
-  try {
-    const head = Buffer.alloc(Math.min(SNIFF_HEAD_BYTES, size));
-    await handle.read(head, 0, head.length, 0);
-    const tailLength = Math.min(SNIFF_TAIL_BYTES, size);
-    const tail = Buffer.alloc(tailLength);
-    await handle.read(tail, 0, tailLength, size - tailLength);
-    return { head, tail };
-  } finally {
-    await handle.close();
-  }
-}
-
 /**
  * Server-side validation of an upload. Name, extension, declared type and the
  * actual bytes are each checked; none of them alone decides what a file is.
+ *
+ * The content check itself belongs to the upload guard, which is the one
+ * authority on what a file IS: it matches the magic bytes against the
+ * allow-list, refuses the payloads that carry attack surface (script code in
+ * an image, a PE executable, a PDF with JavaScript or an OpenAction), and
+ * opens an archive to judge what it carries.
+ *
  * Throws a 400 (or 413) with a client-safe message.
  */
 export async function inspectUpload(file: IncomingFile | undefined): Promise<InspectedFile> {
@@ -212,15 +160,42 @@ export async function inspectUpload(file: IncomingFile | undefined): Promise<Ins
     throw new BadRequestException(ATTACHMENT_MESSAGES.UNSUPPORTED);
   }
 
-  const { head, tail } = await readHeadAndTail(file.path, file.size);
-  if (!contentMatches(kind, head, tail)) {
+  // The name handed to the guard is the one already reduced to a display
+  // name; the guard's own name rules then protect the name it generates.
+  const result = await new UploadGuard(ATTACHMENT_GUARD_RULES).guard({
+    filename: fileName,
+    declaredMime: declared,
+    path: file.path,
+  });
+
+  if (!result.ok) {
+    switch (result.code) {
+      case 'hostile-payload':
+        throw new BadRequestException(ATTACHMENT_MESSAGES.UNSAFE_CONTENT);
+      case 'unsafe-archive':
+        throw new BadRequestException(ATTACHMENT_MESSAGES.UNSAFE_ARCHIVE);
+      case 'unsafe-name':
+      case 'no-name':
+        throw new BadRequestException(ATTACHMENT_MESSAGES.BAD_NAME);
+      case 'too-large':
+        throw new PayloadTooLargeException(ATTACHMENT_MESSAGES.TOO_LARGE);
+      case 'empty':
+        throw new BadRequestException(ATTACHMENT_MESSAGES.EMPTY);
+      default:
+        throw new BadRequestException(ATTACHMENT_MESSAGES.CONTENT_MISMATCH);
+    }
+  }
+
+  // The extension and the content must agree on the kind: a .docx that is
+  // really a spreadsheet, or a .png that is really a PDF, is a refusal.
+  if (result.kind !== kind) {
     throw new BadRequestException(ATTACHMENT_MESSAGES.CONTENT_MISMATCH);
   }
 
   return {
     kind,
     fileName,
-    contentType: ATTACHMENT_KINDS[kind].contentType,
+    contentType: result.mime,
     sizeBytes: file.size,
   };
 }

@@ -33,6 +33,7 @@ import { usePublishedFeed } from "@/lib/posts/usePublishedFeed";
 import { usePullToRefresh } from "@/lib/usePullToRefresh";
 import FeedPageSkeleton, { PostListSkeleton } from "@/components/app/FeedSkeleton";
 import PullToRefreshIndicator from "@/components/app/PullToRefreshIndicator";
+import { copyrightLine } from "@/lib/site";
 
 /**
  * Home, built like the prototype's signed-in feed: a profile and shortcuts
@@ -44,11 +45,11 @@ import PullToRefreshIndicator from "@/components/app/PullToRefreshIndicator";
  * itself; "My drafts" is the account's own drafts feed, exactly as before.
  */
 
-const card = "rounded-2xl border border-[#c3ceec] bg-white shadow-[0_1px_3px_rgba(30,27,75,0.08)]";
+const card = "rounded-2xl border border-line-strong bg-white shadow-[0_1px_3px_rgba(30,27,75,0.08)]";
 
 /** Quick starts under the composer, as on the prototype. */
 const SHORTCUTS: readonly { label: string; tone: string; Icon: LucideIcon }[] = [
-  { label: "Project / Thesis", tone: "text-[#3525cd]", Icon: FlaskConical },
+  { label: "Project / Thesis", tone: "text-primary", Icon: FlaskConical },
   { label: "Startup / MVP", tone: "text-[#924f00]", Icon: Rocket },
   { label: "Opening / Gig", tone: "text-[#128807]", Icon: Briefcase },
   { label: "Challenge", tone: "text-red-600", Icon: Trophy },
@@ -56,7 +57,7 @@ const SHORTCUTS: readonly { label: string; tone: string; Icon: LucideIcon }[] = 
 
 /** Domain categories matching Stitch screen 93d35ba9662a461abec11089f1d95c54 */
 const STITCH_DOMAINS = [
-  { id: "academic_research", title: "Academic & Research", fullTitle: "Academic and Research", Icon: GraduationCap, tone: "text-[#3525cd]" },
+  { id: "academic_research", title: "Academic & Research", fullTitle: "Academic and Research", Icon: GraduationCap, tone: "text-primary" },
   { id: "ventures_innovation", title: "Ventures & Innovation", fullTitle: "Ventures and Innovation", Icon: Rocket, tone: "text-[#b45f06]" },
   { id: "talent_opportunities", title: "Talent & Opportunities", fullTitle: "Talent and Opportunities", Icon: Briefcase, tone: "text-[#128807]" },
   { id: "ecosystem_enablement", title: "Ecosystem & Labs", fullTitle: "Ecosystem and Enablement", Icon: FlaskConical, tone: "text-[#7e22ce]" },
@@ -67,7 +68,7 @@ const POST_TILES: readonly { Icon: LucideIcon; box: string; title: string; text:
   { Icon: GraduationCap, box: "bg-gradient-to-br from-blue-50 to-indigo-50/60 border border-blue-200/80 shadow-xs", title: "text-blue-900", text: "text-blue-950/70" },
   { Icon: Rocket, box: "bg-gradient-to-br from-amber-50 to-orange-50/60 border border-amber-200/80 shadow-xs", title: "text-amber-900", text: "text-amber-950/70" },
   { Icon: Briefcase, box: "bg-gradient-to-br from-emerald-50 to-green-50/60 border border-emerald-200/80 shadow-xs", title: "text-emerald-900", text: "text-emerald-950/70" },
-  { Icon: Network, box: "bg-gradient-to-br from-purple-50 to-fuchsia-50/60 border border-purple-200/80 shadow-xs", title: "text-purple-900", text: "text-purple-950/70" },
+  { Icon: Network, box: "bg-primary-soft border border-primary/15 shadow-xs", title: "text-primary", text: "text-ink/70" },
 ];
 
 const HEADING = "font-heading";
@@ -252,7 +253,7 @@ const draftsView = tab === "drafts";
               </Link>
             </>
           ) : (
-            <section aria-label="Your profile card" className="rounded-2xl border border-[#c3ceec] bg-white shadow-card">
+            <section aria-label="Your profile card" className="rounded-2xl border border-line-strong bg-white shadow-card">
               <div className="relative aspect-[4/1] w-full">
                 <div aria-hidden="true" className="absolute inset-0 overflow-hidden rounded-t-2xl" style={coverStyle(me?.coverUrl)} />
                 <CoverPicker current={me?.coverUrl ?? ""} />
@@ -266,7 +267,7 @@ const draftsView = tab === "drafts";
               </div>
               <div className="flex flex-col gap-1.5 px-5 pb-5 pt-10">
                 <div className="flex items-center gap-1.5">
-                  <span className={`${HEADING} min-w-0 truncate text-xl font-semibold leading-7 text-[#0b1c30]`}>{fullName || (name ? `@${name}` : "Your profile")}</span>
+                  <span className={`${HEADING} min-w-0 truncate text-xl font-semibold leading-7 text-ink`}>{fullName || (name ? `@${name}` : "Your profile")}</span>
                   {details?.emailVerified ? (
                     <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[#128807]" fill="currentColor" role="img" aria-label="Verified">
                       <title>Email verified</title>
@@ -283,15 +284,15 @@ const draftsView = tab === "drafts";
                 <span className="flex items-center gap-1 self-start text-[13px]">
                   <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={1.9} aria-hidden="true" />
                   {/* A location saved without a space after the comma ("Trichy,TamilNadu") still reads cleanly. */}
-                  <span className="truncate text-[#565e74]">{me?.location ? me.location.replace(/\s*,\s*/, ", ") : "Add your location"}</span>
+                  <span className="truncate text-muted">{me?.location ? me.location.replace(/\s*,\s*/, ", ") : "Add your location"}</span>
                 </span>
-                {school ? <p className="text-[13px] font-medium text-[#0b1c30]">{school}</p> : null}
+                {school ? <p className="text-[13px] font-medium text-ink">{school}</p> : null}
                 {me && me.personas.length > 0 ? (
                   <div className="flex flex-wrap gap-1.5" aria-label="Roles">
                     {me.personas.slice(0, 3).map((persona) => {
                       const meta = personaMeta(persona);
                       return (
-                        <span key={persona} className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-bold text-[#3525cd]">
+                        <span key={persona} className="inline-flex items-center gap-1 rounded-full bg-[#EEF2FF] px-2 py-0.5 text-xs font-bold text-primary">
                           <meta.Icon className="h-3 w-3" strokeWidth={2.2} aria-hidden="true" />
                           {meta.label}
                         </span>
@@ -299,9 +300,9 @@ const draftsView = tab === "drafts";
                     })}
                   </div>
                 ) : null}
-                <dl className="mt-4 flex items-stretch border-y border-[#e8edfb] py-2.5 text-[#0b1c30]" aria-label="Your numbers">
+                <dl className="mt-4 flex items-stretch border-y border-[#e8edfb] py-2.5 text-ink" aria-label="Your numbers">
                   {[
-                    { label: "Posts", value: metrics?.posts, Icon: FileText, tone: "text-[#3525cd]" },
+                    { label: "Posts", value: metrics?.posts, Icon: FileText, tone: "text-primary" },
                     { label: "Likes", value: metrics?.likes, Icon: Heart, tone: "text-[#e11d48]" },
                     { label: "Reshares", value: metrics?.reshares, Icon: Repeat2, tone: "text-[#128807]" },
                   ].map((item, index) => (
@@ -313,10 +314,10 @@ const draftsView = tab === "drafts";
                   ))}
                 </dl>
                 <div className="mt-4 flex items-center justify-between pt-3 text-xs">
-                  <button type="button" onClick={openProfilePanel} className="cursor-pointer font-semibold text-[#3525cd] transition-colors hover:text-[#4338CA]">
+                  <button type="button" onClick={openProfilePanel} className="cursor-pointer font-semibold text-primary transition-colors hover:text-[#4338CA]">
                     View full profile
                   </button>
-                  <Link href="/settings" className="flex items-center gap-1 text-[#464555] transition-colors hover:text-[#0b1c30]">
+                  <Link href="/settings" className="flex items-center gap-1 text-[#464555] transition-colors hover:text-ink">
                     <Settings className="h-[15px] w-[15px]" strokeWidth={1.9} aria-hidden="true" />
                     Settings
                   </Link>
@@ -326,10 +327,10 @@ const draftsView = tab === "drafts";
           )}
 
           {pagesList.length > 0 ? (
-            <section aria-label="Institutes and Labs" className="rounded-2xl border border-[#c3ceec] bg-gradient-to-b from-white to-[#F8FAFF] p-5 shadow-card">
+            <section aria-label="Institutes and Labs" className="rounded-2xl border border-line-strong bg-gradient-to-b from-white to-[#F8FAFF] p-5 shadow-card">
               <div className="mb-3 flex items-center justify-between">
-                <h2 className={`${HEADING} text-[15px] font-semibold text-[#0b1c30]`}>Institutes &amp; Labs</h2>
-                <Building2 className="h-[18px] w-[18px] text-[#565e74]" strokeWidth={1.9} aria-hidden="true" />
+                <h2 className={`${HEADING} text-[15px] font-semibold text-ink`}>Institutes &amp; Labs</h2>
+                <Building2 className="h-[18px] w-[18px] text-muted" strokeWidth={1.9} aria-hidden="true" />
               </div>
               {(
                 <ul className="flex flex-col gap-2">
@@ -342,24 +343,24 @@ const draftsView = tab === "drafts";
                         <span className="flex min-w-0 items-center gap-2.5">
                           {page.logoUrl ? (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img src={page.logoUrl} alt="" className="h-7 w-7 shrink-0 rounded-lg object-cover" />
+                            <img loading="lazy" decoding="async" src={page.logoUrl} alt="" className="h-7 w-7 shrink-0 rounded-lg object-cover" />
                           ) : (
                             <span aria-hidden="true" className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white ${index === 0 ? "bg-[#1E1B4B]" : "bg-[#565e74]"}`}>
                               {pageInitials(page.name)}
                             </span>
                           )}
                           <span className="min-w-0">
-                            <span className="block truncate text-sm font-medium text-[#0b1c30] group-hover:text-[#3525cd]">{page.name}</span>
+                            <span className="block truncate text-sm font-medium text-ink group-hover:text-primary">{page.name}</span>
                             {page.verified ? (
                               <span className="flex items-center gap-1 text-xs text-[#128807]">
                                 <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#128807]" /> Verified
                               </span>
                             ) : (
-                              <span className="block truncate text-xs text-[#565e74]">{[page.city, page.kind === "institution" ? "Institute" : "Organisation"].filter(Boolean).join(" • ")}</span>
+                              <span className="block truncate text-xs text-muted">{[page.city, page.kind === "institution" ? "Institute" : "Organisation"].filter(Boolean).join(" • ")}</span>
                             )}
                           </span>
                         </span>
-                        <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[#565e74]" strokeWidth={1.9} aria-hidden="true" />
+                        <ChevronRight className="h-[18px] w-[18px] shrink-0 text-muted" strokeWidth={1.9} aria-hidden="true" />
                       </Link>
                     </li>
                   ))}
@@ -370,7 +371,7 @@ const draftsView = tab === "drafts";
 
           {trends.length > 0 ? (
             <section aria-label="Ecosystem Trends" className={`${card} p-5`}>
-              <h2 className={`${HEADING} flex items-center gap-2 text-base font-semibold text-[#0b1c30]`}>
+              <h2 className={`${HEADING} flex items-center gap-2 text-base font-semibold text-ink`}>
                 <Flame className="h-5 w-5 text-[#FF9933]" strokeWidth={1.9} aria-hidden="true" />
                 Ecosystem Trends
               </h2>
@@ -378,8 +379,8 @@ const draftsView = tab === "drafts";
                 {trends.map(([tag, count], index) => (
                   <li key={tag} className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-[#3525cd]">#{tag}</p>
-                      <p className="text-xs text-[#565e74]">{count} {count === 1 ? "post" : "posts"} using it</p>
+                      <p className="truncate text-sm font-semibold text-primary">#{tag}</p>
+                      <p className="text-xs text-muted">{count} {count === 1 ? "post" : "posts"} using it</p>
                     </div>
                     {index === 0 && count >= 3 ? (
                       <span className="shrink-0 rounded-md bg-[#ffdad6] px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-[#93000a]">Trending</span>
@@ -402,7 +403,7 @@ const draftsView = tab === "drafts";
           ) : null}
 
           {/* Composer, as in the design */}
-          <section aria-label="Create a post" className="flex flex-col gap-3.5 rounded-2xl border border-[#c3ceec] bg-white p-4 shadow-card sm:p-5">
+          <section aria-label="Create a post" className="flex flex-col gap-3.5 rounded-2xl border border-line-strong bg-white p-4 shadow-card sm:p-5">
             <h1 className="sr-only">Home</h1>
             <div className="flex items-center gap-3">
               {me?.avatarUrl ? (
@@ -414,7 +415,7 @@ const draftsView = tab === "drafts";
               )}
               <Link
                 href="/create"
-                className="block w-full overflow-hidden text-ellipsis whitespace-nowrap rounded-xl bg-[#F0F3FF] border border-[#D5DEFF]/60 px-4 py-2.5 text-left text-[13px] text-[#777587] transition-colors hover:bg-[#e5eeff] hover:text-[#0b1c30] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+                className="block w-full overflow-hidden text-ellipsis whitespace-nowrap rounded-xl bg-[#F0F3FF] border border-[#D5DEFF]/60 px-4 py-2.5 text-left text-[13px] text-[#777587] transition-colors hover:bg-[#e5eeff] hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 Share an engineering project, thesis breakthrough, or open challenge...
               </Link>
@@ -459,7 +460,7 @@ const draftsView = tab === "drafts";
                   aria-selected={draftsView}
                   onClick={() => setTab(draftsView ? "all" : "drafts")}
                   data-testid="my-drafts-pill"
-                  className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                  className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                     draftsView
                       ? "border-[#0D9488] bg-[#0D9488] text-white"
                       : "border-[#c8ece4] bg-white text-[#0b6b5e] hover:bg-[#effcf9]"
@@ -502,15 +503,15 @@ const draftsView = tab === "drafts";
                       onClick={() => feed.setDomain(d.id === undefined || active ? undefined : d.id)}
                       data-active={active}
                       aria-pressed={active}
-                      className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
-                        active ? "border-[#3525cd] bg-[#3525cd] text-white" : "border-[#d5deff] bg-white text-[#2b3a55] hover:bg-[#f4f7ff] hover:text-[#3525cd]"
+                      className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                        active ? "border-primary bg-primary text-white" : "border-[#d5deff] bg-white text-[#2b3a55] hover:bg-[#f4f7ff] hover:text-primary"
                       }`}
                     >
                       <d.Icon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
                       <span>{d.title}</span>
                       {count !== null ? (
                         <span className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums ${
-                          active ? "bg-white/25 text-white" : "bg-[#eef2ff] text-[#3525cd]"
+                          active ? "bg-white/25 text-white" : "bg-[#eef2ff] text-primary"
                         }`}>
                           {count}
                         </span>
@@ -521,9 +522,9 @@ const draftsView = tab === "drafts";
               </div>
 
               {/* Sorting: two real orders of the posts on screen */}
-              <div className="flex items-center justify-end gap-2 px-0.5 text-xs font-medium text-[#565e74]">
+              <div className="flex items-center justify-end gap-2 px-0.5 text-xs font-medium text-muted">
                 <span id="feed-sort-label" className="self-center leading-none">Sort by</span>
-                <div role="radiogroup" aria-labelledby="feed-sort-label" className="inline-flex h-9 items-center rounded-full border border-[#c3ceec] bg-white p-0.5 shadow-sm">
+                <div role="radiogroup" aria-labelledby="feed-sort-label" className="inline-flex h-9 items-center rounded-full border border-line-strong bg-white p-0.5 shadow-sm">
                   {([["newest", "Newest"], ["liked", "Most liked"]] as const).map(([value, label]) => {
                     const on = sortBy === value;
                     return (
@@ -534,7 +535,7 @@ const draftsView = tab === "drafts";
                         aria-checked={on}
                         onClick={() => setSortBy(value)}
                         className={`h-8 cursor-pointer rounded-full px-3.5 text-xs font-semibold leading-none transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#4f46e5] ${
-                          on ? "bg-[#4f46e5] text-white" : "text-[#464555] hover:bg-[#eff4ff]"
+                          on ? "bg-[#4f46e5] text-white" : "text-[#464555] hover:bg-primary-soft"
                         }`}
                       >
                         {label}
@@ -547,10 +548,10 @@ const draftsView = tab === "drafts";
 
             {tab === "drafts" ? (
               <>
-                <div className="flex items-center justify-between rounded-2xl border border-[#c3ceec] bg-white p-4 shadow-card">
+                <div className="flex items-center justify-between rounded-2xl border border-line-strong bg-white p-4 shadow-card">
                   <div className="flex items-center gap-2">
-                    <FileText className="h-5 w-5 text-[#3525cd]" strokeWidth={1.9} aria-hidden="true" />
-                    <h2 className="font-semibold text-[#0b1c30]">My drafts {draftCount > 0 ? `(${draftCount})` : ""}</h2>
+                    <FileText className="h-5 w-5 text-primary" strokeWidth={1.9} aria-hidden="true" />
+                    <h2 className="font-semibold text-ink">My drafts {draftCount > 0 ? `(${draftCount})` : ""}</h2>
                   </div>
                 </div>
                 <DraftList
@@ -593,23 +594,23 @@ const draftsView = tab === "drafts";
                 ) : feed.posts === null || feed.refreshing ? (
                   <PostListSkeleton label={feed.refreshing ? "Refreshing the feed…" : "Loading the feed…"} />
                 ) : feed.posts.length === 0 && feed.total === 0 ? (
-                  <div className="rounded-2xl border border-[#c3ceec] bg-white px-6 py-10 text-center shadow-card" data-testid="feed-empty">
-                    <span aria-hidden="true" className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#eff4ff] text-[#3525cd]">
+                  <div className="rounded-2xl border border-line-strong bg-white px-6 py-10 text-center shadow-card" data-testid="feed-empty">
+                    <span aria-hidden="true" className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary-soft text-primary">
                       <FileText className="h-6 w-6" strokeWidth={1.8} aria-hidden="true" />
                     </span>
-                    <p className={`${HEADING} mt-3 text-base font-semibold text-[#0b1c30]`}>Nothing published here yet.</p>
-                    <p className="mt-1 text-sm text-[#565e74]">
+                    <p className={`${HEADING} mt-3 text-base font-semibold text-ink`}>Nothing published here yet.</p>
+                    <p className="mt-1 text-sm text-muted">
                       {feed.domain ? "No published posts in this domain yet." : "No published posts on the platform yet. Be the first — create one."}
                     </p>
                     {feed.domain ? (
-                      <button type="button" onClick={() => feed.setDomain(undefined)} className="mt-4 min-h-[40px] cursor-pointer rounded-xl bg-[#eff4ff] px-4 text-sm font-semibold text-[#3525cd] hover:bg-[#e5eeff]">
+                      <button type="button" onClick={() => feed.setDomain(undefined)} className="mt-4 min-h-[40px] cursor-pointer rounded-xl bg-primary-soft px-4 text-sm font-semibold text-primary hover:bg-[#e5eeff]">
                         Show all posts
                       </button>
                     ) : null}
                   </div>
                 ) : (
                   <>
-                    <p className="px-1 text-xs font-medium text-[#565e74]" aria-live="polite">
+                    <p className="px-1 text-xs font-medium text-muted" aria-live="polite">
                       Showing {(displayedPosts ?? feed.posts).length} of {feed.total} {feed.total === 1 ? "post" : "posts"}
                     </p>
                     <div className="space-y-5" data-testid="feed-list">
@@ -637,7 +638,7 @@ const draftsView = tab === "drafts";
                           onClick={feed.loadMore}
                           disabled={feed.loadingMore}
                           data-testid="feed-load-more"
-                          className="min-h-[44px] cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-6 text-sm font-semibold text-[#3525cd] shadow-sm transition-colors hover:bg-[#eff4ff] disabled:cursor-not-allowed disabled:text-slate-400"
+                          className="min-h-[44px] cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-6 text-sm font-semibold text-primary shadow-sm transition-colors hover:bg-primary-soft disabled:cursor-not-allowed disabled:text-slate-400"
                         >
                           {feed.loadingMore ? "Loading…" : `Load more (${feed.posts.length} of ${feed.total})`}
                         </button>
@@ -660,9 +661,9 @@ const draftsView = tab === "drafts";
           ) : (
             <>
               {/* Strengthen Profile: the one place profile strength is shown */}
-              <div className="flex flex-col gap-3 rounded-2xl border border-[#c3ceec] bg-white p-5 shadow-card">
+              <div className="flex flex-col gap-3 rounded-2xl border border-line-strong bg-white p-5 shadow-card">
                 <div className="flex items-center justify-between">
-                  <span className={`${HEADING} text-[15px] font-bold text-[#0b1c30]`}>Strengthen Profile</span>
+                  <span className={`${HEADING} text-[15px] font-bold text-ink`}>Strengthen Profile</span>
                   <span className="text-xs font-bold tracking-[0.025em] text-[#128807]">{percent}% Complete</span>
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-[#e5eeff]" role="progressbar" aria-label="Profile strength" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
@@ -679,7 +680,7 @@ const draftsView = tab === "drafts";
                     ? todo.slice(0, 3).map((s) => (
                         <div key={s.label} className="flex items-center justify-between gap-2 text-[13px] text-[#464555]">
                           <span className="flex min-w-0 items-center gap-1.5">
-                            <CirclePlus className="h-[18px] w-[18px] shrink-0 text-[#565e74]" strokeWidth={1.9} aria-hidden="true" />
+                            <CirclePlus className="h-[18px] w-[18px] shrink-0 text-muted" strokeWidth={1.9} aria-hidden="true" />
                             <span className="truncate">Add your {s.label.toLowerCase()}</span>
                           </span>
                           <AddProfileItem label={s.label} />
@@ -702,10 +703,10 @@ const draftsView = tab === "drafts";
           )}
 
           {/* What You Can Post */}
-          <div className="flex flex-col gap-3 rounded-2xl border border-[#c3ceec] bg-white p-5 shadow-card">
+          <div className="flex flex-col gap-3 rounded-2xl border border-line-strong bg-white p-5 shadow-card">
             <div className="flex items-center justify-between">
-              <span className={`${HEADING} text-[15px] font-bold text-[#0b1c30]`}>What You Can Post</span>
-              <CircleHelp className="h-[18px] w-[18px] text-[#565e74]" strokeWidth={1.9} aria-hidden="true" />
+              <span className={`${HEADING} text-[15px] font-bold text-ink`}>What You Can Post</span>
+              <CircleHelp className="h-[18px] w-[18px] text-muted" strokeWidth={1.9} aria-hidden="true" />
             </div>
             <div className="grid grid-cols-1 gap-2 text-xs">
               {POST_DOMAINS.map((d, i) => {
@@ -748,11 +749,11 @@ const draftsView = tab === "drafts";
           </div>
 
           {/* Footer mini-links */}
-          <div className="flex flex-wrap gap-x-3 gap-y-1 px-2 text-xs text-[#565e74]">
-            <Link href="/privacy" className="transition-colors hover:text-[#3525cd]">Privacy</Link>
+          <div className="flex flex-wrap gap-x-3 gap-y-1 px-2 text-xs text-muted">
+            <Link href="/privacy" className="transition-colors hover:text-primary">Privacy</Link>
             <span aria-hidden="true">•</span>
-            <Link href="/terms" className="transition-colors hover:text-[#3525cd]">Terms</Link>
-            <p className="mt-2 w-full text-xs text-[#777587]">© 2026 I2HUB. Dedicated to Indian students, colleges and enterprises.</p>
+            <Link href="/terms" className="transition-colors hover:text-primary">Terms</Link>
+            <p className="mt-2 w-full text-xs text-[#777587]" suppressHydrationWarning>{copyrightLine()}. Dedicated to Indian students, colleges and enterprises.</p>
           </div>
         </aside>
       </div>

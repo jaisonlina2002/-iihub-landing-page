@@ -4,27 +4,19 @@ import type { RefObject } from "react";
 
 import { POST_DOMAINS } from "@/components/landing/content";
 import type { PostDetail, PostStats } from "@/lib/api/engagement";
-import { attachmentUrl, FEED_DOMAIN_IDS, feedTags } from "@/lib/api/feed";
+import { FEED_DOMAIN_IDS, feedTags } from "@/lib/api/feed";
 import { cardView, domainOfType, fieldText, type CardFact } from "@/lib/posts/post-schema";
 import { postTypeLabel } from "@/lib/posts/types";
 import { initialsOf } from "@/lib/text";
 
+import AttachmentList from "./AttachmentList";
 import CommentThread from "./CommentThread";
 import EngagementBar from "./EngagementBar";
 import ApplyButton from "./ApplyButton";
 import Glyph from "./Glyph";
 import { BUTTON, FALLBACK_LOOK, LOOKS, timeAgo, TONE } from "./PostCard";
-
-function fileKind(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot >= 0 ? name.slice(dot + 1, dot + 5) : "file";
-}
-
-function sizeLabel(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${bytes} B`;
-}
+import PostImages from "./PostImages";
+import UserLink from "./UserLink";
 
 /**
  * One post in full, laid out like the design's post-detail modal: a header
@@ -53,7 +45,7 @@ export default function PostDetailPanel({
   onCommentCount?: (count: number) => void;
   /** Id of the comments block, so a Comment button can scroll to it. */
   commentsId?: string;
-  inputRef?: RefObject<HTMLTextAreaElement>;
+  inputRef?: RefObject<HTMLTextAreaElement | null>;
   /** In the modal the middle scrolls between the fixed header and footer. */
   scrollBody?: boolean;
 }) {
@@ -80,7 +72,7 @@ export default function PostDetailPanel({
       href={view.cta.href}
       target="_blank"
       rel="noopener noreferrer"
-      className={`inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl px-5 text-sm font-bold shadow-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${BUTTON[look.button]}`}
+      className={`inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl px-5 text-sm font-bold shadow-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${BUTTON[look.button]}`}
     >
       {view.cta.label}
       <span className="sr-only"> (opens in a new tab)</span>
@@ -94,18 +86,18 @@ export default function PostDetailPanel({
       {/* Header */}
       <div className="flex items-center justify-between gap-3 border-b border-[#E2E8F0] bg-white px-4 py-3.5 sm:px-6 sm:py-4">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          {domainTitle ? <span className="break-words text-xs font-semibold uppercase tracking-wider text-[#3525cd]">{domainTitle}</span> : null}
-          {domainTitle && status ? <span aria-hidden="true" className="text-[#565e74]">•</span> : null}
+          {domainTitle ? <span className="break-words text-xs font-semibold uppercase tracking-wider text-primary">{domainTitle}</span> : null}
+          {domainTitle && status ? <span aria-hidden="true" className="text-muted">•</span> : null}
           {status ? <span className={`max-w-full break-words rounded px-2 py-0.5 tabular-nums text-[11px] font-bold uppercase ${TONE[look.pill.tone]}`}>{status}</span> : null}
         </div>
         {onClose ? (
           <div className="flex shrink-0 items-center gap-2">
-            <span className="hidden rounded bg-[#F8FAFC] px-2 py-1 tabular-nums text-[11px] text-[#565e74] sm:inline-block">ESC to close</span>
+            <span className="hidden rounded bg-[#F8FAFC] px-2 py-1 tabular-nums text-xs text-muted sm:inline-block">ESC to close</span>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close post"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[#F8FAFC] text-[#0b1c30] transition-colors hover:bg-[#e5eeff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[#F8FAFC] text-ink transition-colors hover:bg-[#e5eeff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <path d="M6 6l12 12M18 6L6 18" />
@@ -121,17 +113,22 @@ export default function PostDetailPanel({
         <div className="flex items-center gap-3">
           {post.author.avatarUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={post.author.avatarUrl} alt="" className={`h-12 w-12 shrink-0 object-cover ${avatarShape}`} />
+            <img loading="lazy" decoding="async" src={post.author.avatarUrl} alt="" className={`h-12 w-12 shrink-0 object-cover ${avatarShape}`} />
           ) : (
             <span aria-hidden="true" className={`${heading} flex h-12 w-12 shrink-0 items-center justify-center bg-[#4f46e5]/10 text-xl font-bold text-[#4f46e5] ${avatarShape}`}>
               {initialsOf(post.author.displayName)}
             </span>
           )}
           <div className="flex min-w-0 flex-col">
-            <span className={`${heading} break-words text-xl font-bold leading-tight text-[#0b1c30]`}>{post.author.displayName}</span>
-            <p className="text-[13px] text-[#565e74]">{view.sub ?? accountLine}</p>
+            <UserLink
+                username={post.author.username}
+                className={`${heading} break-words text-xl font-bold leading-tight text-ink`}
+              >
+                {post.author.displayName}
+              </UserLink>
+            <p className="text-[13px] text-muted">{view.sub ?? accountLine}</p>
             {when ? (
-              <p className="mt-0.5 tabular-nums text-[11px] text-[#565e74]">
+              <p className="mt-0.5 tabular-nums text-xs text-muted">
                 Published <time dateTime={post.publishedAt}>{when}</time>
               </p>
             ) : null}
@@ -141,14 +138,14 @@ export default function PostDetailPanel({
         {/* Mentor line */}
         {view.lead ? (
           <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[#F8FAFC] p-3.5 text-[13px]">
-            <Glyph d="M3 9l9-5 9 5-9 5-9-5zM7 11v5c0 1 2.2 2.5 5 2.5s5-1.5 5-2.5v-5" className="h-[18px] w-[18px] shrink-0 text-[#3525cd]" />
-            <span className="font-medium text-[#565e74]">{view.lead.label}:</span>
-            <span className="min-w-0 break-words font-semibold text-[#0b1c30]">{view.lead.value}</span>
+            <Glyph d="M3 9l9-5 9 5-9 5-9-5zM7 11v5c0 1 2.2 2.5 5 2.5s5-1.5 5-2.5v-5" className="h-[18px] w-[18px] shrink-0 text-primary" />
+            <span className="font-medium text-muted">{view.lead.label}:</span>
+            <span className="min-w-0 break-words font-semibold text-ink">{view.lead.value}</span>
           </div>
         ) : null}
 
         {/* Title and text */}
-        <h1 className={`${heading} break-words text-3xl font-bold leading-tight tracking-tight text-[#0b1c30]`}>{post.title ?? typeName}</h1>
+        <h1 className={`${heading} break-words text-3xl font-bold leading-tight tracking-tight text-ink`}>{post.title ?? typeName}</h1>
         {paragraphs.length > 0 ? (
           <div className="flex flex-col gap-4 text-[15px] leading-relaxed text-[#464555]">
             {paragraphs.map((text, index) => (
@@ -160,69 +157,42 @@ export default function PostDetailPanel({
         ) : null}
 
         {/* Pictures first, like the design's project banner */}
-        {images.length > 0 ? (
-          <div className={`grid gap-3 ${images.length === 1 ? "grid-cols-1" : "sm:grid-cols-2"}`}>
-            {images.map((image) => (
-              <a key={image.id} href={attachmentUrl(post.id, image.id)} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-xl bg-[#e5eeff]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={attachmentUrl(post.id, image.id)} alt={image.fileName} loading="lazy" className="aspect-[16/10] w-full object-cover" />
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
-            ))}
-          </div>
-        ) : null}
+        <PostImages
+            postId={post.id}
+            images={images.map((image) => ({ id: image.id, fileName: image.fileName }))}
+            title={post.title}
+          />
 
         {/* Every field as a tile */}
         {tiles.length > 0 ? (
           <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {tiles.map((tile) => (
               <div key={tile.key} className="flex min-w-0 flex-col gap-1 rounded-xl bg-[#F8FAFC] p-4">
-                <dt className="text-xs font-medium uppercase tracking-wider text-[#565e74]">{tile.label}</dt>
-                <dd className="break-words font-heading tabular-nums text-lg font-bold leading-6 text-[#0b1c30]">{tile.value}</dd>
+                <dt className="text-xs font-medium uppercase tracking-wider text-muted">{tile.label}</dt>
+                <dd className="break-words font-heading tabular-nums text-lg font-bold leading-6 text-ink">{tile.value}</dd>
               </div>
             ))}
           </dl>
         ) : null}
 
         {files.length > 0 ? (
-          <section aria-label="Attachments" className="flex flex-col gap-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#565e74]">Attachments</h2>
-            <ul className="flex flex-col gap-2">
-              {files.map((file) => (
-                <li key={file.id}>
-                  <a
-                    href={file.clean ? attachmentUrl(post.id, file.id) : undefined}
-                    aria-disabled={!file.clean}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`flex items-center gap-3 rounded-xl bg-[#F8FAFC] p-3 transition-colors ${file.clean ? "hover:bg-[#e5eeff]" : "opacity-60"}`}
-                  >
-                    <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white tabular-nums text-[11px] font-bold uppercase text-[#3525cd] shadow-sm">
-                      {fileKind(file.fileName)}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold text-[#0b1c30]">{file.fileName}</span>
-                      <span className="block text-xs text-[#565e74]">{sizeLabel(file.sizeBytes)}{file.clean ? "" : " • waiting for a security scan"}</span>
-                    </span>
-                    {file.clean ? <span className="text-xs font-semibold text-[#3525cd]">Download</span> : null}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
+            <section aria-label="Code & Document Hub" className="flex flex-col gap-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Code &amp; Document Hub</h2>
+              <AttachmentList postId={post.id} files={files} />
+            </section>
+          ) : null}
 
         {view.deadline && !tiles.some((t) => t.value === view.deadline?.value) ? (
-          <p className={`text-[13px] ${view.deadline.past ? "font-semibold text-[#ba1a1a]" : "text-[#565e74]"}`}>
+          <p className={`text-[13px] ${view.deadline.past ? "font-semibold text-[#ba1a1a]" : "text-muted"}`}>
             {view.deadline.label}
-            {view.deadline.past ? " (closed)" : ""}: <strong className="text-[#0b1c30]">{view.deadline.value}</strong>
+            {view.deadline.past ? " (closed)" : ""}: <strong className="text-ink">{view.deadline.value}</strong>
           </p>
         ) : null}
 
         {tags.length > 0 ? (
           <ul aria-label="Tags" className="flex flex-wrap items-center gap-2">
             {tags.map((t) => (
-              <li key={t} className="rounded-full bg-[#e5eeff] px-2.5 py-1 text-xs font-semibold text-[#0b1c30]">
+              <li key={t} className="rounded-full bg-[#e5eeff] px-2.5 py-1 text-xs font-semibold text-ink">
                 #{t}
               </li>
             ))}
@@ -231,7 +201,7 @@ export default function PostDetailPanel({
 
         {/* Comments */}
         <div id={commentsId} className="pt-2">
-          <CommentThread postId={post.id} onCount={onCommentCount} inputRef={inputRef} />
+          <CommentThread postId={post.id} onCount={onCommentCount} inputRef={inputRef} total={post.stats.comments} />
         </div>
       </div>
 

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { getProfileSetup, type ProfileSetupData } from '@/lib/api/profileSetup';
 
 import { PROFILE_UPDATED_EVENT } from './profileEvents';
+import { displayMessage } from '@/lib/api/user-message';
 
 /** The signed-in person's profile, loaded once per screen. */
 export function useMe() {
@@ -17,7 +18,7 @@ export function useMe() {
       getProfileSetup()
         .then((d) => !cancelled && (setMe(d), setError(null)))
         .catch((e: unknown) => {
-          if (!cancelled) setError(e instanceof Error ? e.message : 'Something went wrong.');
+          if (!cancelled) setError(displayMessage(e, 'Something went wrong.'));
         });
     load();
     // Reload whenever the profile editor saves, so every screen shows the change.

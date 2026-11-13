@@ -280,7 +280,7 @@ function Field({
         {recommended ? (
           <span className="ml-2 text-[11px] font-medium text-indigo-600">Recommended</span>
         ) : null}
-        {counter ? <span className="text-xs tabular-nums text-slate-400">{counter}</span> : null}
+        {counter ? <span className="text-xs tabular-nums text-muted">{counter}</span> : null}
       </div>
       {children}
       {error ? (
@@ -303,7 +303,7 @@ function IconInput({
 }: { icon: keyof typeof ICON_PATHS; invalid?: boolean } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <div className="relative">
-      <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
+      <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted">
         <Icon name={icon} />
       </span>
       <input
@@ -731,7 +731,7 @@ export default function OrgProfileSetupPage() {
       <div className="relative flex shrink-0 items-center justify-between gap-4 max-sm:px-4 max-sm:py-3">
         <Link
           href="/org/landing"
-          aria-label="I2Hub home"
+          aria-label="I2HUB home"
           className="flex items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
         >
           <LogoMark />

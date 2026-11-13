@@ -70,18 +70,18 @@ function EntryList({
               <p className="flex items-baseline justify-between gap-3 text-sm font-semibold text-[#0F172A]">
                 <span className="min-w-0 truncate">{item.title}</span>
                 {item.years ? (
-                  <span className="shrink-0 tabular-nums text-[11px] font-bold tabular-nums text-slate-500">
+                  <span className="shrink-0 tabular-nums text-xs font-bold tabular-nums text-slate-500">
                     {item.years}
                   </span>
                 ) : null}
               </p>
               {item.org ? (
-                <p className="mt-0.5 truncate text-[11px] leading-4 text-slate-500">{item.org}</p>
+                <p className="mt-0.5 truncate text-xs leading-4 text-slate-500">{item.org}</p>
               ) : null}
             </li>
           ))}
           {hidden > 0 ? (
-            <li className="text-[11px] font-semibold text-slate-500">+{hidden} more</li>
+            <li className="text-xs font-semibold text-slate-500">+{hidden} more</li>
           ) : null}
         </ul>
       ) : (
@@ -118,8 +118,8 @@ export default function ProfilePreview({
       className="relative hidden min-h-0 flex-col overflow-hidden rounded-3xl bg-white shadow-[0_30px_70px_-30px_rgba(15,23,42,0.35)] ring-1 ring-slate-200 lg:flex"
     >
       <style>{`
-        @keyframes pp-pop { 0% { transform: scale(0.6); opacity: 0; } 70% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
-        .pp-pop { animation: pp-pop 0.45s cubic-bezier(.3,1.4,.5,1) both; }
+        @keyframes pp-pop { 0% { transform: scale(0.85); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+        .pp-pop { animation: pp-pop 0.35s cubic-bezier(.22,1,.36,1) both; }
         @media (prefers-reduced-motion: reduce) { .pp-pop { animation: none; } }
       `}</style>
 
@@ -127,7 +127,7 @@ export default function ProfilePreview({
       <div className="relative h-24 shrink-0 bg-gradient-to-r from-indigo-500 via-[#0D9488] to-emerald-500">
         <div className="flex items-center justify-between p-4">
           <span className="flex items-center gap-2 rounded-full bg-white/90 py-1 pl-1.5 pr-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#0F172A]">
-            <span className="flex items-center rounded-md bg-[#0F172A] px-1.5 py-0.5 text-[10px] font-black">
+            <span className="flex items-center rounded-md bg-[#0F172A] px-1.5 py-0.5 text-xs font-black">
               <span className="text-[#FF9933]">I</span>
               <span className="text-white">2</span>
               <span className="text-[#34c46a]">H</span>
@@ -135,7 +135,7 @@ export default function ProfilePreview({
             Member card
           </span>
           <span
-            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+            className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
               complete ? 'bg-emerald-950 text-emerald-100' : 'bg-white/90 text-[#0F172A]'
             }`}
           >
@@ -147,7 +147,7 @@ export default function ProfilePreview({
           <span
             role="img"
             aria-label="Profile picture"
-            className="flex h-[4.5rem] w-[4.5rem] items-center justify-center overflow-hidden rounded-full border-2 border-white bg-gradient-to-br from-indigo-400 to-indigo-600 text-2xl font-bold text-white shadow-md"
+            className="flex h-[4.5rem] w-[4.5rem] items-center justify-center overflow-hidden rounded-full border-2 border-white bg-primary text-2xl font-bold text-white shadow-md"
           >
             {photoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -319,7 +319,7 @@ export default function ProfilePreview({
             {checklist.map((item) => (
               <li
                 key={item.label}
-                className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${
                   item.done
                     ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
                     : 'bg-white text-slate-500 ring-1 ring-slate-200'

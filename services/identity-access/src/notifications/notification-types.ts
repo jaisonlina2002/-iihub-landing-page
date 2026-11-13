@@ -4,6 +4,7 @@ export const NotificationType = {
   CONNECTION_DECLINED: 'connection_declined',
   POST_LIKED: 'post_liked',
   COMMENT: 'comment',
+  COMMENT_REPLY: 'comment_reply',
   MENTION: 'mention',
   POST_PUBLISHED: 'post_published',
   APPLICATION_ACCEPTED: 'application_accepted',
@@ -42,6 +43,7 @@ export const CRITICAL_TYPES: ReadonlySet<string> = new Set([
 export const PREFERENCE_FOR_TYPE = {
   [NotificationType.POST_LIKED]: 'inAppLikes',
   [NotificationType.COMMENT]: 'inAppComments',
+  [NotificationType.COMMENT_REPLY]: 'inAppComments',
   [NotificationType.MENTION]: 'inAppComments',
   [NotificationType.CONNECTION_REQUEST]: 'inAppConnections',
   [NotificationType.CONNECTION_ACCEPTED]: 'inAppConnections',

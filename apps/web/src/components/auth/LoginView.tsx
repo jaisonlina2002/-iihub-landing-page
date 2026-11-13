@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import AccountTypeSwitch from './AccountTypeSwitch';
@@ -143,12 +144,16 @@ export default function LoginView({
           className="pointer-events-none absolute -bottom-28 -left-24 h-[28rem] w-[28rem] rounded-full bg-[radial-gradient(closest-side,rgba(11,82,189,0.22),transparent)]"
         />
 
-        <div className="relative flex items-center gap-3">
+        <Link
+          href="/"
+          aria-label="I2HUB home"
+          className="relative flex w-fit items-center gap-3 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
+        >
           <LogoMark />
           <span className="font-heading text-lg font-bold tracking-tight">
             <BrandName />
           </span>
-        </div>
+        </Link>
 
         <div className="relative mt-10 max-w-lg">
           <h2 className="font-heading text-4xl font-extrabold leading-[1.1] tracking-tight xl:text-5xl">
@@ -174,16 +179,20 @@ export default function LoginView({
       <section className="flex min-h-screen items-center justify-center bg-gradient-to-br from-white via-white to-brand-mist px-5 py-10 sm:px-10">
         <div className="w-full max-w-md">
           {/* Phones and tablets have no brand panel, so the brand leads here. */}
-          <div className="mb-8 flex items-center gap-3 lg:hidden">
+          <Link
+            href="/"
+            aria-label="I2HUB home"
+            className="mb-8 flex w-fit items-center gap-3 rounded-xl lg:hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange"
+          >
             <LogoMark />
             <span className="font-heading text-lg font-bold tracking-tight">
               <BrandName />
             </span>
-          </div>
+          </Link>
 
           <div className="space-y-3">
             <h1 className="font-heading text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-              Sign in to I2Hub
+              Sign in to I2HUB
             </h1>
             <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
               {SUBTITLE}
@@ -286,7 +295,7 @@ export default function LoginView({
             <div className="space-y-4">
               <div className="flex items-center gap-3" aria-hidden="true">
                 <span className="h-px flex-1 bg-slate-200" />
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted">
                   or
                 </span>
                 <span className="h-px flex-1 bg-slate-200" />
@@ -297,7 +306,7 @@ export default function LoginView({
           </form>
 
           <p className="mt-8 border-t border-slate-100 pt-6 text-center text-sm text-slate-500">
-            New to I2Hub?{' '}
+            New to I2HUB?{' '}
             <Link
               href={signupHref}
               className="rounded font-semibold text-orange-700 underline-offset-4 transition-colors hover:text-orange-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2"
@@ -315,8 +324,7 @@ export default function LoginView({
 export function LogoMark() {
   return (
     <span className="flex items-center justify-center rounded-xl bg-white px-3 py-1.5 shadow-md shadow-brand-navy/15 ring-1 ring-slate-200">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/iihub-wordmark-dark.png" alt="I2HUB" className="h-9 w-auto" />
+      <Image src="/iihub-wordmark-dark.png" alt="I2HUB" width={145} height={40} priority className="h-9 w-auto" />
     </span>
   );
 }
@@ -434,7 +442,7 @@ function GoogleNoticeBanner({ kind }: { kind: 'cancelled' | 'failed' }) {
       <span>
         {kind === 'cancelled'
           ? 'Google sign-in was cancelled. Nothing was signed in and no account was created.'
-          : 'We could not complete Google sign-in. Nothing was signed in - please try again.'}
+          : 'We could not complete Google sign-in, so you are not signed in. Please try again.'}
       </span>
     </p>
   );

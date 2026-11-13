@@ -242,7 +242,7 @@ export default function Select({
         onKeyDown={onKeyDown}
         className={`flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border bg-white px-3.5 text-left text-sm shadow-sm outline-none transition focus-visible:ring-4 disabled:cursor-not-allowed disabled:opacity-60 ${tone}`}
       >
-        <span className={`truncate ${hasValue ? "text-slate-900" : "text-slate-400"}`}>
+        <span className={`truncate ${hasValue ? "text-slate-900" : "text-muted"}`}>
           {hasValue ? selected.label : placeholder}
         </span>
         <svg

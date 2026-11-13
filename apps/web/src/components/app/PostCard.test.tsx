@@ -6,11 +6,15 @@ import PostCard from './PostCard';
 
 const addComment = jest.fn();
 const fetchComments = jest.fn();
+const fetchCommentPage = jest.fn();
+const fetchReplies = jest.fn().mockResolvedValue({ comments: [], nextCursor: null });
 const setLike = jest.fn();
 jest.mock('@/lib/api/engagement', () => ({
   ...jest.requireActual('@/lib/api/engagement'),
   addComment: (...a: unknown[]) => addComment(...a),
   fetchComments: (...a: unknown[]) => fetchComments(...a),
+  fetchCommentPage: (...a: unknown[]) => fetchCommentPage(...a),
+  fetchReplies: (...a: unknown[]) => fetchReplies(...a),
   setLike: (...a: unknown[]) => setLike(...a),
 }));
 
@@ -18,8 +22,15 @@ const saved = (body: string, mine = true, name = 'Asha Rao') => ({
   id: 'c1',
   body,
   createdAt: '2026-11-07T06:00:00.000Z',
-  author: { displayName: name, avatarUrl: null },
+  author: { displayName: name, avatarUrl: null, username: 'asha.rao' },
   mine,
+
+  parentId: null,
+  rootId: null,
+  replyCount: 0,
+  replyTo: null,
+  mentions: [],
+  deleted: false,
 });
 
 const base: FeedPost = {
@@ -30,7 +41,7 @@ const base: FeedPost = {
   excerpt: 'A 24-hour build sprint.',
   tags: ['agri', 'iot'],
   publishedAt: '2026-10-30T10:00:00.000Z',
-  author: { displayName: 'Asha Rao', avatarUrl: null, logoUrl: null, verified: false },
+  author: { displayName: 'Asha Rao', avatarUrl: null, username: 'asha.rao', logoUrl: null, verified: false },
   details: {},
     stats: { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false },
 };
@@ -112,8 +123,13 @@ describe('PostCard: a published post drawn by its type', () => {
     expect(within(article).getByRole('list', { name: 'Tags' })).toHaveTextContent('#agri');
     // No fields, no stat tiles, no button: nothing is invented.
     expect(within(article).queryAllByRole('definition')).toHaveLength(0);
-    // Only the card's own links: the title (opens the post) and Comment.
-    expect(within(article).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/post/p1', '/post/p1#comments']);
+      // The card's own links: the author's name (their profile), the title
+      // (the post) and Comment.
+      expect(within(article).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
+        '/profile/asha.rao',
+        '/post/p1',
+        '/post/p1#comments',
+      ]);
   });
 
   it('never makes a button from a link that is not http(s)', () => {
@@ -172,6 +188,7 @@ describe('PostCard: the left profile drawer', () => {
     author: {
       displayName: 'Asha Rao',
       avatarUrl: null,
+      username: 'asha.rao',
       logoUrl: null,
       verified: false,
       profile: {
@@ -594,7 +611,7 @@ describe('PostCard: the Like button', () => {
 describe("PostCard: the verified tick and the logo are the server's facts", () => {
   const orgPost = (author: Partial<FeedPost['author']>): Partial<FeedPost> => ({
     accountType: 'organization',
-    author: { displayName: 'Acme Labs', avatarUrl: null, logoUrl: null, verified: false, ...author },
+    author: { displayName: 'Acme Labs', avatarUrl: null, username: null, logoUrl: null, verified: false, ...author },
   });
 
   it('draws the tick and "Domain verified" only when the body is verified', () => {
@@ -607,12 +624,10 @@ describe("PostCard: the verified tick and the logo are the server's facts", () =
     card(orgPost({ verified: false }));
     expect(screen.queryByTitle('Verified Entity')).toBeNull();
     expect(screen.queryByText('Domain verified')).toBeNull();
-    // Still an organisation: the Connect offer is about entity-ness, not verification.
-    expect(screen.getByText('Connect')).toBeInTheDocument();
   });
 
   it('never draws them for a person either', () => {
-    card({ accountType: 'individual', author: { displayName: 'Asha Rao', avatarUrl: null, logoUrl: null, verified: false } });
+    card({ accountType: 'individual', author: { displayName: 'Asha Rao', avatarUrl: null, username: null, logoUrl: null, verified: false } });
     expect(screen.queryByTitle('Verified Entity')).toBeNull();
     expect(screen.queryByText('Domain verified')).toBeNull();
     expect(screen.queryByText('Connect')).toBeNull();
@@ -626,7 +641,7 @@ describe("PostCard: the verified tick and the logo are the server's facts", () =
   it("falls back to the avatar when there is no logo (a person's picture)", () => {
     const { container } = card({
       accountType: 'individual',
-      author: { displayName: 'Asha Rao', avatarUrl: 'https://cdn.test/asha.png', logoUrl: null, verified: false },
+      author: { displayName: 'Asha Rao', avatarUrl: 'https://cdn.test/asha.png', username: null, logoUrl: null, verified: false },
     });
     expect(container.querySelector('img')).toHaveAttribute('src', 'https://cdn.test/asha.png');
   });

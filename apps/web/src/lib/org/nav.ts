@@ -33,8 +33,8 @@ export interface OrgNavGroup {
 }
 
 export const ORG_PENDING = {
-  team: 'Waiting on a product decision: organisations have one admin today.',
-  documents: 'Waiting on the malware-scanning service: uploaded files cannot be opened yet.',
+  team: 'Each organisation has one admin for now. Adding teammates is coming soon.',
+  documents: 'Organisation documents are coming soon.',
   notifications: 'Notifications are not part of I2HUB yet.',
 } as const;
 

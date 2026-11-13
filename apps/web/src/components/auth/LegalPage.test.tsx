@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import PrivacyPage from '@/app/privacy/page';
 import TermsPage from '@/app/terms/page';
@@ -110,8 +110,11 @@ describe('Terms and Privacy pages', () => {
 });
 
 describe('opened from Settings', () => {
-  it('shows the same text inside the app with a way back to Settings, not the sign-up layout', () => {
-    render(<TermsPage searchParams={{ from: 'settings' }} />);
+  it('shows the same text inside the app with a way back to Settings, not the sign-up layout', async () => {
+    // Next 15 passes searchParams as a Promise; the page unwraps it with use(), so let it resolve.
+    await act(async () => {
+      render(<TermsPage searchParams={Promise.resolve({ from: 'settings' })} />);
+    });
 
     expect(screen.getByRole('heading', { level: 1, name: /terms & conditions/i })).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(20);

@@ -7,6 +7,7 @@ import { BadgeCheck, Search as SearchIcon, SearchX } from 'lucide-react';
 
 import AppShell from '@/components/app/AppShell';
 import ConnectButton from '@/components/app/ConnectButton';
+import UserLink from '@/components/app/UserLink';
 import { SuggestionPanel, useSearchSuggestions } from '@/components/app/SearchSuggestions';
 import { searchHref } from '@/components/app/SiteSearch';
 import { getErrorMessage } from '@/lib/api/client';
@@ -39,10 +40,10 @@ const TABS: ReadonlyArray<readonly [SearchKind, string]> = [
   ['orgs', 'Organisations'],
 ];
 
-const CARD = 'rounded-xl border border-[#e2e6ec] bg-white';
+const CARD = 'rounded-xl border border-line bg-white';
 const FIELD =
-  'h-10 w-full rounded-lg border border-[#cbd2db] bg-white px-3 text-sm text-[#0b1c30] placeholder:text-[#9ca3af] focus-visible:border-[#3525cd] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#3525cd]/30';
-const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]';
+  'h-10 w-full rounded-lg border border-line-strong bg-white px-3 text-sm text-ink placeholder:text-muted/60 focus-visible:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-primary/30';
+const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
 type Hit = PersonHit | PostHit | OrgHit;
 
@@ -61,18 +62,18 @@ function PersonRow({ person }: { person: PersonHit }) {
       <Link href={`/profile/${encodeURIComponent(person.username)}`} className={`group flex min-w-0 flex-1 items-start gap-3 rounded-lg ${FOCUS}`}>
         {person.avatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={person.avatarUrl} alt="" className="h-14 w-14 shrink-0 rounded-full object-cover" />
+          <img loading="lazy" decoding="async" src={person.avatarUrl} alt="" className="h-14 w-14 shrink-0 rounded-full object-cover" />
         ) : (
-          <span aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#eff4ff] text-base font-semibold text-[#3525cd]">
+          <span aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary-soft text-base font-semibold text-primary">
             {initialsOf(person.fullName)}
           </span>
         )}
         <span className="min-w-0 pt-0.5">
-          <span className="block break-words text-[15px] font-semibold text-[#0b1c30] group-hover:underline">{person.fullName}</span>
+          <span className="block break-words text-[15px] font-semibold text-ink group-hover:underline">{person.fullName}</span>
           {person.personas.length > 0 ? (
-            <span className="block text-[13px] text-[#374151]">{person.personas.map((role) => personaMeta(role).label).join(' · ')}</span>
+            <span className="block text-[13px] text-ink">{person.personas.map((role) => personaMeta(role).label).join(' · ')}</span>
           ) : null}
-          <span className="block break-words text-[13px] text-[#6b7280]">
+          <span className="block break-words text-[13px] text-muted">
             {[`@${person.username}`, person.location].filter(Boolean).join(' · ')}
           </span>
         </span>
@@ -87,13 +88,15 @@ function PersonRow({ person }: { person: PersonHit }) {
 function PostRow({ post }: { post: PostHit }) {
   const date = formatDate(post.publishedAt);
   return (
-    <li>
-      <Link href={`/post/${post.id}`} className={`group block px-4 py-4 hover:bg-[#f9fafb] sm:px-5 ${FOCUS}`}>
-        <p className="text-[15px] font-semibold text-[#0b1c30] group-hover:underline">{post.title ?? 'Untitled post'}</p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] text-[#6b7280]">
-          <span className="font-medium text-[#3525cd]">{postTypeLabel(post.postType)}</span>
+    <li className="relative">
+        <Link href={`/post/${post.id}`} className={`group block px-4 py-4 after:absolute after:inset-0 hover:bg-surface-muted sm:px-5 ${FOCUS}`}>
+        <p className="text-[15px] font-semibold text-ink group-hover:underline">{post.title ?? 'Untitled post'}</p>
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted">
+          <span className="font-medium text-primary">{postTypeLabel(post.postType)}</span>
           <span aria-hidden="true">·</span>
-          <span>{post.author.displayName}</span>
+          <UserLink username={post.author.username} className="relative z-10 hover:underline">
+              {post.author.displayName}
+            </UserLink>
           {date ? (
             <>
               <span aria-hidden="true">·</span>
@@ -101,7 +104,7 @@ function PostRow({ post }: { post: PostHit }) {
             </>
           ) : null}
         </p>
-        {post.excerpt ? <p className="mt-1.5 line-clamp-2 text-sm leading-6 text-[#374151]">{post.excerpt}</p> : null}
+        {post.excerpt ? <p className="mt-1.5 line-clamp-2 text-sm leading-6 text-ink">{post.excerpt}</p> : null}
       </Link>
     </li>
   );
@@ -110,21 +113,21 @@ function PostRow({ post }: { post: PostHit }) {
 function OrgRow({ org }: { org: OrgHit }) {
   return (
     <li>
-      <Link href={pageHref(org)} className={`group flex items-center gap-3 px-4 py-4 hover:bg-[#f9fafb] sm:px-5 ${FOCUS}`}>
+      <Link href={pageHref(org)} className={`group flex items-center gap-3 px-4 py-4 hover:bg-surface-muted sm:px-5 ${FOCUS}`}>
         {org.logoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={org.logoUrl} alt="" className="h-12 w-12 shrink-0 rounded-lg border border-[#eef0f3] object-cover" />
+          <img loading="lazy" decoding="async" src={org.logoUrl} alt="" className="h-12 w-12 shrink-0 rounded-lg border border-line-soft object-cover" />
         ) : (
-          <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[#0F172A] text-sm font-semibold text-white">
+          <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-brand-navy text-sm font-semibold text-white">
             {pageInitials(org.name)}
           </span>
         )}
         <span className="min-w-0">
           <span className="flex items-center gap-1.5">
-            <span className="truncate text-[15px] font-semibold text-[#0b1c30] group-hover:underline">{org.name}</span>
-            {org.verified ? <BadgeCheck className="h-4 w-4 shrink-0 text-[#128807]" aria-label="Verified" /> : null}
+            <span className="truncate text-[15px] font-semibold text-ink group-hover:underline">{org.name}</span>
+            {org.verified ? <BadgeCheck className="h-4 w-4 shrink-0 text-brand-green" aria-label="Verified" /> : null}
           </span>
-          <span className="block truncate text-[13px] text-[#6b7280]">
+          <span className="block truncate text-[13px] text-muted">
             {[org.kind === 'institution' ? 'Institution' : 'Organisation', org.city].filter(Boolean).join(' · ')}
           </span>
         </span>
@@ -210,7 +213,7 @@ function SearchView() {
             if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
           }}
         >
-          <SearchIcon className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-[#6b7280]" aria-hidden="true" />
+          <SearchIcon className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-muted" aria-hidden="true" />
           <input
             type="search"
             name="q"
@@ -257,8 +260,8 @@ function SearchView() {
               onClick={() => go(id)}
               className={`min-h-[34px] shrink-0 cursor-pointer rounded-full px-4 text-sm font-semibold transition-colors ${FOCUS} ${
                 kind === id
-                  ? 'bg-[#3525cd] text-white'
-                  : 'border border-[#cbd2db] bg-white text-[#374151] hover:border-[#9ca3af] hover:bg-[#f6f7f9]'
+                  ? 'bg-primary text-white'
+                  : 'border border-line-strong bg-white text-ink hover:border-primary/40 hover:bg-surface-muted'
               }`}
             >
               {label}
@@ -269,7 +272,7 @@ function SearchView() {
         {kind === 'people' && !tooShort ? (
           <form
             aria-label="Filter people"
-            className="mt-3 grid grid-cols-[minmax(0,1fr)] items-end gap-2 rounded-xl border border-[#e2e6ec] bg-white p-3 sm:grid-cols-[repeat(3,minmax(0,1fr))_auto]"
+            className="mt-3 grid grid-cols-[minmax(0,1fr)] items-end gap-2 rounded-xl border border-line bg-white p-3 sm:grid-cols-[repeat(3,minmax(0,1fr))_auto]"
             onSubmit={(event) => {
               event.preventDefault();
               setApplied(filters);
@@ -282,7 +285,7 @@ function SearchView() {
                 ['city', 'City'],
               ] as const
             ).map(([key, label]) => (
-              <label key={key} className="text-xs font-medium text-[#4b5563]">
+              <label key={key} className="text-xs font-medium text-muted">
                 {label}
                 <input
                   value={filters[key] ?? ''}
@@ -295,7 +298,7 @@ function SearchView() {
             <div className="flex gap-2">
               <button
                 type="submit"
-                className={`min-h-[40px] cursor-pointer whitespace-nowrap rounded-full bg-[#3525cd] px-4 text-[13px] font-semibold text-white hover:bg-[#2b1ea8] ${FOCUS}`}
+                className={`min-h-[40px] cursor-pointer whitespace-nowrap rounded-full bg-primary px-4 text-[13px] font-semibold text-white hover:bg-primary-hover ${FOCUS}`}
               >
                 Apply filters
               </button>
@@ -306,7 +309,7 @@ function SearchView() {
                     setFilters({});
                     setApplied({});
                   }}
-                  className={`min-h-[40px] cursor-pointer rounded-full px-3 text-[13px] font-semibold text-[#4b5563] hover:bg-[#f6f7f9] ${FOCUS}`}
+                  className={`min-h-[40px] cursor-pointer rounded-full px-3 text-[13px] font-semibold text-muted hover:bg-surface-muted ${FOCUS}`}
                 >
                   Clear
                 </button>
@@ -318,27 +321,27 @@ function SearchView() {
         <div className="mt-4" role="tabpanel">
           {tooShort ? (
             <div className={`${CARD} px-6 py-10 text-center`}>
-              <SearchIcon className="mx-auto h-6 w-6 text-[#9ca3af]" aria-hidden="true" />
-              <p className="mt-2.5 text-sm text-[#4b5563]">Type at least {SEARCH_MIN_CHARS} characters to search.</p>
+              <SearchIcon className="mx-auto h-6 w-6 text-muted/60" aria-hidden="true" />
+              <p className="mt-2.5 text-sm text-muted">Type at least {SEARCH_MIN_CHARS} characters to search.</p>
             </div>
           ) : (
             <>
               {list.error ? (
-                <p role="alert" className="rounded-lg border border-[#fecaca] bg-white px-4 py-3 text-sm text-[#b42318]">
+                <p role="alert" className="rounded-lg border border-danger/30 bg-white px-4 py-3 text-sm text-danger">
                   {list.error}
                 </p>
               ) : null}
               {list.done && !list.error && list.items.length === 0 && !list.loading ? (
-                <div className={`${CARD} px-6 py-10 text-center text-sm text-[#4b5563]`}>
-                  <SearchX className="mx-auto mb-2.5 h-6 w-6 text-[#9ca3af]" aria-hidden="true" />
-                  <p className="font-semibold text-[#0b1c30]">
+                <div className={`${CARD} px-6 py-10 text-center text-sm text-muted`}>
+                  <SearchX className="mx-auto mb-2.5 h-6 w-6 text-muted/60" aria-hidden="true" />
+                  <p className="font-semibold text-ink">
                     No {kind === 'people' ? 'people' : kind === 'posts' ? 'posts' : 'organisations'} found for &ldquo;{query}&rdquo;.
                   </p>
-                  <p className="mt-1 text-[13px] text-[#6b7280]">Try different keywords.</p>
+                  <p className="mt-1 text-[13px] text-muted">Try different keywords.</p>
                 </div>
               ) : null}
               {list.items.length > 0 ? (
-                <ul className={`${CARD} divide-y divide-[#eef0f3]`} aria-label={kind === 'people' ? 'People' : kind === 'posts' ? 'Posts' : 'Organisations'}>
+                <ul className={`${CARD} divide-y divide-line-soft`} aria-label={kind === 'people' ? 'People' : kind === 'posts' ? 'Posts' : 'Organisations'}>
                   {list.items.map((item) =>
                     kind === 'people' ? (
                       <PersonRow key={item.id} person={item as PersonHit} />
@@ -353,7 +356,7 @@ function SearchView() {
               {list.loading ? (
                 list.items.length > 0 ? (
                   <div className="mt-3">
-                    <ListSkeleton label="Loading more results…" rows={2} avatar={kind === 'people' ? 48 : 44} square={kind === 'orgs'} rowClassName="px-4 py-3.5 sm:px-5" listClassName={`${CARD} divide-y divide-[#eef0f3]`} />
+                    <ListSkeleton label="Loading more results…" rows={2} avatar={kind === 'people' ? 48 : 44} square={kind === 'orgs'} rowClassName="px-4 py-3.5 sm:px-5" listClassName={`${CARD} divide-y divide-line-soft`} />
                   </div>
                 ) : (
                   <SearchResultsSkeleton kind={kind} />
@@ -364,7 +367,7 @@ function SearchView() {
                   <button
                     type="button"
                     onClick={() => void fetchPage(list.next)}
-                    className={`min-h-[36px] cursor-pointer rounded-full border border-[#cbd2db] bg-white px-5 text-[13px] font-semibold text-[#374151] hover:border-[#9ca3af] hover:bg-[#f6f7f9] ${FOCUS}`}
+                    className={`min-h-[36px] cursor-pointer rounded-full border border-line-strong bg-white px-5 text-[13px] font-semibold text-ink hover:border-primary/40 hover:bg-surface-muted ${FOCUS}`}
                   >
                     Show more
                   </button>

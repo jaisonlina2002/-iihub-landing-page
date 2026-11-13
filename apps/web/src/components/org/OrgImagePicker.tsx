@@ -4,6 +4,7 @@ import { useRef, useState, type DragEvent } from 'react';
 import { fitAvatar } from '@/lib/image/avatar';
 import { COVER_RECOMMENDED, fitCover } from '@/lib/profile/cover';
 import { saveOrgCover, saveOrgLogo } from '@/lib/api/orgProfile';
+import { displayMessage } from '@/lib/api/user-message';
 
 type Kind = 'logo' | 'cover';
 
@@ -75,7 +76,7 @@ export default function OrgImagePicker({ name, logoUrl, coverUrl, onChange, prev
       const image = kind === 'logo' ? await fitAvatar(file) : await fitCover(file);
       await apply(kind, image);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'We could not use that image. Try another.');
+      setError(displayMessage(failure, 'We could not use that image. Try another.'));
     } finally {
       setBusy(null);
       const input = kind === 'logo' ? logoInput.current : coverInput.current;
@@ -89,7 +90,7 @@ export default function OrgImagePicker({ name, logoUrl, coverUrl, onChange, prev
     try {
       await apply(kind, null);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'We could not remove that image. Try again.');
+      setError(displayMessage(failure, 'We could not remove that image. Try again.'));
     } finally {
       setBusy(null);
     }

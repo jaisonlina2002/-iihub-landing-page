@@ -158,6 +158,8 @@ describe('FeedService.page - the global feed (unchanged contract)', () => {
     expect(posts[0].author).toEqual({
       displayName: 'Acme Labs',
       avatarUrl: null,
+      // An organisation has no profile page, so no handle.
+      username: null,
       logoUrl: 'https://cdn.test/acme.png',
       verified: true,
     });

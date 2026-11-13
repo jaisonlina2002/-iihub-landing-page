@@ -36,11 +36,11 @@ export default function NotificationGroupRow({
         onClick={() => setOpen((value) => !value)}
         className={`flex w-full cursor-pointer items-start gap-3 text-left transition-colors hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none ${big ? 'px-5 py-4' : 'px-4 py-3'}`}
       >
-        <span aria-hidden="true" className={`mt-0.5 flex shrink-0 items-center justify-center rounded-full bg-[#eef2ff] text-[#3525cd] ${big ? 'h-11 w-11' : 'h-9 w-9'}`}>
+        <span aria-hidden="true" className={`mt-0.5 flex shrink-0 items-center justify-center rounded-full bg-[#eef2ff] text-primary ${big ? 'h-11 w-11' : 'h-9 w-9'}`}>
           <Briefcase className="h-4 w-4" strokeWidth={2} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className={`block text-[#0b1c30] ${big ? 'text-sm leading-6' : 'text-[13px] leading-5'} ${group.unread > 0 ? 'font-medium' : ''}`}>
+          <span className={`block text-ink ${big ? 'text-sm leading-6' : 'text-[13px] leading-5'} ${group.unread > 0 ? 'font-medium' : ''}`}>
             <strong className="font-bold">{count} new matches</strong> for &ldquo;{group.alertName}&rdquo;
           </span>
           <span className={`mt-0.5 block text-slate-500 ${big ? 'text-sm' : 'text-xs'}`}>
@@ -61,7 +61,7 @@ export default function NotificationGroupRow({
                 className={`flex w-full cursor-pointer items-start gap-3 py-3 pl-4 pr-4 text-left transition-colors hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none ${notification.isRead ? '' : 'bg-[#f7f9ff]'}`}
               >
                 <NotificationContent notification={notification} size={size} footer={footerFor(notification)} />
-                {!notification.isRead ? <span aria-label="Unread" className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#3525cd]" /> : null}
+                {!notification.isRead ? <span aria-label="Unread" className="mt-2 h-2 w-2 shrink-0 rounded-full bg-primary" /> : null}
               </button>
             </li>
           ))}
@@ -72,7 +72,7 @@ export default function NotificationGroupRow({
         <button
           type="button"
           onClick={() => openAlertsModal({ tab: 'matches', ruleId: group.ruleId })}
-          className="flex min-h-[40px] cursor-pointer items-center text-sm font-semibold text-[#3525cd] hover:underline focus-visible:outline-none"
+          className="flex min-h-[40px] cursor-pointer items-center text-sm font-semibold text-primary hover:underline focus-visible:outline-none"
         >
           View all {count} matches
         </button>

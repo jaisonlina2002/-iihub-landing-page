@@ -14,7 +14,7 @@ const post = (id: string, postType: string, title: string): FeedPost => ({
   excerpt: `About ${title}`,
   tags: [],
   publishedAt: '2026-11-10T10:00:00.000Z',
-  author: { displayName: 'Acme Labs', avatarUrl: null, logoUrl: null, verified: true },
+  author: { displayName: 'Acme Labs', avatarUrl: null, username: null, logoUrl: null, verified: true },
   details: {},
   stats: { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false },
 });
@@ -28,7 +28,7 @@ describe('Recent posts on a page (real posts)', () => {
     render(<PageRecentPosts kind="organization" slug="acme-labs" name="Acme Labs" />);
 
     expect(await screen.findByRole('heading', { name: 'Recent posts' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Build weekend/ })).toHaveAttribute('href', '/post/p1');
+    expect(await screen.findByRole('link', { name: /Build weekend/ })).toHaveAttribute('href', '/post/p1');
     expect(fetchMock).toHaveBeenCalledWith('organization', 'acme-labs', { cursor: null, openings: false, limit: 10 });
   });
 

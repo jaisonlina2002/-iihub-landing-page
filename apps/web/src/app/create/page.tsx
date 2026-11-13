@@ -136,14 +136,14 @@ function CreditCheckNote({ status, message }: { status: CreditState["status"]; m
   if (status === "unreachable") {
     return (
       <p role="note" aria-label="Credits" className="mb-2 text-xs font-medium text-slate-500">
-        Could not check credits — the API cannot be reached right now.
+        Could not check your credits — we could not reach the server right now.
       </p>
     );
   }
   if (status === "error") {
     return (
       <p role="note" aria-label="Credits" className="mb-2 text-xs font-medium text-slate-500">
-        {message ? `Could not check credits: ${message}` : "Could not check credits."}
+        {message ? `Could not check your credits. ${message}` : "Could not check your credits."}
       </p>
     );
   }
@@ -581,9 +581,9 @@ function CreatePostForm() {
       return "Your session has ended. Sign in again, then save again — your text is kept below.";
     }
     if (info.status === undefined) {
-      return "Could not save the draft: the API cannot be reached. Your text is kept below.";
+      return "Could not save the draft because we could not reach the server. Your text is kept below.";
     }
-    return `Could not save the draft: ${info.message}`;
+    return `Could not save the draft. ${info.message}`;
   }
 
   /** What a failed publish says; the draft stays a draft and text is kept. */
@@ -704,11 +704,11 @@ function CreatePostForm() {
         return;
       }
       if (fresh.status === 'unreachable') {
-        setError("Could not verify credits: the API cannot be reached. Your text is kept below so nothing is lost.");
+        setError("Could not check your credits because we could not reach the server. Nothing was published; your text is kept below.");
         return;
       }
       if (fresh.status === 'error') {
-        setError(`The server said: ${fresh.message}. Nothing was published; your text is kept below.`);
+        setError(`Could not check your credits. ${fresh.message} Nothing was published; your text is kept below.`);
         return;
       }
       if (fresh.status !== 'ready') {
@@ -749,7 +749,7 @@ function CreatePostForm() {
   // while their extra fields below sit on slate-50.
   const titleInput =
     "w-full rounded-lg border border-slate-200 p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40";
-  const labelCls = "block text-[10px] font-bold uppercase text-slate-500";
+  const labelCls = "block text-[11px] font-bold uppercase text-slate-500";
   const selectedTone = toneFor(selectedType?.domain);
 
   return (
@@ -830,7 +830,7 @@ function CreatePostForm() {
                 <PostTypesSkeleton />
               ) : catalogState.status === "error" ? (
                 <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-4 text-sm text-rose-700">
-                  <p>Could not load the post types: {catalogState.message}</p>
+                  <p>Could not load the post types. {catalogState.message}</p>
                   <button
                     type="button"
                     onClick={() => setCatalogAttempt((n) => n + 1)}
@@ -972,7 +972,7 @@ function CreatePostForm() {
                     </span>
                   </div>
                   {docNote.kept.length > 0 ? (
-                    <p className="mt-1 text-[11px] text-slate-500">
+                    <p className="mt-1 text-xs text-slate-500">
                       Kept what you had already typed in: {docNote.kept.join(", ")}.
                     </p>
                   ) : null}
@@ -1065,7 +1065,7 @@ function CreatePostForm() {
                   <h2 id="hub-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
                     Code &amp; Document Hub
                   </h2>
-                  <p className="mt-0.5 text-[11px] text-slate-500">Optional. These links appear in your post&apos;s Code &amp; Document Hub tab.</p>
+                  <p className="mt-0.5 text-xs text-slate-500">Optional. These links appear in your post&apos;s Code &amp; Document Hub tab.</p>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {HUB_LINKS.map(({ key, label, placeholder }) => (
@@ -1103,7 +1103,7 @@ function CreatePostForm() {
             {/* Milestone-2's Tags box. PST-05 has no tags column, so the tags
                 ride inside the draft's `details`. */}
             <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2">
-              <label htmlFor="post-tags" className="shrink-0 text-[10px] font-bold uppercase text-slate-500">
+              <label htmlFor="post-tags" className="shrink-0 text-[11px] font-bold uppercase text-slate-500">
                 Tags
               </label>
               <input

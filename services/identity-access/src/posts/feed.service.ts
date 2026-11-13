@@ -88,6 +88,11 @@ export interface FeedAuthor {
   displayName: string;
   /** Profile picture of a person; null for an organisation or institution. */
   avatarUrl: string | null;
+  /**
+   * The person's handle, so a name in the feed can open their profile.
+   * Null for an organisation or an institution, which have no profile page.
+   */
+  username: string | null;
   /** The organisation's / institution's logo; always null for a person. */
   logoUrl: string | null;
   /**
@@ -186,7 +191,7 @@ const FEED_ROW_SELECT = {
   body: true,
   details: true,
   publishedAt: true,
-  author: { select: { fullName: true, avatarUrl: true } },
+  author: { select: { fullName: true, avatarUrl: true, username: true } },
 } as const;
 
 /**
@@ -473,7 +478,7 @@ export class FeedService {
       body: string | null;
       details: unknown;
       publishedAt: Date | null;
-      author: { fullName: string; avatarUrl: string | null };
+      author: { fullName: string; avatarUrl: string | null; username: string | null };
     }[],
     viewerUserId: string,
   ): Promise<FeedItem[]> {
@@ -498,6 +503,7 @@ export class FeedService {
         author: accounts.get(row.accountId) ?? {
           displayName: row.author.fullName,
           avatarUrl: row.author.avatarUrl ?? null,
+          username: row.author.username,
           // The account row itself is gone (or unreadable): the post keeps its
           // author's name from the posts row and claims no logo and no
           // verification it cannot check.
@@ -536,7 +542,7 @@ export class FeedService {
         body: true,
         details: true,
         publishedAt: true,
-        author: { select: { fullName: true, avatarUrl: true } },
+        author: { select: { fullName: true, avatarUrl: true, username: true } },
       },
     });
     if (!row || !canViewPublished('', row)) {
@@ -560,6 +566,7 @@ export class FeedService {
         author: accounts.get(row.accountId) ?? {
           displayName: row.author.fullName,
           avatarUrl: row.author.avatarUrl ?? null,
+          username: row.author.username,
           logoUrl: null,
           verified: false,
         },
@@ -601,7 +608,7 @@ export class FeedService {
    * individual account.
    */
   private async accountsFor(
-    posts: { accountType: string; accountId: string; author: { fullName: string; avatarUrl: string | null } }[],
+    posts: { accountType: string; accountId: string; author: { fullName: string; avatarUrl: string | null; username: string | null } }[],
   ): Promise<Map<string, FeedAuthor>> {
     const individuals = new Set<string>();
     const organisations = new Set<string>();
@@ -676,6 +683,7 @@ export class FeedService {
       map.set(user.id, {
         displayName: user.fullName,
         avatarUrl: user.avatarUrl ?? null,
+        username: user.username,
         logoUrl: null,
         verified: false,
         profile: feedProfileOf(user),
@@ -685,6 +693,7 @@ export class FeedService {
       map.set(org.id, {
         displayName: org.legalName,
         avatarUrl: null,
+        username: null,
         logoUrl: org.logoUrl ?? null,
         verified: org.verified,
       });
@@ -693,6 +702,7 @@ export class FeedService {
       map.set(inst.institutionId, {
         displayName: inst.name,
         avatarUrl: null,
+        username: null,
         logoUrl: inst.logoUrl ?? null,
         verified: inst.verified,
       });

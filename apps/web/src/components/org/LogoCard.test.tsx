@@ -44,7 +44,7 @@ describe('LogoCard', () => {
     render(<LogoCard />);
 
     expect(await screen.findByRole('heading', { name: 'Page logo' })).toBeInTheDocument();
-    expect(screen.getByText(/never shown until the security scan approves it/i)).toBeInTheDocument();
+    expect(await screen.findByText(/never shown until the security scan approves it/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Upload logo' })).toBeInTheDocument();
   });
 

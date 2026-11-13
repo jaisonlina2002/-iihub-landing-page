@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { AffiliationsModule } from '../affiliations/affiliations.module';
+import { StorageModule } from '../storage/storage.module';
 import { ProfileController } from './profile.controller';
 import { ProfileService } from './profile.service';
 import { ResumeService } from './resume/resume.service';
@@ -8,9 +9,13 @@ import { ResumeService } from './resume/resume.service';
 /**
  * M2-4-05. The session guard is global (AuthModule's APP_GUARD), so the
  * controller needs no extra protection - and PrismaService is global too.
+ *
+ * StorageModule is imported for the malware scanner: a resume is a file the
+ * person can download again, so it is only served once a scanner has cleared
+ * it.
  */
 @Module({
-  imports: [AffiliationsModule],
+  imports: [AffiliationsModule, StorageModule],
   controllers: [ProfileController],
   providers: [ProfileService, ResumeService],
 })

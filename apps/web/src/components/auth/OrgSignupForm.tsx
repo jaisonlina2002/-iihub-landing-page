@@ -218,7 +218,10 @@ export default function OrgSignupForm({
       <style>{SLIDE_CSS}</style>
 
       {/* One screen at a time; the key restarts the slide on every step. */}
-      <div key={step} className={direction === 'fwd' ? 'su-fwd' : 'su-back'}>
+      {/* The wrapper clips the 32px slide so it never widens the page on a
+          phone; its 8px of padding keeps focus rings at the edges visible. */}
+      <div className="-mx-2 overflow-x-clip px-2">
+        <div key={step} className={direction === 'fwd' ? 'su-fwd' : 'su-back'}>
         <AuthHeading
           icon={STEPS[step].icon}
           title={STEPS[step].title}
@@ -418,6 +421,7 @@ export default function OrgSignupForm({
             </div>
           </section>
         )}
+        </div>
       </div>
 
       {formError ? (

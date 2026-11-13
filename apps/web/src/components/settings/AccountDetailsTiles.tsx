@@ -28,10 +28,10 @@ function Row({ label, badge, children, actions }: { label: string; badge?: React
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-slate-200/80 py-3.5 last:border-b-0">
       <div className="min-w-0">
         <div className="flex items-center gap-2">
-          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#565e74]">{label}</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted">{label}</p>
           {badge}
         </div>
-        <div className="mt-1 break-words text-[16px] font-semibold leading-snug text-[#0b1c30]">{children}</div>
+        <div className="mt-1 break-words text-[16px] font-semibold leading-snug text-ink">{children}</div>
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
@@ -39,12 +39,12 @@ function Row({ label, badge, children, actions }: { label: string; badge?: React
 }
 
 const Verified = () => (
-  <span className="inline-flex items-center gap-1 rounded-full bg-[#e8f7ea] px-2.5 py-0.5 text-[11px] font-bold text-[#128807]">
+  <span className="inline-flex items-center gap-1 rounded-full bg-[#e8f7ea] px-2.5 py-0.5 text-xs font-bold text-[#128807]">
     <BadgeCheck className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" /> Verified
   </span>
 );
 const NotVerified = () => (
-  <span className="inline-flex items-center gap-1 rounded-full bg-[#fff4e0] px-2.5 py-0.5 text-[11px] font-bold text-[#a85d00]">
+  <span className="inline-flex items-center gap-1 rounded-full bg-[#fff4e0] px-2.5 py-0.5 text-xs font-bold text-[#a85d00]">
     <TriangleAlert className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" /> Not verified
   </span>
 );
@@ -55,7 +55,7 @@ const field =
 
 // One shape for the Save-name button; the busy state is handled by `disabled`.
 const editingRowButton =
-  "min-h-[34px] cursor-pointer rounded-lg bg-[#3525cd] px-4 text-[13px] font-bold text-white hover:bg-[#2b1ea8] disabled:cursor-wait disabled:opacity-60";
+  "min-h-[34px] cursor-pointer rounded-lg bg-primary px-4 text-[13px] font-bold text-white hover:bg-primary-hover disabled:cursor-wait disabled:opacity-60";
 
 /**
  * The Full name row's inline edit: swaps the row's value for two fields with
@@ -101,7 +101,7 @@ function NameRow({ fullName }: { fullName: string }) {
   }
   return (
     <div className="border-b border-slate-200/80 py-3.5">
-      <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#565e74]">Full name</p>
+      <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted">Full name</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -165,7 +165,7 @@ function DateOfBirthRow({ value }: { value: string }) {
     return (
       <Row
         label="Date of birth"
-        badge={<span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">Private</span>}
+        badge={<span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600">Private</span>}
         actions={
           <button
             type="button"
@@ -181,7 +181,7 @@ function DateOfBirthRow({ value }: { value: string }) {
         }
       >
         {saved ? longDate(saved) : <span className="text-[#777587]">Not added</span>}
-        <span className="mt-1 block text-[13px] font-normal text-[#565e74]">
+        <span className="mt-1 block text-[13px] font-normal text-muted">
           Only you can see it. We use it to know whether you are under 18.
         </span>
       </Row>
@@ -189,7 +189,7 @@ function DateOfBirthRow({ value }: { value: string }) {
   }
   return (
     <div className="border-b border-slate-200/80 py-3.5">
-      <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#565e74]">Date of birth</p>
+      <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted">Date of birth</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -226,7 +226,7 @@ export default function AccountDetailsTiles({
 }) {
   const [dialog, setDialog] = useState<{ channel: ContactChannel; mode: "verify" | "change" } | null>(null);
   if (!details) {
-    return <p className="rounded-2xl bg-[#eff4ff] px-4 py-3 text-sm text-[#565e74]">Your account details could not be loaded.</p>;
+    return <p className="rounded-2xl bg-primary-soft px-4 py-3 text-sm text-muted">Your account details could not be loaded.</p>;
   }
   const since = details.createdAt ? new Date(details.createdAt) : null;
   const open = (channel: ContactChannel, mode: "verify" | "change") => setDialog({ channel, mode });
@@ -249,7 +249,7 @@ export default function AccountDetailsTiles({
           }
         >
           {details.email}
-          {emailLockedReason ? <span className="mt-1 block text-xs font-normal text-[#565e74]">{emailLockedReason}</span> : null}
+          {emailLockedReason ? <span className="mt-1 block text-xs font-normal text-muted">{emailLockedReason}</span> : null}
         </Row>
 
         <Row
@@ -270,7 +270,7 @@ export default function AccountDetailsTiles({
         <Row label="Account">
           {ACCOUNT_TYPES[details.accountType] ?? details.accountType}
           {since && !Number.isNaN(since.getTime()) ? (
-            <span className="mt-1 block text-[13px] font-normal text-[#565e74]">
+            <span className="mt-1 block text-[13px] font-normal text-muted">
               Member since {since.toLocaleDateString(undefined, { month: "long", year: "numeric" })}
             </span>
           ) : null}

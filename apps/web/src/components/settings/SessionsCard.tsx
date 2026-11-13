@@ -32,9 +32,9 @@ import { rowButton } from '@/components/settings/SettingsCard';
  * guessed city); dates follow the person's date, time and time-zone settings.
  */
 
-const ROW = 'flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#eff4ff] px-4 py-3.5';
+const ROW = 'flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-primary-soft px-4 py-3.5';
 const DANGER_BUTTON =
-  'inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#b3261e] px-4 text-sm font-bold text-white transition-colors hover:bg-[#8f1d17] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b3261e] disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-danger px-4 text-sm font-bold text-white transition-colors hover:bg-danger/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger disabled:cursor-not-allowed disabled:opacity-60';
 
 const when = (iso: string | null | undefined) => formatDateTime(iso) || 'unknown';
 
@@ -53,7 +53,7 @@ function IconCircle({ Icon, tone = 'brand' }: { Icon: LucideIcon; tone?: 'brand'
     <span
       aria-hidden="true"
       className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white shadow-sm ${
-        tone === 'danger' ? 'text-[#b3261e]' : 'text-[#3525cd]'
+        tone === 'danger' ? 'text-danger' : 'text-primary'
       }`}
     >
       <Icon className="h-5 w-5" strokeWidth={1.8} />
@@ -139,9 +139,9 @@ export function SessionsCard() {
       <div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-[15px] font-semibold text-[#0b1c30]">Where you&apos;re signed in</p>
+            <p className="text-[15px] font-semibold text-ink">Where you&apos;re signed in</p>
             {!loading && sessions.length > 0 ? (
-              <p className="text-[13px] text-[#565e74]">
+              <p className="text-[13px] text-muted">
                 {sessions.length} of {SESSION_POLICY.maxDevices} devices
               </p>
             ) : null}
@@ -154,8 +154,8 @@ export function SessionsCard() {
         </div>
 
         {confirmAll ? (
-          <div role="alertdialog" aria-label="Sign out of all devices" className={`${ROW} mt-3 bg-[#fff1f0]`}>
-            <p className="text-[13px] font-medium text-[#8c1d18]">Sign out of all devices? You&apos;ll need to sign in again here too.</p>
+          <div role="alertdialog" aria-label="Sign out of all devices" className={`motion-reveal ${ROW} mt-3 bg-danger-soft`}>
+            <p className="text-[13px] font-medium text-danger">Sign out of all devices? You&apos;ll need to sign in again here too.</p>
             <div className="flex gap-2">
               <button type="button" autoFocus onClick={() => void endAll()} disabled={busy !== null} className={DANGER_BUTTON}>
                 Sign out everywhere
@@ -168,13 +168,13 @@ export function SessionsCard() {
         ) : null}
 
         {error ? (
-          <p role="alert" className="mt-3 flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+          <p role="alert" className="motion-reveal mt-3 flex items-start gap-2 rounded-2xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
             <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
             {error}
           </p>
         ) : null}
         {notice ? (
-          <p role="status" className="mt-3 rounded-2xl border border-[#dde5fa] bg-[#eff4ff] px-4 py-3 text-sm font-medium text-[#3525cd]">
+          <p role="status" className="motion-reveal mt-3 rounded-2xl border border-line bg-primary-soft px-4 py-3 text-sm font-medium text-primary">
             {notice}
           </p>
         ) : null}
@@ -182,7 +182,7 @@ export function SessionsCard() {
         {loading ? (
           <SettingsRowsSkeleton label="Loading your sessions…" rows={2} />
         ) : sessions.length === 0 ? (
-          <p className="mt-4 text-sm text-[#565e74]">No active sessions</p>
+          <p className="mt-4 text-sm text-muted">No active sessions</p>
         ) : (
           <ul aria-label="Devices signed in" className="mt-4 space-y-2.5">
             {ordered.map((session) => (
@@ -190,22 +190,31 @@ export function SessionsCard() {
                 <div className="flex min-w-0 items-center gap-3.5">
                   <IconCircle Icon={deviceIcon(session.device)} />
                   <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-[#0b1c30]">
+                    <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-ink">
                       {session.device}
                       {session.current ? (
-                        <span className="rounded-full bg-[#dae2fd] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#3525cd]">
+                        <span className="rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-primary">
                           Current
                         </span>
                       ) : null}
                     </p>
-                    <p className="text-[13px] text-[#565e74]">
+                    <p className="text-[13px] text-muted">
                       {[
                         session.maskedIp ? `${session.maskedIp} network` : null,
                         `Signed in ${when(session.createdAt)}`,
-                        session.current ? 'Active now' : `Last active ${when(session.lastSeenAt)}`,
+                        session.current ? null : `Last active ${when(session.lastSeenAt)}`,
                       ]
                         .filter(Boolean)
                         .join(' · ')}
+                      {session.current ? (
+                        <>
+                          {' · '}
+                          <span className="inline-flex items-center gap-1 font-semibold text-success">
+                            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-success" />
+                            Active now
+                          </span>
+                        </>
+                      ) : null}
                     </p>
                   </div>
                 </div>
@@ -223,10 +232,10 @@ export function SessionsCard() {
           </ul>
         )}
 
-        <p className="mt-3 text-[13px] text-[#565e74]">
+        <p className="mt-3 text-[13px] text-muted">
           Sessions end after {SESSION_POLICY.idleMinutes} minutes of inactivity or {SESSION_POLICY.lifetimeDays} days. New sign-ins are emailed to
           you.{' '}
-          <a href="#password-security" className="font-semibold text-[#3525cd] hover:underline">
+          <a href="#password-security" className="font-semibold text-primary hover:underline">
             Change password
           </a>
         </p>
@@ -234,27 +243,27 @@ export function SessionsCard() {
 
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[15px] font-semibold text-[#0b1c30]">Recent sign-ins</p>
+          <p className="text-[15px] font-semibold text-ink">Recent sign-ins</p>
           {!loading && recent.length > 3 ? (
             <button
               type="button"
               aria-expanded={showAll}
               onClick={() => setShowAll((value) => !value)}
-              className="cursor-pointer text-[13px] font-semibold text-[#3525cd] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+              className="cursor-pointer text-[13px] font-semibold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               {showAll ? 'Show less' : `Show all (${recent.length})`}
             </button>
           ) : null}
         </div>
         {hiddenFailures > 0 ? (
-          <p className="mt-1 text-[13px] font-medium text-[#8c1d18]">
+          <p className="mt-1 text-[13px] font-medium text-danger">
             {hiddenFailures} more failed attempt{hiddenFailures === 1 ? '' : 's'} below.
           </p>
         ) : null}
         {loading ? (
           <SettingsRowsSkeleton label="Loading your sign-ins…" rows={3} className="space-y-2" />
         ) : history.length === 0 ? (
-          <p className="mt-4 text-sm text-[#565e74]">No sign-ins yet</p>
+          <p className="mt-4 text-sm text-muted">No sign-ins yet</p>
         ) : (
           <ul aria-label="Recent sign-ins" className="mt-4 space-y-2">
             {history.map((event) => {
@@ -264,18 +273,18 @@ export function SessionsCard() {
                   <div className="flex min-w-0 items-center gap-3.5">
                     <IconCircle Icon={failed ? ShieldAlert : event.device ? deviceIcon(event.device) : LogIn} tone={failed ? 'danger' : 'brand'} />
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#0b1c30]">
+                      <p className="text-sm font-semibold text-ink">
                         {failed ? 'Failed sign-in' : 'Signed in'}
-                        {event.device ? <span className="font-normal text-[#565e74]"> · {event.device}</span> : null}
+                        {event.device ? <span className="font-normal text-muted"> · {event.device}</span> : null}
                       </p>
-                      <p className="text-[13px] text-[#565e74]">
+                      <p className="text-[13px] text-muted">
                         {event.maskedIp ? `${event.maskedIp} network · ` : ''}
                         {when(event.at)}
                       </p>
                     </div>
                   </div>
                   {failed ? (
-                    <span className="rounded-full bg-[#ffdad6] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#8c1d18]">
+                    <span className="rounded-full bg-danger-soft px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-danger">
                       Failed
                     </span>
                   ) : null}

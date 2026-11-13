@@ -29,7 +29,8 @@ export const EXE = Buffer.concat([Buffer.from('MZ'), Buffer.alloc(64, 0x90)]);
 
 export const SHELL_SCRIPT = Buffer.from('#!/bin/sh\nrm -rf /\n');
 
-async function zipWith(entries: Record<string, string>): Promise<Buffer> {
+/** A ZIP holding the given entries, so a spec can build an archive on purpose. */
+export async function zipWith(entries: Record<string, string>): Promise<Buffer> {
   const zip = new JSZip();
   for (const [name, content] of Object.entries(entries)) zip.file(name, content);
   return zip.generateAsync({ type: 'nodebuffer' });

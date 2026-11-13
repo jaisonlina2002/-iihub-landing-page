@@ -36,7 +36,7 @@ const post: FeedPost = {
   excerpt: 'Join us.',
   tags: [],
   publishedAt: '2026-11-10T10:00:00.000Z',
-  author: { displayName: 'Acme Labs', avatarUrl: null, logoUrl: null, verified: true },
+  author: { displayName: 'Acme Labs', avatarUrl: null, username: null, logoUrl: null, verified: true },
   details: {},
   stats: { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false },
 };

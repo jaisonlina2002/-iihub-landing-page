@@ -86,7 +86,7 @@ function NavGroups({
                           className="flex min-h-[40px] cursor-not-allowed items-center gap-2.5 rounded-lg px-2.5 text-sm text-slate-400"
                         >
                           {body}
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">
                             Pending
                           </span>
                           <span className="sr-only">: {item.pending}</span>

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { PrivacyError, getPrivacy, savePrivacy } from "@/lib/api/privacy";
 import { DEFAULT_PRIVACY, validatePrivacy, type PrivacyValues } from "@/lib/profile/privacy";
+import { displayMessage } from "@/lib/api/user-message";
 
 /**
  * Loads, edits and saves the person's privacy settings. Shared by the screens
@@ -62,7 +63,7 @@ export function usePrivacySettings() {
       setSaved(next);
       setJustSaved(true);
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : "Something went wrong. Please try again.");
+      setSaveError(displayMessage(error, "Something went wrong. Please try again."));
     } finally {
       setSaving(false);
     }

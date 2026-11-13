@@ -63,7 +63,7 @@ export default function AlertsModal({ initialTab = 'alerts', initialRuleId = '',
             type="button"
             onClick={onClose}
             aria-label="Close custom alerts"
-            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -79,10 +79,10 @@ export default function AlertsModal({ initialTab = 'alerts', initialRuleId = '',
               aria-selected={tab === id}
               aria-controls={`alerts-panel-${id}`}
               onClick={() => setTab(id)}
-              className={`relative min-h-[44px] cursor-pointer px-3 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${tab === id ? 'text-[#3525cd]' : 'text-slate-500 hover:text-[#3525cd]'}`}
+              className={`relative min-h-[44px] cursor-pointer px-3 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${tab === id ? 'text-primary' : 'text-slate-500 hover:text-primary'}`}
             >
               {label}
-              {tab === id ? <span aria-hidden="true" className="pointer-events-none absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-[#3525cd]" /> : null}
+              {tab === id ? <span aria-hidden="true" className="pointer-events-none absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary" /> : null}
             </button>
           ))}
         </div>

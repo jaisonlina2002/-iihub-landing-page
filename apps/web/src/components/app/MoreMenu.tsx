@@ -73,7 +73,7 @@ export default function MoreMenu({
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((value) => !value)}
-        className={`${square} inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#c3ceec] bg-white text-[#2b3a55] transition-colors hover:border-[#9aa8d6] hover:bg-[#f4f7ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] aria-expanded:bg-[#eef2ff]`}
+        className={`${square} inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full border border-line-strong bg-white text-ink transition-colors hover:border-primary/40 hover:bg-primary-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-expanded:bg-primary-soft`}
       >
         <MoreHorizontal className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
       </button>
@@ -83,7 +83,7 @@ export default function MoreMenu({
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKey}
-          className="absolute right-0 top-full z-40 mt-1.5 min-w-[11rem] overflow-hidden rounded-xl border border-[#dde5fa] bg-white py-1 shadow-[0_8px_24px_-6px_rgba(15,23,42,0.18),0_2px_6px_rgba(15,23,42,0.06)]"
+          className="motion-menu absolute right-0 top-full z-40 mt-1.5 min-w-[11rem] overflow-hidden rounded-xl border border-line bg-white py-1 shadow-[0_8px_24px_-6px_rgba(15,23,42,0.18),0_2px_6px_rgba(15,23,42,0.06)]"
         >
           {items.map((item) => (
             <button
@@ -95,8 +95,8 @@ export default function MoreMenu({
                 setOpen(false);
                 item.onSelect();
               }}
-              className={`flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-left text-[13px] font-semibold outline-none transition-colors focus-visible:bg-[#eef2ff] ${
-                item.danger ? 'text-[#b00020] hover:bg-[#fff1f2] focus-visible:bg-[#fff1f2]' : 'text-[#0b1c30] hover:bg-[#f4f7ff]'
+              className={`flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-left text-[13px] font-semibold outline-none transition-colors focus-visible:bg-primary-soft ${
+                item.danger ? 'text-danger hover:bg-danger-soft focus-visible:bg-danger-soft' : 'text-ink hover:bg-primary-soft'
               }`}
             >
               {item.icon}

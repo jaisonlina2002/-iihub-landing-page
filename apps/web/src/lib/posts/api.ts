@@ -5,6 +5,7 @@
  */
 
 import { API_BASE_URL } from '@/lib/api/client';
+import { safeServerText, statusMessage } from '@/lib/api/user-message';
 
 export interface PostRecord {
   id: string;
@@ -66,7 +67,7 @@ async function call<T>(method: string, path: string, body?: object): Promise<T> 
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new PostsError('Cannot reach the server. Check your connection.');
+    throw new PostsError('We could not reach the server. Check your connection and try again.');
   }
 
   let data: Record<string, unknown> | null = null;
@@ -77,12 +78,11 @@ async function call<T>(method: string, path: string, body?: object): Promise<T> 
   }
 
   if (!response.ok) {
-    const raw = data?.message;
-    const message = Array.isArray(raw) ? raw.join(', ') : typeof raw === 'string' ? raw : undefined;
+    const message = safeServerText(response.status, data?.message);
     throw new PostsError(
       response.status === 401
-        ? 'Your session has ended. Sign in again.'
-        : (message ?? 'Something went wrong. Please try again.'),
+        ? 'Your session has ended. Please sign in again.'
+        : (message ?? statusMessage(response.status)),
       response.status,
       {
         code: typeof data?.code === 'string' ? data.code : undefined,

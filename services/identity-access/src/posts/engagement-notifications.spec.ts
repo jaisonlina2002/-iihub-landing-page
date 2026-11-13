@@ -17,9 +17,22 @@ function setup(write: jest.Mock<(input: Record<string, unknown>) => Promise<unkn
     userConnection: { findFirst: jest.fn(async () => null) }, // no block either way
     postLike: { upsert: jest.fn(async () => ({})), deleteMany: jest.fn(async () => ({})) },
     postComment: {
-      create: jest.fn(async ({ data }: { data: { body: string } }) => {
+      create: jest.fn(async ({ data }: { data: { body: string; authorId: string } }) => {
         commentSeq += 1;
-        return { id: `comment-${commentSeq}`, body: data.body, createdAt: new Date(), author: { fullName: 'Fan', avatarUrl: null } };
+          // The row a saved review really is: who wrote it, the conversation
+          // it belongs to, and whether it has been deleted.
+          return {
+            id: `comment-${commentSeq}`,
+            body: data.body,
+            createdAt: new Date(),
+            deletedAt: null,
+            authorId: data.authorId,
+            parentId: null,
+            rootId: null,
+            replyToUserId: null,
+            replyCount: 0,
+            author: { fullName: 'Fan', avatarUrl: null, username: 'fan' },
+          };
       }),
     },
   };

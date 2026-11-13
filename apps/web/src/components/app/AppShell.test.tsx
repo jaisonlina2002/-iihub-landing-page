@@ -225,7 +225,7 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
     me = { username: 'asha.k', avatarUrl: '', location: '' };
     const second = await renderShell();
     expect(second.container.querySelector('header img[src*="img.example"]')).toBeNull();
-    expect(second.container.querySelector('header span.bg-\\[\\#3525cd\\] svg')).not.toBeNull();
+    expect(second.container.querySelector('header span.bg-primary svg')).not.toBeNull();
   });
 
   describe('the My account menu', () => {

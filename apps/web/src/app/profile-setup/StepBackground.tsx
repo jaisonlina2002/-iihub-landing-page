@@ -385,7 +385,7 @@ export default function StepBackground({
                           onClick={() =>
                             updateProjects(index, (entry.projects ?? []).filter((_, i) => i !== pIndex))
                           }
-                          className="cursor-pointer text-[11px] font-bold text-rose-600 hover:text-rose-800"
+                          className="cursor-pointer text-xs font-bold text-rose-600 hover:text-rose-800"
                         >
                           Remove
                         </button>

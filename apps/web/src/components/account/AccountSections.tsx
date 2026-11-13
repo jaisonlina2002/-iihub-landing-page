@@ -23,6 +23,7 @@ import {
   type ProfileSetupData,
   type StoredResume,
 } from "@/lib/api/profileSetup";
+import { displayMessage } from "@/lib/api/user-message";
 
 /**
  * The cards on My account: who the account belongs to, how the person signs
@@ -97,12 +98,12 @@ function SecurityMeter({ checks }: { checks: SecurityCheck[] }) {
   return (
     <div aria-label="Security meter" className="rounded-2xl border border-[#e3e9fb] bg-white p-4 sm:p-5">
       <div className="flex items-center gap-4">
-        <p className="font-heading text-[30px] font-bold leading-none text-[#0b1c30]">
+        <p className="font-heading text-[30px] font-bold leading-none text-ink">
           {done}
           <span className="text-[18px] text-[#8a93ab]">/{checks.length}</span>
         </p>
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-bold text-[#0b1c30]">{strong ? "Your account is well protected" : "Security checks"}</p>
+          <p className="text-[13px] font-bold text-ink">{strong ? "Your account is well protected" : "Security checks"}</p>
           <div
             role="progressbar"
             aria-label="Security checks done"
@@ -122,11 +123,11 @@ function SecurityMeter({ checks }: { checks: SecurityCheck[] }) {
               {ok ? <Check className="h-4 w-4" strokeWidth={2.6} /> : <Icon className="h-4 w-4" strokeWidth={2} />}
             </span>
             <span className="min-w-0">
-              <span className="block text-[13px] font-bold text-[#0b1c30]">
+              <span className="block text-[13px] font-bold text-ink">
                 {label}
                 <span className="sr-only"> ({ok ? "done" : "not done"})</span>
               </span>
-              {ok ? null : <span className="block text-[12px] leading-snug text-[#565e74]">{hint}</span>}
+              {ok ? null : <span className="block text-[12px] leading-snug text-muted">{hint}</span>}
             </span>
           </li>
         ))}
@@ -193,7 +194,7 @@ export function SecurityCard({ email, checks }: { email: string | null; checks?:
   }
 
   return (
-    <SettingsCard id="password-security" Icon={KeyRound} tile="bg-[#e8e6ff] text-[#3525cd]" title="Password & Security" text="Safeguard your account and your sign-in.">
+    <SettingsCard id="password-security" Icon={KeyRound} tile="bg-[#e8e6ff] text-primary" title="Password & Security" text="Safeguard your account and your sign-in.">
       <div className="space-y-3">
         {checks && checks.length > 0 ? <SecurityMeter checks={checks} /> : null}
         <SettingsRow
@@ -415,7 +416,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
           setError("We could not read your profile to add details from it. Use Edit to add them.");
         }
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not upload the resume. Try again.");
+        setError(displayMessage(e, "Could not upload the resume. Try again."));
       } finally {
         setBusy(false);
       }
@@ -446,7 +447,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
           <button
             type="button"
             onClick={() => setClosed(false)}
-            className="cursor-pointer rounded-lg px-2 py-1 text-[11px] font-bold text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"
+            className="cursor-pointer rounded-lg px-2 py-1 text-xs font-bold text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"
           >
             Show
           </button>
@@ -462,11 +463,11 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 id="resume-heading" className="text-sm font-extrabold text-[#0F172A]">Resume</h2>
-            <span className="rounded-full bg-indigo-100 px-2 py-0.5 font-mono text-[9px] font-bold uppercase tracking-wide text-indigo-700">
+            <span className="rounded-full bg-indigo-100 px-2 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide text-indigo-700">
               AI READY
             </span>
           </div>
-          <p className="mt-0.5 text-[11px] text-slate-500">Manage documents, analyze role readiness, and practice interviews.</p>
+          <p className="mt-0.5 text-xs text-slate-500">Manage documents, analyze role readiness, and practice interviews.</p>
         </div>
         <button
           type="button"
@@ -483,17 +484,26 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5">
           <Glyph d={ICON.file} className="h-5 w-5 shrink-0 text-indigo-600" />
           <div className="min-w-0 flex-1">
-            <a href={RESUME_DOWNLOAD_URL} title="Download" className="block truncate text-sm font-semibold text-[#0F172A] hover:text-indigo-700 hover:underline">
-              {file.fileName}
-            </a>
-            <p className="text-[11px] text-slate-500">
+            {file.scanStatus && file.scanStatus !== "clean" ? (
+              <>
+                <p className="block truncate text-sm font-semibold text-[#0F172A]">{file.fileName}</p>
+                <p className="text-xs text-slate-500">
+                  Waiting for a security scan - this file cannot be downloaded yet.
+                </p>
+              </>
+            ) : (
+              <a href={RESUME_DOWNLOAD_URL} title="Download" className="block truncate text-sm font-semibold text-[#0F172A] hover:text-indigo-700 hover:underline">
+                {file.fileName}
+              </a>
+            )}
+            <p className="text-xs text-slate-500">
               {formatSize(file.sizeBytes)} • Active Profile
               {formatDate(file.uploadedAt) ? ` • ${formatDate(file.uploadedAt)}` : ""}
             </p>
           </div>
           <label
             htmlFor="resume-file"
-            className={`flex shrink-0 cursor-pointer items-center gap-1 text-[11px] font-bold text-indigo-600 hover:text-indigo-800 ${busy ? "pointer-events-none opacity-60" : ""}`}
+            className={`flex shrink-0 cursor-pointer items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-800 ${busy ? "pointer-events-none opacity-60" : ""}`}
           >
             <Glyph d={ICON.upload} className="h-3.5 w-3.5" />
             {busy ? "Uploading…" : "Replace"}
@@ -501,7 +511,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
           <button
             type="button"
             onClick={remove}
-            className="shrink-0 cursor-pointer text-[11px] font-bold text-rose-600 hover:text-rose-800"
+            className="shrink-0 cursor-pointer text-xs font-bold text-rose-600 hover:text-rose-800"
           >
             Remove
           </button>
@@ -535,7 +545,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
               <span className="block text-sm font-bold text-[#0F172A]">
                 {busy ? "Reading your resume…" : dragging ? "Drop it here" : file ? "Upload New Resume" : "Upload resume"}
               </span>
-              <span className="block text-[11px] text-slate-500">PDF, DOCX up to 5MB</span>
+              <span className="block text-xs text-slate-500">PDF, DOCX up to 5MB</span>
             </span>
           </label>
         </li>
@@ -551,7 +561,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-bold text-white">Export CV / PDF</span>
-              <span className="block text-[11px] text-slate-300">Choose 3 smart templates</span>
+              <span className="block text-xs text-slate-300">Choose 3 smart templates</span>
             </span>
           </button>
         </li>
@@ -569,10 +579,10 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
                 and it collapses into one word per line. */}
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-bold text-[#0F172A]">Run Skill Gap Analysis</span>
-              <span className="mt-0.5 block text-[11px] text-slate-500">
+              <span className="mt-0.5 block text-xs text-slate-500">
                 {match === null ? "Match against Target JD" : "Based on your resume and profile"}
               </span>
-              <span className="mt-1.5 inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-[#b45309]">
+              <span className="mt-1.5 inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-[#b45309]">
                 {match === null ? "Analyze Readiness" : `Match ${match}%`}
               </span>
             </span>
@@ -591,14 +601,14 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
                 badge steals the title's width at drawer width. */}
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-bold text-[#0F172A]">Launch Mock Interview</span>
-              <span className="mt-0.5 block text-[11px] text-slate-500">AI roleplay &amp; live rubric score</span>
-              <span className="mt-1.5 inline-block rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-[#128807]">Live</span>
+              <span className="mt-0.5 block text-xs text-slate-500">AI roleplay &amp; live rubric score</span>
+              <span className="mt-1.5 inline-block rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-[#128807]">Live</span>
             </span>
           </button>
         </li>
       </ul>
 
-      {tool ? <p role="status" className="text-[11px] font-medium text-slate-600">{tool}</p> : null}
+      {tool ? <p role="status" className="text-xs font-medium text-slate-600">{tool}</p> : null}
       {notice ? (
         <p role="status" className="flex items-start gap-1.5 text-xs font-medium text-emerald-700">
           <Glyph d={ICON.check} className="mt-px h-3.5 w-3.5 shrink-0" /> {notice}

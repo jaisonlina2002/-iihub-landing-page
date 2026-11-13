@@ -1,4 +1,5 @@
 import { API_BASE_URL, ApiError, apiClient } from '@/lib/api/client';
+import { GENERIC_MESSAGE } from './user-message';
 import { tagsOf, type PostDetails } from '@/lib/posts/api';
 import { parseStats, type PostStats } from '@/lib/api/engagement';
 
@@ -103,6 +104,8 @@ export interface FeedPost {
     displayName: string;
     /** A person's picture; null for an organisation/institution. */
     avatarUrl: string | null;
+    /** The person's handle, so the name can open their profile. Null for an organisation. */
+    username: string | null;
     /** Public profile block (object), private (`null`), or absent (older server / organisation). */
     profile?: FeedAuthorProfile | null;
     /** An organisation's / institution's logo; always null for a person. */
@@ -204,7 +207,7 @@ function feedFailure(error: unknown): FeedFailure {
     if (error.status === undefined) return { status: 'unreachable', message: error.message };
     return { status: 'error', message: error.message };
   }
-  return { status: 'unreachable', message: 'Unexpected error' };
+  return { status: 'unreachable', message: GENERIC_MESSAGE };
 }
 
 const ACCOUNT_TYPES = new Set<unknown>(['individual', 'organization', 'institution']);
@@ -376,6 +379,9 @@ export function parsePost(raw: unknown): FeedPost | null {
   if (logoUrl === undefined) return null;
   if (a['verified'] !== undefined && typeof a['verified'] !== 'boolean') return null;
   const verified = a['verified'] === true;
+  // The handle, so a name in the feed can open the person's profile. Absent
+  // on an older server, or for an organisation, which has no profile page.
+  const username = typeof a['username'] === 'string' && a['username'] !== '' ? a['username'] : null;
   // Only text values are kept; a missing, mistyped or odd `details` is no details.
   const details: Record<string, string> = {};
   if (typeof r['details'] === 'object' && r['details'] !== null && !Array.isArray(r['details'])) {
@@ -391,7 +397,7 @@ export function parsePost(raw: unknown): FeedPost | null {
     excerpt,
     tags,
     publishedAt: r['publishedAt'],
-    author: { displayName: a['displayName'], avatarUrl, logoUrl, verified, profile },
+    author: { displayName: a['displayName'], avatarUrl, username, logoUrl, verified, profile },
     details,
     stats: parseStats(r['stats']),
     attachmentCount: typeof r['attachmentCount'] === 'number' && r['attachmentCount'] > 0 ? Math.floor(r['attachmentCount']) : 0,

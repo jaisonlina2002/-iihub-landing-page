@@ -44,7 +44,7 @@ const ownPost: FeedPost = {
   excerpt: 'A 24-hour build.',
   tags: ['ev'],
   publishedAt: '2026-10-30T10:00:00.000Z',
-  author: { displayName: 'Acme Labs', avatarUrl: null, logoUrl: 'https://cdn.test/acme.png', verified: true },
+  author: { displayName: 'Acme Labs', avatarUrl: null, username: null, logoUrl: 'https://cdn.test/acme.png', verified: true },
   details: {},
   stats: { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false },
 };

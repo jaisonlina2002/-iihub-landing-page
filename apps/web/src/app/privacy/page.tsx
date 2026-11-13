@@ -1,5 +1,7 @@
 'use client';
 
+import { use } from 'react';
+
 import LegalPage, { legalFrom } from '@/components/auth/LegalPage';
 import { LEGAL_CONTACT, LEGAL_VERSION_LINE, grievanceContactText } from '@/lib/legal';
 
@@ -11,10 +13,16 @@ import { LEGAL_CONTACT, LEGAL_VERSION_LINE, grievanceContactText } from '@/lib/l
  * text changes, change LEGAL_VERSION in lib/legal.ts and TERMS_VERSION in the
  * identity service together.
  */
-export default function PrivacyPage({ searchParams }: { searchParams?: { from?: string } }) {
+export default function PrivacyPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ from?: string | string[] }>;
+}) {
+  // Next 15 hands page props over as a Promise; unwrap it with use() in a client page.
+  const query = searchParams ? use(searchParams) : undefined;
   return (
     <LegalPage
-      from={legalFrom(searchParams)}
+      from={legalFrom(query)}
       current="privacy"
       title="Privacy Policy"
       subtitle="What we collect, why, who sees it, and how you stay in control."
