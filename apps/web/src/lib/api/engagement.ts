@@ -11,7 +11,9 @@ import { FEED_ROUTE, parsePost, type FeedPost } from '@/lib/api/feed';
  *   POST/DELETE /api/feed/:id/like        { stats }
  *   POST/DELETE /api/feed/:id/reshare     { stats }
  *   GET/POST    /api/feed/:id/comments    { comments, nextCursor } / { comment }
- *   GET/POST    /api/feed/:id/comments/:commentId/replies  { replies, nextCursor } / { comment }
+ *                                         (top-level comments, oldest first; POST takes
+ *                                         an optional parentId to reply)
+ *   GET         /api/feed/:id/comments/:commentId/replies   { replies, nextCursor }
  *   DELETE      /api/feed/:id/comments/:commentId
  *   GET         /api/feed/:id             { post }
  */
@@ -33,15 +35,23 @@ export interface PostComment {
   /** `username` links the name to /profile/<username>; null when the account has none. */
   author: { displayName: string; avatarUrl: string | null; username: string | null };
   mine: boolean;
-  /** The top-level comment this replies to; null for a top-level comment (older servers send none). */
+  /** The comment this one answers; null for a top-level comment. */
   parentId: string | null;
-  /** Live replies under a top-level comment; 0 on a reply and on older servers. */
+  /** The top-level comment of the conversation; null for a top-level comment. */
+  rootId: string | null;
+  /** Live replies under a top-level comment. */
   replyCount: number;
+  /** Whose comment this answers ("Replying to @username"). */
+  replyTo: { username: string; displayName: string } | null;
+  /** "@handles" in the body that are real accounts; only these become links. */
+  mentions: string[];
+  /** Deleted, kept only as the head of a conversation that has replies. */
+  deleted: boolean;
 }
 
-/** One page of replies under a comment, oldest first. */
-export interface ReplyPage {
-  replies: PostComment[];
+/** A page of comments or replies, oldest first. */
+export interface CommentPage {
+  comments: PostComment[];
   nextCursor: string | null;
 }
 
@@ -93,38 +103,28 @@ function parseComment(raw: unknown): PostComment | null {
       username: id(a['username']),
     },
     mine: r['mine'] === true,
-    parentId: typeof r['parentId'] === 'string' ? r['parentId'] : null,
+    parentId: id(r['parentId']),
+    rootId: id(r['rootId']),
     replyCount:
       typeof r['replyCount'] === 'number' && Number.isFinite(r['replyCount']) && r['replyCount'] > 0
         ? Math.floor(r['replyCount'])
         : 0,
+    replyTo:
+      to && typeof to === 'object' && typeof to['username'] === 'string' && to['username']
+        ? { username: to['username'], displayName: typeof to['displayName'] === 'string' ? to['displayName'] : to['username'] }
+        : null,
+    mentions: Array.isArray(r['mentions']) ? r['mentions'].filter((m): m is string => typeof m === 'string') : [],
+    deleted: r['deleted'] === true,
   };
 }
 
-/** Replies under one top-level comment, 20 at a time. */
-export async function fetchReplies(postId: string, commentId: string, cursor?: string | null): Promise<ReplyPage> {
-  const { data } = await apiClient.get(`${FEED_ROUTE}/${postId}/comments/${commentId}/replies`, {
-    params: cursor ? { cursor } : undefined,
-  });
-  const r = (data ?? {}) as { replies?: unknown; nextCursor?: unknown };
+function parsePage(data: unknown, key: 'comments' | 'replies'): CommentPage {
+  const body = (data ?? {}) as Record<string, unknown>;
+  const list = body[key];
   return {
-    replies: Array.isArray(r.replies) ? r.replies.map(parseComment).filter((c): c is PostComment => c !== null) : [],
-    nextCursor: typeof r.nextCursor === 'string' ? r.nextCursor : null,
+    comments: Array.isArray(list) ? list.map(parseComment).filter((c): c is PostComment => c !== null) : [],
+    nextCursor: typeof body['nextCursor'] === 'string' && body['nextCursor'] ? body['nextCursor'] : null,
   };
-}
-
-/** Reply to a comment or to a reply; the server files it under the top-level comment. */
-export async function addReply(postId: string, commentId: string, body: string): Promise<PostComment> {
-  const { data } = await apiClient.post(`${FEED_ROUTE}/${postId}/comments/${commentId}/replies`, { body });
-  const comment = parseComment((data as { comment?: unknown } | null)?.comment);
-  if (!comment) throw new ApiError('The server answered in a shape this screen does not understand.');
-  return comment;
-}
-
-export async function fetchComments(postId: string): Promise<PostComment[]> {
-  const { data } = await apiClient.get(`${FEED_ROUTE}/${postId}/comments`);
-  const list = (data as { comments?: unknown } | null)?.comments;
-  return Array.isArray(list) ? list.map(parseComment).filter((c): c is PostComment => c !== null) : [];
 }
 
 /** One page of a post's top-level comments, oldest first. */
@@ -156,6 +156,14 @@ export async function addComment(postId: string, body: string, parentId?: string
   return comment;
 }
 
+/** A reply to a comment (or to a reply, which is stored under the same root). */
+export async function addReply(postId: string, commentId: string, body: string): Promise<PostComment> {
+  const { data } = await apiClient.post(`${FEED_ROUTE}/${postId}/comments/${commentId}/replies`, { body });
+  const comment = parseComment((data as { comment?: unknown } | null)?.comment);
+  if (!comment) throw new ApiError('The server answered in a shape this screen does not understand.');
+  return comment;
+}
+
 export async function deleteComment(postId: string, commentId: string): Promise<void> {
   await apiClient.delete(`${FEED_ROUTE}/${postId}/comments/${commentId}`);
 }
@@ -168,8 +176,8 @@ export interface PostAttachment {
   sizeBytes: number;
   /** Only a clean file can be opened or downloaded. */
   clean: boolean;
-  /** 'on_request': readers ask the owner first and download a watermarked copy. */
-  access: 'open' | 'on_request';
+  /** Who may download it: every reader, or only the people the owner approves. */
+  access?: 'open' | 'on_request';
 }
 
 export interface PostDetail extends FeedPost {

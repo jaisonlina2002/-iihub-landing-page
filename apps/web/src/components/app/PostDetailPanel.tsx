@@ -4,12 +4,12 @@ import type { RefObject } from "react";
 
 import { POST_DOMAINS } from "@/components/landing/content";
 import type { PostDetail, PostStats } from "@/lib/api/engagement";
-import { FEED_DOMAIN_IDS, feedTags } from "@/lib/api/feed";
+import { FEED_DOMAIN_IDS, attachmentUrl, feedTags } from "@/lib/api/feed";
 import { cardView, domainOfType, fieldText, type CardFact } from "@/lib/posts/post-schema";
 import { postTypeLabel } from "@/lib/posts/types";
 import { initialsOf } from "@/lib/text";
 
-import AttachmentList from "./AttachmentList";
+import { sizeLabel } from "./AttachmentList";
 import CommentThread from "./CommentThread";
 import DocumentAccessButton from "./DocumentAccessButton";
 import EngagementBar from "./EngagementBar";
@@ -29,6 +29,19 @@ import UserLink from "./UserLink";
  * left empty is not shown, and there is no NDA box, download or bookmark
  * because the platform has none of those.
  */
+/** What kind of file it is, in words (from its name). */
+function fileKind(fileName: string): string {
+  const ext = fileName.toLowerCase().split(".").pop() ?? "";
+  if (ext === "pdf") return "PDF document";
+  if (["doc", "docx", "odt", "rtf"].includes(ext)) return "Word document";
+  if (["xls", "xlsx", "ods", "csv"].includes(ext)) return "Excel spreadsheet";
+  if (["ppt", "pptx", "odp"].includes(ext)) return "PowerPoint presentation";
+  if (["zip", "rar", "7z", "tar", "gz"].includes(ext)) return "ZIP archive";
+  if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(ext)) return "Picture";
+  if (ext === "txt" || ext === "md") return "Text file";
+  return ext ? `${ext.toUpperCase()} file` : "File";
+}
+
 export default function PostDetailPanel({
   post,
   onClose,

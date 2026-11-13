@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+﻿import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import type { PostComment } from '@/lib/api/engagement';
 
@@ -18,21 +18,25 @@ const comment = (over: Partial<PostComment> = {}): PostComment => ({
   id: 'c1',
   body: 'Great work',
   createdAt: '2026-11-12T10:00:00.000Z',
-  author: { displayName: 'Asha Rao', avatarUrl: null },
+  author: { displayName: 'Asha Rao', avatarUrl: null, username: 'asha' },
   mine: false,
   parentId: null,
+  rootId: null,
   replyCount: 0,
+  replyTo: null,
+  mentions: [],
+  deleted: false,
   ...over,
 });
 
 const reply = (id: string, body: string, mine = false): PostComment =>
-  comment({ id, body, mine, parentId: 'c1', author: { displayName: mine ? 'Me' : 'Rohan', avatarUrl: null } });
+  comment({ id, body, mine, parentId: 'c1', author: { displayName: mine ? 'Me' : 'Rohan', avatarUrl: null, username: mine ? 'me' : 'rohan' } });
 
 describe('ReplyThread: replies under one review', () => {
   beforeEach(() => jest.resetAllMocks());
 
   it('shows the reply count and loads replies only when opened', async () => {
-    fetchReplies.mockResolvedValue({ replies: [reply('r1', 'Agreed')], nextCursor: null });
+    fetchReplies.mockResolvedValue({ comments: [reply('r1', 'Agreed')], nextCursor: null });
     render(<ReplyThread postId="p1" comment={comment({ replyCount: 1 })} />);
 
     expect(fetchReplies).not.toHaveBeenCalled();
@@ -64,7 +68,7 @@ describe('ReplyThread: replies under one review', () => {
   });
 
   it('replying to a reply still posts under the top-level review', async () => {
-    fetchReplies.mockResolvedValue({ replies: [reply('r1', 'Agreed')], nextCursor: null });
+    fetchReplies.mockResolvedValue({ comments: [reply('r1', 'Agreed')], nextCursor: null });
     addReply.mockResolvedValue(reply('r3', 'Me too', true));
     render(<ReplyThread postId="p1" comment={comment({ replyCount: 1 })} />);
     await act(async () => {
@@ -81,8 +85,8 @@ describe('ReplyThread: replies under one review', () => {
 
   it('pages through replies without duplicates', async () => {
     fetchReplies
-      .mockResolvedValueOnce({ replies: [reply('r1', 'One')], nextCursor: 'cur1' })
-      .mockResolvedValueOnce({ replies: [reply('r1', 'One'), reply('r2', 'Two')], nextCursor: null });
+      .mockResolvedValueOnce({ comments: [reply('r1', 'One')], nextCursor: 'cur1' })
+      .mockResolvedValueOnce({ comments: [reply('r1', 'One'), reply('r2', 'Two')], nextCursor: null });
     render(<ReplyThread postId="p1" comment={comment({ replyCount: 2 })} />);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'View 2 replies' }));
@@ -99,7 +103,7 @@ describe('ReplyThread: replies under one review', () => {
 
   it('deletes your own reply and reports -1', async () => {
     const onTotalChange = jest.fn();
-    fetchReplies.mockResolvedValue({ replies: [reply('r1', 'Mine', true)], nextCursor: null });
+    fetchReplies.mockResolvedValue({ comments: [reply('r1', 'Mine', true)], nextCursor: null });
     deleteComment.mockResolvedValue(undefined);
     render(<ReplyThread postId="p1" comment={comment({ replyCount: 1 })} onTotalChange={onTotalChange} />);
     await act(async () => {

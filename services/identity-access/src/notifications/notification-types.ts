@@ -6,13 +6,9 @@ export const NotificationType = {
   COMMENT: 'comment',
   COMMENT_REPLY: 'comment_reply',
   MENTION: 'mention',
-  /** Someone replied to a review thread you wrote in or own the post of. */
-  COMMENT_REPLY: 'comment_reply',
-  /** Someone asked for one of your 'on request' files. */
-  DOCUMENT_ACCESS_REQUEST: 'document_access_request',
-  /** Your request for a file was approved, declined or withdrawn by the owner. */
-  DOCUMENT_ACCESS_DECIDED: 'document_access_decided',
   POST_PUBLISHED: 'post_published',
+  DOCUMENT_ACCESS_REQUEST: 'document_access_request',
+  DOCUMENT_ACCESS_DECIDED: 'document_access_decided',
   APPLICATION_ACCEPTED: 'application_accepted',
   APPLICATION_REJECTED: 'application_rejected',
   VERIFICATION_APPROVED: 'verification_approved',
@@ -51,11 +47,12 @@ export const PREFERENCE_FOR_TYPE = {
   [NotificationType.COMMENT]: 'inAppComments',
   [NotificationType.COMMENT_REPLY]: 'inAppComments',
   [NotificationType.MENTION]: 'inAppComments',
-  [NotificationType.COMMENT_REPLY]: 'inAppComments',
   [NotificationType.CONNECTION_REQUEST]: 'inAppConnections',
   [NotificationType.CONNECTION_ACCEPTED]: 'inAppConnections',
   [NotificationType.CONNECTION_DECLINED]: 'inAppConnections',
   [NotificationType.POST_PUBLISHED]: 'inAppFollowing',
+  [NotificationType.DOCUMENT_ACCESS_REQUEST]: 'inAppAlerts',
+  [NotificationType.DOCUMENT_ACCESS_DECIDED]: 'inAppAlerts',
   [NotificationType.WALLET_CHANGE]: 'inAppWallet',
   [NotificationType.CUSTOM_MATCH]: 'inAppAlerts',
 } as const;

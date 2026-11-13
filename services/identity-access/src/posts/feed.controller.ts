@@ -86,7 +86,7 @@ export class FeedController {
     @Param('postId', ParseUUIDPipe) postId: string,
     @Query() query: CommentsPageQueryDto,
   ) {
-    return this.engagement.comments(session.userId, postId, query);
+    return this.engagement.comments(session.userId, postId, query.cursor, query.limit);
   }
 
   /** Replies under one top-level comment, oldest first, keyset-paged. */
@@ -97,7 +97,7 @@ export class FeedController {
     @Param('commentId', ParseUUIDPipe) commentId: string,
     @Query() query: CommentsPageQueryDto,
   ) {
-    return this.engagement.replies(session.userId, postId, commentId, query);
+    return this.engagement.replies(session.userId, postId, commentId, query.cursor, query.limit);
   }
 
   /** Reply to a comment or to a reply (stored under the same top-level comment). */
@@ -109,18 +109,6 @@ export class FeedController {
     @Body() body: { body?: string },
   ) {
     return this.engagement.addReply(session.userId, postId, commentId, typeof body?.body === 'string' ? body.body : '');
-  }
-
-  /** The replies in one conversation, oldest first, paged with `cursor`. */
-  @Get(':postId/comments/:commentId/replies')
-  replies(
-    @CurrentSession() session: SessionPrincipal,
-    @Param('postId', ParseUUIDPipe) postId: string,
-    @Param('commentId', ParseUUIDPipe) commentId: string,
-    @Query('cursor') cursor?: string,
-    @Query('limit') limit?: string,
-  ) {
-    return this.engagement.replies(session.userId, postId, commentId, cursor || undefined, limit ? Number(limit) : undefined);
   }
 
   /** A top-level comment, or a reply when `parentId` names a comment on the same post. */

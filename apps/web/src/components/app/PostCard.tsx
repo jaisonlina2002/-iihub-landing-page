@@ -16,7 +16,6 @@ import PostOptionsMenu from "./PostOptionsMenu";
 import PostMedia from "./PostMedia";
 import UserLink from "./UserLink";
 import { ArrowRight, CalendarDays, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Timer, Users } from "lucide-react";
-import ConnectButton from "./ConnectButton";
 import { formatDate } from "@/lib/preferences";
 
 /**

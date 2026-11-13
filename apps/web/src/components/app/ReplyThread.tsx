@@ -59,7 +59,7 @@ export default function ReplyThread({
       setReplies((current) => {
         const base = more ? current ?? [] : [];
         const seen = new Set(base.map((r) => r.id));
-        return [...base, ...page.replies.filter((r) => !seen.has(r.id))];
+        return [...base, ...page.comments.filter((r) => !seen.has(r.id))];
       });
       setCursor(page.nextCursor);
     } catch {

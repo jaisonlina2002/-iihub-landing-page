@@ -11,7 +11,6 @@ import { tabsFor } from "@/lib/posts/workspace";
 
 import AttachmentList from "./AttachmentList";
 import CodeDocumentHub from "./CodeDocumentHub";
-import MentionText from "./MentionText";
 import UserLink from "./UserLink";
 
 /**

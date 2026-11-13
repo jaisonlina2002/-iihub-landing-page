@@ -76,11 +76,6 @@ export const NOTIFICATION_CONFIG: Record<
     Icon: AtSign,
     href: `${baseHref(notification)}#comment`,
   }),
-  comment_reply: (notification) => ({
-    label: 'New reply',
-    Icon: MessageCircle,
-    href: `${baseHref(notification)}#comments`,
-  }),
   document_access_request: () => ({
     label: 'File request',
     Icon: Lock,

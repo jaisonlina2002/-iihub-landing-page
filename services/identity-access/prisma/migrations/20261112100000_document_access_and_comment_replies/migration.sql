@@ -70,36 +70,11 @@ CREATE INDEX "document_access_requests_post_id_idx"
   ON "document_access_requests" ("post_id");
 
 -- ---------------------------------------------------------------------------
--- 3. Comment replies: one level, parent_id points at the top-level comment.
+-- 3. Comment replies.
 -- ---------------------------------------------------------------------------
-ALTER TABLE "post_comments" ADD COLUMN "parent_id" uuid;
+-- The comment thread columns (parent_id, root_id, reply_to_user_id,
+-- reply_count), the same-post composite foreign keys, the partial indexes and
+-- the reply_count trigger are added by the later migration
+-- 20261112130000_comment_threads, which owns them. This file only adds the
+-- document access tables and the per-file access flag.
 
--- Hard-deleting a comment (account deletion) takes its replies with it, so a
--- thread never points at a row that is gone. Soft deletes do not cascade.
-ALTER TABLE "post_comments"
-  ADD CONSTRAINT "post_comments_parent_id_fkey"
-  FOREIGN KEY ("parent_id") REFERENCES "post_comments"("id") ON DELETE CASCADE ON UPDATE CASCADE
-  NOT VALID;
-ALTER TABLE "post_comments" VALIDATE CONSTRAINT "post_comments_parent_id_fkey";
-
--- A reply is never its own parent (deeper nesting is refused in the service,
--- which stores a reply-to-a-reply under the same root).
-ALTER TABLE "post_comments"
-  ADD CONSTRAINT "post_comments_parent_not_self_check"
-  CHECK ("parent_id" IS NULL OR "parent_id" <> "id") NOT VALID;
-ALTER TABLE "post_comments" VALIDATE CONSTRAINT "post_comments_parent_not_self_check";
-
--- Top-level comments of a post, oldest first, keyset on (created_at, id).
--- Replaces post_comments_post_id_created_at_idx for the list; that index stays
--- for the existing count and activity queries.
-CREATE INDEX IF NOT EXISTS "post_comments_top_level_idx"
-  ON "post_comments" ("post_id", "created_at", "id")
-  WHERE "parent_id" IS NULL AND "deleted_at" IS NULL;
-
--- Replies of one comment (list, reply counts, thread participants) and the
--- parent FK cascade. Partial on parent_id IS NOT NULL, so the ~all top-level
--- rows are not indexed; it still serves "parent_id = $1" because that implies
--- NOT NULL. Not partial on deleted_at: the cascade must find deleted replies.
-CREATE INDEX IF NOT EXISTS "post_comments_replies_idx"
-  ON "post_comments" ("parent_id", "created_at", "id")
-  WHERE "parent_id" IS NOT NULL;
