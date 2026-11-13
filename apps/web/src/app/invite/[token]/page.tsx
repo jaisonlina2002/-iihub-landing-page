@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
+import { useMe } from '@/components/app/useMe';
 import { acceptInvitation, getInvitationByToken, type Invitation } from '@/lib/org/invitations';
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
@@ -21,6 +22,9 @@ export default function AcceptInvitePage() {
   const [invite, setInvite] = useState<Invitation | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Accepting needs a signed-in person: the invitation is for a specific account.
+  const { me, error: meError } = useMe();
+  const signedOut = me === null && meError !== null;
 
   useEffect(() => {
     getInvitationByToken(token)
@@ -76,14 +80,23 @@ export default function AcceptInvitePage() {
                 {error}
               </p>
             ) : null}
+            {signedOut ? (
+              <div className="mt-5">
+                <p className="text-sm text-slate-600">Sign in with {invite.email} to accept this invitation.</p>
+                <Link href={`/login?next=${encodeURIComponent(`/invite/${token}`)}`} className={`${primaryButton} mt-3`}>
+                  Sign in to accept
+                </Link>
+              </div>
+            ) : (
             <div className="mt-5 flex justify-center gap-3">
-              <button type="button" onClick={onAccept} disabled={busy} className={primaryButton}>
+              <button type="button" onClick={onAccept} disabled={busy || me === null} className={primaryButton}>
                 {busy ? 'Accepting…' : 'Accept'}
               </button>
               <button type="button" onClick={() => setState('declined')} className={outlineButton}>
                 Decline
               </button>
             </div>
+            )}
             <p className="mt-4 text-xs text-amber-800">
               Preview only: this does not add you to a real team yet.
             </p>

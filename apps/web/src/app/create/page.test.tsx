@@ -1114,7 +1114,7 @@ describe('Create post as an organisation', () => {
     render(<CreatePostPage />);
 
     expect(await screen.findByText(/Wallet Token:/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Close' })).toHaveAttribute('href', '/org/feed');
+    expect(screen.getByRole('link', { name: 'Close' })).toHaveAttribute('href', '/feed');
     const bar = screen.getByRole('navigation', { name: 'Main' });
     expect(within(bar).getAllByRole('link').map((l) => l.textContent)).toEqual([
       'Feed',
@@ -1136,15 +1136,14 @@ describe('Create post as an organisation', () => {
     expect(createDraft).toHaveBeenCalledTimes(1);
   });
 
-  it('publishes back to the organisation feed', async () => {
+  it('publishes back to the shared home feed', async () => {
     fetchState.mockResolvedValue(orgReady);
     render(<CreatePostPage />);
     await chooseTypeAndWrite();
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/org/feed'));
-    expect(push).not.toHaveBeenCalledWith('/feed');
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
     expect(publishDraft).toHaveBeenCalledWith('post-1');
   });
 
@@ -1156,6 +1155,6 @@ describe('Create post as an organisation', () => {
     render(<CreatePostPage />);
 
     expect(await screen.findByText(/Wallet Token:/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Close' })).toHaveAttribute('href', '/org/feed');
+    expect(screen.getByRole('link', { name: 'Close' })).toHaveAttribute('href', '/feed');
   });
 });

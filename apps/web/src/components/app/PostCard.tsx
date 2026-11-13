@@ -15,6 +15,7 @@ import PostCardTabs from "./PostCardTabs";
 import PostMedia from "./PostMedia";
 import { ArrowRight, CalendarDays, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Timer, Users } from "lucide-react";
 import ConnectButton from "./ConnectButton";
+import { useViewerIsOrg } from "./viewerKind";
 import { formatDate } from "@/lib/preferences";
 
 /**
@@ -278,6 +279,8 @@ export default function PostCard({
   //                chips row when the badge took the top-right slot)
   // An unverified organisation is still an organisation, but it gets no tick.
   const isEntity = post.accountType === "organization" || post.accountType === "institution";
+  // Organisations viewing the feed get no person-to-person Connect.
+  const viewerIsOrg = useViewerIsOrg();
   const isVerified = post.author.verified;
   // The body's own picture: a logo for an entity, a person's avatar otherwise.
   const authorPicture = post.author.logoUrl ?? post.author.avatarUrl;
@@ -650,7 +653,7 @@ export default function PostCard({
             </span>
           ) : null}
         </div>
-        {isEntity ? (
+        {isEntity && !viewerIsOrg ? (
           <a
             href="#connect"
             className="relative z-10 inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#3525cd] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#2b1ea8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"

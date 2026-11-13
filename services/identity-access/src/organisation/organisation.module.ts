@@ -4,6 +4,7 @@ import { LogoModule } from '../logo/logo.module';
 import { PagesController } from './pages.controller';
 import { PagesService } from './pages.service';
 import { OrgDashboardController } from './org-dashboard.controller';
+import { OrgPostInsightsController } from './org-post-insights.controller';
 import { OrgDashboardService } from './org-dashboard.service';
 import { OrgVerificationController } from './org-verification.controller';
 import { OrganisationProfileController } from './organisation-profile.controller';
@@ -14,6 +15,7 @@ import { OrganisationProfileService } from './organisation-profile.service';
   controllers: [
     OrganisationProfileController,
     OrgDashboardController,
+    OrgPostInsightsController,
     OrgVerificationController,
     PagesController,
   ],

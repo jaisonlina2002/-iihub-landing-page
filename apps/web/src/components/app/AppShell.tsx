@@ -56,7 +56,7 @@ const PERSON_NAV: readonly NavItem[] = [];
 
 /** Organisations and institutes manage a page instead. */
 const ORG_NAV: readonly NavItem[] = [
-  { key: 'feed', href: '/org/feed', label: 'Feed', icon: ICON.network },
+  { key: 'feed', href: '/feed', label: 'Feed', icon: ICON.network },
   { key: 'page', href: '/org/landing', label: 'My page', icon: ICON.home },
   { key: 'dashboard', href: '/org/dashboard', label: 'Dashboard', icon: ICON.network },
   { key: 'edit', href: '/org/profile-setup', label: 'Edit page', icon: ICON.edit },
@@ -183,7 +183,7 @@ export default function AppShell({
             <div className="flex h-full min-w-0 items-center gap-2 max-sm:flex-1 sm:gap-4">
               {/* The complete logo straight on the bar, in its light version (white lettering, saffron and green kept). */}
               <Link
-                href={isOrg ? '/org/landing' : '/feed'}
+                href="/feed"
                 aria-label="I2HUB home"
                 className={`flex h-full shrink-0 items-center rounded-lg py-2 ${focusOnDark}`}
               >

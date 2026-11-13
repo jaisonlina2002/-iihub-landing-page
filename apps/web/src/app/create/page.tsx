@@ -247,7 +247,7 @@ function CreatePostForm() {
   // routes stand, exactly as before organisation posting opened.
   const accountType = creditState.status === "ready" ? creditState.summary.accountType : "individual";
   const orgPosting = accountType === "organization" || accountType === "institution";
-  const homeRoute = orgPosting ? "/org/feed" : "/feed";
+  const homeRoute = "/feed";
 
   useEffect(() => {
     mounted.current = true;

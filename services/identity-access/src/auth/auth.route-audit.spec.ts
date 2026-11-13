@@ -14,6 +14,7 @@ import { AppController } from '../app.controller';
 import { HealthController } from '../health/health.controller';
 import { OrganisationProfileController } from '../organisation/organisation-profile.controller';
 import { OrgDashboardController } from '../organisation/org-dashboard.controller';
+import { OrgPostInsightsController } from '../organisation/org-post-insights.controller';
 import { AffiliationsController } from '../affiliations/affiliations.controller';
 import { OrgPeopleController } from '../affiliations/org-people.controller';
 import { OrgVerificationController } from '../organisation/org-verification.controller';
@@ -136,6 +137,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
     controller: OrganisationProfileController,
   },
   { file: 'org-dashboard.controller.ts', controller: OrgDashboardController },
+  { file: 'org-post-insights.controller.ts', controller: OrgPostInsightsController },
   { file: 'affiliations.controller.ts', controller: AffiliationsController },
   { file: 'org-people.controller.ts', controller: OrgPeopleController },
   {
@@ -207,6 +209,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'PUT /api/profile/setup/step-3': 'session',
   'GET /api/org/profile/': 'account-types:institution+organization',
   'GET /api/org/dashboard/': 'account-types:institution+organization',
+  'GET /api/org/post-insights/': 'account-types:institution+organization',
   // People on pages (LinkedIn-style links): signed-in only; admin routes for the page's own admin.
   'GET /api/affiliations/pages': 'session',
   'GET /api/affiliations/pages/:kind/:slug/people': 'session',

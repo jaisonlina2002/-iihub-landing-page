@@ -45,7 +45,7 @@ const BASE_NAV: readonly OrgNavGroup[] = [
     label: 'Overview',
     items: [
       { key: 'dashboard', label: 'Dashboard', icon: ICON.network, href: '/org/dashboard' },
-      { key: 'feed', label: 'Feed', icon: ICON.chat, href: '/org/feed' },
+      { key: 'feed', label: 'Feed', icon: ICON.chat, href: '/feed' },
     ],
   },
   {
@@ -159,7 +159,7 @@ export interface OrgBarItem {
 
 /** The short list that fits on the bar (top bar + account menu). */
 export const ORG_BAR_NAV: readonly OrgBarItem[] = [
-  { key: 'feed', href: '/org/feed', label: 'Feed', icon: ICON.chat },
+  { key: 'feed', href: '/feed', label: 'Feed', icon: ICON.chat },
   { key: 'page', href: '/org/landing', label: 'My page', icon: ICON.home },
   { key: 'dashboard', href: '/org/dashboard', label: 'Dashboard', icon: ICON.network },
   { key: 'edit', href: '/org/profile-setup', label: 'Edit page', icon: ICON.edit },

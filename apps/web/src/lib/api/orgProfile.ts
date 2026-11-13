@@ -181,6 +181,8 @@ export interface OrgDashboard {
   engagement: { likes: number; comments: number; reshares: number };
   /** People following the page; null for institutions (they cannot be followed yet). */
   followers: number | null;
+  /** Active applications to the account's posts, and how many still wait for a decision. */
+  applications: { total: number; pending: number };
   /** New activity per day for the last 30 days (IST), oldest first, zero-filled. */
   trend: OrgDashboardTrendDay[];
   /** The last 7 days against the 7 before them. */
@@ -198,6 +200,7 @@ export interface OrgDashboardTrendDay {
   reshares: number;
   follows: number;
   posts: number;
+  applications: number;
 }
 
 export interface OrgDashboardWeek {
@@ -206,6 +209,7 @@ export interface OrgDashboardWeek {
   reshares: number;
   follows: number;
   posts: number;
+  applications: number;
 }
 
 export interface OrgDashboardTopPost {
@@ -218,6 +222,21 @@ export interface OrgDashboardTopPost {
   reshares: number;
   score: number;
 }
+
+/** Per-post insights for the account's own posts (GET /api/org/post-insights). */
+export interface OrgPostInsight {
+  likes: number;
+  comments: number;
+  reshares: number;
+  applications: number;
+}
+
+export const getPostInsights = (ids: string[]) =>
+  call<{ insights: Record<string, OrgPostInsight> }>(
+    'GET',
+    undefined,
+    `/api/org/post-insights?ids=${ids.map(encodeURIComponent).join(',')}`,
+  );
 
 export const getOrgDashboard = () =>
   call<OrgDashboard>('GET', undefined, '/api/org/dashboard');

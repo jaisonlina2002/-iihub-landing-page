@@ -48,7 +48,7 @@ describe('OrgWorkspace', () => {
       .map((link) => link.getAttribute('href'));
     expect(hrefs).toEqual([
       '/org/dashboard',
-      '/org/feed',
+      '/feed',
       '/org/profile',
       '/org/verification',
       '/org/people',

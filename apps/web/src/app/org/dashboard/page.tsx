@@ -145,7 +145,7 @@ function RowsSkeleton({ label }: { label: string }) {
 function FiguresSkeleton() {
   return (
     <SkeletonRegion label="Loading your figures…" testId="figures-skeleton">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className={`${card} p-5`}>
             <SkeletonLine soft className="h-3 w-2/3" />
@@ -392,7 +392,7 @@ export default function OrgDashboardPage() {
             </button>
           </div>
         ) : figures ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <KpiTile
               label="Followers"
               value={figures.followers}
@@ -412,6 +412,13 @@ export default function OrgDashboardPage() {
               current={figures.week.current.posts}
               previous={figures.week.previous.posts}
               help={`${formatNumber(figures.posts.drafts)} ${figures.posts.drafts === 1 ? 'draft' : 'drafts'} waiting`}
+            />
+            <KpiTile
+              label="Applications"
+              value={figures.applications.total}
+              current={figures.week.current.applications}
+              previous={figures.week.previous.applications}
+              help={`${formatNumber(figures.applications.pending)} waiting for your review`}
             />
             {isInstitution ? (
               <SummaryCard

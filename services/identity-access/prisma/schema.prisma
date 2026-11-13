@@ -665,6 +665,8 @@ model PostStats {
   likes    Int    @default(0)
   comments Int    @default(0)
   reshares Int    @default(0)
+  /// Active (not withdrawn) applications; kept by trigger (application_stats migration).
+  applications Int @default(0)
 
   post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
 
@@ -684,6 +686,8 @@ model AccountStats {
   postsDraft     Int      @default(0) @map("posts_draft")
   peopleCurrent  Int      @default(0) @map("people_current")
   peoplePast     Int      @default(0) @map("people_past")
+  applications        Int @default(0)
+  applicationsPending Int @default(0) @map("applications_pending")
   updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz
 
   @@id([accountType, accountId])
@@ -700,6 +704,7 @@ model AccountDailyStats {
   reshares       Int      @default(0)
   follows        Int      @default(0)
   postsPublished Int      @default(0) @map("posts_published")
+  applications   Int      @default(0)
 
   @@id([accountType, accountId, day])
   @@map("account_daily_stats")

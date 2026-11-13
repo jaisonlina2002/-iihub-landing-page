@@ -9,7 +9,7 @@ const hrefsOf = (kind?: OrgKind) =>
 /** The pages the workspace sidebar can actually open, in sidebar order. */
 const BUILT_PAGES = [
   '/org/dashboard',
-  '/org/feed',
+  '/feed',
   '/org/profile',
   '/org/verification',
   '/org/people',
@@ -81,7 +81,7 @@ describe('orgNavFor', () => {
 
   it('offers exactly the four links that fit on the top bar', () => {
     expect(ORG_BAR_NAV.map((item) => item.href)).toEqual([
-      '/org/feed',
+      '/feed',
       '/org/landing',
       '/org/dashboard',
       '/org/profile-setup',

@@ -7,6 +7,9 @@ import { useAccountDetails } from "@/components/account/AccountSections";
 import { personaMeta } from "@/lib/profile/persona";
 import AppShell from "@/components/app/AppShell";
 import { OrgProfileCard, OrgStrengthCard, useOrgSummary } from "@/components/org/OrgFeedCards";
+import OrgOwnPosts from "@/components/org/OrgOwnPosts";
+import { InviteTeamCard, OrgThisWeekCard } from "@/components/org/OrgFeedPanels";
+import { ViewerIsOrgContext } from "@/components/app/viewerKind";
 import Avatar from "@/components/app/Avatar";
 import CoverPicker from "@/components/app/CoverPicker";
 import {
@@ -116,7 +119,8 @@ export default function HomePage() {
     loadMore: loadMoreDrafts,
   } = useDrafts();
   const feed = usePublishedFeed();
-  const [tab, setTab] = useState<"all" | "drafts">("all");
+  // "own" is the organisation's own published posts ("Our posts"), organisation sessions only.
+  const [tab, setTab] = useState<"all" | "drafts" | "own">("all");
 const draftsView = tab === "drafts";
   const [sortBy, setSortBy] = useState<"newest" | "liked">("newest");
   // The post opened as a card over the feed, and the counts changed inside it
@@ -224,13 +228,29 @@ const draftsView = tab === "drafts";
   }
 
   return (
+    <ViewerIsOrgContext.Provider value={isOrg}>
     <AppShell variant={isOrg ? "org" : "person"} credits={balance}>
       <PullToRefreshIndicator pull={pull} />
       <div className="mx-auto grid max-w-[1400px] gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[17rem_minmax(0,1fr)_17.5rem]">
         <aside aria-label="Your profile" className="order-2 space-y-5 lg:order-none lg:col-start-2 lg:row-start-1 xl:sticky xl:top-[88px] xl:col-start-1 xl:max-h-[calc(100vh-104px)] xl:self-start no-scrollbar xl:overflow-y-auto xl:overscroll-contain xl:pb-2">
           {/* The profile card, as in the design: cover with the photo on its edge, name, handle, place, school, roles, links */}
           {isOrg ? (
-            <OrgProfileCard org={org} />
+            <>
+              <OrgProfileCard org={org} />
+              <Link
+                href="/org/dashboard"
+                data-testid="org-dashboard-entry"
+                className="flex items-center gap-3 rounded-2xl border border-[#c3ceec] bg-white p-4 shadow-card transition-colors hover:bg-[#f4f7ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+              >
+                <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#eef2ff] text-[#3525cd]">
+                  <LayoutGrid className="h-5 w-5" strokeWidth={1.9} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-semibold text-[#0b1c30]">Dashboard</span>
+                  <span className="block text-xs text-[#565e74]">Live figures, people, applications and settings</span>
+                </span>
+              </Link>
+            </>
           ) : (
             <section aria-label="Your profile card" className="rounded-2xl border border-[#c3ceec] bg-white shadow-card">
               <div className="relative aspect-[4/1] w-full">
@@ -455,6 +475,23 @@ const draftsView = tab === "drafts";
                     </span>
                   ) : null}
                 </button>
+                {isOrg ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === "own"}
+                    onClick={() => setTab(tab === "own" ? "all" : "own")}
+                    data-testid="our-posts-pill"
+                    className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                      tab === "own"
+                        ? "border-[#3525cd] bg-[#3525cd] text-white"
+                        : "border-[#d5deff] bg-white text-[#2b3a55] hover:bg-[#f4f7ff] hover:text-[#3525cd]"
+                    }`}
+                  >
+                    <FileText className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                    <span>Our posts</span>
+                  </button>
+                ) : null}
                 {[{ id: undefined, title: "All Activity", Icon: LayoutGrid }, ...STITCH_DOMAINS].map((d) => {
                   const active = feed.domain === d.id;
                   const count = d.id && counts ? counts.domains[d.id as keyof typeof counts.domains] ?? null : null;
@@ -527,6 +564,11 @@ const draftsView = tab === "drafts";
                   onRetry={retryDrafts}
                   onLoadMore={loadMoreDrafts}
                 />
+              </>
+            ) : tab === "own" && isOrg ? (
+              <>
+                <h2 className="sr-only">Our posts</h2>
+                <OrgOwnPosts fresh={fresh} onOpen={(id, o) => setOpened({ id, comment: o?.comment === true })} />
               </>
             ) : (
               <>
@@ -610,7 +652,11 @@ const draftsView = tab === "drafts";
 
         <aside aria-label="Side panels" className="order-3 flex flex-col gap-5 lg:order-none lg:col-start-2 lg:row-start-2 xl:sticky xl:top-[88px] xl:col-start-3 xl:row-start-1 xl:max-h-[calc(100vh-104px)] xl:self-start no-scrollbar xl:overflow-y-auto xl:overscroll-contain xl:pb-2">
           {isOrg ? (
-            <OrgStrengthCard org={org} />
+            <>
+              <OrgThisWeekCard />
+              <OrgStrengthCard org={org} />
+              <InviteTeamCard />
+            </>
           ) : (
             <>
               {/* Strengthen Profile: the one place profile strength is shown */}
@@ -719,5 +765,6 @@ const draftsView = tab === "drafts";
         />
       ) : null}
     </AppShell>
+    </ViewerIsOrgContext.Provider>
   );
 }

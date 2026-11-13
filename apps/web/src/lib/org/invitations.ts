@@ -1,4 +1,5 @@
-export type InviteRole = 'admin' | 'member'; // placeholder, product decision varra varaikum
+// Placeholder until the product decides team roles (organisations have one admin today).
+export type InviteRole = 'admin' | 'member';
 
 export type InvitationStatus = 'pending' | 'revoked' | 'accepted';
 
@@ -31,7 +32,7 @@ function newId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-// Backend ready aana, ithu functions mattum fetch-ku maathum.
+// Preview mock (browser storage only). When the backend is ready, only these functions change to API calls.
 export async function listInvitations(): Promise<Invitation[]> {
   return read().filter((i) => i.status === 'pending');
 }
@@ -60,7 +61,7 @@ export async function revokeInvitation(id: string): Promise<void> {
 }
 
 export async function getInvitationByToken(token: string): Promise<Invitation | null> {
-  // Mock: token = invitation id. Backend vandha fetch ku maathum.
+  // Mock: the token is the invitation id. The real token will be a random single-use secret (see docs/INVITES_API_CONTRACT.md).
   return read().find((i) => i.id === token && i.status === 'pending') ?? null;
 }
 

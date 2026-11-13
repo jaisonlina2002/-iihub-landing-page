@@ -3,13 +3,14 @@
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 
+import OrgShell from '@/components/org/OrgShell';
 import {
   listInvitations,
   revokeInvitation,
   sendInvitation,
   type Invitation,
   type InviteRole,
-} from '../../../../lib/org/invitations';
+} from '@/lib/org/invitations';
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
 const focus =
@@ -66,9 +67,10 @@ export default function InviteTeamPage() {
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-2xl px-4 py-10 sm:px-6">
-      <Link href="/org" className={`text-sm font-semibold text-indigo-700 hover:underline ${focus}`}>
-        &larr; Back to your page
+    <OrgShell>
+    <div className="max-w-2xl">
+      <Link href="/org/dashboard" className={`text-sm font-semibold text-indigo-700 hover:underline ${focus}`}>
+        &larr; Back to the dashboard
       </Link>
       <h1 className="font-heading mt-4 text-2xl font-extrabold text-slate-900">Invite your team</h1>
 
@@ -147,6 +149,7 @@ export default function InviteTeamPage() {
           </ul>
         )}
       </section>
-    </main>
+    </div>
+    </OrgShell>
   );
 }
