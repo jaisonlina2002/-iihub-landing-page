@@ -331,10 +331,11 @@ export class EngagementService {
   }
 
   /**
-   * A reply to a comment. The post's author and the person whose comment was
-   * answered always hear about it (the service above tells them), and the rest
-   * of a busy thread hears about it too - up to THREAD_NOTIFY_MAX people.
-   * Nobody is told twice: the people already told are skipped.
+   * A reply to a comment. The reply is stored under the thread's top-level
+   * comment (one level deep: a reply to a reply is stored under the same
+   * root), and the thread hears about it: the person whose comment was
+   * answered, the thread's starter, the post's author and the other people
+   * of the thread - each of them once, with the first reason that applies.
    */
   async addReply(
     viewerId: string,
@@ -342,34 +343,126 @@ export class EngagementService {
     parentCommentId: string,
     text: string,
   ): Promise<{ comment: CommentView }> {
-    const parent = await this.prisma.postComment.findFirst({
-      where: { id: parentCommentId, postId, deletedAt: null },
-      select: { id: true, rootId: true, authorId: true },
-    });
-    if (!parent) throw new NotFoundException('Comment not found.');
-
-    const result = await this.addComment(viewerId, postId, text, parent.id);
-
-    // The people of the thread: the root comment and the replies under it.
     const post = await this.requirePublished(postId);
-    const rootId = parent.rootId ?? parent.id;
-    const participants = await this.prisma.postComment.findMany({
-      where: { postId, deletedAt: null, OR: [{ id: rootId }, { rootId }] },
-      select: { authorId: true },
-      distinct: ['authorId'],
-      orderBy: { createdAt: 'asc' },
-      take: THREAD_NOTIFY_MAX + 2,
-    });
-    const told = new Set<string>([post.authorId, parent.authorId, viewerId]);
-    let woken = 0;
-    for (const participant of participants) {
-      if (woken >= THREAD_NOTIFY_MAX) break;
-      if (told.has(participant.authorId)) continue;
-      told.add(participant.authorId);
-      await this.notifyReply(post, participant.authorId, viewerId, result.comment.id, text);
-      woken += 1;
+    const body = (text ?? '').trim();
+    if (body.length === 0) throw new BadRequestException('Write something before posting.');
+    if (body.length > COMMENT_MAX) {
+      throw new BadRequestException(`A comment can be at most ${COMMENT_MAX} characters.`);
     }
-    return result;
+
+    const answered = await this.prisma.postComment.findFirst({
+      where: { id: parentCommentId, postId, deletedAt: null },
+      select: { id: true, authorId: true, parentId: true },
+    });
+    if (!answered) throw new NotFoundException('Comment not found.');
+
+    // The thread's top-level comment: a reply to a reply is stored under it.
+    const rootId = answered.parentId ?? answered.id;
+    const root =
+      answered.parentId === null
+        ? { id: answered.id, authorId: answered.authorId }
+        : await this.prisma.postComment.findFirst({
+            where: { id: answered.parentId, postId, deletedAt: null },
+            select: { id: true, authorId: true },
+          });
+    if (!root) throw new NotFoundException('Comment not found.');
+
+    const row = await this.prisma.postComment.create({
+      data: {
+        postId,
+        authorId: viewerId,
+        body,
+        parentId: root.id,
+        rootId: root.id,
+        replyToUserId: answered.authorId,
+      },
+      select: COMMENT_SELECT,
+    });
+
+    // The other people of the thread, up to the cap.
+    const participants = await this.prisma.postComment.findMany({
+      where: { postId, parentId: root.id, deletedAt: null, id: { not: answered.id } },
+      select: { authorId: true },
+      take: THREAD_NOTIFY_MAX,
+    });
+
+    await this.notifyThread(post, viewerId, row.id, body, [
+      { userId: answered.authorId, title: 'Someone replied to your review' },
+      { userId: root.authorId, title: 'New reply in a thread you started' },
+      { userId: post.authorId, title: 'New reply on your post' },
+      ...participants.map((p) => ({ userId: p.authorId, title: 'New reply in a thread you started' })),
+    ]);
+
+    const [view] = await this.views([row], viewerId);
+    return { comment: view! };
+  }
+
+  /**
+   * Tells the people of a thread about a reply: each of them once, with the
+   * first reason that applies to them, and never the writer. A failure here
+   * never fails the reply itself.
+   */
+  private async notifyThread(
+    post: { id: string; authorId: string },
+    writerId: string,
+    commentId: string,
+    body: string,
+    roles: Array<{ userId: string; title: string }>,
+  ): Promise<void> {
+    if (!this.notifications) return;
+    const wanted = roles.filter((r) => r.userId !== writerId);
+    if (wanted.length === 0) return;
+
+    // Only the people who can be reached: a deleted person or one with a block
+    // between them and the writer is left out.
+    let reachable: Set<string>;
+    try {
+      const users = await this.prisma.user.findMany({
+        where: { id: { in: [...new Set(wanted.map((r) => r.userId))] }, deletedAt: null },
+        select: { id: true },
+      });
+      reachable = new Set(users.map((u) => u.id));
+    } catch (error) {
+      this.logger.warn(
+        `notification.thread.failed post=${post.id} reason=${(error as Error).message.slice(0, 80)}`,
+      );
+      return;
+    }
+
+    const told = new Set<string>();
+    const inputs: Array<{
+      userId: string;
+      type: string;
+      title: string;
+      body: string;
+      actorId: string;
+      entityType: string;
+      entityId: string;
+      eventId: string;
+    }> = [];
+    for (const role of wanted) {
+      if (told.has(role.userId)) continue;
+      if (!reachable.has(role.userId)) continue;
+      told.add(role.userId);
+      inputs.push({
+        userId: role.userId,
+        type: NotificationType.COMMENT_REPLY,
+        title: role.title,
+        body: previewOf(body),
+        actorId: writerId,
+        entityType: 'post',
+        entityId: post.id,
+        eventId: this.notifications.eventIdFor(NotificationType.COMMENT_REPLY, commentId, role.userId),
+      });
+    }
+    if (inputs.length === 0) return;
+    try {
+      await this.notifications.writeMany(inputs);
+    } catch (error) {
+      this.logger.warn(
+        `notification.thread.failed post=${post.id} reason=${(error as Error).message.slice(0, 80)}`,
+      );
+    }
   }
 
   /** A person deletes only their own comment. Replies to it stay under it. */
@@ -414,7 +507,7 @@ export class EngagementService {
         mine: !deleted && r.authorId === viewerId,
         parentId: r.parentId,
         rootId: r.rootId,
-        replyCount: r.rootId ? 0 : r.replyCount,
+        replyCount: r.rootId ? 0 : (r.replyCount ?? 0),
         replyTo: to?.username ? { username: to.username, displayName: to.fullName } : null,
         mentions: deleted ? [] : mentionHandles(r.body).filter((handle) => reachable.has(handle)),
         deleted,
