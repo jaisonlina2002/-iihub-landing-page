@@ -43,7 +43,7 @@ export default function PrivacyPage({
             'Posts and activity: the posts and files you publish, your reviews, likes, reshares, connections, follows and blocks. We use these to run the feed, send you notifications and let people respond to you.',
             'Notifications and alerts: your notification settings, the alerts you create, and the hour you chose for the daily email digest. We use these to send you only what you asked for.',
             'Credits: the record of credits added, charged and refunded. We keep it because it is a financial record.',
-            'Security and logs: sign-in events, the device and IP address used, and changes to your account. We keep them to protect the platform and to meet legal duties. In Settings we show you the approximate city of each device, worked out on our own servers from a shortened form of its network address; we do not store the city.',
+            'Security and logs: sign-in events, the device and IP address used, and changes to your account. We keep them to protect the platform and to meet legal duties. In Settings we show you the approximate city of each device, worked out on our own servers from a shortened form of its network address; we do not store the city. IP geolocation by DB-IP (db-ip.com), used under the CC BY 4.0 licence.',
             'Google sign-in (optional): if you choose it, Google shares your name, email address and profile photo with us. We use them to create or sign in to your account.',
           ],
         },

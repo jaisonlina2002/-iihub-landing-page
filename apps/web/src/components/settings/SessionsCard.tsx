@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { Laptop, LogIn, Monitor, MonitorSmartphone, ShieldAlert, Smartphone, Tablet, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { Laptop, LogOut, Monitor, MonitorSmartphone, ShieldAlert, Smartphone, Tablet, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import {
@@ -16,21 +16,24 @@ import {
 import { getErrorMessage } from '@/lib/api/client';
 import { signOutOrg } from '@/lib/api/orgProfile';
 import { formatDateTime } from '@/lib/preferences';
+import MoreMenu from '@/components/app/MoreMenu';
 import { SettingsRowsSkeleton } from '@/components/app/PageSkeletons';
 import { rowButton } from '@/components/settings/SettingsCard';
 
 /**
- * Active sessions (M2-6-12D) in the Settings page's own form: tinted rows with a
- * white icon circle and a white pill button, as every other section.
+ * Active sessions (M2-6-12D) as a table: Device, Location, Signed in, Last active.
+ * On a phone the last columns fold into the device cell.
  *
- * Every device signed in, this one first and marked Current, each with its own
- * Sign out (on this device that is an ordinary sign-out); "Sign out of all
- * devices" in the header, which asks once because it signs this device out too.
- * Then the recent sign-ins in the same rows, a failed attempt marked in red.
+ * Every device signed in, this one first and marked Current. Each row's "⋯" menu
+ * has Terminate in red (on this device that is an ordinary sign-out) and, for the other
+ * devices, "This wasn't me", which signs that device out and takes the person to
+ * Password & Security. "Sign out of all devices" in the header asks once because
+ * it signs this device out too. Then the recent sign-ins as a compact one-line log, a failed
+ * attempt marked in red.
  *
  * The place is the city the server works out from each SHORTENED network (never a
- * full address; nothing extra is stored), falling back to the network itself; the
- * DB-IP credit its licence asks for shows whenever a city is on screen. Dates follow
+ * full address; nothing extra is stored), falling back to the network itself. The
+ * DB-IP credit its CC BY 4.0 licence asks for is in the privacy notice. Dates follow
  * the person's date, time and time-zone settings.
  */
 
@@ -40,12 +43,14 @@ const DANGER_BUTTON =
 
 const when = (iso: string | null | undefined) => formatDateTime(iso) || 'unknown';
 
-/** Where a device is: the city when the server knows it (network in the tooltip), else the shortened network. */
+/** Where a device is: the city when the server knows it (network in the tooltip), else the shortened network, else Unknown. */
 function Place({ location, maskedIp }: { location?: string | null; maskedIp: string | null }) {
   if (location) return <span title={maskedIp ? `${maskedIp} network` : undefined}>{location}</span>;
-  return maskedIp ? <span>{maskedIp} network</span> : null;
+  return <span>{maskedIp ? `${maskedIp} network` : 'Unknown'}</span>;
 }
-const hasPlace = (item: { location?: string | null; maskedIp: string | null }) => Boolean(item.location || item.maskedIp);
+
+const TH = 'px-3 pb-2.5 font-semibold first:pl-0 last:pr-0';
+const TD = 'px-3 py-3 align-middle first:pl-0 last:pr-0';
 
 /** The kind of device, from its own name ("Safari on iPhone", "Chrome on Windows"). */
 export function deviceIcon(device: string | null | undefined): LucideIcon {
@@ -57,17 +62,10 @@ export function deviceIcon(device: string | null | undefined): LucideIcon {
   return MonitorSmartphone;
 }
 
-function IconCircle({ Icon, tone = 'brand' }: { Icon: LucideIcon; tone?: 'brand' | 'danger' }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white shadow-sm ${
-        tone === 'danger' ? 'text-danger' : 'text-primary'
-      }`}
-    >
-      <Icon className="h-5 w-5" strokeWidth={1.8} />
-    </span>
-  );
+
+function DeviceIcon({ device }: { device: string | null | undefined }) {
+  const Icon = deviceIcon(device);
+  return <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" strokeWidth={1.8} />;
 }
 
 export function SessionsCard() {
@@ -122,6 +120,25 @@ export function SessionsCard() {
     }
   };
 
+  /**
+   * "This wasn't me": end that device at once, then take the person to Password &
+   * Security, because whoever signed in there may know the password.
+   */
+  const secureAccount = async (session: SessionView) => {
+    setBusy(session.id);
+    setError(null);
+    try {
+      await signOutSession(session.id);
+      setNotice(`Signed out of ${session.device}. Change your password now so they can't sign in again.`);
+      await load();
+      document.getElementById('password-security')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (cause) {
+      setError(getErrorMessage(cause));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const endAll = async () => {
     setBusy('all');
     setError(null);
@@ -142,7 +159,6 @@ export function SessionsCard() {
   const recent = events.slice(0, 10);
   const history = showAll ? recent : recent.slice(0, 3);
   const hiddenFailures = showAll ? 0 : recent.slice(3).filter((event) => event.result === 'failure').length;
-  const showsCities = sessions.some((session) => session.location) || history.some((event) => event.location);
 
   return (
     <div className="space-y-7">
@@ -194,57 +210,75 @@ export function SessionsCard() {
         ) : sessions.length === 0 ? (
           <p className="mt-4 text-sm text-muted">No active sessions</p>
         ) : (
-          <ul aria-label="Devices signed in" className="mt-4 space-y-2.5">
-            {ordered.map((session) => (
-              <li key={session.id} className={ROW}>
-                <div className="flex min-w-0 items-center gap-3.5">
-                  <IconCircle Icon={deviceIcon(session.device)} />
-                  <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-ink">
-                      {session.device}
+          <table aria-label="Devices signed in" className="mt-4 w-full table-fixed border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-line text-[13px] font-semibold text-muted">
+                <th scope="col" className={`${TH} w-[40%] sm:w-[30%]`}>Device</th>
+                <th scope="col" className={`${TH} hidden sm:table-cell`}>Location</th>
+                <th scope="col" className={`${TH} hidden md:table-cell`}>Signed in</th>
+                <th scope="col" className={`${TH} hidden sm:table-cell`}>Last active</th>
+                <th scope="col" className={`${TH} w-[56px] text-right`}>
+                  <span className="sr-only">Options</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {ordered.map((session) => (
+                <tr key={session.id} className="border-b border-line-soft last:border-0">
+                  <td className={TD}>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <DeviceIcon device={session.device} />
+                      <span className="truncate font-medium text-ink" title={session.device}>
+                        {session.device}
+                      </span>
                       {session.current ? (
-                        <span className="rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-primary">
-                          Current
-                        </span>
+                        <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-semibold text-primary">Current</span>
                       ) : null}
+                    </div>
+                    {/* Phones: the columns below fold into the device cell. */}
+                    <p className="mt-0.5 truncate text-[13px] text-muted sm:hidden">
+                      <Place location={session.location} maskedIp={session.maskedIp} /> ·{' '}
+                      {session.current ? 'Active now' : `Last active ${when(session.lastSeenAt)}`}
                     </p>
-                    <p className="text-[13px] text-muted">
-                      {hasPlace(session) ? (
-                        <>
-                          <Place location={session.location} maskedIp={session.maskedIp} />
-                          {' · '}
-                        </>
-                      ) : null}
-                      {[
-                        `Signed in ${when(session.createdAt)}`,
-                        session.current ? null : `Last active ${when(session.lastSeenAt)}`,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                      {session.current ? (
-                        <>
-                          {' · '}
-                          <span className="inline-flex items-center gap-1 font-semibold text-success">
-                            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-success" />
-                            Active now
-                          </span>
-                        </>
-                      ) : null}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void endOne(session)}
-                  disabled={busy !== null}
-                  aria-label={session.current ? 'Sign out of this device' : `Sign out ${session.device}`}
-                  className={rowButton}
-                >
-                  Sign out
-                </button>
-              </li>
-            ))}
-          </ul>
+                  </td>
+                  <td className={`${TD} hidden truncate text-muted sm:table-cell`}>
+                    <Place location={session.location} maskedIp={session.maskedIp} />
+                  </td>
+                  <td className={`${TD} hidden text-muted md:table-cell`}>{when(session.createdAt)}</td>
+                  <td className={`${TD} hidden text-muted sm:table-cell`}>
+                    {session.current ? (
+                      <span className="inline-flex items-center gap-1.5 font-medium text-success">
+                        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-success" />
+                        Active now
+                      </span>
+                    ) : (
+                      when(session.lastSeenAt)
+                    )}
+                  </td>
+                  <td className={`${TD} text-right`}>
+                    <div className="inline-flex">
+                      <MoreMenu
+                        label={session.current ? 'Options for this device' : `Options for ${session.device}`}
+                        size="sm"
+                        items={
+                          session.current
+                            ? [{ label: 'Terminate', icon: <LogOut className="h-4 w-4" aria-hidden="true" />, danger: true, onSelect: () => void endOne(session) }]
+                            : [
+                                {
+                                  label: "This wasn't me",
+                                  icon: <ShieldAlert className="h-4 w-4" aria-hidden="true" />,
+                                  onSelect: () => void secureAccount(session),
+                                },
+                                { label: 'Terminate', icon: <LogOut className="h-4 w-4" aria-hidden="true" />, danger: true, onSelect: () => void endOne(session) },
+                              ]
+                        }
+                      />
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
 
         <p className="mt-3 text-[13px] text-muted">
@@ -254,19 +288,6 @@ export function SessionsCard() {
             Change password
           </a>
         </p>
-        {showsCities ? (
-          <p className="mt-1 text-xs text-muted">
-            Locations are approximate, from each device&apos;s network.{' '}
-            <a
-              href="https://db-ip.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              IP geolocation by DB-IP
-            </a>
-          </p>
-        ) : null}
       </div>
 
       <div>
@@ -293,34 +314,20 @@ export function SessionsCard() {
         ) : history.length === 0 ? (
           <p className="mt-4 text-sm text-muted">No sign-ins yet</p>
         ) : (
-          <ul aria-label="Recent sign-ins" className="mt-4 space-y-2">
+          <ul aria-label="Recent sign-ins" className="mt-2 divide-y divide-line-soft text-sm">
             {history.map((event) => {
               const failed = event.result === 'failure';
               return (
-                <li key={event.id} className={`${ROW} py-3`}>
-                  <div className="flex min-w-0 items-center gap-3.5">
-                    <IconCircle Icon={failed ? ShieldAlert : event.device ? deviceIcon(event.device) : LogIn} tone={failed ? 'danger' : 'brand'} />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-ink">
-                        {failed ? 'Failed sign-in' : 'Signed in'}
-                        {event.device ? <span className="font-normal text-muted"> · {event.device}</span> : null}
-                      </p>
-                      <p className="text-[13px] text-muted">
-                        {hasPlace(event) ? (
-                          <>
-                            <Place location={event.location} maskedIp={event.maskedIp} />
-                            {' · '}
-                          </>
-                        ) : null}
-                        {when(event.at)}
-                      </p>
-                    </div>
-                  </div>
-                  {failed ? (
-                    <span className="rounded-full bg-danger-soft px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-danger">
-                      Failed
+                <li key={event.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2.5">
+                  <p className="min-w-0 truncate">
+                    {failed ? <span className="font-semibold text-danger">Failed sign-in · </span> : null}
+                    <span className={failed ? 'text-danger' : 'font-medium text-ink'}>{event.device || 'Unknown device'}</span>
+                    <span className="text-muted">
+                      {' · '}
+                      <Place location={event.location} maskedIp={event.maskedIp} />
                     </span>
-                  ) : null}
+                  </p>
+                  <span className="shrink-0 text-[13px] text-muted">{when(event.at)}</span>
                 </li>
               );
             })}
