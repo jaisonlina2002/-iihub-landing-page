@@ -149,18 +149,40 @@ export function orgNavFor(kind?: OrgKind): readonly OrgNavGroup[] {
 /** The generic sidebar (also what an unauthenticated render shows). */
 export const ORG_NAV: readonly OrgNavGroup[] = orgNavFor();
 
-/** An item that also belongs on the AppShell top bar / account menu. */
-export interface OrgBarItem {
+/** One organisation entry in the header's account menu. */
+export interface OrgMenuItem {
   key: string;
   href: string;
   label: string;
   icon: string;
+  /** Starts a new group in the menu (a divider above it). */
+  groupStart?: boolean;
 }
 
-/** The short list that fits on the bar (top bar + account menu). */
-export const ORG_BAR_NAV: readonly OrgBarItem[] = [
-  { key: 'feed', href: '/feed', label: 'Feed', icon: ICON.chat },
-  { key: 'page', href: '/org/landing', label: 'My page', icon: ICON.home },
-  { key: 'dashboard', href: '/org/dashboard', label: 'Dashboard', icon: ICON.network },
-  { key: 'edit', href: '/org/profile-setup', label: 'Edit page', icon: ICON.edit },
-];
+/**
+ * The organisation entries of the header's account menu - the one place an
+ * organisation reaches its management pages from, like a person's own menu.
+ * The header itself carries no organisation buttons; the home feed (/feed)
+ * stays the landing page and the logo goes there.
+ *
+ *   Dashboard, View page, Edit page | Settings | (Sign out, added by the menu)
+ *
+ * "Manage team" is not listed: team management is still a preview without a
+ * backend, and the menu only offers destinations that work. Add it here when
+ * it does.
+ */
+export function orgAccountMenu(page: { kind?: OrgKind | null; slug?: string | null }): readonly OrgMenuItem[] {
+  const noun = page.kind === 'institution' ? 'institution' : 'organisation';
+  const Noun = page.kind === 'institution' ? 'Institution' : 'Organisation';
+  // The public page needs the page's address; until it is known (or if there
+  // is none yet), the admin's own view of the page stands in.
+  const publicPage = page.slug
+    ? `/${page.kind === 'institution' ? 'institution' : 'company'}/${page.slug}`
+    : '/org/landing';
+  return [
+    { key: 'dashboard', href: '/org/dashboard', label: `${Noun} dashboard`, icon: ICON.network },
+    { key: 'view-page', href: publicPage, label: `View ${noun} page`, icon: ICON.eye },
+    { key: 'edit-page', href: '/org/profile-setup', label: `Edit ${noun} page`, icon: ICON.edit },
+    { key: 'settings', href: '/org/settings/account', label: `${Noun} settings`, icon: ICON.sliders, groupStart: true },
+  ];
+}

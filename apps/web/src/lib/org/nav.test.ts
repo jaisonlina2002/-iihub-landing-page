@@ -1,4 +1,4 @@
-import { ORG_BAR_NAV, ORG_NAV, ORG_PENDING, orgNavFor } from './nav';
+import { ORG_NAV, ORG_PENDING, orgAccountMenu, orgNavFor } from './nav';
 import type { OrgKind } from '@/lib/org/kind';
 
 const itemsOf = (kind?: OrgKind) => orgNavFor(kind).flatMap((group) => group.items);
@@ -79,12 +79,33 @@ describe('orgNavFor', () => {
     }
   });
 
-  it('offers exactly the four links that fit on the top bar', () => {
-    expect(ORG_BAR_NAV.map((item) => item.href)).toEqual([
-      '/feed',
-      '/org/landing',
-      '/org/dashboard',
-      '/org/profile-setup',
+  it('puts the organisation entries in the account menu, in order, settings in its own group', () => {
+    const menu = orgAccountMenu({ kind: 'organization', slug: 'acme-labs' });
+    expect(menu.map((item) => [item.label, item.href])).toEqual([
+      ['Organisation dashboard', '/org/dashboard'],
+      ['View organisation page', '/company/acme-labs'],
+      ['Edit organisation page', '/org/profile-setup'],
+      ['Organisation settings', '/org/settings/account'],
     ]);
+    expect(menu.map((item) => item.groupStart === true)).toEqual([false, false, false, true]);
+  });
+
+  it('names an institution as one, with its own public address', () => {
+    const menu = orgAccountMenu({ kind: 'institution', slug: 'greenfield-college' });
+    expect(menu.map((item) => item.label)).toEqual([
+      'Institution dashboard',
+      'View institution page',
+      'Edit institution page',
+      'Institution settings',
+    ]);
+    expect(menu[1].href).toBe('/institution/greenfield-college');
+  });
+
+  it('falls back to the admin view of the page while its address is unknown', () => {
+    expect(orgAccountMenu({ kind: 'organization', slug: null })[1].href).toBe('/org/landing');
+  });
+
+  it('offers no team management until it works', () => {
+    expect(orgAccountMenu({ kind: 'organization', slug: 'x' }).some((item) => /team/i.test(item.label))).toBe(false);
   });
 });

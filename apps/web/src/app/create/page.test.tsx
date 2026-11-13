@@ -1115,13 +1115,10 @@ describe('Create post as an organisation', () => {
 
     expect(await screen.findByText(/Wallet Token:/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Close' })).toHaveAttribute('href', '/feed');
-    const bar = screen.getByRole('navigation', { name: 'Main' });
-    expect(within(bar).getAllByRole('link').map((l) => l.textContent)).toEqual([
-      'Feed',
-      'My page',
-      'Dashboard',
-      'Edit page',
-    ]);
+    // The organisation header carries no row of page buttons; those live in the account menu.
+    const bar = screen.getByRole('navigation', { name: 'Main', hidden: true });
+    expect(within(bar).queryAllByRole('link', { hidden: true })).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'My account menu' })).toBeInTheDocument();
   });
 
   it('saves the draft to the organisation workspace instead of the person’s feed', async () => {

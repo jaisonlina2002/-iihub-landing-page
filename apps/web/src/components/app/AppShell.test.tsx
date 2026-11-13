@@ -10,9 +10,11 @@ jest.mock('next/navigation', () => ({
 }));
 
 const signOutOrg = jest.fn();
+// The organisation's own page details (name, kind, slug) for its menu; unknown by default.
+let orgProfile: unknown = null;
 jest.mock('@/lib/api/orgProfile', () => ({
   signOutOrg: (...args: unknown[]) => signOutOrg(...args),
-  getOrgProfile: () => Promise.reject(new Error('not needed here')),
+  getOrgProfile: () => (orgProfile ? Promise.resolve(orgProfile) : Promise.reject(new Error('not needed here'))),
 }));
 
 let me: { username: string; avatarUrl: string; location: string } | null = null;
@@ -332,26 +334,77 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
   });
 
   describe('for an organisation', () => {
-    it('has its own links in the bar and strip, no Post or balance, and Sign out', async () => {
+    beforeEach(() => {
+      orgProfile = null;
+    });
+
+    it('has no row of organisation buttons in the bar, no Post or balance, and the shared controls', async () => {
       path = '/org/dashboard';
       await renderShell(<AppShell variant="org" credits={5}>content</AppShell>);
 
-      const bar = screen.getByRole('navigation', { name: 'Main' });
-      expect(screen.queryByRole('navigation', { name: 'Sections' })).toBeNull();
-      expect(names(bar)).toEqual(['Feed', 'My page', 'Dashboard', 'Edit page']);
-      expect(within(bar).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
+      // The bar carries none of the old Feed / My page / Dashboard / Edit page buttons.
+      const header = screen.getByRole('banner');
+      for (const old of ['Feed', 'My page', 'Dashboard', 'Edit page']) {
+        expect(within(header).queryByRole('link', { name: old })).toBeNull();
+      }
+      expect(screen.getByRole('link', { name: 'I2HUB home' })).toHaveAttribute('href', '/feed');
       expect(screen.queryByRole('link', { name: /Create (a )?post/i })).toBeNull();
       expect(screen.getByRole('search', { name: 'Search I2HUB' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
       expect(screen.queryByText(/^Wallet:/)).toBeNull();
       expect(fetchCreditState).not.toHaveBeenCalled();
+    });
+
+    it('puts the organisation pages in the account menu, grouped, with Sign out last', async () => {
+      path = '/org/dashboard';
+      orgProfile = { kind: 'organization', slug: 'acme-labs', name: 'Acme Labs', logoUrl: null };
+      await renderShell(<AppShell variant="org">content</AppShell>);
+      await act(async () => {
+        await Promise.resolve();
+      });
 
       openMenu();
-      expect(within(menuPanel()).getByRole('link', { name: 'Account & security' })).toHaveAttribute('href', '/org/settings/account');
+      const panel = menuPanel();
+      expect(names(panel)).toEqual([
+        'Organisation dashboard',
+        'View organisation page',
+        'Edit organisation page',
+        'Organisation settings',
+      ]);
+      expect(within(panel).getByRole('link', { name: 'Organisation dashboard' })).toHaveAttribute('href', '/org/dashboard');
+      expect(within(panel).getByRole('link', { name: 'Organisation dashboard' })).toHaveAttribute('aria-current', 'page');
+      expect(within(panel).getByRole('link', { name: 'View organisation page' })).toHaveAttribute('href', '/company/acme-labs');
+      expect(within(panel).getByRole('link', { name: 'Edit organisation page' })).toHaveAttribute('href', '/org/profile-setup');
+      expect(within(panel).getByRole('link', { name: 'Organisation settings' })).toHaveAttribute('href', '/org/settings/account');
+      // One divider between the page group and settings (Sign out sits in its own section).
+      expect(within(panel).getAllByRole('separator')).toHaveLength(1);
+      expect(within(panel).queryByRole('link', { name: /team/i })).toBeNull();
+
       await act(async () => {
-        fireEvent.click(within(menuPanel()).getByRole('button', { name: 'Sign out' }));
+        fireEvent.click(within(panel).getByRole('button', { name: 'Sign out' }));
       });
       expect(push).toHaveBeenCalledWith('/org/login');
+    });
+
+    it('marks Organisation settings on either settings page', async () => {
+      path = '/org/settings/security';
+      await renderShell(<AppShell variant="org">content</AppShell>);
+      openMenu();
+      expect(within(menuPanel()).getByRole('link', { name: 'Organisation settings' })).toHaveAttribute('aria-current', 'page');
+    });
+
+    it('names an institution as one', async () => {
+      path = '/feed';
+      orgProfile = { kind: 'institution', slug: 'greenfield-college', name: 'Greenfield', logoUrl: null };
+      await renderShell(<AppShell variant="org">content</AppShell>);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      openMenu();
+      expect(within(menuPanel()).getByRole('link', { name: 'View institution page' })).toHaveAttribute(
+        'href',
+        '/institution/greenfield-college',
+      );
     });
   });
 });

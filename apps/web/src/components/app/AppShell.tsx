@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { signOutOrg } from '@/lib/api/orgProfile';
-import { ORG_BAR_NAV } from '@/lib/org/nav';
+import { orgAccountMenu } from '@/lib/org/nav';
 import { fetchCreditState } from '@/lib/posts/credits';
 
 import { Wallet } from 'lucide-react';
@@ -54,13 +54,6 @@ interface NavItem {
  */
 const PERSON_NAV: readonly NavItem[] = [];
 
-/** Organisations and institutes manage a page instead. */
-const ORG_NAV: readonly NavItem[] = [
-  { key: 'feed', href: '/feed', label: 'Feed', icon: ICON.network },
-  { key: 'page', href: '/org/landing', label: 'My page', icon: ICON.home },
-  { key: 'dashboard', href: '/org/dashboard', label: 'Dashboard', icon: ICON.network },
-  { key: 'edit', href: '/org/profile-setup', label: 'Edit page', icon: ICON.edit },
-];
 const focusOnDark =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
 
@@ -77,7 +70,9 @@ export default function AppShell({
   const pathname = usePathname() ?? '';
   const router = useRouter();
   const isOrg = variant === 'org';
-  const NAV = isOrg ? ORG_BAR_NAV : PERSON_NAV;
+  // Neither people nor organisations have a row of links in the bar: an
+  // organisation's management pages are in its account menu, like a person's.
+  const NAV = PERSON_NAV;
   const [profileOpen, setProfileOpen] = useState(false);
   const { me } = useMe();
   const orgSummary = useOrgSummary(variant === 'org');
@@ -142,8 +137,11 @@ export default function AppShell({
 
   const menuItems: UserMenuItem[] = isOrg
     ? [
-        ...ORG_NAV.map((item) => ({ key: item.key, label: item.label, icon: item.icon, href: item.href, current: onPage(item.href) })),
-        { key: 'settings', label: 'Account & security', icon: ICON.sliders, href: '/org/settings/account', current: onPage('/org/settings') },
+        ...orgAccountMenu({ kind: orgSummary?.kind, slug: orgSummary?.slug }).map((item) => ({
+          ...item,
+          // Settings covers both its pages (account and security).
+          current: onPage(item.key === 'settings' ? '/org/settings' : item.href),
+        })),
       ]
     : [
         { key: 'profile', label: 'My profile', icon: ICON.user, onSelect: () => setProfileOpen(true) },
