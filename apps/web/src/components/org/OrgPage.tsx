@@ -1,5 +1,6 @@
 'use client';
 
+import { PageOpenings, PageRecentPosts } from './PagePosts';
 import PeopleTab from './PeopleTab';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -401,8 +402,6 @@ function StatusChip({ status }: { status: string }) {
   );
 }
 
-const comingSoon =
-  'rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-slate-500';
 
 /**
  * "Start a post" box at the top of the owner's Home tab, as on a company page
@@ -438,34 +437,6 @@ function PostComposer({ page }: { page: OrgPageData }) {
   );
 }
 
-/** What the page will list once posting opens. Empty today, and says why. */
-function OpenPositions({ manage }: { manage: boolean }) {
-  return (
-    <div className={`${card} p-5 sm:p-7`}>
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="font-heading text-lg font-bold text-slate-900">Open positions and challenges</h2>
-        <span className={comingSoon}>Coming soon</span>
-      </div>
-      <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 py-8 text-center">
-        <p className="text-sm font-bold text-slate-900">No openings yet</p>
-        <p className="mx-auto mt-1 max-w-sm text-sm text-slate-600">
-          {manage
-            ? 'Internships, jobs and challenges you post will appear here.'
-            : 'This organisation has not posted any openings or challenges yet.'}
-        </p>
-        {manage ? (
-          <button
-            type="button"
-            disabled
-            className="mt-4 min-h-[40px] cursor-not-allowed rounded-xl bg-slate-200 px-5 text-sm font-semibold text-slate-500"
-          >
-            Post an opening (Coming soon)
-          </button>
-        ) : null}
-      </div>
-    </div>
-  );
-}
 
 /** The owner's shortcuts, at the top of the sidebar. */
 function AdminTools({ onDashboard }: { onDashboard: () => void }) {
@@ -841,7 +812,9 @@ export default function OrgPage({
               </div>
             ) : null}
 
-            {tab === 'home' ? <OpenPositions manage={!!manage} /> : null}
+            {tab === 'home' ? <PageRecentPosts kind={page.kind} slug={page.slug} name={page.name} /> : null}
+
+            {tab === 'home' ? <PageOpenings kind={page.kind} slug={page.slug} manage={!!manage} /> : null}
 
             {tab === 'about' ? (
               <div className={`${card} p-5 sm:p-7`}>

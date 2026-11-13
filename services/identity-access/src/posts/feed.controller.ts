@@ -1,4 +1,5 @@
 import {
+  NotFoundException,
   Body,
   Controller,
   Delete,
@@ -16,8 +17,9 @@ import type { Response } from 'express';
 import { CurrentSession } from '../auth/session/session.decorators';
 import type { SessionPrincipal } from '../auth/session/session.types';
 import { FeedQueryDto } from './dto/feed-query.dto';
+import { PagePostsQueryDto } from './dto/page-posts-query.dto';
 import { EngagementService } from './engagement.service';
-import { FeedService } from './feed.service';
+import { FEED_ERRORS, FeedService } from './feed.service';
 
 /**
  * M2-5-PST-09: the feed everyone signed in can read - published posts of
@@ -39,6 +41,24 @@ export class FeedController {
   @Get()
   page(@CurrentSession() session: SessionPrincipal, @Query() query: FeedQueryDto) {
     return this.feed.page(session.userId, query);
+  }
+
+  /** One organisation's or institution's published posts (its page's Posts and Openings). */
+  @Get('page/:kind/:slug')
+  pagePosts(
+    @CurrentSession() session: SessionPrincipal,
+    @Param('kind') kind: string,
+    @Param('slug') slug: string,
+    @Query() query: PagePostsQueryDto,
+  ) {
+    if (kind !== 'organization' && kind !== 'institution') {
+      throw new NotFoundException(FEED_ERRORS.PAGE_NOT_FOUND);
+    }
+    return this.feed.pagePosts(session.userId, kind, slug.slice(0, 120), {
+      limit: query.limit,
+      cursor: query.cursor,
+      openings: query.openings === 'true',
+    });
   }
 
   /** Published posts in total and per domain, for the filter pills' counts. */

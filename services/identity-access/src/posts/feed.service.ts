@@ -22,6 +22,9 @@ import { POST_TYPES, type PostDomainId } from './post-types.constants';
 /** Most posts one feed page may return. Same cap as every other list route. */
 export const FEED_MAX_LIMIT = 50;
 
+/** Posts people can apply to: what a page lists under "Openings". */
+export const OPENING_POST_TYPES = ['job_opening', 'internship_opening', 'freelance_gig', 'challenge_competition'] as const;
+
 /** Longest body an item keeps; the full body only comes back per post. */
 const EXCERPT_MAX = 280;
 
@@ -219,6 +222,7 @@ export const FEED_ERRORS = {
   CURSOR: 'That page cursor is not valid.',
   /** A cursor outside account=mine would be silently ignored - refuse it. */
   CURSOR_SCOPE: 'cursor only belongs to account=mine.',
+  PAGE_NOT_FOUND: 'That organisation or institution page was not found.',
 } as const;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -338,7 +342,50 @@ export class FeedService {
     viewerUserId: string,
     options: { limit?: number; domain?: string; type?: string; cursor?: string },
   ): Promise<{ posts: FeedItem[]; nextCursor: string | null }> {
-    const account = await this.mineAccount(viewerUserId);
+    return this.accountPage(viewerUserId, await this.mineAccount(viewerUserId), options);
+  }
+
+  /**
+   * An organisation's or institution's page posts (GET /api/feed/page/:kind/:slug),
+   * for any signed-in reader - the same visibility as the feed (published, not
+   * deleted). `openings` keeps only posts people can apply to. Only approved,
+   * not-deleted pages answer; anything else is a 404. Same keyset paging and
+   * index as account=mine (posts_account_published_idx).
+   */
+  async pagePosts(
+    viewerUserId: string,
+    kind: 'organization' | 'institution',
+    slug: string,
+    options: { limit?: number; cursor?: string; openings?: boolean },
+  ): Promise<{ posts: FeedItem[]; nextCursor: string | null }> {
+    const accountId =
+      kind === 'organization'
+        ? (
+            await this.prisma.organization.findFirst({
+              where: { slug, status: 'approved', deletedAt: null },
+              select: { id: true },
+            })
+          )?.id
+        : (
+            await this.prisma.institution.findFirst({
+              where: { slug, status: 'approved', deletedAt: null },
+              select: { institutionId: true },
+            })
+          )?.institutionId;
+    if (!accountId) throw new NotFoundException(FEED_ERRORS.PAGE_NOT_FOUND);
+    return this.accountPage(
+      viewerUserId,
+      { accountType: kind, accountId },
+      { limit: options.limit, cursor: options.cursor, types: options.openings ? OPENING_POST_TYPES : undefined },
+    );
+  }
+
+  /** One account's published posts, newest first, keyset-paged (shared by account=mine and page posts). */
+  private async accountPage(
+    viewerUserId: string,
+    account: { accountType: 'individual' | 'organization' | 'institution'; accountId: string },
+    options: { limit?: number; domain?: string; type?: string; types?: readonly string[]; cursor?: string },
+  ): Promise<{ posts: FeedItem[]; nextCursor: string | null }> {
     const limit = Math.min(Math.max(options.limit ?? 20, 1), FEED_MAX_LIMIT);
     const after = options.cursor === undefined ? null : decodeCursor(options.cursor);
 
@@ -347,7 +394,9 @@ export class FeedService {
       accountId: account.accountId,
       status: 'published' as const,
       deletedAt: null,
-      ...(options.type
+      ...(options.types
+        ? { postType: { in: [...options.types] } }
+        : options.type
         ? { postType: options.type }
         : options.domain
           ? { postType: { in: typesOfDomain(options.domain as PostDomainId) } }

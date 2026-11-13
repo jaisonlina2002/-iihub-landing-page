@@ -488,6 +488,29 @@ export async function fetchMyFeed(
   }
 }
 
+/**
+ * Fetches one page of an organisation's or institution's published posts
+ * (`GET /api/feed/page/:kind/:slug`), for its page's Recent posts and
+ * Openings. Same envelope as `account=mine`: keyset cursor, no total.
+ * `openings` keeps only posts people can apply to.
+ */
+export async function fetchPagePosts(
+  kind: 'organization' | 'institution',
+  slug: string,
+  options: { limit?: number; cursor?: string | null; openings?: boolean } = {},
+): Promise<MyFeedState> {
+  const params = new URLSearchParams({ limit: String(options.limit ?? 10) });
+  if (options.cursor) params.set('cursor', options.cursor);
+  if (options.openings) params.set('openings', 'true');
+  try {
+    const response = await apiClient.get(`${FEED_ROUTE}/page/${kind}/${encodeURIComponent(slug)}?${params.toString()}`);
+    const page = parseMyFeedPage(response.data);
+    return page ? { status: 'ready', page } : { status: 'unknown' };
+  } catch (error) {
+    return feedFailure(error);
+  }
+}
+
 /** The tags of one feed post, in words, through the one reader for both forms. */
 export function feedTags(post: Pick<FeedPost, 'tags'>): string[] {
   return tagsOf(post as unknown as Pick<PostDetails, 'tags'>);

@@ -242,6 +242,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   // drafts of nobody (the service's own rule, one visibility function).
   'GET /api/feed/': 'session',
   'GET /api/feed/counts': 'session',
+  'GET /api/feed/page/:kind/:slug': 'session',
   'GET /api/feed/:postId': 'session',
   'GET /api/feed/:postId/attachments/:attachmentId/file': 'session',
   'POST /api/feed/:postId/like': 'session',

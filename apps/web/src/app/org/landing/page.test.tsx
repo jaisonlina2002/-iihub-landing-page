@@ -66,10 +66,10 @@ describe('Organisation landing page', () => {
     expect(screen.getByText('Organisation Console')).toBeInTheDocument();
     expect(screen.getByText('Admin')).toBeInTheDocument();
 
-    // Posting opens in the shared composer, from this page's own box.
+    // Posting opens in the shared composer, from this page's own box: real posts, not a browser copy.
     expect(screen.getByRole('link', { name: /start a post as acme labs/i })).toHaveAttribute('href', '/create');
-    // The openings listing itself is still a separate unbuilt feature.
-    expect(screen.getByRole('button', { name: /post an opening/i })).toBeDisabled();
+    // Openings are real posts people apply to; posting one opens the same composer.
+    expect(await screen.findByRole('link', { name: /post an opening/i })).toHaveAttribute('href', '/create');
 
     const tools = screen.getByRole('region', { name: 'Admin tools' });
     expect(tools).toHaveTextContent('Edit page details');
