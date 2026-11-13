@@ -17,9 +17,16 @@ function setup(write: jest.Mock<(input: Record<string, unknown>) => Promise<unkn
     userConnection: { findFirst: jest.fn(async () => null) }, // no block either way
     postLike: { upsert: jest.fn(async () => ({})), deleteMany: jest.fn(async () => ({})) },
     postComment: {
-      create: jest.fn(async ({ data }: { data: { body: string } }) => {
+      create: jest.fn(async ({ data }: { data: { body: string; authorId: string } }) => {
         commentSeq += 1;
-        return { id: `comment-${commentSeq}`, body: data.body, createdAt: new Date(), author: { fullName: 'Fan', avatarUrl: null } };
+        return {
+          id: `comment-${commentSeq}`,
+          body: data.body,
+          createdAt: new Date(),
+          authorId: data.authorId,
+          parentId: null,
+          author: { fullName: 'Fan', avatarUrl: null },
+        };
       }),
     },
   };

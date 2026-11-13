@@ -10,6 +10,7 @@ import { postTypeLabel } from "@/lib/posts/types";
 import { initialsOf } from "@/lib/text";
 
 import CommentThread from "./CommentThread";
+import DocumentAccessButton from "./DocumentAccessButton";
 import EngagementBar from "./EngagementBar";
 import Glyph from "./Glyph";
 import { BUTTON, FALLBACK_LOOK, LOOKS, timeAgo, TONE } from "./PostCard";
@@ -71,7 +72,10 @@ export default function PostDetailPanel({
   // Every filled field becomes a tile; what is already under the name or in the mentor line is not repeated.
   const tiles: CardFact[] = [...view.stats, ...view.facts].filter((s) => s.value !== view.sub && s.key !== view.lead?.key);
   const avatarShape = look.square ? "rounded-xl" : "rounded-xl";
-  const images = (post.attachments ?? []).filter((a) => a.clean && /^image\/(png|jpeg)$/.test(a.contentType));
+  // An "on request" picture is not served to readers: it is listed as a file instead.
+  const images = (post.attachments ?? []).filter(
+    (a) => a.clean && a.access !== "on_request" && /^image\/(png|jpeg)$/.test(a.contentType),
+  );
   const files = (post.attachments ?? []).filter((a) => !images.includes(a));
 
   const cta = view.cta ? (
@@ -189,6 +193,21 @@ export default function PostDetailPanel({
             <ul className="flex flex-col gap-2">
               {files.map((file) => (
                 <li key={file.id}>
+                  {file.access === "on_request" && file.clean ? (
+                    <div className="flex flex-wrap items-center gap-3 rounded-xl bg-[#F8FAFC] p-3">
+                      <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white tabular-nums text-[11px] font-bold uppercase text-[#3525cd] shadow-sm">
+                        {fileKind(file.fileName)}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className="block truncate text-sm font-semibold text-[#0b1c30]">{file.fileName}</span>
+                          <span className="shrink-0 rounded-full bg-[#0F172A] px-2 py-0.5 text-[9px] font-bold text-white">On request</span>
+                        </span>
+                        <span className="block text-xs text-[#565e74]">{sizeLabel(file.sizeBytes)}</span>
+                      </span>
+                      <DocumentAccessButton postId={post.id} attachmentId={file.id} fileName={file.fileName} />
+                    </div>
+                  ) : (
                   <a
                     href={file.clean ? attachmentUrl(post.id, file.id) : undefined}
                     aria-disabled={!file.clean}
@@ -205,6 +224,7 @@ export default function PostDetailPanel({
                     </span>
                     {file.clean ? <span className="text-xs font-semibold text-[#3525cd]">Download</span> : null}
                   </a>
+                  )}
                 </li>
               ))}
             </ul>

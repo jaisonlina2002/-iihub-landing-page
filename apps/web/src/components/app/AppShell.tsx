@@ -145,11 +145,13 @@ export default function AppShell({
   const menuItems: UserMenuItem[] = isOrg
     ? [
         ...ORG_NAV.map((item) => ({ key: item.key, label: item.label, icon: item.icon, href: item.href, current: onPage(item.href) })),
+        { key: 'document-requests', label: 'File requests', icon: ICON.file, href: '/document-requests', current: onPage('/document-requests') },
         { key: 'settings', label: 'Account & security', icon: ICON.sliders, href: '/org/settings/account', current: onPage('/org/settings') },
       ]
     : [
         { key: 'profile', label: 'My profile', icon: ICON.user, onSelect: () => setProfileOpen(true) },
         { key: 'network', label: 'My network', icon: ICON.network, href: '/network', current: onPage('/network') },
+        { key: 'document-requests', label: 'File requests', icon: ICON.file, href: '/document-requests', current: onPage('/document-requests') },
         { key: 'settings', label: 'Settings & privacy', icon: ICON.sliders, href: '/settings', current: onPage('/settings') },
         {
           key: 'wallet',

@@ -15,6 +15,7 @@ import type { Response } from 'express';
 
 import { CurrentSession } from '../auth/session/session.decorators';
 import type { SessionPrincipal } from '../auth/session/session.types';
+import { CommentsPageQueryDto } from './dto/comments-page-query.dto';
 import { FeedQueryDto } from './dto/feed-query.dto';
 import { EngagementService } from './engagement.service';
 import { FeedService } from './feed.service';
@@ -78,9 +79,36 @@ export class FeedController {
     return this.engagement.setReshare(session.userId, postId, false).then((stats) => ({ stats }));
   }
 
+  /** Top-level comments, oldest first, keyset-paged; each carries its replyCount. */
   @Get(':postId/comments')
-  comments(@CurrentSession() session: SessionPrincipal, @Param('postId', ParseUUIDPipe) postId: string) {
-    return this.engagement.comments(session.userId, postId);
+  comments(
+    @CurrentSession() session: SessionPrincipal,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Query() query: CommentsPageQueryDto,
+  ) {
+    return this.engagement.comments(session.userId, postId, query);
+  }
+
+  /** Replies under one top-level comment, oldest first, keyset-paged. */
+  @Get(':postId/comments/:commentId/replies')
+  replies(
+    @CurrentSession() session: SessionPrincipal,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Param('commentId', ParseUUIDPipe) commentId: string,
+    @Query() query: CommentsPageQueryDto,
+  ) {
+    return this.engagement.replies(session.userId, postId, commentId, query);
+  }
+
+  /** Reply to a comment or to a reply (stored under the same top-level comment). */
+  @Post(':postId/comments/:commentId/replies')
+  addReply(
+    @CurrentSession() session: SessionPrincipal,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Param('commentId', ParseUUIDPipe) commentId: string,
+    @Body() body: { body?: string },
+  ) {
+    return this.engagement.addReply(session.userId, postId, commentId, typeof body?.body === 'string' ? body.body : '');
   }
 
   @Post(':postId/comments')

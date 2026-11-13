@@ -17,6 +17,7 @@ import { PagesController } from '../organisation/pages.controller';
 import { FeedController } from '../posts/feed.controller';
 import { ProfileStatsController } from '../posts/profile-stats.controller';
 import { PostAttachmentsController } from '../post/attachments/post-attachments.controller';
+import { DocumentAccessController } from '../post/document-access/document-access.controller';
 import { PostsController as DraftPostsController } from '../post/drafts/posts.controller';
 import { PlatformController } from '../platform/platform.controller';
 import { PostsController as CatalogPostsController } from '../posts/posts.controller';
@@ -155,6 +156,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'posts.controller.ts', controller: CatalogPostsController },
   { file: 'feed.controller.ts', controller: FeedController },
   { file: 'profile-stats.controller.ts', controller: ProfileStatsController },
+  { file: 'document-access.controller.ts', controller: DocumentAccessController },
 ];
 
 /**
@@ -222,6 +224,8 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/posts/:postId/attachments/': 'session',
   'GET /api/posts/:postId/attachments/:attachmentId/file': 'session',
   'DELETE /api/posts/:postId/attachments/:attachmentId': 'session',
+  // Update 2: the owner marks a file open or on request (owner check in the service).
+  'PATCH /api/posts/:postId/attachments/:attachmentId/access': 'session',
   // M2-5-PST-05: drafts and publish. Signed-in only here; the service resolves the
   // posting account from the session and answers 404 for another account's post.
   'POST /api/posts/drafts': 'session',
@@ -244,6 +248,20 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/feed/:postId/comments': 'session',
   'POST /api/feed/:postId/comments': 'session',
   'DELETE /api/feed/:postId/comments/:commentId': 'session',
+  // Update 4: one level of replies under a top-level comment.
+  'GET /api/feed/:postId/comments/:commentId/replies': 'session',
+  'POST /api/feed/:postId/comments/:commentId/replies': 'session',
+  // Update 2: document access. Asking needs a verified email (checked in the
+  // service); deciding needs to manage the post; downloading needs a token
+  // AND the same person's session.
+  'GET /api/feed/:postId/attachments/:attachmentId/access': 'session',
+  'POST /api/feed/:postId/attachments/:attachmentId/access-requests': 'session',
+  'POST /api/feed/:postId/attachments/:attachmentId/download-token': 'session',
+  'GET /api/documents/download': 'session',
+  'GET /api/document-access/requests': 'session',
+  'POST /api/document-access/requests/:requestId/approve': 'session',
+  'POST /api/document-access/requests/:requestId/reject': 'session',
+  'POST /api/document-access/requests/:requestId/revoke': 'session',
   'GET /api/me/post-stats': 'session',
   'GET /api/me/activity': 'session',
   // Own sign-in details: signed-in only; each route acts on the session's own user,

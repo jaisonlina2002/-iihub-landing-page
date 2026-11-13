@@ -132,6 +132,16 @@ export class RateLimitService {
     return this.check(`rate:upload-day:${userId}`, RATE_LIMITS.UPLOAD_DAY);
   }
 
+  /** Document access requests, keyed by the person (10/hour). */
+  async checkDocumentAccessRequest(userId: string) {
+    return this.check(`rate:doc-access-request:${userId}`, RATE_LIMITS.DOCUMENT_ACCESS_REQUEST);
+  }
+
+  /** Watermarked document downloads, keyed by the person (20 per 10 minutes). */
+  async checkDocumentDownload(userId: string) {
+    return this.check(`rate:doc-download:${userId}`, RATE_LIMITS.DOCUMENT_DOWNLOAD);
+  }
+
   /** Notification list, keyed by the person (30/min). */
   async checkNotificationList(userId: string) {
     return this.check(`rate:notif-list:${userId}`, RATE_LIMITS.NOTIFICATION_LIST);

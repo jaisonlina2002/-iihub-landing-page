@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { addComment, fetchComments, type PostComment } from "@/lib/api/engagement";
+import ReplyThread from "./ReplyThread";
 import type { FeedPost } from "@/lib/api/feed";
 import { teamMembersOf } from "@/lib/posts/post-schema";
+import { tabsFor } from "@/lib/posts/workspace";
 
 import CodeDocumentHub from "./CodeDocumentHub";
 
@@ -188,6 +190,9 @@ export default function PostCardTabs({
   onCommentAdded?: () => void;
 }) {
   const comments = commentCount ?? post.stats.comments;
+  // Team Live Chat, Research Blogs and Code & Document Hub only on project,
+  // research and startup posts; jobs and internships keep Reviews + Share.
+  const tabs = tabsFor(post.postType, TABS);
   const baseId = useId();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [active, setActive] = useState<TabKey>("reviews");
@@ -287,7 +292,7 @@ export default function PostCardTabs({
   }
 
   function onTabKey(e: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const last = TABS.length - 1;
+    const last = tabs.length - 1;
     const to =
       e.key === "ArrowRight" ? (index === last ? 0 : index + 1)
       : e.key === "ArrowLeft" ? (index === 0 ? last : index - 1)
@@ -296,7 +301,7 @@ export default function PostCardTabs({
       : -1;
     if (to < 0) return;
     e.preventDefault();
-    setActive(TABS[to].key);
+    setActive(tabs[to].key);
     tabRefs.current[to]?.focus();
   }
 
@@ -316,7 +321,7 @@ export default function PostCardTabs({
         aria-label="Project workspace"
         className="no-scrollbar flex items-center gap-1 overflow-x-auto border-b border-[#E2E8F0] pb-1.5 text-[11px] font-bold text-[#777587]"
       >
-        {TABS.map((tab, index) => {
+        {tabs.map((tab, index) => {
           const on = tab.key === active;
           return (
             <button
@@ -349,8 +354,18 @@ export default function PostCardTabs({
             {reviews.length > 0 ? (
               <ul className="space-y-1.5">
                 {reviews.map((r) => (
-                  <li key={r.id} className="rounded-lg border border-[#E2E8F0] bg-white p-2 text-[#464555]">
-                    <strong className="text-[#0b1c30]">{r.mine ? "You" : r.author.displayName}:</strong> {r.body}
+                  <li key={r.id} className="space-y-1.5 rounded-lg border border-[#E2E8F0] bg-white p-2 text-[#464555]">
+                    <p>
+                      <strong className="text-[#0b1c30]">{r.mine ? "You" : r.author.displayName}:</strong> {r.body}
+                    </p>
+                    <ReplyThread
+                      postId={post.id}
+                      comment={r}
+                      compact
+                      onTotalChange={(delta) => {
+                        if (delta > 0) onCommentAdded?.();
+                      }}
+                    />
                   </li>
                 ))}
               </ul>

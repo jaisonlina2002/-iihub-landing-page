@@ -12,11 +12,18 @@ import {
 import { formatDateTime } from "@/lib/preferences";
 import { SkeletonAvatar, SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
 
+import ReplyThread from "./ReplyThread";
+
 function when(iso: string): string {
   return formatDateTime(iso);
 }
 
-/** The comments under one post: read them, write one, delete your own. */
+/** Reviews plus their replies: the number the post's own count shows. */
+function totalOf(list: PostComment[], replies: Record<string, number>): number {
+  return list.reduce((sum, c) => sum + 1 + (replies[c.id] ?? 0), 0);
+}
+
+/** The comments under one post: read them, write one, reply, delete your own. */
 export default function CommentThread({
   postId,
   onCount,
@@ -31,6 +38,8 @@ export default function CommentThread({
   const [error, setError] = useState("");
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  // Live reply count per review, so the header and onCount include replies.
+  const [replyCounts, setReplyCounts] = useState<Record<string, number>>({});
   const localRef = useRef<HTMLTextAreaElement>(null);
   const ref = inputRef ?? localRef;
 
@@ -38,6 +47,7 @@ export default function CommentThread({
     try {
       const list = await fetchComments(postId);
       setComments(list);
+      setReplyCounts(Object.fromEntries(list.map((c) => [c.id, c.replyCount ?? 0])));
       setError("");
     } catch {
       setError("Reviews could not be loaded.");
@@ -59,7 +69,7 @@ export default function CommentThread({
       const next = [...(comments ?? []), created];
       setComments(next);
       setText("");
-      onCount?.(next.length);
+      onCount?.(totalOf(next, replyCounts));
     } catch {
       setError("Your review was not posted. Try again.");
     } finally {
@@ -70,12 +80,19 @@ export default function CommentThread({
   async function remove(id: string) {
     try {
       await deleteComment(postId, id);
+      // The server hides a review's replies with it.
       const next = (comments ?? []).filter((c) => c.id !== id);
       setComments(next);
-      onCount?.(next.length);
+      onCount?.(totalOf(next, replyCounts));
     } catch {
       setError("That review could not be deleted.");
     }
+  }
+
+  function onReplies(commentId: string, delta: number) {
+    const counts = { ...replyCounts, [commentId]: Math.max(0, (replyCounts[commentId] ?? 0) + delta) };
+    setReplyCounts(counts);
+    onCount?.(totalOf(comments ?? [], counts));
   }
 
   return (
@@ -83,7 +100,7 @@ export default function CommentThread({
       <div className="border-b border-[#E2E8F0] pb-2">
         <h2 id="comments-heading" className="inline-flex items-center gap-1.5 text-sm font-bold text-[#3525cd]">
           Public Reviews
-          {comments ? <span className="rounded-full bg-[#3525cd]/10 px-2 py-0.5 tabular-nums text-[11px] text-[#3525cd]">{comments.length}</span> : null}
+          {comments ? <span className="rounded-full bg-[#3525cd]/10 px-2 py-0.5 tabular-nums text-[11px] text-[#3525cd]">{totalOf(comments, replyCounts)}</span> : null}
         </h2>
       </div>
 
@@ -132,6 +149,7 @@ export default function CommentThread({
                 </div>
               </div>
               <p className="break-words whitespace-pre-line text-[13px] leading-5 text-[#464555]">{c.body}</p>
+              <ReplyThread postId={postId} comment={c} onTotalChange={(delta) => onReplies(c.id, delta)} />
             </li>
           ))}
         </ul>

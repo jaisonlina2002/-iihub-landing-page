@@ -144,22 +144,24 @@ describe('PostCard: a published post drawn by its type', () => {
   });
 });
 
-describe('PostCard: Edit Project, only for the post’s own author', () => {
-  it('is shown to the author with the editor link, and never to anyone else', () => {
+describe('PostCard: post options (Edit, Delete Post), only for the post’s own author', () => {
+  it('is shown to the author, and never to anyone else', () => {
     const other = card({});
-    expect(screen.queryByRole('link', { name: /Edit Project/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Post options' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Edit/ })).toBeNull();
     other.unmount();
 
     const own = card({ mine: true });
-    const edit = screen.getByRole('link', { name: 'Edit Project' });
-    expect(edit).toHaveAttribute('href', '/create?draft=p1');
-    // The tags keep their place; the button sits at the right of the row.
-    expect(within(edit.closest('div') as HTMLElement).getByRole('list', { name: 'Tags' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Post options' }));
+    // Role-neutral wording: "Edit", never "Edit Project".
+    expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveAttribute('href', '/create?draft=p1');
+    expect(screen.getByRole('menuitem', { name: 'Delete Post' })).toBeInTheDocument();
+    expect(screen.queryByText('Edit Project')).toBeNull();
     own.unmount();
 
     // The server's explicit "not yours" hides it the same way.
     card({ mine: false });
-    expect(screen.queryByRole('link', { name: /Edit Project/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Post options' })).toBeNull();
   });
 });
 
@@ -335,8 +337,8 @@ describe('PostCard: the mentor pill and the Team Project badge', () => {
 });
 
 describe('PostCard: the five-tab workspace', () => {
-  it('carries the five prototype tabs, defaulting to Public Reviews with its observation input', () => {
-    card({});
+  it('carries the five prototype tabs on a project post, defaulting to Public Reviews with its observation input', () => {
+    card({ postType: 'ug_stem_project' });
     const tablist = screen.getByRole('tablist', { name: 'Project workspace' });
     const tabs = within(tablist).getAllByRole('tab');
     expect(tabs.map((tab) => tab.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
@@ -357,7 +359,7 @@ describe('PostCard: the five-tab workspace', () => {
   it('switches the panel below on click and keeps what each panel was given', async () => {
     addComment.mockResolvedValue(saved('Crisp RF budget for the array.'));
     // The author: Team Live Chat is open to them.
-    card({ mine: true });
+    card({ postType: 'ug_stem_project', mine: true });
     const type = 'Crisp RF budget for the array.';
 
     fireEvent.click(screen.getByRole('tab', { name: /Team Live Chat/ }));
@@ -435,7 +437,7 @@ describe('PostCard: the five-tab workspace', () => {
 
   it('never opens the post when a tab, a panel or its input is clicked', () => {
     const onOpen = jest.fn();
-    render(<PostCard post={{ ...base, mine: true }} onOpen={onOpen} />);
+    render(<PostCard post={{ ...base, postType: 'ug_stem_project', mine: true }} onOpen={onOpen} />);
     for (const name of [/Team Live Chat/, /Research Blogs/, /Code & Document Hub/, /Share & Promote/, /Public Reviews/]) {
       fireEvent.click(screen.getByRole('tab', { name }));
     }
@@ -447,7 +449,7 @@ describe('PostCard: the five-tab workspace', () => {
   });
 
   it('locks Team Live Chat for anyone outside the team', () => {
-    card({ mine: false, details: { teamMembers: 'Rohan Sharma (Mechatronics)' } });
+    card({ postType: 'ug_stem_project', mine: false, details: { teamMembers: 'Rohan Sharma (Mechatronics)' } });
     fireEvent.click(screen.getByRole('tab', { name: /Team Live Chat/ }));
     expect(screen.getByText('Team Live Chat is private')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Type team sync updates' })).toBeNull();
@@ -456,7 +458,7 @@ describe('PostCard: the five-tab workspace', () => {
   it('opens Team Live Chat to a tagged team member', () => {
     render(
       <PostCard
-        post={{ ...base, mine: false, details: { teamMembers: 'Rohan Sharma (Mechatronics), Vikram Malhotra' } }}
+        post={{ ...base, postType: 'ug_stem_project', mine: false, details: { teamMembers: 'Rohan Sharma (Mechatronics), Vikram Malhotra' } }}
         viewerName="vikram malhotra"
       />,
     );
@@ -491,7 +493,7 @@ describe('PostCard: the five-tab workspace', () => {
   });
 
   it('says so when a post has nothing for the blogs and hub panels', () => {
-    card({ details: {} });
+    card({ postType: 'ug_stem_project', details: {} });
     fireEvent.click(screen.getByRole('tab', { name: /Research Blogs/ }));
     expect(screen.getByText(/No research blogs or notes/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /Code & Document Hub/ }));
@@ -506,6 +508,25 @@ describe('PostCard: the five-tab workspace', () => {
     );
     expect(screen.getByRole('link', { name: /LinkedIn/ }).getAttribute('href')).toMatch(/^https:\/\/www\.linkedin\.com\//);
     expect(screen.getByRole('link', { name: /WhatsApp/ }).getAttribute('href')).toMatch(/^https:\/\/wa\.me\//);
+  });
+
+  it('shows only Public Reviews and Share & Promote on job and internship openings', () => {
+    for (const postType of ['job_opening', 'internship_opening']) {
+      const view = card({ postType, details: { company: 'Acme', applyLink: 'https://acme.example/apply' } });
+      const tabs = within(screen.getByRole('tablist', { name: 'Project workspace' })).getAllByRole('tab');
+      expect(tabs.map((tab) => tab.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['💬 Public Reviews', '📣 Share & Promote']);
+      // The apply action and the review box stay.
+      expect(screen.getByRole('link', { name: /^Apply now/ })).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Post a peer review observation' })).toBeInTheDocument();
+      view.unmount();
+    }
+  });
+
+  it('keeps the workspace off other non-project types too (a hackathon)', () => {
+    card({});
+    expect(screen.queryByRole('tab', { name: /Team Live Chat/ })).toBeNull();
+    expect(screen.queryByRole('tab', { name: /Research Blogs/ })).toBeNull();
+    expect(screen.queryByRole('tab', { name: /Code & Document Hub/ })).toBeNull();
   });
 
   it('moves between tabs with the arrow keys', () => {

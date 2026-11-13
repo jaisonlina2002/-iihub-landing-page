@@ -80,6 +80,15 @@ export const USER_ACTIONS = [
   // session, from their own settings.
   'login_activity_session_revoked',
   'login_activity_sessions_revoked',
+  // Document access control (Update 2): the owner choosing who may read a
+  // file, a reader asking, and every watermarked copy handed out (the trace
+  // behind the watermark's id).
+  'attachment_access_change',
+  'document_access_request',
+  'document_access_approve',
+  'document_access_reject',
+  'document_access_revoke',
+  'document_download',
 ] as const;
 
 export type UserActionKind = (typeof USER_ACTIONS)[number];

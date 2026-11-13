@@ -82,6 +82,7 @@ model User {
   postLikes       PostLike[]
   postReshares    PostReshare[]
   postComments    PostComment[]
+  documentAccessRequests DocumentAccessRequest[] @relation("DocumentAccessRequester")
 notificationPreference NotificationPreference?
   @@index([institutionId])
   affiliations        OrgAffiliation[]     @relation("UserAffiliations")
@@ -408,6 +409,7 @@ model Post {
   reshares    PostReshare[]
   stats       PostStats?
   comments    PostComment[]
+  documentAccessRequests DocumentAccessRequest[]
 
   // NOTE: the indexes that matter for the feed and the drafts list are PARTIAL,
   // and Prisma cannot express a partial index, so they live in raw SQL
@@ -441,12 +443,44 @@ model PostAttachment {
   sizeBytes   Int      @map("size_bytes")
   uploadedBy  String   @map("uploaded_by") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  /// open | on_request. 'on_request': only the post's managers download it
+  /// directly; anyone else needs an approved document_access_requests row and a
+  /// short-lived signed token (PDFs are watermarked). CHECK in the migration.
+  access      String   @default("open") @db.VarChar(12)
 
-  post     Post @relation(fields: [postId], references: [id], onDelete: Cascade)
-  uploader User @relation(fields: [uploadedBy], references: [id])
+  post           Post                    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  uploader       User                    @relation(fields: [uploadedBy], references: [id])
+  accessRequests DocumentAccessRequest[]
 
   @@unique([postId, storageRef])
   @@map("post_attachments")
+}
+
+/// A reader asking a post's owner for one 'on_request' attachment. One row per
+/// (attachment, requester): pending -> approved | rejected; approved -> revoked.
+/// A rejected or revoked row may go back to pending after a cool-down. The
+/// post's owning account is copied in so the owner's inbox is one index range.
+/// Retention: deleted with the attachment or post (FK cascade) and with the
+/// requester's account (account deletion). Indexes are in the migration.
+model DocumentAccessRequest {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  attachmentId     String    @map("attachment_id") @db.Uuid
+  postId           String    @map("post_id") @db.Uuid
+  ownerAccountType String    @map("owner_account_type") @db.VarChar(20)
+  ownerAccountId   String    @map("owner_account_id") @db.Uuid
+  requesterId      String    @map("requester_id") @db.Uuid
+  status           String    @default("pending") @db.VarChar(10) // pending | approved | rejected | revoked
+  decidedBy        String?   @map("decided_by") @db.Uuid // not a foreign key: kept if the decider leaves
+  decidedAt        DateTime? @map("decided_at") @db.Timestamptz
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @default(now()) @map("updated_at") @db.Timestamptz
+
+  attachment PostAttachment @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
+  post       Post           @relation(fields: [postId], references: [id], onDelete: Cascade)
+  requester  User           @relation("DocumentAccessRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+
+  @@unique([attachmentId, requesterId])
+  @@map("document_access_requests")
 }
 
 // Append-only credit ledger (a DB trigger rejects UPDATE and DELETE, like
@@ -502,11 +536,16 @@ model PostComment {
   postId    String    @map("post_id") @db.Uuid
   authorId  String    @map("author_id") @db.Uuid
   body      String    @db.VarChar(1000)
+  /// The top-level comment this replies to; NULL for a top-level comment.
+  /// One level deep: a reply to a reply is stored under the same root.
+  parentId  String?   @map("parent_id") @db.Uuid
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
   deletedAt DateTime? @map("deleted_at") @db.Timestamptz
 
-  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
-  author User @relation(fields: [authorId], references: [id])
+  post    Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author  User          @relation(fields: [authorId], references: [id])
+  parent  PostComment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies PostComment[] @relation("CommentReplies")
 
   @@index([postId, createdAt])
   @@map("post_comments")

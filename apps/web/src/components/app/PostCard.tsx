@@ -12,6 +12,7 @@ import Glyph from "./Glyph";
 import ProfileDrawer from "./ProfileDrawer";
 import PostAuthorsDrawer from "./PostAuthorsDrawer";
 import PostCardTabs from "./PostCardTabs";
+import PostOptionsMenu from "./PostOptionsMenu";
 import PostMedia from "./PostMedia";
 import { ArrowRight, CalendarDays, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Timer, Users } from "lucide-react";
 import { formatDate } from "@/lib/preferences";
@@ -150,10 +151,13 @@ function Inline({ items }: { items: CardFact[] }) {
 export default function PostCard({
   post,
   onOpen,
+  onDelete,
   viewerName,
 }: {
   post: FeedPost;
   onOpen?: (postId: string, options?: { comment?: boolean }) => void;
+  /** The feed's optimistic delete (removes the card, puts it back on failure). */
+  onDelete?: (postId: string) => Promise<void>;
   /** The signed-in person's name, so Team Live Chat can admit the tagged team members too. */
   viewerName?: string;
 }) {
@@ -348,6 +352,9 @@ export default function PostCard({
                 {PillIcon ? <PillIcon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" /> : null}
                 <span>{pillText}</span>
               </span>
+            ) : null}
+            {post.mine ? (
+              <PostOptionsMenu postId={post.id} postTitle={post.title ?? typeName} onDelete={onDelete} />
             ) : null}
           </div>
         </div>
@@ -555,8 +562,8 @@ export default function PostCard({
           </div>
         ) : null}
 
-        {/* Tags, with "Edit Project" at the right on the author's own post */}
-        {tags.length > 0 || post.mine ? (
+        {/* Tags; the author's own post carries its options menu in the header. */}
+        {tags.length > 0 ? (
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             {tags.length > 0 ? (
               <ul aria-label="Tags" className="flex flex-wrap items-center gap-1.5">
@@ -572,17 +579,6 @@ export default function PostCard({
             ) : (
               <span aria-hidden="true" className="min-w-0" />
             )}
-            {/* Only the post's own author ever sees this: the server answers
-                `mine` (its currentUserId === post.authorId), never either id. */}
-            {post.mine ? (
-              <Link
-                href={`/create?draft=${post.id}`}
-                className="relative z-10 inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#c3ceec] bg-white px-3 py-1.5 text-[13px] font-semibold text-[#0b1c30] shadow-sm transition hover:border-[#b8b3ff] hover:text-[#3525cd] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
-              >
-                <Glyph d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" className="h-3.5 w-3.5" />
-                Edit Project
-              </Link>
-            ) : null}
           </div>
         ) : null}
 

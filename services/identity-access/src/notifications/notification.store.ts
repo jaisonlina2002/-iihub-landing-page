@@ -117,7 +117,15 @@ export class NotificationStore implements OnModuleInit, OnModuleDestroy {
   private held = false;
 
   async onModuleInit(): Promise<void> {
-    await this.collection();
+    try {
+      await this.collection();
+    } catch (error) {
+      // MongoDB may not be up yet, or may be briefly unreachable. The rest of
+      // the API does not depend on it, so the store waits instead of taking
+      // the whole service down; `collection()` clears its promise on failure,
+      // so the next notification call reconnects.
+      this.logger.warn(`Notification store is not ready yet: ${(error as Error).message}`);
+    }
   }
 
   async onModuleDestroy(): Promise<void> {

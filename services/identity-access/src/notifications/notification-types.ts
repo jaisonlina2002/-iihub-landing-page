@@ -5,6 +5,12 @@ export const NotificationType = {
   POST_LIKED: 'post_liked',
   COMMENT: 'comment',
   MENTION: 'mention',
+  /** Someone replied to a review thread you wrote in or own the post of. */
+  COMMENT_REPLY: 'comment_reply',
+  /** Someone asked for one of your 'on request' files. */
+  DOCUMENT_ACCESS_REQUEST: 'document_access_request',
+  /** Your request for a file was approved, declined or withdrawn by the owner. */
+  DOCUMENT_ACCESS_DECIDED: 'document_access_decided',
   POST_PUBLISHED: 'post_published',
   APPLICATION_ACCEPTED: 'application_accepted',
   APPLICATION_REJECTED: 'application_rejected',
@@ -43,6 +49,7 @@ export const PREFERENCE_FOR_TYPE = {
   [NotificationType.POST_LIKED]: 'inAppLikes',
   [NotificationType.COMMENT]: 'inAppComments',
   [NotificationType.MENTION]: 'inAppComments',
+  [NotificationType.COMMENT_REPLY]: 'inAppComments',
   [NotificationType.CONNECTION_REQUEST]: 'inAppConnections',
   [NotificationType.CONNECTION_ACCEPTED]: 'inAppConnections',
   [NotificationType.CONNECTION_DECLINED]: 'inAppConnections',

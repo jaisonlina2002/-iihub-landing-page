@@ -42,6 +42,7 @@ export function attachmentsOf(post: FeedPost): FeedAttachment[] | null {
         contentType: typeof a.contentType === "string" ? a.contentType : "",
         sizeBytes: typeof a.sizeBytes === "number" ? a.sizeBytes : 0,
         clean: a.clean === true,
+        access: a.access === "on_request" ? "on_request" : "open",
       },
     ];
   });
@@ -122,8 +123,9 @@ export default function PostMedia({ post, caption }: { post: FeedPost; caption: 
   const list = attachmentsOf(post);
 
   if (list) {
-    const images = list.filter((a) => a.clean && isImageAttachment(a));
-    const docs = list.filter((a) => !isImageAttachment(a));
+    // An "on request" picture is not served to readers, so it is counted as a file.
+    const images = list.filter((a) => a.clean && isImageAttachment(a) && a.access !== "on_request");
+    const docs = list.filter((a) => !isImageAttachment(a) || a.access === "on_request");
     // Anything displayable is drawn here; nothing left (every file still
     // waiting for the scan) falls through to the cover and the count below.
     if (images.length > 0 || docs.length > 0) {

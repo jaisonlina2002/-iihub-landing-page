@@ -121,6 +121,18 @@ export const RATE_LIMITS = {
     maxAttempts: 6000,
     windowSeconds: 60,
   },
+  // Asking a post's owner for a file (Update 2): each request notifies the
+  // owner, so it is the spam vector. Keyed by the person.
+  DOCUMENT_ACCESS_REQUEST: {
+    maxAttempts: 10,
+    windowSeconds: 60 * 60,
+  },
+  // Watermarked downloads: each one loads and rewrites a PDF of up to 50 MB in
+  // this process, so a person gets a handful, not the USER budget.
+  DOCUMENT_DOWNLOAD: {
+    maxAttempts: 20,
+    windowSeconds: 10 * 60,
+  },
   // The floor for unauthenticated traffic on routes with no bucket of their
   // own (health, refresh, public pages). Also a tripwire, not a control.
   // Switched off in test runs (NODE_ENV === 'test') so jest suites that

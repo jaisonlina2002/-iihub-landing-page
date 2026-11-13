@@ -133,6 +133,17 @@ export const discardDraft = async (id: string) => {
   await call<null>('DELETE', `/api/posts/${id}`);
 };
 
+/**
+ * Deletes one of your posts, draft or published, through the same route as
+ * discardDraft. The service is expected to SOFT-delete a published post (it
+ * leaves the feed and the author's lists, the row and its engagement stay for
+ * audit) and to answer 403 to anyone but the author or an admin. A refusal
+ * comes back as a PostsError with the server's own words.
+ */
+export const deletePost = async (id: string) => {
+  await call<null>('DELETE', `/api/posts/${id}`);
+};
+
 /** Publishes and spends one credit. A repeat answers the same post with `charged: false`. */
 export const publishPost = (id: string) =>
   call<{ post: PostRecord; charged: boolean }>('POST', `/api/posts/${id}/publish`);

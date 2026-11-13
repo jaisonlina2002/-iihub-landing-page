@@ -570,12 +570,21 @@ const draftsView = tab === "drafts";
                     <p className="px-1 text-xs font-medium text-[#565e74]" aria-live="polite">
                       Showing {(displayedPosts ?? feed.posts).length} of {feed.total} {feed.total === 1 ? "post" : "posts"}
                     </p>
+                    {feed.notice ? (
+                      <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+                        <span>{feed.notice}</span>
+                        <button type="button" onClick={feed.dismissNotice} className="shrink-0 cursor-pointer font-semibold underline">
+                          Dismiss
+                        </button>
+                      </div>
+                    ) : null}
                     <div className="space-y-5" data-testid="feed-list">
                       {(displayedPosts ?? feed.posts).map((p) => (
                         <PostCard
                           key={`${p.id}:${fresh[p.id] ? JSON.stringify(fresh[p.id]) : ""}`}
                           post={fresh[p.id] ? { ...p, stats: fresh[p.id] } : p}
                           onOpen={(id, o) => setOpened({ id, comment: o?.comment === true })}
+                          onDelete={feed.deletePost}
                           viewerName={fullName || me?.username || ""}
                         />
                       ))}

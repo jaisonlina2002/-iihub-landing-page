@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   FileText,
   GraduationCap,
+  Lock,
   MessageCircle,
   MessageSquare,
   ShieldCheck,
@@ -69,6 +70,21 @@ export const NOTIFICATION_CONFIG: Record<
     label: 'You were mentioned',
     Icon: AtSign,
     href: `${baseHref(notification)}#comment`,
+  }),
+  comment_reply: (notification) => ({
+    label: 'New reply',
+    Icon: MessageCircle,
+    href: `${baseHref(notification)}#comments`,
+  }),
+  document_access_request: () => ({
+    label: 'File request',
+    Icon: Lock,
+    href: '/document-requests',
+  }),
+  document_access_decided: (notification) => ({
+    label: 'File request update',
+    Icon: Lock,
+    href: baseHref(notification),
   }),
   post_published: (notification) => ({
     label: 'New post',
@@ -167,6 +183,8 @@ export interface NotificationHeadline {
 const ACTIONS: Record<string, { text: string; quote?: boolean }> = {
   comment: { text: 'reviewed your post', quote: true },
   mention: { text: 'mentioned you in a review', quote: true },
+  comment_reply: { text: 'replied to a review', quote: true },
+  document_access_request: { text: 'asked for one of your files' },
   post_liked: { text: 'liked your post' },
   post_published: { text: 'shared a new post' },
   connection_request: { text: 'sent you a connection request' },

@@ -9,7 +9,8 @@ import { FEED_ROUTE, parsePost, type FeedPost } from '@/lib/api/feed';
  *
  *   POST/DELETE /api/feed/:id/like        { stats }
  *   POST/DELETE /api/feed/:id/reshare     { stats }
- *   GET/POST    /api/feed/:id/comments    { comments } / { comment }
+ *   GET/POST    /api/feed/:id/comments    { comments, nextCursor } / { comment }
+ *   GET/POST    /api/feed/:id/comments/:commentId/replies  { replies, nextCursor } / { comment }
  *   DELETE      /api/feed/:id/comments/:commentId
  *   GET         /api/feed/:id             { post }
  */
@@ -30,6 +31,16 @@ export interface PostComment {
   createdAt: string;
   author: { displayName: string; avatarUrl: string | null };
   mine: boolean;
+  /** The top-level comment this replies to; null for a top-level comment (older servers send none). */
+  parentId: string | null;
+  /** Live replies under a top-level comment; 0 on a reply and on older servers. */
+  replyCount: number;
+}
+
+/** One page of replies under a comment, oldest first. */
+export interface ReplyPage {
+  replies: PostComment[];
+  nextCursor: string | null;
 }
 
 /** The longest comment the server accepts. */
@@ -74,7 +85,32 @@ function parseComment(raw: unknown): PostComment | null {
     createdAt: r['createdAt'],
     author: { displayName: a['displayName'], avatarUrl: typeof a['avatarUrl'] === 'string' ? a['avatarUrl'] : null },
     mine: r['mine'] === true,
+    parentId: typeof r['parentId'] === 'string' ? r['parentId'] : null,
+    replyCount:
+      typeof r['replyCount'] === 'number' && Number.isFinite(r['replyCount']) && r['replyCount'] > 0
+        ? Math.floor(r['replyCount'])
+        : 0,
   };
+}
+
+/** Replies under one top-level comment, 20 at a time. */
+export async function fetchReplies(postId: string, commentId: string, cursor?: string | null): Promise<ReplyPage> {
+  const { data } = await apiClient.get(`${FEED_ROUTE}/${postId}/comments/${commentId}/replies`, {
+    params: cursor ? { cursor } : undefined,
+  });
+  const r = (data ?? {}) as { replies?: unknown; nextCursor?: unknown };
+  return {
+    replies: Array.isArray(r.replies) ? r.replies.map(parseComment).filter((c): c is PostComment => c !== null) : [],
+    nextCursor: typeof r.nextCursor === 'string' ? r.nextCursor : null,
+  };
+}
+
+/** Reply to a comment or to a reply; the server files it under the top-level comment. */
+export async function addReply(postId: string, commentId: string, body: string): Promise<PostComment> {
+  const { data } = await apiClient.post(`${FEED_ROUTE}/${postId}/comments/${commentId}/replies`, { body });
+  const comment = parseComment((data as { comment?: unknown } | null)?.comment);
+  if (!comment) throw new ApiError('The server answered in a shape this screen does not understand.');
+  return comment;
 }
 
 export async function fetchComments(postId: string): Promise<PostComment[]> {
@@ -102,6 +138,8 @@ export interface PostAttachment {
   sizeBytes: number;
   /** Only a clean file can be opened or downloaded. */
   clean: boolean;
+  /** 'on_request': readers ask the owner first and download a watermarked copy. */
+  access: 'open' | 'on_request';
 }
 
 export interface PostDetail extends FeedPost {
@@ -122,6 +160,7 @@ function parseAttachments(raw: unknown): PostAttachment[] {
       contentType: r['contentType'],
       sizeBytes: typeof r['sizeBytes'] === 'number' ? r['sizeBytes'] : 0,
       clean: r['scanStatus'] === 'clean',
+      access: r['access'] === 'on_request' ? 'on_request' : 'open',
     });
   }
   return out;

@@ -136,6 +136,8 @@ export interface FeedAttachment {
   sizeBytes: number;
   /** True once the virus scan passed; only clean files are ever shown or linked. */
   clean: boolean;
+  /** 'on_request': readers ask the owner first (older servers send none, read as open). */
+  access?: 'open' | 'on_request';
 }
 
 /** Where an attachment's file is served from (the session cookie is sent with it). */
@@ -283,6 +285,7 @@ function parseAttachments(raw: unknown): FeedAttachment[] | undefined {
       contentType: typeof a['contentType'] === 'string' ? a['contentType'] : '',
       sizeBytes: typeof a['sizeBytes'] === 'number' && a['sizeBytes'] >= 0 ? Math.floor(a['sizeBytes']) : 0,
       clean: a['scanStatus'] === 'clean',
+      access: a['access'] === 'on_request' ? 'on_request' : 'open',
     }];
   });
 }
