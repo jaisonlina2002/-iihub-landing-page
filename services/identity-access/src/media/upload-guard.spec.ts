@@ -133,9 +133,19 @@ describe('upload security guard (M2-5-PST-03 support)', () => {
       expect(await call('xss.jpg', 'image/jpeg', evil)).toMatchObject({ ok: false });
     });
 
-    it('refuses a PE executable glued onto a WEBP', async () => {
-      const evil = Buffer.concat([webp, Buffer.from('MZ\x90\x00\x03')]);
-      expect(await call('trojan.webp', 'image/webp', evil)).toMatchObject({ ok: false });
+    it('takes an MZ run inside a WEBP as picture data, not a trojan', async () => {
+      // The two bytes MZ are ordinary data inside a picture: a whole-file scan
+      // for them refuses every large photo on earth. A real executable cannot
+      // pose as one either - the byte signature decides the type, and a PE
+      // never starts with RIFF/WEBP.
+      const picture = Buffer.concat([webp, Buffer.from('MZ\x90\x00\x03')]);
+      expect(await call('photo.webp', 'image/webp', picture)).toMatchObject({ ok: true });
+    });
+
+    it('refuses a file that IS an executable, whatever it is named', async () => {
+      const exe = Buffer.from('MZ\x90\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00');
+      // No allowed family's signature matches it, so it is refused outright.
+      expect(await call('setup.png', 'image/png', exe)).toMatchObject({ ok: false });
     });
 
     it('refuses PDFs that carry JavaScript, launches or acroform tricks', async () => {
@@ -224,6 +234,16 @@ describe('upload security guard (M2-5-PST-03 support)', () => {
       } finally {
         await rm(dir, { recursive: true, force: true });
       }
+    });
+
+    it('accepts a large picture whose pixels carry the MZ run', async () => {
+      // The two bytes MZ inside a multi-megabyte image are ordinary data, not
+      // a disguised executable: a whole-file scan for them refuses every real
+      // photo. A PE is already impossible here - the signature decides the
+      // type, and a PE never starts with a PNG's bytes.
+      const filler = Buffer.alloc(2 * 1024 * 1024, 0x41);
+      const result = await guardFile('photo.png', 'image/png', Buffer.concat([png, filler, Buffer.from('MZ')]));
+      expect(result.ok).toBe(true);
     });
 
     it('refuses an archive that carries an executable', async () => {

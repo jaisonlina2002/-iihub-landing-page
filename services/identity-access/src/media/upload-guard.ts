@@ -28,9 +28,13 @@ import {
  *                   refusal, which kills the "rename png to pdf" tricks;
  *  - payloads:      files whose content carries attack surface beyond their
  *                   type are refused outright - script/PHP code inside an
- *                   image, PE/MZ executables posing as media, and PDFs with
- *                   JavaScript, embedded launches or acroform macro action
- *                   tags that drive PDF-reader exploits;
+ *                   image, and PDFs with JavaScript, embedded launches or
+ *                   acroform macro action tags that drive PDF-reader exploits.
+ *                   An executable cannot pose as an image here: the byte
+ *                   signature decides the type, and a PE never starts with a
+ *                   PNG's or a JPEG's. Grepping a whole picture for the
+ *                   two-byte MZ run would refuse every large photo on earth -
+ *                   those two bytes are ordinary data inside an image.
  *  - archives:      a ZIP is opened and READ (never unpacked) so the files it
  *                   carries are judged too: an executable or a script inside
  *                   an archive is refused, a name that escapes its folder is
@@ -133,7 +137,6 @@ const asc = (text: string) => text.split('').map((c) => c.charCodeAt(0));
 const HOSTILE = {
   php: Buffer.from(asc('<?php')),
   scriptTag: Buffer.from(asc('<script')),
-  peExecutable: Buffer.from([0x4d, 0x5a]),
 } as const;
 
 /**
@@ -166,14 +169,14 @@ export const BASE_TYPES: AllowedType[] = [
     kind: 'png',
     extensions: ['png'],
     signature: [{ offset: 0, bytes: Buffer.from(asc('\x89PNG\r\n\x1a\n')) }],
-    hostileSignatures: [HOSTILE.php, HOSTILE.scriptTag, HOSTILE.peExecutable],
+    hostileSignatures: [HOSTILE.php, HOSTILE.scriptTag],
   },
   {
     mime: 'image/jpeg',
     kind: 'jpg',
     extensions: ['jpg', 'jpeg'],
     signature: [{ offset: 0, bytes: Buffer.from([0xff, 0xd8, 0xff]) }],
-    hostileSignatures: [HOSTILE.php, HOSTILE.scriptTag, HOSTILE.peExecutable, Buffer.from(asc('%PDF-'))],
+    hostileSignatures: [HOSTILE.php, HOSTILE.scriptTag, Buffer.from(asc('%PDF-'))],
   },
   {
     mime: 'image/webp',
@@ -183,7 +186,7 @@ export const BASE_TYPES: AllowedType[] = [
       { offset: 0, bytes: Buffer.from(asc('RIFF')) },
       { offset: 8, bytes: Buffer.from(asc('WEBP')) },
     ],
-    hostileSignatures: [HOSTILE.php, HOSTILE.scriptTag, HOSTILE.peExecutable],
+    hostileSignatures: [HOSTILE.php, HOSTILE.scriptTag],
   },
   {
     // PDF reader exploits ride /JavaScript, /JS, /Launch, /OpenAction and
@@ -194,7 +197,7 @@ export const BASE_TYPES: AllowedType[] = [
     extensions: ['pdf'],
     signature: [{ offset: 0, bytes: Buffer.from(asc('%PDF-')) }],
     hostileSignatures: [
-      HOSTILE.php, HOSTILE.scriptTag, HOSTILE.peExecutable,
+      HOSTILE.php, HOSTILE.scriptTag,
       Buffer.from(asc('/JavaScript')), Buffer.from(asc('/JS')),
       Buffer.from(asc('/Launch')), Buffer.from(asc('/OpenAction')),
       Buffer.from(asc('/AcroForm')),
@@ -235,7 +238,7 @@ export const ATTACHMENT_TYPES: AllowedType[] = [
     declaredTypes: ['application/pdf', 'application/x-pdf', 'application/force-download', 'application/octet-stream'],
     signature: [{ offset: 0, bytes: Buffer.from(asc('%PDF-')) }],
     hostileSignatures: [
-      HOSTILE.php, HOSTILE.scriptTag, HOSTILE.peExecutable,
+      HOSTILE.php, HOSTILE.scriptTag,
       Buffer.from(asc('/JavaScript')), Buffer.from(asc('/JS')),
       Buffer.from(asc('/Launch')), Buffer.from(asc('/OpenAction')),
       Buffer.from(asc('/AcroForm')),
@@ -247,7 +250,7 @@ export const ATTACHMENT_TYPES: AllowedType[] = [
     extensions: ['png'],
     declaredTypes: ['image/png'],
     signature: [{ offset: 0, bytes: PNG_SIGNATURE }],
-    hostileSignatures: [HOSTILE.php, HOSTILE.scriptTag, HOSTILE.peExecutable],
+    hostileSignatures: [HOSTILE.php, HOSTILE.scriptTag],
   },
   {
     mime: 'image/jpeg',
@@ -255,7 +258,7 @@ export const ATTACHMENT_TYPES: AllowedType[] = [
     extensions: ['jpg', 'jpeg'],
     declaredTypes: ['image/jpeg'],
     signature: [{ offset: 0, bytes: Buffer.from([0xff, 0xd8, 0xff]) }],
-    hostileSignatures: [HOSTILE.php, HOSTILE.scriptTag, HOSTILE.peExecutable, Buffer.from(asc('%PDF-'))],
+    hostileSignatures: [HOSTILE.php, HOSTILE.scriptTag, Buffer.from(asc('%PDF-'))],
   },
   {
     mime: 'image/webp',
@@ -266,7 +269,7 @@ export const ATTACHMENT_TYPES: AllowedType[] = [
       { offset: 0, bytes: Buffer.from(asc('RIFF')) },
       { offset: 8, bytes: Buffer.from(asc('WEBP')) },
     ],
-    hostileSignatures: [HOSTILE.php, HOSTILE.scriptTag, HOSTILE.peExecutable],
+    hostileSignatures: [HOSTILE.php, HOSTILE.scriptTag],
   },
   {
     mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -331,7 +334,7 @@ export const RESUME_TYPES: AllowedType[] = [
     declaredTypes: ['application/pdf', 'application/x-pdf', 'application/force-download', 'application/octet-stream'],
     signature: [{ offset: 0, bytes: Buffer.from(asc('%PDF-')) }],
     hostileSignatures: [
-      HOSTILE.php, HOSTILE.scriptTag, HOSTILE.peExecutable,
+      HOSTILE.php, HOSTILE.scriptTag,
       Buffer.from(asc('/JavaScript')), Buffer.from(asc('/JS')),
       Buffer.from(asc('/Launch')), Buffer.from(asc('/OpenAction')),
       Buffer.from(asc('/AcroForm')),

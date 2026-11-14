@@ -74,6 +74,25 @@ describe('PostOptionsMenu', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   });
 
+  it('draws the menu outside the card, so the card cannot cut it off', () => {
+    render(
+      <div data-testid="card" className="overflow-hidden">
+        <PostOptionsMenu postId="p1" postTitle="Soil sensors" />
+      </div>,
+    );
+    openMenu();
+    const menu = screen.getByRole('menu');
+    const card = screen.getByTestId('card');
+    // The menu lives on the body, not inside the card: the card clips its own
+    // corners, and the badge under the button would paint over it.
+    expect(card.contains(menu)).toBe(false);
+    expect(menu.className).toMatch(/fixed/);
+    expect(menu.className).toMatch(/z-\[80\]/);
+    // A solid menu: the options are never seen through anything.
+    expect(menu.className).toMatch(/bg-white/);
+    expect(menu.className).not.toMatch(/bg-white\/\d/);
+  });
+
   it('never lets a click reach the card (the post must not open)', () => {
     const outer = jest.fn();
     render(
