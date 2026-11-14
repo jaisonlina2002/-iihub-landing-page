@@ -12,6 +12,9 @@
 //      created and migrated by `npm run migrate:deploy`.
 import 'dotenv/config';
 
+import path from 'node:path';
+import os from 'node:os';
+
 const isCi = process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true';
 
 if (process.env.TEST_DATABASE_URL) {
@@ -48,3 +51,24 @@ if (isCi && !process.env.I2HUB_TEST_WORKER_DB) {
   process.env.MONGO_DB = 'iihub_test';
 }
 process.env.MONGO_POOL_SIZE ??= '5';
+
+/**
+ * The attachment storage, for the tests only.
+ *
+ * A suite that boots the whole service also starts its attachment cleanup
+ * sweep, and that sweep deletes stored files no row in ITS database
+ * references. Pointed at the development folder, a test run reads the
+ * development database's rows (it has none) and concludes that a developer's
+ * uploaded pictures are orphans - and deletes them. The pictures are then
+ * "missing" in the feed, and the card shows "1 file attached" instead.
+ *
+ * So the tests get a folder of their own, per run and per worker. A suite
+ * that wants a specific root sets POST_ATTACHMENTS_DIR itself, in beforeAll,
+ * and keeps it: this line only decides the default.
+ */
+process.env.POST_ATTACHMENTS_DIR = path.join(
+  os.tmpdir(),
+  'iihub_test_attachments',
+  process.env.I2HUB_TEST_RUN_ID ?? 'x',
+  process.env.JEST_WORKER_ID ?? '1',
+);
