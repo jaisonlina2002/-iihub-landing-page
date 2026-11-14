@@ -4,6 +4,8 @@
  * writes their own organisation: the server finds it from the session.
  */
 
+import { markSigningOut } from '@/lib/session-ended';
+
 import { API_BASE_URL } from './client';
 import { safeServerText, statusMessage } from './user-message';
 
@@ -259,6 +261,7 @@ export const getPublicPage = (kind: OrgKind, slug: string) =>
 
 /** Ends the signed-in session (the same route members use). */
 export async function signOutOrg(): Promise<void> {
+  markSigningOut();
   try {
     await fetch(`${API_BASE_URL}/api/auth/logout`, {
       method: 'POST',

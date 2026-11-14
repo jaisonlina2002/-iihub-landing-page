@@ -138,6 +138,7 @@ describe('LoginView (redesigned sign-in)', () => {
   describe('the banners above the form', () => {
     it.each([
       [{ sessionExpired: true }, /session expired/i],
+      [{ sessionExpired: true, signedOutElsewhere: true }, /signed out from another device/i],
       [{ pendingApproval: true }, /waiting for approval/i],
       [{ verified: true }, /account verified/i],
       [{ googleNotice: 'cancelled' as const }, /google sign-in was cancelled/i],
