@@ -47,3 +47,20 @@ export const SESSION_EXPIRED_MESSAGE = 'Session Expired - Please Login Again';
 
 /** One Redis hash per user; each field is a session id. */
 export const sessionKey = (userId: string): string => `session:${userId}`;
+
+/**
+ * Redis pub/sub channel announcing that sessions ended on purpose: a device
+ * terminated from Settings, "sign out of all devices", a password reset, or the
+ * oldest session evicted by a new sign-in. Every API instance listens and tells
+ * the browser of that session to sign out at once, instead of waiting for its
+ * next request to fail (the socket gateway does this).
+ *
+ * Message: JSON `{ userId, sessionIds }`; `sessionIds: null` means every session
+ * of that user.
+ */
+export const SESSION_ENDED_CHANNEL = 'session-ended';
+
+export interface SessionEndedMessage {
+  userId: string;
+  sessionIds: string[] | null;
+}

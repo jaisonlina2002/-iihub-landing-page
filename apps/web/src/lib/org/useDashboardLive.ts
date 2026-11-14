@@ -5,6 +5,7 @@ import { io, type Socket } from 'socket.io-client';
 
 import { API_BASE_URL } from '@/lib/api/client';
 import type { NotificationItem } from '@/lib/api/notifications';
+import { handleSessionEnded, SESSION_ENDED_EVENT } from '@/lib/session-ended';
 
 /** live: pushes arrive. reconnecting: the socket dropped and figures refresh by polling. */
 export type LiveStatus = 'connecting' | 'live' | 'reconnecting';
@@ -73,6 +74,8 @@ export function useDashboardLive({
       startPolling();
     };
     socket.on('disconnect', down);
+    // This session was ended from another device: leave for the sign-in page now.
+    socket.on(SESSION_ENDED_EVENT, handleSessionEnded);
     socket.on('connect_error', down);
     socket.on('dashboard:changed', refresh);
     socket.on('notification:new', (payload: { latest?: NotificationItem | null }) => {

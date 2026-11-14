@@ -73,9 +73,9 @@ describe('SessionsCard', () => {
 
   it('lists every device, this one first and marked Current, with the masked network only', async () => {
     render(<SessionsCard />);
-    await waitFor(() => expect(screen.getByText('Chrome on Windows')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Safari on iPhone')).toBeInTheDocument());
 
-    const devices = within(screen.getByRole('list', { name: 'Devices signed in' })).getAllByRole('listitem');
+    const devices = within(screen.getByRole('table', { name: 'Devices signed in' })).getAllByRole('row').slice(1);
     expect(devices).toHaveLength(2);
     expect(devices[0]).toHaveTextContent('Chrome on Windows');
     expect(devices[0]).toHaveTextContent('Current');
@@ -86,22 +86,42 @@ describe('SessionsCard', () => {
     expect(screen.queryByText(/203\.0\.113\.42/)).toBeNull();
   });
 
-  it('gives every device its own Sign out; on this device it is an ordinary sign-out', async () => {
+  it('gives every device a menu with Terminate; on this device it is an ordinary sign-out', async () => {
     render(<SessionsCard />);
     await waitFor(() => expect(screen.getByText('Safari on iPhone')).toBeInTheDocument());
 
-    await userEvent.click(screen.getByRole('button', { name: 'Sign out Safari on iPhone' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Options for Safari on iPhone' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Terminate' }));
     await waitFor(() => expect(signOutSession).toHaveBeenCalledWith('s-2'));
     expect(push).not.toHaveBeenCalled();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Sign out of this device' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Options for this device' }));
+    expect(screen.queryByRole('menuitem', { name: "This wasn't me" })).toBeNull();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Terminate' }));
     await waitFor(() => expect(signOutOrg).toHaveBeenCalled());
     expect(push).toHaveBeenCalledWith('/login');
   });
 
+  it("signs a device out and points to the password on \"This wasn't me\"", async () => {
+    const target = document.createElement('div');
+    target.id = 'password-security';
+    target.scrollIntoView = jest.fn();
+    document.body.appendChild(target);
+    render(<SessionsCard />);
+    await waitFor(() => expect(screen.getByText('Safari on iPhone')).toBeInTheDocument());
+
+    await userEvent.click(screen.getByRole('button', { name: 'Options for Safari on iPhone' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: "This wasn't me" }));
+    await waitFor(() => expect(signOutSession).toHaveBeenCalledWith('s-2'));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Change your password now'));
+    expect(target.scrollIntoView).toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    target.remove();
+  });
+
   it('signs out of all devices only after asking, this one included', async () => {
     render(<SessionsCard />);
-    await waitFor(() => expect(screen.getByText('Chrome on Windows')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Safari on iPhone')).toBeInTheDocument());
 
     await userEvent.click(screen.getByRole('button', { name: 'Sign out of all devices' }));
     expect(signOutOtherSessions).not.toHaveBeenCalled();
@@ -118,10 +138,12 @@ describe('SessionsCard', () => {
 
   it('shows failed sign-ins as well as successful ones', async () => {
     render(<SessionsCard />);
-    await waitFor(() => expect(screen.getByText('Failed')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/Failed sign-in/)).toBeInTheDocument());
     const items = within(screen.getByRole('list', { name: 'Recent sign-ins' })).getAllByRole('listitem');
-    expect(items[0]).toHaveTextContent('Failed sign-in');
-    expect(items[1]).toHaveTextContent('Signed in');
+    expect(items[0]).toHaveTextContent('Failed sign-in · Firefox on Linux');
+    // A successful sign-in is just the device, place and time.
+    expect(items[1]).toHaveTextContent('Chrome on Windows · 203.0.113.x network');
+    expect(items[1]).not.toHaveTextContent('Failed');
   });
 
   it('shows the latest three sign-ins, the rest on request, and says when a failure is further down', async () => {
@@ -163,5 +185,23 @@ describe('SessionsCard', () => {
     fetchSessions.mockRejectedValue(new Error('Network down'));
     render(<SessionsCard />);
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Network down'));
+  });
+  it('shows the city of each device and sign-in when the server knows it, with the network as a tooltip', async () => {
+    fetchSessions.mockResolvedValue([
+      { ...SESSIONS[0], location: 'Chennai, Tamil Nadu, IN' },
+      { ...SESSIONS[1], location: null },
+    ]);
+    fetchLoginActivity.mockResolvedValue([{ ...EVENTS[0], location: 'Pune, Maharashtra, IN' }, EVENTS[1]]);
+    render(<SessionsCard />);
+    // The Location column and the phone fold both carry it (only one is ever visible).
+    await waitFor(() => expect(screen.getAllByText('Chennai, Tamil Nadu, IN').length).toBeGreaterThan(0));
+
+    expect(screen.getAllByText('Chennai, Tamil Nadu, IN')[0]).toHaveAttribute('title', '203.0.113.x network');
+    // No city known: the network instead.
+    const devices = within(screen.getByRole('table', { name: 'Devices signed in' })).getAllByRole('row').slice(1);
+    expect(devices[1]).toHaveTextContent('198.51.100.x network');
+    expect(screen.getAllByText('Pune, Maharashtra, IN').length).toBeGreaterThan(0);
+    // The DB-IP credit lives in the privacy notice, not on this screen.
+    expect(screen.queryByText(/DB-IP/)).toBeNull();
   });
 });
