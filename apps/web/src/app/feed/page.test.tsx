@@ -138,7 +138,8 @@ describe('feed page (M2-5-PST-09)', () => {
   it('goes straight to the sign-in page, with its banner, when a refresh finds the session over', () => {
     (setMe as unknown as jest.Mock)({ me: null, error: 'Session Expired - Please Login Again' });
     setState({ posts: [feedPost], total: 1, status: 'ready' });
-    expect(mockReplace).toHaveBeenCalledWith('/login?error=session_expired');
+    // M2-6-17: the page they were on goes with them, so signing in again brings them back to it.
+    expect(mockReplace).toHaveBeenCalledWith('/login?error=session_expired&callbackUrl=%2Ffeed');
     // And the feed never shows in between.
     expect(screen.queryByText('Campus hackathon')).toBeNull();
     expect(screen.queryByRole('tab', { name: 'All posts' })).toBeNull();

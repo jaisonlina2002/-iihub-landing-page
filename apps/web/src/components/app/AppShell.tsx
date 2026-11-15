@@ -21,6 +21,7 @@ import AlertsModalHost from '@/components/alerts/AlertsModalHost';
 import SiteSearch from './SiteSearch';
 import { useMe } from './useMe';
 import { useOrgSummary } from '@/components/org/OrgFeedCards';
+import { IdleSessionWarning } from './IdleSessionWarning';
 import { useSessionKeepAlive } from './useSessionKeepAlive';
 import UserMenu, { type UserMenuItem } from './UserMenu';
 
@@ -84,7 +85,9 @@ export default function AppShell({
   const [profileOpen, setProfileOpen] = useState(false);
   const { me } = useMe();
   const orgSummary = useOrgSummary(variant === 'org');
-  useSessionKeepAlive();
+  const idle = useSessionKeepAlive(() => {
+    void signOutEverywhere();
+  });
   const [loadedCredits, setLoadedCredits] = useState<number | null>(null);
 
   useEffect(() => {
@@ -115,8 +118,22 @@ export default function AppShell({
   const balance = credits !== undefined ? credits : loadedCredits;
 
   async function signOut() {
+    // M2-6-17: the other tabs of this browser end with this one.
+    idle.signOutEverywhere();
     await signOutOrg();
     router.push(isOrg ? '/org/login' : '/login');
+  }
+
+  /**
+   * M2-6-17: the idle sign-out. It ends the session here and in every other
+   * tab of this browser, and sends the person to the sign-in page with the
+   * page they were on, so signing in again brings them back to it.
+   */
+  async function signOutEverywhere() {
+    idle.signOutEverywhere();
+    await signOutOrg();
+    const back = pathname && pathname !== '/' ? `&callbackUrl=${encodeURIComponent(pathname)}` : '';
+    router.push(isOrg ? '/org/login' : `/login?error=session_expired${back}`);
   }
 
   const onPage = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
@@ -245,6 +262,9 @@ export default function AppShell({
       {profileOpen ? <ProfileDrawer onClose={() => setProfileOpen(false)} /> : null}
       {isOrg ? null : <ProfileEditor />}
       {isOrg ? null : <AlertsModalHost />}
+      {idle.warning ? (
+        <IdleSessionWarning onStaySignedIn={idle.staySignedIn} onSignOut={() => void signOutEverywhere()} />
+      ) : null}
     </div>
   );
 }

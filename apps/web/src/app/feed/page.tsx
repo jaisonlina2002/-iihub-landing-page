@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAccountDetails } from "@/components/account/AccountSections";
 import { personaMeta } from "@/lib/profile/persona";
@@ -98,13 +98,15 @@ const SESSION_ENDED = /session (has )?expired|login again|sign in again/i;
 
 export default function HomePage() {
   const router = useRouter();
+  const pathname = usePathname() ?? "/feed";
   const { me, error } = useMe();
   const sessionEnded = me === null && error !== null && SESSION_ENDED.test(error);
 
   // A refresh after the session ran out goes straight to the sign-in page, with its banner.
+  // M2-6-17: the page they were on goes with them, so signing in again brings them back to it.
   useEffect(() => {
-    if (sessionEnded) router.replace("/login?error=session_expired");
-  }, [sessionEnded, router]);
+    if (sessionEnded) router.replace(`/login?error=session_expired&callbackUrl=${encodeURIComponent(pathname)}`);
+  }, [sessionEnded, router, pathname]);
   const details = useAccountDetails();
   const [credit, setCredit] = useState<CreditState>({ status: "loading" });
   const {

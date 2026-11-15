@@ -242,6 +242,8 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/feed/:postId': 'session',
   'GET /api/feed/:postId/attachments/:attachmentId/file': 'session',
   'POST /api/feed/:postId/like': 'session',
+  // Apply to a job or internship opening (opening type and "not your own post" checked in the service).
+  'POST /api/feed/:postId/apply': 'session',
   'DELETE /api/feed/:postId/like': 'session',
   'POST /api/feed/:postId/reshare': 'session',
   'DELETE /api/feed/:postId/reshare': 'session',
@@ -313,6 +315,10 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'DELETE /api/account/sessions/:id': 'session',
   'DELETE /api/account/sessions': 'session',
   'GET /api/account/login-activity': 'session',
+  // The devices this person remembered (M2-6-18B).
+  'GET /api/account/trusted-devices': 'session',
+  'DELETE /api/account/trusted-devices/:id': 'session',
+  'DELETE /api/account/trusted-devices': 'session',
 };
 
 const allRoutes = (): RouteInfo[] =>

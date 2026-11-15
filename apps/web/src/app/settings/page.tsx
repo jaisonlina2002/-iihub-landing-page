@@ -333,6 +333,11 @@ export default function SettingsPage() {
               tile="bg-[#e8f0ff] text-[#2b4a7d]"
               title="Active sessions"
               text="Devices signed in to your account."
+              action={
+                <Link href="/settings/security" className={rowButton}>
+                  Sign-in &amp; security <ArrowUpRight className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                </Link>
+              }
             >
               <SessionsCard />
             </SettingsCard>

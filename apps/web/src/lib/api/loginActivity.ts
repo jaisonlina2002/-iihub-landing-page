@@ -71,3 +71,29 @@ export async function fetchLoginActivity(): Promise<SignInEvent[]> {
   const { data } = await apiClient.get<SignInEvent[]>('/api/account/login-activity');
   return Array.isArray(data) ? data : [];
 }
+
+/** A device this person remembered ("Don't ask for a code for 30 days"). */
+export interface TrustedDeviceView {
+  /** Names the device so it can be forgotten; never a token. */
+  id: string;
+  /** "Chrome on Windows". */
+  device: string;
+  /** When the device was remembered. */
+  trustedAt: string | null;
+}
+
+/** The remembered devices, newest first. */
+export async function fetchTrustedDevices(): Promise<TrustedDeviceView[]> {
+  const { data } = await apiClient.get<{ devices?: TrustedDeviceView[] }>('/api/account/trusted-devices');
+  return Array.isArray(data?.devices) ? data.devices : [];
+}
+
+/** Forgets one remembered device; the next sign-in there asks for the code again. */
+export async function forgetTrustedDevice(id: string): Promise<void> {
+  await apiClient.delete(`/api/account/trusted-devices/${encodeURIComponent(id)}`);
+}
+
+/** Forgets every remembered device. */
+export async function forgetTrustedDevices(): Promise<void> {
+  await apiClient.delete('/api/account/trusted-devices');
+}
