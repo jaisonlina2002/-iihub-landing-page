@@ -330,6 +330,36 @@ describe('feed page (M2-5-PST-09)', () => {
     expect(within(panels).queryByText(/steps done/i)).toBeNull();
   });
 
+  it('shows the place without the email saved inside the location', () => {
+    (setMe as unknown as jest.Mock)({
+      me: { username: 'asha', avatarUrl: '', location: 'Chennai, India | Email: aakashseralathan28@gmail.com', about: '', personas: [], education: [], experience: [], skills: [], languages: [] },
+      error: null,
+    });
+    setState({ posts: [], total: 0, status: 'ready' });
+    const card = screen.getByRole('region', { name: 'Your profile card' });
+    expect(within(card).queryByText(/aakashseralathan28@gmail\.com|Email:/)).toBeNull();
+    const line = within(card).getByText('Chennai, India');
+    // A long place may wrap, but it never runs past the card's edge.
+    expect(line.className).toMatch(/break-words/);
+    expect(line.className).toMatch(/min-w-0/);
+    expect(line.parentElement?.className).toMatch(/w-full/);
+  });
+
+  it('says where the person studies or works, worded for their primary persona', () => {
+    (setMe as unknown as jest.Mock)({
+      me: {
+        username: 'asha', avatarUrl: '', location: 'Trichy', about: '', personas: ['student', 'employee'],
+        education: [{ institution: 'Bishop Heber College', current: true }],
+        experience: [{ organisation: 'Zoho', jobTitle: 'Intern', current: true }],
+        skills: [], languages: [],
+      },
+      error: null,
+    });
+    setState({ posts: [], total: 0, status: 'ready' });
+    const card = screen.getByRole('region', { name: 'Your profile card' });
+    expect(within(card).getByTestId('persona-line')).toHaveTextContent('Studying at Bishop Heber College');
+  });
+
   it('lists the most used tags as Ecosystem Trends, with "Trending" and "Hot" only where earned, and hides the card when there are none', () => {
     setState({
       posts: [

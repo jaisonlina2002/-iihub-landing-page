@@ -9,8 +9,10 @@ const fetchComments = jest.fn();
 const fetchCommentPage = jest.fn();
 const fetchReplies = jest.fn().mockResolvedValue({ comments: [], nextCursor: null });
 const setLike = jest.fn();
+const fetchPostDetail = jest.fn();
 jest.mock('@/lib/api/engagement', () => ({
   ...jest.requireActual('@/lib/api/engagement'),
+  fetchPostDetail: (...a: unknown[]) => fetchPostDetail(...a),
   addComment: (...a: unknown[]) => addComment(...a),
   fetchComments: (...a: unknown[]) => fetchComments(...a),
   fetchCommentPage: (...a: unknown[]) => fetchCommentPage(...a),
@@ -453,17 +455,61 @@ describe('PostCard: the five-tab workspace', () => {
     expect(screen.queryByRole('button', { name: 'Show 1 review' })).toBeNull();
   });
 
-  it('never opens the post when a tab, a panel or its input is clicked', () => {
-    const onOpen = jest.fn();
-    render(<PostCard post={{ ...base, postType: 'ug_stem_project', mine: true }} onOpen={onOpen} />);
-    for (const name of [/Team Live Chat/, /Research Blogs/, /Code & Document Hub/, /Share & Promote/, /Public Reviews/]) {
-      fireEvent.click(screen.getByRole('tab', { name }));
-    }
-    fireEvent.click(screen.getByRole('textbox', { name: 'Post a peer review observation' }));
-    expect(onOpen).not.toHaveBeenCalled();
-    // The title still opens it.
-    fireEvent.click(screen.getByRole('link', { name: 'AgriTech Sprint' }));
-    expect(onOpen).toHaveBeenCalledWith('p1', { comment: false });
+  it('reads in place: the card is not one big link, and only the title links to the post page', () => {
+    card({ postType: 'ug_stem_project', mine: true });
+    const title = screen.getByRole('link', { name: 'AgriTech Sprint' });
+    expect(title).toHaveAttribute('href', '/post/p1');
+    // No full-card overlay: the title link no longer stretches over the whole card.
+    expect(title.className).not.toMatch(/after:absolute|after:inset-0/);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  describe('Read more', () => {
+    beforeEach(() => fetchPostDetail.mockReset());
+
+    it('shows no Read more for a short text', () => {
+      card({ excerpt: 'A 24-hour build sprint.' });
+      expect(screen.queryByRole('button', { name: 'Read more' })).toBeNull();
+    });
+
+    it('loads the full text of a cut post and opens it in the feed, then folds it again', async () => {
+      const cut = `${'Soil sensors across forty farms. '.repeat(8).slice(0, 279)}…`;
+      fetchPostDetail.mockResolvedValue({
+        status: 'ready',
+        post: { ...base, body: 'Soil sensors across forty farms.\n\nThe full write-up, every paragraph.' },
+      });
+      card({ excerpt: cut });
+
+      const more = screen.getByRole('button', { name: 'Read more' });
+      expect(more).toHaveAttribute('aria-expanded', 'false');
+      await act(async () => {
+        fireEvent.click(more);
+      });
+
+      expect(fetchPostDetail).toHaveBeenCalledWith('p1');
+      expect(screen.getByText(/The full write-up, every paragraph\./)).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      const less = screen.getByRole('button', { name: 'Show less' });
+      expect(less).toHaveAttribute('aria-expanded', 'true');
+
+      fireEvent.click(less);
+      expect(screen.queryByText(/The full write-up/)).toBeNull();
+      // Opening again uses the text already loaded.
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Read more' }));
+      });
+      expect(fetchPostDetail).toHaveBeenCalledTimes(1);
+    });
+
+    it('says so, and stays folded, when the full text cannot be loaded', async () => {
+      fetchPostDetail.mockResolvedValue({ status: 'error', message: 'down' });
+      card({ excerpt: `${'x'.repeat(280)}…` });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Read more' }));
+      });
+      expect(screen.getByRole('alert')).toHaveTextContent('The full text could not be loaded.');
+      expect(screen.getByRole('button', { name: 'Read more' })).toHaveAttribute('aria-expanded', 'false');
+    });
   });
 
   it('locks Team Live Chat for anyone outside the team', () => {
@@ -616,14 +662,13 @@ describe('PostCard: the Like button', () => {
     expect(screen.getByText('2 likes')).toBeInTheDocument();
   });
 
-  it('never opens the post when the Like button is clicked', async () => {
+  it('likes in place: clicking Like opens nothing', async () => {
     setLike.mockReset();
     setLike.mockResolvedValue(stats(1, true));
-    const onOpen = jest.fn();
-    render(<PostCard post={{ ...base }} onOpen={onOpen} />);
+    render(<PostCard post={{ ...base }} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Like, 0' }));
     await waitFor(() => expect(setLike).toHaveBeenCalledWith('p1', true));
-    expect(onOpen).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

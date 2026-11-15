@@ -68,6 +68,16 @@ export class AccountDeletionService {
           // one; the words, details and files are gone and the post is marked removed.
           data: { deletedAt: now, title: '[deleted]', body: null, details: {} },
         });
+        // Their requests for other people's files (requests for their own files
+        // go with the attachments above, by foreign key).
+        await tx.documentAccessRequest.deleteMany({ where: { requesterId: userId } });
+        // Job and internship applications: the ones they sent, and the ones sent
+        // to their openings (those posts are tombstoned above). The users row is
+        // tombstoned too, never deleted, so the foreign key cascade never fires.
+        await tx.postApplication.deleteMany({
+          where: { OR: [{ applicantId: userId }, { post: { authorId: userId } }] },
+        });
+        // Hard delete: replies under their comments go too (parent_id ON DELETE CASCADE).
         await tx.postComment.deleteMany({ where: { authorId: userId } });
         await tx.postLike.deleteMany({ where: { userId } });
         await tx.postReshare.deleteMany({ where: { userId } });

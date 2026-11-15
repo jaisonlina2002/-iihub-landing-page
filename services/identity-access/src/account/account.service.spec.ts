@@ -52,6 +52,14 @@ interface FakeUser {
   passwordHash: string | null;
 }
 
+/** One row the typeahead query's `select` returns. */
+interface SuggestRow {
+  username: string;
+  fullName: string;
+  avatarUrl: string | null;
+  institution: { name: string } | null;
+}
+
 const PASSWORD = 'Current@12345';
 const ctx = { sessionId: 's1', ipAddress: '127.0.0.1', userAgent: 'jest' };
 
@@ -93,6 +101,7 @@ function setup(overrides: Partial<FakeUser> = {}) {
         Object.assign(user, data);
         return user;
       }),
+      findMany: jest.fn((_args?: unknown): Promise<SuggestRow[]> => Promise.resolve([])),
     },
   };
 
@@ -320,6 +329,68 @@ describe('AccountService', () => {
       const { service, users } = setup();
       await service.updateName('u1', { firstName: 'Asha' }, ctx);
       expect(users[0]).toMatchObject({ fullName: 'Asha', lastName: null });
+    });
+  });
+
+  describe('suggest (the team-member typeahead)', () => {
+    const rows: SuggestRow[] = [
+      { username: 'asha', fullName: 'Asha Rao', avatarUrl: null, institution: { name: 'IIT Madras' } },
+      { username: 'rohan.s', fullName: 'Rohan Sharma', avatarUrl: 'https://cdn.example/rohan.png', institution: null },
+    ];
+
+    it('finds active public members by name or handle and returns only taggable details', async () => {
+      const { service, prisma } = setup();
+      prisma.user.findMany.mockResolvedValue(rows);
+
+      const result = await service.suggest('u1', 'ASHA');
+
+      expect(result.results).toEqual([
+        { username: 'asha', fullName: 'Asha Rao', avatarUrl: null, affiliation: 'IIT Madras' },
+        { username: 'rohan.s', fullName: 'Rohan Sharma', avatarUrl: 'https://cdn.example/rohan.png', affiliation: null },
+      ]);
+      expect(prisma.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            deletedAt: null,
+            accountState: 'active',
+            visibility: 'public',
+            id: { not: 'u1' },
+            OR: [
+              { fullName: { contains: 'ASHA', mode: 'insensitive' } },
+              { username: { contains: 'ASHA', mode: 'insensitive' } },
+            ],
+          }),
+          orderBy: { fullName: 'asc' },
+          take: 8,
+          select: { username: true, fullName: true, avatarUrl: true, institution: { select: { name: true } } },
+        }),
+      );
+    });
+
+    it('asks nothing for a blank or one-character query', async () => {
+      const { service, prisma } = setup();
+
+      await expect(service.suggest('u1', ' a ')).resolves.toEqual({ results: [] });
+      await expect(service.suggest('u1', '')).resolves.toEqual({ results: [] });
+      expect(prisma.user.findMany).not.toHaveBeenCalled();
+    });
+
+    it('trims the query before searching', async () => {
+      const { service, prisma } = setup();
+      prisma.user.findMany.mockResolvedValue([]);
+
+      await service.suggest('u1', '  rohan  ');
+
+      expect(prisma.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            OR: [
+              { fullName: { contains: 'rohan', mode: 'insensitive' } },
+              { username: { contains: 'rohan', mode: 'insensitive' } },
+            ],
+          }),
+        }),
+      );
     });
   });
 });

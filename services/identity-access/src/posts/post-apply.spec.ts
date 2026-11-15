@@ -41,7 +41,8 @@ function setup(opts: { postType?: string; authorId?: string; existing?: boolean 
       findMany: jest.fn(async () => applications.map((a) => ({ postId: a.postId }))),
     },
   };
-  const write = jest.fn(async () => ({}));
+  // Typed with its argument, so the recorded calls can be read back below.
+  const write = jest.fn(async (_input: { userId: string; type: string; title: string }) => ({}));
   const notifications = {
     write,
     writeMany: jest.fn(async () => 0),

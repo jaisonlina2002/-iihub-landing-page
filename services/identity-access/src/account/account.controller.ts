@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 
 import { CurrentSession } from '../auth/session/session.decorators';
@@ -31,6 +31,8 @@ import { LoginActivityService } from './login-activity.service';
  *   GET  /api/account/trusted-devices     the devices you remembered
  *   DELETE /api/account/trusted-devices/:id  forget one of them
  *   DELETE /api/account/trusted-devices      forget all of them
+ *   GET  /api/account/suggest?q=           platform members matching q, for the
+ *                                          create form's team-member typeahead
  */
 @Controller('api/account')
 export class AccountController {
@@ -47,6 +49,12 @@ export class AccountController {
       ipAddress: request.ip,
       userAgent: request.headers['user-agent'],
     };
+  }
+
+  /** Typeahead data only: name, handle, picture and affiliation of matching members. */
+  @Get('suggest')
+  suggest(@CurrentSession() session: SessionPrincipal, @Query('q') q?: string) {
+    return this.account.suggest(session.userId, q ?? '');
   }
 
   @Patch('name')

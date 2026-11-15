@@ -312,6 +312,8 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/account/contact/verify': 'session',
   // Login activity (M2-6-12): the person's own sessions and sign-ins.
   'GET /api/account/sessions': 'session',
+  // Member typeahead (name, handle, picture, affiliation only).
+  'GET /api/account/suggest': 'session',
   'DELETE /api/account/sessions/:id': 'session',
   'DELETE /api/account/sessions': 'session',
   'GET /api/account/login-activity': 'session',

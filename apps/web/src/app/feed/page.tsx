@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAccountDetails } from "@/components/account/AccountSections";
-import { personaMeta } from "@/lib/profile/persona";
+import { displayLocation } from "@/lib/profile/location";
+import { personaLine, personaMeta } from "@/lib/profile/persona";
 import AppShell from "@/components/app/AppShell";
 import { OrgProfileCard, OrgStrengthCard, useOrgSummary } from "@/components/org/OrgFeedCards";
 import Avatar from "@/components/app/Avatar";
@@ -13,8 +14,7 @@ import {
   AtSign, Briefcase, Building2, ChevronRight, CircleCheck, CircleHelp, CirclePlus, FileText, Flame, FlaskConical, GraduationCap,
   LayoutGrid, MapPin, Network, Plus, Rocket, Settings, Trophy, Users, type LucideIcon,
 } from "lucide-react";
-import PostModal from "@/components/app/PostModal";
-import { fetchProfileMetrics, type PostStats, type ProfileMetrics } from "@/lib/api/engagement";
+import { fetchProfileMetrics, type ProfileMetrics } from "@/lib/api/engagement";
 import PostCard from "@/components/app/PostCard";
 import FeedList from "@/components/app/FeedList";
 import { editProfileSection, openProfilePanel, type ProfileSection } from "@/components/app/profileEvents";
@@ -122,13 +122,8 @@ export default function HomePage() {
   const [tab, setTab] = useState<"all" | "drafts">("all");
 const draftsView = tab === "drafts";
   const [sortBy, setSortBy] = useState<"newest" | "liked">("newest");
-  // The post opened as a card over the feed, and the counts changed inside it
-  // (so the card behind shows the same numbers when it closes).
-  const [opened, setOpened] = useState<{ id: string; comment: boolean } | null>(null);
-  const [fresh, setFresh] = useState<Record<string, PostStats>>({});
-  const closeOpened = useCallback(() => setOpened(null), []);
-  // Pull down from the top to read the feed again (touch screens). Off while a card is open or in the drafts view.
-  const pull = usePullToRefresh({ onRefresh: () => feed.refresh(), disabled: draftsView || opened !== null || me === null });
+  // Pull down from the top to read the feed again (touch screens). Off in the drafts view.
+  const pull = usePullToRefresh({ onRefresh: () => feed.refresh(), disabled: draftsView || me === null });
   // The newest approved institution and organisation pages ("Institutes & Labs").
   const [pagesList, setPagesList] = useState<PageListItem[]>([]);
   // Real post counts per domain for the filter pills (null until read, or when they cannot be).
@@ -168,8 +163,10 @@ const draftsView = tab === "drafts";
   const todo = steps.filter((s) => !s.done);
   const name = me?.username ?? "";
   const fullName = details?.fullName?.trim() ?? "";
-  // The school line of the card: where they study (or last studied), as they wrote it.
-  const school = me?.education.find((e) => e.institution.trim() !== "")?.institution.trim() ?? "";
+  // The line under the name: where they study or work, worded for their primary persona.
+  const whereLine = me ? personaLine(me) : null;
+  // The place only: contact details pasted into the location (résumé autofill) are not shown.
+  const place = displayLocation(me?.location);
   const ui = creditUi(credit);
   const balance = credit.status === "ready" ? credit.summary.balance : null;
   const topUp = topUpRoute();
@@ -193,11 +190,11 @@ const draftsView = tab === "drafts";
     if (!feed.posts) return null;
     const list = [...feed.posts];
     if (sortBy === "liked") {
-      const likes = (p: (typeof list)[number]) => fresh[p.id]?.likes ?? p.stats?.likes ?? 0;
+      const likes = (p: (typeof list)[number]) => p.stats?.likes ?? 0;
       list.sort((a, b) => likes(b) - likes(a));
     }
     return list;
-  }, [feed.posts, sortBy, fresh]);
+  }, [feed.posts, sortBy]);
 
   // Until we know whether the person is signed in (or the session has just ended and we are
   // leaving for the sign-in page), show nothing of the feed, so it never flashes and then goes away.
@@ -257,18 +254,24 @@ const draftsView = tab === "drafts";
                     </svg>
                   ) : null}
                 </div>
+                {/* Name, @username and place. The email is never shown on this card. */}
                 {fullName && name ? (
-                  <span className="flex items-center gap-1 self-start text-[13px]">
+                  <span className="flex w-full min-w-0 items-center gap-1 text-[13px]" data-testid="profile-username">
                     <AtSign className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={2} aria-hidden="true" />
-                    <span className="truncate font-medium text-[#464555]">{name}</span>
+                    <span className="min-w-0 flex-1 break-words font-medium text-[#464555]">{name}</span>
                   </span>
                 ) : null}
-                <span className="flex items-center gap-1 self-start text-[13px]">
-                  <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={1.9} aria-hidden="true" />
-                  {/* A location saved without a space after the comma ("Trichy,TamilNadu") still reads cleanly. */}
-                  <span className="truncate text-muted">{me?.location ? me.location.replace(/\s*,\s*/, ", ") : "Add your location"}</span>
+                {/* Contact details saved inside the location (résumé autofill) are not shown. */}
+                <span className="flex w-full min-w-0 items-start gap-1 text-[13px]">
+                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={1.9} aria-hidden="true" />
+                  {/* A long place wraps inside the card instead of running past its edge. */}
+                  <span className="min-w-0 flex-1 break-words text-muted">{place || "Add your location"}</span>
                 </span>
-                {school ? <p className="text-[13px] font-medium text-ink">{school}</p> : null}
+                {whereLine ? (
+                  <p className="text-[13px] font-medium text-ink" data-testid="persona-line">
+                    {whereLine}
+                  </p>
+                ) : null}
                 {me && me.personas.length > 0 ? (
                   <div className="flex flex-wrap gap-1.5" aria-label="Roles">
                     {me.personas.slice(0, 3).map((persona) => {
@@ -583,9 +586,8 @@ const draftsView = tab === "drafts";
                     <div className="space-y-5" data-testid="feed-list">
                       {(displayedPosts ?? feed.posts).map((p) => (
                         <PostCard
-                          key={`${p.id}:${fresh[p.id] ? JSON.stringify(fresh[p.id]) : ""}`}
-                          post={fresh[p.id] ? { ...p, stats: fresh[p.id] } : p}
-                          onOpen={(id, o) => setOpened({ id, comment: o?.comment === true })}
+                          key={p.id}
+                          post={p}
                           onDelete={feed.deletePost}
                           viewerName={fullName || me?.username || ""}
                         />
@@ -721,14 +723,6 @@ const draftsView = tab === "drafts";
           </div>
         </aside>
       </div>
-      {opened ? (
-        <PostModal
-          postId={opened.id}
-          focusComment={opened.comment}
-          onClose={closeOpened}
-          onStats={(id, s) => setFresh((m) => ({ ...m, [id]: s }))}
-        />
-      ) : null}
     </AppShell>
   );
 }

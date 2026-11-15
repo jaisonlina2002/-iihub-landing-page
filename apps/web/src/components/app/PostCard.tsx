@@ -1,13 +1,14 @@
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { feedTags, type FeedPost } from "@/lib/api/feed";
-import { applyToPost, setLike } from "@/lib/api/engagement";
+import { fetchPostDetail, setLike } from "@/lib/api/engagement";
 import { cardView, fieldText, teamMembersOf, type CardFact, type CardView } from "@/lib/posts/post-schema";
 import { postTypeLabel } from "@/lib/posts/types";
 import { initialsOf } from "@/lib/text";
 
+import ApplyButton from "./ApplyButton";
 import Glyph from "./Glyph";
 import ProfileDrawer from "./ProfileDrawer";
 import PostAuthorsDrawer from "./PostAuthorsDrawer";
@@ -148,14 +149,89 @@ function Inline({ items }: { items: CardFact[] }) {
   );
 }
 
+/**
+ * The post's text, read in place: three lines, then "Read more" to open the
+ * rest right in the feed and "Show less" to fold it again, the way social
+ * feeds do. The feed sends the first 280 characters; when the server cut the
+ * text (`truncated`), "Read more" loads the full text once. A short text that
+ * still runs past three lines expands without a request.
+ */
+function PostText({ postId, excerpt, truncated }: { postId: string; excerpt: string; truncated: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const [full, setFull] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
+  const [clamped, setClamped] = useState(false);
+  const ref = useRef<HTMLParagraphElement>(null);
+  const id = useId();
+  // Folded: one paragraph, newlines read as spaces. Opened: the text as written.
+  const folded = excerpt.replace(/\s*\n+\s*/g, " ").trim();
+
+  // Does the folded text actually run past three lines? Measured, and again when the card resizes.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || expanded) return;
+    const check = () => setClamped(el.scrollHeight > el.clientHeight + 1);
+    check();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    observer?.observe(el);
+    return () => observer?.disconnect();
+  }, [folded, expanded]);
+
+  async function readMore() {
+    if (truncated && full === null) {
+      setLoading(true);
+      setError(false);
+      try {
+        const detail = await fetchPostDetail(postId);
+        if (detail.status !== "ready") throw new Error(detail.status);
+        setFull(detail.post.body ?? excerpt);
+      } catch {
+        setError(true);
+        return;
+      } finally {
+        setLoading(false);
+      }
+    }
+    setExpanded(true);
+  }
+
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <p
+        ref={ref}
+        id={id}
+        className={`break-words whitespace-pre-line text-[15px] leading-relaxed text-[#464555] ${expanded ? "" : "line-clamp-3"}`}
+      >
+        {expanded ? full ?? excerpt : folded}
+      </p>
+      {truncated || clamped || expanded ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={id}
+          disabled={loading}
+          onClick={() => (expanded ? setExpanded(false) : void readMore())}
+          className="cursor-pointer text-[13px] font-semibold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
+        >
+          {loading ? "Loading…" : expanded ? "Show less" : "Read more"}
+        </button>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-[13px] font-medium text-rose-700">
+          The full text could not be loaded. Try again.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export default function PostCard({
   post,
-  onOpen,
   onDelete,
   viewerName,
 }: {
   post: FeedPost;
-  onOpen?: (postId: string, options?: { comment?: boolean }) => void;
   /** The feed's optimistic delete (removes the card, puts it back on failure). */
   onDelete?: (postId: string) => Promise<void>;
   /** The signed-in person's name, so Team Live Chat can admit the tagged team members too. */
@@ -183,36 +259,6 @@ export default function PostCard({
   );
   const [likeBusy, setLikeBusy] = useState(false);
   const [likeError, setLikeError] = useState(false);
-  // The Apply button of a job or internship opening: it tells the post's
-  // author that someone is interested. Once it has gone through, the button
-  // is dimmed and asks for nothing more.
-  const isOpening = post.postType === "job_opening" || post.postType === "internship_opening";
-  const [applyState, setApplyState] = useState({
-    applied: post.applied === true,
-    busy: false,
-    sent: false,
-    error: false,
-  });
-  useEffect(
-    () => setApplyState((s) => ({ ...s, applied: post.applied === true })),
-    [post.applied],
-  );
-
-  const apply = async () => {
-    if (applyState.busy || applyState.applied) return;
-    setApplyState((s) => ({ ...s, busy: true, error: false }));
-    try {
-      const answer = await applyToPost(post.id);
-      setApplyState({
-        applied: true,
-        busy: false,
-        sent: !answer.alreadyApplied,
-        error: false,
-      });
-    } catch {
-      setApplyState((s) => ({ ...s, busy: false, error: true }));
-    }
-  };
   const PillIcon = look.pill.icon ? PILL_ICON[look.pill.icon] : null;
   const f = (key: string) => fieldText(post.postType, post.details, key);
   const team = teamMembersOf(post.details);
@@ -225,8 +271,9 @@ export default function PostCard({
   const when = timeAgo(post.publishedAt);
   const accountLine = post.accountType.charAt(0).toUpperCase() + post.accountType.slice(1);
   const pillText = look.pill.text(f, view).trim();
-  const text = (post.excerpt ?? "").replace(/\s*\n+\s*/g, " ").trim();
-  const truncated = text.endsWith("…");
+  const excerpt = (post.excerpt ?? "").trim();
+  // The feed cuts long text at 280 characters and ends it with "…".
+  const truncated = excerpt.endsWith("…");
   // The footer's plain-text engagement counts; the Like button below moves
   // the first number.
   const summary = [
@@ -236,12 +283,6 @@ export default function PostCard({
   ]
     .filter(Boolean)
     .join(" · ");
-
-  const open = (comment: boolean) => (event: React.MouseEvent) => {
-    if (!onOpen || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-    event.preventDefault();
-    onOpen(post.id, { comment });
-  };
 
   // Like / unlike: the button moves at once, the server's own answer wins,
   // and a failed call puts the previous state back and says so.
@@ -468,24 +509,16 @@ export default function PostCard({
         {/* Title and Excerpt */}
         <div className="flex flex-col gap-2">
           <h3 className="font-heading break-words text-xl sm:text-[22px] font-bold leading-snug tracking-tight text-ink">
+            {/* The post reads in place on the feed; the title is a plain link to the post's own
+                page (attachments, document access) - no popup, and the rest of the card is not a link. */}
             <Link
               href={`/post/${post.id}`}
-              onClick={open(false)}
-              className="transition-colors after:absolute after:inset-0 after:content-[''] hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="transition-colors hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               {post.title ?? "Open post"}
             </Link>
           </h3>
-          {text ? (
-            <p className="line-clamp-3 break-words whitespace-pre-line text-[15px] leading-relaxed text-[#464555]">
-              {text}
-            </p>
-          ) : null}
-          {truncated ? (
-            <span aria-hidden="true" className="text-[13px] font-semibold text-primary">
-              Read more
-            </span>
-          ) : null}
+          {excerpt ? <PostText postId={post.id} excerpt={excerpt} truncated={truncated} /> : null}
         </div>
 
         {/* Pictures straight in the post, below its text and never cropped;
@@ -665,37 +698,8 @@ export default function PostCard({
             </span>
           ) : null}
         </div>
-        {/* The Apply button of a job or internship opening: it tells the
-            post's author that this person is interested. It is dimmed once
-            it has gone through, so a second click asks for nothing. */}
-        {isOpening && !post.mine ? (
-          <div className="flex shrink-0 items-center gap-2">
-            {applyState.error ? (
-              <span role="status" className="text-xs font-medium text-[#b42318]">
-                That did not go through. Try again.
-              </span>
-            ) : null}
-            {applyState.sent ? (
-              <span role="status" className="text-xs font-medium text-[#128807]">
-                Application request sent
-              </span>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => void apply()}
-              disabled={applyState.busy || applyState.applied}
-              aria-pressed={applyState.applied}
-              aria-label={applyState.applied ? "Applied" : "Apply"}
-              className={`relative z-10 inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#c3ceec] px-3 py-1.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed ${
-                applyState.applied
-                  ? "bg-[#F1F5F9] text-[#565e74] opacity-60"
-                  : "bg-white text-[#0b1c30] hover:border-[#b8b3ff] hover:text-[#3525cd]"
-              }`}
-            >
-              {applyState.applied ? "Applied" : "Apply"}
-            </button>
-          </div>
-        ) : null}
+        {/* Apply, on job and internship openings only (see ApplyButton). */}
+        <ApplyButton postId={post.id} postType={post.postType} mine={post.mine} applied={post.applied} />
       </div>
 
       {/* The left slide-over: the ONE profile drawer (the same one the

@@ -134,6 +134,11 @@ export interface FeedItem {
    * signal the feed gives - and only the author ever sees Edit on the card.
    */
   mine: boolean;
+  /**
+   * True when the reader has already applied to this job or internship
+   * opening, so the Apply button starts dimmed. False on every other post.
+   */
+  applied: boolean;
 }
 
 export interface FeedDetail extends Omit<FeedItem, 'excerpt' | 'attachmentCount' | 'coverId'> {
@@ -323,6 +328,9 @@ export class FeedService {
     }
 
     const accounts = await this.accountsFor([row]);
+    // The reader's own application, for the post page's Apply button (openings only).
+    const isOpening = row.postType === 'job_opening' || row.postType === 'internship_opening';
+    const applied = isOpening ? (await this.engagement.appliedPosts(viewerUserId, [row.id])).has(row.id) : false;
     return {
       post: {
         id: row.id,
@@ -342,6 +350,7 @@ export class FeedService {
         stats: await this.engagement.statsOne(postId, viewerUserId),
         // The reader's own post, computed here where both ids live.
         mine: row.authorId === viewerUserId,
+        applied,
         // Metadata only, with the scan status; the file itself comes from
         // downloadForFeed, clean files only.
         attachments: await this.attachments.listForFeed(postId),

@@ -63,6 +63,9 @@ const isUniqueViolation = (error: unknown, field: 'email' | 'phone') =>
   error.code === 'P2002' &&
   JSON.stringify(error.meta ?? {}).includes(field);
 
+/** How many members the team-member typeahead offers per keystroke. */
+const SUGGEST_LIMIT = 8;
+
 export const maskEmail = (email: string): string => {
   const [local, domain = ''] = email.split('@');
   return `${local.slice(0, 1)}***@${domain}`;
@@ -259,6 +262,49 @@ export class AccountService {
       phone: user.phone,
       emailVerified: user.emailVerified,
       phoneVerified: user.phoneVerified,
+    };
+  }
+
+  /**
+   * Platform members matching `query`, for the create form's team-member
+   * typeahead. Only the taggable details come back - name, handle, picture
+   * and the institution they study or work at - and only for active members
+   * whose profile is public: someone who hid their profile stays taggable by
+   * typing their name, they are just never suggested. The query needs two
+   * characters so one stray keystroke never scans the directory.
+   */
+  async suggest(userId: string, query: string) {
+    const q = query.trim();
+    if (q.length < 2) return { results: [] };
+
+    const rows = await this.prisma.user.findMany({
+      where: {
+        deletedAt: null,
+        accountState: 'active',
+        visibility: 'public',
+        id: { not: userId },
+        OR: [
+          { fullName: { contains: q, mode: 'insensitive' } },
+          { username: { contains: q, mode: 'insensitive' } },
+        ],
+      },
+      orderBy: { fullName: 'asc' },
+      take: SUGGEST_LIMIT,
+      select: {
+        username: true,
+        fullName: true,
+        avatarUrl: true,
+        institution: { select: { name: true } },
+      },
+    });
+
+    return {
+      results: rows.map((row) => ({
+        username: row.username,
+        fullName: row.fullName,
+        avatarUrl: row.avatarUrl,
+        affiliation: row.institution?.name ?? null,
+      })),
     };
   }
 

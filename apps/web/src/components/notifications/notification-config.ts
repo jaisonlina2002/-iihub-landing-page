@@ -91,6 +91,13 @@ export const NOTIFICATION_CONFIG: Record<
     Icon: FileText,
     href: baseHref(notification),
   }),
+  // Both sides of an Apply: the post's author ("Asha is interested in applying")
+  // and the applicant's own receipt ("Application request sent"). Both open the post.
+  application_request: (notification) => ({
+    label: 'Application',
+    Icon: Briefcase,
+    href: baseHref(notification),
+  }),
   application_accepted: () => ({
     label: 'Application accepted',
     Icon: CheckCircle2,
@@ -185,6 +192,8 @@ const ACTIONS: Record<string, { text: string; quote?: boolean }> = {
   mention: { text: 'mentioned you in a review', quote: true },
   comment_reply: { text: 'replied to a review', quote: true },
   document_access_request: { text: 'asked for one of your files' },
+  // Only the author's copy names a person; the applicant's own receipt has no actor and keeps its title.
+  application_request: { text: 'is interested in applying to your post' },
   post_liked: { text: 'liked your post' },
   post_published: { text: 'shared a new post' },
   connection_request: { text: 'sent you a connection request' },

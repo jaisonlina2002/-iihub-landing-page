@@ -4,14 +4,14 @@ import type { RefObject } from "react";
 
 import { POST_DOMAINS } from "@/components/landing/content";
 import type { PostDetail, PostStats } from "@/lib/api/engagement";
-import { FEED_DOMAIN_IDS, attachmentUrl, feedTags } from "@/lib/api/feed";
+import { FEED_DOMAIN_IDS, feedTags } from "@/lib/api/feed";
 import { cardView, domainOfType, fieldText, type CardFact } from "@/lib/posts/post-schema";
 import { postTypeLabel } from "@/lib/posts/types";
 import { initialsOf } from "@/lib/text";
 
-import { sizeLabel } from "./AttachmentList";
+import AttachmentList from "./AttachmentList";
+import ApplyButton from "./ApplyButton";
 import CommentThread from "./CommentThread";
-import DocumentAccessButton from "./DocumentAccessButton";
 import EngagementBar from "./EngagementBar";
 import Glyph from "./Glyph";
 import { BUTTON, FALLBACK_LOOK, LOOKS, timeAgo, TONE } from "./PostCard";
@@ -29,19 +29,6 @@ import UserLink from "./UserLink";
  * left empty is not shown, and there is no NDA box, download or bookmark
  * because the platform has none of those.
  */
-/** What kind of file it is, in words (from its name). */
-function fileKind(fileName: string): string {
-  const ext = fileName.toLowerCase().split(".").pop() ?? "";
-  if (ext === "pdf") return "PDF document";
-  if (["doc", "docx", "odt", "rtf"].includes(ext)) return "Word document";
-  if (["xls", "xlsx", "ods", "csv"].includes(ext)) return "Excel spreadsheet";
-  if (["ppt", "pptx", "odp"].includes(ext)) return "PowerPoint presentation";
-  if (["zip", "rar", "7z", "tar", "gz"].includes(ext)) return "ZIP archive";
-  if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(ext)) return "Picture";
-  if (ext === "txt" || ext === "md") return "Text file";
-  return ext ? `${ext.toUpperCase()} file` : "File";
-}
-
 export default function PostDetailPanel({
   post,
   onClose,
@@ -192,46 +179,9 @@ export default function PostDetailPanel({
         ) : null}
 
         {files.length > 0 ? (
-          <section aria-label="Attachments" className="flex flex-col gap-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#565e74]">Attachments</h2>
-            <ul className="flex flex-col gap-2">
-              {files.map((file) => (
-                <li key={file.id}>
-                  {file.access === "on_request" && file.clean ? (
-                    <div className="flex flex-wrap items-center gap-3 rounded-xl bg-[#F8FAFC] p-3">
-                      <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white tabular-nums text-[11px] font-bold uppercase text-[#3525cd] shadow-sm">
-                        {fileKind(file.fileName)}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          <span className="block truncate text-sm font-semibold text-[#0b1c30]">{file.fileName}</span>
-                          <span className="shrink-0 rounded-full bg-[#0F172A] px-2 py-0.5 text-[9px] font-bold text-white">On request</span>
-                        </span>
-                        <span className="block text-xs text-[#565e74]">{sizeLabel(file.sizeBytes)}</span>
-                      </span>
-                      <DocumentAccessButton postId={post.id} attachmentId={file.id} fileName={file.fileName} />
-                    </div>
-                  ) : (
-                  <a
-                    href={file.clean ? attachmentUrl(post.id, file.id) : undefined}
-                    aria-disabled={!file.clean}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`flex items-center gap-3 rounded-xl bg-[#F8FAFC] p-3 transition-colors ${file.clean ? "hover:bg-[#e5eeff]" : "opacity-60"}`}
-                  >
-                    <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white tabular-nums text-[11px] font-bold uppercase text-[#3525cd] shadow-sm">
-                      {fileKind(file.fileName)}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold text-[#0b1c30]">{file.fileName}</span>
-                      <span className="block text-xs text-[#565e74]">{sizeLabel(file.sizeBytes)}{file.clean ? "" : " • waiting for a security scan"}</span>
-                    </span>
-                    {file.clean ? <span className="text-xs font-semibold text-[#3525cd]">Download</span> : null}
-                  </a>
-                  )}
-                </li>
-              ))}
-            </ul>
+          <section aria-label="Code & Document Hub" className="flex flex-col gap-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Code &amp; Document Hub</h2>
+            <AttachmentList postId={post.id} files={files} />
           </section>
         ) : null}
 
@@ -260,7 +210,10 @@ export default function PostDetailPanel({
 
       {/* Footer */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] bg-white px-4 py-3.5 sm:px-6 sm:py-4">
-        <div className="flex items-center gap-3">{cta}</div>
+        <div className="flex flex-wrap items-center gap-3">
+          {cta}
+          <ApplyButton postId={post.id} postType={post.postType} mine={post.mine} applied={post.applied} />
+        </div>
         <EngagementBar
           variant="icons"
           postId={post.id}
