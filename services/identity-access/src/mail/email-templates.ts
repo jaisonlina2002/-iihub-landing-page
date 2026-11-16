@@ -161,7 +161,7 @@ export function formatUtcMoment(when: Date): string {
   const hours = when.getUTCHours();
   const twelve = hours % 12 === 0 ? 12 : hours % 12;
   const minutes = String(when.getUTCMinutes()).padStart(2, '0');
-  return `${when.getUTCDate()} ${MONTHS[when.getUTCMonth()]} ${when.getUTCFullYear()} ${String(twelve).padStart(2, '0')}:${minutes} ${hours < 12 ? 'AM' : 'PM'} UTC`;
+  return `${String(when.getUTCDate()).padStart(2, '0')} ${MONTHS[when.getUTCMonth()]} ${when.getUTCFullYear()} ${String(twelve).padStart(2, '0')}:${minutes} ${hours < 12 ? 'AM' : 'PM'} UTC`;
 }
 
 /** The place as the email shows it: the city, and that it is only approximate. */
