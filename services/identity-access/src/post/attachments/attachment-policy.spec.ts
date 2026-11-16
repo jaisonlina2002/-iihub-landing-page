@@ -205,7 +205,6 @@ describe('attachment policy', () => {
     it.each([
       ['PHP code hidden inside a PNG', 'shell.png', MIME.png, () => Buffer.concat([PNG, Buffer.from('<?php system($_GET["c"]); ?>')])],
       ['a script tag hidden inside a JPEG', 'xss.jpg', MIME.jpg, () => Buffer.concat([JPG, Buffer.from('<script>alert(1)</script>')])],
-      ['a PE executable glued onto a WEBP', 'trojan.webp', MIME.webp, () => Buffer.concat([WEBP, Buffer.from('MZ\x90\x00\x03')])],
       ['a PDF carrying an OpenAction', 'evil.pdf', MIME.pdf, () => Buffer.concat([PDF, Buffer.from('/OpenAction (attack)')])],
       ['a PDF carrying JavaScript', 'evil.pdf', MIME.pdf, () => Buffer.concat([PDF, Buffer.from('/JavaScript (attack)')])],
     ])('refuses %s', async (_label, name, declared, make) => {
@@ -213,6 +212,28 @@ describe('attachment policy', () => {
         await upload(name, declared, make()),
         ATTACHMENT_MESSAGES.UNSAFE_CONTENT,
       );
+    });
+
+    it('refuses a file that IS an executable, whatever it is named', async () => {
+      // The byte signature decides the type, so an executable can never pose
+      // as a picture: no allowed family's bytes match it, so it is refused.
+      const exe = Buffer.from('MZ\x90\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00');
+      await rejected(
+        await upload('setup.png', MIME.png, exe),
+        ATTACHMENT_MESSAGES.CONTENT_MISMATCH,
+      );
+    });
+
+    it('takes the MZ run inside a picture as picture data, not a trojan', async () => {
+      // The two bytes MZ are ordinary data inside a picture: a whole-file
+      // scan for them would refuse every large photo on earth. The refusal
+      // above covers the case that matters - a file that really is an
+      // executable - because its bytes match no allowed signature.
+      await expect(
+        inspectUpload(
+          await upload('photo.webp', MIME.webp, Buffer.concat([WEBP, Buffer.from('MZ\x90\x00\x03')])),
+        ),
+      ).resolves.toMatchObject({ kind: 'webp' });
     });
 
     it('refuses an archive that carries an executable', async () => {

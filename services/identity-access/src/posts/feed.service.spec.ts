@@ -60,6 +60,9 @@ const make = () => {
   const attachments = { attachmentsFor: jest.fn<(ids: string[]) => Promise<Map<string, never>>>() };
   const engagement = {
     statsFor: jest.fn<(ids: string[]) => Promise<ReturnType<typeof emptyStats>>>(),
+    // The feed asks which of these posts the reader has already applied to,
+    // so the one-click Apply on an opening comes back dimmed.
+    appliedPosts: jest.fn<(viewerId: string, postIds: string[]) => Promise<Set<string>>>(),
   };
   const rbac = {
     loadAccount: jest.fn<(id: string) => Promise<unknown>>(),
@@ -83,6 +86,7 @@ const make = () => {
     prisma.institution.findMany.mockReset();
     attachments.attachmentsFor.mockReset();
     engagement.statsFor.mockReset();
+    engagement.appliedPosts.mockReset();
     rbac.loadAccount.mockReset();
     rbac.findActiveOrgMembership.mockReset();
     rbac.findActiveInstitutionMembership.mockReset();
@@ -94,6 +98,7 @@ const make = () => {
     prisma.institution.findMany.mockResolvedValue([]);
     attachments.attachmentsFor.mockResolvedValue(new Map() as never);
     engagement.statsFor.mockImplementation(async (ids: string[]) => emptyStats(ids));
+    engagement.appliedPosts.mockImplementation(async () => new Set<string>());
     rbac.loadAccount.mockResolvedValue({ accountType: 'individual', accountState: 'active' });
     rbac.findActiveOrgMembership.mockResolvedValue(null);
     rbac.findActiveInstitutionMembership.mockResolvedValue(null);
