@@ -164,14 +164,14 @@ function setup() {
 }
 
 describe('NotificationsService', () => {
-  it('creates a notification and emits the unread count', async () => {
+  it('TC_NOTIF_001: a new connection request writes a notification and the unread count goes up', async () => {
     const { service, gateway, notifications } = setup();
     const created = await service.write({
       userId: 'u1',
-      type: 'post_liked',
-      title: 'Someone liked your post',
+      type: 'connection_request',
+      title: 'Someone wants to connect',
       actorId: 'u2',
-      entityType: 'post',
+      entityType: 'connection',
       entityId: 'p1',
       eventId: 'event-1',
     });
@@ -195,7 +195,7 @@ describe('NotificationsService', () => {
     expect(notifications).toHaveLength(1);
   });
 
-  it('lists only the caller notifications and filters unread', async () => {
+  it('TC_NOTIF_002: lists only the caller notifications and filters unread', async () => {
     const { service, notifications } = setup();
     notifications.push(
       { id: 'n1', userId: 'u1', type: 'post_liked', title: 'A', isRead: false, eventId: 'e1', createdAt: new Date(2), deletedAt: null },
@@ -243,7 +243,7 @@ describe('NotificationsService', () => {
     });
   });
 
-  it('records an audit row when everything is marked read', async () => {
+  it('TC_NOTIF_003: records an audit row when everything is marked read', async () => {
     const { service, audit, notifications } = setup();
     notifications.push(
       { id: 'n1', userId: 'u1', type: 'post_liked', title: 'A', isRead: false, eventId: 'e1', createdAt: new Date(), deletedAt: null },
@@ -268,7 +268,7 @@ describe('NotificationsService', () => {
     );
   });
 
-  it('hands out a cursor when more rows remain, and never counts rows to page', async () => {
+  it('TC_NOTIF_002: hands out a cursor when more rows remain, and never counts rows to page', async () => {
     const { service, store, notifications } = setup();
     for (let i = 0; i < 3; i += 1) {
       notifications.push({ id: randomUUID(), userId: 'u1', type: 'comment', title: 'T' + i, isRead: false, eventId: 'e' + i, createdAt: new Date(Date.now() - i * 1000), deletedAt: null });

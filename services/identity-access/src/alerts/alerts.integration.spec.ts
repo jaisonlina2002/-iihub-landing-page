@@ -142,7 +142,7 @@ describeDb('Custom alerts (real database)', () => {
       await expect(alerts.create(me, { name: 'x', conditions: { city: { me: true } } })).rejects.toBeInstanceOf(UnprocessableEntityException);
     });
 
-    it('allows 5 alerts in total, each with email optional, and refuses a sixth', async () => {
+    it('TC_ALERT_001: allows 5 alerts in total, each with email optional, and refuses a sixth', async () => {
       expect(MAX_ALERTS).toBe(5);
       const me = await person();
       // Every one of the five may use email; three do, two do not.
@@ -164,7 +164,34 @@ describeDb('Custom alerts (real database)', () => {
       await expect(alerts.create(me, { name: 'Back to five', conditions: { tags: ['five'] }, email: true })).resolves.toMatchObject({ email: true });
     });
 
-    it('keeps alerts made before the limit fell to 5, and only stops new ones until the person is under it', async () => {
+    it('TC_ALERT_002: two creates at once still leave the person under the limit', async () => {
+      const me = await person();
+      // One slot left, and two creates that arrive together.
+      for (let i = 0; i < MAX_ALERTS - 1; i += 1) {
+        await alerts.create(me, { name: `Alert ${i}`, conditions: { tags: [tag()] } });
+      }
+
+      const results = await Promise.allSettled([
+        alerts.create(me, { name: 'First', conditions: { tags: [tag()] } }),
+        alerts.create(me, { name: 'Second', conditions: { tags: [tag()] } }),
+      ]);
+      const won = results.filter((r) => r.status === 'fulfilled');
+      const refused = results.filter((r) => r.status === 'rejected');
+
+      // One took the last slot; the other was told the limit, not let past it.
+      expect(won).toHaveLength(1);
+      expect(refused).toHaveLength(1);
+      expect(refused[0].reason).toBeInstanceOf(ConflictException);
+      expect(refused[0].reason.message).toBe(
+        'You can have up to 5 alerts. Remove one to add another.',
+      );
+
+      const listed = await alerts.list(me);
+      expect(listed.items).toHaveLength(MAX_ALERTS);
+      expect(listed.limits).toEqual({ alerts: MAX_ALERTS, email: MAX_ALERTS });
+    });
+
+    it('TC_ALERT_001: keeps alerts made before the limit fell to 5, and only stops new ones until the person is under it', async () => {
       const me = await person();
       // Seven alerts from the old limit of 10, written straight to the table as the old code would have.
       for (let i = 0; i < 7; i += 1) {

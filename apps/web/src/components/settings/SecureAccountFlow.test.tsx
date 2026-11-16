@@ -49,7 +49,7 @@ describe('SecureAccountFlow: the way in when a sign-in is not yours', () => {
     signOutOtherSessions.mockResolvedValue(undefined);
   });
 
-  it('names the sign-in the person did not recognise', async () => {
+  it('TC_LOGIN_014: names the sign-in the person did not recognise', async () => {
     render(<SecureAccountFlow suspect="Safari on iPhone" onClose={jest.fn()} />);
     await settle(() => expect(screen.getByRole('dialog', { name: 'Secure my account' })).toBeInTheDocument());
     expect(screen.getByText('Safari on iPhone')).toBeInTheDocument();
@@ -63,7 +63,7 @@ describe('SecureAccountFlow: the way in when a sign-in is not yours', () => {
     expect(devices[1]).toHaveTextContent('Not you?');
   });
 
-  it('ends the device they did not recognise', async () => {
+  it('TC_LOGIN_015: ends the device they did not recognise', async () => {
     render(<SecureAccountFlow suspect="Safari on iPhone" onClose={jest.fn()} />);
     await settle(() => expect(screen.getByLabelText('Your devices')).toBeInTheDocument());
 
@@ -80,7 +80,7 @@ describe('SecureAccountFlow: the way in when a sign-in is not yours', () => {
     await settle(() => expect(signOutOtherSessions).toHaveBeenCalled());
   });
 
-  it('sends them to the password, and says two-step verification is not on yet', async () => {
+  it('TC_LOGIN_016: sends them to the password, and says two-step verification is not on yet', async () => {
     render(<SecureAccountFlow onClose={jest.fn()} />);
     await settle(() => expect(screen.getByLabelText('Your devices')).toBeInTheDocument());
 

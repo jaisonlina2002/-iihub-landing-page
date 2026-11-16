@@ -85,7 +85,7 @@ describe('SignInSecurityPanel: where you are signed in, and what you can do', ()
     signOutOtherSessions.mockResolvedValue(undefined);
   });
 
-  it('says how many devices are signed in, and lists them with this one first', async () => {
+  it('TC_LOGIN_006: says how many devices are signed in, and lists them with this one first', async () => {
     render(<SignInSecurityPanel />);
     await settle(() => expect(screen.getByLabelText('Devices signed in')).toBeInTheDocument());
 
@@ -104,7 +104,7 @@ describe('SignInSecurityPanel: where you are signed in, and what you can do', ()
     expect(document.body.textContent).not.toMatch(/198\.51\.100\.\d+/);
   });
 
-  it('ends one device on request', async () => {
+  it('TC_LOGIN_009: ends one device on request', async () => {
     render(<SignInSecurityPanel />);
     await settle(() => expect(screen.getByLabelText('Devices signed in')).toBeInTheDocument());
 
@@ -124,7 +124,7 @@ describe('SignInSecurityPanel: where you are signed in, and what you can do', ()
     await settle(() => expect(signOutOtherSessions).toHaveBeenCalled());
   });
 
-  it('filters the recent sign-ins, and keeps a failed one marked as failed', async () => {
+  it('TC_LOGIN_007: filters the recent sign-ins, and keeps a failed one marked as failed', async () => {
     render(<SignInSecurityPanel />);
     await settle(() => expect(screen.getByLabelText('Recent sign-ins')).toBeInTheDocument());
     const list = screen.getByLabelText('Recent sign-ins');
@@ -144,7 +144,7 @@ describe('SignInSecurityPanel: where you are signed in, and what you can do', ()
     expect(screen.getByRole('dialog', { name: 'Secure my account' })).toBeInTheDocument();
   });
 
-  it('lists the trusted devices and forgets one on request', async () => {
+  it('TC_LOGIN_008: lists the trusted devices and forgets one on request', async () => {
     render(<SignInSecurityPanel />);
     await settle(() => expect(screen.getByLabelText('Remembered devices')).toBeInTheDocument());
     const list = screen.getByLabelText('Remembered devices');

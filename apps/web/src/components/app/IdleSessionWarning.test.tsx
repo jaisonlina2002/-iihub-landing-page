@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { IdleSessionWarning, MINUTES_LEFT } from './IdleSessionWarning';
 
-describe('IdleSessionWarning: five minutes before the session ends', () => {
+describe('TC_SESS_010: IdleSessionWarning: five minutes before the session ends', () => {
   it('says how long is left and offers the two ways out', () => {
     const onStaySignedIn = jest.fn();
     const onSignOut = jest.fn();

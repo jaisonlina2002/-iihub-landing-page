@@ -186,7 +186,7 @@ describe('SessionsCard', () => {
     render(<SessionsCard />);
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Network down'));
   });
-  it('shows the city of each device and sign-in when the server knows it, with the network as a tooltip', async () => {
+  it('TC_LOGIN_005: shows the city of each device and sign-in when the server knows it, with the network as a tooltip', async () => {
     fetchSessions.mockResolvedValue([
       { ...SESSIONS[0], location: 'Chennai, Tamil Nadu, IN' },
       { ...SESSIONS[1], location: null },
