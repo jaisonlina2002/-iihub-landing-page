@@ -17,7 +17,6 @@ import { NotificationType } from '../notifications/notification-types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { REDIS_CLIENT } from '../redis/redis.constants';
-import { isAdult } from '../common/age';
 import { profileView } from '../people/profile-access';
 import {
   buildHowMet,
@@ -305,7 +304,7 @@ export class RelationshipsService {
 
   /**
    * The "How do you know {name}?" options shown before a request is sent.
-   * Only adults on both sides get the step. The receiver's education and work
+   * Everyone gets the step, whatever their age. The receiver's education and work
    * are used only when their full profile is visible to the sender
    * (profileView, the one visibility rule); otherwise only the sender's own
    * entries are offered and nothing about the receiver is revealed.
@@ -314,13 +313,12 @@ export class RelationshipsService {
     const none: HowMetContext = { mode: 'none', options: [], recommended: null };
     if (userId === targetId) return none;
     const [me, them] = await Promise.all([
-      this.prisma.user.findUnique({ where: { id: userId }, select: { username: true, dateOfBirth: true } }),
+      this.prisma.user.findUnique({ where: { id: userId }, select: { username: true } }),
       this.prisma.user.findUnique({
         where: { id: targetId },
         select: {
           accountType: true,
           accountState: true,
-          dateOfBirth: true,
           visibility: true,
           visibilityAudience: true,
           visibilityPeople: true,
@@ -330,7 +328,6 @@ export class RelationshipsService {
     if (!me || !them || them.accountType !== 'individual' || them.accountState !== 'active') {
       throw new NotFoundException('Person not found');
     }
-    if (!isAdult(me.dateOfBirth) || !isAdult(them.dateOfBirth)) return none;
 
     const [mine, theirs] = await Promise.all([this.placesOf(userId), this.placesOf(targetId)]);
     const shares = (kind: PlaceEntry['kind']) =>
