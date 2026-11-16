@@ -38,6 +38,7 @@ describe('NotificationsGateway', () => {
     const c = client({ authorization: 'Bearer good-token' });
     await gateway.handleConnection(c as never);
     expect(c.join).toHaveBeenCalledWith(`notif:${userId}`);
+    expect(c.join).toHaveBeenCalledWith('session:s1');
     expect(c.emit).toHaveBeenCalledWith('notification:count', { count: 1 });
     expect(c.data.userId).toBe(userId);
   });
@@ -65,5 +66,39 @@ describe('NotificationsGateway', () => {
     gateway.emitToUser(userId, payload);
     expect(gateway.server.to).toHaveBeenCalledWith(`notif:${userId}`);
     expect(serverEmit).toHaveBeenCalledWith('notification:new', payload);
+  });
+
+  describe('a session ended from another device', () => {
+    const makeLocal = () => {
+      const emit = jest.fn();
+      const disconnectSockets = jest.fn();
+      const local = { to: jest.fn(() => ({ emit })), in: jest.fn(() => ({ disconnectSockets })) };
+      const { gateway } = makeGateway();
+      gateway.server = { local } as never;
+      return { gateway, local, emit, disconnectSockets };
+    };
+
+    it('tells only that session to sign out, then drops its sockets', () => {
+      const { gateway, local, emit, disconnectSockets } = makeLocal();
+      gateway.endSessions(JSON.stringify({ userId, sessionIds: ['s2'] }));
+      expect(local.to).toHaveBeenCalledWith(['session:s2']);
+      expect(emit).toHaveBeenCalledWith('session:ended', {});
+      expect(local.in).toHaveBeenCalledWith(['session:s2']);
+      expect(disconnectSockets).toHaveBeenCalledWith(true);
+    });
+
+    it('signs every device of the person out when all sessions ended', () => {
+      const { gateway, local } = makeLocal();
+      gateway.endSessions(JSON.stringify({ userId, sessionIds: null }));
+      expect(local.to).toHaveBeenCalledWith([`notif:${userId}`]);
+    });
+
+    it('ignores a malformed message', () => {
+      const { gateway, local } = makeLocal();
+      gateway.endSessions('not json');
+      gateway.endSessions(JSON.stringify({ sessionIds: ['s2'] }));
+      gateway.endSessions(JSON.stringify({ userId, sessionIds: [] }));
+      expect(local.to).not.toHaveBeenCalled();
+    });
   });
 });

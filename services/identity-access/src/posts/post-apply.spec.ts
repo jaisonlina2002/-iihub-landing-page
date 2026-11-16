@@ -9,12 +9,12 @@ const POST_AUTHOR = '00000000-0000-4000-8000-0000000000a1';
 const APPLICANT = '00000000-0000-4000-8000-0000000000a2';
 const POST = '00000000-0000-4000-8000-0000000000c3';
 
-type Application = { postId: string; applicantId: string };
+type Application = { postId: string; applicantId: string; status?: string };
 
 /**
  * Prisma, just enough for the Apply button: one post, one application table.
  */
-function setup(opts: { postType?: string; authorId?: string; existing?: boolean } = {}) {
+function setup(opts: { postType?: string; authorId?: string; existing?: boolean; accountType?: string } = {}) {
   const applications: Application[] = [];
   if (opts.existing) applications.push({ postId: POST, applicantId: APPLICANT });
   const prisma = {
@@ -24,6 +24,7 @@ function setup(opts: { postType?: string; authorId?: string; existing?: boolean 
         authorId: opts.authorId ?? POST_AUTHOR,
         title: 'UI/UX design intern',
         postType: opts.postType ?? 'internship_opening',
+        accountType: opts.accountType ?? 'individual',
       })),
     },
     postApplication: {
@@ -95,6 +96,24 @@ describe('applying to an opening', () => {
 
     const own = setup({ authorId: APPLICANT });
     await expect(own.service.applyToPost(APPLICANT, POST)).rejects.toThrow('This is your own post.');
+  });
+
+  it('stores a one-click application as submitted, with no note', async () => {
+    const { service, prisma } = setup();
+    await service.applyToPost(APPLICANT, POST);
+    expect(prisma.postApplication.create).toHaveBeenCalledWith({
+      data: { postId: POST, applicantId: APPLICANT, status: 'submitted' },
+    });
+  });
+
+  it("leaves an organisation's or institution's opening to the full resume application", async () => {
+    for (const accountType of ['organization', 'institution']) {
+      const { service, prisma } = setup({ accountType });
+      await expect(service.applyToPost(APPLICANT, POST)).rejects.toThrow(
+        'Apply to this post with your resume from the post itself.',
+      );
+      expect(prisma.postApplication.create).not.toHaveBeenCalled();
+    }
   });
 
   it('says which of the posts the reader has already applied to', async () => {

@@ -546,10 +546,12 @@ export class EngagementService {
     return new Set(people.map((p) => p.username).filter((u): u is string => Boolean(u)));
   }
 
-  private async requirePublished(postId: string): Promise<{ id: string; authorId: string; title: string | null; postType: string }> {
+  private async requirePublished(
+    postId: string,
+  ): Promise<{ id: string; authorId: string; title: string | null; postType: string; accountType: string }> {
     const post = await this.prisma.post.findFirst({
       where: { id: postId, status: 'published', deletedAt: null },
-      select: { id: true, authorId: true, title: true, postType: true },
+      select: { id: true, authorId: true, title: true, postType: true, accountType: true },
     });
     if (!post) throw new NotFoundException('Post not found.');
     return post;
@@ -568,6 +570,13 @@ export class EngagementService {
     if (post.postType !== 'job_opening' && post.postType !== 'internship_opening') {
       throw new BadRequestException('This post is not an opening you can apply to.');
     }
+    // An organisation's or institution's post takes the full application
+    // (resume + note, reviewed by the page admin: ApplicationsService). The
+    // one-click Apply is for openings posted by individuals only, so the two
+    // never compete for the same post in the shared post_applications table.
+    if (post.accountType !== 'individual') {
+      throw new BadRequestException('Apply to this post with your resume from the post itself.');
+    }
     if (post.authorId === viewerId) {
       throw new BadRequestException('This is your own post.');
     }
@@ -579,7 +588,8 @@ export class EngagementService {
     if (existing) return { applied: true, alreadyApplied: true };
 
     try {
-      await this.prisma.postApplication.create({ data: { postId, applicantId: viewerId } });
+      // Same row shape as a full application, without a note.
+      await this.prisma.postApplication.create({ data: { postId, applicantId: viewerId, status: 'submitted' } });
     } catch (error) {
       // Two clicks at the same moment: the second one loses the unique index.
       if (isUniqueViolation(error)) return { applied: true, alreadyApplied: true };

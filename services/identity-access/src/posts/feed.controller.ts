@@ -1,4 +1,5 @@
 import {
+  NotFoundException,
   Body,
   Controller,
   Delete,
@@ -17,8 +18,9 @@ import { CurrentSession } from '../auth/session/session.decorators';
 import type { SessionPrincipal } from '../auth/session/session.types';
 import { CommentsPageQueryDto } from './dto/comments-page-query.dto';
 import { FeedQueryDto } from './dto/feed-query.dto';
+import { PagePostsQueryDto } from './dto/page-posts-query.dto';
 import { EngagementService } from './engagement.service';
-import { FeedService } from './feed.service';
+import { FEED_ERRORS, FeedService } from './feed.service';
 
 /**
  * M2-5-PST-09: the feed everyone signed in can read - published posts of
@@ -26,6 +28,7 @@ import { FeedService } from './feed.service';
  * service, so a product decision on privacy changes it in one place.
  *
  *   GET /api/feed?limit&offset&domain&type            the page
+ *   GET /api/feed?account=mine&limit&cursor           one account's own posts
  *   GET /api/feed/:postId                             one published post (+ attachment metadata)
  *   GET /api/feed/:postId/attachments/:attachmentId/file  the file, clean scans only
  */
@@ -39,6 +42,24 @@ export class FeedController {
   @Get()
   page(@CurrentSession() session: SessionPrincipal, @Query() query: FeedQueryDto) {
     return this.feed.page(session.userId, query);
+  }
+
+  /** One organisation's or institution's published posts (its page's Posts and Openings). */
+  @Get('page/:kind/:slug')
+  pagePosts(
+    @CurrentSession() session: SessionPrincipal,
+    @Param('kind') kind: string,
+    @Param('slug') slug: string,
+    @Query() query: PagePostsQueryDto,
+  ) {
+    if (kind !== 'organization' && kind !== 'institution') {
+      throw new NotFoundException(FEED_ERRORS.PAGE_NOT_FOUND);
+    }
+    return this.feed.pagePosts(session.userId, kind, slug.slice(0, 120), {
+      limit: query.limit,
+      cursor: query.cursor,
+      openings: query.openings === 'true',
+    });
   }
 
   /** Published posts in total and per domain, for the filter pills' counts. */

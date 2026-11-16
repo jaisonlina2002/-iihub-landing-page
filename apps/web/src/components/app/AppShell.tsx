@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { signOutOrg } from '@/lib/api/orgProfile';
+import { orgAccountMenu } from '@/lib/org/nav';
 import { fetchCreditState } from '@/lib/posts/credits';
 
 import { Wallet } from 'lucide-react';
@@ -47,8 +48,6 @@ interface NavItem {
   barOnly?: boolean;
 }
 
-const HOME_ICON = 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10';
-
 /**
  * People have no row of links: every place is reachable exactly once. Home is
  * the logo, search is the field in the bar, a post comes from the feed's
@@ -56,14 +55,6 @@ const HOME_ICON = 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10';
  * settings are in the account menu.
  */
 const PERSON_NAV: readonly NavItem[] = [];
-
-/** Organisations and institutes manage a page instead. */
-const ORG_NAV: readonly NavItem[] = [
-  { key: 'feed', href: '/feed', label: 'Feed', icon: ICON.network },
-  { key: 'page', href: '/org/landing', label: 'My page', icon: HOME_ICON },
-  { key: 'dashboard', href: '/org/dashboard', label: 'Dashboard', icon: ICON.network },
-  { key: 'edit', href: '/org/profile-setup', label: 'Edit page', icon: ICON.edit },
-];
 
 const focusOnDark =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
@@ -81,7 +72,9 @@ export default function AppShell({
   const pathname = usePathname() ?? '';
   const router = useRouter();
   const isOrg = variant === 'org';
-  const NAV = isOrg ? ORG_NAV : PERSON_NAV;
+  // Neither people nor organisations have a row of links in the bar: an
+  // organisation's management pages are in its account menu, like a person's.
+  const NAV = PERSON_NAV;
   const [profileOpen, setProfileOpen] = useState(false);
   const { me } = useMe();
   const orgSummary = useOrgSummary(variant === 'org');
@@ -162,13 +155,24 @@ export default function AppShell({
 
   const menuItems: UserMenuItem[] = isOrg
     ? [
-        ...ORG_NAV.map((item) => ({ key: item.key, label: item.label, icon: item.icon, href: item.href, current: onPage(item.href) })),
+        ...orgAccountMenu({ kind: orgSummary?.kind, slug: orgSummary?.slug }).map((item) => ({
+          ...item,
+          // Settings covers both its pages (account and security).
+          current: onPage(item.key === 'settings' ? '/org/settings' : item.href),
+        })),
+        // Requests for the page's "on request" files (document access).
         { key: 'document-requests', label: 'File requests', icon: ICON.file, href: '/document-requests', current: onPage('/document-requests') },
-        { key: 'settings', label: 'Account & security', icon: ICON.sliders, href: '/org/settings/account', current: onPage('/org/settings') },
       ]
     : [
         { key: 'profile', label: 'My profile', icon: ICON.user, onSelect: () => setProfileOpen(true) },
         { key: 'network', label: 'My network', icon: ICON.network, href: '/network', current: onPage('/network') },
+        {
+          key: 'applications',
+          label: 'My applications',
+          icon: ICON.briefcase,
+          href: '/applications',
+          current: onPage('/applications'),
+        },
         { key: 'document-requests', label: 'File requests', icon: ICON.file, href: '/document-requests', current: onPage('/document-requests') },
         { key: 'settings', label: 'Settings & privacy', icon: ICON.sliders, href: '/settings', current: onPage('/settings') },
         {
@@ -198,7 +202,7 @@ export default function AppShell({
             <div className="flex h-full min-w-0 items-center gap-2 max-sm:flex-1 sm:gap-4">
               {/* The complete logo straight on the bar, in its light version (white lettering, saffron and green kept). */}
               <Link
-                href={isOrg ? '/org/landing' : '/feed'}
+                href="/feed"
                 aria-label="I2HUB home"
                 className={`flex h-full shrink-0 items-center rounded-lg py-2 ${focusOnDark}`}
               >

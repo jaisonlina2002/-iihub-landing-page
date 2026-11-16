@@ -240,6 +240,15 @@ function CreatePostForm() {
   const mounted = useRef(true);
   const scrollArea = useRef<HTMLDivElement>(null);
 
+  // The account the credit check just reported. The composer always posts as
+  // the session's own account, so an organisation/institution session gets
+  // the org top bar and comes back to the org workspace instead of the
+  // person's feed. Until that check answers — or if it cannot — the person's
+  // routes stand, exactly as before organisation posting opened.
+  const accountType = creditState.status === "ready" ? creditState.summary.accountType : "individual";
+  const orgPosting = accountType === "organization" || accountType === "institution";
+  const homeRoute = "/feed";
+
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -641,7 +650,9 @@ function CreatePostForm() {
       if (!mounted.current) return;
       setDraft({ id: post.id, version: post.version });
       setSaving(false);
-      router.push("/feed");
+      // A saved draft belongs where this account reads its drafts: the
+      // organisation's drafts list, the person's feed (whose drafts tab).
+      router.push(orgPosting ? "/org/drafts" : "/feed");
     } catch (err) {
       if (!mounted.current) return;
       setSaving(false);
@@ -722,7 +733,7 @@ function CreatePostForm() {
         try {
           await publishDraft(post.id);
           if (!mounted.current) return;
-          router.push("/feed");
+          router.push(homeRoute);
         } catch (publishErr) {
           if (mounted.current) setError(publishFailureMessage(publishErr));
         }
@@ -742,7 +753,10 @@ function CreatePostForm() {
   const selectedTone = toneFor(selectedType?.domain);
 
   return (
-    <AppShell credits={balance}>
+    <AppShell
+      variant={orgPosting ? "org" : "person"}
+      credits={balance}
+    >
       {/* milestone-2's dialog chrome: the composer sits on a fixed overlay. */}
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-white sm:bg-slate-900/60 sm:p-4 sm:backdrop-blur-sm">
         <section
@@ -782,7 +796,7 @@ function CreatePostForm() {
                 {balance !== null ? balance : creditState.status === "loading" ? "…" : "—"}
               </span>
               <Link
-                href="/feed"
+                href={homeRoute}
                 aria-label="Close"
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
               >

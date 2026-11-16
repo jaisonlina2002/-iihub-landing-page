@@ -15,10 +15,18 @@ import {
   ACCESS_TOKEN_COOKIE,
   parseCookies,
 } from '../auth/session/cookie.util';
+import { SESSION_ENDED_CHANNEL, type SessionEndedMessage } from '../auth/session/session.constants';
 import { SessionService } from '../auth/session/session.service';
+import type { SessionPrincipal } from '../auth/session/session.types';
 import { isOriginAllowed } from '../common/cors-origins';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import { NotificationCacheService } from './notification-cache.service';
+
+/** What the browser hears when its session was ended elsewhere; it then goes to sign-in. */
+export const SESSION_ENDED_EVENT = 'session:ended';
+
+/** One room per session, so a single device can be signed out. */
+const sessionRoom = (sessionId: string): string => `session:${sessionId}`;
 
 /**
  * Origins are checked twice. `cors` covers the HTTP long-polling transport,
@@ -53,17 +61,28 @@ export class NotificationsGateway implements OnGatewayInit, OnGatewayConnection 
     const pub = this.redis.duplicate();
     const sub = this.redis.duplicate();
     await this.server.adapter(createAdapter(pub, sub));
+
+    // Sessions ended on purpose (Terminate, sign out everywhere, password reset,
+    // eviction): every instance hears it and signs its own sockets for them out.
+    const ended = this.redis.duplicate();
+    ended.on('message', (channel: string, raw: string) => {
+      if (channel === SESSION_ENDED_CHANNEL) this.endSessions(raw);
+    });
+    await ended.subscribe(SESSION_ENDED_CHANNEL);
   }
 
   async handleConnection(client: Socket) {
-    const userId = await this.authenticate(client);
-    if (!userId) {
+    const principal = await this.authenticate(client);
+    if (!principal) {
       client.disconnect(true);
       return;
     }
+    const { userId, sessionId } = principal;
 
     client.data.userId = userId;
     await client.join(`notif:${userId}`);
+    // So this one session can be told it ended (endSessions).
+    await client.join(sessionRoom(sessionId));
     // A fresh connection (a page load) re-checks the real count.
     const count = await this.cache.refreshUnreadCount(userId);
     client.emit('notification:count', { count });
@@ -82,7 +101,30 @@ export class NotificationsGateway implements OnGatewayInit, OnGatewayConnection 
     this.server?.local.to(`notif:${userId}`).emit(event, payload);
   }
 
-  private async authenticate(client: Socket): Promise<string | null> {
+  /**
+   * A SESSION_ENDED_CHANNEL message: tells the browser of each ended session to
+   * sign out (`session:ended`), then drops its sockets. LOCAL only, because every
+   * instance receives the message itself. Public for tests.
+   */
+  endSessions(raw: string): void {
+    let message: SessionEndedMessage;
+    try {
+      message = JSON.parse(raw) as SessionEndedMessage;
+    } catch {
+      return;
+    }
+    if (!message || typeof message.userId !== 'string') return;
+    const rooms = Array.isArray(message.sessionIds)
+      ? message.sessionIds.filter((id) => typeof id === 'string').map(sessionRoom)
+      : [`notif:${message.userId}`];
+    if (rooms.length === 0) return;
+    const local = this.server?.local;
+    if (!local) return;
+    local.to(rooms).emit(SESSION_ENDED_EVENT, {});
+    local.in(rooms).disconnectSockets(true);
+  }
+
+  private async authenticate(client: Socket): Promise<SessionPrincipal | null> {
     const [scheme, bearer] = (client.handshake.headers.authorization ?? '').split(' ');
     const cookieToken =
       parseCookies(client.handshake.headers.cookie)[ACCESS_TOKEN_COOKIE];
@@ -95,8 +137,7 @@ export class NotificationsGateway implements OnGatewayInit, OnGatewayConnection 
       // reconnects are not user actions. The browser reports real activity
       // itself, so a socket that stays connected - or keeps reconnecting -
       // can never be what keeps an idle session alive.
-      const principal = await this.sessions.authenticate(accessToken, false);
-      return principal.userId;
+      return await this.sessions.authenticate(accessToken, false);
     } catch {
       return null;
     }

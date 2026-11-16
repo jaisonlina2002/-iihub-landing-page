@@ -11,12 +11,18 @@ jest.mock('@/lib/api/engagement', () => ({
   fetchComments: jest.fn().mockResolvedValue([]),
   fetchCommentPage: jest.fn().mockResolvedValue({ comments: [], nextCursor: null }),
 }));
+// The full (resume) application is the other flow; here it answers "not applicable".
+const applicationState = jest.fn();
+jest.mock('@/lib/api/applications', () => ({
+  ...jest.requireActual('@/lib/api/applications'),
+  applicationState: (...a: unknown[]) => applicationState(...a),
+}));
 
 const post = (over: Partial<PostDetail> = {}) =>
   ({
     id: 'p1',
     postType: 'job_opening',
-    accountType: 'organization',
+    accountType: 'individual',
     title: 'Junior Robotics Engineer',
     excerpt: 'Build arms.',
     body: 'Build arms.',
@@ -58,6 +64,15 @@ describe("PostDetailPanel: Apply on the post's own page", () => {
   it('offers no Apply on your own opening', async () => {
     await panel({ mine: true });
     expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+  });
+
+  it("leaves an organisation's opening to the full resume application", async () => {
+    applicationState.mockResolvedValue({ applicable: true, applied: false, status: null, closed: false });
+    await panel({ accountType: 'organization' });
+    // The one-click button is not there; the resume flow's "Apply now" is.
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Apply now' })).toBeInTheDocument();
+    expect(applyToPost).not.toHaveBeenCalled();
   });
 
   it('offers no Apply on a post that is not an opening', async () => {

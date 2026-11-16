@@ -124,9 +124,9 @@ describe('dashboard trend helpers', () => {
     );
 
     expect(trend).toEqual([
-      { day: '2026-11-01', likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0 },
-      { day: '2026-11-02', likes: 3, comments: 1, reshares: 0, follows: 2, posts: 1 },
-      { day: '2026-11-03', likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0 },
+      { day: '2026-11-01', likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0, applications: 0 },
+      { day: '2026-11-02', likes: 3, comments: 1, reshares: 0, follows: 2, posts: 1, applications: 0 },
+      { day: '2026-11-03', likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0, applications: 0 },
     ]);
   });
 });

@@ -12,10 +12,15 @@ import { parseStats, type PostStats } from '@/lib/api/engagement';
  *   GET /api/feed?limit=&offset=&domain=&type=
  *   200 { "posts": [{ "id", "postType", "accountType", "title", "excerpt",
  *                     "tags", "publishedAt", "author": { "displayName",
- *                     "avatarUrl", "profile" }, "mine",
+ *                     "avatarUrl", "logoUrl", "verified", "profile", "mine",
  *                     "details": { <text values> } }], "total" }
+ *
+ *   GET /api/feed?account=mine&limit=&cursor=      (one account's own posts)
+ *   200 { "posts": [...], "nextCursor": string | null }   - no "total"
+ *
  *   401 when the session has ended. limit>50 is capped server-side; a bad
  *   domain or type is a 400 and this module only ever sends catalog ids.
+ *   account must be "mine"; a cursor only travels with account=mine.
  */
 
 export const FEED_ROUTE = '/api/feed';
@@ -96,13 +101,22 @@ export interface FeedPost {
   tags: string[] | string | null;
   publishedAt: string;
   author: {
-      displayName: string;
-      avatarUrl: string | null;
-      /** The person's handle, so the name can open their profile. Null for an organisation. */
-      username: string | null;
-      /** Public profile block (object), private (`null`), or absent (older server / organisation). */
+    displayName: string;
+    /** A person's picture; null for an organisation/institution. */
+    avatarUrl: string | null;
+    /** The person's handle, so the name can open their profile. Null for an organisation. */
+    username: string | null;
+    /** Public profile block (object), private (`null`), or absent (older server / organisation). */
     profile?: FeedAuthorProfile | null;
-    };
+    /** An organisation's / institution's logo; always null for a person. */
+    logoUrl: string | null;
+    /**
+     * True only when the platform verified the organisation/institution
+     * (the work-email domain approval). The verified tick is drawn from this
+     * alone — never from the account type, because unverified bodies exist.
+     */
+    verified: boolean;
+  };
   /**
    * The type-specific fields the author filled in, as text. Which key means
    * what comes from the post schema (lib/posts/post-schema.ts). Always an
@@ -160,16 +174,48 @@ export interface FeedPage {
 }
 
 /**
+ * One `account=mine` page: the account's own posts and the keyset cursor to
+ * the next one. Deliberately no `total` — the server never counts(*), so the
+ * screen must not render a total it cannot have.
+ */
+export interface MyFeedPage {
+  posts: FeedPost[];
+  /** Opaque cursor for the next page; null when the account has no more. */
+  nextCursor: string | null;
+}
+
+/**
  * Every state the feed may render, one by one like the wallet: loading, ready,
  * expired session, unreachable API, server error, unknown.
  */
 export type FeedState =
   | { status: 'loading' }
   | { status: 'ready'; page: FeedPage }
+  | FeedFailure;
+
+/** Same states as FeedState, for the account's own feed page. */
+export type MyFeedState =
+  | { status: 'loading' }
+  | { status: 'ready'; page: MyFeedPage }
+  | FeedFailure;
+
+/** The failure half of any feed request, mapped in exactly one place. */
+type FeedFailure =
   | { status: 'expired' }
   | { status: 'unreachable'; message: string }
   | { status: 'error'; message: string }
   | { status: 'unknown' };
+
+/** One ApiError, read the same way by both feed fetchers. */
+function feedFailure(error: unknown): FeedFailure {
+  if (error instanceof ApiError) {
+    if (error.status === 401) return { status: 'expired' };
+    if (error.status === 400 || error.status === 404) return { status: 'unknown' };
+    if (error.status === undefined) return { status: 'unreachable', message: error.message };
+    return { status: 'error', message: error.message };
+  }
+  return { status: 'unreachable', message: GENERIC_MESSAGE };
+}
 
 const ACCOUNT_TYPES = new Set<unknown>(['individual', 'organization', 'institution']);
 
@@ -327,6 +373,20 @@ export function parsePost(raw: unknown): FeedPost | null {
     a['avatarUrl'] === null ? null : typeof a['avatarUrl'] === 'string' ? a['avatarUrl'] : undefined;
   if (avatarUrl === undefined) return null;
   const profile = parseAuthorProfile(a['profile']);
+  // The body's logo reads like the avatar, with one honest relaxation: an
+  // older server that sends no logo/verified at all yields "no logo, not
+  // verified" instead of a dead page — a missing field must never render a
+  // tick it cannot prove. Present-but-wrong-typed still rejects: that is the
+  // contract drifting, not an old server.
+  const logoUrl =
+    a['logoUrl'] === undefined || a['logoUrl'] === null
+      ? null
+      : typeof a['logoUrl'] === 'string'
+        ? a['logoUrl']
+        : undefined;
+  if (logoUrl === undefined) return null;
+  if (a['verified'] !== undefined && typeof a['verified'] !== 'boolean') return null;
+  const verified = a['verified'] === true;
   // The handle, so a name in the feed can open the person's profile. Absent
   // on an older server, or for an organisation, which has no profile page.
   const username = typeof a['username'] === 'string' && a['username'] !== '' ? a['username'] : null;
@@ -345,7 +405,7 @@ export function parsePost(raw: unknown): FeedPost | null {
     excerpt,
     tags,
     publishedAt: r['publishedAt'],
-    author: { displayName: a['displayName'], avatarUrl, username, profile },
+    author: { displayName: a['displayName'], avatarUrl, username, logoUrl, verified, profile },
     details,
     stats: parseStats(r['stats']),
     attachmentCount: typeof r['attachmentCount'] === 'number' && r['attachmentCount'] > 0 ? Math.floor(r['attachmentCount']) : 0,
@@ -378,6 +438,26 @@ export function parseFeedPage(data: unknown): FeedPage | null {
 }
 
 /**
+ * Validates one `account=mine` page. Same post reader as the global page —
+ * only the envelope differs: a cursor instead of a total. A response that
+ * carries `total` (the wrong scope) or no `nextCursor` at all is not this
+ * page, so the screen gets `unknown` rather than a lie.
+ */
+export function parseMyFeedPage(data: unknown): MyFeedPage | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const raw = data as Record<string, unknown>;
+  if (!Array.isArray(raw['posts'])) return null;
+  if (raw['nextCursor'] !== null && typeof raw['nextCursor'] !== 'string') return null;
+  const posts: FeedPost[] = [];
+  for (const item of raw['posts']) {
+    const post = parsePost(item);
+    if (!post) return null;
+    posts.push(post);
+  }
+  return { posts, nextCursor: raw['nextCursor'] as string | null };
+}
+
+/**
  * Fetches one page of published posts. Fetched through the session cookie.
  * `domain` and `type` are catalog ids the pills pass; anything else is this
  * module's caller's error and the API will 400 it.
@@ -395,13 +475,54 @@ export async function fetchPublishedFeed(
     const page = parseFeedPage(response.data);
     return page ? { status: 'ready', page } : { status: 'unknown' };
   } catch (error) {
-    if (error instanceof ApiError) {
-      if (error.status === 401) return { status: 'expired' };
-      if (error.status === 400 || error.status === 404) return { status: 'unknown' };
-      if (error.status === undefined) return { status: 'unreachable', message: error.message };
-      return { status: 'error', message: error.message };
-    }
-    return { status: 'unreachable', message: GENERIC_MESSAGE };
+    return feedFailure(error);
+  }
+}
+
+/**
+ * Fetches one page of the viewer's OWN account's posts (`account=mine`):
+ * a person's own, or their organisation's / institution's. Keyset paging —
+ * pass the previous page's `nextCursor` (null/undefined for the first page).
+ * The response carries no total, so neither does this state.
+ */
+export async function fetchMyFeed(
+  limit: number,
+  cursor?: string | null,
+  filters: { domain?: string; type?: string } = {},
+): Promise<MyFeedState> {
+  const params = new URLSearchParams({ account: 'mine', limit: String(limit) });
+  if (cursor) params.set('cursor', cursor);
+  if (filters.domain) params.set('domain', filters.domain);
+  if (filters.type) params.set('type', filters.type);
+  try {
+    const response = await apiClient.get(`${FEED_ROUTE}?${params.toString()}`);
+    const page = parseMyFeedPage(response.data);
+    return page ? { status: 'ready', page } : { status: 'unknown' };
+  } catch (error) {
+    return feedFailure(error);
+  }
+}
+
+/**
+ * Fetches one page of an organisation's or institution's published posts
+ * (`GET /api/feed/page/:kind/:slug`), for its page's Recent posts and
+ * Openings. Same envelope as `account=mine`: keyset cursor, no total.
+ * `openings` keeps only posts people can apply to.
+ */
+export async function fetchPagePosts(
+  kind: 'organization' | 'institution',
+  slug: string,
+  options: { limit?: number; cursor?: string | null; openings?: boolean } = {},
+): Promise<MyFeedState> {
+  const params = new URLSearchParams({ limit: String(options.limit ?? 10) });
+  if (options.cursor) params.set('cursor', options.cursor);
+  if (options.openings) params.set('openings', 'true');
+  try {
+    const response = await apiClient.get(`${FEED_ROUTE}/page/${kind}/${encodeURIComponent(slug)}?${params.toString()}`);
+    const page = parseMyFeedPage(response.data);
+    return page ? { status: 'ready', page } : { status: 'unknown' };
+  } catch (error) {
+    return feedFailure(error);
   }
 }
 

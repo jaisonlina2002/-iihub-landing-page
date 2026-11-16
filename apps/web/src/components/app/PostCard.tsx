@@ -8,7 +8,7 @@ import { cardView, fieldText, teamMembersOf, type CardFact, type CardView } from
 import { postTypeLabel } from "@/lib/posts/types";
 import { initialsOf } from "@/lib/text";
 
-import ApplyButton from "./ApplyButton";
+import OpeningApplyButton from "./OpeningApplyButton";
 import Glyph from "./Glyph";
 import ProfileDrawer from "./ProfileDrawer";
 import PostAuthorsDrawer from "./PostAuthorsDrawer";
@@ -345,7 +345,15 @@ export default function PostCard({
   ) : null;
 
   const avatarShape = look.square ? "rounded-xl" : "rounded-full";
-  const isVerifiedAccount = post.accountType === "organization" || post.accountType === "institution";
+  // Two different facts, never conflated:
+  //   isEntity   - the poster is an organisation/institution
+  //   isVerified - the platform verified THAT body (drives the tick, the
+  //                "Domain verified" badge, and the pill's second home in the
+  //                chips row when the badge took the top-right slot)
+  // An unverified organisation is still an organisation, but it gets no tick.
+  const isVerified = post.author.verified;
+  // The body's own picture: a logo for an entity, a person's avatar otherwise.
+  const authorPicture = post.author.logoUrl ?? post.author.avatarUrl;
 
   return (
     <article
@@ -363,9 +371,9 @@ export default function PostCard({
     aria-label={`About ${post.author.displayName}`}
     className="flex shrink-0 cursor-pointer items-center rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
   >
-    {post.author.avatarUrl ? (
+    {authorPicture ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img loading="lazy" decoding="async" src={post.author.avatarUrl} alt="" className={`h-11 w-11 shrink-0 object-cover ${avatarShape}`} />
+              <img loading="lazy" decoding="async" src={authorPicture} alt="" className={`h-11 w-11 shrink-0 object-cover ${avatarShape}`} />
             ) : (
               <span
                 aria-hidden="true"
@@ -387,7 +395,7 @@ export default function PostCard({
                 >
                   {post.author.displayName}
                 </button>
-                {isVerifiedAccount ? (
+                {isVerified ? (
                   <svg
                     viewBox="0 0 24 24"
                     className="h-[17px] w-[17px] shrink-0 text-[#128807]"
@@ -413,7 +421,7 @@ export default function PostCard({
 
           {/* Top Right Badges */}
           <div className="flex items-center gap-2 self-start sm:self-auto">
-            {isVerifiedAccount ? (
+            {isVerified ? (
               <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#128807]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#128807]" />
                 Domain verified
@@ -474,7 +482,7 @@ export default function PostCard({
           <span className="rounded-full bg-[#EEF2FF] text-primary border border-[#C7D2FE] px-2.5 py-0.5 text-xs font-semibold">
             {typeName}
           </span>
-          {pillText && isVerifiedAccount ? (
+          {pillText && isVerified ? (
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs ${TONE[look.pill.tone]} ${
                 look.pill.mono ? "tabular-nums font-semibold" : "font-semibold"
@@ -698,8 +706,14 @@ export default function PostCard({
             </span>
           ) : null}
         </div>
-        {/* Apply, on job and internship openings only (see ApplyButton). */}
-        <ApplyButton postId={post.id} postType={post.postType} mine={post.mine} applied={post.applied} />
+        {/* One-click Apply on an individual's job or internship opening (OpeningApplyButton). */}
+        <OpeningApplyButton
+          postId={post.id}
+          postType={post.postType}
+          accountType={post.accountType}
+          mine={post.mine}
+          applied={post.applied}
+        />
       </div>
 
       {/* The left slide-over: the ONE profile drawer (the same one the

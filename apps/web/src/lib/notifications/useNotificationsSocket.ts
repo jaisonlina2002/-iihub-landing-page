@@ -5,6 +5,7 @@ import { io, type Socket } from 'socket.io-client';
 
 import { API_BASE_URL } from '@/lib/api/client';
 import type { NotificationItem } from '@/lib/api/notifications';
+import { handleSessionEnded, SESSION_ENDED_EVENT } from '@/lib/session-ended';
 
 export interface NotificationSocketPayload {
   count: number;
@@ -33,6 +34,8 @@ export function useNotificationsSocket({
     socket.on('connect_error', () => onStatus?.(false));
     socket.on('notification:new', (payload: NotificationSocketPayload) => onNew?.(payload));
     socket.on('notification:count', (payload: { count: number }) => onCount?.(payload.count));
+    // This session was ended from another device: leave for the sign-in page now.
+    socket.on(SESSION_ENDED_EVENT, handleSessionEnded);
 
     return () => {
       socket.disconnect();

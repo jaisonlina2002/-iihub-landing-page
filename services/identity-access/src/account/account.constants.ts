@@ -14,6 +14,10 @@ export const ACCOUNT_MESSAGES = {
   GOOGLE_EMAIL: 'This account signs in with Google, so its email cannot be changed here.',
   BAD_PHONE: 'Enter a 10-digit mobile number starting with 6, 7, 8 or 9.',
   CODE_EXPIRED: 'That code has expired. Request a new one.',
+  WORK_DOMAIN_ONLY:
+    'This account is linked to an organisation or institution, so its email can only move to an address on the verified work domain.',
+  NO_VERIFIED_WORK_DOMAIN:
+    'Your organisation or institution has no verified work domain yet, so its sign-in email cannot be changed.',
 } as const;
 
 /** How long a requested change waits for its code (matches the code's own life). */

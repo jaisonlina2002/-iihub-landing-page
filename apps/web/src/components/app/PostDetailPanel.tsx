@@ -14,6 +14,7 @@ import ApplyButton from "./ApplyButton";
 import CommentThread from "./CommentThread";
 import EngagementBar from "./EngagementBar";
 import Glyph from "./Glyph";
+import OpeningApplyButton from "./OpeningApplyButton";
 import { BUTTON, FALLBACK_LOOK, LOOKS, timeAgo, TONE } from "./PostCard";
 import PostImages from "./PostImages";
 import UserLink from "./UserLink";
@@ -210,9 +211,19 @@ export default function PostDetailPanel({
 
       {/* Footer */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] bg-white px-4 py-3.5 sm:px-6 sm:py-4">
+        {/* Two Apply flows, never both on one post: the full application (resume +
+            note) on an organisation's or institution's post, and the one-click
+            Apply on an individual's job or internship opening. */}
         <div className="flex flex-wrap items-center gap-3">
           {cta}
-          <ApplyButton postId={post.id} postType={post.postType} mine={post.mine} applied={post.applied} />
+          <ApplyButton post={post} />
+          <OpeningApplyButton
+            postId={post.id}
+            postType={post.postType}
+            accountType={post.accountType}
+            mine={post.mine}
+            applied={post.applied}
+          />
         </div>
         <EngagementBar
           variant="icons"

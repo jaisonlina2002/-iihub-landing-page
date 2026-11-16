@@ -2,12 +2,12 @@
 
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
-import AppShell from '@/components/app/AppShell';
 import { OrgWorkspaceSkeleton } from '@/components/app/PageSkeletons';
 import { useAccountDetails } from '@/components/account/AccountSections';
 import { TYPE_LABELS, VerifiedBadge, pagePath } from '@/components/org/OrgPage';
-import OrgWorkspace from '@/components/org/OrgWorkspace';
+import OrgShell from '@/components/org/OrgShell';
 import AccountDetailsTiles from '@/components/settings/AccountDetailsTiles';
+import LogoCard from '@/components/org/LogoCard';
 import { OrgProfileError, getOrgProfile, type OrgProfileView } from '@/lib/api/orgProfile';
 import { EMAIL_LOCKED_REASON } from '@/lib/org/settings';
 import { orgStatus } from '@/lib/org/status';
@@ -52,11 +52,7 @@ export default function OrgAccountSettingsPage() {
     };
   }, []);
 
-  const shell = (children: ReactNode) => (
-    <AppShell variant="org">
-      <OrgWorkspace>{children}</OrgWorkspace>
-    </AppShell>
-  );
+  const shell = (children: ReactNode) => <OrgShell>{children}</OrgShell>;
 
   if (error) {
     return shell(
@@ -132,6 +128,8 @@ export default function OrgAccountSettingsPage() {
         </h2>
         <AccountDetailsTiles details={details} emailLockedReason={EMAIL_LOCKED_REASON} />
       </section>
+
+      <LogoCard />
     </>,
   );
 }

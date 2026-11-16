@@ -14,6 +14,8 @@ export const DASHBOARD_TREND_DAYS = 30;
 /** Top posts are ranked among this many newest published posts. */
 export const DASHBOARD_TOP_POOL = 50;
 export const DASHBOARD_TOP_POSTS = 5;
+/** Most posts one insights request may ask about (one feed page is 20). */
+export const POST_INSIGHTS_MAX = 50;
 /** Cap on the verification history (a handful of rows in practice). */
 export const VERIFICATION_HISTORY_MAX = 50;
 
@@ -68,6 +70,7 @@ export interface DashboardTrendDay {
   reshares: number;
   follows: number;
   posts: number;
+  applications: number;
 }
 
 /** New activity in a 7-day window. */
@@ -77,6 +80,7 @@ export interface DashboardWeek {
   reshares: number;
   follows: number;
   posts: number;
+  applications: number;
 }
 
 export interface DashboardTopPost {
@@ -104,6 +108,8 @@ export interface OrgDashboardView {
   engagement: { likes: number; comments: number; reshares: number };
   /** People following the page. Null for institutions: they cannot be followed yet. */
   followers: number | null;
+  /** Active applications to the account's posts, and how many still wait for a decision. */
+  applications: { total: number; pending: number };
   /** New activity per day for the last DASHBOARD_TREND_DAYS days. */
   trend: DashboardTrendDay[];
   /** The last 7 days against the 7 before them, from the trend. */
@@ -300,6 +306,7 @@ export class OrgDashboardService {
         reshares: Number(stats?.reshares ?? 0),
       },
       followers: accountType === 'organization' ? Number(stats?.followers ?? 0) : null,
+      applications: { total: stats?.applications ?? 0, pending: stats?.applicationsPending ?? 0 },
       trend,
       week,
       topPosts,
@@ -357,6 +364,36 @@ export class OrgDashboardService {
    * their designation. Same rule as RbacService.findActiveOrgAdmin /
    * findActiveInstitutionAdmin, which return only the id.
    */
+  /**
+   * Insights for the feed's "Our posts": likes, reviews, reshares and active
+   * applications per post, read from the trigger-kept post_stats (no count).
+   * Only posts of the caller's own account are answered; any other id is left
+   * out, so the route cannot be used to read another account's figures.
+   */
+  async postInsights(
+    userId: string,
+    accountType: OrgAccountType,
+    postIds: string[],
+  ): Promise<{ insights: Record<string, { likes: number; comments: number; reshares: number; applications: number }> }> {
+    const { accountId } = await this.membership(userId, accountType);
+    if (postIds.length === 0) return { insights: {} };
+    const rows = await this.prisma.post.findMany({
+      where: { id: { in: postIds }, accountType, accountId, deletedAt: null },
+      select: { id: true, stats: { select: { likes: true, comments: true, reshares: true, applications: true } } },
+      take: POST_INSIGHTS_MAX,
+    });
+    const insights: Record<string, { likes: number; comments: number; reshares: number; applications: number }> = {};
+    for (const row of rows) {
+      insights[row.id] = {
+        likes: row.stats?.likes ?? 0,
+        comments: row.stats?.comments ?? 0,
+        reshares: row.stats?.reshares ?? 0,
+        applications: row.stats?.applications ?? 0,
+      };
+    }
+    return { insights };
+  }
+
   private async membership(userId: string, accountType: OrgAccountType): Promise<Membership> {
     const where = { userId, role: 'admin', status: 'active' };
     const row =
@@ -417,6 +454,7 @@ export function buildTrend(
     reshares: number;
     follows: number;
     postsPublished: number;
+    applications?: number;
   }[],
   since: Date,
   days: number,
@@ -432,6 +470,7 @@ export function buildTrend(
       reshares: row?.reshares ?? 0,
       follows: row?.follows ?? 0,
       posts: row?.postsPublished ?? 0,
+      applications: row?.applications ?? 0,
     };
   });
 }
@@ -444,7 +483,8 @@ function sumWeek(days: DashboardTrendDay[]): DashboardWeek {
       reshares: acc.reshares + d.reshares,
       follows: acc.follows + d.follows,
       posts: acc.posts + d.posts,
+      applications: acc.applications + d.applications,
     }),
-    { likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0 },
+    { likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0, applications: 0 },
   );
 }

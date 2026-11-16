@@ -1,11 +1,12 @@
 'use client';
 
+import { PageOpenings, PageRecentPosts } from './PagePosts';
 import PeopleTab from './PeopleTab';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 
-import type { OrgKind, OrgProfileFields } from '@/lib/api/orgProfile';
+import type { OrgKind, OrgProfileFields, PublicCourse } from '@/lib/api/orgProfile';
 
 /**
  * An organisation or institution page.
@@ -24,10 +25,13 @@ export interface OrgPageData {
   type: string;
   domain: string | null;
   verified: boolean;
-  slug: string | null;
+  /** Stable URL while a clean logo is stored; null (or absent) shows initials. */
   logoUrl?: string | null;
+  slug: string | null;
   coverUrl?: string | null;
   profile: OrgProfileFields;
+  /** Institution pages only: the programmes listed on the About tab. */
+  courses?: PublicCourse[];
 }
 
 export interface OrgPageManage {
@@ -398,13 +402,11 @@ function StatusChip({ status }: { status: string }) {
   );
 }
 
-const comingSoon =
-  'rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-slate-500';
 
 /**
  * "Start a post" box at the top of the owner's Home tab, as on a company page
- * elsewhere. Posting for organisations is not built yet, so it is disabled and
- * says so.
+ * elsewhere. It opens the shared composer: the server resolves the posting
+ * account from the session, so the page's own admin posts as this page.
  */
 function PostComposer({ page }: { page: OrgPageData }) {
   return (
@@ -414,26 +416,19 @@ function PostComposer({ page }: { page: OrgPageData }) {
           Start a post
         </h2>
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          {page.logoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={page.logoUrl} alt="" className="h-11 w-11 shrink-0 rounded-xl object-cover" />
-          ) : (
-            <span
-              aria-hidden="true"
-              className="font-heading flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-slate-800 to-indigo-900 text-sm font-black text-white"
-            >
-              {initials(page.name)}
-            </span>
-          )}
-          <button
-            type="button"
-            disabled
-            className="min-h-[44px] min-w-0 flex-1 cursor-not-allowed truncate rounded-xl border border-slate-200 bg-slate-50 px-4 text-left text-sm font-semibold text-slate-400"
+          <span
+            aria-hidden="true"
+            className="font-heading flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-slate-800 to-indigo-900 text-sm font-black text-white"
+          >
+            {initials(page.name)}
+          </span>
+          <Link
+            href="/create"
+            className="min-h-[44px] min-w-0 flex-1 truncate rounded-xl border border-slate-200 bg-slate-50 px-4 text-left text-sm font-semibold text-slate-700 hover:bg-slate-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/40"
           >
             Start a post as {page.name}
-          </button>
+          </Link>
         </div>
-        <span className={comingSoon}>Coming soon</span>
       </div>
       <p className="mt-3 text-xs text-slate-500">
         Openings, challenges and updates you post will show on this page.
@@ -442,34 +437,6 @@ function PostComposer({ page }: { page: OrgPageData }) {
   );
 }
 
-/** What the page will list once posting opens. Empty today, and says why. */
-function OpenPositions({ manage }: { manage: boolean }) {
-  return (
-    <div className={`${card} p-5 sm:p-7`}>
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="font-heading text-lg font-bold text-slate-900">Open positions and challenges</h2>
-        <span className={comingSoon}>Coming soon</span>
-      </div>
-      <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 py-8 text-center">
-        <p className="text-sm font-bold text-slate-900">No openings yet</p>
-        <p className="mx-auto mt-1 max-w-sm text-sm text-slate-600">
-          {manage
-            ? 'Internships, jobs and challenges you post will appear here.'
-            : 'This organisation has not posted any openings or challenges yet.'}
-        </p>
-        {manage ? (
-          <button
-            type="button"
-            disabled
-            className="mt-4 min-h-[40px] cursor-not-allowed rounded-xl bg-slate-200 px-5 text-sm font-semibold text-slate-500"
-          >
-            Post an opening (Coming soon)
-          </button>
-        ) : null}
-      </div>
-    </div>
-  );
-}
 
 /** The owner's shortcuts, at the top of the sidebar. */
 function AdminTools({ onDashboard }: { onDashboard: () => void }) {
@@ -492,10 +459,9 @@ function AdminTools({ onDashboard }: { onDashboard: () => void }) {
           </button>
         </li>
         <li>
-          <span className={`${row} cursor-not-allowed text-muted`} aria-disabled="true">
+          <Link href="/org/team/invite" className={row}>
             Invite your team
-            <span className={comingSoon}>Soon</span>
-          </span>
+          </Link>
         </li>
       </ul>
     </section>
@@ -613,6 +579,55 @@ function AboutDetails({ page }: { page: OrgPageData }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+const COURSE_TYPE_LABEL: Record<string, string> = {
+  degree: 'Degree',
+  diploma: 'Diploma',
+  certificate: 'Certificate',
+  doctoral: 'Doctoral',
+  fellowship: 'Fellowship',
+};
+
+/**
+ * The programmes an institution offers, on the About tab. Grouped under each
+ * department in server order (department name ascending, institution-wide
+ * programmes last), with the type and duration a visitor scanning for a
+ * programme wants first. Departments are not listed separately.
+ */
+function Programmes({ courses }: { courses: PublicCourse[] }) {
+  const groups: { name: string; items: PublicCourse[] }[] = [];
+  for (const course of courses) {
+    const name = course.department ?? 'Institution-wide';
+    const last = groups[groups.length - 1];
+    if (last && last.name === name) {
+      last.items.push(course);
+    } else {
+      groups.push({ name, items: [course] });
+    }
+  }
+  return (
+    <div className="mt-7 border-t border-slate-100 pt-5">
+      <h3 className="text-sm font-bold text-slate-900">Programmes &amp; courses</h3>
+      <div className="mt-3 space-y-4">
+        {groups.map((group) => (
+          <div key={group.name}>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{group.name}</p>
+            <ul className="mt-1.5 divide-y divide-slate-100">
+              {group.items.map((course) => (
+                <li key={`${course.name}|${course.type}|${course.duration}`} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2">
+                  <span className="break-words text-sm font-medium text-slate-900">{course.name}</span>
+                  <span className="shrink-0 text-xs text-slate-500">
+                    {COURSE_TYPE_LABEL[course.type] ?? course.type} · {course.duration}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -797,7 +812,9 @@ export default function OrgPage({
               </div>
             ) : null}
 
-            {tab === 'home' ? <OpenPositions manage={!!manage} /> : null}
+            {tab === 'home' ? <PageRecentPosts kind={page.kind} slug={page.slug} name={page.name} /> : null}
+
+            {tab === 'home' ? <PageOpenings kind={page.kind} slug={page.slug} manage={!!manage} /> : null}
 
             {tab === 'about' ? (
               <div className={`${card} p-5 sm:p-7`}>
@@ -819,6 +836,9 @@ export default function OrgPage({
                 ) : null}
                 <h3 className="mt-7 border-t border-slate-100 pt-5 text-sm font-bold text-slate-900">Details</h3>
                 <AboutDetails page={page} />
+                {page.kind === 'institution' && page.courses && page.courses.length > 0 ? (
+                  <Programmes courses={page.courses} />
+                ) : null}
               </div>
             ) : null}
 

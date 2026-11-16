@@ -19,6 +19,8 @@ export interface UserMenuItem {
   current?: boolean;
   /** Only on small screens, where the bar has no room for what it duplicates. */
   smallScreenOnly?: boolean;
+  /** Starts a new group: a divider is drawn above this row. */
+  groupStart?: boolean;
 }
 
 const rowClass =
@@ -120,7 +122,7 @@ export default function UserMenu({
           ) : null}
 
           <div className="py-1">
-            {items.map((item) => {
+            {items.map((item, index) => {
               const body = (
                 <>
                   <Glyph d={item.icon} className="h-4 w-4 shrink-0 text-slate-400" />
@@ -128,7 +130,11 @@ export default function UserMenu({
                   {item.hint ? <span className="text-xs font-semibold text-slate-500">{item.hint}</span> : null}
                 </>
               );
-              return item.href ? (
+              const divider =
+                item.groupStart && index > 0 ? (
+                  <div key={`${item.key}-divider`} role="separator" className="my-1 border-t border-slate-100" />
+                ) : null;
+              const row = item.href ? (
                 <Link
                   key={item.key}
                   href={item.href}
@@ -143,6 +149,7 @@ export default function UserMenu({
                   {body}
                 </button>
               );
+              return divider ? [divider, row] : row;
             })}
           </div>
 

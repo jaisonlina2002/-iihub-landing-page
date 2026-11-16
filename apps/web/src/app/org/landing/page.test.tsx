@@ -66,9 +66,10 @@ describe('Organisation landing page', () => {
     expect(screen.getByText('Organisation Console')).toBeInTheDocument();
     expect(screen.getByText('Admin')).toBeInTheDocument();
 
-    // Posting is not built, so the box is disabled and says so.
-    expect(screen.getByRole('button', { name: /start a post as acme labs/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /post an opening/i })).toBeDisabled();
+    // Posting opens in the shared composer, from this page's own box: real posts, not a browser copy.
+    expect(screen.getByRole('link', { name: /start a post as acme labs/i })).toHaveAttribute('href', '/create');
+    // Openings are real posts people apply to; posting one opens the same composer.
+    expect(await screen.findByRole('link', { name: /post an opening/i })).toHaveAttribute('href', '/create');
 
     const tools = screen.getByRole('region', { name: 'Admin tools' });
     expect(tools).toHaveTextContent('Edit page details');

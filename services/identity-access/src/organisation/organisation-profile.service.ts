@@ -12,6 +12,7 @@ import {
   ORG_PROFILE_MESSAGES,
   REQUIRED_FOR_COMPLETE,
 } from './organisation.constants';
+import { fetchPublicCourses, type PublicCourseView } from './public-courses';
 
 export type OrgKind = 'organization' | 'institution';
 
@@ -61,6 +62,12 @@ export interface OrganisationProfileView {
   coverUrl: string | null;
   profile: OrganisationProfile;
   completeness: { percent: number; missing: string[] };
+  /**
+   * Institution pages only: the programmes the admin manages, shown on the
+   * public About tab. Empty for organisations, and for institutions with no
+   * programmes yet.
+   */
+  courses: PublicCourseView[];
 }
 
 type Org = NonNullable<Awaited<ReturnType<PrismaService['organization']['findFirst']>>>;
@@ -190,7 +197,7 @@ export class OrganisationProfileService {
     throw new NotFoundException(ORG_PROFILE_MESSAGES.NOT_FOUND);
   }
 
-  private view(target: Target): OrganisationProfileView {
+  private async view(target: Target): Promise<OrganisationProfileView> {
     const org = target.kind === 'organization' ? target.row : null;
     const inst = target.kind === 'institution' ? target.row : null;
     const row = target.row;
@@ -230,6 +237,11 @@ export class OrganisationProfileService {
       ((required.length - missing.length) / required.length) * 100,
     );
 
+    const courses =
+      target.kind === 'institution'
+        ? await fetchPublicCourses(this.prisma, target.id)
+        : [];
+
     return {
       kind: target.kind,
       id: target.id,
@@ -244,6 +256,7 @@ export class OrganisationProfileService {
       coverUrl: row.coverUrl ?? null,
       profile,
       completeness: { percent, missing: [...missing] },
+      courses,
     };
   }
 }

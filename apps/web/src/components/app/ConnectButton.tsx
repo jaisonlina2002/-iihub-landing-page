@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Check, Clock3, Loader2, Undo2, UserCheck, UserPlus, X } from 'lucide-react';
 
 import MoreMenu from './MoreMenu';
+import { useViewerIsOrg } from './viewerKind';
 
 import { getErrorMessage } from '@/lib/api/client';
 import {
@@ -40,7 +41,21 @@ type Busy = null | 'connect' | 'withdraw' | 'accept' | 'decline';
  * `name` (the person's name) labels the group for screen readers; `stretch` lets
  * the main action fill its row; `size="sm"` is the compact pill on a post card.
  */
-export default function ConnectButton({
+type ConnectButtonProps = {
+  userId: string;
+  name?: string;
+  stretch?: boolean;
+  /** `sm` is the compact pill on a feed post card. */
+  size?: 'sm' | 'md';
+};
+
+/** Organisations and institutions do not connect with people: no button for them. */
+export default function ConnectButton(props: ConnectButtonProps) {
+  const viewerIsOrg = useViewerIsOrg();
+  return viewerIsOrg ? null : <PersonConnectButton {...props} />;
+}
+
+function PersonConnectButton({
   userId,
   name,
   stretch = false,

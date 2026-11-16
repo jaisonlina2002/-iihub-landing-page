@@ -10,7 +10,9 @@ function LoginScreen() {
 
   // Task rule: /login?error=session_expired shows the alert banner.
   const error = searchParams.get('error');
-  const sessionExpired = error === 'session_expired';
+  const sessionExpired = error === 'session_expired' || error === 'signed_out';
+  // Sent here by the socket when this session was ended from another device.
+  const signedOutElsewhere = error === 'signed_out';
 
   // M2-4-09: an aborted Google round-trip returns here with a flag, so the
   // cancel path is explained rather than silent.
@@ -37,6 +39,7 @@ function LoginScreen() {
   return (
     <LoginForm
       sessionExpired={sessionExpired}
+      signedOutElsewhere={signedOutElsewhere}
       verified={verified}
       pendingApproval={pendingApproval}
       signupHref="/signup?type=individual"

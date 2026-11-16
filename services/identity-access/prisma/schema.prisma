@@ -3,6 +3,7 @@ generator client {
   output              = "../src/generated/prisma"
   moduleFormat        = "cjs"
   importFileExtension = ""
+  previewFeatures     = ["partialIndexes"]
 }
 
 datasource db {
@@ -79,15 +80,16 @@ model User {
   employment UserEmployment[]
   posts           Post[]
   postAttachments PostAttachment[]
+  orgLogos        OrgLogo[]
   postLikes       PostLike[]
   postReshares    PostReshare[]
   postComments    PostComment[]
-  postApplications PostApplication[]
   documentAccessRequests DocumentAccessRequest[] @relation("DocumentAccessRequester")
-notificationPreference NotificationPreference?
+  notificationPreference NotificationPreference?
   @@index([institutionId])
   affiliations        OrgAffiliation[]     @relation("UserAffiliations")
   affiliationRemovals AffiliationRemoval[] @relation("UserAffiliationRemovals")
+  postApplications   PostApplication[]
   @@map("users")
 }
 
@@ -128,6 +130,7 @@ model Institution {
   users      User[]
   members    InstitutionMember[]
   departments InstitutionDepartment[]
+  courses     InstitutionCourse[]
   userEducation UserEducation[]
   userEmployment UserEmployment[]
   recognised RecognisedInstitution? @relation("InstitutionRecognised", fields: [recognisedId], references: [id])
@@ -351,10 +354,55 @@ model InstitutionDepartment {
   code           String   @db.VarChar(20)
   name           String   @db.VarChar(100)
 
-  institution Institution @relation(fields: [institutionId], references: [institutionId], onDelete: Cascade)
+  institution Institution         @relation(fields: [institutionId], references: [institutionId], onDelete: Cascade)
+  courses     InstitutionCourse[]
   @@unique([institutionId, code])
   @@index([institutionId])
   @@map("institution_departments")
+}
+
+// One current logo per organisation or institution account. Stored in object
+// storage; the org page keeps showing initials until a malware scan moves the
+// file to the clean area (the area IS the scan state, like the attachments) -
+// today's scanner answers "unavailable", so nothing ever goes live yet.
+model OrgLogo {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountType  String   @map("account_type") @db.VarChar(20)
+  accountId    String   @map("account_id") @db.Uuid
+  storageRef   String   @map("storage_ref") @db.VarChar(500) @unique
+  fileName     String   @map("file_name") @db.VarChar(255)
+  contentType  String   @map("content_type") @db.VarChar(100)
+  sizeBytes    Int      @map("size_bytes")
+  uploadedBy   String   @map("uploaded_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  uploader User @relation(fields: [uploadedBy], references: [id])
+  @@unique([accountType, accountId])
+  @@map("org_logos")
+}
+
+// Courses and programmes the institution offers; publicly listed on its
+// page with only the product-approved fields (name, type, duration).
+// department_id is optional; deleting a department unlinks its courses
+// (ON DELETE SET NULL) rather than deleting them.
+model InstitutionCourse {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  institutionId  String   @map("institution_id") @db.Uuid
+  departmentId   String?  @map("department_id") @db.Uuid
+  name           String   @db.VarChar(120)
+  // CHECK in the 20261105120000 migration:
+  // degree | diploma | certificate | doctoral | fellowship
+  type           String   @db.VarChar(20)
+  // CHECK in the 20261105120000 migration:
+  // '6 months' | '1 year' | '2 years' | '3 years' | '4 years' | '5 years'
+  duration       String   @db.VarChar(20)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  institution Institution            @relation(fields: [institutionId], references: [institutionId], onDelete: Cascade)
+  department  InstitutionDepartment? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  @@index([institutionId])
+  @@index([departmentId])
+  @@map("institution_courses")
 }
 
 // The one resume a person has uploaded on profile setup. The file itself is
@@ -428,6 +476,11 @@ model Post {
   //   posts_feed_published_idx   (published_at DESC, id DESC)
   //                              WHERE status='published' AND deleted_at IS NULL
   //                                                                - default feed
+  //   posts_account_published_idx (account_type, account_id, published_at DESC,
+  //                                id DESC)
+  //                              WHERE status='published' AND deleted_at IS NULL
+  //                                                                - the account's own
+  //                                                                  feed (account=mine)
   //
   // Consequence: `prisma migrate dev` would see these as drift and try to drop
   // them. Migrations in this repo are hand-written and applied with
@@ -488,6 +541,32 @@ model DocumentAccessRequest {
   @@map("document_access_requests")
 }
 
+// An application to a post, one per person per post. Two ways in, one table:
+//   - organisation/institution posts: the full application (the applicant's
+//     live profile resume + an optional note), reviewed by the page admin;
+//   - job/internship openings by individuals: the one-click Apply (no note).
+// The resume is never copied: the receiving admin reads the applicant's live
+// profile resume at view time.
+model PostApplication {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId      String   @map("post_id") @db.Uuid
+  applicantId String   @map("applicant_id") @db.Uuid
+  // Optional cover note. Never holds a file path or URL.
+  note        String?  @db.VarChar(2000)
+  // CHECK in the 20261106090000 migration: submitted | shortlisted | rejected | withdrawn
+  status      String   @db.VarChar(20)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @default(now()) @map("updated_at") @db.Timestamptz
+
+  post      Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  applicant User @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, applicantId])
+  @@index([postId])
+  @@index([applicantId])
+  @@map("post_applications")
+}
+
 // Append-only credit ledger (a DB trigger rejects UPDATE and DELETE, like
 // audit_log). The balance of an account is the sum of its rows; see the
 // credit_balances view, which Prisma does not model. A publish writes exactly
@@ -510,22 +589,6 @@ model CreditLedger {
   @@map("credit_ledger")
 }
 
-/// A person's interest in a job or internship opening: the Apply button of
-/// that post. One row per (post, applicant) - the row is what keeps the
-/// button dimmed and stops a second request. Deleted with the post.
-model PostApplication {
-  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  postId      String   @map("post_id") @db.Uuid
-  applicantId String   @map("applicant_id") @db.Uuid
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
-
-  post      Post @relation(fields: [postId], references: [id], onDelete: Cascade)
-  applicant User @relation(fields: [applicantId], references: [id], onDelete: Cascade)
-
-  @@unique([postId, applicantId])
-  @@index([applicantId])
-  @@map("post_applications")
-}
 
 // Likes, reshares and comments on a published post (see the post_engagement
 // migration). One row per person per post for a like and a reshare.
@@ -650,6 +713,8 @@ model PostStats {
   likes    Int    @default(0)
   comments Int    @default(0)
   reshares Int    @default(0)
+  /// Active (not withdrawn) applications; kept by trigger (application_stats migration).
+  applications Int @default(0)
 
   post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
 
@@ -669,6 +734,8 @@ model AccountStats {
   postsDraft     Int      @default(0) @map("posts_draft")
   peopleCurrent  Int      @default(0) @map("people_current")
   peoplePast     Int      @default(0) @map("people_past")
+  applications        Int @default(0)
+  applicationsPending Int @default(0) @map("applications_pending")
   updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz
 
   @@id([accountType, accountId])
@@ -685,6 +752,7 @@ model AccountDailyStats {
   reshares       Int      @default(0)
   follows        Int      @default(0)
   postsPublished Int      @default(0) @map("posts_published")
+  applications   Int      @default(0)
 
   @@id([accountType, accountId, day])
   @@map("account_daily_stats")

@@ -13,6 +13,7 @@ import { App } from 'supertest/types';
 
 import { describeWithDatabaseAndRedis } from '../../test/support/integration-gates';
 import { AuditModule } from '../audit/audit.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { AuthModule } from '../auth/auth.module';
 import { PlatformAdminAuthService } from '../auth/rbac/platform-admin-auth.service';
 import { SessionService } from '../auth/session/session.service';
@@ -72,6 +73,7 @@ describeStack('Organisation lifecycle (HTTP)', () => {
         ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
         PrismaModule,
         AuditModule,
+        NotificationsModule,
         RedisModule,
         AuthModule,
         OrganisationModule,

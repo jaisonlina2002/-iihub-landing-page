@@ -39,6 +39,11 @@ const feedState: FeedValues = {
   loadMore: jest.fn(),
 };
 
+// "Our posts" (organisation sessions) reads the account's own feed; a fixed answer is enough here.
+jest.mock('@/lib/posts/useMyFeed', () => ({
+  useMyFeed: () => ({ posts: [], status: 'ready', nextCursor: null, loadingMore: false, retry: jest.fn(), loadMore: jest.fn() }),
+}));
+
 jest.mock('@/lib/posts/usePublishedFeed', () => ({
   usePublishedFeed: () => feedState,
 }));
@@ -91,7 +96,7 @@ const feedPost: FeedPost = {
   excerpt: 'A 24-hour build.',
   tags: ['ev', 'ct'],
   publishedAt: new Date(Date.UTC(2026, 9, 30, 10, 0)).toISOString(),
-  author: { displayName: 'Asha Rao', avatarUrl: null, username: 'asha.rao' },
+  author: { displayName: 'Asha Rao', avatarUrl: null, username: 'asha.rao', logoUrl: null, verified: false },
   details: {},
     stats: { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false },
 };
@@ -518,7 +523,26 @@ describe('feed page (M2-5-PST-09)', () => {
       expect(screen.queryByText('Strengthen Profile')).toBeNull();
       // Each missing item points at the right step of the page setup.
       expect(screen.getAllByRole('link', { name: 'Add' })[0]).toHaveAttribute('href', '/org/profile-setup?step=1');
+    })
+    it('has one Dashboard entry in place of a sidebar, and an "Our posts" tab', async () => {
+      setState({ posts: [feedPost], total: 1, status: 'ready' });
+
+      const entry = await screen.findByTestId('org-dashboard-entry');
+      expect(entry).toHaveAttribute('href', '/org/dashboard');
+      expect(entry).toHaveTextContent('Dashboard');
+      expect(screen.queryByRole('navigation', { name: 'Organisation dashboard' })).toBeNull();
+
+      fireEvent.click(await screen.findByTestId('our-posts-pill'));
+      expect(screen.getByTestId('our-posts-pill')).toHaveAttribute('aria-selected', 'true');
+      expect(await screen.findByTestId('org-feed-empty')).toHaveTextContent('Nothing published yet');
     });
+  });
+
+  it('a person sees neither the Dashboard entry nor "Our posts"', async () => {
+    setState({ posts: [feedPost], total: 1, status: 'ready' });
+    await screen.findByTestId('my-drafts-pill');
+    expect(screen.queryByTestId('our-posts-pill')).toBeNull();
+    expect(screen.queryByTestId('org-dashboard-entry')).toBeNull();
   });
 
 });

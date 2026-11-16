@@ -32,6 +32,8 @@ export interface SessionView {
   device: string;
   /** "203.0.113.x" - a masked network, never a full address. */
   maskedIp: string | null;
+  /** "Chennai, Tamil Nadu, IN", from the masked network on the server; null when unknown. */
+  location?: string | null;
   createdAt: string;
   lastSeenAt: string;
   /** True for the session making the request. */
@@ -46,6 +48,7 @@ export interface SignInEvent {
   action: string;
   device: string;
   maskedIp: string | null;
+  location?: string | null;
   at: string;
 }
 

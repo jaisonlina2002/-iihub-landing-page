@@ -8,6 +8,8 @@ import { resolvePostAuthPath } from '@/lib/validation/auth';
 export interface LoginFormProps {
   /** Renders the `Session Expired` banner above the form. */
   sessionExpired?: boolean;
+  /** With sessionExpired: the session was ended from another device, so the banner says so. */
+  signedOutElsewhere?: boolean;
   /** Renders the `Account verified` success banner above the form. */
   verified?: boolean;
   /**
@@ -46,6 +48,7 @@ export interface LoginFormProps {
  */
 export default function LoginForm({
   sessionExpired = false,
+  signedOutElsewhere = false,
   verified = false,
   pendingApproval = false,
   forgotPasswordHref,
@@ -89,6 +92,7 @@ export default function LoginForm({
     <LoginView
       onSubmit={handleSubmit}
       sessionExpired={sessionExpired}
+      signedOutElsewhere={signedOutElsewhere}
       verified={verified}
       pendingApproval={pendingApproval}
       signupHref={signupHref}

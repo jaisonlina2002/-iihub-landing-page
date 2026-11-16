@@ -39,6 +39,8 @@ export interface LoginViewProps {
   signupHref?: string;
   /** Renders the `Session Expired` banner above the form. */
   sessionExpired?: boolean;
+  /** With sessionExpired: the session was ended from another device, so the banner says so. */
+  signedOutElsewhere?: boolean;
   /** Renders the `Account verified` success banner above the form. */
   verified?: boolean;
   /**
@@ -68,6 +70,7 @@ export default function LoginView({
   forgotPasswordHref = '/forgot-password',
   signupHref = '/signup?type=individual',
   sessionExpired = false,
+  signedOutElsewhere = false,
   verified = false,
   pendingApproval = false,
   googleNotice = null,
@@ -124,7 +127,7 @@ export default function LoginView({
   const notice = googleNotice ? (
     <GoogleNoticeBanner kind={googleNotice} />
   ) : sessionExpired ? (
-    <SessionExpiredBanner />
+    <SessionExpiredBanner signedOutElsewhere={signedOutElsewhere} />
   ) : pendingApproval ? (
     <PendingApprovalBanner />
   ) : verified ? (
@@ -330,7 +333,7 @@ export function LogoMark() {
 }
 
 /** Matches the prototype's `showNotification(text, 'warning')` toast. */
-function SessionExpiredBanner() {
+function SessionExpiredBanner({ signedOutElsewhere = false }: { signedOutElsewhere?: boolean }) {
   return (
     <p
       role="alert"
@@ -348,7 +351,11 @@ function SessionExpiredBanner() {
           d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 5zm0 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"
         />
       </svg>
-      <span>Session Expired - Please Login Again</span>
+      <span>
+        {signedOutElsewhere
+          ? 'You were signed out from another device. Sign in again to continue.'
+          : 'Session Expired - Please Login Again'}
+      </span>
     </p>
   );
 }

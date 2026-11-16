@@ -6,7 +6,7 @@ import AppShell from '@/components/app/AppShell';
 import { OrgWorkspaceSkeleton } from '@/components/app/PageSkeletons';
 import { SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
 import { TYPE_LABELS, VerifiedBadge, initials, pagePath } from '@/components/org/OrgPage';
-import OrgWorkspace from '@/components/org/OrgWorkspace';
+import OrgShell from '@/components/org/OrgShell';
 import { EngagementTrend, KpiTile, LiveActivity, LiveBadge, TopPosts } from '@/components/org/dashboard/LiveWidgets';
 import { fetchNotifications, type NotificationItem } from '@/lib/api/notifications';
 import { useDashboardLive } from '@/lib/org/useDashboardLive';
@@ -95,13 +95,13 @@ function PostRow({ post }: { post: OrgDashboardPost }) {
   return (
     <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 py-3">
       <div className="min-w-0 flex-1">
-        {published ? (
-          <Link href={`/post/${post.id}`} className={`break-words text-sm font-semibold text-slate-900 hover:underline ${focus}`}>
-            {title}
-          </Link>
-        ) : (
-          <p className="break-words text-sm font-semibold text-slate-900">{title}</p>
-        )}
+        {/* A draft resumes in the composer; a published post opens its page. */}
+        <Link
+          href={published ? `/post/${post.id}` : `/create?draft=${post.id}`}
+          className={`break-words text-sm font-semibold text-slate-900 hover:underline ${focus}`}
+        >
+          {title}
+        </Link>
         <p className="mt-0.5 text-xs text-slate-500">
           {postTypeLabel(post.postType)} ·{' '}
           {published && post.publishedAt
@@ -145,7 +145,7 @@ function RowsSkeleton({ label }: { label: string }) {
 function FiguresSkeleton() {
   return (
     <SkeletonRegion label="Loading your figures…" testId="figures-skeleton">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className={`${card} p-5`}>
             <SkeletonLine soft className="h-3 w-2/3" />
@@ -318,11 +318,7 @@ export default function OrgDashboardPage() {
     );
   }
 
-  const shell = (children: React.ReactNode) => (
-    <AppShell variant="org">
-      <OrgWorkspace>{children}</OrgWorkspace>
-    </AppShell>
-  );
+  const shell = (children: React.ReactNode) => <OrgShell>{children}</OrgShell>;
 
   if (!view) return shell(<OrgWorkspaceSkeleton label="Loading your dashboard…" />);
 
@@ -396,7 +392,7 @@ export default function OrgDashboardPage() {
             </button>
           </div>
         ) : figures ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <KpiTile
               label="Followers"
               value={figures.followers}
@@ -416,6 +412,13 @@ export default function OrgDashboardPage() {
               current={figures.week.current.posts}
               previous={figures.week.previous.posts}
               help={`${formatNumber(figures.posts.drafts)} ${figures.posts.drafts === 1 ? 'draft' : 'drafts'} waiting`}
+            />
+            <KpiTile
+              label="Applications"
+              value={figures.applications.total}
+              current={figures.week.current.applications}
+              previous={figures.week.previous.applications}
+              help={`${formatNumber(figures.applications.pending)} waiting for your review`}
             />
             {isInstitution ? (
               <SummaryCard
@@ -548,8 +551,14 @@ export default function OrgDashboardPage() {
             </h2>
             <div className="mt-3 flex flex-col gap-2">
               <Link
-                href="/org/profile-setup"
+                href="/create"
                 className={`inline-flex min-h-[44px] items-center justify-center rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white shadow-md shadow-indigo-600/25 hover:bg-indigo-700 ${focus}`}
+              >
+                Create post
+              </Link>
+              <Link
+                href="/org/profile-setup"
+                className={`inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-800 hover:bg-slate-50 ${focus}`}
               >
                 Edit profile
               </Link>

@@ -25,7 +25,7 @@ const post = {
   body: 'Full text of the post.',
   tags: ['agri'],
   publishedAt: '2026-10-30T10:00:00.000Z',
-  author: { displayName: 'Asha Rao', avatarUrl: null },
+  author: { displayName: 'Asha Rao', avatarUrl: null, logoUrl: null, verified: false },
   details: { organiser: 'IIT Madras' },
   stats: { likes: 2, comments: 0, reshares: 0, liked: false, reshared: false },
 };

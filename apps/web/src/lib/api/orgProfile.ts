@@ -4,10 +4,14 @@
  * writes their own organisation: the server finds it from the session.
  */
 
+import { markSigningOut } from '@/lib/session-ended';
+
 import { API_BASE_URL } from './client';
+import type { OrgKind } from '@/lib/org/kind';
 import { safeServerText, statusMessage } from './user-message';
 
-export type OrgKind = 'organization' | 'institution';
+/** The one definition of the account kind lives in lib/org/kind.ts. */
+export type { OrgKind };
 
 export interface OrgProfileFields {
   about: string | null;
@@ -53,6 +57,8 @@ export interface OrgProfileView {
   coverUrl: string | null;
   profile: OrgProfileFields;
   completeness: { percent: number; missing: string[] };
+  /** Institution pages only; empty for organisations. */
+  courses?: PublicCourse[];
 }
 
 /** What a save sends: text fields as strings (empty clears), years as numbers. */
@@ -177,6 +183,8 @@ export interface OrgDashboard {
   engagement: { likes: number; comments: number; reshares: number };
   /** People following the page; null for institutions (they cannot be followed yet). */
   followers: number | null;
+  /** Active applications to the account's posts, and how many still wait for a decision. */
+  applications: { total: number; pending: number };
   /** New activity per day for the last 30 days (IST), oldest first, zero-filled. */
   trend: OrgDashboardTrendDay[];
   /** The last 7 days against the 7 before them. */
@@ -194,6 +202,7 @@ export interface OrgDashboardTrendDay {
   reshares: number;
   follows: number;
   posts: number;
+  applications: number;
 }
 
 export interface OrgDashboardWeek {
@@ -202,6 +211,7 @@ export interface OrgDashboardWeek {
   reshares: number;
   follows: number;
   posts: number;
+  applications: number;
 }
 
 export interface OrgDashboardTopPost {
@@ -214,6 +224,21 @@ export interface OrgDashboardTopPost {
   reshares: number;
   score: number;
 }
+
+/** Per-post insights for the account's own posts (GET /api/org/post-insights). */
+export interface OrgPostInsight {
+  likes: number;
+  comments: number;
+  reshares: number;
+  applications: number;
+}
+
+export const getPostInsights = (ids: string[]) =>
+  call<{ insights: Record<string, OrgPostInsight> }>(
+    'GET',
+    undefined,
+    `/api/org/post-insights?ids=${ids.map(encodeURIComponent).join(',')}`,
+  );
 
 export const getOrgDashboard = () =>
   call<OrgDashboard>('GET', undefined, '/api/org/dashboard');
@@ -238,6 +263,15 @@ export interface OrgVerification {
 export const getOrgVerification = () =>
   call<OrgVerification>('GET', undefined, '/api/org/verification');
 
+/** One public programme row on an institution page. */
+export interface PublicCourse {
+  name: string;
+  type: string;
+  duration: string;
+  /** The department's name, or null for an institution-wide programme. */
+  department: string | null;
+}
+
 /** What every signed-in user sees of a page. No dashboard data. */
 export interface PublicPage {
   kind: OrgKind;
@@ -247,11 +281,14 @@ export interface PublicPage {
   type: string;
   domain: string | null;
   verified: boolean;
+  /** Small image data URLs the admin uploaded; null until they do. */
   logoUrl: string | null;
   coverUrl: string | null;
   profile: OrgProfileFields;
   /** True when the viewer is this page's own admin. */
   canManage: boolean;
+  /** Institution pages only; empty for organisations. */
+  courses: PublicCourse[];
 }
 
 export const getPublicPage = (kind: OrgKind, slug: string) =>
@@ -259,6 +296,7 @@ export const getPublicPage = (kind: OrgKind, slug: string) =>
 
 /** Ends the signed-in session (the same route members use). */
 export async function signOutOrg(): Promise<void> {
+  markSigningOut();
   try {
     await fetch(`${API_BASE_URL}/api/auth/logout`, {
       method: 'POST',

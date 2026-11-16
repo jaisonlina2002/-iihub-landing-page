@@ -1,10 +1,11 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 
 import { AuditService } from '../audit/audit.service';
 import { deviceLabel } from '../auth/session/device-label';
 import { maskIp } from '../auth/session/device-ip';
 import { SessionService } from '../auth/session/session.service';
 import type { LiveSession } from '../auth/session/session.types';
+import { GeoLocationService } from '../geo/geo-location.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 /**
@@ -18,6 +19,8 @@ import { PrismaService } from '../prisma/prisma.service';
  *     /24, IPv6 to a /48). The full address stays in audit_log, where it
  *     already lives for security investigations, and is never sent out.
  *   * The device label is browser + OS family, with no version.
+ *   * The location is the city of the SHORTENED network, looked up on our own
+ *     server when the page is read (GeoLocationService); nothing new is stored.
  */
 
 /** A session as the person sees it in their settings. */
@@ -26,6 +29,8 @@ export interface SessionView {
   deviceId: string | null;
   device: string;
   maskedIp: string | null;
+  /** "Chennai, Tamil Nadu, IN" from the shortened network; null when unknown. */
+  location: string | null;
   createdAt: string;
   lastSeenAt: string;
   /** True for the session making the request. */
@@ -41,6 +46,7 @@ export interface SignInEvent {
   action: string;
   device: string;
   maskedIp: string | null;
+  location: string | null;
   at: string;
 }
 
@@ -55,6 +61,7 @@ export class LoginActivityService {
     private readonly prisma: PrismaService,
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
+    @Optional() private readonly geo?: GeoLocationService,
   ) {}
 
   /** The person's live sessions, with the device each belongs to. */
@@ -80,6 +87,7 @@ export class LoginActivityService {
         deviceId: device?.id ?? null,
         device: device?.label ?? 'Unknown device',
         maskedIp: device?.maskedIp ?? null,
+        location: this.geo?.locate(device?.maskedIp) ?? null,
         createdAt: session.createdAt.toISOString(),
         lastSeenAt: session.lastSeenAt.toISOString(),
         current: session.id === currentSessionId,
@@ -161,13 +169,17 @@ export class LoginActivityService {
       },
     });
 
-    return rows.map((row) => ({
-      id: row.id,
-      result: row.result,
-      action: row.action,
-      device: deviceLabel(row.userAgent),
-      maskedIp: maskIp(row.ipAddress),
-      at: row.timestamp.toISOString(),
-    }));
+    return rows.map((row) => {
+      const maskedIp = maskIp(row.ipAddress);
+      return {
+        id: row.id,
+        result: row.result,
+        action: row.action,
+        device: deviceLabel(row.userAgent),
+        maskedIp,
+        location: this.geo?.locate(maskedIp) ?? null,
+        at: row.timestamp.toISOString(),
+      };
+    });
   }
 }

@@ -23,6 +23,14 @@ jest.mock('@/lib/api/orgProfile', () => ({
   signOutOrg: jest.fn(),
 }));
 
+// The logo card ships on this page; the api is mocked so these tests stay offline.
+jest.mock('@/lib/api/logo', () => ({
+  ...jest.requireActual('@/lib/api/logo'),
+  getLogoStatus: jest.fn(async () => ({ status: 'not_set' })),
+  uploadLogo: jest.fn(),
+  deleteLogo: jest.fn(),
+}));
+
 const mockedDetails = getAccountDetails as jest.Mock;
 const mockedProfile = getOrgProfile as jest.Mock;
 const mockedChangePassword = changePassword as jest.Mock;
@@ -97,6 +105,14 @@ describe('Organisation account settings', () => {
     expect(within(me).queryByRole('button', { name: 'Change email' })).toBeNull();
     // The mobile can still be added or changed, as for anyone.
     expect(within(me).getByRole('button', { name: 'Add mobile' })).toBeInTheDocument();
+  });
+
+  it('shows the logo card, with the honest storage note and no logo yet', async () => {
+    render(<OrgAccountSettingsPage />);
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Page logo' })).toBeInTheDocument();
+    expect(await screen.findByText(/never shown until the security scan approves it/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Upload logo' })).toBeInTheDocument();
   });
 
   it('is part of the workspace', async () => {

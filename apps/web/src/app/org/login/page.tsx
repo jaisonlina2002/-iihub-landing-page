@@ -23,8 +23,8 @@ export default function OrgLoginPage() {
   async function handleSubmit(identifier: string, password: string) {
     await loginOrganisation({ email: identifier, password });
 
-    // The organisation page (with its dashboard tab) is the home screen.
-    router.push('/org/landing');
+    // The feed is home for everyone; the dashboard is one click away in its left column.
+    router.push('/feed');
   }
 
   return (

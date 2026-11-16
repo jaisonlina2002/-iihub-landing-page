@@ -39,6 +39,13 @@ RUN npm ci --omit=dev --ignore-scripts
 
 COPY --from=builder /app/dist ./dist
 
+# Cities for Active sessions: the DB-IP "IP to City Lite" database (CC BY 4.0),
+# read offline by GeoLocationService - no address ever leaves the server. This
+# month's file, else last month's (a new month's file can lag a day or two); if
+# neither downloads the image still builds and the screen shows networks instead.
+RUN mkdir -p /app/geoip && cd /app/geoip   && for month in "$(date +%Y-%m)" "$(date -d "@$(( $(date +%s) - 2678400 ))" +%Y-%m)"; do        wget -q -O city.mmdb.gz "https://download.db-ip.com/free/dbip-city-lite-${month}.mmdb.gz"          && gunzip -f city.mmdb.gz && mv city.mmdb dbip-city-lite.mmdb && break;        rm -f city.mmdb.gz city.mmdb;      done;   ls -la /app/geoip
+ENV GEOIP_DB_PATH=/app/geoip/dbip-city-lite.mmdb
+
 EXPOSE 4000
 
 CMD ["npm", "run", "start:prod:migrated"]

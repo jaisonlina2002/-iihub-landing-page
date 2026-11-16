@@ -9,8 +9,10 @@ import {
   MAX_SESSIONS_PER_USER,
   SESSION_ABSOLUTE_LIFETIME_SECONDS,
   SESSION_ACTIVITY_MIN_INTERVAL_MS,
+  SESSION_ENDED_CHANNEL,
   SESSION_IDLE_TIMEOUT_SECONDS,
   sessionKey,
+  type SessionEndedMessage,
 } from './session.constants';
 import { SessionExpiredException } from './session-expired.exception';
 import {
@@ -88,6 +90,7 @@ export class SessionService {
       SESSION_ABSOLUTE_LIFETIME_SECONDS,
       deviceHash ?? '',
     )) as string[];
+    if (evictedSessionIds?.length) await this.announceEnded(userId, evictedSessionIds);
 
     return {
       ...(await this.issueTokens(userId, sessionId, refreshSecret)),
@@ -195,6 +198,7 @@ export class SessionService {
    */
   async revoke(userId: string, sessionId: string): Promise<void> {
     await this.redis.hdel(sessionKey(userId), sessionId);
+    await this.announceEnded(userId, [sessionId]);
   }
 
   /**
@@ -204,6 +208,23 @@ export class SessionService {
    */
   async revokeAll(userId: string): Promise<void> {
     await this.redis.del(sessionKey(userId));
+    await this.announceEnded(userId, null);
+  }
+
+  /**
+   * Tells every API instance that these sessions ended, so the browsers holding
+   * them sign out now (SESSION_ENDED_CHANNEL). Best effort: the session is
+   * already gone from Redis, so a failed announcement only means that browser
+   * finds out on its next request, as before.
+   */
+  private async announceEnded(userId: string, sessionIds: string[] | null): Promise<void> {
+    if (typeof this.redis.publish !== 'function') return;
+    const message: SessionEndedMessage = { userId, sessionIds };
+    try {
+      await this.redis.publish(SESSION_ENDED_CHANNEL, JSON.stringify(message));
+    } catch {
+      // Ignored on purpose: see above.
+    }
   }
 
   /** Session ids currently stored for a user, oldest first. */
