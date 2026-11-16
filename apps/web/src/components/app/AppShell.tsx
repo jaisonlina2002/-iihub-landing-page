@@ -155,13 +155,17 @@ export default function AppShell({
 
   const menuItems: UserMenuItem[] = isOrg
     ? [
-        ...orgAccountMenu({ kind: orgSummary?.kind, slug: orgSummary?.slug }).map((item) => ({
-          ...item,
-          // Settings covers both its pages (account and security).
-          current: onPage(item.key === 'settings' ? '/org/settings' : item.href),
-        })),
-        // Requests for the page's "on request" files (document access).
-        { key: 'document-requests', label: 'File requests', icon: ICON.file, href: '/document-requests', current: onPage('/document-requests') },
+        ...orgAccountMenu({ kind: orgSummary?.kind, slug: orgSummary?.slug }).flatMap((item) => [
+          // Requests for the page's "on request" files (document access), just above settings.
+          ...(item.key === 'settings'
+            ? [{ key: 'document-requests', label: 'File requests', icon: ICON.file, href: '/document-requests', current: onPage('/document-requests') }]
+            : []),
+          {
+            ...item,
+            // Settings covers both its pages (account and security).
+            current: onPage(item.key === 'settings' ? '/org/settings' : item.href),
+          },
+        ]),
       ]
     : [
         { key: 'profile', label: 'My profile', icon: ICON.user, onSelect: () => setProfileOpen(true) },

@@ -369,6 +369,7 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
         'Organisation dashboard',
         'View organisation page',
         'Edit organisation page',
+        'File requests',
         'Organisation settings',
       ]);
       expect(within(panel).getByRole('link', { name: 'Organisation dashboard' })).toHaveAttribute('href', '/org/dashboard');

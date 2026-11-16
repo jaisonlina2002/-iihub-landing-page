@@ -119,7 +119,9 @@ describe('Settings page', () => {
     expect(save).toBeEnabled();
     fireEvent.click(save);
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Saved.');
+    // The page has several live regions (sessions too); the privacy card's says "Saved.".
+    const saved = await screen.findByText('Saved.');
+    expect(saved.closest('[role="status"]')).not.toBeNull();
     await waitFor(() => {
       const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
       expect(put?.[0]).toMatch(/\/api\/profile\/privacy$/);

@@ -2,12 +2,11 @@
 
 import { ChevronLeft, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 
 import AppShell from '@/components/app/AppShell';
 import { SignInSecurityPanel } from '@/components/settings/SignInSecurityPanel';
 import { fetchCreditState, type CreditState } from '@/lib/posts/credits';
-import { useState } from 'react';
 
 /**
  * Settings > Sign-in & security (M2-6-18B).
@@ -18,12 +17,19 @@ import { useState } from 'react';
  * me" and "Secure my account".
  */
 export default function SignInSecurityPage() {
-  const router = useRouter();
   const [credit, setCredit] = useState<CreditState>({ status: 'loading' });
 
-  void fetchCreditState()
-    .then((state) => setCredit(state))
-    .catch(() => undefined);
+  // Once, on mount. (Called during render, each answer re-rendered the page
+  // and asked again: an endless stream of requests.)
+  useEffect(() => {
+    let cancelled = false;
+    fetchCreditState()
+      .then((state) => !cancelled && setCredit(state))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const balance = credit.status === 'ready' ? credit.summary.balance : null;
 
