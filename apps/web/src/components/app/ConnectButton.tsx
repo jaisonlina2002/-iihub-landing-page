@@ -142,7 +142,7 @@ function PersonConnectButton({
     }
   };
 
-  /** Connect: ask "How do you know them?" first, unless there is no step for this pair (under 18 / unknown age). */
+  /** Connect: ask "How do you know them?" first, unless there is no step for this pair (yourself). */
   const startConnect = async () => {
     setBusy('connect');
     setError(null);
