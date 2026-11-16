@@ -373,9 +373,9 @@ describe('PostCard: the five-tab workspace', () => {
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
 
     // The default panel is Public Reviews, with its input field.
-    expect(screen.getByRole('textbox', { name: 'Post a peer review observation' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Peer review' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Send review' })).toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: 'Type team sync updates' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Team update' })).toBeNull();
   });
 
   it('switches the panel below on click and keeps what each panel was given', async () => {
@@ -387,22 +387,22 @@ describe('PostCard: the five-tab workspace', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Team Live Chat/ }));
     expect(screen.getByRole('tab', { name: /Team Live Chat/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: /Public Reviews/ })).toHaveAttribute('aria-selected', 'false');
-    expect(screen.queryByRole('textbox', { name: 'Post a peer review observation' })).toBeNull();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Type team sync updates' }), {
+    expect(screen.queryByRole('textbox', { name: 'Peer review' })).toBeNull();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Team update' }), {
       target: { value: 'Motor drivers arrived.' },
     });
 
     // Back to Public Reviews: the chat kept its text, the input is back.
     fireEvent.click(screen.getByRole('tab', { name: /Public Reviews/ }));
-    expect(screen.queryByRole('textbox', { name: 'Type team sync updates' })).toBeNull();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Post a peer review observation' }), {
+    expect(screen.queryByRole('textbox', { name: 'Team update' })).toBeNull();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Peer review' }), {
       target: { value: type },
     });
 
     fireEvent.click(screen.getByRole('tab', { name: /Team Live Chat/ }));
-    expect(screen.getByRole('textbox', { name: 'Type team sync updates' })).toHaveValue('Motor drivers arrived.');
+    expect(screen.getByRole('textbox', { name: 'Team update' })).toHaveValue('Motor drivers arrived.');
     fireEvent.click(screen.getByRole('tab', { name: /Public Reviews/ }));
-    expect(screen.getByRole('textbox', { name: 'Post a peer review observation' })).toHaveValue(type);
+    expect(screen.getByRole('textbox', { name: 'Peer review' })).toHaveValue(type);
 
     // An observation is sent from the one input and listed above it.
     await act(async () => {
@@ -411,14 +411,14 @@ describe('PostCard: the five-tab workspace', () => {
     expect(addComment).toHaveBeenCalledWith('p1', 'Crisp RF budget for the array.');
     const sent = await screen.findByText('Crisp RF budget for the array.');
     expect(sent.closest('li')).toHaveTextContent('You:');
-    expect(screen.getByRole('textbox', { name: 'Post a peer review observation' })).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: 'Peer review' })).toHaveValue('');
   });
 
   it('keeps a review out of the list, and the text in the box, when it could not be saved', async () => {
     addComment.mockReset();
     addComment.mockRejectedValue(new Error('Session expired'));
     card({});
-    fireEvent.change(screen.getByRole('textbox', { name: 'Post a peer review observation' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Peer review' }), {
       target: { value: 'Will not save' },
     });
     await act(async () => {
@@ -427,7 +427,7 @@ describe('PostCard: the five-tab workspace', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Your review was not posted');
     expect(screen.queryByText('Will not save', { selector: 'li *, li' })).toBeNull();
-    expect(screen.getByRole('textbox', { name: 'Post a peer review observation' })).toHaveValue('Will not save');
+    expect(screen.getByRole('textbox', { name: 'Peer review' })).toHaveValue('Will not save');
   });
 
   it('raises the card comment count when a review is saved', async () => {
@@ -436,7 +436,7 @@ describe('PostCard: the five-tab workspace', () => {
     card({});
     expect(screen.queryByText('1 review')).toBeNull();
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Post a peer review observation' }), { target: { value: 'Counted' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Peer review' }), { target: { value: 'Counted' } });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Send review' }));
     });
@@ -518,7 +518,7 @@ describe('PostCard: the five-tab workspace', () => {
     card({ postType: 'ug_stem_project', mine: false, details: { teamMembers: 'Rohan Sharma (Mechatronics)' } });
     fireEvent.click(screen.getByRole('tab', { name: /Team Live Chat/ }));
     expect(screen.getByText('Team Live Chat is private')).toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: 'Type team sync updates' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Team update' })).toBeNull();
   });
 
   it('opens Team Live Chat to a tagged team member', () => {
@@ -530,7 +530,7 @@ describe('PostCard: the five-tab workspace', () => {
     );
     fireEvent.click(screen.getByRole('tab', { name: /Team Live Chat/ }));
     expect(screen.queryByText('Team Live Chat is private')).toBeNull();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Type team sync updates' }), { target: { value: 'PCB v2 ordered.' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Team update' }), { target: { value: 'PCB v2 ordered.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send team update' }));
     expect(screen.getByText('PCB v2 ordered.')).toBeInTheDocument();
   });
@@ -583,7 +583,7 @@ describe('PostCard: the five-tab workspace', () => {
       expect(tabs.map((tab) => tab.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['💬 Public Reviews', '📣 Share & Promote']);
       // The apply action and the review box stay.
       expect(screen.getByRole('link', { name: /^Apply now/ })).toBeInTheDocument();
-      expect(screen.getByRole('textbox', { name: 'Post a peer review observation' })).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Peer review' })).toBeInTheDocument();
       view.unmount();
     }
   });

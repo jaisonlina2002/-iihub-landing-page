@@ -68,6 +68,12 @@ export const USER_ACTIONS = [
   // Sprint 6 notifications: a person changing what the bell and email send them.
   'notification_pref_change',
   'notification_mark_all_read',
+  // "Clear all" in the bell: every notification removed from the person's list.
+  'notification_clear_all',
+  // One notification removed from the person's list.
+  'notification_delete',
+  // A person ends a connection without blocking.
+  'connection_remove',
   // Sprint 6 networking: connections, blocks and organisation follows.
   'connection_request',
   'connection_accept',

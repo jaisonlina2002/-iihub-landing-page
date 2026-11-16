@@ -651,6 +651,11 @@ model UserConnection {
   addresseeId String   @map("addressee_id") @db.Uuid
   status      String   @default("pending") @db.VarChar(12)
   source      String   @default("profile") @db.VarChar(20)
+  /// "How do you know them?": work | college | school | i2hub | other. From the sender's own profile; cleared once answered.
+  howMetKind      String?  @map("how_met_kind") @db.VarChar(12)
+  howMetPlaceId   String?  @map("how_met_place_id") @db.Uuid
+  howMetPlaceName String?  @map("how_met_place_name") @db.VarChar(200)
+  howMetOther     String?  @map("how_met_other") @db.VarChar(100)
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz
 

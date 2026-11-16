@@ -8,6 +8,17 @@ const sendConnectionRequest = jest.fn();
 const withdrawConnection = jest.fn();
 const acceptConnection = jest.fn();
 const declineConnection = jest.fn();
+const fetchHowMetContext = jest.fn();
+const ZOHO = '11111111-1111-4111-8111-111111111111';
+const matched = {
+  mode: 'matched',
+  recommended: 'work:zoho',
+  options: [
+    { key: 'work:zoho', kind: 'work', placeId: ZOHO, placeName: 'Zoho', shared: true, together: '2022–2023', years: '2021–2023' },
+    { key: 'i2hub', kind: 'i2hub', placeId: null, placeName: null, shared: false, together: null, years: null },
+    { key: 'other', kind: 'other', placeId: null, placeName: null, shared: false, together: null, years: null },
+  ],
+};
 jest.mock('@/lib/api/network', () => ({
   fetchRelationshipStatus: (...a: unknown[]) => fetchRelationshipStatus(...a),
   sendConnectionRequest: (...a: unknown[]) => sendConnectionRequest(...a),
@@ -15,13 +26,17 @@ jest.mock('@/lib/api/network', () => ({
   WITHDRAW_COOLDOWN_DAYS: 15,
   acceptConnection: (...a: unknown[]) => acceptConnection(...a),
   declineConnection: (...a: unknown[]) => declineConnection(...a),
+  fetchHowMetContext: (...a: unknown[]) => fetchHowMetContext(...a),
+  HOW_MET_OTHER_MAX: 100,
 }));
 
 describe('ConnectButton', () => {
   beforeEach(() => {
-    [fetchRelationshipStatus, sendConnectionRequest, withdrawConnection, acceptConnection, declineConnection].forEach(
+    [fetchRelationshipStatus, sendConnectionRequest, withdrawConnection, acceptConnection, declineConnection, fetchHowMetContext].forEach(
       (fn) => fn.mockReset(),
     );
+    // No "How do you know them?" step unless a test sets one.
+    fetchHowMetContext.mockResolvedValue({ mode: 'none', options: [], recommended: null });
   });
 
   it('draws nothing for yourself or for a person you blocked', async () => {
@@ -36,6 +51,36 @@ describe('ConnectButton', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('asks how you know them first, with the best match picked, and sends the answer', async () => {
+    fetchRelationshipStatus.mockResolvedValue({ state: 'none' });
+    fetchHowMetContext.mockResolvedValue(matched);
+    sendConnectionRequest.mockResolvedValue({ id: 'c1', status: 'pending' });
+    render(<ConnectButton userId="u1" name="Priya Raman" />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Connect' }));
+    expect(fetchHowMetContext).toHaveBeenCalledWith('u1');
+    expect(sendConnectionRequest).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { name: 'How do you know Priya?' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Zoho/ })).toBeChecked();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Send request' }));
+    expect(sendConnectionRequest).toHaveBeenCalledWith('u1', { kind: 'work', placeId: ZOHO, placeName: 'Zoho' });
+    expect(await screen.findByText('Request sent')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'How do you know Priya?' })).toBeNull();
+  });
+
+  it('puts the extra choices from the page in its one More menu, never a second one', async () => {
+    fetchRelationshipStatus.mockResolvedValue({ state: 'outgoing', id: 'c1' });
+    const block = jest.fn();
+    render(<ConnectButton userId="u1" name="Priya" menuItems={[{ label: 'Block', onSelect: block }]} />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'More options for your request to Priya' }));
+    expect(screen.getAllByRole('button', { name: /^More/ })).toHaveLength(1);
+    expect(screen.getByRole('menuitem', { name: 'Withdraw request' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Block' }));
+    expect(block).toHaveBeenCalled();
+  });
+
   it('connects, then offers Withdraw and shows Request sent', async () => {
     fetchRelationshipStatus.mockResolvedValue({ state: 'none' });
     sendConnectionRequest.mockResolvedValue({ id: 'c1', status: 'pending' });
@@ -43,7 +88,7 @@ describe('ConnectButton', () => {
     render(<ConnectButton userId="u1" />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Connect' }));
-    expect(sendConnectionRequest).toHaveBeenCalledWith('u1');
+    expect(sendConnectionRequest).toHaveBeenCalledWith('u1', undefined);
     expect(await screen.findByText('Request sent')).toBeInTheDocument();
 
     // Withdraw sits in the More menu and always asks first.

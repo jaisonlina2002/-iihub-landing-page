@@ -303,7 +303,11 @@ export class NotificationsService {
         firstName: user.firstName,
         title: notification.title,
         body: notification.body,
-        url: `${webAppUrl(this.config)}${CRITICAL_PATH[notification.type] ?? '/notifications'}`,
+        // A security email's one way out is the password reset, as in the new-login email.
+        url:
+          notification.type === NotificationType.SECURITY_ALERT
+            ? `${webAppUrl(this.config)}/forgot-password`
+            : `${webAppUrl(this.config)}${CRITICAL_PATH[notification.type] ?? '/notifications'}`,
         kind: CRITICAL_EMAIL_KIND[notification.type] ?? 'security-alert',
       });
       await this.outbox.enqueue({ userId: notification.userId, kind: 'critical', dedupeKey: `critical:${notification.id}`, ...email });
@@ -379,6 +383,25 @@ export class NotificationsService {
     return updated;
   }
 
+  /** Removes one notification from the person's list. */
+  async remove(userId: string, id: string) {
+    const notification = await this.store.findById(id);
+    if (!notification || notification.deletedAt) throw new NotFoundException('Notification not found');
+    if (notification.userId !== userId) throw new ForbiddenException('Not your notification');
+
+    await this.store.remove(userId, id);
+    await this.audit.logAction({
+      actorId: userId,
+      actorType: 'user',
+      action: 'notification_delete',
+      entityType: 'notification',
+      entityId: id,
+    });
+    const count = await this.cache.refreshUnreadCount(userId);
+    this.gateway.emitToUser(userId, { count, latest: null });
+    return { id, count };
+  }
+
   async markAllRead(userId: string) {
     const marked = await this.store.markAllRead(userId);
     await this.audit.logAction({
@@ -392,6 +415,22 @@ export class NotificationsService {
     const count = await this.cache.refreshUnreadCount(userId);
     this.gateway.emitToUser(userId, { count, latest: null });
     return { count };
+  }
+
+  /** "Clear all" in the bell: removes every notification from the person's list. */
+  async clearAll(userId: string) {
+    const cleared = await this.store.clearAll(userId);
+    await this.audit.logAction({
+      actorId: userId,
+      actorType: 'user',
+      action: 'notification_clear_all',
+      entityType: 'notification',
+      newValue: { cleared },
+    });
+
+    const count = await this.cache.refreshUnreadCount(userId);
+    this.gateway.emitToUser(userId, { count, latest: null });
+    return { cleared, count };
   }
 
   /** Adds the actor (name, handle, photo) to each notification, read from PostgreSQL in one query. */

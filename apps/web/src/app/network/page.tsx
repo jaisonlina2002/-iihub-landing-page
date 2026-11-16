@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 
 import AppShell from '@/components/app/AppShell';
+import HowMetCard, { HowMetLine } from '@/components/app/HowMetCard';
 import MoreMenu from '@/components/app/MoreMenu';
 import { getErrorMessage } from '@/lib/api/client';
 import {
@@ -25,12 +26,16 @@ import {
   fetchConnections,
   fetchFollowing,
   fetchPending,
+  fetchHowMetContext,
   fetchSuggestions,
+  removeConnection,
   sendConnectionRequest,
   unblockPerson,
   unfollowOrg,
   withdrawConnection,
   WITHDRAW_COOLDOWN_DAYS,
+  type HowMetAnswer,
+  type HowMetContext,
   type NetworkPage,
   type NetworkPerson,
   type Suggestion,
@@ -91,6 +96,7 @@ function Row({
   href,
   square,
   below,
+  detail,
 }: {
   href?: string;
   name: string;
@@ -102,6 +108,8 @@ function Row({
   square?: boolean;
   /** Shown under the row (a confirmation). */
   below?: ReactNode;
+  /** Under the text, beside the avatar (how they know you). */
+  detail?: ReactNode;
 }) {
   return (
     <li className="px-4 py-3.5 sm:px-5">
@@ -117,6 +125,7 @@ function Row({
           )}
           {sub ? <p className="break-words text-[13px] text-muted">{sub}</p> : null}
           {meta ? <p className="mt-0.5 text-xs text-muted">{meta}</p> : null}
+          {detail}
         </div>
         {/* Named after the person, so a screen reader says whose Accept or Block this is. */}
         {actions ? (
@@ -283,14 +292,14 @@ const loadBlocked = (cursor?: string | null) => fetchBlocked(cursor);
 
 function ConnectionsTab() {
   const state = usePagedList(loadConnections);
-  const [confirming, setConfirming] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<{ id: string; kind: 'remove' | 'block' } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const block = (connectionId: string, userId: string) => {
+  const act = (connectionId: string, userId: string, kind: 'remove' | 'block') => {
     setError(null);
     setBusy(true);
-    blockPerson(userId)
+    (kind === 'block' ? blockPerson(userId) : removeConnection(userId))
       .then(() => {
         setConfirming(null);
         state.remove(connectionId);
@@ -326,26 +335,43 @@ function ConnectionsTab() {
                   label={`More actions for ${c.user.fullName}`}
                   items={[
                     {
+                      label: 'Remove connection',
+                      icon: <UserMinus className="h-4 w-4 shrink-0" strokeWidth={2.2} aria-hidden="true" />,
+                      onSelect: () => setConfirming({ id: c.id, kind: 'remove' }),
+                    },
+                    {
                       label: 'Block',
                       danger: true,
                       icon: <Ban className="h-4 w-4 shrink-0" strokeWidth={2.2} aria-hidden="true" />,
-                      onSelect: () => setConfirming(c.id),
+                      onSelect: () => setConfirming({ id: c.id, kind: 'block' }),
                     },
                   ]}
                 />
               </>
             }
             below={
-              confirming === c.id ? (
-                <Confirm
-                  label={`Block ${c.user.fullName}`}
-                  text={`Block ${firstName(c.user)}? They won't be able to see your profile or contact you.`}
-                  confirm="Confirm block"
-                  cancel="Cancel"
-                  busy={busy}
-                  onConfirm={() => block(c.id, c.user.id)}
-                  onCancel={() => setConfirming(null)}
-                />
+              confirming?.id === c.id ? (
+                confirming.kind === 'block' ? (
+                  <Confirm
+                    label={`Block ${c.user.fullName}`}
+                    text={`Block ${firstName(c.user)}? They won't be able to see your profile or contact you.`}
+                    confirm="Confirm block"
+                    cancel="Cancel"
+                    busy={busy}
+                    onConfirm={() => act(c.id, c.user.id, 'block')}
+                    onCancel={() => setConfirming(null)}
+                  />
+                ) : (
+                  <Confirm
+                    label={`Remove ${c.user.fullName}`}
+                    text={`Remove ${firstName(c.user)} from your connections? They won't be told.`}
+                    confirm="Remove"
+                    cancel="Cancel"
+                    busy={busy}
+                    onConfirm={() => act(c.id, c.user.id, 'remove')}
+                    onCancel={() => setConfirming(null)}
+                  />
+                )
               ) : null
             }
           />
@@ -392,6 +418,7 @@ function RequestsTab() {
             avatarUrl={r.user.avatarUrl}
             sub={personSub(r.user)}
             meta={since(r.requestedAt) || null}
+            detail={r.howMet ? <HowMetLine howMet={r.howMet} /> : null}
             actions={
               <>
                 <button
@@ -440,6 +467,7 @@ function RequestsTab() {
                 Withdraw
               </button>
             }
+            detail={r.howMet ? <HowMetLine howMet={r.howMet} sent /> : null}
             below={
               withdrawing === r.id ? (
                 <Confirm
@@ -547,13 +575,34 @@ function SuggestionsTab() {
     };
   }, []);
 
+  const [asking, setAsking] = useState<{ userId: string; context: HowMetContext } | null>(null);
+
+  const send = (item: Suggestion, answer?: HowMetAnswer) => {
+    setBusy(item.user.id);
+    setError(null);
+    sendConnectionRequest(item.user.id, answer)
+      .then(() => {
+        setAsking(null);
+        setSent((current) => new Set(current).add(item.user.id));
+      })
+      .catch((cause: unknown) => setError(getErrorMessage(cause)))
+      .finally(() => setBusy(null));
+  };
+
+  /** Ask "How do you know them?" first; send straight away when there is no step for this pair. */
   const connect = (item: Suggestion) => {
     setBusy(item.user.id);
     setError(null);
-    sendConnectionRequest(item.user.id)
-      .then(() => setSent((current) => new Set(current).add(item.user.id)))
-      .catch((cause: unknown) => setError(getErrorMessage(cause)))
-      .finally(() => setBusy(null));
+    fetchHowMetContext(item.user.id)
+      .then((context) => {
+        setBusy(null);
+        if (context.mode === 'none') send(item);
+        else setAsking({ userId: item.user.id, context });
+      })
+      .catch(() => {
+        setBusy(null);
+        send(item);
+      });
   };
 
   if (error && !data) {
@@ -598,6 +647,17 @@ function SuggestionsTab() {
                     <Clock3 className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
                     Request sent
                   </span>
+                ) : asking?.userId === item.user.id ? (
+                  <div className="text-left">
+                    <HowMetCard
+                      name={item.user.fullName}
+                      context={asking.context}
+                      busy={busy === item.user.id}
+                      error={error}
+                      onCancel={() => setAsking(null)}
+                      onSend={(answer) => send(item, answer)}
+                    />
+                  </div>
                 ) : (
                   <button type="button" disabled={busy === item.user.id} className={`${OUTLINE} w-full`} onClick={() => connect(item)}>
                     <UserPlus className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />

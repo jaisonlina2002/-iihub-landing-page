@@ -129,6 +129,21 @@ function setup() {
       for (const n of unread) n.isRead = true;
       return unread.length;
     }),
+    remove: jest.fn(async (userId: string, id: string) => {
+      const n = notifications.find((item) => item.id === id && item.userId === userId && !item.deletedAt);
+      if (n) {
+        n.deletedAt = new Date();
+        n.isRead = true;
+      }
+    }),
+    clearAll: jest.fn(async (userId: string) => {
+      const shown = visible(userId);
+      for (const n of shown) {
+        n.deletedAt = new Date();
+        n.isRead = true;
+      }
+      return shown.length;
+    }),
     countUnread: jest.fn(async (userId: string, cap: number) => Math.min(cap, visible(userId).filter((n) => !n.isRead).length)),
   };
 
@@ -230,6 +245,37 @@ describe('NotificationsService', () => {
     await service.markAllRead('u1');
     expect(notifications.find((item) => item.id === 'n1')?.isRead).toBe(true);
     expect(notifications.find((item) => item.id === 'n2')?.isRead).toBe(false);
+  });
+
+  it('removes one notification of the caller only, and recounts the badge', async () => {
+    const { service, notifications } = setup();
+    notifications.push(
+      { id: 'r1', userId: 'u1', type: 'comment', title: 'A', isRead: false, eventId: 'r-e1', createdAt: new Date(), deletedAt: null },
+      { id: 'r2', userId: 'u1', type: 'comment', title: 'B', isRead: false, eventId: 'r-e2', createdAt: new Date(), deletedAt: null },
+      { id: 'r3', userId: 'u2', type: 'comment', title: 'C', isRead: false, eventId: 'r-e3', createdAt: new Date(), deletedAt: null },
+    );
+
+    await expect(service.remove('u1', 'r3')).rejects.toThrow('Not your notification');
+    const result = await service.remove('u1', 'r1');
+    expect(result.count).toBe(1);
+    expect(notifications.find((item) => item.id === 'r1')?.deletedAt).not.toBeNull();
+    expect(notifications.find((item) => item.id === 'r2')?.deletedAt).toBeNull();
+    await expect(service.remove('u1', 'r1')).rejects.toThrow('Notification not found');
+  });
+
+  it('clears all of one person’s notifications, never another person’s, and resets the badge', async () => {
+    const { service, notifications } = setup();
+    notifications.push(
+      { id: 'c1', userId: 'u1', type: 'comment', title: 'A', isRead: false, eventId: 'c-e1', createdAt: new Date(), deletedAt: null },
+      { id: 'c2', userId: 'u1', type: 'comment', title: 'B', isRead: true, eventId: 'c-e2', createdAt: new Date(), deletedAt: null },
+      { id: 'c3', userId: 'u2', type: 'comment', title: 'C', isRead: false, eventId: 'c-e3', createdAt: new Date(), deletedAt: null },
+    );
+
+    const result = await service.clearAll('u1');
+    expect(result.count).toBe(0);
+    expect(notifications.find((item) => item.id === 'c1')?.deletedAt).not.toBeNull();
+    expect(notifications.find((item) => item.id === 'c2')?.deletedAt).not.toBeNull();
+    expect(notifications.find((item) => item.id === 'c3')?.deletedAt).toBeNull();
   });
 
   it('updates preferences without exposing another user', async () => {

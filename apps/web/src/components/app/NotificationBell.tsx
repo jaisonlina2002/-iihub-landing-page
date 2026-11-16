@@ -2,13 +2,15 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Bell } from 'lucide-react';
+import { Bell, X } from 'lucide-react';
 
 import {
+  clearAllNotifications,
   fetchNotifications,
   fetchUnreadCount,
   markAllNotificationsRead,
   markNotificationRead,
+  removeNotification,
   type NotificationItem,
 } from '@/lib/api/notifications';
 import { useNotificationsSocket, type NotificationSocketPayload } from '@/lib/notifications/useNotificationsSocket';
@@ -124,6 +126,33 @@ export default function NotificationBell() {
     }
   };
 
+  const removeOne = async (notification: NotificationItem) => {
+    try {
+      await removeNotification(notification.id);
+      setItems((current) => current.filter((item) => item.id !== notification.id));
+      if (!notification.isRead) setUnreadCount((count) => Math.max(0, count - 1));
+    } catch {
+      // Keep it in the list if the request fails.
+    }
+  };
+
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
+
+  const clearAll = async () => {
+    setClearing(true);
+    try {
+      await clearAllNotifications();
+      setItems([]);
+      setUnreadCount(0);
+      setConfirmClear(false);
+    } catch {
+      // Keep the list as it is if the request fails.
+    } finally {
+      setClearing(false);
+    }
+  };
+
   return (
     <BarPopover
       label="Notifications"
@@ -172,18 +201,52 @@ export default function NotificationBell() {
           </div>
         ) : (
           <>
-            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2">
-              <p className="text-xs font-semibold text-slate-500">{unreadCount} unread</p>
-              {unreadCount > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => void markAllRead()}
-                  className="cursor-pointer text-xs font-semibold text-primary hover:underline"
-                >
-                  Mark all read
-                </button>
-              ) : null}
-            </div>
+            {confirmClear ? (
+              <div role="alertdialog" aria-label="Clear all notifications" className="flex items-center justify-between gap-3 border-b border-slate-100 bg-danger-soft px-4 py-2">
+                <p className="text-xs font-semibold text-danger">Clear all notifications?</p>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClear(false)}
+                    disabled={clearing}
+                    className="cursor-pointer text-xs font-semibold text-slate-600 hover:underline"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    autoFocus
+                    onClick={() => void clearAll()}
+                    disabled={clearing}
+                    className="cursor-pointer text-xs font-semibold text-danger hover:underline disabled:opacity-60"
+                  >
+                    {clearing ? 'Clearing…' : 'Clear'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2">
+                <p className="text-xs font-semibold text-slate-500">{unreadCount} unread</p>
+                <div className="flex items-center gap-4">
+                  {unreadCount > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => void markAllRead()}
+                      className="cursor-pointer text-xs font-semibold text-primary hover:underline"
+                    >
+                      Mark all read
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClear(true)}
+                    className="cursor-pointer text-xs font-semibold text-slate-600 hover:text-danger hover:underline"
+                  >
+                    Clear all
+                  </button>
+                </div>
+              </div>
+            )}
             <ul className="divide-y divide-slate-100">
               {groupNotifications(items).map((row) => {
                 if (row.kind === 'group') {
@@ -201,11 +264,20 @@ export default function NotificationBell() {
                 }
                 const notification = row.notification;
                 return (
-                  <li key={notification.id}>
+                  <li key={notification.id} className="group relative">
+                    <button
+                      type="button"
+                      aria-label="Remove notification"
+                      title="Remove"
+                      onClick={() => void removeOne(notification)}
+                      className="absolute right-2 top-2 z-10 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-slate-400 opacity-0 transition-opacity hover:bg-slate-100 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
+                    >
+                      <X className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => void openNotification(notification)}
-                      className={`flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none ${
+                      className={`flex w-full cursor-pointer items-start gap-3 py-3 pl-4 pr-10 text-left transition-colors hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none ${
                         notification.isRead ? 'bg-white' : 'bg-[#f7f9ff]'
                       }`}
                     >

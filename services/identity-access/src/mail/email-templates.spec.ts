@@ -69,6 +69,27 @@ describe('rendering', () => {
   });
 });
 
+describe('the security email (password changed, signed out on another device)', () => {
+  it('uses the new-login layout: what happened, when in UTC, and the password reset', () => {
+    const mail = renderCriticalEmail({
+      firstName: 'Asha',
+      title: 'Your password was changed',
+      body: 'If this was not you, reset your password right away and contact support.',
+      url: 'https://x.test/forgot-password',
+      kind: 'security-alert',
+      at: new Date('2026-11-15T17:19:00Z'),
+    });
+    expect(mail.subject).toBe('Your password was changed');
+    expect(mail.html).toContain('15 Nov 2026 05:19 PM UTC');
+    expect(mail.html).toContain('Change your password');
+    expect(mail.html).toContain('href="https://x.test/forgot-password"');
+    expect(mail.html).not.toContain('Secure my account'); // the old design is gone
+    expect(mail.html).not.toContain('{{');
+    expect(mail.text).toContain('Time: 15 Nov 2026 05:19 PM UTC');
+    expect(mail.text).toContain('https://x.test/forgot-password');
+  });
+});
+
 describe('the new-login email (M2-6-19A)', () => {
   const facts = {
     device: 'Chrome on Windows',

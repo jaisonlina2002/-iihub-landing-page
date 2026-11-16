@@ -127,8 +127,27 @@ export function renderDigestEmail(input: {
 export type CriticalKind = 'verification-approved' | 'verification-rejected' | 'security-alert' | 'wallet-activity';
 
 /** An immediate email for a decision the person must not miss, or a wallet change they asked to hear about. */
-export function renderCriticalEmail(input: { firstName: string; title: string; body: string | null; url: string; kind?: CriticalKind }) {
-  const { firstName, title, body, url, kind = 'security-alert' } = input;
+export function renderCriticalEmail(input: { firstName: string; title: string; body: string | null; url: string; kind?: CriticalKind; at?: Date }) {
+  const { firstName, title, body, url, kind = 'security-alert', at = new Date() } = input;
+  if (kind === 'security-alert') {
+    // Same layout as the new-login email: what happened, when, and the password reset.
+    const time = formatUtcMoment(at);
+    const html = fillTemplate(kind, { first_name: firstName, title, body: body ?? '', time, url });
+    const text = [
+      `Hi ${firstName},`,
+      '',
+      ...(body ? [body, ''] : []),
+      `Time: ${time}`,
+      '',
+      "If this was you, there's nothing for you to do right now.",
+      '',
+      "If it wasn't you, change your password to a strong one you haven't used before:",
+      url,
+      '',
+      'The I2HUB team',
+    ].join('\n');
+    return { subject: title, html, text };
+  }
   const html = fillTemplate(kind, { first_name: firstName, title, body: body ?? '', reason: body ?? title, url });
   const text = [`Hi ${firstName},`, '', title, ...(body ? ['', body] : []), '', `Open I2HUB: ${url}`].join('\n');
   return { subject: title, html, text };

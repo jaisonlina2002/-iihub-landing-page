@@ -17,7 +17,39 @@ import { NotificationType } from '../notifications/notification-types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { REDIS_CLIENT } from '../redis/redis.constants';
+import { isAdult } from '../common/age';
+import { profileView } from '../people/profile-access';
+import {
+  buildHowMet,
+  educationEntry,
+  HOW_MET_OTHER_MAX,
+  howMetForReceiver,
+  samePlace,
+  workEntry,
+  type HowMetContext,
+  type HowMetForReceiver,
+  type HowMetKind,
+  type PlaceEntry,
+} from './how-met';
 import { findSuggestions, type SuggestionCandidate } from './suggestions.query';
+
+/** The sender's answer to "How do you know them?", as the client sends it. */
+export interface HowMetInput {
+  kind: HowMetKind;
+  placeId?: string | null;
+  placeName?: string | null;
+  other?: string | null;
+}
+
+interface HowMetFields {
+  howMetKind: string | null;
+  howMetPlaceId: string | null;
+  howMetPlaceName: string | null;
+  howMetOther: string | null;
+}
+
+/** The answer is kept only while the request is open. */
+const CLEARED_HOW_MET: HowMetFields = { howMetKind: null, howMetPlaceId: null, howMetPlaceName: null, howMetOther: null };
 
 /** A request nobody answered in this long is treated as expired. */
 export const PENDING_TTL_DAYS = 10;
@@ -109,8 +141,9 @@ export class RelationshipsService {
 
   // --- lifecycle ---------------------------------------------------------
 
-  async request(userId: string, targetId: string, ip?: string) {
+  async request(userId: string, targetId: string, ip?: string, howMet?: HowMetInput) {
     if (userId === targetId) throw new BadRequestException('You cannot connect with yourself');
+    const met = await this.howMetFields(userId, howMet);
 
     const target = await this.prisma.user.findUnique({
       where: { id: targetId },
@@ -135,7 +168,7 @@ export class RelationshipsService {
         let saved: Row;
         if (!existing) {
           saved = await tx.userConnection.create({
-            data: { requesterId: userId, addresseeId: targetId },
+            data: { requesterId: userId, addresseeId: targetId, ...met },
           });
         } else {
           this.assertCanRequest(existing, userId, now);
@@ -149,6 +182,7 @@ export class RelationshipsService {
               status: 'pending',
               createdAt: now,
               updatedAt: now,
+              ...met,
             },
           });
         }
@@ -160,7 +194,7 @@ export class RelationshipsService {
             action: 'connection_request',
             entityType: 'user_connection',
             entityId: saved.id,
-            newValue: { addresseeId: targetId },
+            newValue: { addresseeId: targetId, howMet: met.howMetKind },
             ipAddress: ip,
           },
           tx,
@@ -211,7 +245,7 @@ export class RelationshipsService {
       // before asking the same person again.
       const { count } = await tx.userConnection.updateMany({
         where: { id, requesterId: userId, status: 'pending' },
-        data: { status: 'withdrawn', updatedAt: new Date() },
+        data: { status: 'withdrawn', updatedAt: new Date(), ...CLEARED_HOW_MET },
       });
       if (count === 0) throw new ConflictException('This request is no longer pending');
       await this.audit.logAction(
@@ -267,6 +301,126 @@ export class RelationshipsService {
     );
   }
 
+  // --- how do you know them? --------------------------------------------
+
+  /**
+   * The "How do you know {name}?" options shown before a request is sent.
+   * Only adults on both sides get the step. The receiver's education and work
+   * are used only when their full profile is visible to the sender
+   * (profileView, the one visibility rule); otherwise only the sender's own
+   * entries are offered and nothing about the receiver is revealed.
+   */
+  async howMetContext(userId: string, targetId: string): Promise<HowMetContext> {
+    const none: HowMetContext = { mode: 'none', options: [], recommended: null };
+    if (userId === targetId) return none;
+    const [me, them] = await Promise.all([
+      this.prisma.user.findUnique({ where: { id: userId }, select: { username: true, dateOfBirth: true } }),
+      this.prisma.user.findUnique({
+        where: { id: targetId },
+        select: {
+          accountType: true,
+          accountState: true,
+          dateOfBirth: true,
+          visibility: true,
+          visibilityAudience: true,
+          visibilityPeople: true,
+        },
+      }),
+    ]);
+    if (!me || !them || them.accountType !== 'individual' || them.accountState !== 'active') {
+      throw new NotFoundException('Person not found');
+    }
+    if (!isAdult(me.dateOfBirth) || !isAdult(them.dateOfBirth)) return none;
+
+    const [mine, theirs] = await Promise.all([this.placesOf(userId), this.placesOf(targetId)]);
+    const shares = (kind: PlaceEntry['kind']) =>
+      mine.some((a) => a.kind === kind && a.placeId && theirs.some((b) => b.kind === kind && b.placeId === a.placeId));
+    const view = profileView(
+      { visibility: them.visibility, visibilityAudience: them.visibilityAudience, visibilityPeople: them.visibilityPeople },
+      { username: me.username ?? '', sharesCollege: shares('college'), sharesSchool: shares('school'), sharesWork: shares('work') },
+    );
+    return buildHowMet(mine, view === 'full' ? theirs : null);
+  }
+
+  /** A person's education and work, as places (bounded: at most 20 of each). */
+  private async placesOf(userId: string): Promise<PlaceEntry[]> {
+    const [education, employment] = await Promise.all([
+      this.prisma.userEducation.findMany({
+        where: { userId },
+        select: { institutionId: true, institutionName: true, qualificationLevel: true, startYear: true, endYear: true },
+        orderBy: [{ endYear: 'desc' }, { startYear: 'desc' }],
+        take: 20,
+      }),
+      this.prisma.userEmployment.findMany({
+        where: { userId },
+        select: { organizationId: true, institutionId: true, organisationName: true, startYear: true, endYear: true },
+        orderBy: [{ endYear: 'desc' }, { startYear: 'desc' }],
+        take: 20,
+      }),
+    ]);
+    return [...employment.map(workEntry), ...education.map(educationEntry)];
+  }
+
+  /**
+   * Checks the sender's answer and turns it into the stored fields. A place must
+   * be one of the sender's own entries, so nobody can claim a place that is not
+   * on their profile; the stored name is the sender's, not the client's text.
+   */
+  private async howMetFields(userId: string, input: HowMetInput | undefined): Promise<HowMetFields> {
+    const empty: HowMetFields = { howMetKind: null, howMetPlaceId: null, howMetPlaceName: null, howMetOther: null };
+    if (!input?.kind) return empty;
+    if (input.kind === 'i2hub') return { ...empty, howMetKind: 'i2hub' };
+    if (input.kind === 'other') {
+      const text = (input.other ?? '').trim();
+      if (!text) throw new BadRequestException('Say how you know them, or pick another option');
+      if (text.length > HOW_MET_OTHER_MAX) throw new BadRequestException(`Keep it under ${HOW_MET_OTHER_MAX} characters`);
+      return { ...empty, howMetKind: 'other', howMetOther: text };
+    }
+    const mine = await this.placesOf(userId);
+    const claim: PlaceEntry = { kind: input.kind, placeId: input.placeId ?? null, placeName: input.placeName ?? '', startYear: null, endYear: null };
+    const entry = mine.find((p) => p.kind === input.kind && samePlace(claim, p));
+    if (!entry) throw new BadRequestException('That place is not on your profile');
+    return { ...empty, howMetKind: input.kind, howMetPlaceId: entry.placeId, howMetPlaceName: entry.placeName };
+  }
+
+  /**
+   * Ends a connection without blocking. Only an accepted pair can be removed, by
+   * either person; the other person is not told. The row is deleted, so either
+   * of them may send a new request later. A block that landed first wins.
+   */
+  async remove(userId: string, targetId: string) {
+    if (userId === targetId) throw new BadRequestException('You cannot remove yourself');
+    const removed = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.userConnection.findFirst({
+        where: {
+          status: 'accepted',
+          OR: [
+            { requesterId: userId, addresseeId: targetId },
+            { requesterId: targetId, addresseeId: userId },
+          ],
+        },
+      });
+      if (!row) throw new NotFoundException('You are not connected with this person');
+      const { count } = await tx.userConnection.deleteMany({ where: { id: row.id, status: 'accepted' } });
+      if (count === 0) throw new NotFoundException('You are not connected with this person');
+      await this.audit.logAction(
+        {
+          actorId: userId,
+          actorType: 'user',
+          action: 'connection_remove',
+          entityType: 'user_connection',
+          entityId: row.id,
+          oldValue: { status: 'accepted' },
+          newValue: { removedId: targetId },
+        },
+        tx,
+      );
+      return { id: row.id, status: 'removed' as const };
+    });
+    await this.forget(userId, targetId);
+    return removed;
+  }
+
   // --- block -------------------------------------------------------------
 
   async block(userId: string, targetId: string) {
@@ -293,7 +447,7 @@ export class RelationshipsService {
       const saved = existing
         ? await tx.userConnection.update({
             where: { id: existing.id },
-            data: { requesterId: userId, addresseeId: targetId, status: 'blocked', updatedAt: now },
+            data: { requesterId: userId, addresseeId: targetId, status: 'blocked', updatedAt: now, ...CLEARED_HOW_MET },
           })
         : await tx.userConnection.create({
             data: { requesterId: userId, addresseeId: targetId, status: 'blocked' },
@@ -426,7 +580,7 @@ export class RelationshipsService {
     direction: 'incoming' | 'outgoing' = 'incoming',
     cursor?: string,
     limit = 20,
-  ): Promise<Page<{ id: string; requestedAt: Date; user: Person }>> {
+  ): Promise<Page<{ id: string; requestedAt: Date; user: Person; howMet: HowMetForReceiver | null }>> {
     const incoming = direction === 'incoming';
     const rows = await this.page(
       {
@@ -438,11 +592,19 @@ export class RelationshipsService {
       limit,
     );
     const people = await this.people(rows.items.map((r) => (incoming ? r.requesterId : r.addresseeId)));
+    // The receiver's own places, to say whether a claimed place is on their profile.
+    // Read once per page, and only when some request on it names a place.
+    const needsCheck = incoming && rows.items.some((r) => r.howMetPlaceName);
+    const myPlaces = needsCheck ? await this.placesOf(userId) : [];
     return {
       nextCursor: rows.nextCursor,
       items: rows.items.flatMap((r) => {
         const user = people.get(incoming ? r.requesterId : r.addresseeId);
-        return user ? [{ id: r.id, requestedAt: r.createdAt, user }] : [];
+        if (!user) return [];
+        const met = howMetForReceiver(r, myPlaces);
+        // The sender sees their own answer, never the check against the receiver's profile.
+        const howMet = met && !incoming ? { ...met, check: null } : met;
+        return [{ id: r.id, requestedAt: r.createdAt, user, howMet }];
       }),
     };
   }
@@ -505,7 +667,8 @@ export class RelationshipsService {
       // (a late Accept would otherwise turn a block into a connection).
       const { count } = await tx.userConnection.updateMany({
         where: { id: row.id, status: 'pending' },
-        data: { status, updatedAt: new Date() },
+        // The "how do you know them?" answer is only for deciding: gone once decided.
+        data: { status, updatedAt: new Date(), ...CLEARED_HOW_MET },
       });
       if (count === 0) throw new ConflictException('This request is no longer pending');
       const saved = await tx.userConnection.findUniqueOrThrow({ where: { id: row.id } });

@@ -7,7 +7,6 @@ import { Award, Ban, Briefcase, ExternalLink, GraduationCap, Languages, MapPin, 
 
 import AppShell from '@/components/app/AppShell';
 import ConnectButton from '@/components/app/ConnectButton';
-import MoreMenu from '@/components/app/MoreMenu';
 import { getErrorMessage, isApiError } from '@/lib/api/client';
 import { blockPerson, unblockPerson } from '@/lib/api/network';
 import { fetchPersonProfile, type PersonProfile } from '@/lib/api/people';
@@ -182,16 +181,16 @@ function Body({
               <p className="rounded-full bg-[#eef2ff] px-3 py-1 text-xs font-semibold text-primary">This is how others see you</p>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
-                {blockedByMe ? null : <ConnectButton userId={profile.id} name={profile.fullName} />}
                 {blockedByMe ? (
                   <button type="button" disabled={busy} className={QUIET} onClick={() => void act(() => unblockPerson(profile.id))}>
                     Unblock
                   </button>
                 ) : (
-                  // Block is never a main button: it waits in the More menu, and asks first.
-                  <MoreMenu
-                    label={`More actions for ${profile.fullName}`}
-                    items={[
+                  // Block is never a main button: it joins the one More menu beside Connect, and asks first.
+                  <ConnectButton
+                    userId={profile.id}
+                    name={profile.fullName}
+                    menuItems={[
                       {
                         label: 'Block',
                         danger: true,

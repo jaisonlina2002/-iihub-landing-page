@@ -25,6 +25,8 @@ export interface PendingRequest {
   id: string;
   requestedAt: string;
   user: NetworkPerson;
+  /** The sender's answer to "How do you know them?", if they gave one. */
+  howMet?: HowMetShown | null;
 }
 
 export interface FollowedOrg {
@@ -127,8 +129,57 @@ export function fetchRelationshipStatus(userId: string): Promise<RelationshipSta
   });
 }
 
-export async function sendConnectionRequest(userId: string) {
-  const { data } = await apiClient.post<{ id: string; status: string }>(`/api/relationships/request/${userId}`);
+/** "How do you know them?": work | college | school | i2hub | other. */
+export type HowMetKind = 'work' | 'college' | 'school' | 'i2hub' | 'other';
+
+export interface HowMetOption {
+  key: string;
+  kind: HowMetKind;
+  placeId: string | null;
+  placeName: string | null;
+  /** Shared with the other person (only when their profile is visible to you). */
+  shared: boolean;
+  /** Years you were both there: "2021–2023". */
+  together: string | null;
+  /** Your own years there. */
+  years: string | null;
+}
+
+export interface HowMetContext {
+  /** matched: their profile was used; self: only yours (private profile); none: no step. */
+  mode: 'matched' | 'self' | 'none';
+  options: HowMetOption[];
+  recommended: string | null;
+}
+
+export interface HowMetAnswer {
+  kind: HowMetKind;
+  placeId?: string | null;
+  placeName?: string | null;
+  other?: string;
+}
+
+/** What the receiver sees on a request. `check` is only ever set for the receiver. */
+export interface HowMetShown {
+  kind: HowMetKind;
+  placeName: string | null;
+  other: string | null;
+  check: 'match' | 'none' | null;
+}
+
+/** Most characters in the "Other" answer (HOW_MET_OTHER_MAX on the server). */
+export const HOW_MET_OTHER_MAX = 100;
+
+export async function fetchHowMetContext(userId: string) {
+  const { data } = await apiClient.get<HowMetContext>(`/api/relationships/context/${userId}`);
+  return data;
+}
+
+export async function sendConnectionRequest(userId: string, howMet?: HowMetAnswer) {
+  const { data } = await apiClient.post<{ id: string; status: string }>(
+    `/api/relationships/request/${userId}`,
+    howMet ? { howMet } : {},
+  );
   return data;
 }
 
@@ -149,6 +200,8 @@ export async function fetchBlocked(cursor?: string | null) {
 }
 
 export const blockPerson = (userId: string) => apiClient.post(`/api/relationships/block/${userId}`);
+/** Ends a connection without blocking; the other person is not told. */
+export const removeConnection = (userId: string) => apiClient.delete(`/api/relationships/connection/${userId}`);
 export const unblockPerson = (userId: string) => apiClient.delete(`/api/relationships/block/${userId}`);
 
 export async function fetchFollowStatus(orgId: string) {

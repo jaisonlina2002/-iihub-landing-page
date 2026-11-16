@@ -230,6 +230,28 @@ export class NotificationStore implements OnModuleInit, OnModuleDestroy {
     return result.modifiedCount;
   }
 
+  /** Hides one notification (soft delete, as clearAll). */
+  async remove(userId: string, id: string, at: Date = new Date()): Promise<void> {
+    await (await this.collection()).updateOne(
+      { _id: id, user_id: userId, deleted_at: null },
+      { $set: { deleted_at: at, read_status: true } },
+    );
+  }
+
+  /**
+   * "Clear all": hides every notification the person has, read or not. A soft
+   * delete (deleted_at), so it is one indexed update per person and the event
+   * ids stay taken: a retried event cannot bring a cleared one back. The
+   * 60-day TTL removes the documents for good.
+   */
+  async clearAll(userId: string, at: Date = new Date()): Promise<number> {
+    const result = await (await this.collection()).updateMany(
+      { user_id: userId, deleted_at: null },
+      { $set: { deleted_at: at, read_status: true } },
+    );
+    return result.modifiedCount;
+  }
+
   /** Unread count, stopping at `cap` (the badge only ever says "99+"). */
   async countUnread(userId: string, cap: number): Promise<number> {
     return (await this.collection()).countDocuments({ user_id: userId, read_status: false, deleted_at: null }, { limit: cap });

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Delete,
   Get,
@@ -18,6 +19,7 @@ import type { Request, Response } from 'express';
 import { CurrentSession } from '../auth/session/session.decorators';
 import type { SessionPrincipal } from '../auth/session/session.types';
 import { RateLimitService } from '../rate-limit/rate-limit.service';
+import { ConnectionRequestDto } from './dto/connection-request.dto';
 import { PageQueryDto, PendingQueryDto } from './dto/page-query.dto';
 import { MAX_STATUS_BATCH, RelationshipsService } from './relationships.service';
 
@@ -67,10 +69,17 @@ export class RelationshipsController {
     return this.relationships.status(session.userId, userId);
   }
 
+  /** The "How do you know them?" options before a request is sent. */
+  @Get('context/:userId')
+  context(@CurrentSession() session: SessionPrincipal, @Param('userId', new ParseUUIDPipe()) userId: string) {
+    return this.relationships.howMetContext(session.userId, userId);
+  }
+
   @Post('request/:userId')
   async request(
     @CurrentSession() session: SessionPrincipal,
     @Param('userId', new ParseUUIDPipe()) userId: string,
+    @Body() body: ConnectionRequestDto,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
@@ -100,7 +109,7 @@ export class RelationshipsController {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
-    const sent = await this.relationships.request(session.userId, userId, ip);
+    const sent = await this.relationships.request(session.userId, userId, ip, body?.howMet);
     // Counted only once the invitation exists; a failure to count never undoes it.
     await this.rateLimit.recordInvitation(session.userId).catch(() => undefined);
     return sent;
@@ -115,6 +124,12 @@ export class RelationshipsController {
   @Delete('block/:userId')
   unblock(@CurrentSession() session: SessionPrincipal, @Param('userId', new ParseUUIDPipe()) userId: string) {
     return this.relationships.unblock(session.userId, userId);
+  }
+
+  /** Remove a connection (no block). */
+  @Delete('connection/:userId')
+  remove(@CurrentSession() session: SessionPrincipal, @Param('userId', new ParseUUIDPipe()) userId: string) {
+    return this.relationships.remove(session.userId, userId);
   }
 
   @Post(':id/accept')

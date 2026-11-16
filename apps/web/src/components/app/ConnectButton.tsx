@@ -1,21 +1,27 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Clock3, Loader2, Undo2, UserCheck, UserPlus, X } from 'lucide-react';
+import { Check, Clock3, Loader2, Undo2, UserCheck, UserMinus, UserPlus, X } from 'lucide-react';
 
-import MoreMenu from './MoreMenu';
+import MoreMenu, { type MoreMenuItem } from './MoreMenu';
 import { useViewerIsOrg } from './viewerKind';
 
 import { getErrorMessage } from '@/lib/api/client';
 import {
   acceptConnection,
   declineConnection,
+  fetchHowMetContext,
   fetchRelationshipStatus,
+  removeConnection,
   sendConnectionRequest,
   withdrawConnection,
   WITHDRAW_COOLDOWN_DAYS,
+  type HowMetAnswer,
+  type HowMetContext,
   type RelationshipStatus,
 } from '@/lib/api/network';
+
+import HowMetCard from './HowMetCard';
 
 const FOCUS =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
@@ -29,7 +35,7 @@ const OUTLINE = `${BASE} border border-primary bg-white text-primary hover:bg-pr
 const QUIET = `${BASE} border border-line-strong bg-white text-ink hover:border-primary/40 hover:bg-surface-muted`;
 const STATUS = 'inline-flex items-center rounded-full font-semibold';
 
-type Busy = null | 'connect' | 'withdraw' | 'accept' | 'decline';
+type Busy = null | 'connect' | 'withdraw' | 'accept' | 'decline' | 'remove';
 
 /**
  * Connect, for one other person: Connect → Request sent (Withdraw) → Connected,
@@ -47,12 +53,22 @@ type ConnectButtonProps = {
   stretch?: boolean;
   /** `sm` is the compact pill on a feed post card. */
   size?: 'sm' | 'md';
+  /**
+   * More choices for this person (Block, on a profile). They join the request or
+   * connection menu, so the row never shows two "⋯" buttons.
+   */
+  menuItems?: MoreMenuItem[];
 };
 
 /** Organisations and institutions do not connect with people: no button for them. */
 export default function ConnectButton(props: ConnectButtonProps) {
   const viewerIsOrg = useViewerIsOrg();
-  return viewerIsOrg ? null : <PersonConnectButton {...props} />;
+  if (!viewerIsOrg) return <PersonConnectButton {...props} />;
+  return props.menuItems?.length ? <MoreMenu size={props.size} label={menuLabel(props.name)} items={props.menuItems} /> : null;
+}
+
+function menuLabel(name?: string) {
+  return name ? `More actions for ${name}` : 'More actions';
 }
 
 function PersonConnectButton({
@@ -60,19 +76,16 @@ function PersonConnectButton({
   name,
   stretch = false,
   size = 'md',
-}: {
-  userId: string;
-  name?: string;
-  stretch?: boolean;
-  /** `sm` is the compact pill on a feed post card. */
-  size?: 'sm' | 'md';
-}) {
+  menuItems = [],
+}: ConnectButtonProps) {
   const ICON = SIZE[size].icon;
   const box = SIZE[size].box;
   const [status, setStatus] = useState<RelationshipStatus | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [howMet, setHowMet] = useState<HowMetContext | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -112,7 +125,47 @@ function PersonConnectButton({
     [refresh],
   );
 
-  if (!status || status.state === 'self' || status.state === 'blocked') return null;
+  /** Sends the request, with the answer to "How do you know them?" when given. */
+  const sendRequest = async (answer?: HowMetAnswer) => {
+    setBusy('connect');
+    setError(null);
+    try {
+      const sent = await sendConnectionRequest(userId, answer);
+      setHowMet(null);
+      setStatus({ state: 'outgoing', id: sent.id });
+    } catch (cause) {
+      // Keep the card open so the person can change the answer or try again.
+      setError(getErrorMessage(cause));
+      await refresh();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** Connect: ask "How do you know them?" first, unless there is no step for this pair (under 18 / unknown age). */
+  const startConnect = async () => {
+    setBusy('connect');
+    setError(null);
+    try {
+      const context = await fetchHowMetContext(userId);
+      if (context.mode === 'none') {
+        setBusy(null);
+        await sendRequest();
+        return;
+      }
+      setHowMet(context);
+    } catch {
+      // The step is a nicety: if it cannot load, send the request as before.
+      setBusy(null);
+      await sendRequest();
+      return;
+    }
+    setBusy(null);
+  };
+
+  const extraMenu = menuItems.length ? <MoreMenu size={size} label={menuLabel(name)} items={menuItems} /> : null;
+
+  if (!status || status.state === 'self' || status.state === 'blocked') return extraMenu;
 
   const id = status.id;
   const grow = stretch ? 'flex-1' : '';
@@ -135,21 +188,32 @@ function PersonConnectButton({
           </span>
         ) : null}
 
-        {status.state === 'none' && !status.retryAfter ? (
+        {status.state === 'none' && !status.retryAfter && !howMet ? (
           <button
             type="button"
             disabled={busy !== null}
             className={`${OUTLINE} ${box} ${grow}`}
-            onClick={() =>
-              void run('connect', async () => {
-                const sent = await sendConnectionRequest(userId);
-                return { state: 'outgoing', id: sent.id };
-              })
-            }
+            onClick={() => void startConnect()}
           >
             {busy === 'connect' ? spinner : <UserPlus className={ICON} strokeWidth={2.2} aria-hidden="true" />}
             {busy === 'connect' ? 'Sending…' : 'Connect'}
           </button>
+        ) : null}
+
+        {status.state === 'none' && !howMet ? extraMenu : null}
+
+        {status.state === 'none' && howMet ? (
+          <HowMetCard
+            name={name ?? 'them'}
+            context={howMet}
+            busy={busy === 'connect'}
+            error={error}
+            onCancel={() => {
+              setHowMet(null);
+              setError(null);
+            }}
+            onSend={(answer) => void sendRequest(answer)}
+          />
         ) : null}
 
         {status.state === 'outgoing' && id && !confirmWithdraw ? (
@@ -168,6 +232,7 @@ function PersonConnectButton({
                   icon: <Undo2 className="h-4 w-4 shrink-0" strokeWidth={2.2} aria-hidden="true" />,
                   onSelect: () => setConfirmWithdraw(true),
                 },
+                ...menuItems,
               ]}
             />
           </>
@@ -238,18 +303,62 @@ function PersonConnectButton({
               {busy === 'decline' ? spinner : <X className={ICON} strokeWidth={2.2} aria-hidden="true" />}
               Decline
             </button>
+            {extraMenu}
           </>
         ) : null}
 
-        {status.state === 'connected' ? (
-          <span className={`motion-state ${STATUS} ${box} ${grow} justify-center bg-success-soft text-success`}>
-            <UserCheck className={ICON} strokeWidth={2.2} aria-hidden="true" />
-            Connected
-          </span>
+        {status.state === 'connected' && !confirmRemove ? (
+          <>
+            <span className={`motion-state ${STATUS} ${box} ${grow} justify-center bg-success-soft text-success`}>
+              <UserCheck className={ICON} strokeWidth={2.2} aria-hidden="true" />
+              Connected
+            </span>
+            <MoreMenu
+              size={size}
+              label={name ? `More options for your connection with ${name}` : 'More options for this connection'}
+              items={[
+                {
+                  label: 'Remove connection',
+                  icon: <UserMinus className="h-4 w-4 shrink-0" strokeWidth={2.2} aria-hidden="true" />,
+                  onSelect: () => setConfirmRemove(true),
+                },
+                ...menuItems,
+              ]}
+            />
+          </>
+        ) : null}
+
+        {status.state === 'connected' && confirmRemove ? (
+          <div role="alertdialog" aria-label="Remove connection" className="motion-reveal flex w-full max-w-xs flex-col gap-2 rounded-lg border border-line bg-surface-muted p-3">
+            <p className="text-[12px] leading-5 text-ink">
+              Remove {name ?? 'this person'} from your connections? They won&apos;t be told.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                autoFocus
+                disabled={busy !== null}
+                className={`${BASE} ${SIZE.sm.box} bg-danger text-white hover:bg-danger/90`}
+                onClick={() =>
+                  void run('remove', async () => {
+                    await removeConnection(userId);
+                    setConfirmRemove(false);
+                    return { state: 'none' };
+                  })
+                }
+              >
+                {busy === 'remove' ? spinner : null}
+                Remove
+              </button>
+              <button type="button" disabled={busy !== null} className={`${QUIET} ${SIZE.sm.box}`} onClick={() => setConfirmRemove(false)}>
+                Keep
+              </button>
+            </div>
+          </div>
         ) : null}
       </div>
 
-      {error ? (
+      {error && !howMet ? (
         <p role="alert" className="text-xs font-medium text-danger">
           {error}
         </p>

@@ -32,7 +32,7 @@ describe('Date of birth in the account details', () => {
     expect(screen.getByText('Date of birth')).toBeInTheDocument();
     expect(screen.getByText('Private')).toBeInTheDocument();
     expect(screen.getAllByText('Not added').length).toBeGreaterThan(0); // here, and the mobile row
-    expect(screen.getByText(/We use it to know whether you are under 18/)).toBeInTheDocument();
+    expect(screen.getByText(/Not shown on your profile/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add date of birth' })).toBeInTheDocument();
   });
 

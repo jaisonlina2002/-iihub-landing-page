@@ -269,7 +269,7 @@ function NdaSignatureModal({
             type="text"
             value={signature}
             onChange={(event) => setSignature(event.target.value)}
-            placeholder="Type your full legal name..."
+            placeholder="Full legal name"
             autoFocus
             className="w-full rounded-lg border border-slate-300 p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500"
           />

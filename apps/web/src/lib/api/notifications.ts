@@ -74,6 +74,16 @@ export async function markAllNotificationsRead() {
   return apiClient.post('/api/notifications/mark-all-read');
 }
 
+/** Removes every notification from the person's list. */
+export async function clearAllNotifications() {
+  return apiClient.post('/api/notifications/clear-all');
+}
+
+/** Removes one notification from the person's list. */
+export async function removeNotification(id: string) {
+  return apiClient.delete(`/api/notifications/${id}`);
+}
+
 export async function fetchNotificationPreferences() {
   const { data } = await apiClient.get<NotificationPreferences>(
     '/api/notifications/preferences',

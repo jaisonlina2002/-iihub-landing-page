@@ -388,8 +388,8 @@ export default function PostCardTabs({
               </p>
             ) : null}
             <Composer
-              label="Post a peer review observation"
-              placeholder="Post a peer review observation..."
+              label="Peer review"
+              placeholder="Add a review"
               value={reviewDraft}
               onChange={setReviewDraft}
               onSend={() => void sendReview()}
@@ -423,8 +423,8 @@ export default function PostCardTabs({
                 <Empty>No team updates yet. Only the author and tagged team members see this chat.</Empty>
               )}
               <Composer
-                label="Type team sync updates"
-                placeholder="Type team sync updates..."
+                label="Team update"
+                placeholder="Write an update"
                 value={chatDraft}
                 onChange={setChatDraft}
                 onSend={sendChat}
@@ -489,7 +489,7 @@ export default function PostCardTabs({
                   <input
                     type="text"
                     aria-label="Milestone title"
-                    placeholder="Milestone title (e.g. Test run)..."
+                    placeholder="Milestone title"
                     value={msTitle}
                     maxLength={120}
                     onChange={(e) => setMsTitle(e.target.value)}
@@ -508,7 +508,7 @@ export default function PostCardTabs({
                 <textarea
                   aria-label="Milestone description"
                   rows={2}
-                  placeholder="Describe breakthrough updates..."
+                  placeholder="What changed"
                   value={msText}
                   maxLength={2000}
                   onChange={(e) => setMsText(e.target.value)}
