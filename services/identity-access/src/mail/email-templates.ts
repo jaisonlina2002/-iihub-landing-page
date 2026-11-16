@@ -134,6 +134,84 @@ export function renderCriticalEmail(input: { firstName: string; title: string; b
   return { subject: title, html, text };
 }
 
+/**
+ * What a new login needs in its email: where it came from, when, and from
+ * what. The device is named by browser and OS family (never a version), the
+ * location is the city of the SHORTENED network - the server never knows more
+ * than that, and neither does the email.
+ */
+export interface NewLoginFacts {
+  /** The device, named by browser and operating-system family. */
+  device: string;
+  /** The place, in words ("Madurai, Tamil Nadu, India"), or null when unknown. */
+  location: string | null;
+  /** When the sign-in happened. */
+  at: Date;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * A moment in words: "15 Nov 2026 05:19 PM UTC".
+ *
+ * UTC, always. The person reads it wherever they are, so one time zone has to
+ * be named rather than guessed.
+ */
+export function formatUtcMoment(when: Date): string {
+  const hours = when.getUTCHours();
+  const twelve = hours % 12 === 0 ? 12 : hours % 12;
+  const minutes = String(when.getUTCMinutes()).padStart(2, '0');
+  return `${when.getUTCDate()} ${MONTHS[when.getUTCMonth()]} ${when.getUTCFullYear()} ${String(twelve).padStart(2, '0')}:${minutes} ${hours < 12 ? 'AM' : 'PM'} UTC`;
+}
+
+/** The place as the email shows it: the city, and that it is only approximate. */
+export function formatNewLoginLocation(location: string | null): string {
+  return location ? `${location} (Approximate location)` : 'Unknown location';
+}
+
+/**
+ * The email for a sign-in from a device the person has not used before.
+ *
+ * It says where the sign-in came from and when, and gives one way out: the
+ * password reset. It never asks for the password itself, and it is a security
+ * notice, so it is always sent - it is not one of the switches a person can
+ * turn off.
+ */
+export function renderNewLoginEmail(input: {
+  firstName: string;
+  facts: NewLoginFacts;
+  resetUrl: string;
+}) {
+  const { firstName, facts, resetUrl } = input;
+  const location = formatNewLoginLocation(facts.location);
+  const time = formatUtcMoment(facts.at);
+  const html = fillTemplate('new-login', {
+    first_name: firstName,
+    device: facts.device,
+    location,
+    time,
+    reset_url: resetUrl,
+  });
+  const text = [
+    `Hi ${firstName},`,
+    '',
+    'We noticed a new login to your I2HUB account. Here are the details:',
+    '',
+    `Location: ${location}`,
+    `Time: ${time}`,
+    `Device: ${facts.device}`,
+    '',
+    "If you logged in to your account recently, there's nothing for you to do right now.",
+    '',
+    "If you don't recognise this login, we recommend you change your password to a strong one you haven't used before by clicking here:",
+    resetUrl,
+    '',
+    'Cheers,',
+    'The I2HUB team',
+  ].join('\n');
+  return { subject: 'New login to your I2HUB account', html, text };
+}
+
 /** The sign-up verification code email. */
 export function renderOtpEmail(input: { firstName: string; code: string; expiryMinutes: number }) {
   const { firstName, code, expiryMinutes } = input;

@@ -11,13 +11,13 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '../generated/prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { decodeCursor, encodeCursor } from '../common/keyset-cursor';
-import { renderCriticalEmail, type CriticalKind } from '../mail/email-templates';
+import { renderCriticalEmail, renderNewLoginEmail, type CriticalKind } from '../mail/email-templates';
 import { EmailOutboxService } from '../mail/email-outbox.service';
 import { webAppUrl } from '../mail/digest.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationCacheService } from './notification-cache.service';
 import { type Notification, NotificationStore } from './notification.store';
-import { CRITICAL_PATH, CRITICAL_TYPES, NotificationType, PREFERENCE_FOR_TYPE, type PreferenceKey, type WalletKind } from './notification-types';
+import { CRITICAL_PATH, CRITICAL_TYPES, NotificationType, PREFERENCE_FOR_TYPE, type NewLoginData, type PreferenceKey, type WalletKind } from './notification-types';
 import { NotificationsGateway } from './notifications.gateway';
 import { ListNotificationsDto } from './dto/list-notifications.dto';
 import { UpdateNotificationPreferencesDto } from './dto/preferences.dto';
@@ -31,6 +31,26 @@ const CRITICAL_EMAIL_KIND: Record<string, CriticalKind> = {
   [NotificationType.VERIFICATION_REJECTED]: 'verification-rejected',
   [NotificationType.SECURITY_ALERT]: 'security-alert',
 };
+
+/**
+ * The new-login facts in a notification's data, or null when it carries none.
+ *
+ * The payload is JSON, so it is read defensively: anything that is not the
+ * shape we wrote is treated as "no facts", and the notification falls back to
+ * the ordinary security-alert email.
+ */
+function readNewLogin(data: unknown): NewLoginData | null {
+  if (!data || typeof data !== 'object') return null;
+  const facts = (data as { newLogin?: unknown }).newLogin;
+  if (!facts || typeof facts !== 'object') return null;
+  const candidate = facts as Partial<NewLoginData>;
+  if (typeof candidate.device !== 'string' || typeof candidate.at !== 'string') return null;
+  return {
+    device: candidate.device,
+    location: typeof candidate.location === 'string' ? candidate.location : null,
+    at: candidate.at,
+  };
+}
 
 @Injectable()
 export class NotificationsService {
@@ -255,11 +275,30 @@ export class NotificationsService {
   }
 
   /** Queues the immediate email for a critical notification. A failure here never loses the notification. */
-  private async queueCriticalEmail(notification: { id: string; userId: string; type: string; title: string; body: string | null }) {
+  private async queueCriticalEmail(notification: { id: string; userId: string; type: string; title: string; body: string | null; eventId: string; data?: unknown }) {
     if (!this.outbox || !this.config) return;
     try {
       const user = await this.prisma.user.findUnique({ where: { id: notification.userId }, select: { firstName: true } });
       if (!user) return;
+      const newLogin = readNewLogin(notification.data);
+      if (newLogin) {
+        // A sign-in from a device the person has not used before gets its own
+        // email: where it came from, when, and one way out (the password
+        // reset). The dedupe key carries the event id, so the same sign-in can
+        // never produce two emails.
+        const email = renderNewLoginEmail({
+          firstName: user.firstName,
+          facts: { device: newLogin.device, location: newLogin.location, at: new Date(newLogin.at) },
+          resetUrl: `${webAppUrl(this.config)}/forgot-password`,
+        });
+        await this.outbox.enqueue({
+          userId: notification.userId,
+          kind: 'critical',
+          dedupeKey: `new-login:${notification.eventId}`,
+          ...email,
+        });
+        return;
+      }
       const email = renderCriticalEmail({
         firstName: user.firstName,
         title: notification.title,

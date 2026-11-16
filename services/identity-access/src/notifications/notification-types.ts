@@ -70,3 +70,21 @@ export const CRITICAL_PATH: Record<string, string> = {
 
 /** A wallet notification is either credits added or credits spent; each has its own email switch. */
 export type WalletKind = 'topup' | 'spend';
+
+/**
+ * What a new-login email needs, carried in the notification's data.
+ *
+ * The device is named by browser and operating-system family (never a
+ * version), and the place is the city of the SHORTENED network - the server
+ * never knows more than that, and neither does the email.
+ *
+ * A type and not an interface, so it can sit inside the JSON payload as it is.
+ */
+export type NewLoginData = {
+  /** The device, named by browser and operating-system family. */
+  device: string;
+  /** The place, in words ("Madurai, Tamil Nadu, India"), or null when unknown. */
+  location: string | null;
+  /** When the sign-in happened. ISO, because the payload is stored as JSON. */
+  at: string;
+};
