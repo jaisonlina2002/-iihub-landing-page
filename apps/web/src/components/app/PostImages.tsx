@@ -20,8 +20,11 @@ const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outli
  *
  *   one picture    at its natural shape, up to the post's width, and never
  *                  taller than most of the screen
- *   two or more    a grid of equal tiles, each showing its whole picture on a
- *                  soft background; four or more show four, the last with "+N"
+ *   two or more    a carousel: one picture at a time, each at its own shape on
+ *                  a soft background, with arrows, dots and a swipe on a
+ *                  touch screen. The frame is as tall as the tallest picture
+ *                  (capped like a single one), so the post never jumps while
+ *                  the reader moves through them.
  *
  * Any picture opens the full-size viewer: the original file at its real size
  * (scaled down only to fit the screen), arrow keys or buttons to move between
@@ -32,6 +35,8 @@ const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outli
  */
 export default function PostImages({ postId, images, title }: { postId: string; images: PostImage[]; title?: string | null }) {
   const [open, setOpen] = useState<number | null>(null);
+  const [slide, setSlide] = useState(0);
+  const swipeFrom = useRef<number | null>(null);
   if (images.length === 0) return null;
   const label = (index: number) =>
     images.length > 1 ? `Picture ${index + 1} of ${images.length}: ${images[index]!.fileName}` : images[index]!.fileName;
@@ -61,41 +66,105 @@ export default function PostImages({ postId, images, title }: { postId: string; 
     );
   }
 
-  const shown = images.slice(0, 4);
-  const extra = images.length - shown.length;
+  // Two or more pictures: a carousel. The frame takes the height of the
+  // tallest picture (each one capped like a single picture), so the post
+  // keeps the size the pictures ask for and does not jump between slides.
+  const current = Math.min(slide, images.length - 1);
+  const go = (step: number) => setSlide((i) => (i + step + images.length) % images.length);
   return (
-    <>
-      <ul data-testid="post-images" className="relative z-10 grid grid-cols-2 gap-1.5 overflow-hidden rounded-xl">
-        {shown.map((image, index) => (
-          <li key={image.id} className={shown.length === 3 && index === 0 ? "col-span-2" : ""}>
-            <button
-              type="button"
-              onClick={() => setOpen(index)}
-              aria-label={`View ${label(index)} full size`}
-              className={`relative flex w-full cursor-zoom-in items-center justify-center bg-[#F1F5F9] ${
-                shown.length === 3 && index === 0 ? "aspect-[16/9]" : "aspect-square"
-              } ${FOCUS}`}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={attachmentUrl(postId, image.id)}
-                alt={image.fileName}
-                loading="lazy"
-                decoding="async"
-                className="h-full w-full object-contain"
-              />
-              {index === shown.length - 1 && extra > 0 ? (
-                <span className="absolute inset-0 flex items-center justify-center bg-[#0F172A]/55 text-2xl font-bold text-white">
-                  +{extra}
-                  <span className="sr-only"> more pictures</span>
-                </span>
-              ) : null}
-            </button>
-          </li>
+    <div
+      data-testid="post-images"
+      className="relative z-10"
+      onTouchStart={(event) => {
+        swipeFrom.current = event.touches[0]?.clientX ?? null;
+      }}
+      onTouchEnd={(event) => {
+        const from = swipeFrom.current;
+        swipeFrom.current = null;
+        const to = event.changedTouches[0]?.clientX;
+        if (from === null || to === undefined) return;
+        const delta = to - from;
+        // A tap is not a swipe; only a real drag moves the carousel.
+        if (Math.abs(delta) < 40) return;
+        go(delta < 0 ? 1 : -1);
+      }}
+    >
+      <div
+        role="group"
+        aria-roledescription="carousel"
+        aria-label="Pictures"
+        className="relative overflow-hidden rounded-xl bg-[#F1F5F9]"
+        onKeyDown={(event) => {
+          if (event.key === "ArrowRight") {
+            event.preventDefault();
+            go(1);
+          } else if (event.key === "ArrowLeft") {
+            event.preventDefault();
+            go(-1);
+          }
+        }}
+      >
+        <div
+          className="flex transition-transform duration-300 ease-out motion-reduce:transition-none"
+          style={{ transform: `translateX(-${current * 100}%)` }}
+        >
+          {images.map((image, index) => (
+            <div key={image.id} className="flex w-full shrink-0 items-center justify-center">
+              <button
+                type="button"
+                onClick={() => setOpen(index)}
+                aria-label={`View ${label(index)} full size`}
+                tabIndex={index === current ? 0 : -1}
+                className={`flex w-full cursor-zoom-in items-center justify-center ${FOCUS}`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={attachmentUrl(postId, image.id)}
+                  alt={image.fileName}
+                  loading="lazy"
+                  decoding="async"
+                  className="block h-auto max-h-[min(75vh,720px)] w-auto max-w-full object-contain"
+                />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => go(-1)}
+          aria-label="Previous picture"
+          className="absolute left-2 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/90 text-[#0b1c30] shadow-md transition hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={() => go(1)}
+          aria-label="Next picture"
+          className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-white/90 text-[#0b1c30] shadow-md transition hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <ChevronRight className="h-5 w-5" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="mt-1.5 flex items-center justify-center gap-1.5" role="group" aria-label="Choose a picture">
+        {images.map((image, index) => (
+          <button
+            key={image.id}
+            type="button"
+            onClick={() => setSlide(index)}
+            aria-label={`Go to picture ${index + 1} of ${images.length}`}
+            aria-current={index === current}
+            className={`h-1.5 w-1.5 cursor-pointer rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+              index === current ? "bg-primary" : "bg-[#c3ceec] hover:bg-[#9aa7cf]"
+            }`}
+          />
         ))}
-      </ul>
+      </div>
+
       {open !== null ? <Lightbox postId={postId} images={images} start={open} onClose={() => setOpen(null)} /> : null}
-    </>
+    </div>
   );
 }
 

@@ -117,7 +117,15 @@ export class NotificationStore implements OnModuleInit, OnModuleDestroy {
   private held = false;
 
   async onModuleInit(): Promise<void> {
-    await this.collection();
+    try {
+      await this.collection();
+    } catch (error) {
+      // MongoDB may not be up yet, or may be briefly unreachable. The rest of
+      // the API does not depend on it, so the store waits instead of taking
+      // the whole service down; `collection()` clears its promise on failure,
+      // so the next notification call reconnects.
+      this.logger.warn(`Notification store is not ready yet: ${(error as Error).message}`);
+    }
   }
 
   async onModuleDestroy(): Promise<void> {
@@ -218,6 +226,28 @@ export class NotificationStore implements OnModuleInit, OnModuleDestroy {
     const result = await (await this.collection()).updateMany(
       { user_id: userId, read_status: false, deleted_at: null },
       { $set: { read_status: true } },
+    );
+    return result.modifiedCount;
+  }
+
+  /** Hides one notification (soft delete, as clearAll). */
+  async remove(userId: string, id: string, at: Date = new Date()): Promise<void> {
+    await (await this.collection()).updateOne(
+      { _id: id, user_id: userId, deleted_at: null },
+      { $set: { deleted_at: at, read_status: true } },
+    );
+  }
+
+  /**
+   * "Clear all": hides every notification the person has, read or not. A soft
+   * delete (deleted_at), so it is one indexed update per person and the event
+   * ids stay taken: a retried event cannot bring a cleared one back. The
+   * 60-day TTL removes the documents for good.
+   */
+  async clearAll(userId: string, at: Date = new Date()): Promise<number> {
+    const result = await (await this.collection()).updateMany(
+      { user_id: userId, deleted_at: null },
+      { $set: { deleted_at: at, read_status: true } },
     );
     return result.modifiedCount;
   }

@@ -156,6 +156,25 @@ export async function addComment(postId: string, body: string, parentId?: string
   return comment;
 }
 
+/**
+ * Applies to a job or internship opening. The server is idempotent: asking
+ * again answers that the request is already in, and sends no second
+ * notification.
+ */
+export async function applyToPost(postId: string): Promise<{ applied: boolean; alreadyApplied: boolean }> {
+  const { data } = await apiClient.post(`${FEED_ROUTE}/${postId}/apply`);
+  const body = (data ?? {}) as Record<string, unknown>;
+  return { applied: body['applied'] !== false, alreadyApplied: body['alreadyApplied'] === true };
+}
+
+/** A reply to a comment (or to a reply, which is stored under the same root). */
+export async function addReply(postId: string, commentId: string, body: string): Promise<PostComment> {
+  const { data } = await apiClient.post(`${FEED_ROUTE}/${postId}/comments/${commentId}/replies`, { body });
+  const comment = parseComment((data as { comment?: unknown } | null)?.comment);
+  if (!comment) throw new ApiError('The server answered in a shape this screen does not understand.');
+  return comment;
+}
+
 export async function deleteComment(postId: string, commentId: string): Promise<void> {
   await apiClient.delete(`${FEED_ROUTE}/${postId}/comments/${commentId}`);
 }
@@ -168,6 +187,8 @@ export interface PostAttachment {
   sizeBytes: number;
   /** Only a clean file can be opened or downloaded. */
   clean: boolean;
+  /** Who may download it: every reader, or only the people the owner approves. */
+  access?: 'open' | 'on_request';
 }
 
 export interface PostDetail extends FeedPost {
@@ -188,6 +209,7 @@ function parseAttachments(raw: unknown): PostAttachment[] {
       contentType: r['contentType'],
       sizeBytes: typeof r['sizeBytes'] === 'number' ? r['sizeBytes'] : 0,
       clean: r['scanStatus'] === 'clean',
+      access: r['access'] === 'on_request' ? 'on_request' : 'open',
     });
   }
   return out;
@@ -225,6 +247,8 @@ export interface ProfileMetrics {
   posts: number;
   likes: number;
   reshares: number;
+  /** How many connections this person has. */
+  connections: number;
 }
 
 export function parseProfileMetrics(raw: unknown): ProfileMetrics | null {
@@ -234,7 +258,10 @@ export function parseProfileMetrics(raw: unknown): ProfileMetrics | null {
   const posts = count(r['posts']);
   const likes = count(r['likes']);
   const reshares = count(r['reshares']);
-  return posts === null || likes === null || reshares === null ? null : { posts, likes, reshares };
+  const connections = count(r['connections']);
+  return posts === null || likes === null || reshares === null || connections === null
+    ? null
+    : { posts, likes, reshares, connections };
 }
 
 /** The numbers, or null when they cannot be read (the card then shows dashes, never made-up figures). */

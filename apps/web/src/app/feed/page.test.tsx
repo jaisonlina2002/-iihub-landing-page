@@ -39,6 +39,11 @@ const feedState: FeedValues = {
   loadMore: jest.fn(),
 };
 
+// "Our posts" (organisation sessions) reads the account's own feed; a fixed answer is enough here.
+jest.mock('@/lib/posts/useMyFeed', () => ({
+  useMyFeed: () => ({ posts: [], status: 'ready', nextCursor: null, loadingMore: false, retry: jest.fn(), loadMore: jest.fn() }),
+}));
+
 jest.mock('@/lib/posts/usePublishedFeed', () => ({
   usePublishedFeed: () => feedState,
 }));
@@ -91,7 +96,7 @@ const feedPost: FeedPost = {
   excerpt: 'A 24-hour build.',
   tags: ['ev', 'ct'],
   publishedAt: new Date(Date.UTC(2026, 9, 30, 10, 0)).toISOString(),
-  author: { displayName: 'Asha Rao', avatarUrl: null, username: 'asha.rao' },
+  author: { displayName: 'Asha Rao', avatarUrl: null, username: 'asha.rao', logoUrl: null, verified: false },
   details: {},
     stats: { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false },
 };
@@ -138,7 +143,8 @@ describe('feed page (M2-5-PST-09)', () => {
   it('goes straight to the sign-in page, with its banner, when a refresh finds the session over', () => {
     (setMe as unknown as jest.Mock)({ me: null, error: 'Session Expired - Please Login Again' });
     setState({ posts: [feedPost], total: 1, status: 'ready' });
-    expect(mockReplace).toHaveBeenCalledWith('/login?error=session_expired');
+    // M2-6-17: the page they were on goes with them, so signing in again brings them back to it.
+    expect(mockReplace).toHaveBeenCalledWith('/login?error=session_expired&callbackUrl=%2Ffeed');
     // And the feed never shows in between.
     expect(screen.queryByText('Campus hackathon')).toBeNull();
     expect(screen.queryByRole('tab', { name: 'All posts' })).toBeNull();
@@ -238,24 +244,24 @@ describe('feed page (M2-5-PST-09)', () => {
     expect(screen.getByText('Loading…')).toHaveClass('sr-only');
   });
 
-  it("shows the person's own posts, likes and reshares on the profile card, and dashes when they cannot be read", async () => {
+  it("shows the person's own posts and connections on the profile card, and dashes when they cannot be read", async () => {
     const get = (jest.requireMock('@/lib/api/client') as { apiClient: { get: jest.Mock } }).apiClient.get;
     get.mockImplementation(async (url: string) =>
       String(url).startsWith('/api/me/post-stats')
-        ? { data: { posts: 4, likes: 12, reshares: 3 } }
+        ? { data: { posts: 4, likes: 12, reshares: 3, connections: 7 } }
         : { data: { accountType: 'individual', balance: 0, entries: [], total: 0 } },
     );
     setState({ posts: [feedPost], total: 1, status: 'ready' });
     const numbers = await screen.findByRole('group', { name: 'Your numbers' }).catch(() => null);
     const list = numbers ?? (await screen.findByLabelText('Your numbers'));
-    await waitFor(() => expect(list).toHaveTextContent('4Posts12Likes3Reshares'));
+    await waitFor(() => expect(list).toHaveTextContent('4Posts7Connections'));
 
     get.mockImplementation(async () => {
       throw new Error('down');
     });
     setState({ posts: [feedPost], total: 1, status: 'ready' });
     const dashes = await screen.findByLabelText('Your numbers');
-    await waitFor(() => expect(dashes).toHaveTextContent('—Posts—Likes—Reshares'));
+    await waitFor(() => expect(dashes).toHaveTextContent('—Posts—Connections'));
   });
 
   it('shows the real number of posts on each domain pill, and no number when they cannot be read', async () => {
@@ -327,6 +333,36 @@ describe('feed page (M2-5-PST-09)', () => {
     const panels = screen.getByRole('complementary', { name: 'Side panels' });
     expect(within(panels).getAllByText(/complete/i).length).toBeGreaterThan(0);
     expect(within(panels).queryByText(/steps done/i)).toBeNull();
+  });
+
+  it('shows the place without the email saved inside the location', () => {
+    (setMe as unknown as jest.Mock)({
+      me: { username: 'asha', avatarUrl: '', location: 'Chennai, India | Email: aakashseralathan28@gmail.com', about: '', personas: [], education: [], experience: [], skills: [], languages: [] },
+      error: null,
+    });
+    setState({ posts: [], total: 0, status: 'ready' });
+    const card = screen.getByRole('region', { name: 'Your profile card' });
+    expect(within(card).queryByText(/aakashseralathan28@gmail\.com|Email:/)).toBeNull();
+    const line = within(card).getByText('Chennai, India');
+    // A long place may wrap, but it never runs past the card's edge.
+    expect(line.className).toMatch(/break-words/);
+    expect(line.className).toMatch(/min-w-0/);
+    expect(line.parentElement?.className).toMatch(/w-full/);
+  });
+
+  it('says where the person studies or works, worded for their primary persona', () => {
+    (setMe as unknown as jest.Mock)({
+      me: {
+        username: 'asha', avatarUrl: '', location: 'Trichy', about: '', personas: ['student', 'employee'],
+        education: [{ institution: 'Bishop Heber College', current: true }],
+        experience: [{ organisation: 'Zoho', jobTitle: 'Intern', current: true }],
+        skills: [], languages: [],
+      },
+      error: null,
+    });
+    setState({ posts: [], total: 0, status: 'ready' });
+    const card = screen.getByRole('region', { name: 'Your profile card' });
+    expect(within(card).getByTestId('persona-line')).toHaveTextContent('Studying at Bishop Heber College');
   });
 
   it('lists the most used tags as Ecosystem Trends, with "Trending" and "Hot" only where earned, and hides the card when there are none', () => {
@@ -487,7 +523,26 @@ describe('feed page (M2-5-PST-09)', () => {
       expect(screen.queryByText('Strengthen Profile')).toBeNull();
       // Each missing item points at the right step of the page setup.
       expect(screen.getAllByRole('link', { name: 'Add' })[0]).toHaveAttribute('href', '/org/profile-setup?step=1');
+    })
+    it('has one Dashboard entry in place of a sidebar, and an "Our posts" tab', async () => {
+      setState({ posts: [feedPost], total: 1, status: 'ready' });
+
+      const entry = await screen.findByTestId('org-dashboard-entry');
+      expect(entry).toHaveAttribute('href', '/org/dashboard');
+      expect(entry).toHaveTextContent('Dashboard');
+      expect(screen.queryByRole('navigation', { name: 'Organisation dashboard' })).toBeNull();
+
+      fireEvent.click(await screen.findByTestId('our-posts-pill'));
+      expect(screen.getByTestId('our-posts-pill')).toHaveAttribute('aria-selected', 'true');
+      expect(await screen.findByTestId('org-feed-empty')).toHaveTextContent('Nothing published yet');
     });
+  });
+
+  it('a person sees neither the Dashboard entry nor "Our posts"', async () => {
+    setState({ posts: [feedPost], total: 1, status: 'ready' });
+    await screen.findByTestId('my-drafts-pill');
+    expect(screen.queryByTestId('our-posts-pill')).toBeNull();
+    expect(screen.queryByTestId('org-dashboard-entry')).toBeNull();
   });
 
 });

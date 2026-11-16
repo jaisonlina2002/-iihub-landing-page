@@ -90,4 +90,41 @@ describeRedis('TrustedDeviceService - "remember this device"', () => {
     expect(await service.isTrusted(user, b)).toBe(false);
     expect(await service.isTrusted(other, keep)).toBe(true);
   });
+
+  // M2-6-18B: the "Don't ask for a code for 30 days" list on the
+  // Sign-in & security page.
+  it('lists the remembered devices with their label, and forgets one of them', async () => {
+    const user = newUser();
+    const other = newUser();
+    await service.issue(user, 'Mozilla/5.0 (Windows NT 10.0) Chrome/131.0');
+    await service.issue(user, 'Mozilla/5.0 (iPhone) Safari/17.0');
+    const foreign = await service.issue(other);
+
+    const list = await service.listTrusted(user);
+    expect(list).toHaveLength(2);
+    for (const device of list) {
+      // The browser and the OS family, never a version and never a secret.
+      expect(device.device).not.toMatch(/\d{2,}\.\d/);
+      expect(device.id).toMatch(/^[0-9a-f]{64}$/);
+      expect(device.trustedAt).toBeInstanceOf(Date);
+    }
+    // The other account's device is never in this list.
+    expect(list.some((device) => device.id === foreign.slice(foreign.indexOf('.') + 1))).toBe(false);
+
+    const first = list[0]!;
+    expect(await service.revokeTrusted(user, first.id)).toBe(true);
+    expect(await service.listTrusted(user)).toHaveLength(1);
+  });
+
+  it('will not forget a device that is not this person’s', async () => {
+    const user = newUser();
+    const other = newUser();
+    await service.issue(user);
+    const list = await service.listTrusted(user);
+
+    // Another account's id, and anything that is not one, change nothing.
+    expect(await service.revokeTrusted(other, list[0]!.id)).toBe(false);
+    expect(await service.revokeTrusted(user, 'not-a-hash')).toBe(false);
+    expect(await service.listTrusted(user)).toHaveLength(1);
+  });
 });

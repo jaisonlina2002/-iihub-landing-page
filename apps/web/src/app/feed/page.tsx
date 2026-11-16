@@ -1,22 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { useAccountDetails } from "@/components/account/AccountSections";
-import { personaMeta } from "@/lib/profile/persona";
+import { displayLocation } from "@/lib/profile/location";
+import { personaLine, personaMeta } from "@/lib/profile/persona";
 import AppShell from "@/components/app/AppShell";
 import { OrgProfileCard, OrgStrengthCard, useOrgSummary } from "@/components/org/OrgFeedCards";
+import OrgOwnPosts from "@/components/org/OrgOwnPosts";
+import { InviteTeamCard, OrgThisWeekCard } from "@/components/org/OrgFeedPanels";
+import { ViewerIsOrgContext } from "@/components/app/viewerKind";
 import Avatar from "@/components/app/Avatar";
 import CoverPicker from "@/components/app/CoverPicker";
 import {
   AtSign, Briefcase, Building2, ChevronRight, CircleCheck, CircleHelp, CirclePlus, FileText, Flame, FlaskConical, GraduationCap,
-  Heart, LayoutGrid, MapPin, Network, Plus, Repeat2, Rocket, Settings, Trophy, type LucideIcon,
+  LayoutGrid, MapPin, Network, Plus, Rocket, Settings, Trophy, Users, type LucideIcon,
 } from "lucide-react";
-import PostModal from "@/components/app/PostModal";
-import { fetchProfileMetrics, type PostStats, type ProfileMetrics } from "@/lib/api/engagement";
+import { fetchProfileMetrics, type ProfileMetrics } from "@/lib/api/engagement";
 import PostCard from "@/components/app/PostCard";
-import FeedList from "@/components/app/FeedList";
+import DraftList from "@/components/app/DraftList";
 import { editProfileSection, openProfilePanel, type ProfileSection } from "@/components/app/profileEvents";
 import { profileSteps, useMe } from "@/components/app/useMe";
 import { POST_DOMAINS } from "@/components/landing/content";
@@ -98,13 +101,15 @@ const SESSION_ENDED = /session (has )?expired|login again|sign in again/i;
 
 export default function HomePage() {
   const router = useRouter();
+  const pathname = usePathname() ?? "/feed";
   const { me, error } = useMe();
   const sessionEnded = me === null && error !== null && SESSION_ENDED.test(error);
 
   // A refresh after the session ran out goes straight to the sign-in page, with its banner.
+  // M2-6-17: the page they were on goes with them, so signing in again brings them back to it.
   useEffect(() => {
-    if (sessionEnded) router.replace("/login?error=session_expired");
-  }, [sessionEnded, router]);
+    if (sessionEnded) router.replace(`/login?error=session_expired&callbackUrl=${encodeURIComponent(pathname)}`);
+  }, [sessionEnded, router, pathname]);
   const details = useAccountDetails();
   const [credit, setCredit] = useState<CreditState>({ status: "loading" });
   const {
@@ -117,16 +122,12 @@ export default function HomePage() {
     loadMore: loadMoreDrafts,
   } = useDrafts();
   const feed = usePublishedFeed();
-  const [tab, setTab] = useState<"all" | "drafts">("all");
+  // "own" is the organisation's own published posts ("Our posts"), organisation sessions only.
+  const [tab, setTab] = useState<"all" | "drafts" | "own">("all");
 const draftsView = tab === "drafts";
   const [sortBy, setSortBy] = useState<"newest" | "liked">("newest");
-  // The post opened as a card over the feed, and the counts changed inside it
-  // (so the card behind shows the same numbers when it closes).
-  const [opened, setOpened] = useState<{ id: string; comment: boolean } | null>(null);
-  const [fresh, setFresh] = useState<Record<string, PostStats>>({});
-  const closeOpened = useCallback(() => setOpened(null), []);
-  // Pull down from the top to read the feed again (touch screens). Off while a card is open or in the drafts view.
-  const pull = usePullToRefresh({ onRefresh: () => feed.refresh(), disabled: draftsView || opened !== null || me === null });
+  // Pull down from the top to read the feed again (touch screens). Off in the drafts view.
+  const pull = usePullToRefresh({ onRefresh: () => feed.refresh(), disabled: draftsView || me === null });
   // The newest approved institution and organisation pages ("Institutes & Labs").
   const [pagesList, setPagesList] = useState<PageListItem[]>([]);
   // Real post counts per domain for the filter pills (null until read, or when they cannot be).
@@ -166,8 +167,10 @@ const draftsView = tab === "drafts";
   const todo = steps.filter((s) => !s.done);
   const name = me?.username ?? "";
   const fullName = details?.fullName?.trim() ?? "";
-  // The school line of the card: where they study (or last studied), as they wrote it.
-  const school = me?.education.find((e) => e.institution.trim() !== "")?.institution.trim() ?? "";
+  // The line under the name: where they study or work, worded for their primary persona.
+  const whereLine = me ? personaLine(me) : null;
+  // The place only: contact details pasted into the location (résumé autofill) are not shown.
+  const place = displayLocation(me?.location);
   const ui = creditUi(credit);
   const balance = credit.status === "ready" ? credit.summary.balance : null;
   const topUp = topUpRoute();
@@ -191,11 +194,11 @@ const draftsView = tab === "drafts";
     if (!feed.posts) return null;
     const list = [...feed.posts];
     if (sortBy === "liked") {
-      const likes = (p: (typeof list)[number]) => fresh[p.id]?.likes ?? p.stats?.likes ?? 0;
+      const likes = (p: (typeof list)[number]) => p.stats?.likes ?? 0;
       list.sort((a, b) => likes(b) - likes(a));
     }
     return list;
-  }, [feed.posts, sortBy, fresh]);
+  }, [feed.posts, sortBy]);
 
   // Until we know whether the person is signed in (or the session has just ended and we are
   // leaving for the sign-in page), show nothing of the feed, so it never flashes and then goes away.
@@ -225,13 +228,29 @@ const draftsView = tab === "drafts";
   }
 
   return (
+    <ViewerIsOrgContext.Provider value={isOrg}>
     <AppShell variant={isOrg ? "org" : "person"} credits={balance}>
       <PullToRefreshIndicator pull={pull} />
       <div className="mx-auto grid max-w-[1400px] gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[17rem_minmax(0,1fr)_17.5rem]">
         <aside aria-label="Your profile" className="order-2 space-y-5 lg:order-none lg:col-start-2 lg:row-start-1 xl:sticky xl:top-[88px] xl:col-start-1 xl:max-h-[calc(100vh-104px)] xl:self-start no-scrollbar xl:overflow-y-auto xl:overscroll-contain xl:pb-2">
           {/* The profile card, as in the design: cover with the photo on its edge, name, handle, place, school, roles, links */}
           {isOrg ? (
-            <OrgProfileCard org={org} />
+            <>
+              <OrgProfileCard org={org} />
+              <Link
+                href="/org/dashboard"
+                data-testid="org-dashboard-entry"
+                className="flex items-center gap-3 rounded-2xl border border-[#c3ceec] bg-white p-4 shadow-card transition-colors hover:bg-[#f4f7ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+              >
+                <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#eef2ff] text-[#3525cd]">
+                  <LayoutGrid className="h-5 w-5" strokeWidth={1.9} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-semibold text-[#0b1c30]">Dashboard</span>
+                  <span className="block text-xs text-[#565e74]">Live figures, people, applications and settings</span>
+                </span>
+              </Link>
+            </>
           ) : (
             <section aria-label="Your profile card" className="rounded-2xl border border-line-strong bg-white shadow-card">
               <div className="relative aspect-[4/1] w-full">
@@ -255,18 +274,24 @@ const draftsView = tab === "drafts";
                     </svg>
                   ) : null}
                 </div>
+                {/* Name, @username and place. The email is never shown on this card. */}
                 {fullName && name ? (
-                  <span className="flex items-center gap-1 self-start text-[13px]">
+                  <span className="flex w-full min-w-0 items-center gap-1 text-[13px]" data-testid="profile-username">
                     <AtSign className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={2} aria-hidden="true" />
-                    <span className="truncate font-medium text-[#464555]">{name}</span>
+                    <span className="min-w-0 flex-1 break-words font-medium text-[#464555]">{name}</span>
                   </span>
                 ) : null}
-                <span className="flex items-center gap-1 self-start text-[13px]">
-                  <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={1.9} aria-hidden="true" />
-                  {/* A location saved without a space after the comma ("Trichy,TamilNadu") still reads cleanly. */}
-                  <span className="truncate text-muted">{me?.location ? me.location.replace(/\s*,\s*/, ", ") : "Add your location"}</span>
+                {/* Contact details saved inside the location (résumé autofill) are not shown. */}
+                <span className="flex w-full min-w-0 items-start gap-1 text-[13px]">
+                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" strokeWidth={1.9} aria-hidden="true" />
+                  {/* A long place wraps inside the card instead of running past its edge. */}
+                  <span className="min-w-0 flex-1 break-words text-muted">{place || "Add your location"}</span>
                 </span>
-                {school ? <p className="text-[13px] font-medium text-ink">{school}</p> : null}
+                {whereLine ? (
+                  <p className="text-[13px] font-medium text-ink" data-testid="persona-line">
+                    {whereLine}
+                  </p>
+                ) : null}
                 {me && me.personas.length > 0 ? (
                   <div className="flex flex-wrap gap-1.5" aria-label="Roles">
                     {me.personas.slice(0, 3).map((persona) => {
@@ -283,8 +308,7 @@ const draftsView = tab === "drafts";
                 <dl className="mt-4 flex items-stretch border-y border-[#e8edfb] py-2.5 text-ink" aria-label="Your numbers">
                   {[
                     { label: "Posts", value: metrics?.posts, Icon: FileText, tone: "text-primary" },
-                    { label: "Likes", value: metrics?.likes, Icon: Heart, tone: "text-[#e11d48]" },
-                    { label: "Reshares", value: metrics?.reshares, Icon: Repeat2, tone: "text-[#128807]" },
+                    { label: "Connections", value: metrics?.connections, Icon: Users, tone: "text-[#128807]" },
                   ].map((item, index) => (
                     <div key={item.label} title={item.label} className={`flex flex-1 items-center justify-center gap-1.5 ${index > 0 ? "border-l border-[#e8edfb]" : ""}`}>
                       <item.Icon className={`h-4 w-4 ${item.tone}`} strokeWidth={2} aria-hidden="true" />
@@ -456,6 +480,23 @@ const draftsView = tab === "drafts";
                     </span>
                   ) : null}
                 </button>
+                {isOrg ? (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === "own"}
+                    onClick={() => setTab(tab === "own" ? "all" : "own")}
+                    data-testid="our-posts-pill"
+                    className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] ${
+                      tab === "own"
+                        ? "border-[#3525cd] bg-[#3525cd] text-white"
+                        : "border-[#d5deff] bg-white text-[#2b3a55] hover:bg-[#f4f7ff] hover:text-[#3525cd]"
+                    }`}
+                  >
+                    <FileText className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                    <span>Our posts</span>
+                  </button>
+                ) : null}
                 {[{ id: undefined, title: "All Activity", Icon: LayoutGrid }, ...STITCH_DOMAINS].map((d) => {
                   const active = feed.domain === d.id;
                   const count = d.id && counts ? counts.domains[d.id as keyof typeof counts.domains] ?? null : null;
@@ -517,7 +558,7 @@ const draftsView = tab === "drafts";
                     <h2 className="font-semibold text-ink">My drafts {draftCount > 0 ? `(${draftCount})` : ""}</h2>
                   </div>
                 </div>
-                <FeedList
+                <DraftList
                   name={name}
                   avatarUrl={me?.avatarUrl}
                   drafts={drafts}
@@ -528,6 +569,11 @@ const draftsView = tab === "drafts";
                   onRetry={retryDrafts}
                   onLoadMore={loadMoreDrafts}
                 />
+              </>
+            ) : tab === "own" && isOrg ? (
+              <>
+                <h2 className="sr-only">Our posts</h2>
+                <OrgOwnPosts />
               </>
             ) : (
               <>
@@ -571,12 +617,20 @@ const draftsView = tab === "drafts";
                     <p className="px-1 text-xs font-medium text-muted" aria-live="polite">
                       Showing {(displayedPosts ?? feed.posts).length} of {feed.total} {feed.total === 1 ? "post" : "posts"}
                     </p>
+                    {feed.notice ? (
+                      <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+                        <span>{feed.notice}</span>
+                        <button type="button" onClick={feed.dismissNotice} className="shrink-0 cursor-pointer font-semibold underline">
+                          Dismiss
+                        </button>
+                      </div>
+                    ) : null}
                     <div className="space-y-5" data-testid="feed-list">
                       {(displayedPosts ?? feed.posts).map((p) => (
                         <PostCard
-                          key={`${p.id}:${fresh[p.id] ? JSON.stringify(fresh[p.id]) : ""}`}
-                          post={fresh[p.id] ? { ...p, stats: fresh[p.id] } : p}
-                          onOpen={(id, o) => setOpened({ id, comment: o?.comment === true })}
+                          key={p.id}
+                          post={p}
+                          onDelete={feed.deletePost}
                           viewerName={fullName || me?.username || ""}
                         />
                       ))}
@@ -611,7 +665,11 @@ const draftsView = tab === "drafts";
 
         <aside aria-label="Side panels" className="order-3 flex flex-col gap-5 lg:order-none lg:col-start-2 lg:row-start-2 xl:sticky xl:top-[88px] xl:col-start-3 xl:row-start-1 xl:max-h-[calc(100vh-104px)] xl:self-start no-scrollbar xl:overflow-y-auto xl:overscroll-contain xl:pb-2">
           {isOrg ? (
-            <OrgStrengthCard org={org} />
+            <>
+              <OrgThisWeekCard />
+              <OrgStrengthCard org={org} />
+              <InviteTeamCard />
+            </>
           ) : (
             <>
               {/* Strengthen Profile: the one place profile strength is shown */}
@@ -711,14 +769,7 @@ const draftsView = tab === "drafts";
           </div>
         </aside>
       </div>
-      {opened ? (
-        <PostModal
-          postId={opened.id}
-          focusComment={opened.comment}
-          onClose={closeOpened}
-          onStats={(id, s) => setFresh((m) => ({ ...m, [id]: s }))}
-        />
-      ) : null}
     </AppShell>
+    </ViewerIsOrgContext.Provider>
   );
 }

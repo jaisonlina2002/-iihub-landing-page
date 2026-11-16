@@ -63,6 +63,9 @@ const isUniqueViolation = (error: unknown, field: 'email' | 'phone') =>
   error.code === 'P2002' &&
   JSON.stringify(error.meta ?? {}).includes(field);
 
+/** How many members the team-member typeahead offers per keystroke. */
+const SUGGEST_LIMIT = 8;
+
 export const maskEmail = (email: string): string => {
   const [local, domain = ''] = email.split('@');
   return `${local.slice(0, 1)}***@${domain}`;
@@ -184,6 +187,11 @@ export class AccountService {
         if (!dto.password) throw new BadRequestException(ACCOUNT_MESSAGES.PASSWORD_REQUIRED);
         await this.assertCurrentPassword(userId, user.passwordHash, dto.password);
       }
+      // An organisation or institution admin may only move to an address on
+      // its verified work domain: the email is the proof of that domain.
+      if (channel === 'email') {
+        await this.assertWorkDomainChangeAllowed(userId, user, wanted);
+      }
       await this.assertFree(channel, wanted);
       target = wanted;
       mode = 'change';
@@ -262,7 +270,106 @@ export class AccountService {
     };
   }
 
+  /**
+   * Platform members matching `query`, for the create form's team-member
+   * typeahead. Only the taggable details come back - name, handle, picture
+   * and the institution they study or work at - and only for active members
+   * whose profile is public: someone who hid their profile stays taggable by
+   * typing their name, they are just never suggested. The query needs two
+   * characters so one stray keystroke never scans the directory.
+   */
+  async suggest(userId: string, query: string) {
+    const q = query.trim();
+    if (q.length < 2) return { results: [] };
+
+    const rows = await this.prisma.user.findMany({
+      where: {
+        deletedAt: null,
+        accountState: 'active',
+        visibility: 'public',
+        id: { not: userId },
+        OR: [
+          { fullName: { contains: q, mode: 'insensitive' } },
+          { username: { contains: q, mode: 'insensitive' } },
+        ],
+      },
+      orderBy: { fullName: 'asc' },
+      take: SUGGEST_LIMIT,
+      select: {
+        username: true,
+        fullName: true,
+        avatarUrl: true,
+        institution: { select: { name: true } },
+      },
+    });
+
+    return {
+      results: rows.map((row) => ({
+        username: row.username,
+        fullName: row.fullName,
+        avatarUrl: row.avatarUrl,
+        affiliation: row.institution?.name ?? null,
+      })),
+    };
+  }
+
   /* ------------------------------------------------------------ helpers */
+
+  /**
+   * The sign-in email proves an organisation's or institution's verified
+   * work domain, so an account bound to one may only move its email within
+   * that domain - never to a free-mail or unrelated one. Individuals are
+   * unaffected, and re-verifying the current address is not a move.
+   *
+   * Refused (403) when the account's organisation/institution has no
+   * verified domain or has no domain on file at all: there is no safe
+   * destination until the team verifies it, and the platform decision is
+   * that the proof is protected, not that the UX is convenient.
+   */
+  private async assertWorkDomainChangeAllowed(
+    userId: string,
+    user: { accountType?: string },
+    wanted: string,
+  ): Promise<void> {
+    const accountType = user.accountType;
+    if (accountType !== 'organization' && accountType !== 'institution') return;
+
+    const isOrg = accountType === 'organization';
+    const membership = isOrg
+      ? await this.prisma.orgMember.findFirst({
+          where: { userId, status: 'active', role: 'admin' },
+          select: { orgId: true },
+        })
+      : await this.prisma.institutionMember.findFirst({
+          where: { userId, status: 'active', role: 'admin' },
+          select: { institutionId: true },
+        });
+
+    if (!membership) {
+      // A bound account with no active admin membership has no verified
+      // work domain to move within; the proof stays put.
+      throw new ForbiddenException(ACCOUNT_MESSAGES.WORK_DOMAIN_ONLY);
+    }
+
+    const row = isOrg
+      ? await this.prisma.organization.findFirst({
+          where: { id: (membership as { orgId: string }).orgId, deletedAt: null },
+          select: { domain: true, verified: true },
+        })
+      : await this.prisma.institution.findFirst({
+          where: { id: (membership as { institutionId: string }).institutionId, deletedAt: null },
+          select: { domain: true, verified: true },
+        });
+
+    if (!row?.domain || !row.verified) {
+      throw new ForbiddenException(ACCOUNT_MESSAGES.NO_VERIFIED_WORK_DOMAIN);
+    }
+
+    const wantedDomain = wanted.slice(wanted.lastIndexOf('@') + 1).toLowerCase();
+    if (wantedDomain !== row.domain.trim().toLowerCase()) {
+      throw new ForbiddenException(ACCOUNT_MESSAGES.WORK_DOMAIN_ONLY);
+    }
+  }
 
   private normalise(channel: ContactChannel, raw: string): string {
     if (channel === 'email') {
@@ -318,6 +425,7 @@ export class AccountService {
         emailVerified: true,
         phoneVerified: true,
         passwordHash: true,
+        accountType: true,
       },
     });
     if (!user) throw new NotFoundException('Account not found');

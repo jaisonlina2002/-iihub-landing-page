@@ -70,13 +70,14 @@ const emptyFigures: OrgDashboard = {
   posts: { published: 0, drafts: 0 },
   engagement: { likes: 0, comments: 0, reshares: 0 },
   followers: 0,
+  applications: { total: 0, pending: 0 },
   trend: Array.from({ length: 30 }, (_, i) => ({
     day: `2026-10-${String(i + 1).padStart(2, '0')}`,
-    likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0,
+    likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0, applications: 0,
   })),
   week: {
-    current: { likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0 },
-    previous: { likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0 },
+    current: { likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0, applications: 0 },
+    previous: { likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0, applications: 0 },
   },
   topPosts: [],
   credits: { balance: 0, recent: [] },
@@ -92,10 +93,11 @@ const figures: OrgDashboard = {
   posts: { published: 2, drafts: 1 },
   engagement: { likes: 7, comments: 3, reshares: 1 },
   followers: 12,
+  applications: { total: 9, pending: 4 },
   trend: emptyFiguresTrendWith(27, { likes: 4, comments: 1, reshares: 1, follows: 2, posts: 1 }),
   week: {
-    current: { likes: 6, comments: 3, reshares: 1, follows: 5, posts: 1 },
-    previous: { likes: 1, comments: 0, reshares: 0, follows: 2, posts: 1 },
+    current: { likes: 6, comments: 3, reshares: 1, follows: 5, posts: 1, applications: 4 },
+    previous: { likes: 1, comments: 0, reshares: 0, follows: 2, posts: 1, applications: 1 },
   },
   topPosts: [
     {
@@ -157,6 +159,9 @@ describe('Organisation dashboard overview', () => {
     expect(screen.getByText('Add About')).toBeInTheDocument();
     expect(screen.getByText('Add City')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Edit profile' })).toHaveAttribute('href', '/org/profile-setup');
+    expect(
+      within(screen.getByRole('region', { name: 'Quick actions' })).getByRole('link', { name: 'Create post' }),
+    ).toHaveAttribute('href', '/create');
     expect(screen.getByRole('link', { name: 'View public page' })).toHaveAttribute('href', '/company/acme-labs');
   });
 
@@ -183,6 +188,9 @@ describe('Organisation dashboard overview', () => {
     expect(summary('Published posts')).toHaveTextContent('No change vs previous 7 days');
     expect(summary('Published posts')).toHaveTextContent('1 draft waiting');
     expect(summary('Credit balance')).toHaveTextContent('14');
+    expect(summary('Applications')).toHaveTextContent('9');
+    expect(summary('Applications')).toHaveTextContent('4 new this week · +3 vs previous 7 days');
+    expect(summary('Applications')).toHaveTextContent('4 waiting for your review');
   });
 
   it('charts the last 30 days and ranks the top posts', async () => {
@@ -275,8 +283,8 @@ describe('Organisation dashboard overview', () => {
     expect(within(posts).getByRole('link', { name: 'Embedded Systems Intern' })).toHaveAttribute('href', '/post/p1');
     expect(within(posts).getByText(/Internship Opening · Published/)).toBeInTheDocument();
     expect(within(posts).getByText('6 likes · 3 reviews · 1 reshares')).toBeInTheDocument();
-    // Drafts are listed without a link (organisation posting is not open yet).
-    expect(within(posts).getByText('Untitled draft').tagName).toBe('P');
+    // Drafts resume in the composer; published posts open their page.
+    expect(within(posts).getByRole('link', { name: 'Untitled draft' })).toHaveAttribute('href', '/create?draft=p2');
 
     expect(section('Engagement')).toHaveTextContent('11');
     const credits = section('Credits');

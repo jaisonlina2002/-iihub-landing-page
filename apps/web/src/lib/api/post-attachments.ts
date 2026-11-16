@@ -16,6 +16,8 @@ export interface PostAttachment {
   sizeBytes: number;
   uploadedAt: string;
   scanStatus: 'pending' | 'clean' | 'infected';
+  /** Who may download it: every reader, or only people the owner approves. Older servers send none (open). */
+  access?: 'open' | 'on_request';
 }
 
 /** The multipart field the backend expects (attachment-policy.ts: FIELD). */

@@ -253,8 +253,8 @@ describeStack('Organisation dashboard (HTTP)', () => {
       // nor does the deleted comment: 4 likes, 2 reviews, 1 reshare,
       // 2 follows, 2 posts published.
       expect(today).toMatchObject({ likes: 4, comments: 2, reshares: 1, follows: 2, posts: 2 });
-      expect(body.week.current).toEqual({ likes: 4, comments: 2, reshares: 1, follows: 2, posts: 2 });
-      expect(body.week.previous).toEqual({ likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0 });
+      expect(body.week.current).toEqual({ likes: 4, comments: 2, reshares: 1, follows: 2, posts: 2, applications: 0 });
+      expect(body.week.previous).toEqual({ likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0, applications: 0 });
 
       // An unfollow lowers the total at once; today's activity keeps the follow.
       await prisma.orgFollow.deleteMany({ where: { orgId, userId: fanIds[1] } });
@@ -282,12 +282,60 @@ describeStack('Organisation dashboard (HTTP)', () => {
     });
   });
 
+  describe('applications and per-post insights', () => {
+    it('counts active applications and those still to review, kept by the database', async () => {
+      const { orgId, admin } = await makeOrgWithAdmin();
+      const opening = await makePost('organization', orgId, admin, 'published', { title: 'Firmware intern' });
+      const applicants = [await makeUser(), await makeUser(), await makeUser()];
+      const apply = (userId: string, status = 'submitted') =>
+        prisma.postApplication.create({ data: { postId: opening.id, applicantId: userId, status } });
+
+      const a1 = await apply(applicants[0]);
+      await apply(applicants[1]);
+      const a3 = await apply(applicants[2]);
+      let body = (await dashboard(await tokenFor(admin)).expect(200)).body;
+      expect(body.applications).toEqual({ total: 3, pending: 3 });
+      expect(body.week.current.applications).toBe(3);
+      expect(body.trend[body.trend.length - 1].applications).toBe(3);
+
+      // Shortlisting leaves the total and lowers "to review"; a withdrawal leaves both.
+      await prisma.postApplication.update({ where: { id: a1.id }, data: { status: 'shortlisted' } });
+      await prisma.postApplication.update({ where: { id: a3.id }, data: { status: 'withdrawn' } });
+      body = (await dashboard(await tokenFor(admin)).expect(200)).body;
+      expect(body.applications).toEqual({ total: 2, pending: 1 });
+      // Today's NEW applications stay as they arrived.
+      expect(body.week.current.applications).toBe(3);
+    });
+
+    it('answers insights only for the caller\'s own posts', async () => {
+      const mine = await makeOrgWithAdmin();
+      const theirs = await makeOrgWithAdmin();
+      const ours = await makePost('organization', mine.orgId, mine.admin, 'published');
+      const other = await makePost('organization', theirs.orgId, theirs.admin, 'published');
+      const fan = await makeUser();
+      await prisma.postLike.create({ data: { postId: ours.id, userId: fan } });
+      await prisma.postApplication.create({ data: { postId: ours.id, applicantId: fan, status: 'submitted' } });
+      await prisma.postLike.create({ data: { postId: other.id, userId: fan } });
+
+      const insights = getAs('/api/org/post-insights');
+      const res = await insights(await tokenFor(mine.admin), `?ids=${ours.id},${other.id}`).expect(200);
+      expect(res.body).toEqual({
+        insights: { [ours.id]: { likes: 1, comments: 0, reshares: 0, applications: 1 } },
+      });
+
+      await insights(await tokenFor(mine.admin), '?ids=not-a-uuid').expect(400);
+      await insights(await tokenFor(mine.admin), '').expect(400);
+      await insights(await tokenFor(await makeUser()), `?ids=${ours.id}`).expect(403);
+      await insights(null, `?ids=${ours.id}`).expect(401);
+    });
+  });
+
   it('a new organisation sees zeros, not invented numbers', async () => {
     const { admin, orgId } = await makeOrgWithAdmin();
     const { fullName } = await prisma.user.findUniqueOrThrow({ where: { id: admin } });
 
     const { body } = await dashboard(await tokenFor(admin)).expect(200);
-    const empty = { likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0 };
+    const empty = { likes: 0, comments: 0, reshares: 0, follows: 0, posts: 0, applications: 0 };
     expect(body).toEqual({
       kind: 'organization',
       accountId: orgId,
@@ -298,6 +346,7 @@ describeStack('Organisation dashboard (HTTP)', () => {
       engagement: { likes: 0, comments: 0, reshares: 0 },
       followers: 0,
       trend: expect.any(Array),
+      applications: { total: 0, pending: 0 },
       week: { current: empty, previous: empty },
       topPosts: [],
       credits: { balance: 0, recent: [] },

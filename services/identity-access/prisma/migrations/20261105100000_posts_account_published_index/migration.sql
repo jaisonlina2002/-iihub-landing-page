@@ -1,0 +1,45 @@
+-- The account's own feed: GET /api/feed?account=mine.
+--
+-- The page is ONE account's published posts, newest first, walked with a
+-- keyset cursor:
+--
+--   WHERE account_type = X AND account_id = Y
+--     AND status = 'published' AND deleted_at IS NULL
+--   ORDER BY published_at DESC, id DESC
+--
+-- (plus an optional domain/type filter on post_type, and the row-wise cursor
+-- "strictly after" predicate on published_at/id).
+--
+-- Why neither existing index can serve it:
+--   posts_account_status_idx (account_type, account_id, status, updated_at DESC)
+--     matches the equality prefix but its tail is updated_at, so every page
+--     would sort all of the account's published rows (ORDER BY cannot use it).
+--   posts_feed_published_idx (published_at DESC, id DESC)
+--     has the exact ORDER BY but no account columns, so it cannot filter by
+--     account - it would scan the whole visible feed and discard.
+--
+-- This index matches the equality prefix, the partial WHERE, and the full
+-- ORDER BY including the id tie-break, so each page is an index scan with no
+-- sort node, and the cursor (published_at, id) < (last row) walks straight
+-- down it. Partial like the other feed indexes: drafts and deleted rows are
+-- never indexed, so the index stays close to the size of the visible feed.
+--
+-- SCALE NOTE (docs/engineering-baseline.md): written for the 100k-user
+-- envelope but NOT measured at scale - no EXPLAIN (ANALYZE, BUFFERS) over a
+-- >=1M-row seed was run for this change, because no seeded environment exists
+-- here. Before the first million posts, seed, capture the plan, and record it.
+--
+-- A plain CREATE INDEX takes a SHARE lock and blocks writes for its duration;
+-- at today's row count that is instant. If this ever runs against a large,
+-- live table, execute CREATE INDEX CONCURRENTLY outside the migration instead
+-- (it cannot run inside a transaction, which is how Prisma applies a
+-- migration).
+--
+-- MERGE NOTE (development + S6-org-foundation): development's
+-- 20261110120000_account_stats creates this exact index - same columns, same
+-- partial predicate - and it is already applied on development databases, so
+-- development keeps the CREATE. The two branches had independently written the
+-- same index; issuing it here as well would collide on every fresh database
+-- (a plain CREATE INDEX fails with 42P07 once this one has run). This
+-- migration therefore no longer creates anything: it records why the index is
+-- shaped this way, and 20261110120000_account_stats owns the statement.

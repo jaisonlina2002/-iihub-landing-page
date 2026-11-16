@@ -6,10 +6,15 @@ import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 
 import { AccountController } from '../account/account.controller';
+import { InstitutionAcademicController } from '../academic/institution-academic.controller';
+import { OrgLogoController } from '../logo/org-logo.controller';
+import { ApplicationsController } from '../applications/applications.controller';
+import { NotificationsController } from '../notifications/notifications.controller';
 import { AppController } from '../app.controller';
 import { HealthController } from '../health/health.controller';
 import { OrganisationProfileController } from '../organisation/organisation-profile.controller';
 import { OrgDashboardController } from '../organisation/org-dashboard.controller';
+import { OrgPostInsightsController } from '../organisation/org-post-insights.controller';
 import { AffiliationsController } from '../affiliations/affiliations.controller';
 import { OrgPeopleController } from '../affiliations/org-people.controller';
 import { OrgVerificationController } from '../organisation/org-verification.controller';
@@ -17,11 +22,11 @@ import { PagesController } from '../organisation/pages.controller';
 import { FeedController } from '../posts/feed.controller';
 import { ProfileStatsController } from '../posts/profile-stats.controller';
 import { PostAttachmentsController } from '../post/attachments/post-attachments.controller';
+import { DocumentAccessController } from '../post/document-access/document-access.controller';
 import { PostsController as DraftPostsController } from '../post/drafts/posts.controller';
 import { PlatformController } from '../platform/platform.controller';
 import { PostsController as CatalogPostsController } from '../posts/posts.controller';
 import { ProfileController } from '../profile/profile.controller';
-import { NotificationsController } from '../notifications/notifications.controller';
 import { AlertsController } from '../alerts/alerts.controller';
 import { PeopleController } from '../people/people.controller';
 import { OrgFollowController } from '../relationships/org-follow.controller';
@@ -120,7 +125,11 @@ function listControllerFiles(dir: string): string[] {
 const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'app.controller.ts', controller: AppController },
   { file: 'health.controller.ts', controller: HealthController },
+  { file: 'institution-academic.controller.ts', controller: InstitutionAcademicController },
+  { file: 'org-logo.controller.ts', controller: OrgLogoController },
+  { file: 'applications.controller.ts', controller: ApplicationsController },
   { file: 'auth.controller.ts', controller: AuthController },
+  { file: 'notifications.controller.ts', controller: NotificationsController },
   { file: 'google-auth.controller.ts', controller: GoogleAuthController },
   { file: 'org-auth.controller.ts', controller: OrgAuthController },
   { file: 'profile.controller.ts', controller: ProfileController },
@@ -129,6 +138,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
     controller: OrganisationProfileController,
   },
   { file: 'org-dashboard.controller.ts', controller: OrgDashboardController },
+  { file: 'org-post-insights.controller.ts', controller: OrgPostInsightsController },
   { file: 'affiliations.controller.ts', controller: AffiliationsController },
   { file: 'org-people.controller.ts', controller: OrgPeopleController },
   {
@@ -138,7 +148,6 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'platform.controller.ts', controller: PlatformController },
   { file: 'pages.controller.ts', controller: PagesController },
   { file: 'account.controller.ts', controller: AccountController },
-  { file: 'notifications.controller.ts', controller: NotificationsController },
   // M2-6-16A: the browser tells the server the person did something.
   { file: 'session-activity.controller.ts', controller: SessionActivityController },
   { file: 'relationships.controller.ts', controller: RelationshipsController },
@@ -155,6 +164,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'posts.controller.ts', controller: CatalogPostsController },
   { file: 'feed.controller.ts', controller: FeedController },
   { file: 'profile-stats.controller.ts', controller: ProfileStatsController },
+  { file: 'document-access.controller.ts', controller: DocumentAccessController },
 ];
 
 /**
@@ -201,6 +211,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'PUT /api/profile/setup/step-3': 'session',
   'GET /api/org/profile/': 'account-types:institution+organization',
   'GET /api/org/dashboard/': 'account-types:institution+organization',
+  'GET /api/org/post-insights/': 'account-types:institution+organization',
   // People on pages (LinkedIn-style links): signed-in only; admin routes for the page's own admin.
   'GET /api/affiliations/pages': 'session',
   'GET /api/affiliations/pages/:kind/:slug/people': 'session',
@@ -209,6 +220,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/org/verification/': 'account-types:institution+organization',
   'GET /api/pages/': 'session',
   'GET /api/pages/:kind/:slug': 'session',
+  'GET /api/pages/:kind/:slug/logo': 'session',
   'GET /api/platform/organisations': 'platform-admin',
   'POST /api/platform/login': 'public',
   'POST /api/platform/logout': 'platform-admin',
@@ -222,6 +234,8 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/posts/:postId/attachments/': 'session',
   'GET /api/posts/:postId/attachments/:attachmentId/file': 'session',
   'DELETE /api/posts/:postId/attachments/:attachmentId': 'session',
+  // Update 2: the owner marks a file open or on request (owner check in the service).
+  'PATCH /api/posts/:postId/attachments/:attachmentId/access': 'session',
   // M2-5-PST-05: drafts and publish. Signed-in only here; the service resolves the
   // posting account from the session and answers 404 for another account's post.
   'POST /api/posts/drafts': 'session',
@@ -235,16 +249,32 @@ const EXPECTED_ROUTES: Record<string, string> = {
   // drafts of nobody (the service's own rule, one visibility function).
   'GET /api/feed/': 'session',
   'GET /api/feed/counts': 'session',
+  'GET /api/feed/page/:kind/:slug': 'session',
   'GET /api/feed/:postId': 'session',
   'GET /api/feed/:postId/attachments/:attachmentId/file': 'session',
   'POST /api/feed/:postId/like': 'session',
+  // Apply to a job or internship opening (opening type and "not your own post" checked in the service).
+  'POST /api/feed/:postId/apply': 'session',
   'DELETE /api/feed/:postId/like': 'session',
   'POST /api/feed/:postId/reshare': 'session',
   'DELETE /api/feed/:postId/reshare': 'session',
   'GET /api/feed/:postId/comments': 'session',
   'POST /api/feed/:postId/comments': 'session',
   'DELETE /api/feed/:postId/comments/:commentId': 'session',
+  // Update 4: one level of replies under a top-level comment.
   'GET /api/feed/:postId/comments/:commentId/replies': 'session',
+  'POST /api/feed/:postId/comments/:commentId/replies': 'session',
+  // Update 2: document access. Asking needs a verified email (checked in the
+  // service); deciding needs to manage the post; downloading needs a token
+  // AND the same person's session.
+  'GET /api/feed/:postId/attachments/:attachmentId/access': 'session',
+  'POST /api/feed/:postId/attachments/:attachmentId/access-requests': 'session',
+  'POST /api/feed/:postId/attachments/:attachmentId/download-token': 'session',
+  'GET /api/documents/download': 'session',
+  'GET /api/document-access/requests': 'session',
+  'POST /api/document-access/requests/:requestId/approve': 'session',
+  'POST /api/document-access/requests/:requestId/reject': 'session',
+  'POST /api/document-access/requests/:requestId/revoke': 'session',
   'GET /api/me/post-stats': 'session',
   'GET /api/me/activity': 'session',
   // Own sign-in details: signed-in only; each route acts on the session's own user,
@@ -261,6 +291,8 @@ const EXPECTED_ROUTES: Record<string, string> = {
   // idle window measures real activity rather than polling.
   'POST /api/session/activity': 'session',
   'POST /api/notifications/mark-all-read': 'session',
+  'POST /api/notifications/clear-all': 'session',
+  'DELETE /api/notifications/:id': 'session',
   'PUT /api/notifications/:id/read': 'session',
   'GET /api/relationships/': 'session',
   'GET /api/relationships/pending': 'session',
@@ -268,9 +300,11 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/relationships/blocked': 'session',
   'GET /api/relationships/statuses': 'session',
   'GET /api/relationships/status/:userId': 'session',
+  'GET /api/relationships/context/:userId': 'session',
   'POST /api/relationships/request/:userId': 'session',
   'POST /api/relationships/block/:userId': 'session',
   'DELETE /api/relationships/block/:userId': 'session',
+  'DELETE /api/relationships/connection/:userId': 'session',
   'POST /api/relationships/:id/accept': 'session',
   'POST /api/relationships/:id/decline': 'session',
   'POST /api/relationships/:id/withdraw': 'session',
@@ -293,9 +327,39 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/account/contact/verify': 'session',
   // Login activity (M2-6-12): the person's own sessions and sign-ins.
   'GET /api/account/sessions': 'session',
+  // Member typeahead (name, handle, picture, affiliation only).
+  'GET /api/account/suggest': 'session',
   'DELETE /api/account/sessions/:id': 'session',
   'DELETE /api/account/sessions': 'session',
   'GET /api/account/login-activity': 'session',
+  // The devices this person remembered (M2-6-18B).
+  'GET /api/account/trusted-devices': 'session',
+  'DELETE /api/account/trusted-devices/:id': 'session',
+  'DELETE /api/account/trusted-devices': 'session',
+  // In-app applications: individuals apply and see their own; entity admins
+  // see their own account's received applications (bound to the post).
+  'POST /api/applications/': 'account-types:individual',
+  'GET /api/applications/state': 'account-types:individual',
+  'GET /api/applications/sent': 'account-types:individual',
+  'POST /api/applications/:id/withdraw': 'account-types:individual',
+  'GET /api/applications/received': 'account-types:institution+organization',
+  'PATCH /api/applications/:id': 'account-types:institution+organization',
+  'GET /api/applications/:id/resume': 'account-types:institution+organization',
+  // Organisation and institution logos: the account is resolved from the
+  // session (active admin of that account), individuals and non-admins 403.
+  // The file is never served until a malware scan moves it to the clean area.
+  'GET /api/org/logo/': 'account-types:institution+organization',
+  'POST /api/org/logo/': 'account-types:institution+organization',
+  'DELETE /api/org/logo/': 'account-types:institution+organization',
+  // Institution academic lists (departments and courses & programmes): the
+  // institution comes from the session; individuals get 403, as do organisations.
+  'GET /api/institution/academic/': 'institution-admin',
+  'POST /api/institution/academic/departments': 'institution-admin',
+  'PATCH /api/institution/academic/departments/:id': 'institution-admin',
+  'DELETE /api/institution/academic/departments/:id': 'institution-admin',
+  'POST /api/institution/academic/courses': 'institution-admin',
+  'PATCH /api/institution/academic/courses/:id': 'institution-admin',
+  'DELETE /api/institution/academic/courses/:id': 'institution-admin',
 };
 
 const allRoutes = (): RouteInfo[] =>

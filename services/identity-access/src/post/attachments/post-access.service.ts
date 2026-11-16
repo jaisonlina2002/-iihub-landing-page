@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 
 import { RbacService } from '../../auth/rbac/rbac.service';
 import type { AccountContext } from '../../auth/rbac/rbac.types';
@@ -52,6 +52,70 @@ export class PostAccessService {
       throw new NotFoundException(POST_NOT_FOUND);
     }
     return post;
+  }
+
+  /**
+   * The post, when the caller may delete it: the account that owns it (the
+   * author for an individual post, an admin of the organisation or institution
+   * account behind it). A post that does not exist or is already deleted is a
+   * 404; a post that belongs to someone else is a 403, so the owner of a post
+   * is told the difference between "not yours" and "not there".
+   */
+  async findDeletablePost(userId: string, postId: string): Promise<ManageablePost> {
+    const post = await this.prisma.post.findFirst({
+      where: { id: postId, deletedAt: null },
+      select: { id: true, accountType: true, accountId: true },
+    });
+    if (!post) throw new NotFoundException(POST_NOT_FOUND);
+
+    const account = await this.rbac.loadAccount(userId);
+    if (!account || !(await this.ownsAccount(userId, account, post))) {
+      throw new ForbiddenException('You can delete only your own post.');
+    }
+    return post;
+  }
+
+  /**
+   * Whether the caller manages this post (same rule as findManageablePost),
+   * as a yes/no for callers that branch rather than refuse.
+   */
+  async canManage(userId: string, post: ManageablePost): Promise<boolean> {
+    const account = await this.rbac.loadAccount(userId);
+    return account !== null && (await this.ownsAccount(userId, account, post));
+  }
+
+  /**
+   * Every posting account the caller manages: themselves for an individual,
+   * otherwise each active organisation or institution they administer (one
+   * user may administer several). Bounded by membership rows, which are few.
+   */
+  async managedAccounts(userId: string): Promise<Array<{ accountType: string; accountId: string }>> {
+    const account = await this.rbac.loadAccount(userId);
+    if (!account) return [];
+    // Same as ownsAccount: an individual always manages their own posts; a
+    // page admin only while their account is active.
+    if (account.accountType === 'individual') return [{ accountType: 'individual', accountId: userId }];
+    if (account.accountState !== 'active') return [];
+    switch (account.accountType) {
+      case 'organization': {
+        const rows = await this.prisma.orgMember.findMany({
+          where: { userId, role: 'admin', status: 'active', org: { deletedAt: null } },
+          select: { orgId: true },
+          take: 50,
+        });
+        return rows.map((r) => ({ accountType: 'organization', accountId: r.orgId }));
+      }
+      case 'institution': {
+        const rows = await this.prisma.institutionMember.findMany({
+          where: { userId, role: 'admin', status: 'active', institution: { deletedAt: null } },
+          select: { institutionId: true },
+          take: 50,
+        });
+        return rows.map((r) => ({ accountType: 'institution', accountId: r.institutionId }));
+      }
+      default:
+        return [];
+    }
   }
 
   private async ownsAccount(

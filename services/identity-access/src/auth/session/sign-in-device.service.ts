@@ -1,6 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 
-import { NotificationType } from '../../notifications/notification-types';
+import { GeoLocationService } from '../../geo/geo-location.service';
+import { NotificationType, type NewLoginData } from '../../notifications/notification-types';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { DEVICE_COOKIE, serializeCookie } from './cookie.util';
 import type { DeviceRecord } from './session.types';
@@ -52,6 +53,9 @@ export class SignInDeviceService {
   constructor(
     private readonly devices: TrustedDeviceService,
     private readonly notifications: NotificationsService,
+    // The city of a sign-in, for the email. Optional: a checkout without the
+    // GeoIP database still works, it just says "Unknown location".
+    @Optional() private readonly geo?: GeoLocationService,
   ) {}
 
   /**
@@ -95,6 +99,14 @@ export class SignInDeviceService {
    */
   private async alertNewDevice(userId: string, device: DeviceRecord): Promise<void> {
     try {
+      // The facts the email shows: where it came from, and when. The place is
+      // the city of the SHORTENED network - the full address never leaves the
+      // audit log.
+      const newLogin: NewLoginData = {
+        device: device.label,
+        location: this.placeOf(device.maskedIp),
+        at: new Date().toISOString(),
+      };
       await this.notifications.write({
         userId,
         type: NotificationType.SECURITY_ALERT,
@@ -103,11 +115,30 @@ export class SignInDeviceService {
         entityType: 'user',
         entityId: userId,
         eventId: this.notifications.eventIdFor('security_alert', 'new_device', userId, device.id),
+        data: { newLogin },
       });
     } catch (error) {
       this.logger.warn(
         `notification.new-device-alert.failed user=${userId} ${error instanceof Error ? error.message : 'unknown'}`,
       );
     }
+  }
+
+  /**
+   * Where the sign-in came from, in words: "Madurai, Tamil Nadu, India".
+   *
+   * The country is written out rather than given as two letters, because this
+   * line is read by a person in an email, not by a screen that knows what
+   * "IN" means. Null when the lookup does not know the place.
+   */
+  private placeOf(maskedIp: string | null): string | null {
+    const parts = this.geo?.locateParts(maskedIp);
+    if (!parts) return null;
+    const list = [
+      parts.city,
+      parts.region !== parts.city ? parts.region : null,
+      parts.country,
+    ].filter((part): part is string => !!part);
+    return list.length ? list.join(', ') : null;
   }
 }

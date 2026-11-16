@@ -12,6 +12,8 @@ import {
 
 import { attachmentUrl } from "@/lib/api/feed";
 
+import DocumentAccessButton from "./DocumentAccessButton";
+
 export interface HubFile {
   id: string;
   fileName: string;
@@ -19,6 +21,8 @@ export interface HubFile {
   sizeBytes: number;
   /** Only a file whose virus scan passed can be opened. */
   clean: boolean;
+  /** 'on_request': readers ask the owner first and download a watermarked copy. */
+  access?: "open" | "on_request";
 }
 
 const EXT = (name: string) => {
@@ -58,7 +62,9 @@ export function sizeLabel(bytes: number): string {
  * the post itself): file name, kind, size, a matching icon and a Download
  * action. A file is linked only once its virus scan has passed; until then it
  * is listed as being checked. The download goes through the attachments
- * endpoint, which checks that the reader may see the post.
+ * endpoint, which checks that the reader may see the post. A file its owner
+ * shares "on request" shows the access button instead (ask, wait, download a
+ * watermarked copy); the owner gets a plain download there.
  */
 export default function AttachmentList({ postId, files }: { postId: string; files: HubFile[] }) {
   if (files.length === 0) return null;
@@ -81,7 +87,13 @@ export default function AttachmentList({ postId, files }: { postId: string; file
         );
         return (
           <li key={file.id}>
-            {file.clean ? (
+            {file.clean && file.access === "on_request" ? (
+              <div className="flex flex-wrap items-center gap-3 rounded-xl bg-[#F8FAFC] p-3">
+                {body}
+                <span className="shrink-0 rounded-full bg-[#0F172A] px-2 py-0.5 text-[10px] font-bold text-white">On request</span>
+                <DocumentAccessButton postId={postId} attachmentId={file.id} fileName={file.fileName} />
+              </div>
+            ) : file.clean ? (
               <a
                 href={attachmentUrl(postId, file.id)}
                 download={file.fileName}

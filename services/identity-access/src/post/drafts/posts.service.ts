@@ -194,16 +194,15 @@ export class PostsService {
   }
 
   /**
-   * Throws a draft away (it is kept out of every list, not erased). Only a
-   * draft can go: a published post has spent a credit and stays.
+   * Deletes one of the caller's posts - a draft or a published one - softly:
+   * the row and its engagement stay for audit, the post leaves the feed, the
+   * counts, the post detail and every list of the author's posts (all of them
+   * ask for `deletedAt: null`). Only the author - or an admin of the
+   * organisation or institution account behind the post - may delete it.
    */
-  async discardDraft(userId: string, postId: string): Promise<void> {
-    await this.access.findManageablePost(userId, postId);
-    const changed = await this.prisma.post.updateMany({
-      where: { id: postId, deletedAt: null, status: 'draft' },
-      data: { deletedAt: new Date() },
-    });
-    if (changed.count === 0) throw new ConflictException(POST_ERRORS.PUBLISHED_LOCKED);
+  async deletePost(userId: string, postId: string): Promise<void> {
+    await this.access.findDeletablePost(userId, postId);
+    await this.prisma.post.update({ where: { id: postId }, data: { deletedAt: new Date() } });
   }
 
   /** The caller's own account's drafts, most recently edited first. */

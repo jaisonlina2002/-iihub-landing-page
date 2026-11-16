@@ -15,6 +15,7 @@ import { formatDateTime } from "@/lib/preferences";
 import { SkeletonAvatar, SkeletonLine, SkeletonRegion } from "@/components/ui/Skeleton";
 
 import MentionText from "./MentionText";
+import MentionTextarea from "./MentionTextarea";
 import UserLink from "./UserLink";
 
 /** One conversation's replies as far as they have been read. */
@@ -61,7 +62,7 @@ function Avatar({ comment, size }: { comment: PostComment; size: "sm" | "md" }) 
  * The comments under one post, threaded the way Instagram does it: each
  * top-level comment with its replies indented underneath, behind a
  * "View N replies" / "Hide replies" toggle. Replying to a reply stays in the
- * same conversation and shows "Replying to @username", so threads never
+ * same conversation and starts with "@username", so threads never
  * indent past one level and stay readable on a phone. Names and confirmed
  * @mentions open the person's profile. Everything is read in pages.
  */
@@ -263,15 +264,15 @@ export default function CommentThread({
                   <UserLink username={comment.author.username} className="text-sm font-bold text-ink">
                     {comment.author.displayName}
                   </UserLink>
-                  {comment.author.username ? (
+                  {comment.author.username && !isReply ? (
                     <span className="min-w-0 break-all text-xs text-muted">@{comment.author.username}</span>
                   ) : null}
                 </>
               )}
             </div>
-            {isReply && comment.replyTo ? (
+            {/* Who a reply answers, only when its text does not already start with that @name. */}
+            {isReply && comment.replyTo?.username && !comment.body.toLowerCase().includes(`@${comment.replyTo.username.toLowerCase()}`) ? (
               <p className="mt-0.5 text-xs text-muted">
-                Replying to{" "}
                 <UserLink username={comment.replyTo.username} className="font-semibold text-primary">
                   @{comment.replyTo.username}
                 </UserLink>
@@ -403,25 +404,14 @@ export default function CommentThread({
 
                     {replyBoxHere && target ? (
                       <form onSubmit={sendReply} className="flex flex-col gap-2" aria-label={`Reply to ${target.displayName}`}>
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                          <span className="min-w-0 break-all">
-                            Replying to{" "}
-                            <strong className="font-semibold text-ink">
-                              {target.username ? `@${target.username}` : target.displayName}
-                            </strong>
-                          </span>
-                          <button type="button" onClick={cancelReply} className={`min-h-[32px] cursor-pointer font-semibold text-ink hover:underline ${FOCUS}`}>
-                            Cancel
-                          </button>
-                        </div>
                         <label htmlFor={`reply-input-${root.id}`} className="sr-only">
                           Write a reply
                         </label>
-                        <textarea
+                        <MentionTextarea
                           id={`reply-input-${root.id}`}
                           ref={replyRef}
                           value={replyText}
-                          onChange={(e) => setReplyText(e.target.value)}
+                          onValueChange={setReplyText}
                           onKeyDown={(e) => {
                             if (e.key === "Escape") cancelReply();
                           }}
@@ -432,6 +422,9 @@ export default function CommentThread({
                         />
                         {replyError ? <p role="alert" className="text-xs font-medium text-rose-700">{replyError}</p> : null}
                         <div className="flex items-center justify-end gap-3">
+                          <button type="button" onClick={cancelReply} className={`min-h-[32px] cursor-pointer text-sm font-semibold text-muted hover:text-ink ${FOCUS}`}>
+                            Cancel
+                          </button>
                           <button
                             type="submit"
                             disabled={replySending || replyText.trim() === ""}
@@ -463,11 +456,11 @@ export default function CommentThread({
 
       <form onSubmit={send} className="flex flex-col gap-2 pt-2">
         <label htmlFor="comment-input" className="sr-only">Write a review</label>
-        <textarea
+        <MentionTextarea
           id="comment-input"
           ref={ref}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onValueChange={setText}
           maxLength={COMMENT_MAX}
           rows={3}
           placeholder="Add a review or a technical question…"

@@ -331,7 +331,7 @@ export default function ProfileEditor() {
             maxLength={ABOUT_MAX}
             rows={6}
             aria-describedby="edit-about-help edit-about-count"
-            placeholder="Who you are, what you work on, and what you want to connect about."
+            placeholder="A few lines about you"
             className={`${inputClass()} h-auto min-h-[9rem] resize-y py-2.5 leading-6`}
           />
           <div className="mt-1.5 flex items-center justify-between gap-3">

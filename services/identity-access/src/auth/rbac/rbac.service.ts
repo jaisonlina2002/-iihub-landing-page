@@ -47,4 +47,30 @@ export class RbacService {
     });
     return membership ? { institutionId: membership.institutionId } : null;
   }
+
+  /**
+   * The organisation this user belongs to, whatever their role. Reading the
+   * account's own posts is membership, not administration: when roles arrive
+   * (Owner/Admin/Member) a member still reads their organisation's feed, so
+   * this deliberately does not filter on `role`. Posting rights keep using
+   * findActiveOrgAdmin until the product says otherwise.
+   */
+  async findActiveOrgMembership(userId: string): Promise<{ orgId: string } | null> {
+    const membership = await this.prisma.orgMember.findFirst({
+      where: { userId, status: 'active' },
+      select: { orgId: true },
+    });
+    return membership ? { orgId: membership.orgId } : null;
+  }
+
+  /** The institution this user belongs to, whatever their role (see above). */
+  async findActiveInstitutionMembership(
+    userId: string,
+  ): Promise<{ institutionId: string } | null> {
+    const membership = await this.prisma.institutionMember.findFirst({
+      where: { userId, status: 'active' },
+      select: { institutionId: true },
+    });
+    return membership ? { institutionId: membership.institutionId } : null;
+  }
 }

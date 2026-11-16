@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpException,
@@ -105,6 +106,16 @@ export class NotificationsController {
   @Post('mark-all-read')
   markAllRead(@CurrentSession() session: SessionPrincipal) {
     return this.notifications.markAllRead(session.userId);
+  }
+
+  @Post('clear-all')
+  clearAll(@CurrentSession() session: SessionPrincipal) {
+    return this.notifications.clearAll(session.userId);
+  }
+
+  @Delete(':id')
+  remove(@CurrentSession() session: SessionPrincipal, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.notifications.remove(session.userId, id);
   }
 
   @Put(':id/read')

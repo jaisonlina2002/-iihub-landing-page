@@ -183,7 +183,11 @@ export class PlatformService {
       );
     });
 
+    // Tell the account about the decision. Approved/rejected are verification
+    // results (bell + immediate email); a suspension reaches the owner through
+    // the same path as any other status change.
     await this.tellOwner(kind, id, rule.to, reason);
+    if (rule.to === 'suspended') await this.tellSuspended(kind, id, reason);
     return { kind, id, status: rule.to, statusReason: rule.needsReason ? reason : null };
   }
 
@@ -215,6 +219,37 @@ export class PlatformService {
       });
     } catch {
       // The decision is saved and audited; the heads-up is best effort.
+    }
+  }
+
+  /**
+   * A suspension is not a verification result, but the admin of the account
+   * still has to hear about it, with the reason. Same rule as tellOwner: best
+   * effort, never undoing the decision, and no actorId because a platform
+   * admin is not a `users` row.
+   */
+  private async tellSuspended(kind: OrgKindParam, id: string, reason: string | null): Promise<void> {
+    if (!this.notifications) return;
+    try {
+      const row =
+        kind === 'organization'
+          ? await this.prisma.organization.findUnique({ where: { id }, select: { createdBy: true, legalName: true } })
+          : await this.prisma.institution.findUnique({ where: { institutionId: id }, select: { createdBy: true, name: true } });
+      const owner = row?.createdBy;
+      if (!owner) return;
+      const name = row && 'legalName' in row ? row.legalName : (row as { name: string }).name;
+      const type = 'org_suspended';
+      await this.notifications.write({
+        userId: owner,
+        type,
+        title: `${name} was suspended`,
+        body: reason ?? undefined,
+        entityType: kind,
+        entityId: id,
+        eventId: this.notifications.eventIdFor(type, kind, id, String(Date.now())),
+      });
+    } catch {
+      // The suspension is saved and audited; the heads-up is best effort.
     }
   }
 

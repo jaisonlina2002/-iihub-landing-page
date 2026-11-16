@@ -3,8 +3,10 @@ import { createHmac } from 'node:crypto';
 import { EMAIL_HTML, type EmailTemplateName } from './email-html.generated';
 import {
   fillTemplate,
+  formatUtcMoment,
   renderCriticalEmail,
   renderDigestEmail,
+  renderNewLoginEmail,
   renderOtpEmail,
   signUnsubscribeToken,
   verifyUnsubscribeToken,
@@ -18,8 +20,8 @@ const configWith = (map: Record<string, string | undefined>) => ({ get: (key: st
 describe('email HTML', () => {
   const names = Object.keys(EMAIL_HTML) as EmailTemplateName[];
 
-  it('has the six emails', () => {
-    expect([...names].sort()).toEqual(['daily-digest', 'otp-email', 'security-alert', 'verification-approved', 'verification-rejected', 'wallet-activity']);
+  it('has the seven emails', () => {
+    expect([...names].sort()).toEqual(['daily-digest', 'new-login', 'otp-email', 'security-alert', 'verification-approved', 'verification-rejected', 'wallet-activity']);
   });
 
   it.each(names)('%s only uses known pictures, no script, and greets by first_name', (name) => {
@@ -64,6 +66,89 @@ describe('rendering', () => {
 
   it('a field the template needs but is not given is an error, not a blank', () => {
     expect(() => fillTemplate('otp-email', { first_name: 'A' })).toThrow('needs the field "code"');
+  });
+});
+
+describe('the security email (password changed, signed out on another device)', () => {
+  it('uses the new-login layout: what happened, when in UTC, and the password reset', () => {
+    const mail = renderCriticalEmail({
+      firstName: 'Asha',
+      title: 'Your password was changed',
+      body: 'If this was not you, reset your password right away and contact support.',
+      url: 'https://x.test/forgot-password',
+      kind: 'security-alert',
+      at: new Date('2026-11-15T17:19:00Z'),
+    });
+    expect(mail.subject).toBe('Your password was changed');
+    expect(mail.html).toContain('15 Nov 2026 05:19 PM UTC');
+    expect(mail.html).toContain('Change your password');
+    expect(mail.html).toContain('href="https://x.test/forgot-password"');
+    expect(mail.html).not.toContain('Secure my account'); // the old design is gone
+    expect(mail.html).not.toContain('{{');
+    expect(mail.text).toContain('Time: 15 Nov 2026 05:19 PM UTC');
+    expect(mail.text).toContain('https://x.test/forgot-password');
+  });
+});
+
+describe('the new-login email (M2-6-19A)', () => {
+  const facts = {
+    device: 'Chrome on Windows',
+    location: 'Madurai, Tamil Nadu, India',
+    at: new Date('2026-11-15T17:19:00Z'),
+  };
+
+  it('says where the sign-in came from, and when, in UTC', () => {
+    const mail = renderNewLoginEmail({
+      firstName: 'Asha',
+      facts,
+      resetUrl: 'https://i2hub.test/forgot-password',
+    });
+    expect(mail.subject).toBe('New login to your I2HUB account');
+    expect(mail.html).toContain('Madurai, Tamil Nadu, India');
+    expect(mail.html).toContain('15 Nov 2026 05:19 PM UTC');
+    expect(mail.html).toContain('Chrome on Windows');
+    expect(mail.html).toContain('https://i2hub.test/forgot-password');
+    expect(mail.html).not.toContain('{{');
+  });
+
+  it('says the place is only approximate, and the moment is in UTC', () => {
+    const mail = renderNewLoginEmail({ firstName: 'Asha', facts, resetUrl: 'https://i2hub.test/forgot-password' });
+    expect(mail.text).toContain('Location: Madurai, Tamil Nadu, India (Approximate location)');
+    expect(mail.text).toContain('Time: 15 Nov 2026 05:19 PM UTC');
+    expect(mail.text).toContain('Device: Chrome on Windows');
+  });
+
+  it("tells the person there is nothing to do if it was them, and gives one way out if it was not", () => {
+    const mail = renderNewLoginEmail({ firstName: 'Asha', facts, resetUrl: 'https://i2hub.test/forgot-password' });
+    expect(mail.text).toContain("If you logged in to your account recently, there's nothing for you to do right now.");
+    expect(mail.text).toContain("If you don't recognise this login");
+    expect(mail.text).toContain('https://i2hub.test/forgot-password');
+    expect(mail.text).toContain('The I2HUB team');
+  });
+
+  it('escapes what a person could have written, and never asks for the password', () => {
+    const mail = renderNewLoginEmail({
+      firstName: '<b>A</b>',
+      facts: { ...facts, device: '<script>x</script>' },
+      resetUrl: 'https://i2hub.test/forgot-password?a=1&b=2',
+    });
+    expect(mail.html).not.toContain('<script>');
+    expect(mail.html).not.toContain('<b>A</b>');
+    expect(mail.html).toContain('a=1&amp;b=2');
+    expect(mail.html).not.toContain('{{');
+  });
+
+  it('says the place is unknown when the server does not know it', () => {
+    const mail = renderNewLoginEmail({ firstName: 'Asha', facts: { ...facts, location: null }, resetUrl: 'https://i2hub.test/forgot-password' });
+    expect(mail.text).toContain('Location: Unknown location');
+    expect(mail.html).toContain('Unknown location');
+  });
+
+  it('names the moment in UTC, whatever the machine thinks', () => {
+    expect(formatUtcMoment(new Date('2026-11-15T00:19:00Z'))).toBe('15 Nov 2026 12:19 AM UTC');
+    expect(formatUtcMoment(new Date('2026-11-15T12:19:00Z'))).toBe('15 Nov 2026 12:19 PM UTC');
+    expect(formatUtcMoment(new Date('2026-11-15T23:45:00Z'))).toBe('15 Nov 2026 11:45 PM UTC');
+    expect(formatUtcMoment(new Date('2026-12-01T05:05:00Z'))).toBe('01 Dec 2026 05:05 AM UTC');
   });
 });
 

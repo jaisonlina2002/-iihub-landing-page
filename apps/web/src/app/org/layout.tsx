@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
+import type { ReactNode } from 'react';
 
+import OrgSessionProvider from '@/components/org/org-session';
 import { NOINDEX } from '@/lib/site';
 
 /**
@@ -9,6 +11,13 @@ import { NOINDEX } from '@/lib/site';
  */
 export const metadata: Metadata = { robots: NOINDEX };
 
-export default function OrgLayout({ children }: { children: React.ReactNode }) {
-  return children;
+/**
+ * Every /org/* screen also shares one session guard and publishes the account
+ * kind (a client component, rendered from this server layout). The shell (top
+ * bar + sidebar) stays with each page family: the workspace pages wrap
+ * themselves in OrgShell, while the auth forms and the public page render
+ * their own layouts.
+ */
+export default function OrgLayout({ children }: { children: ReactNode }) {
+  return <OrgSessionProvider>{children}</OrgSessionProvider>;
 }

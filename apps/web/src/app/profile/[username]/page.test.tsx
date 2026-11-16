@@ -17,7 +17,16 @@ jest.mock('@/components/app/AppShell', () => ({
 }));
 jest.mock('@/components/app/ConnectButton', () => ({
   __esModule: true,
-  default: () => <button type="button">Connect</button>,
+  // The real one adds the page's menu items (Block) to its own "⋯" menu.
+  default: ({ name, menuItems = [] }: { name: string; menuItems?: Array<{ label: string; onSelect: () => void }> }) => {
+    const MoreMenu = jest.requireActual('@/components/app/MoreMenu').default;
+    return (
+      <>
+        <button type="button">Connect</button>
+        {menuItems.length ? <MoreMenu label={`More actions for ${name}`} items={menuItems} /> : null}
+      </>
+    );
+  },
 }));
 
 const fetchPersonProfile = jest.fn();

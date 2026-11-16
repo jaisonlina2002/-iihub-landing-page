@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import OrgWorkspace, { ORG_NAV } from './OrgWorkspace';
+import OrgWorkspace from './OrgWorkspace';
+import { ORG_NAV } from '@/lib/org/nav';
 
 let path = '/org/dashboard';
 jest.mock('next/navigation', () => ({ usePathname: () => path }));
@@ -47,11 +48,14 @@ describe('OrgWorkspace', () => {
       .map((link) => link.getAttribute('href'));
     expect(hrefs).toEqual([
       '/org/dashboard',
+      '/feed',
       '/org/profile',
       '/org/verification',
       '/org/people',
+      '/create',
       '/org/posts',
       '/org/drafts',
+      '/org/applications',
       '/org/settings/account',
       '/org/settings/security',
     ]);

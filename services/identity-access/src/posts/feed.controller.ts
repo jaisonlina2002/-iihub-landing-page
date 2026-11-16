@@ -1,4 +1,5 @@
 import {
+  NotFoundException,
   Body,
   Controller,
   Delete,
@@ -15,9 +16,11 @@ import type { Response } from 'express';
 
 import { CurrentSession } from '../auth/session/session.decorators';
 import type { SessionPrincipal } from '../auth/session/session.types';
+import { CommentsPageQueryDto } from './dto/comments-page-query.dto';
 import { FeedQueryDto } from './dto/feed-query.dto';
+import { PagePostsQueryDto } from './dto/page-posts-query.dto';
 import { EngagementService } from './engagement.service';
-import { FeedService } from './feed.service';
+import { FEED_ERRORS, FeedService } from './feed.service';
 
 /**
  * M2-5-PST-09: the feed everyone signed in can read - published posts of
@@ -25,6 +28,7 @@ import { FeedService } from './feed.service';
  * service, so a product decision on privacy changes it in one place.
  *
  *   GET /api/feed?limit&offset&domain&type            the page
+ *   GET /api/feed?account=mine&limit&cursor           one account's own posts
  *   GET /api/feed/:postId                             one published post (+ attachment metadata)
  *   GET /api/feed/:postId/attachments/:attachmentId/file  the file, clean scans only
  */
@@ -38,6 +42,24 @@ export class FeedController {
   @Get()
   page(@CurrentSession() session: SessionPrincipal, @Query() query: FeedQueryDto) {
     return this.feed.page(session.userId, query);
+  }
+
+  /** One organisation's or institution's published posts (its page's Posts and Openings). */
+  @Get('page/:kind/:slug')
+  pagePosts(
+    @CurrentSession() session: SessionPrincipal,
+    @Param('kind') kind: string,
+    @Param('slug') slug: string,
+    @Query() query: PagePostsQueryDto,
+  ) {
+    if (kind !== 'organization' && kind !== 'institution') {
+      throw new NotFoundException(FEED_ERRORS.PAGE_NOT_FOUND);
+    }
+    return this.feed.pagePosts(session.userId, kind, slug.slice(0, 120), {
+      limit: query.limit,
+      cursor: query.cursor,
+      openings: query.openings === 'true',
+    });
   }
 
   /** Published posts in total and per domain, for the filter pills' counts. */
@@ -78,27 +100,48 @@ export class FeedController {
     return this.engagement.setReshare(session.userId, postId, false).then((stats) => ({ stats }));
   }
 
-  /** Top-level comments, oldest first, paged with `cursor` (each has its reply count). */
+  /**
+   * Apply to a job or internship opening. The post's author hears that
+   * someone is interested; the applicant is told their request went through.
+   * Asking twice answers that the request is in - it never sends a second
+   * notification.
+   */
+  @Post(':postId/apply')
+  @HttpCode(200)
+  apply(@CurrentSession() session: SessionPrincipal, @Param('postId', ParseUUIDPipe) postId: string) {
+    return this.engagement.applyToPost(session.userId, postId);
+  }
+
+  /** Top-level comments, oldest first, keyset-paged; each carries its replyCount. */
   @Get(':postId/comments')
   comments(
     @CurrentSession() session: SessionPrincipal,
     @Param('postId', ParseUUIDPipe) postId: string,
-    @Query('cursor') cursor?: string,
-    @Query('limit') limit?: string,
+    @Query() query: CommentsPageQueryDto,
   ) {
-    return this.engagement.comments(session.userId, postId, cursor || undefined, limit ? Number(limit) : undefined);
+    return this.engagement.comments(session.userId, postId, query.cursor, query.limit);
   }
 
-  /** The replies in one conversation, oldest first, paged with `cursor`. */
+  /** Replies under one top-level comment, oldest first, keyset-paged. */
   @Get(':postId/comments/:commentId/replies')
   replies(
     @CurrentSession() session: SessionPrincipal,
     @Param('postId', ParseUUIDPipe) postId: string,
     @Param('commentId', ParseUUIDPipe) commentId: string,
-    @Query('cursor') cursor?: string,
-    @Query('limit') limit?: string,
+    @Query() query: CommentsPageQueryDto,
   ) {
-    return this.engagement.replies(session.userId, postId, commentId, cursor || undefined, limit ? Number(limit) : undefined);
+    return this.engagement.replies(session.userId, postId, commentId, query.cursor, query.limit);
+  }
+
+  /** Reply to a comment or to a reply (stored under the same top-level comment). */
+  @Post(':postId/comments/:commentId/replies')
+  addReply(
+    @CurrentSession() session: SessionPrincipal,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Param('commentId', ParseUUIDPipe) commentId: string,
+    @Body() body: { body?: string },
+  ) {
+    return this.engagement.addReply(session.userId, postId, commentId, typeof body?.body === 'string' ? body.body : '');
   }
 
   /** A top-level comment, or a reply when `parentId` names a comment on the same post. */

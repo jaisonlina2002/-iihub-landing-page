@@ -13,6 +13,17 @@ const fetchBlocked = jest.fn();
 const blockPerson = jest.fn();
 const unblockPerson = jest.fn();
 const sendConnectionRequest = jest.fn();
+const fetchHowMetContext = jest.fn();
+const ZOHO = '11111111-1111-4111-8111-111111111111';
+const matched = {
+  mode: 'matched',
+  recommended: 'work:zoho',
+  options: [
+    { key: 'work:zoho', kind: 'work', placeId: ZOHO, placeName: 'Zoho', shared: true, together: '2022–2023', years: '2021–2023' },
+    { key: 'i2hub', kind: 'i2hub', placeId: null, placeName: null, shared: false, together: null, years: null },
+    { key: 'other', kind: 'other', placeId: null, placeName: null, shared: false, together: null, years: null },
+  ],
+};
 jest.mock('@/lib/api/network', () => ({
   fetchConnections: (...a: unknown[]) => fetchConnections(...a),
   fetchPending: (...a: unknown[]) => fetchPending(...a),
@@ -27,6 +38,9 @@ jest.mock('@/lib/api/network', () => ({
   blockPerson: (...a: unknown[]) => blockPerson(...a),
   unblockPerson: (...a: unknown[]) => unblockPerson(...a),
   sendConnectionRequest: (...a: unknown[]) => sendConnectionRequest(...a),
+  fetchHowMetContext: (...a: unknown[]) => fetchHowMetContext(...a),
+  removeConnection: jest.fn(),
+  HOW_MET_OTHER_MAX: 100,
 }));
 jest.mock('@/components/app/AppShell', () => ({
   __esModule: true,
@@ -37,7 +51,7 @@ const person = (n: number) => ({ id: `u${n}`, fullName: `Person ${n}`, username:
 
 describe('My network page', () => {
   beforeEach(() => {
-    [fetchConnections, fetchPending, fetchFollowing, acceptConnection, unfollowOrg, fetchSuggestions, fetchBlocked, blockPerson, unblockPerson, sendConnectionRequest].forEach((fn) => fn.mockReset());
+    [fetchConnections, fetchPending, fetchFollowing, acceptConnection, unfollowOrg, fetchSuggestions, fetchBlocked, blockPerson, unblockPerson, sendConnectionRequest, fetchHowMetContext].forEach((fn) => fn.mockReset());
     fetchSuggestions.mockResolvedValue({ items: [] });
     fetchBlocked.mockResolvedValue({ items: [], nextCursor: null });
     fetchConnections.mockResolvedValue({ items: [], nextCursor: null });
@@ -76,7 +90,7 @@ describe('My network page', () => {
     fetchPending.mockImplementation((direction: string) =>
       Promise.resolve(
         direction === 'incoming'
-          ? { items: [{ id: 'r1', requestedAt: '', user: person(3) }], nextCursor: null }
+          ? { items: [{ id: 'r1', requestedAt: '', user: person(3), howMet: { kind: 'work', placeName: 'Zoho', other: null, check: 'match' } }], nextCursor: null }
           : { items: [], nextCursor: null },
       ),
     );
@@ -84,6 +98,9 @@ describe('My network page', () => {
     render(<NetworkPage />);
 
     await userEvent.click(screen.getByRole('tab', { name: 'Requests' }));
+    // How they know you, checked against your own profile.
+    expect(await screen.findByText('Worked at Zoho')).toBeInTheDocument();
+    expect(screen.getByText('On your profile too')).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: 'Accept' }));
     expect(acceptConnection).toHaveBeenCalledWith('r1');
     await waitFor(() => expect(screen.queryByText('Person 3')).not.toBeInTheDocument());
@@ -131,8 +148,13 @@ describe('My network page', () => {
     expect(await screen.findByText('Person 7')).toBeInTheDocument();
     expect(screen.getByText('Same college or school \u00b7 Mutual connections')).toBeInTheDocument();
 
+    fetchHowMetContext.mockResolvedValue(matched);
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
-    expect(sendConnectionRequest).toHaveBeenCalledWith('u7');
+    // "How do you know them?" first; Met on I2HUB is a tap away.
+    expect(await screen.findByRole('heading', { name: 'How do you know Person?' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: /Met on I2HUB/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send request' }));
+    expect(sendConnectionRequest).toHaveBeenCalledWith('u7', { kind: 'i2hub' });
     expect(await screen.findByText('Request sent')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Connect' })).not.toBeInTheDocument();
   });

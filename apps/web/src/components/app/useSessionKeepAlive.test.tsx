@@ -1,10 +1,10 @@
-import { act, render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 
-import { ACTIVE_WITHIN_MS, REFRESH_AFTER_MS, useSessionKeepAlive } from './useSessionKeepAlive';
+import { ACTIVE_WITHIN_MS, IDLE_TIMEOUT_MS, IDLE_WARNING_MS, REFRESH_AFTER_MS, useSessionKeepAlive } from './useSessionKeepAlive';
 
-function Probe() {
-  useSessionKeepAlive();
-  return null;
+function Probe({ onSignOut }: { onSignOut?: () => void } = {}) {
+  const idle = useSessionKeepAlive(onSignOut);
+  return <span data-testid="state">{idle.warning ? 'warning' : 'ok'}</span>;
 }
 
 const MINUTE = 60 * 1000;
@@ -100,5 +100,47 @@ describe('useSessionKeepAlive: stay signed in while someone is using the screen'
       jest.advanceTimersByTime(90 * MINUTE);
     });
     expect(activityCalls().length).toBe(afterActive);
+  });
+
+  // M2-6-17: the warning, five minutes before the session would end.
+  it('warns five minutes before the session ends, and not before', async () => {
+    render(<Probe />);
+    expect(screen.getByTestId('state')).toHaveTextContent('ok');
+
+    await act(async () => {
+      jest.advanceTimersByTime(IDLE_WARNING_MS - MINUTE);
+    });
+    expect(screen.getByTestId('state')).toHaveTextContent('ok');
+
+    await act(async () => {
+      jest.advanceTimersByTime(2 * MINUTE);
+    });
+    expect(screen.getByTestId('state')).toHaveTextContent('warning');
+  });
+
+  it('takes the warning away as soon as the person does something', async () => {
+    render(<Probe />);
+    await act(async () => {
+      jest.advanceTimersByTime(IDLE_WARNING_MS + MINUTE);
+    });
+    expect(screen.getByTestId('state')).toHaveTextContent('warning');
+
+    await act(async () => {
+      window.dispatchEvent(new Event('pointerdown'));
+    });
+    expect(screen.getByTestId('state')).toHaveTextContent('ok');
+  });
+
+  it('stops warning once the hour is up', async () => {
+    render(<Probe />);
+    await act(async () => {
+      jest.advanceTimersByTime(IDLE_WARNING_MS + MINUTE);
+    });
+    expect(screen.getByTestId('state')).toHaveTextContent('warning');
+
+    await act(async () => {
+      jest.advanceTimersByTime(IDLE_TIMEOUT_MS - IDLE_WARNING_MS);
+    });
+    expect(screen.getByTestId('state')).toHaveTextContent('ok');
   });
 });

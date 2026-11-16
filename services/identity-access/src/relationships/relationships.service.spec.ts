@@ -211,6 +211,62 @@ describeDb('Connections and follows (Sprint 6)', () => {
     });
   });
 
+  describe('how do you know them?', () => {
+    it('keeps the answer for the receiver while the request is open, and clears it once answered', async () => {
+      const [a, b] = [await person(), await person()];
+      const { id } = await service.request(a, b, undefined, { kind: 'other', other: 'Met at Smart India Hackathon' });
+
+      const incoming = await service.pending(b, 'incoming');
+      expect(incoming.items[0]?.howMet).toMatchObject({ kind: 'other', other: 'Met at Smart India Hackathon', check: null });
+      const outgoing = await service.pending(a, 'outgoing');
+      expect(outgoing.items[0]?.howMet).toMatchObject({ kind: 'other', check: null });
+
+      await service.accept(b, id);
+      const row = await prisma.userConnection.findUniqueOrThrow({ where: { id } });
+      expect(row).toMatchObject({ howMetKind: null, howMetOther: null, howMetPlaceName: null, howMetPlaceId: null });
+    });
+
+    it('refuses a place that is not on the sender’s own profile, and an empty "Other"', async () => {
+      const [a, b] = [await person(), await person()];
+      await expect(
+        service.request(a, b, undefined, { kind: 'work', placeId: null, placeName: 'A company I never added' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.request(a, b, undefined, { kind: 'other', other: '   ' })).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.request(a, b, undefined, { kind: 'i2hub' })).resolves.toMatchObject({ status: 'pending' });
+    });
+  });
+
+  describe('remove connection', () => {
+    it('lets either person end a connection without telling the other, and lets them connect again', async () => {
+      const [a, b] = [await person(), await person()];
+      const { id } = await service.request(a, b);
+      await service.accept(b, id);
+      await settle();
+      write.mockClear();
+
+      await expect(service.remove(b, a)).resolves.toMatchObject({ status: 'removed' });
+      expect(await audits(b, 'connection_remove')).toBe(1);
+      expect((await service.list(a)).items).toHaveLength(0);
+      expect((await service.list(b)).items).toHaveLength(0);
+      expect(await service.status(a, b)).toMatchObject({ state: 'none' });
+      await settle();
+      expect(write).not.toHaveBeenCalled();
+
+      // No cooldown after a removal: either of them can ask again.
+      await expect(service.request(a, b)).resolves.toMatchObject({ status: 'pending' });
+    });
+
+    it('refuses when not connected, for a pending request, a block or yourself', async () => {
+      const [a, b, c] = [await person(), await person(), await person()];
+      await expect(service.remove(a, b)).rejects.toBeInstanceOf(NotFoundException);
+      await service.request(a, b);
+      await expect(service.remove(a, b)).rejects.toBeInstanceOf(NotFoundException);
+      await service.block(a, c);
+      await expect(service.remove(a, c)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(service.remove(a, a)).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
   describe('block', () => {
     it('TC_NOTIF_006: turns a connection into a block, hides it from the blocked person, and unblocks', async () => {
       const [a, b] = [await person(), await person()];

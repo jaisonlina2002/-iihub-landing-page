@@ -51,6 +51,28 @@ describe('RbacService lookups', () => {
     prisma.institutionMember.findFirst.mockResolvedValueOnce(null);
     await expect(service.findActiveInstitutionAdmin('u-1')).resolves.toBeNull();
   });
+
+  it('returns any active membership, without asking for the admin role', async () => {
+    const { prisma, service } = make();
+    prisma.orgMember.findFirst.mockResolvedValueOnce({ orgId: 'o-9' });
+    await expect(service.findActiveOrgMembership('u-1')).resolves.toEqual({ orgId: 'o-9' });
+    expect(prisma.orgMember.findFirst).toHaveBeenCalledWith({
+      where: { userId: 'u-1', status: 'active' },
+      select: { orgId: true },
+    });
+
+    prisma.institutionMember.findFirst.mockResolvedValueOnce({ institutionId: 'i-9' });
+    await expect(service.findActiveInstitutionMembership('u-1')).resolves.toEqual({
+      institutionId: 'i-9',
+    });
+    expect(prisma.institutionMember.findFirst).toHaveBeenCalledWith({
+      where: { userId: 'u-1', status: 'active' },
+      select: { institutionId: true },
+    });
+
+    prisma.orgMember.findFirst.mockResolvedValueOnce(null);
+    await expect(service.findActiveOrgMembership('u-1')).resolves.toBeNull();
+  });
 });
 
 describe('cookie utilities', () => {

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Bell } from 'lucide-react';
+import { Bell, X } from 'lucide-react';
 
 import AppShell from '@/components/app/AppShell';
 import { ListSkeleton } from '@/components/app/PageSkeletons';
@@ -12,9 +12,11 @@ import NotificationGroupRow from '@/components/notifications/NotificationGroupRo
 import { groupNotifications } from '@/lib/notifications/group';
 import { useNotificationsSocket } from '@/lib/notifications/useNotificationsSocket';
 import {
+  clearAllNotifications,
   fetchNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  removeNotification,
   type NotificationItem,
   type NotificationsResponse,
 } from '@/lib/api/notifications';
@@ -134,6 +136,38 @@ export default function NotificationsPage() {
     }
   };
 
+  const removeOne = async (notification: NotificationItem) => {
+    try {
+      await removeNotification(notification.id);
+      setData((current) =>
+        current
+          ? {
+              ...current,
+              unreadCount: notification.isRead ? current.unreadCount : Math.max(0, current.unreadCount - 1),
+              items: current.items.filter((item) => item.id !== notification.id),
+            }
+          : current,
+      );
+    } catch {
+      setError('That notification could not be removed.');
+    }
+  };
+
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const clearAll = async () => {
+    setClearing(true);
+    try {
+      await clearAllNotifications();
+      setData((current) => (current ? { ...current, unreadCount: 0, items: [], nextCursor: null } : current));
+      setConfirmClear(false);
+    } catch {
+      setError('Notifications could not be cleared.');
+    } finally {
+      setClearing(false);
+    }
+  };
+
   return (
     <AppShell>
       <div className="mx-auto w-full max-w-3xl space-y-4 px-4 py-6 sm:px-6">
@@ -147,16 +181,52 @@ export default function NotificationsPage() {
                 {data?.unreadCount ?? 0} unread
               </p>
             </div>
-            {(data?.unreadCount ?? 0) > 0 ? (
-              <button
-                type="button"
-                onClick={() => void markAllRead()}
-                className="min-h-[40px] cursor-pointer rounded-xl bg-primary px-4 text-sm font-bold text-white transition-colors hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                Mark all read
-              </button>
-            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              {(data?.unreadCount ?? 0) > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => void markAllRead()}
+                  className="min-h-[40px] cursor-pointer rounded-xl bg-primary px-4 text-sm font-bold text-white transition-colors hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  Mark all read
+                </button>
+              ) : null}
+              {data && data.items.length > 0 && !confirmClear ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(true)}
+                  className="min-h-[40px] cursor-pointer rounded-xl border border-line-strong bg-white px-4 text-sm font-bold text-ink transition-colors hover:border-danger/40 hover:text-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  Clear all
+                </button>
+              ) : null}
+            </div>
           </div>
+
+          {confirmClear ? (
+            <div role="alertdialog" aria-label="Clear all notifications" className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-danger-soft px-5 py-3">
+              <p className="text-sm font-semibold text-danger">Clear all notifications? This removes them from your list.</p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(false)}
+                  disabled={clearing}
+                  className="min-h-[36px] cursor-pointer rounded-lg px-3 text-sm font-semibold text-ink hover:underline"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => void clearAll()}
+                  disabled={clearing}
+                  className="min-h-[36px] cursor-pointer rounded-lg bg-danger px-4 text-sm font-bold text-white hover:bg-danger/90 disabled:opacity-60"
+                >
+                  {clearing ? 'Clearing…' : 'Clear'}
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           <div role="tablist" aria-label="Notification filters" className="flex items-end gap-1 border-b border-slate-100 px-5">
             {([
@@ -228,11 +298,20 @@ export default function NotificationsPage() {
                 const notification = row.notification;
                 const presentation = notificationPresentation(notification);
                 return (
-                  <li key={notification.id}>
+                  <li key={notification.id} className="group relative">
+                    <button
+                      type="button"
+                      aria-label="Remove notification"
+                      title="Remove"
+                      onClick={() => void removeOne(notification)}
+                      className="absolute right-3 top-3 z-10 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-slate-400 opacity-0 transition-opacity hover:bg-slate-100 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 max-sm:opacity-100"
+                    >
+                      <X className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => void openNotification(notification)}
-                      className={`flex w-full cursor-pointer items-start gap-4 px-5 py-4 text-left transition-colors hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none ${
+                      className={`flex w-full cursor-pointer items-start gap-4 py-4 pl-5 pr-12 text-left transition-colors hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none ${
                         notification.isRead ? 'bg-white' : 'bg-[#f7f9ff]'
                       }`}
                     >

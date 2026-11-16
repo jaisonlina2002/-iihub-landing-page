@@ -19,20 +19,14 @@ function setup(write: jest.Mock<(input: Record<string, unknown>) => Promise<unkn
     postComment: {
       create: jest.fn(async ({ data }: { data: { body: string; authorId: string } }) => {
         commentSeq += 1;
-          // The row a saved review really is: who wrote it, the conversation
-          // it belongs to, and whether it has been deleted.
-          return {
-            id: `comment-${commentSeq}`,
-            body: data.body,
-            createdAt: new Date(),
-            deletedAt: null,
-            authorId: data.authorId,
-            parentId: null,
-            rootId: null,
-            replyToUserId: null,
-            replyCount: 0,
-            author: { fullName: 'Fan', avatarUrl: null, username: 'fan' },
-          };
+        return {
+          id: `comment-${commentSeq}`,
+          body: data.body,
+          createdAt: new Date(),
+          authorId: data.authorId,
+          parentId: null,
+          author: { fullName: 'Fan', avatarUrl: null },
+        };
       }),
     },
   };

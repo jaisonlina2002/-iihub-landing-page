@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { addComment, fetchComments, type PostComment } from "@/lib/api/engagement";
+import ReplyThread from "./ReplyThread";
 import type { FeedPost } from "@/lib/api/feed";
 import { teamMembersOf } from "@/lib/posts/post-schema";
+import { tabsFor } from "@/lib/posts/workspace";
 
 import AttachmentList from "./AttachmentList";
 import CodeDocumentHub from "./CodeDocumentHub";
-import MentionText from "./MentionText";
 import UserLink from "./UserLink";
 
 /**
@@ -191,6 +192,9 @@ export default function PostCardTabs({
   onCommentAdded?: () => void;
 }) {
   const comments = commentCount ?? post.stats.comments;
+  // Team Live Chat, Research Blogs and Code & Document Hub only on project,
+  // research and startup posts; jobs and internships keep Reviews + Share.
+  const tabs = tabsFor(post.postType, TABS);
   const baseId = useId();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [active, setActive] = useState<TabKey>("reviews");
@@ -290,7 +294,7 @@ export default function PostCardTabs({
   }
 
   function onTabKey(e: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const last = TABS.length - 1;
+    const last = tabs.length - 1;
     const to =
       e.key === "ArrowRight" ? (index === last ? 0 : index + 1)
       : e.key === "ArrowLeft" ? (index === 0 ? last : index - 1)
@@ -299,7 +303,7 @@ export default function PostCardTabs({
       : -1;
     if (to < 0) return;
     e.preventDefault();
-    setActive(TABS[to].key);
+    setActive(tabs[to].key);
     tabRefs.current[to]?.focus();
   }
 
@@ -319,7 +323,7 @@ export default function PostCardTabs({
         aria-label="Project workspace"
         className="no-scrollbar flex items-center gap-1 overflow-x-auto border-b border-[#E2E8F0] pb-1.5 text-xs font-bold text-[#777587]"
       >
-        {TABS.map((tab, index) => {
+        {tabs.map((tab, index) => {
           const on = tab.key === active;
           return (
             <button
@@ -352,30 +356,18 @@ export default function PostCardTabs({
             {reviews.length > 0 ? (
               <ul className="space-y-1.5">
                 {reviews.map((r) => (
-                  <li key={r.id} className="rounded-lg border border-[#E2E8F0] bg-white p-2 text-[#464555]">
-                    {r.deleted ? (
-                      <span className="italic text-muted">This review was deleted.</span>
-                    ) : (
-                      <>
-                        <UserLink username={r.author.username} className="font-bold text-ink">
-                          {r.mine ? "You" : r.author.displayName}
-                        </UserLink>
-                        :{" "}
-                        <span className="break-words">
-                          <MentionText text={r.body} mentions={r.mentions} />
-                        </span>
-                      </>
-                    )}
-                    {r.replyCount > 0 ? (
-                      // Replies are read in the full discussion, grouped under this review.
-                      <Link
-                        href={`${postPath}#comment-${r.id}`}
-                        className="mt-1 flex w-fit items-center gap-1.5 font-semibold text-muted hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                      >
-                        <span aria-hidden="true" className="h-px w-4 bg-[#CBD5E1]" />
-                        {`View ${r.replyCount} ${r.replyCount === 1 ? "reply" : "replies"}`}
-                      </Link>
-                    ) : null}
+                  <li key={r.id} className="space-y-1.5 rounded-lg border border-[#E2E8F0] bg-white p-2 text-[#464555]">
+                    <p>
+                      <strong className="text-[#0b1c30]">{r.mine ? "You" : r.author.displayName}:</strong> {r.body}
+                    </p>
+                    <ReplyThread
+                      postId={post.id}
+                      comment={r}
+                      compact
+                      onTotalChange={(delta) => {
+                        if (delta > 0) onCommentAdded?.();
+                      }}
+                    />
                   </li>
                 ))}
               </ul>
@@ -396,8 +388,8 @@ export default function PostCardTabs({
               </p>
             ) : null}
             <Composer
-              label="Post a peer review observation"
-              placeholder="Post a peer review observation..."
+              label="Peer review"
+              placeholder="Add a review"
               value={reviewDraft}
               onChange={setReviewDraft}
               onSend={() => void sendReview()}
@@ -431,8 +423,8 @@ export default function PostCardTabs({
                 <Empty>No team updates yet. Only the author and tagged team members see this chat.</Empty>
               )}
               <Composer
-                label="Type team sync updates"
-                placeholder="Type team sync updates..."
+                label="Team update"
+                placeholder="Write an update"
                 value={chatDraft}
                 onChange={setChatDraft}
                 onSend={sendChat}
@@ -497,7 +489,7 @@ export default function PostCardTabs({
                   <input
                     type="text"
                     aria-label="Milestone title"
-                    placeholder="Milestone title (e.g. Test run)..."
+                    placeholder="Milestone title"
                     value={msTitle}
                     maxLength={120}
                     onChange={(e) => setMsTitle(e.target.value)}
@@ -516,7 +508,7 @@ export default function PostCardTabs({
                 <textarea
                   aria-label="Milestone description"
                   rows={2}
-                  placeholder="Describe breakthrough updates..."
+                  placeholder="What changed"
                   value={msText}
                   maxLength={2000}
                   onChange={(e) => setMsText(e.target.value)}

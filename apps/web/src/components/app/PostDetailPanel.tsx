@@ -10,9 +10,11 @@ import { postTypeLabel } from "@/lib/posts/types";
 import { initialsOf } from "@/lib/text";
 
 import AttachmentList from "./AttachmentList";
+import ApplyButton from "./ApplyButton";
 import CommentThread from "./CommentThread";
 import EngagementBar from "./EngagementBar";
 import Glyph from "./Glyph";
+import OpeningApplyButton from "./OpeningApplyButton";
 import { BUTTON, FALLBACK_LOOK, LOOKS, timeAgo, TONE } from "./PostCard";
 import PostImages from "./PostImages";
 import UserLink from "./UserLink";
@@ -63,7 +65,10 @@ export default function PostDetailPanel({
   // Every filled field becomes a tile; what is already under the name or in the mentor line is not repeated.
   const tiles: CardFact[] = [...view.stats, ...view.facts].filter((s) => s.value !== view.sub && s.key !== view.lead?.key);
   const avatarShape = look.square ? "rounded-xl" : "rounded-xl";
-  const images = (post.attachments ?? []).filter((a) => a.clean && /^image\/(png|jpeg)$/.test(a.contentType));
+  // An "on request" picture is not served to readers: it is listed as a file instead.
+  const images = (post.attachments ?? []).filter(
+    (a) => a.clean && a.access !== "on_request" && /^image\/(png|jpeg)$/.test(a.contentType),
+  );
   const files = (post.attachments ?? []).filter((a) => !images.includes(a));
 
   const cta = view.cta ? (
@@ -175,11 +180,11 @@ export default function PostDetailPanel({
         ) : null}
 
         {files.length > 0 ? (
-            <section aria-label="Code & Document Hub" className="flex flex-col gap-2">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Code &amp; Document Hub</h2>
-              <AttachmentList postId={post.id} files={files} />
-            </section>
-          ) : null}
+          <section aria-label="Code & Document Hub" className="flex flex-col gap-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Code &amp; Document Hub</h2>
+            <AttachmentList postId={post.id} files={files} />
+          </section>
+        ) : null}
 
         {view.deadline && !tiles.some((t) => t.value === view.deadline?.value) ? (
           <p className={`text-[13px] ${view.deadline.past ? "font-semibold text-[#ba1a1a]" : "text-muted"}`}>
@@ -206,7 +211,20 @@ export default function PostDetailPanel({
 
       {/* Footer */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] bg-white px-4 py-3.5 sm:px-6 sm:py-4">
-        <div className="flex items-center gap-3">{cta}</div>
+        {/* Two Apply flows, never both on one post: the full application (resume +
+            note) on an organisation's or institution's post, and the one-click
+            Apply on an individual's job or internship opening. */}
+        <div className="flex flex-wrap items-center gap-3">
+          {cta}
+          <ApplyButton post={post} />
+          <OpeningApplyButton
+            postId={post.id}
+            postType={post.postType}
+            accountType={post.accountType}
+            mine={post.mine}
+            applied={post.applied}
+          />
+        </div>
         <EngagementBar
           variant="icons"
           postId={post.id}

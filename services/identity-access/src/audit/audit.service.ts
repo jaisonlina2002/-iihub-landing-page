@@ -50,6 +50,14 @@ export const USER_ACTIONS = [
   'contact_verify',
   'contact_change',
   'name_change',
+  'logo_upload',
+  'logo_delete',
+  'application_create',
+  'application_withdraw',
+  'application_status',
+  'notification_create',
+  'notification_read',
+  'notification_read_all',
   // M2-4-06: an organisation and its one admin sign up together.
   'org_register',
   // A page admin removes a person's self-declared link to their page.
@@ -60,6 +68,12 @@ export const USER_ACTIONS = [
   // Sprint 6 notifications: a person changing what the bell and email send them.
   'notification_pref_change',
   'notification_mark_all_read',
+  // "Clear all" in the bell: every notification removed from the person's list.
+  'notification_clear_all',
+  // One notification removed from the person's list.
+  'notification_delete',
+  // A person ends a connection without blocking.
+  'connection_remove',
   // Sprint 6 networking: connections, blocks and organisation follows.
   'connection_request',
   'connection_accept',
@@ -80,6 +94,15 @@ export const USER_ACTIONS = [
   // session, from their own settings.
   'login_activity_session_revoked',
   'login_activity_sessions_revoked',
+  // Document access control (Update 2): the owner choosing who may read a
+  // file, a reader asking, and every watermarked copy handed out (the trace
+  // behind the watermark's id).
+  'attachment_access_change',
+  'document_access_request',
+  'document_access_approve',
+  'document_access_reject',
+  'document_access_revoke',
+  'document_download',
 ] as const;
 
 export type UserActionKind = (typeof USER_ACTIONS)[number];

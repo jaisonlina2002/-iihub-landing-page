@@ -1,0 +1,107 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+
+import MyApplicationsPage from './page';
+import {
+  ApplicationsError,
+  listSentApplications,
+  withdrawApplication,
+  type SentApplication,
+} from '@/lib/api/applications';
+
+let path = '/applications';
+jest.mock('next/navigation', () => ({
+  usePathname: () => path,
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
+}));
+
+jest.mock('@/lib/api/applications', () => {
+  const actual = jest.requireActual('@/lib/api/applications');
+  return {
+    ...actual,
+    listSentApplications: jest.fn(),
+    withdrawApplication: jest.fn(),
+  };
+});
+
+jest.mock('@/lib/api/profileSetup', () => {
+  const actual = jest.requireActual('@/lib/api/profileSetup');
+  return { ...actual, getStoredResume: jest.fn() };
+});
+
+jest.mock('@/lib/api/account', () => ({
+  ...jest.requireActual('@/lib/api/account'),
+  getAccountDetails: jest.fn(async () => null),
+}));
+
+const mockedList = listSentApplications as jest.MockedFunction<typeof listSentApplications>;
+const mockedWithdraw = withdrawApplication as jest.MockedFunction<typeof withdrawApplication>;
+
+const application = (over: Partial<SentApplication> = {}): SentApplication => ({
+  id: 'app-1',
+  postId: 'post-1',
+  title: 'Embedded Systems Intern',
+  postType: 'internship_opening',
+  ownerKind: 'organization',
+  ownerName: 'Acme Labs',
+  note: 'I would love this.',
+  status: 'submitted',
+  appliedAt: '2026-11-05T10:00:00.000Z',
+  updatedAt: '2026-11-05T10:00:00.000Z',
+  ...over,
+});
+
+beforeEach(() => {
+  path = '/applications';
+  jest.clearAllMocks();
+  mockedList.mockResolvedValue({ applications: [application()] });
+});
+
+describe('My applications', () => {
+  it('lists the applications with status and owner', async () => {
+    render(<MyApplicationsPage />);
+
+    const link = await screen.findByRole('link', { name: 'Embedded Systems Intern' });
+    expect(link).toHaveAttribute('href', '/post/post-1');
+    expect(screen.getByText(/Acme Labs/)).toBeInTheDocument();
+    expect(screen.getByText('Submitted')).toBeInTheDocument();
+    expect(screen.getByText('I would love this.')).toBeInTheDocument();
+  });
+
+  it('withdraws only after a two-step confirm', async () => {
+    mockedWithdraw.mockResolvedValue({ id: 'app-1', status: 'withdrawn' });
+    render(<MyApplicationsPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Withdraw' }));
+    expect(mockedWithdraw).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm withdraw' }));
+    await waitFor(() => expect(mockedWithdraw).toHaveBeenCalledWith('app-1'));
+  });
+
+  it('offers no withdraw button for a rejected application', async () => {
+    mockedList.mockResolvedValue({
+      applications: [application({ status: 'rejected' })],
+    });
+    render(<MyApplicationsPage />);
+
+    expect(await screen.findByText('Not this time')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Withdraw' })).toBeNull();
+  });
+
+  it('names an empty list honestly', async () => {
+    mockedList.mockResolvedValue({ applications: [] });
+    render(<MyApplicationsPage />);
+
+    expect(await screen.findByText(/Nothing yet/)).toBeInTheDocument();
+  });
+
+  it('shows a load failure with a retry that works', async () => {
+    mockedList.mockRejectedValueOnce(new ApplicationsError('Cannot reach the server. Check your connection.'));
+    render(<MyApplicationsPage />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cannot reach the server');
+    mockedList.mockResolvedValueOnce({ applications: [] });
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/Nothing yet/)).toBeInTheDocument();
+  });
+});

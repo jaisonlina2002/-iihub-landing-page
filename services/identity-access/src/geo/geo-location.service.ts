@@ -37,6 +37,22 @@ export class GeoLocationService implements OnModuleInit {
 
   /** City, region and country code for a shortened network; null when unknown. */
   locate(masked: string | null | undefined): string | null {
+    const parts = this.locateParts(masked);
+    if (!parts) return null;
+    const { city, region, countryCode } = parts;
+    const list = [city, region !== city ? region : undefined, countryCode].filter(
+      (part): part is string => !!part,
+    );
+    return list.length ? list.join(', ') : null;
+  }
+
+  /**
+   * The same place, but in parts, with the country NAME rather than its code.
+   * The screen shows the code (it is short); an email says the country in
+   * words, because "Madurai, Tamil Nadu, IN" reads like a code to anyone who
+   * does not know it.
+   */
+  locateParts(masked: string | null | undefined): GeoPlace | null {
     if (!this.reader || !masked) return null;
     const ip = toLookupAddress(masked);
     if (!ip) return null;
@@ -47,12 +63,23 @@ export class GeoLocationService implements OnModuleInit {
       return null;
     }
     if (!found) return null;
-    const city = found.city?.names?.en;
-    const region = found.subdivisions?.[0]?.names?.en;
-    const country = found.country?.iso_code;
-    const parts = [city, region !== city ? region : undefined, country].filter((part): part is string => !!part);
-    return parts.length ? parts.join(', ') : null;
+    const city = found.city?.names?.en ?? null;
+    const region = found.subdivisions?.[0]?.names?.en ?? null;
+    const countryCode = found.country?.iso_code ?? null;
+    const country = found.country?.names?.en ?? null;
+    if (!city && !region && !countryCode && !country) return null;
+    return { city, region, country, countryCode };
   }
+}
+
+/** A place, in words. Every part may be null when the database does not know it. */
+export interface GeoPlace {
+  city: string | null;
+  region: string | null;
+  /** The country in words ("India"). */
+  country: string | null;
+  /** The country in letters ("IN"). */
+  countryCode: string | null;
 }
 
 /** "49.205.12.x" -> "49.205.12.0"; an IPv6 prefix ("2401:4900:1c::") is already an address. */

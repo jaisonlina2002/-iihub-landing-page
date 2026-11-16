@@ -3,6 +3,7 @@ import {
   CanActivate,
   ConflictException,
   ExecutionContext,
+  ForbiddenException,
   INestApplication,
   NotFoundException,
   UnprocessableEntityException,
@@ -58,7 +59,7 @@ describe('Posts HTTP contract (M2-5-PST-05)', () => {
     updateDraft: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
     getPost: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
     listDrafts: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
-    discardDraft: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
+    deletePost: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
     publish: jest.fn<(...args: unknown[]) => Promise<unknown>>(),
   };
 
@@ -187,16 +188,16 @@ describe('Posts HTTP contract (M2-5-PST-05)', () => {
   });
 
   describe('DELETE /api/posts/:postId', () => {
-    it('answers 204 with no body when a draft is thrown away', async () => {
-      service.discardDraft.mockResolvedValue(undefined);
+    it('answers 204 with no body when one of the account\'s posts is deleted', async () => {
+      service.deletePost.mockResolvedValue(undefined);
       const res = await request(http).delete(`/api/posts/${POST}`).expect(204);
       expect(res.text).toBe('');
-      expect(service.discardDraft).toHaveBeenCalledWith(USER, POST);
+      expect(service.deletePost).toHaveBeenCalledWith(USER, POST);
     });
 
-    it('answers 409 for a post that is already published', async () => {
-      service.discardDraft.mockRejectedValue(new ConflictException('A published post can no longer be edited as a draft.'));
-      await request(http).delete(`/api/posts/${POST}`).expect(409);
+    it('answers 403 when the post belongs to somebody else', async () => {
+      service.deletePost.mockRejectedValue(new ForbiddenException('You can delete only your own post.'));
+      await request(http).delete(`/api/posts/${POST}`).expect(403);
     });
   });
 

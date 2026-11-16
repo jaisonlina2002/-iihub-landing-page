@@ -13,6 +13,16 @@ import type { DeviceRecord, ResolvedDevice } from './session.types';
 const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
 const deviceKey = (userId: string, hash: string): string => `trusted:${userId}:${hash}`;
 
+/** One remembered device, as the person sees it (M2-6-18B). */
+export interface TrustedDeviceView {
+  /** Names the device so it can be forgotten; not a secret (see listTrusted). */
+  id: string;
+  /** "Chrome on Windows" - the browser and the OS family, no version. */
+  device: string;
+  /** When the device was remembered, or null when it was not written down. */
+  trustedAt: Date | null;
+}
+
 /**
  * Devices not seen for this long are removed (M2-6-12A; the privacy baseline
  * asks that every table has a retention rule). Six months is long enough that
@@ -76,6 +86,53 @@ export class TrustedDeviceService {
       if (keys.length > 0) removed += await this.redis.del(...keys);
     } while (cursor !== '0');
     return removed;
+  }
+
+  /**
+   * Every remembered device of one user, newest first (M2-6-18B: the
+   * "Don't ask for a code for 30 days" list).
+   *
+   * The key's tail is the SHA-256 of the cookie's secret. It is not a secret
+   * itself - the cookie carries the secret - so it can be used to name a device
+   * in the list without letting anybody in. The label is the browser and the
+   * operating-system family, with no version: a version is a fingerprint.
+   */
+  async listTrusted(userId: string): Promise<TrustedDeviceView[]> {
+    const found: TrustedDeviceView[] = [];
+    let cursor = '0';
+    do {
+      const [next, keys] = await this.redis.scan(cursor, 'MATCH', `trusted:${userId}:*`, 'COUNT', 100);
+      cursor = next;
+      for (const key of keys) {
+        const raw = await this.redis.get(key);
+        if (!raw) continue;
+        let createdAt = 0;
+        let userAgent = '';
+        try {
+          const parsed = JSON.parse(raw) as { createdAt?: number; userAgent?: string };
+          createdAt = typeof parsed.createdAt === 'number' ? parsed.createdAt : 0;
+          userAgent = typeof parsed.userAgent === 'string' ? parsed.userAgent : '';
+        } catch {
+          // A value this service did not write: the label falls back to "Unknown device".
+        }
+        found.push({
+          id: key.slice(key.lastIndexOf(':') + 1),
+          device: deviceLabel(userAgent),
+          trustedAt: createdAt ? new Date(createdAt) : null,
+        });
+      }
+    } while (cursor !== '0');
+    return found.sort((a, b) => (b.trustedAt?.getTime() ?? 0) - (a.trustedAt?.getTime() ?? 0));
+  }
+
+  /**
+   * Forgets one remembered device (M2-6-18B). False when the person does not
+   * own it, so an id from another account cannot be used to probe this one.
+   */
+  async revokeTrusted(userId: string, id: string): Promise<boolean> {
+    if (!/^[0-9a-f]{64}$/.test(id)) return false;
+    const removed = await this.redis.del(deviceKey(userId, id));
+    return removed > 0;
   }
 
   // ---------------------------------------------------------------------

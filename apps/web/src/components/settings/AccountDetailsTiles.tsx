@@ -182,7 +182,7 @@ function DateOfBirthRow({ value }: { value: string }) {
       >
         {saved ? longDate(saved) : <span className="text-[#777587]">Not added</span>}
         <span className="mt-1 block text-[13px] font-normal text-muted">
-          Only you can see it. We use it to know whether you are under 18.
+          Not shown on your profile.
         </span>
       </Row>
     );

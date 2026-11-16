@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getErrorMessage } from "@/lib/api/client";
 import { attachmentUrl } from "@/lib/api/feed";
+import FileAccessToggle from "./FileAccessToggle";
 import { documentKindOf, extractDocumentText } from "@/lib/autofill/extract-document";
 import {
   isNetworkFailure,
@@ -436,6 +437,22 @@ export default function AttachmentUploader({
                     ? "Uploaded — the scanner flagged this file; remove it."
                     : `Uploaded — scan: ${item.attachment?.scanStatus ?? "pending"}.`}
                 </p>
+              ) : null}
+
+              {item.status === "done" && item.attachment && postId && item.attachment.scanStatus !== "infected" ? (
+                <FileAccessToggle
+                  postId={postId}
+                  attachmentId={item.attachment.id}
+                  fileName={item.name}
+                  access={item.attachment.access === "on_request" ? "on_request" : "open"}
+                  onChange={(access) =>
+                    setItems((all) =>
+                      all.map((it) =>
+                        it.id === item.id && it.attachment ? { ...it, attachment: { ...it.attachment, access } } : it,
+                      ),
+                    )
+                  }
+                />
               ) : null}
             </li>
           ))}

@@ -18,6 +18,8 @@ import { PostsController } from './drafts/posts.controller';
 import { PostsService } from './drafts/posts.service';
 import { PostAttachmentsController } from './attachments/post-attachments.controller';
 import { PostAttachmentsService } from './attachments/post-attachments.service';
+import { DocumentAccessController } from './document-access/document-access.controller';
+import { DocumentAccessService } from './document-access/document-access.service';
 
 /**
  * Post Module. M2-5-PST-03 adds attachments; PST-05 adds drafts and atomic
@@ -57,8 +59,14 @@ import { PostAttachmentsService } from './attachments/post-attachments.service';
       },
     }),
   ],
-  controllers: [PostsController, PostAttachmentsController],
-  providers: [PostsService, PostAccessService, PostAttachmentsService, AttachmentCleanupService],
+  controllers: [PostsController, PostAttachmentsController, DocumentAccessController],
+  providers: [
+    PostsService,
+    PostAccessService,
+    PostAttachmentsService,
+    AttachmentCleanupService,
+    DocumentAccessService,
+  ],
   exports: [PostAttachmentsService],
 })
 export class PostModule {}

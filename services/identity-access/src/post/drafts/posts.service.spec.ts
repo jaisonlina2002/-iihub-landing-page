@@ -174,7 +174,7 @@ describeDb('PostsService drafts and publish (M2-5-PST-05)', () => {
       const keep = await ready(user);
       const drop = await ready(user);
 
-      await posts.discardDraft(user, drop);
+      await posts.deletePost(user, drop);
 
       const { drafts, total } = await posts.listDrafts(user);
       expect(total).toBe(1);
@@ -184,18 +184,20 @@ describeDb('PostsService drafts and publish (M2-5-PST-05)', () => {
       expect(await debits(user)).toBe(0);
     });
 
-    it("will not throw away another account's draft, or a published post", async () => {
+    it("will not delete another account's post, but deletes one's own published post", async () => {
       const owner = await newUser();
       const stranger = await newUser();
       await withCredits(owner, 1);
       const id = await ready(owner);
 
-      await expect(posts.discardDraft(stranger, id)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(posts.deletePost(stranger, id)).rejects.toBeInstanceOf(ForbiddenException);
       expect((await posts.getPost(owner, id)).status).toBe('draft');
 
       await posts.publish(owner, id);
-      await expect(posts.discardDraft(owner, id)).rejects.toBeInstanceOf(ConflictException);
-      expect((await posts.getPost(owner, id)).status).toBe('published');
+      // A published post is soft-deleted too: the row stays for audit, the post
+      // leaves every list.
+      await posts.deletePost(owner, id);
+      await expect(posts.getPost(owner, id)).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('lists only the account own drafts', async () => {

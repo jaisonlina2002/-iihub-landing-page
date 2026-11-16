@@ -9,9 +9,9 @@
  * messaging vendor must NEVER be contacted from the browser - those
  * credentials live on the backend. `buildOrgUrl()` enforces that at runtime.
  *
- * BACKEND STATUS: none of these three routes exist yet. They are specified
- * in docs/backend-changes.md §5. Until they land, every call rejects and the
- * forms show the sanitised message rather than crashing.
+ * BACKEND STATUS: all three routes exist and are covered by the backend's
+ * org-sign-up.http.spec.ts and org-lifecycle.http.spec.ts. Failures still
+ * reject so the forms show the sanitised message rather than crashing.
  */
 
 import {

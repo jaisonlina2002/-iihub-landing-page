@@ -18,7 +18,6 @@ export default function PostPage() {
   const params = useParams<{ id: string }>();
   const id = typeof params?.id === "string" ? params.id : "";
   const [state, setState] = useState<DetailState | null>(null);
-  const [, setCount] = useState<number | null>(null);
   // Bumped by "Try again", so the post is read once more (with its skeleton).
   const [attempt, setAttempt] = useState(0);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -62,12 +61,7 @@ export default function PostPage() {
           </div>
         ) : (
           <>
-            <PostDetailPanel
-              post={state.post}
-              commentsId="comments-block"
-              inputRef={input}
-              onCommentCount={setCount}
-            />
+            <PostDetailPanel post={state.post} commentsId="comments-block" inputRef={input} />
           </>
         )}
       </div>

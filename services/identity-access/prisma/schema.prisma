@@ -3,6 +3,7 @@ generator client {
   output              = "../src/generated/prisma"
   moduleFormat        = "cjs"
   importFileExtension = ""
+  previewFeatures     = ["partialIndexes"]
 }
 
 datasource db {
@@ -79,13 +80,16 @@ model User {
   employment UserEmployment[]
   posts           Post[]
   postAttachments PostAttachment[]
+  orgLogos        OrgLogo[]
   postLikes       PostLike[]
   postReshares    PostReshare[]
   postComments    PostComment[]
-notificationPreference NotificationPreference?
+  documentAccessRequests DocumentAccessRequest[] @relation("DocumentAccessRequester")
+  notificationPreference NotificationPreference?
   @@index([institutionId])
   affiliations        OrgAffiliation[]     @relation("UserAffiliations")
   affiliationRemovals AffiliationRemoval[] @relation("UserAffiliationRemovals")
+  postApplications   PostApplication[]
   @@map("users")
 }
 
@@ -126,6 +130,7 @@ model Institution {
   users      User[]
   members    InstitutionMember[]
   departments InstitutionDepartment[]
+  courses     InstitutionCourse[]
   userEducation UserEducation[]
   userEmployment UserEmployment[]
   recognised RecognisedInstitution? @relation("InstitutionRecognised", fields: [recognisedId], references: [id])
@@ -349,10 +354,55 @@ model InstitutionDepartment {
   code           String   @db.VarChar(20)
   name           String   @db.VarChar(100)
 
-  institution Institution @relation(fields: [institutionId], references: [institutionId], onDelete: Cascade)
+  institution Institution         @relation(fields: [institutionId], references: [institutionId], onDelete: Cascade)
+  courses     InstitutionCourse[]
   @@unique([institutionId, code])
   @@index([institutionId])
   @@map("institution_departments")
+}
+
+// One current logo per organisation or institution account. Stored in object
+// storage; the org page keeps showing initials until a malware scan moves the
+// file to the clean area (the area IS the scan state, like the attachments) -
+// today's scanner answers "unavailable", so nothing ever goes live yet.
+model OrgLogo {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountType  String   @map("account_type") @db.VarChar(20)
+  accountId    String   @map("account_id") @db.Uuid
+  storageRef   String   @map("storage_ref") @db.VarChar(500) @unique
+  fileName     String   @map("file_name") @db.VarChar(255)
+  contentType  String   @map("content_type") @db.VarChar(100)
+  sizeBytes    Int      @map("size_bytes")
+  uploadedBy   String   @map("uploaded_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  uploader User @relation(fields: [uploadedBy], references: [id])
+  @@unique([accountType, accountId])
+  @@map("org_logos")
+}
+
+// Courses and programmes the institution offers; publicly listed on its
+// page with only the product-approved fields (name, type, duration).
+// department_id is optional; deleting a department unlinks its courses
+// (ON DELETE SET NULL) rather than deleting them.
+model InstitutionCourse {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  institutionId  String   @map("institution_id") @db.Uuid
+  departmentId   String?  @map("department_id") @db.Uuid
+  name           String   @db.VarChar(120)
+  // CHECK in the 20261105120000 migration:
+  // degree | diploma | certificate | doctoral | fellowship
+  type           String   @db.VarChar(20)
+  // CHECK in the 20261105120000 migration:
+  // '6 months' | '1 year' | '2 years' | '3 years' | '4 years' | '5 years'
+  duration       String   @db.VarChar(20)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  institution Institution            @relation(fields: [institutionId], references: [institutionId], onDelete: Cascade)
+  department  InstitutionDepartment? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  @@index([institutionId])
+  @@index([departmentId])
+  @@map("institution_courses")
 }
 
 // The one resume a person has uploaded on profile setup. The file itself is
@@ -411,6 +461,8 @@ model Post {
   reshares    PostReshare[]
   stats       PostStats?
   comments    PostComment[]
+  applications PostApplication[]
+  documentAccessRequests DocumentAccessRequest[]
 
   // NOTE: the indexes that matter for the feed and the drafts list are PARTIAL,
   // and Prisma cannot express a partial index, so they live in raw SQL
@@ -424,6 +476,11 @@ model Post {
   //   posts_feed_published_idx   (published_at DESC, id DESC)
   //                              WHERE status='published' AND deleted_at IS NULL
   //                                                                - default feed
+  //   posts_account_published_idx (account_type, account_id, published_at DESC,
+  //                                id DESC)
+  //                              WHERE status='published' AND deleted_at IS NULL
+  //                                                                - the account's own
+  //                                                                  feed (account=mine)
   //
   // Consequence: `prisma migrate dev` would see these as drift and try to drop
   // them. Migrations in this repo are hand-written and applied with
@@ -444,12 +501,70 @@ model PostAttachment {
   sizeBytes   Int      @map("size_bytes")
   uploadedBy  String   @map("uploaded_by") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  /// open | on_request. 'on_request': only the post's managers download it
+  /// directly; anyone else needs an approved document_access_requests row and a
+  /// short-lived signed token (PDFs are watermarked). CHECK in the migration.
+  access      String   @default("open") @db.VarChar(12)
 
-  post     Post @relation(fields: [postId], references: [id], onDelete: Cascade)
-  uploader User @relation(fields: [uploadedBy], references: [id])
+  post           Post                    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  uploader       User                    @relation(fields: [uploadedBy], references: [id])
+  accessRequests DocumentAccessRequest[]
 
   @@unique([postId, storageRef])
   @@map("post_attachments")
+}
+
+/// A reader asking a post's owner for one 'on_request' attachment. One row per
+/// (attachment, requester): pending -> approved | rejected; approved -> revoked.
+/// A rejected or revoked row may go back to pending after a cool-down. The
+/// post's owning account is copied in so the owner's inbox is one index range.
+/// Retention: deleted with the attachment or post (FK cascade) and with the
+/// requester's account (account deletion). Indexes are in the migration.
+model DocumentAccessRequest {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  attachmentId     String    @map("attachment_id") @db.Uuid
+  postId           String    @map("post_id") @db.Uuid
+  ownerAccountType String    @map("owner_account_type") @db.VarChar(20)
+  ownerAccountId   String    @map("owner_account_id") @db.Uuid
+  requesterId      String    @map("requester_id") @db.Uuid
+  status           String    @default("pending") @db.VarChar(10) // pending | approved | rejected | revoked
+  decidedBy        String?   @map("decided_by") @db.Uuid // not a foreign key: kept if the decider leaves
+  decidedAt        DateTime? @map("decided_at") @db.Timestamptz
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @default(now()) @map("updated_at") @db.Timestamptz
+
+  attachment PostAttachment @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
+  post       Post           @relation(fields: [postId], references: [id], onDelete: Cascade)
+  requester  User           @relation("DocumentAccessRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+
+  @@unique([attachmentId, requesterId])
+  @@map("document_access_requests")
+}
+
+// An application to a post, one per person per post. Two ways in, one table:
+//   - organisation/institution posts: the full application (the applicant's
+//     live profile resume + an optional note), reviewed by the page admin;
+//   - job/internship openings by individuals: the one-click Apply (no note).
+// The resume is never copied: the receiving admin reads the applicant's live
+// profile resume at view time.
+model PostApplication {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId      String   @map("post_id") @db.Uuid
+  applicantId String   @map("applicant_id") @db.Uuid
+  // Optional cover note. Never holds a file path or URL.
+  note        String?  @db.VarChar(2000)
+  // CHECK in the 20261106090000 migration: submitted | shortlisted | rejected | withdrawn
+  status      String   @db.VarChar(20)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @default(now()) @map("updated_at") @db.Timestamptz
+
+  post      Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  applicant User @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, applicantId])
+  @@index([postId])
+  @@index([applicantId])
+  @@map("post_applications")
 }
 
 // Append-only credit ledger (a DB trigger rejects UPDATE and DELETE, like
@@ -473,6 +588,7 @@ model CreditLedger {
   @@index([postId])
   @@map("credit_ledger")
 }
+
 
 // Likes, reshares and comments on a published post (see the post_engagement
 // migration). One row per person per post for a like and a reshare.
@@ -535,6 +651,11 @@ model UserConnection {
   addresseeId String   @map("addressee_id") @db.Uuid
   status      String   @default("pending") @db.VarChar(12)
   source      String   @default("profile") @db.VarChar(20)
+  /// "How do you know them?": work | college | school | i2hub | other. From the sender's own profile; cleared once answered.
+  howMetKind      String?  @map("how_met_kind") @db.VarChar(12)
+  howMetPlaceId   String?  @map("how_met_place_id") @db.Uuid
+  howMetPlaceName String?  @map("how_met_place_name") @db.VarChar(200)
+  howMetOther     String?  @map("how_met_other") @db.VarChar(100)
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz
 
@@ -597,6 +718,8 @@ model PostStats {
   likes    Int    @default(0)
   comments Int    @default(0)
   reshares Int    @default(0)
+  /// Active (not withdrawn) applications; kept by trigger (application_stats migration).
+  applications Int @default(0)
 
   post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
 
@@ -616,6 +739,8 @@ model AccountStats {
   postsDraft     Int      @default(0) @map("posts_draft")
   peopleCurrent  Int      @default(0) @map("people_current")
   peoplePast     Int      @default(0) @map("people_past")
+  applications        Int @default(0)
+  applicationsPending Int @default(0) @map("applications_pending")
   updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz
 
   @@id([accountType, accountId])
@@ -632,6 +757,7 @@ model AccountDailyStats {
   reshares       Int      @default(0)
   follows        Int      @default(0)
   postsPublished Int      @default(0) @map("posts_published")
+  applications   Int      @default(0)
 
   @@id([accountType, accountId, day])
   @@map("account_daily_stats")

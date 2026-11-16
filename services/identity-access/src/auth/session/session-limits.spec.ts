@@ -126,6 +126,18 @@ describeRedis('SessionService: the session limits (M2-6-16B)', () => {
     );
   });
 
+  it('TC_SESS_003: ten sign-ins at once still leave exactly three sessions', async () => {
+    const userId = newUser();
+
+    // All ten arrive together, so the limit has to hold even when the
+    // sessions being counted were all written in the same instant.
+    await Promise.all(
+      Array.from({ length: 10 }, () => sessions.createSession(userId)),
+    );
+
+    expect(await sessions.listSessionIds(userId)).toHaveLength(MAX_SESSIONS_PER_USER);
+  });
+
   it('TC_SESS_004: the same device replaces its own session instead of taking another slot', async () => {
     const userId = newUser();
     const first = await sessions.createSession(userId, 'device-a');

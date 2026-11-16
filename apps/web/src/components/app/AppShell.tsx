@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { signOutOrg } from '@/lib/api/orgProfile';
+import { orgAccountMenu } from '@/lib/org/nav';
 import { fetchCreditState } from '@/lib/posts/credits';
 
 import { Wallet } from 'lucide-react';
@@ -21,6 +22,7 @@ import AlertsModalHost from '@/components/alerts/AlertsModalHost';
 import SiteSearch from './SiteSearch';
 import { useMe } from './useMe';
 import { useOrgSummary } from '@/components/org/OrgFeedCards';
+import { IdleSessionWarning } from './IdleSessionWarning';
 import { useSessionKeepAlive } from './useSessionKeepAlive';
 import UserMenu, { type UserMenuItem } from './UserMenu';
 
@@ -46,8 +48,6 @@ interface NavItem {
   barOnly?: boolean;
 }
 
-const HOME_ICON = 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10';
-
 /**
  * People have no row of links: every place is reachable exactly once. Home is
  * the logo, search is the field in the bar, a post comes from the feed's
@@ -55,14 +55,6 @@ const HOME_ICON = 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10';
  * settings are in the account menu.
  */
 const PERSON_NAV: readonly NavItem[] = [];
-
-/** Organisations and institutes manage a page instead. */
-const ORG_NAV: readonly NavItem[] = [
-  { key: 'feed', href: '/feed', label: 'Feed', icon: ICON.network },
-  { key: 'page', href: '/org/landing', label: 'My page', icon: HOME_ICON },
-  { key: 'dashboard', href: '/org/dashboard', label: 'Dashboard', icon: ICON.network },
-  { key: 'edit', href: '/org/profile-setup', label: 'Edit page', icon: ICON.edit },
-];
 
 const focusOnDark =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
@@ -80,11 +72,15 @@ export default function AppShell({
   const pathname = usePathname() ?? '';
   const router = useRouter();
   const isOrg = variant === 'org';
-  const NAV = isOrg ? ORG_NAV : PERSON_NAV;
+  // Neither people nor organisations have a row of links in the bar: an
+  // organisation's management pages are in its account menu, like a person's.
+  const NAV = PERSON_NAV;
   const [profileOpen, setProfileOpen] = useState(false);
   const { me } = useMe();
   const orgSummary = useOrgSummary(variant === 'org');
-  useSessionKeepAlive();
+  const idle = useSessionKeepAlive(() => {
+    void signOutEverywhere();
+  });
   const [loadedCredits, setLoadedCredits] = useState<number | null>(null);
 
   useEffect(() => {
@@ -115,8 +111,22 @@ export default function AppShell({
   const balance = credits !== undefined ? credits : loadedCredits;
 
   async function signOut() {
+    // M2-6-17: the other tabs of this browser end with this one.
+    idle.signOutEverywhere();
     await signOutOrg();
     router.push(isOrg ? '/org/login' : '/login');
+  }
+
+  /**
+   * M2-6-17: the idle sign-out. It ends the session here and in every other
+   * tab of this browser, and sends the person to the sign-in page with the
+   * page they were on, so signing in again brings them back to it.
+   */
+  async function signOutEverywhere() {
+    idle.signOutEverywhere();
+    await signOutOrg();
+    const back = pathname && pathname !== '/' ? `&callbackUrl=${encodeURIComponent(pathname)}` : '';
+    router.push(isOrg ? '/org/login' : `/login?error=session_expired${back}`);
   }
 
   const onPage = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
@@ -145,12 +155,29 @@ export default function AppShell({
 
   const menuItems: UserMenuItem[] = isOrg
     ? [
-        ...ORG_NAV.map((item) => ({ key: item.key, label: item.label, icon: item.icon, href: item.href, current: onPage(item.href) })),
-        { key: 'settings', label: 'Account & security', icon: ICON.sliders, href: '/org/settings/account', current: onPage('/org/settings') },
+        ...orgAccountMenu({ kind: orgSummary?.kind, slug: orgSummary?.slug }).flatMap((item) => [
+          // Requests for the page's "on request" files (document access), just above settings.
+          ...(item.key === 'settings'
+            ? [{ key: 'document-requests', label: 'File requests', icon: ICON.file, href: '/document-requests', current: onPage('/document-requests') }]
+            : []),
+          {
+            ...item,
+            // Settings covers both its pages (account and security).
+            current: onPage(item.key === 'settings' ? '/org/settings' : item.href),
+          },
+        ]),
       ]
     : [
         { key: 'profile', label: 'My profile', icon: ICON.user, onSelect: () => setProfileOpen(true) },
         { key: 'network', label: 'My network', icon: ICON.network, href: '/network', current: onPage('/network') },
+        {
+          key: 'applications',
+          label: 'My applications',
+          icon: ICON.briefcase,
+          href: '/applications',
+          current: onPage('/applications'),
+        },
+        { key: 'document-requests', label: 'File requests', icon: ICON.file, href: '/document-requests', current: onPage('/document-requests') },
         { key: 'settings', label: 'Settings & privacy', icon: ICON.sliders, href: '/settings', current: onPage('/settings') },
         {
           key: 'wallet',
@@ -179,7 +206,7 @@ export default function AppShell({
             <div className="flex h-full min-w-0 items-center gap-2 max-sm:flex-1 sm:gap-4">
               {/* The complete logo straight on the bar, in its light version (white lettering, saffron and green kept). */}
               <Link
-                href={isOrg ? '/org/landing' : '/feed'}
+                href="/feed"
                 aria-label="I2HUB home"
                 className={`flex h-full shrink-0 items-center rounded-lg py-2 ${focusOnDark}`}
               >
@@ -243,6 +270,9 @@ export default function AppShell({
       {profileOpen ? <ProfileDrawer onClose={() => setProfileOpen(false)} /> : null}
       {isOrg ? null : <ProfileEditor />}
       {isOrg ? null : <AlertsModalHost />}
+      {idle.warning ? (
+        <IdleSessionWarning onStaySignedIn={idle.staySignedIn} onSignOut={() => void signOutEverywhere()} />
+      ) : null}
     </div>
   );
 }

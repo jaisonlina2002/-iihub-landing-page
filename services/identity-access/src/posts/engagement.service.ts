@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 
+import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/notification-types';
@@ -17,7 +18,16 @@ const COMMENT_MAX = 1000;
 /** Comments and replies per page; a client may ask for fewer, never more. */
 export const COMMENT_PAGE = 20;
 export const COMMENT_PAGE_MAX = 50;
+/** How many people of one busy thread a reply wakes up (the post's author and
+ * the person whose comment was answered are told as well). */
+export const THREAD_NOTIFY_MAX = 20;
+/** The page size a client may ask for in the comments list. */
+export const COMMENTS_PAGE_MAX = COMMENT_PAGE_MAX;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The unique index said no: the same person applied to the same post twice. */
+const isUniqueViolation = (error: unknown): boolean =>
+  error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 
 /**
  * "@username" handles in a text, the way usernames are written (lowercase
@@ -151,16 +161,23 @@ export class EngagementService {
 
   /**
    * The numbers on the profile card: how many posts this person has published,
-   * and how many likes and reshares those posts have received in all.
+   * and how many likes and reshares those posts have received in all. The
+   * connections they have are in there too, for the card that shows them.
    */
-  async profileStats(userId: string): Promise<{ posts: number; likes: number; reshares: number }> {
+  async profileStats(userId: string): Promise<{ posts: number; likes: number; reshares: number; connections: number }> {
     const mine = { authorId: userId, status: 'published', deletedAt: null };
-    const [posts, likes, reshares] = await Promise.all([
+    const [posts, likes, reshares, connections] = await Promise.all([
       this.prisma.post.count({ where: mine }),
       this.prisma.postLike.count({ where: { post: mine } }),
       this.prisma.postReshare.count({ where: { post: mine } }),
+      this.prisma.userConnection.count({
+        where: {
+          status: 'accepted',
+          OR: [{ requesterId: userId }, { addresseeId: userId }],
+        },
+      }),
     ]);
-    return { posts, likes, reshares };
+    return { posts, likes, reshares, connections };
   }
 
   async statsOne(postId: string, viewerId: string): Promise<PostStats> {
@@ -325,6 +342,141 @@ export class EngagementService {
     return { comment: view! };
   }
 
+  /**
+   * A reply to a comment. The reply is stored under the thread's top-level
+   * comment (one level deep: a reply to a reply is stored under the same
+   * root), and the thread hears about it: the person whose comment was
+   * answered, the thread's starter, the post's author and the other people
+   * of the thread - each of them once, with the first reason that applies.
+   */
+  async addReply(
+    viewerId: string,
+    postId: string,
+    parentCommentId: string,
+    text: string,
+  ): Promise<{ comment: CommentView }> {
+    const post = await this.requirePublished(postId);
+    const body = (text ?? '').trim();
+    if (body.length === 0) throw new BadRequestException('Write something before posting.');
+    if (body.length > COMMENT_MAX) {
+      throw new BadRequestException(`A comment can be at most ${COMMENT_MAX} characters.`);
+    }
+
+    const answered = await this.prisma.postComment.findFirst({
+      where: { id: parentCommentId, postId, deletedAt: null },
+      select: { id: true, authorId: true, parentId: true },
+    });
+    if (!answered) throw new NotFoundException('Comment not found.');
+
+    // The thread's top-level comment: a reply to a reply is stored under it.
+    const rootId = answered.parentId ?? answered.id;
+    const root =
+      answered.parentId === null
+        ? { id: answered.id, authorId: answered.authorId }
+        : await this.prisma.postComment.findFirst({
+            where: { id: answered.parentId, postId, deletedAt: null },
+            select: { id: true, authorId: true },
+          });
+    if (!root) throw new NotFoundException('Comment not found.');
+
+    const row = await this.prisma.postComment.create({
+      data: {
+        postId,
+        authorId: viewerId,
+        body,
+        parentId: root.id,
+        rootId: root.id,
+        replyToUserId: answered.authorId,
+      },
+      select: COMMENT_SELECT,
+    });
+
+    // The other people of the thread, up to the cap.
+    const participants = await this.prisma.postComment.findMany({
+      where: { postId, parentId: root.id, deletedAt: null, id: { not: answered.id } },
+      select: { authorId: true },
+      take: THREAD_NOTIFY_MAX,
+    });
+
+    await this.notifyThread(post, viewerId, row.id, body, [
+      { userId: answered.authorId, title: 'Someone replied to your review' },
+      { userId: root.authorId, title: 'New reply in a thread you started' },
+      { userId: post.authorId, title: 'New reply on your post' },
+      ...participants.map((p) => ({ userId: p.authorId, title: 'New reply in a thread you started' })),
+    ]);
+
+    const [view] = await this.views([row], viewerId);
+    return { comment: view! };
+  }
+
+  /**
+   * Tells the people of a thread about a reply: each of them once, with the
+   * first reason that applies to them, and never the writer. A failure here
+   * never fails the reply itself.
+   */
+  private async notifyThread(
+    post: { id: string; authorId: string },
+    writerId: string,
+    commentId: string,
+    body: string,
+    roles: Array<{ userId: string; title: string }>,
+  ): Promise<void> {
+    if (!this.notifications) return;
+    const wanted = roles.filter((r) => r.userId !== writerId);
+    if (wanted.length === 0) return;
+
+    // Only the people who can be reached: a deleted person or one with a block
+    // between them and the writer is left out.
+    let reachable: Set<string>;
+    try {
+      const users = await this.prisma.user.findMany({
+        where: { id: { in: [...new Set(wanted.map((r) => r.userId))] }, deletedAt: null },
+        select: { id: true },
+      });
+      reachable = new Set(users.map((u) => u.id));
+    } catch (error) {
+      this.logger.warn(
+        `notification.thread.failed post=${post.id} reason=${(error as Error).message.slice(0, 80)}`,
+      );
+      return;
+    }
+
+    const told = new Set<string>();
+    const inputs: Array<{
+      userId: string;
+      type: string;
+      title: string;
+      body: string;
+      actorId: string;
+      entityType: string;
+      entityId: string;
+      eventId: string;
+    }> = [];
+    for (const role of wanted) {
+      if (told.has(role.userId)) continue;
+      if (!reachable.has(role.userId)) continue;
+      told.add(role.userId);
+      inputs.push({
+        userId: role.userId,
+        type: NotificationType.COMMENT_REPLY,
+        title: role.title,
+        body: previewOf(body),
+        actorId: writerId,
+        entityType: 'post',
+        entityId: post.id,
+        eventId: this.notifications.eventIdFor(NotificationType.COMMENT_REPLY, commentId, role.userId),
+      });
+    }
+    if (inputs.length === 0) return;
+    try {
+      await this.notifications.writeMany(inputs);
+    } catch (error) {
+      this.logger.warn(
+        `notification.thread.failed post=${post.id} reason=${(error as Error).message.slice(0, 80)}`,
+      );
+    }
+  }
+
   /** A person deletes only their own comment. Replies to it stay under it. */
   async deleteComment(viewerId: string, postId: string, commentId: string): Promise<void> {
     const row = await this.prisma.postComment.findFirst({
@@ -367,7 +519,7 @@ export class EngagementService {
         mine: !deleted && r.authorId === viewerId,
         parentId: r.parentId,
         rootId: r.rootId,
-        replyCount: r.rootId ? 0 : r.replyCount,
+        replyCount: r.rootId ? 0 : (r.replyCount ?? 0),
         replyTo: to?.username ? { username: to.username, displayName: to.fullName } : null,
         mentions: deleted ? [] : mentionHandles(r.body).filter((handle) => reachable.has(handle)),
         deleted,
@@ -394,13 +546,108 @@ export class EngagementService {
     return new Set(people.map((p) => p.username).filter((u): u is string => Boolean(u)));
   }
 
-  private async requirePublished(postId: string): Promise<{ id: string; authorId: string; title: string | null }> {
+  private async requirePublished(
+    postId: string,
+  ): Promise<{ id: string; authorId: string; title: string | null; postType: string; accountType: string }> {
     const post = await this.prisma.post.findFirst({
       where: { id: postId, status: 'published', deletedAt: null },
-      select: { id: true, authorId: true, title: true },
+      select: { id: true, authorId: true, title: true, postType: true, accountType: true },
     });
     if (!post) throw new NotFoundException('Post not found.');
     return post;
+  }
+
+  /**
+   * A person applies to a job or internship opening.
+   *
+   * The post's author hears that someone is interested, and the applicant gets
+   * a confirmation of their own request. One application per person per post:
+   * a second click finds the row that is already there, answers that the
+   * request is in, and sends no second notification.
+   */
+  async applyToPost(viewerId: string, postId: string): Promise<{ applied: boolean; alreadyApplied: boolean }> {
+    const post = await this.requirePublished(postId);
+    if (post.postType !== 'job_opening' && post.postType !== 'internship_opening') {
+      throw new BadRequestException('This post is not an opening you can apply to.');
+    }
+    // An organisation's or institution's post takes the full application
+    // (resume + note, reviewed by the page admin: ApplicationsService). The
+    // one-click Apply is for openings posted by individuals only, so the two
+    // never compete for the same post in the shared post_applications table.
+    if (post.accountType !== 'individual') {
+      throw new BadRequestException('Apply to this post with your resume from the post itself.');
+    }
+    if (post.authorId === viewerId) {
+      throw new BadRequestException('This is your own post.');
+    }
+
+    const existing = await this.prisma.postApplication.findUnique({
+      where: { postId_applicantId: { postId, applicantId: viewerId } },
+      select: { id: true },
+    });
+    if (existing) return { applied: true, alreadyApplied: true };
+
+    try {
+      // Same row shape as a full application, without a note.
+      await this.prisma.postApplication.create({ data: { postId, applicantId: viewerId, status: 'submitted' } });
+    } catch (error) {
+      // Two clicks at the same moment: the second one loses the unique index.
+      if (isUniqueViolation(error)) return { applied: true, alreadyApplied: true };
+      throw error;
+    }
+
+    await this.notifyApplication(post, viewerId);
+    return { applied: true, alreadyApplied: false };
+  }
+
+  /** The posts of this page the viewer has already applied to. */
+  async appliedPosts(viewerId: string, postIds: string[]): Promise<Set<string>> {
+    if (postIds.length === 0) return new Set();
+    const rows = await this.prisma.postApplication.findMany({
+      where: { applicantId: viewerId, postId: { in: postIds } },
+      select: { postId: true },
+    });
+    return new Set(rows.map((r) => r.postId));
+  }
+
+  /** The post's author hears about the application; the applicant is told it went through. */
+  private async notifyApplication(
+    post: { id: string; authorId: string; title: string | null },
+    applicantId: string,
+  ): Promise<void> {
+    if (!this.notifications) return;
+    const title = post.title ?? 'the post';
+    try {
+      await this.notifications.write({
+        userId: post.authorId,
+        type: NotificationType.APPLICATION_REQUEST,
+        title: 'Someone is interested in applying to your post',
+        body: previewOf(title),
+        actorId: applicantId,
+        entityType: 'post',
+        entityId: post.id,
+        eventId: this.notifications.eventIdFor(NotificationType.APPLICATION_REQUEST, post.id, applicantId),
+      });
+    } catch (error) {
+      this.logger.warn(
+        `notification.application.failed post=${post.id} reason=${(error as Error).message.slice(0, 80)}`,
+      );
+    }
+    try {
+      await this.notifications.write({
+        userId: applicantId,
+        type: NotificationType.APPLICATION_REQUEST,
+        title: 'Application request sent',
+        body: previewOf(title),
+        entityType: 'post',
+        entityId: post.id,
+        eventId: this.notifications.eventIdFor(NotificationType.APPLICATION_REQUEST, post.id, applicantId, 'sent'),
+      });
+    } catch (error) {
+      this.logger.warn(
+        `notification.application.confirmation.failed post=${post.id} reason=${(error as Error).message.slice(0, 80)}`,
+      );
+    }
   }
 
   /** A block in either direction (same definition as profile/search privacy). */

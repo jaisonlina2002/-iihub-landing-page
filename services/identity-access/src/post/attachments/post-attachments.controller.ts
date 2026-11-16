@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Delete,
   Get,
@@ -6,6 +7,7 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Res,
   StreamableFile,
@@ -19,6 +21,7 @@ import type { Response } from 'express';
 
 import { CurrentSession } from '../../auth/session/session.decorators';
 import type { SessionPrincipal } from '../../auth/session/session.types';
+import { SetAttachmentAccessDto } from '../document-access/document-access.dto';
 import { ATTACHMENT_UPLOAD, type IncomingFile } from './attachment-policy';
 import { PostAttachmentsService } from './post-attachments.service';
 import { AttachmentTooLargeFilter, TempUploadCleanupInterceptor } from './upload-cleanup';
@@ -71,6 +74,22 @@ export class PostAttachmentsController {
       length: file.sizeBytes,
       disposition: `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
     });
+  }
+
+  /**
+   * Who may read this file: 'open' (every reader of the post) or 'on_request'
+   * (only people the owner approves; PDFs are watermarked per reader).
+   */
+  @Patch(':attachmentId/access')
+  async setAccess(
+    @CurrentSession() session: SessionPrincipal,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Param('attachmentId', ParseUUIDPipe) attachmentId: string,
+    @Body() body: SetAttachmentAccessDto,
+  ) {
+    return {
+      attachment: await this.attachments.setAccess(session.userId, postId, attachmentId, body.access, session.sessionId),
+    };
   }
 
   @Delete(':attachmentId')

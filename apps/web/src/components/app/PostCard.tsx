@@ -1,21 +1,21 @@
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { feedTags, type FeedPost } from "@/lib/api/feed";
-import { setLike } from "@/lib/api/engagement";
+import { fetchPostDetail, setLike } from "@/lib/api/engagement";
 import { cardView, fieldText, teamMembersOf, type CardFact, type CardView } from "@/lib/posts/post-schema";
 import { postTypeLabel } from "@/lib/posts/types";
 import { initialsOf } from "@/lib/text";
 
+import OpeningApplyButton from "./OpeningApplyButton";
 import Glyph from "./Glyph";
 import ProfileDrawer from "./ProfileDrawer";
 import PostAuthorsDrawer from "./PostAuthorsDrawer";
 import PostCardTabs from "./PostCardTabs";
+import PostOptionsMenu from "./PostOptionsMenu";
 import PostMedia from "./PostMedia";
-import UserLink from "./UserLink";
 import { ArrowRight, CalendarDays, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Timer, Users } from "lucide-react";
-import ConnectButton from "./ConnectButton";
 import { formatDate } from "@/lib/preferences";
 
 /**
@@ -149,13 +149,91 @@ function Inline({ items }: { items: CardFact[] }) {
   );
 }
 
+/**
+ * The post's text, read in place: three lines, then "Read more" to open the
+ * rest right in the feed and "Show less" to fold it again, the way social
+ * feeds do. The feed sends the first 280 characters; when the server cut the
+ * text (`truncated`), "Read more" loads the full text once. A short text that
+ * still runs past three lines expands without a request.
+ */
+function PostText({ postId, excerpt, truncated }: { postId: string; excerpt: string; truncated: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const [full, setFull] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
+  const [clamped, setClamped] = useState(false);
+  const ref = useRef<HTMLParagraphElement>(null);
+  const id = useId();
+  // Folded: one paragraph, newlines read as spaces. Opened: the text as written.
+  const folded = excerpt.replace(/\s*\n+\s*/g, " ").trim();
+
+  // Does the folded text actually run past three lines? Measured, and again when the card resizes.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || expanded) return;
+    const check = () => setClamped(el.scrollHeight > el.clientHeight + 1);
+    check();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    observer?.observe(el);
+    return () => observer?.disconnect();
+  }, [folded, expanded]);
+
+  async function readMore() {
+    if (truncated && full === null) {
+      setLoading(true);
+      setError(false);
+      try {
+        const detail = await fetchPostDetail(postId);
+        if (detail.status !== "ready") throw new Error(detail.status);
+        setFull(detail.post.body ?? excerpt);
+      } catch {
+        setError(true);
+        return;
+      } finally {
+        setLoading(false);
+      }
+    }
+    setExpanded(true);
+  }
+
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <p
+        ref={ref}
+        id={id}
+        className={`break-words whitespace-pre-line text-[15px] leading-relaxed text-[#464555] ${expanded ? "" : "line-clamp-3"}`}
+      >
+        {expanded ? full ?? excerpt : folded}
+      </p>
+      {truncated || clamped || expanded ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={id}
+          disabled={loading}
+          onClick={() => (expanded ? setExpanded(false) : void readMore())}
+          className="cursor-pointer text-[13px] font-semibold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
+        >
+          {loading ? "Loading…" : expanded ? "Show less" : "Read more"}
+        </button>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-[13px] font-medium text-rose-700">
+          The full text could not be loaded. Try again.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export default function PostCard({
   post,
-  onOpen,
+  onDelete,
   viewerName,
 }: {
   post: FeedPost;
-  onOpen?: (postId: string, options?: { comment?: boolean }) => void;
+  /** The feed's optimistic delete (removes the card, puts it back on failure). */
+  onDelete?: (postId: string) => Promise<void>;
   /** The signed-in person's name, so Team Live Chat can admit the tagged team members too. */
   viewerName?: string;
 }) {
@@ -193,8 +271,9 @@ export default function PostCard({
   const when = timeAgo(post.publishedAt);
   const accountLine = post.accountType.charAt(0).toUpperCase() + post.accountType.slice(1);
   const pillText = look.pill.text(f, view).trim();
-  const text = (post.excerpt ?? "").replace(/\s*\n+\s*/g, " ").trim();
-  const truncated = text.endsWith("…");
+  const excerpt = (post.excerpt ?? "").trim();
+  // The feed cuts long text at 280 characters and ends it with "…".
+  const truncated = excerpt.endsWith("…");
   // The footer's plain-text engagement counts; the Like button below moves
   // the first number.
   const summary = [
@@ -204,12 +283,6 @@ export default function PostCard({
   ]
     .filter(Boolean)
     .join(" · ");
-
-  const open = (comment: boolean) => (event: React.MouseEvent) => {
-    if (!onOpen || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-    event.preventDefault();
-    onOpen(post.id, { comment });
-  };
 
   // Like / unlike: the button moves at once, the server's own answer wins,
   // and a failed call puts the previous state back and says so.
@@ -272,7 +345,15 @@ export default function PostCard({
   ) : null;
 
   const avatarShape = look.square ? "rounded-xl" : "rounded-full";
-  const isVerifiedAccount = post.accountType === "organization" || post.accountType === "institution";
+  // Two different facts, never conflated:
+  //   isEntity   - the poster is an organisation/institution
+  //   isVerified - the platform verified THAT body (drives the tick, the
+  //                "Domain verified" badge, and the pill's second home in the
+  //                chips row when the badge took the top-right slot)
+  // An unverified organisation is still an organisation, but it gets no tick.
+  const isVerified = post.author.verified;
+  // The body's own picture: a logo for an entity, a person's avatar otherwise.
+  const authorPicture = post.author.logoUrl ?? post.author.avatarUrl;
 
   return (
     <article
@@ -290,9 +371,9 @@ export default function PostCard({
     aria-label={`About ${post.author.displayName}`}
     className="flex shrink-0 cursor-pointer items-center rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
   >
-    {post.author.avatarUrl ? (
+    {authorPicture ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img loading="lazy" decoding="async" src={post.author.avatarUrl} alt="" className={`h-11 w-11 shrink-0 object-cover ${avatarShape}`} />
+              <img loading="lazy" decoding="async" src={authorPicture} alt="" className={`h-11 w-11 shrink-0 object-cover ${avatarShape}`} />
             ) : (
               <span
                 aria-hidden="true"
@@ -304,10 +385,17 @@ export default function PostCard({
   </button>
   <div className="flex min-w-0 flex-col">
               <div className="flex flex-wrap items-center gap-1.5">
-                <UserLink username={post.author.username} className="font-heading break-words text-[16px] sm:text-[17px] font-bold leading-tight text-ink">
-                    {post.author.displayName}
-                  </UserLink>
-                {isVerifiedAccount ? (
+                {/* The name opens the LEFT profile drawer, like the picture
+                    next to it: the profile is shown beside the feed, not in
+                    the middle of it. */}
+                <button
+                  type="button"
+                  onClick={() => setDrawer("author")}
+                  className="font-heading cursor-pointer break-words text-left text-[16px] font-bold leading-tight text-ink transition-colors hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:text-[17px]"
+                >
+                  {post.author.displayName}
+                </button>
+                {isVerified ? (
                   <svg
                     viewBox="0 0 24 24"
                     className="h-[17px] w-[17px] shrink-0 text-[#128807]"
@@ -333,7 +421,7 @@ export default function PostCard({
 
           {/* Top Right Badges */}
           <div className="flex items-center gap-2 self-start sm:self-auto">
-            {isVerifiedAccount ? (
+            {isVerified ? (
               <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#128807]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#128807]" />
                 Domain verified
@@ -353,12 +441,8 @@ export default function PostCard({
                 <span>{pillText}</span>
               </span>
             ) : null}
-            {/* Connect with the author, right on the card (another individual's post only).
-                Every card's status comes from one batched request for the whole page. */}
-            {post.accountType === "individual" && post.mine !== true && post.author.profile?.id ? (
-              <div className="relative z-10">
-                <ConnectButton userId={post.author.profile.id} name={post.author.displayName} size="sm" />
-              </div>
+            {post.mine ? (
+              <PostOptionsMenu postId={post.id} postTitle={post.title ?? typeName} onDelete={onDelete} />
             ) : null}
           </div>
         </div>
@@ -398,7 +482,7 @@ export default function PostCard({
           <span className="rounded-full bg-[#EEF2FF] text-primary border border-[#C7D2FE] px-2.5 py-0.5 text-xs font-semibold">
             {typeName}
           </span>
-          {pillText && isVerifiedAccount ? (
+          {pillText && isVerified ? (
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs ${TONE[look.pill.tone]} ${
                 look.pill.mono ? "tabular-nums font-semibold" : "font-semibold"
@@ -433,24 +517,16 @@ export default function PostCard({
         {/* Title and Excerpt */}
         <div className="flex flex-col gap-2">
           <h3 className="font-heading break-words text-xl sm:text-[22px] font-bold leading-snug tracking-tight text-ink">
+            {/* The post reads in place on the feed; the title is a plain link to the post's own
+                page (attachments, document access) - no popup, and the rest of the card is not a link. */}
             <Link
               href={`/post/${post.id}`}
-              onClick={open(false)}
-              className="transition-colors after:absolute after:inset-0 after:content-[''] hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              className="transition-colors hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               {post.title ?? "Open post"}
             </Link>
           </h3>
-          {text ? (
-            <p className="line-clamp-3 break-words whitespace-pre-line text-[15px] leading-relaxed text-[#464555]">
-              {text}
-            </p>
-          ) : null}
-          {truncated ? (
-            <span aria-hidden="true" className="text-[13px] font-semibold text-primary">
-              Read more
-            </span>
-          ) : null}
+          {excerpt ? <PostText postId={post.id} excerpt={excerpt} truncated={truncated} /> : null}
         </div>
 
         {/* Pictures straight in the post, below its text and never cropped;
@@ -563,8 +639,8 @@ export default function PostCard({
           </div>
         ) : null}
 
-        {/* Tags, with "Edit Project" at the right on the author's own post */}
-        {tags.length > 0 || post.mine ? (
+        {/* Tags; the author's own post carries its options menu in the header. */}
+        {tags.length > 0 ? (
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             {tags.length > 0 ? (
               <ul aria-label="Tags" className="flex flex-wrap items-center gap-1.5">
@@ -580,17 +656,6 @@ export default function PostCard({
             ) : (
               <span aria-hidden="true" className="min-w-0" />
             )}
-            {/* Only the post's own author ever sees this: the server answers
-                `mine` (its currentUserId === post.authorId), never either id. */}
-            {post.mine ? (
-              <Link
-                href={`/create?draft=${post.id}`}
-                className="relative z-10 inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-line-strong bg-white px-3 py-1.5 text-[13px] font-semibold text-ink shadow-sm transition hover:border-[#b8b3ff] hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                <Glyph d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" className="h-3.5 w-3.5" />
-                Edit Project
-              </Link>
-            ) : null}
           </div>
         ) : null}
 
@@ -641,6 +706,14 @@ export default function PostCard({
             </span>
           ) : null}
         </div>
+        {/* One-click Apply on an individual's job or internship opening (OpeningApplyButton). */}
+        <OpeningApplyButton
+          postId={post.id}
+          postType={post.postType}
+          accountType={post.accountType}
+          mine={post.mine}
+          applied={post.applied}
+        />
       </div>
 
       {/* The left slide-over: the ONE profile drawer (the same one the

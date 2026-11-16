@@ -4,16 +4,24 @@ import type { Readable } from 'node:stream';
 
 import {
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   InternalServerErrorException,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 
+import { AuditService } from '../../audit/audit.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  type AttachmentAccess,
+  DOCUMENT_ACCESS_ERRORS,
+  mayDownloadDirectly,
+} from '../document-access/document-access.policy';
 import { MALWARE_SCANNER, type MalwareScanner, type ScanVerdict } from '../../storage/malware-scanner';
 import {
   OBJECT_STORAGE,
@@ -50,6 +58,8 @@ export interface AttachmentView {
   sizeBytes: number;
   uploadedAt: Date;
   scanStatus: ScanStatus;
+  /** open | on_request - the reader UI shows "Request access" for on_request. */
+  access: AttachmentAccess;
 }
 
 export interface AttachmentDownload {
@@ -67,6 +77,8 @@ interface AttachmentRow {
   contentType: string;
   sizeBytes: number;
   createdAt: Date;
+  /** Absent only in old test fixtures; treated as 'open'. */
+  access?: string;
 }
 
 const toView = (row: AttachmentRow, scanStatus: ScanStatus): AttachmentView => ({
@@ -77,6 +89,7 @@ const toView = (row: AttachmentRow, scanStatus: ScanStatus): AttachmentView => (
   sizeBytes: row.sizeBytes,
   uploadedAt: row.createdAt,
   scanStatus,
+  access: row.access === 'on_request' ? 'on_request' : 'open',
 });
 
 /**
@@ -94,6 +107,7 @@ export class PostAttachmentsService {
     private readonly access: PostAccessService,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
     @Inject(MALWARE_SCANNER) private readonly scanner: MalwareScanner,
+    @Optional() private readonly audit?: AuditService,
   ) {}
 
   /**
@@ -217,15 +231,68 @@ export class PostAttachmentsService {
   /**
    * A published post's attachment for a signed-in reader (M2-5-PST-09). Same
    * rule as the owner route: only clean files are ever read, whoever asks.
+   * An 'on_request' file is refused (403) to everyone but the post's
+   * managers; readers go through document access (request -> token).
    */
-  async downloadForFeed(postId: string, attachmentId: string): Promise<AttachmentDownload> {
+  async downloadForFeed(postId: string, attachmentId: string, viewerUserId: string): Promise<AttachmentDownload> {
     // Scoped to the post the caller was authorised for: an attachment id from
     // another post is "not found", however it was obtained.
     const row = await this.prisma.postAttachment.findFirst({
       where: { id: attachmentId, postId },
+      include: { post: { select: { id: true, accountType: true, accountId: true } } },
     });
     if (!row) throw new NotFoundException(ATTACHMENT_ERRORS.NOT_FOUND);
+    if (row.access === 'on_request') {
+      const isManager = await this.access.canManage(viewerUserId, row.post);
+      if (!mayDownloadDirectly(row.access, isManager)) {
+        throw new ForbiddenException(DOCUMENT_ACCESS_ERRORS.REQUEST_REQUIRED);
+      }
+    }
     return this.readClean(row);
+  }
+
+  /**
+   * The clean bytes of one attachment with NO reader check. Only the document
+   * access service calls it, after it has verified a download token and a
+   * live grant (or that the caller manages the post).
+   */
+  async readForGrant(postId: string, attachmentId: string): Promise<AttachmentDownload> {
+    const row = await this.prisma.postAttachment.findFirst({ where: { id: attachmentId, postId } });
+    if (!row) throw new NotFoundException(ATTACHMENT_ERRORS.NOT_FOUND);
+    return this.readClean(row);
+  }
+
+  /**
+   * The owner chooses who may read a file: everyone who can see the post
+   * ('open'), or only people they approve ('on_request'). Switching back to
+   * 'open' keeps existing requests; they simply stop mattering.
+   */
+  async setAccess(
+    userId: string,
+    postId: string,
+    attachmentId: string,
+    access: AttachmentAccess,
+    sessionId?: string,
+  ): Promise<AttachmentView> {
+    const row = await this.findAttachment(userId, postId, attachmentId);
+    const previous = row.access === 'on_request' ? 'on_request' : 'open';
+    const updated =
+      previous === access
+        ? row
+        : await this.prisma.postAttachment.update({ where: { id: row.id }, data: { access } });
+    if (previous !== access && this.audit) {
+      await this.audit.logAction({
+        actorId: userId,
+        actorType: 'user',
+        action: 'attachment_access_change',
+        entityType: 'post_attachment',
+        entityId: row.id,
+        sessionId,
+        oldValue: { access: previous },
+        newValue: { access },
+      });
+    }
+    return toView(updated, await this.statusOf(updated.storageRef));
   }
 
   private async readClean(row: AttachmentRow): Promise<AttachmentDownload> {

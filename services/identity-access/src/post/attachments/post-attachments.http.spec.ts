@@ -226,6 +226,8 @@ describeStack('Post attachments (HTTP)', () => {
           sizeBytes: PDF.length,
           uploadedAt: expect.any(String),
           scanStatus: 'pending',
+          // A new file is open to every reader until its owner says otherwise.
+          access: 'open',
         },
       });
 

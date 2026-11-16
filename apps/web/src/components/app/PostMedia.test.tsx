@@ -21,14 +21,49 @@ describe('PostMedia: whole pictures in the post, documents as the file count lin
     expect(picture.className).toMatch(/h-auto/);
   });
 
-  it('lays out three images as one wide tile and two below, each whole', () => {
+  it('lays two or more pictures out as a carousel, each whole', () => {
     media([img('a'), img('b'), img('c')]);
-    const buttons = within(screen.getByTestId('post-images')).getAllByRole('button');
-    expect(buttons).toHaveLength(3);
-    expect(buttons[0].parentElement?.className).toMatch(/col-span-2/);
-    for (const picture of within(screen.getByTestId('post-images')).getAllByRole('img')) {
+    const pictures = within(screen.getByTestId('post-images')).getAllByRole('img');
+    expect(pictures).toHaveLength(3);
+    for (const picture of pictures) {
       expect(picture.className).toMatch(/object-contain/);
+      expect(picture.className).not.toMatch(/object-cover/);
+      // The picture keeps its own shape: the post is as tall as the picture asks for.
+      expect(picture.className).toMatch(/h-auto/);
     }
+  });
+
+  it('moves through the pictures with the arrows and the dots', () => {
+    media([img('a'), img('b'), img('c')]);
+    const box = screen.getByTestId('post-images');
+    expect(within(box).getByRole('button', { name: 'Go to picture 1 of 3' })).toHaveAttribute('aria-current', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next picture' }));
+    expect(within(box).getByRole('button', { name: 'Go to picture 2 of 3' })).toHaveAttribute('aria-current', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Previous picture' }));
+    expect(within(box).getByRole('button', { name: 'Go to picture 1 of 3' })).toHaveAttribute('aria-current', 'true');
+
+    fireEvent.click(within(box).getByRole('button', { name: 'Go to picture 3 of 3' }));
+    expect(within(box).getByRole('button', { name: 'Go to picture 3 of 3' })).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('goes round the ends and follows a swipe', () => {
+    media([img('a'), img('b')]);
+    const box = screen.getByTestId('post-images');
+
+    // Back from the first picture comes the last one.
+    fireEvent.click(screen.getByRole('button', { name: 'Previous picture' }));
+    expect(within(box).getByRole('button', { name: 'Go to picture 2 of 2' })).toHaveAttribute('aria-current', 'true');
+
+    // A drag to the left moves forward, a drag to the right moves back.
+    fireEvent.touchStart(box, { touches: [{ clientX: 200 }] });
+    fireEvent.touchEnd(box, { changedTouches: [{ clientX: 60 }] });
+    expect(within(box).getByRole('button', { name: 'Go to picture 1 of 2' })).toHaveAttribute('aria-current', 'true');
+
+    fireEvent.touchStart(box, { touches: [{ clientX: 60 }] });
+    fireEvent.touchEnd(box, { changedTouches: [{ clientX: 220 }] });
+    expect(within(box).getByRole('button', { name: 'Go to picture 2 of 2' })).toHaveAttribute('aria-current', 'true');
   });
 
   it('opens a picture in the full-size viewer and closes it with Escape', () => {
@@ -42,10 +77,10 @@ describe('PostMedia: whole pictures in the post, documents as the file count lin
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('shows four tiles and "+N" for more than four images', () => {
+  it('keeps every picture in the carousel, however many there are', () => {
     media(['a', 'b', 'c', 'd', 'e', 'f'].map((id) => img(id)));
-    expect(within(screen.getByTestId('post-images')).getAllByRole('img')).toHaveLength(4);
-    expect(screen.getByText('+2')).toBeInTheDocument();
+    expect(within(screen.getByTestId('post-images')).getAllByRole('img')).toHaveLength(6);
+    expect(screen.queryByText('+2')).toBeNull();
   });
 
   it('counts a PDF and a DOCX as files attached, never as pictures', () => {

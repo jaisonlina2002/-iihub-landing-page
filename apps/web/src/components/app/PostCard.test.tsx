@@ -9,8 +9,10 @@ const fetchComments = jest.fn();
 const fetchCommentPage = jest.fn();
 const fetchReplies = jest.fn().mockResolvedValue({ comments: [], nextCursor: null });
 const setLike = jest.fn();
+const fetchPostDetail = jest.fn();
 jest.mock('@/lib/api/engagement', () => ({
   ...jest.requireActual('@/lib/api/engagement'),
+  fetchPostDetail: (...a: unknown[]) => fetchPostDetail(...a),
   addComment: (...a: unknown[]) => addComment(...a),
   fetchComments: (...a: unknown[]) => fetchComments(...a),
   fetchCommentPage: (...a: unknown[]) => fetchCommentPage(...a),
@@ -41,7 +43,7 @@ const base: FeedPost = {
   excerpt: 'A 24-hour build sprint.',
   tags: ['agri', 'iot'],
   publishedAt: '2026-10-30T10:00:00.000Z',
-  author: { displayName: 'Asha Rao', avatarUrl: null, username: 'asha.rao' },
+  author: { displayName: 'Asha Rao', avatarUrl: null, username: 'asha.rao', logoUrl: null, verified: false },
   details: {},
     stats: { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false },
 };
@@ -123,13 +125,14 @@ describe('PostCard: a published post drawn by its type', () => {
     expect(within(article).getByRole('list', { name: 'Tags' })).toHaveTextContent('#agri');
     // No fields, no stat tiles, no button: nothing is invented.
     expect(within(article).queryAllByRole('definition')).toHaveLength(0);
-      // The card's own links: the author's name (their profile), the title
-      // (the post) and Comment.
+      // The card's own links: the title (the post) and Comment. The author's
+      // name is not a link any more: it opens the LEFT profile drawer, like
+      // the picture next to it.
       expect(within(article).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
-        '/profile/asha.rao',
         '/post/p1',
         '/post/p1#comments',
       ]);
+      expect(within(article).getByRole('button', { name: 'Asha Rao' })).toBeInTheDocument();
   });
 
   it('never makes a button from a link that is not http(s)', () => {
@@ -160,22 +163,24 @@ describe('PostCard: a published post drawn by its type', () => {
   });
 });
 
-describe('PostCard: Edit Project, only for the post’s own author', () => {
-  it('is shown to the author with the editor link, and never to anyone else', () => {
+describe('PostCard: post options (Edit, Delete Post), only for the post’s own author', () => {
+  it('is shown to the author, and never to anyone else', () => {
     const other = card({});
-    expect(screen.queryByRole('link', { name: /Edit Project/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Post options' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Edit/ })).toBeNull();
     other.unmount();
 
     const own = card({ mine: true });
-    const edit = screen.getByRole('link', { name: 'Edit Project' });
-    expect(edit).toHaveAttribute('href', '/create?draft=p1');
-    // The tags keep their place; the button sits at the right of the row.
-    expect(within(edit.closest('div') as HTMLElement).getByRole('list', { name: 'Tags' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Post options' }));
+    // Role-neutral wording: "Edit", never "Edit Project".
+    expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveAttribute('href', '/create?draft=p1');
+    expect(screen.getByRole('menuitem', { name: 'Delete Post' })).toBeInTheDocument();
+    expect(screen.queryByText('Edit Project')).toBeNull();
     own.unmount();
 
     // The server's explicit "not yours" hides it the same way.
     card({ mine: false });
-    expect(screen.queryByRole('link', { name: /Edit Project/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Post options' })).toBeNull();
   });
 });
 
@@ -189,6 +194,8 @@ describe('PostCard: the left profile drawer', () => {
       displayName: 'Asha Rao',
       avatarUrl: null,
       username: 'asha.rao',
+      logoUrl: null,
+      verified: false,
       profile: {
         username: 'asha.r',
         bio: 'Builds soil sensors for small farms.',
@@ -352,8 +359,8 @@ describe('PostCard: the mentor pill and the Team Project badge', () => {
 });
 
 describe('PostCard: the five-tab workspace', () => {
-  it('carries the five prototype tabs, defaulting to Public Reviews with its observation input', () => {
-    card({});
+  it('carries the five prototype tabs on a project post, defaulting to Public Reviews with its observation input', () => {
+    card({ postType: 'ug_stem_project' });
     const tablist = screen.getByRole('tablist', { name: 'Project workspace' });
     const tabs = within(tablist).getAllByRole('tab');
     expect(tabs.map((tab) => tab.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
@@ -366,36 +373,36 @@ describe('PostCard: the five-tab workspace', () => {
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
 
     // The default panel is Public Reviews, with its input field.
-    expect(screen.getByRole('textbox', { name: 'Post a peer review observation' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Peer review' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Send review' })).toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: 'Type team sync updates' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Team update' })).toBeNull();
   });
 
   it('switches the panel below on click and keeps what each panel was given', async () => {
     addComment.mockResolvedValue(saved('Crisp RF budget for the array.'));
     // The author: Team Live Chat is open to them.
-    card({ mine: true });
+    card({ postType: 'ug_stem_project', mine: true });
     const type = 'Crisp RF budget for the array.';
 
     fireEvent.click(screen.getByRole('tab', { name: /Team Live Chat/ }));
     expect(screen.getByRole('tab', { name: /Team Live Chat/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: /Public Reviews/ })).toHaveAttribute('aria-selected', 'false');
-    expect(screen.queryByRole('textbox', { name: 'Post a peer review observation' })).toBeNull();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Type team sync updates' }), {
+    expect(screen.queryByRole('textbox', { name: 'Peer review' })).toBeNull();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Team update' }), {
       target: { value: 'Motor drivers arrived.' },
     });
 
     // Back to Public Reviews: the chat kept its text, the input is back.
     fireEvent.click(screen.getByRole('tab', { name: /Public Reviews/ }));
-    expect(screen.queryByRole('textbox', { name: 'Type team sync updates' })).toBeNull();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Post a peer review observation' }), {
+    expect(screen.queryByRole('textbox', { name: 'Team update' })).toBeNull();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Peer review' }), {
       target: { value: type },
     });
 
     fireEvent.click(screen.getByRole('tab', { name: /Team Live Chat/ }));
-    expect(screen.getByRole('textbox', { name: 'Type team sync updates' })).toHaveValue('Motor drivers arrived.');
+    expect(screen.getByRole('textbox', { name: 'Team update' })).toHaveValue('Motor drivers arrived.');
     fireEvent.click(screen.getByRole('tab', { name: /Public Reviews/ }));
-    expect(screen.getByRole('textbox', { name: 'Post a peer review observation' })).toHaveValue(type);
+    expect(screen.getByRole('textbox', { name: 'Peer review' })).toHaveValue(type);
 
     // An observation is sent from the one input and listed above it.
     await act(async () => {
@@ -404,14 +411,14 @@ describe('PostCard: the five-tab workspace', () => {
     expect(addComment).toHaveBeenCalledWith('p1', 'Crisp RF budget for the array.');
     const sent = await screen.findByText('Crisp RF budget for the array.');
     expect(sent.closest('li')).toHaveTextContent('You:');
-    expect(screen.getByRole('textbox', { name: 'Post a peer review observation' })).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: 'Peer review' })).toHaveValue('');
   });
 
   it('keeps a review out of the list, and the text in the box, when it could not be saved', async () => {
     addComment.mockReset();
     addComment.mockRejectedValue(new Error('Session expired'));
     card({});
-    fireEvent.change(screen.getByRole('textbox', { name: 'Post a peer review observation' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Peer review' }), {
       target: { value: 'Will not save' },
     });
     await act(async () => {
@@ -420,7 +427,7 @@ describe('PostCard: the five-tab workspace', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Your review was not posted');
     expect(screen.queryByText('Will not save', { selector: 'li *, li' })).toBeNull();
-    expect(screen.getByRole('textbox', { name: 'Post a peer review observation' })).toHaveValue('Will not save');
+    expect(screen.getByRole('textbox', { name: 'Peer review' })).toHaveValue('Will not save');
   });
 
   it('raises the card comment count when a review is saved', async () => {
@@ -429,7 +436,7 @@ describe('PostCard: the five-tab workspace', () => {
     card({});
     expect(screen.queryByText('1 review')).toBeNull();
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Post a peer review observation' }), { target: { value: 'Counted' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Peer review' }), { target: { value: 'Counted' } });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Send review' }));
     });
@@ -450,36 +457,80 @@ describe('PostCard: the five-tab workspace', () => {
     expect(screen.queryByRole('button', { name: 'Show 1 review' })).toBeNull();
   });
 
-  it('never opens the post when a tab, a panel or its input is clicked', () => {
-    const onOpen = jest.fn();
-    render(<PostCard post={{ ...base, mine: true }} onOpen={onOpen} />);
-    for (const name of [/Team Live Chat/, /Research Blogs/, /Code & Document Hub/, /Share & Promote/, /Public Reviews/]) {
-      fireEvent.click(screen.getByRole('tab', { name }));
-    }
-    fireEvent.click(screen.getByRole('textbox', { name: 'Post a peer review observation' }));
-    expect(onOpen).not.toHaveBeenCalled();
-    // The title still opens it.
-    fireEvent.click(screen.getByRole('link', { name: 'AgriTech Sprint' }));
-    expect(onOpen).toHaveBeenCalledWith('p1', { comment: false });
+  it('reads in place: the card is not one big link, and only the title links to the post page', () => {
+    card({ postType: 'ug_stem_project', mine: true });
+    const title = screen.getByRole('link', { name: 'AgriTech Sprint' });
+    expect(title).toHaveAttribute('href', '/post/p1');
+    // No full-card overlay: the title link no longer stretches over the whole card.
+    expect(title.className).not.toMatch(/after:absolute|after:inset-0/);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  describe('Read more', () => {
+    beforeEach(() => fetchPostDetail.mockReset());
+
+    it('shows no Read more for a short text', () => {
+      card({ excerpt: 'A 24-hour build sprint.' });
+      expect(screen.queryByRole('button', { name: 'Read more' })).toBeNull();
+    });
+
+    it('loads the full text of a cut post and opens it in the feed, then folds it again', async () => {
+      const cut = `${'Soil sensors across forty farms. '.repeat(8).slice(0, 279)}…`;
+      fetchPostDetail.mockResolvedValue({
+        status: 'ready',
+        post: { ...base, body: 'Soil sensors across forty farms.\n\nThe full write-up, every paragraph.' },
+      });
+      card({ excerpt: cut });
+
+      const more = screen.getByRole('button', { name: 'Read more' });
+      expect(more).toHaveAttribute('aria-expanded', 'false');
+      await act(async () => {
+        fireEvent.click(more);
+      });
+
+      expect(fetchPostDetail).toHaveBeenCalledWith('p1');
+      expect(screen.getByText(/The full write-up, every paragraph\./)).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      const less = screen.getByRole('button', { name: 'Show less' });
+      expect(less).toHaveAttribute('aria-expanded', 'true');
+
+      fireEvent.click(less);
+      expect(screen.queryByText(/The full write-up/)).toBeNull();
+      // Opening again uses the text already loaded.
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Read more' }));
+      });
+      expect(fetchPostDetail).toHaveBeenCalledTimes(1);
+    });
+
+    it('says so, and stays folded, when the full text cannot be loaded', async () => {
+      fetchPostDetail.mockResolvedValue({ status: 'error', message: 'down' });
+      card({ excerpt: `${'x'.repeat(280)}…` });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Read more' }));
+      });
+      expect(screen.getByRole('alert')).toHaveTextContent('The full text could not be loaded.');
+      expect(screen.getByRole('button', { name: 'Read more' })).toHaveAttribute('aria-expanded', 'false');
+    });
   });
 
   it('locks Team Live Chat for anyone outside the team', () => {
-    card({ mine: false, details: { teamMembers: 'Rohan Sharma (Mechatronics)' } });
+    card({ postType: 'ug_stem_project', mine: false, details: { teamMembers: 'Rohan Sharma (Mechatronics)' } });
     fireEvent.click(screen.getByRole('tab', { name: /Team Live Chat/ }));
     expect(screen.getByText('Team Live Chat is private')).toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: 'Type team sync updates' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Team update' })).toBeNull();
   });
 
   it('opens Team Live Chat to a tagged team member', () => {
     render(
       <PostCard
-        post={{ ...base, mine: false, details: { teamMembers: 'Rohan Sharma (Mechatronics), Vikram Malhotra' } }}
+        post={{ ...base, postType: 'ug_stem_project', mine: false, details: { teamMembers: 'Rohan Sharma (Mechatronics), Vikram Malhotra' } }}
         viewerName="vikram malhotra"
       />,
     );
     fireEvent.click(screen.getByRole('tab', { name: /Team Live Chat/ }));
     expect(screen.queryByText('Team Live Chat is private')).toBeNull();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Type team sync updates' }), { target: { value: 'PCB v2 ordered.' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Team update' }), { target: { value: 'PCB v2 ordered.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send team update' }));
     expect(screen.getByText('PCB v2 ordered.')).toBeInTheDocument();
   });
@@ -508,7 +559,7 @@ describe('PostCard: the five-tab workspace', () => {
   });
 
   it('says so when a post has nothing for the blogs and hub panels', () => {
-    card({ details: {} });
+    card({ postType: 'ug_stem_project', details: {} });
     fireEvent.click(screen.getByRole('tab', { name: /Research Blogs/ }));
     expect(screen.getByText(/No research blogs or notes/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /Code & Document Hub/ }));
@@ -523,6 +574,25 @@ describe('PostCard: the five-tab workspace', () => {
     );
     expect(screen.getByRole('link', { name: /LinkedIn/ }).getAttribute('href')).toMatch(/^https:\/\/www\.linkedin\.com\//);
     expect(screen.getByRole('link', { name: /WhatsApp/ }).getAttribute('href')).toMatch(/^https:\/\/wa\.me\//);
+  });
+
+  it('shows only Public Reviews and Share & Promote on job and internship openings', () => {
+    for (const postType of ['job_opening', 'internship_opening']) {
+      const view = card({ postType, details: { company: 'Acme', applyLink: 'https://acme.example/apply' } });
+      const tabs = within(screen.getByRole('tablist', { name: 'Project workspace' })).getAllByRole('tab');
+      expect(tabs.map((tab) => tab.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['💬 Public Reviews', '📣 Share & Promote']);
+      // The apply action and the review box stay.
+      expect(screen.getByRole('link', { name: /^Apply now/ })).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Peer review' })).toBeInTheDocument();
+      view.unmount();
+    }
+  });
+
+  it('keeps the workspace off other non-project types too (a hackathon)', () => {
+    card({});
+    expect(screen.queryByRole('tab', { name: /Team Live Chat/ })).toBeNull();
+    expect(screen.queryByRole('tab', { name: /Research Blogs/ })).toBeNull();
+    expect(screen.queryByRole('tab', { name: /Code & Document Hub/ })).toBeNull();
   });
 
   it('moves between tabs with the arrow keys', () => {
@@ -594,14 +664,52 @@ describe('PostCard: the Like button', () => {
     expect(screen.getByText('2 likes')).toBeInTheDocument();
   });
 
-  it('never opens the post when the Like button is clicked', async () => {
+  it('likes in place: clicking Like opens nothing', async () => {
     setLike.mockReset();
     setLike.mockResolvedValue(stats(1, true));
-    const onOpen = jest.fn();
-    render(<PostCard post={{ ...base }} onOpen={onOpen} />);
+    render(<PostCard post={{ ...base }} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Like, 0' }));
     await waitFor(() => expect(setLike).toHaveBeenCalledWith('p1', true));
-    expect(onOpen).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe("PostCard: the verified tick and the logo are the server's facts", () => {
+  const orgPost = (author: Partial<FeedPost['author']>): Partial<FeedPost> => ({
+    accountType: 'organization',
+    author: { displayName: 'Acme Labs', avatarUrl: null, username: null, logoUrl: null, verified: false, ...author },
+  });
+
+  it('draws the tick and "Domain verified" only when the body is verified', () => {
+    card(orgPost({ verified: true }));
+    expect(screen.getByTitle('Verified Entity')).toBeInTheDocument();
+    expect(screen.getByText('Domain verified')).toBeInTheDocument();
+  });
+
+  it('never draws them for an unverified organisation — account type alone proves nothing', () => {
+    card(orgPost({ verified: false }));
+    expect(screen.queryByTitle('Verified Entity')).toBeNull();
+    expect(screen.queryByText('Domain verified')).toBeNull();
+  });
+
+  it('never draws them for a person either', () => {
+    card({ accountType: 'individual', author: { displayName: 'Asha Rao', avatarUrl: null, username: null, logoUrl: null, verified: false } });
+    expect(screen.queryByTitle('Verified Entity')).toBeNull();
+    expect(screen.queryByText('Domain verified')).toBeNull();
+    expect(screen.queryByText('Connect')).toBeNull();
+  });
+
+  it("shows the body logo when it has one, instead of a person's avatar slot", () => {
+    const { container } = card(orgPost({ logoUrl: 'https://cdn.test/acme.png' }));
+    expect(container.querySelector('img')).toHaveAttribute('src', 'https://cdn.test/acme.png');
+  });
+
+  it("falls back to the avatar when there is no logo (a person's picture)", () => {
+    const { container } = card({
+      accountType: 'individual',
+      author: { displayName: 'Asha Rao', avatarUrl: 'https://cdn.test/asha.png', username: null, logoUrl: null, verified: false },
+    });
+    expect(container.querySelector('img')).toHaveAttribute('src', 'https://cdn.test/asha.png');
   });
 });
