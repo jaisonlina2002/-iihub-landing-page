@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { addComment, fetchComments, type PostComment } from "@/lib/api/engagement";
@@ -395,14 +394,6 @@ export default function PostCardTabs({
               onSend={() => void sendReview()}
               sendLabel="Send review"
             />
-            <Link
-              href={`${postPath}#comments`}
-              className="inline-block text-xs font-semibold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              {comments > 0
-                ? `See all ${comments} ${comments === 1 ? "review" : "reviews"}`
-                : "Open the full discussion"}
-            </Link>
           </>
         ) : null}
 

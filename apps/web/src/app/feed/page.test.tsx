@@ -160,6 +160,16 @@ describe('feed page (M2-5-PST-09)', () => {
     expect(screen.getByTestId('my-drafts-pill')).toHaveAttribute('aria-selected', 'false');
   });
 
+  it('opens a post as a page, never as a popup over the feed', () => {
+    setState({ posts: [feedPost], total: 1, status: 'ready' });
+    // The post-opened-as-a-popup (PostModal) is deleted, not merely unrendered;
+    // src/app/feed/post-popup.audit.test.ts fails the build if a merge brings
+    // the component back, and this pins the card's own behaviour.
+    expect(screen.queryByTestId('post-modal')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Campus hackathon' })).toHaveAttribute('href', '/post/p1');
+  });
+
   it('has the three columns: profile on the left, the feed, and the side panels on the right', () => {
     setState({ posts: [feedPost], total: 1, status: 'ready' });
     expect(screen.getByRole('complementary', { name: 'Your profile' })).toBeInTheDocument();

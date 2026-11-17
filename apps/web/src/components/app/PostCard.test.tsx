@@ -125,12 +125,12 @@ describe('PostCard: a published post drawn by its type', () => {
     expect(within(article).getByRole('list', { name: 'Tags' })).toHaveTextContent('#agri');
     // No fields, no stat tiles, no button: nothing is invented.
     expect(within(article).queryAllByRole('definition')).toHaveLength(0);
-      // The card's own links: the title (the post) and Comment. The author's
+      // The card's own link is the title (the post) alone: the jump link out
+      // to the full discussion is gone with the post popup. The author's
       // name is not a link any more: it opens the LEFT profile drawer, like
       // the picture next to it.
       expect(within(article).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
         '/post/p1',
-        '/post/p1#comments',
       ]);
       expect(within(article).getByRole('button', { name: 'Asha Rao' })).toBeInTheDocument();
   });
@@ -464,6 +464,18 @@ describe('PostCard: the five-tab workspace', () => {
     // No full-card overlay: the title link no longer stretches over the whole card.
     expect(title.className).not.toMatch(/after:absolute|after:inset-0/);
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('offers no link out to the full discussion, in either comment state', () => {
+    // The "Open the full discussion" / "See all N reviews" jump link was
+    // removed together with the post popup: comments are read in the card or
+    // on the post's own page, never through an extra option here. Guards the
+    // link against coming back with a merge.
+    const stats = (comments: number) => ({ likes: 0, comments, reshares: 0, liked: false, reshared: false });
+    card({ postType: 'ug_stem_project', stats: stats(0) });
+    card({ postType: 'ug_stem_project', stats: stats(3) });
+    expect(screen.queryByText(/full discussion/i)).toBeNull();
+    expect(screen.queryByRole('link', { name: /See all \d+ reviews?/ })).toBeNull();
   });
 
   describe('Read more', () => {
