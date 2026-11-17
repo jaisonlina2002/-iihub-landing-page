@@ -31,7 +31,7 @@ jest.mock('@/lib/api/network', () => ({
   acceptConnection: (...a: unknown[]) => acceptConnection(...a),
   declineConnection: jest.fn(),
   withdrawConnection: jest.fn(),
-  WITHDRAW_COOLDOWN_DAYS: 15,
+  WITHDRAW_COOLDOWN_DAYS: 7,
   unfollowOrg: (...a: unknown[]) => unfollowOrg(...a),
   fetchSuggestions: (...a: unknown[]) => fetchSuggestions(...a),
   fetchBlocked: (...a: unknown[]) => fetchBlocked(...a),
@@ -99,7 +99,7 @@ describe('My network page', () => {
 
     await userEvent.click(screen.getByRole('tab', { name: 'Requests' }));
     // How they know you, checked against your own profile.
-    expect(await screen.findByText('Worked at Zoho')).toBeInTheDocument();
+    expect(await screen.findByText('Worked together at Zoho')).toBeInTheDocument();
     expect(screen.getByText('On your profile too')).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: 'Accept' }));
     expect(acceptConnection).toHaveBeenCalledWith('r1');
@@ -223,7 +223,7 @@ describe('My network page', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Requests' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Withdraw' }));
     expect(withdrawConnection).not.toHaveBeenCalled();
-    expect(screen.getByRole('alertdialog', { name: 'Withdraw request to Person 5' })).toHaveTextContent(/for 15 days/);
+    expect(screen.getByRole('alertdialog', { name: 'Withdraw request to Person 5' })).toHaveTextContent(/for 7 days/);
 
     await userEvent.click(screen.getByRole('button', { name: 'Keep request' }));
     expect(screen.getByText('Person 5')).toBeInTheDocument();

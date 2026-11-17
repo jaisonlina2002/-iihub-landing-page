@@ -188,7 +188,7 @@ function PersonConnectButton({
           </span>
         ) : null}
 
-        {status.state === 'none' && !status.retryAfter && !howMet ? (
+        {status.state === 'none' && !status.retryAfter ? (
           <button
             type="button"
             disabled={busy !== null}

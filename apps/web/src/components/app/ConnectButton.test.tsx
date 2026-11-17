@@ -23,7 +23,7 @@ jest.mock('@/lib/api/network', () => ({
   fetchRelationshipStatus: (...a: unknown[]) => fetchRelationshipStatus(...a),
   sendConnectionRequest: (...a: unknown[]) => sendConnectionRequest(...a),
   withdrawConnection: (...a: unknown[]) => withdrawConnection(...a),
-  WITHDRAW_COOLDOWN_DAYS: 15,
+  WITHDRAW_COOLDOWN_DAYS: 7,
   acceptConnection: (...a: unknown[]) => acceptConnection(...a),
   declineConnection: (...a: unknown[]) => declineConnection(...a),
   fetchHowMetContext: (...a: unknown[]) => fetchHowMetContext(...a),
@@ -105,17 +105,17 @@ describe('ConnectButton', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: 'Withdraw request' }));
     await userEvent.click(screen.getByRole('button', { name: 'Withdraw' }));
     expect(withdrawConnection).toHaveBeenCalledWith('c1');
-    // Held back for 15 days: no Connect button, the date instead.
+    // Held back for 7 days: no Connect button, the date instead.
     expect(await screen.findByText(/Connect from/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
   });
 
-  it('warns that a withdrawal holds the sender back for 15 days', async () => {
+  it('warns that a withdrawal holds the sender back for 7 days', async () => {
     fetchRelationshipStatus.mockResolvedValue({ state: 'outgoing', id: 'c1' });
     render(<ConnectButton userId="u1" name="Asha" />);
     await userEvent.click(await screen.findByRole('button', { name: 'More options for your request to Asha' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Withdraw request' }));
-    expect(screen.getByRole('alertdialog', { name: 'Withdraw request' })).toHaveTextContent(/can't invite Asha again for 15 days/);
+    expect(screen.getByRole('alertdialog', { name: 'Withdraw request' })).toHaveTextContent(/can't invite Asha again for 7 days/);
   });
 
   it('says from when a held-back sender may connect again', async () => {

@@ -647,22 +647,23 @@ function SuggestionsTab() {
                     <Clock3 className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
                     Request sent
                   </span>
-                ) : asking?.userId === item.user.id ? (
-                  <div className="text-left">
-                    <HowMetCard
-                      name={item.user.fullName}
-                      context={asking.context}
-                      busy={busy === item.user.id}
-                      error={error}
-                      onCancel={() => setAsking(null)}
-                      onSend={(answer) => send(item, answer)}
-                    />
-                  </div>
                 ) : (
-                  <button type="button" disabled={busy === item.user.id} className={`${OUTLINE} w-full`} onClick={() => connect(item)}>
-                    <UserPlus className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
-                    Connect
-                  </button>
+                  <>
+                    <button type="button" disabled={busy === item.user.id} className={`${OUTLINE} w-full`} onClick={() => connect(item)}>
+                      <UserPlus className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
+                      Connect
+                    </button>
+                    {asking?.userId === item.user.id ? (
+                      <HowMetCard
+                        name={item.user.fullName}
+                        context={asking.context}
+                        busy={busy === item.user.id}
+                        error={error}
+                        onCancel={() => setAsking(null)}
+                        onSend={(answer) => send(item, answer)}
+                      />
+                    ) : null}
+                  </>
                 )}
               </div>
             </div>

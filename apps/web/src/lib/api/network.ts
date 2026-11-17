@@ -73,7 +73,7 @@ export interface RelationshipStatus {
 }
 
 /** Days a sender waits after withdrawing a request (WITHDRAW_COOLDOWN_DAYS on the server). */
-export const WITHDRAW_COOLDOWN_DAYS = 15;
+export const WITHDRAW_COOLDOWN_DAYS = 7;
 
 const PAGE = 20;
 
