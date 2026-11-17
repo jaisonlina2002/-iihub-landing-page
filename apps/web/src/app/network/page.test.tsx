@@ -99,7 +99,7 @@ describe('My network page', () => {
 
     await userEvent.click(screen.getByRole('tab', { name: 'Requests' }));
     // How they know you, checked against your own profile.
-    expect(await screen.findByText('Worked at Zoho')).toBeInTheDocument();
+    expect(await screen.findByText('Worked together at Zoho')).toBeInTheDocument();
     expect(screen.getByText('On your profile too')).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: 'Accept' }));
     expect(acceptConnection).toHaveBeenCalledWith('r1');
