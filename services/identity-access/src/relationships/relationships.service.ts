@@ -55,7 +55,7 @@ export const PENDING_TTL_DAYS = 10;
 /** After a decline the requester waits this long before asking again. */
 export const DECLINE_COOLDOWN_DAYS = 30;
 /** After withdrawing a request the sender waits this long before asking the same person again. */
-export const WITHDRAW_COOLDOWN_DAYS = 15;
+export const WITHDRAW_COOLDOWN_DAYS = 7;
 export const MAX_PAGE = 50;
 /** How long a person's suggestions are kept before they are worked out again. */
 export const SUGGESTIONS_TTL_SECONDS = 600;
