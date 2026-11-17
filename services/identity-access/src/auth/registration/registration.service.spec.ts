@@ -261,4 +261,39 @@ describeDb('RegistrationService (Postgres)', () => {
       ).resolves.toBeNull();
     });
   });
+
+  describe('completePasswordReset - setting a password on a Google-only account', () => {
+    it('sets the hash on an account that has no password and keeps Google sign-in', async () => {
+      // A Google-only account: active, verified, no password, oauthSub present.
+      const email = `google-${randomUUID()}@iihub.test`;
+      const sub = `google-sub-${randomUUID()}`;
+      const created = await prisma.user.create({
+        data: {
+          email,
+          fullName: 'Google Person',
+          firstName: 'Google',
+          lastName: 'Person',
+          username: `gp${randomUUID().replace(/-/g, '').slice(0, 10)}`,
+          authProvider: 'google',
+          oauthSub: sub,
+          passwordHash: null,
+          accountState: 'active',
+          emailVerified: true,
+          consentAt: new Date(),
+        },
+        select: { id: true },
+      });
+
+      await expect(
+        registration.completePasswordReset(email, 'NewPassword@123'),
+      ).resolves.toMatchObject({ id: created.id });
+
+      const updated = await prisma.user.findUniqueOrThrow({ where: { id: created.id } });
+      expect(updated.passwordHash).toBeTruthy();
+      expect(await compare('NewPassword@123', updated.passwordHash!)).toBe(true);
+      // Google sign-in must keep working: oauthSub and provider are untouched.
+      expect(updated.oauthSub).toBe(sub);
+      expect(updated.authProvider).toBe('google');
+    });
+  });
 });

@@ -802,6 +802,8 @@ const mockAudit = {
         accountState: 'active',
         emailVerified: true,
         accountType: 'individual',
+        authProvider: 'google',
+        passwordHash: null,
         createdAt: new Date('2026-10-01T00:00:00.000Z'),
       };
       jest
@@ -818,6 +820,8 @@ const mockAudit = {
         accountState: profile.accountState,
         emailVerified: profile.emailVerified,
         accountType: profile.accountType,
+        hasPassword: false, // Google-only account: the hash is never returned
+        authProvider: 'google',
         createdAt: profile.createdAt,
         dateOfBirth: null, // private; none added yet
       });

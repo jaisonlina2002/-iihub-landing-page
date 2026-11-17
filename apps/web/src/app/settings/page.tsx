@@ -253,7 +253,7 @@ export default function SettingsPage() {
               </div>
             </SettingsCard>
 
-            <SecurityCard email={details?.email ?? null} checks={securityChecks(details, privacy.saved)} />
+            <SecurityCard email={details?.email ?? null} checks={securityChecks(details, privacy.saved)} hasPassword={details?.hasPassword ?? true} />
 
             <SettingsCard
               id="resume-portfolio"

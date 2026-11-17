@@ -34,7 +34,7 @@ export default function OrgSecuritySettingsPage() {
         <p className="mt-1 text-sm text-slate-600">Your password, your sign-in, and what your role can do.</p>
       </header>
 
-      <SecurityCard email={details?.email ?? null} />
+      <SecurityCard email={details?.email ?? null} hasPassword={details?.hasPassword ?? true} />
 
       <section className={`${card} p-5 sm:p-6`} aria-labelledby="security-devices">
         <h2 id="security-devices" className="font-heading text-lg font-bold text-slate-900">

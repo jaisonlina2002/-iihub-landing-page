@@ -44,6 +44,8 @@ const details: AccountDetails = {
   phoneVerified: false,
   createdAt: '2026-10-01T10:00:00.000Z',
   dateOfBirth: '',
+  hasPassword: true,
+  authProvider: 'email',
 };
 
 const view: OrgProfileView = {
