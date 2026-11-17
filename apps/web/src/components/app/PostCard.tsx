@@ -324,6 +324,16 @@ export default function PostCard({
   const stripFacts: CardFact[] = items.map((item) =>
     item.key === "__badge" ? { ...item, label: view.badgeLabel ?? "Status" } : item,
   );
+  // Whatever the layout printed above (tiles, strips, the mentor line or the
+  // stepper's inline notes), the remaining fields still belong on the card.
+  const printedKeys = new Set<string>([
+    ...(view.layout === "project" ? topStrip.map((i) => i.key) : []),
+    ...(showTiles ? tiles.map((i) => i.key) : []),
+    ...(isThesis ? items.map((i) => i.key) : []),
+    ...(stripButton ? stripFacts.map((i) => i.key) : []),
+    ...(view.layout === "stepper" ? ["incubator", "location"] : []),
+  ]);
+  const remainingFacts = view.facts.filter((item) => !printedKeys.has(item.key));
 
   const button = view.cta ? (
     <a
@@ -637,6 +647,20 @@ export default function PostCard({
               </div>
             ) : null}
           </div>
+        ) : null}
+
+        {/* The rest of what the author filled in (technical constraints,
+            evaluation criteria, required skills, ...): every post type shows
+            its own relevant fields here, whatever its card layout. */}
+        {remainingFacts.length > 0 ? (
+          <dl className="grid grid-cols-1 gap-x-4 gap-y-2 rounded-xl border border-[#E2E8F0]/80 bg-[#F8FAFC] p-4 sm:grid-cols-2">
+            {remainingFacts.map((item) => (
+              <div key={item.key} className="min-w-0">
+                <dt className="text-[11px] font-semibold uppercase tracking-wider text-muted">{item.label}</dt>
+                <dd className="mt-0.5 break-words whitespace-pre-line text-[13px] leading-5 text-ink">{item.value}</dd>
+              </div>
+            ))}
+          </dl>
         ) : null}
 
         {/* Tags; the author's own post carries its options menu in the header. */}

@@ -1,4 +1,4 @@
-import { cardView, detailErrors, displayValue, isEmail, joinMulti, schemaFor, splitMulti, type FieldDef } from './post-schema';
+import { cardView, detailErrors, displayValue, isEmail, joinMulti, schemaFor, splitMulti, TEAM_MEMBER_KEYS, TYPE_ORDER, type FieldDef } from './post-schema';
 
 const field = (typeId: string, key: string): FieldDef => {
   const f = schemaFor(typeId).fields.find((x) => x.key === key);
@@ -71,5 +71,56 @@ describe('Startup idea: Looking for takes several picks', () => {
   it('shows every pick on the card', () => {
     const view = cardView('startup_idea', { lookingFor: 'Tech lead, Funding', market: 'Farmers', stage: 'Idea' });
     expect(view.stats.find((s) => s.key === 'lookingFor')?.value).toBe('Tech lead, Funding');
+  });
+});
+
+describe('Every filled field reaches the published post', () => {
+  const sample = (field: FieldDef): string => {
+    if (field.kind === 'date') return '2026-12-31';
+    if (field.kind === 'url') return field.acceptsEmail ? 'hr@example.com' : 'https://example.com/resource';
+    if (field.kind === 'number') return '5';
+    if (field.options?.length) {
+      const first = field.options[0];
+      return typeof first === 'string' ? first : first.value;
+    }
+    return `value-${field.key}`;
+  };
+
+  it('keeps the fields of all 15 types in the card view', () => {
+    expect(TYPE_ORDER).toHaveLength(15);
+    for (const type of TYPE_ORDER) {
+      const schema = schemaFor(type);
+      const details = Object.fromEntries(schema.fields.map((f) => [f.key, sample(f)]));
+      const view = cardView(type, details);
+      // These already have a dedicated slot on the post; everything else is a fact.
+      const slotted = new Set<string>([
+        ...(schema.card.stats ?? []),
+        ...(schema.card.sub ? [schema.card.sub] : []),
+        ...(schema.card.lead ? [schema.card.lead] : []),
+        ...(schema.card.badge ? [schema.card.badge] : []),
+        ...(schema.card.deadline ? [schema.card.deadline.key] : []),
+        ...(schema.card.cta ?? []).map((c) => c.key),
+        ...(schema.bodyField ? [schema.bodyField] : []),
+        ...TEAM_MEMBER_KEYS,
+      ]);
+      for (const field of schema.fields) {
+        if (slotted.has(field.key)) continue;
+        const fact = view.facts.find((f) => f.key === field.key);
+        if (!fact) throw new Error(`${type}.${field.key} is missing from the card`);
+        const expected = displayValue(field, details[field.key]);
+        if (fact.value !== expected) throw new Error(`${type}.${field.key}: expected ${expected}, got ${fact.value}`);
+      }
+    }
+  });
+
+  it('shows a problem brief’s technical constraints and evaluation criteria', () => {
+    const view = cardView('problem_statement', {
+      constraints: 'Under 500 g and 5 W',
+      criteria: 'Accuracy above 90% on field samples',
+    });
+    expect(view.facts).toEqual(expect.arrayContaining([
+      { key: 'constraints', label: 'Technical constraints', value: 'Under 500 g and 5 W' },
+      { key: 'criteria', label: 'Evaluation criteria', value: 'Accuracy above 90% on field samples' },
+    ]));
   });
 });

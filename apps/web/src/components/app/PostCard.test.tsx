@@ -99,6 +99,25 @@ describe('PostCard: a published post drawn by its type', () => {
     expect(screen.queryByRole('link', { name: /^Register/ })).toBeNull();
   });
 
+  it('shows every filled field of a Problem Statement post in the feed', () => {
+    card({
+      postType: 'problem_statement',
+      title: 'Low-cost water quality sensing',
+      details: {
+        sponsor: 'Acme Labs',
+        domain: 'Water and sanitation',
+        constraints: 'Under 500 g and 5 W power',
+        criteria: 'Accuracy above 90% on field samples',
+        bounty: '200000',
+        deadline: '2026-12-31',
+      },
+    });
+    expect(screen.getByText('Technical constraints')).toBeInTheDocument();
+    expect(screen.getByText('Under 500 g and 5 W power')).toBeInTheDocument();
+    expect(screen.getByText('Evaluation criteria')).toBeInTheDocument();
+    expect(screen.getByText('Accuracy above 90% on field samples')).toBeInTheDocument();
+  });
+
   it('draws a thesis with its university, supervisor and defence date', () => {
     card({
       postType: 'thesis',

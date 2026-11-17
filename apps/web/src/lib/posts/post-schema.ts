@@ -792,16 +792,30 @@ export function cardView(typeId: string, details: Readonly<Record<string, unknow
     }
   }
 
-  // Stat tiles and the fact list never repeat each other or the badge.
+  // Stat tiles and the fact list never repeat each other, the badge, or a
+  // field that already has its own slot on the post (sub, lead, deadline, CTA,
+  // body, team panel).
   const stats = list(schema.card.stats).slice(0, 3);
-  const taken = new Set(stats.map((s) => s.key));
-  if (schema.card.badge) taken.add(schema.card.badge);
+  const shown = new Set<string>(stats.map((s) => s.key));
+  if (schema.card.badge) shown.add(schema.card.badge);
+  if (schema.card.sub) shown.add(schema.card.sub);
+  if (schema.card.lead) shown.add(schema.card.lead);
+  if (schema.card.deadline) shown.add(schema.card.deadline.key);
+  for (const option of schema.card.cta ?? []) shown.add(option.key);
+  if (schema.bodyField) shown.add(schema.bodyField);
+  for (const key of TEAM_MEMBER_KEYS) shown.add(key);
   const subDef = schema.card.sub ? byKey.get(schema.card.sub) : undefined;
   const subRaw = schema.card.sub ? text(schema.card.sub) : '';
   const lead = schema.card.lead ? fact(schema.card.lead) : null;
-  const facts = list(schema.card.facts).filter(
-    (f) => !taken.has(f.key) && f.key !== schema.card.sub && f.key !== schema.card.lead,
-  );
+  // Every field the author filled has a home: curated facts first, then any
+  // other field of this type. A problem brief's technical constraints and
+  // evaluation criteria, for instance, must not vanish just because the card
+  // config never listed them.
+  const factKeys = [...new Set([...(schema.card.facts ?? []), ...schema.fields.map((f) => f.key)])];
+  const facts = factKeys
+    .filter((key) => !shown.has(key))
+    .map(fact)
+    .filter((f): f is CardFact => f !== null);
 
   const layout: CardLayout = schema.card.layout ?? 'tiles';
   let steps: CardView['steps'] = null;
