@@ -1,4 +1,4 @@
-﻿import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, jest } from '@jest/globals';
 
 import {
   FEED_ERRORS,
@@ -57,9 +57,16 @@ const make = () => {
     organization: { findMany: jest.fn<(args: unknown) => Promise<unknown[]>>() },
     institution: { findMany: jest.fn<(args: unknown) => Promise<unknown[]>>() },
   };
-  const attachments = { attachmentsFor: jest.fn<(ids: string[]) => Promise<Map<string, never>>>() };
+  const attachments = {
+    attachmentsFor: jest.fn<(ids: string[]) => Promise<Map<string, never>>>(),
+    listForFeed: jest.fn<(postId: string) => Promise<never[]>>(),
+    downloadForFeed: jest.fn<(postId: string, attachmentId: string, viewerId: string) => Promise<unknown>>(),
+  };
   const engagement = {
     statsFor: jest.fn<(ids: string[]) => Promise<ReturnType<typeof emptyStats>>>(),
+    statsOne: jest.fn<
+      (postId: string, viewerId: string) => Promise<ReturnType<typeof emptyStats> extends Map<string, infer V> ? V : never>
+    >(),
     // The feed asks which of these posts the reader has already applied to,
     // so the one-click Apply on an opening comes back dimmed.
     appliedPosts: jest.fn<(viewerId: string, postIds: string[]) => Promise<Set<string>>>(),
@@ -69,12 +76,20 @@ const make = () => {
     findActiveOrgMembership: jest.fn<(id: string) => Promise<unknown>>(),
     findActiveInstitutionMembership: jest.fn<(id: string) => Promise<unknown>>(),
   };
+  // The NDA gate: an empty map means nothing on the page is gated, which is
+  // the contract every existing test here assumes.
+  const nda = {
+    statesFor: jest.fn<(viewerId: string, rows: unknown[]) => Promise<Map<string, never>>>(),
+    state: jest.fn<(viewerId: string, post: unknown) => Promise<string>>(),
+    unlocks: jest.fn<(viewerId: string, post: unknown) => Promise<boolean>>(),
+  };
 
   const service = new FeedService(
     prisma as never,
     attachments as never,
     engagement as never,
     rbac as never,
+    nda as never,
   );
 
   beforeEach(() => {
@@ -85,11 +100,17 @@ const make = () => {
     prisma.organization.findMany.mockReset();
     prisma.institution.findMany.mockReset();
     attachments.attachmentsFor.mockReset();
+    attachments.listForFeed.mockReset();
+    attachments.downloadForFeed.mockReset();
     engagement.statsFor.mockReset();
+    engagement.statsOne.mockReset();
     engagement.appliedPosts.mockReset();
     rbac.loadAccount.mockReset();
     rbac.findActiveOrgMembership.mockReset();
     rbac.findActiveInstitutionMembership.mockReset();
+    nda.statesFor.mockReset();
+    nda.state.mockReset();
+    nda.unlocks.mockReset();
 
     prisma.post.findMany.mockResolvedValue([]);
     prisma.post.count.mockResolvedValue(0);
@@ -97,8 +118,15 @@ const make = () => {
     prisma.organization.findMany.mockResolvedValue([]);
     prisma.institution.findMany.mockResolvedValue([]);
     attachments.attachmentsFor.mockResolvedValue(new Map() as never);
+    attachments.listForFeed.mockResolvedValue([] as never);
     engagement.statsFor.mockImplementation(async (ids: string[]) => emptyStats(ids));
+    engagement.statsOne.mockImplementation(async () =>
+      ({ likes: 0, comments: 0, reshares: 0, liked: false, reshared: false }) as never,
+    );
     engagement.appliedPosts.mockImplementation(async () => new Set<string>());
+    nda.statesFor.mockResolvedValue(new Map() as never);
+    nda.state.mockResolvedValue('none' as never);
+    nda.unlocks.mockResolvedValue(true);
     rbac.loadAccount.mockResolvedValue({ accountType: 'individual', accountState: 'active' });
     rbac.findActiveOrgMembership.mockResolvedValue(null);
     rbac.findActiveInstitutionMembership.mockResolvedValue(null);
@@ -112,7 +140,7 @@ const make = () => {
       orderBy: unknown;
     };
 
-  return { prisma, attachments, engagement, rbac, service, findManyArgs };
+  return { prisma, attachments, engagement, rbac, nda, service, findManyArgs };
 };
 
 describe('FeedService.page - the global feed (unchanged contract)', () => {
@@ -332,5 +360,124 @@ describe('feed page cursors', () => {
     expect(() =>
       decodeCursor(Buffer.from(`9999999999999999999999|${uuid(1)}`).toString('base64url')),
     ).toThrow(FEED_ERRORS.CURSOR);
+  });
+});
+
+describe('FeedService - the NDA gate (objective #5)', () => {
+  const g = make();
+
+  const GATED_DETAILS = {
+    ip: 'Ready for patent',
+    institution: 'IIT Bombay',
+    documentPdfUrl: 'https://files.example/secret.pdf',
+    githubRepoUrl: 'https://github.com/x/secret',
+  };
+
+  const gatedRow = (over: Partial<Row> = {}) =>
+    row({
+      id: uuid(3),
+      body: 'The sensitive technical description.',
+      details: GATED_DETAILS,
+      ...over,
+    });
+
+  it('a locked card keeps title and facts but carries no excerpt, links or files', async () => {
+    g.prisma.post.findMany.mockResolvedValue([gatedRow({ authorId: 'author-1' } as Partial<Row>)]);
+    g.nda.statesFor.mockResolvedValue(new Map([[uuid(3), 'none']]) as never);
+    g.attachments.attachmentsFor.mockResolvedValue(
+      new Map([[uuid(3), [{ id: 'att-1', scanStatus: 'clean' } as never]]]) as never,
+    );
+
+    const page = (await g.service.page('viewer-1', { limit: 20 })) as unknown as {
+      posts: Array<Record<string, unknown>>;
+    };
+    const post = page.posts[0];
+
+    expect(post['gated']).toBe(true);
+    expect(post['ndaState']).toBe('none');
+    expect(post['excerpt']).toBeNull();
+    expect(post['attachments']).toEqual([]);
+    expect(post['attachmentCount']).toBe(0);
+    expect(post['coverId']).toBeNull();
+    // The card's own facts survive; the file links do not.
+    expect(post['details']).toEqual({ ip: 'Ready for patent', institution: 'IIT Bombay' });
+    expect(post['title']).toBe('A post');
+  });
+
+  it('an approved agreement (or managing the post) serves the full card', async () => {
+    g.prisma.post.findMany.mockResolvedValue([gatedRow({ authorId: 'author-1' } as Partial<Row>)]);
+    g.nda.statesFor.mockResolvedValue(new Map([[uuid(3), 'approved']]) as never);
+    g.attachments.attachmentsFor.mockResolvedValue(
+      new Map([[uuid(3), [{ id: 'att-1', scanStatus: 'clean' } as never]]]) as never,
+    );
+
+    const page = (await g.service.page('viewer-1', { limit: 20 })) as unknown as {
+      posts: Array<Record<string, unknown>>;
+    };
+    const post = page.posts[0];
+
+    expect(post['ndaState']).toBe('approved');
+    expect(post['excerpt']).toBe('The sensitive technical description.');
+    expect(post['attachmentCount']).toBe(1);
+    expect(post['details']).toEqual(GATED_DETAILS);
+  });
+
+  it('an ungated post reports gated=false with no agreement lookup', async () => {
+    g.prisma.post.findMany.mockResolvedValue([row({ authorId: 'author-1' } as Partial<Row>)]);
+    // statesFor filters on isNdaGated itself, so an all-ungated page comes
+    // back as an empty map without touching the agreements table.
+    g.nda.statesFor.mockResolvedValue(new Map() as never);
+
+    const page = (await g.service.page('viewer-1', { limit: 20 })) as unknown as {
+      posts: Array<Record<string, unknown>>;
+    };
+    expect(page.posts[0]['gated']).toBe(false);
+    expect(page.posts[0]['ndaState']).toBe('none');
+    expect(page.posts[0]['excerpt']).toBeNull(); // body was null in the fixture, not gated away
+    expect(g.nda.statesFor).toHaveBeenCalledWith('viewer-1', [expect.objectContaining({ id: uuid(1) })]);
+  });
+
+  it('the detail view withholds the body until the agreement is approved', async () => {
+    const post = {
+      ...gatedRow({ authorId: 'author-1' } as Partial<Row>),
+      status: 'published',
+      deletedAt: null,
+    };
+    g.prisma.post.findFirst.mockResolvedValue(post as never);
+    g.nda.state.mockResolvedValue('pending' as never);
+
+    const locked = await g.service.detail('viewer-1', uuid(3));
+    expect(locked.post.body).toBeNull();
+    expect(locked.post.ndaState).toBe('pending');
+    expect(locked.post.details).toEqual({ ip: 'Ready for patent', institution: 'IIT Bombay' });
+
+    g.nda.state.mockResolvedValue('approved' as never);
+    const open = await g.service.detail('viewer-1', uuid(3));
+    expect(open.post.body).toBe('The sensitive technical description.');
+    expect(open.post.details).toEqual(GATED_DETAILS);
+  });
+
+  it('a locked viewer gets 403 on the file route, an approved one goes through', async () => {
+    g.prisma.post.findFirst.mockResolvedValue({
+      id: uuid(3),
+      accountType: 'individual',
+      accountId: 'author-1',
+      status: 'published',
+      deletedAt: null,
+      details: GATED_DETAILS,
+    } as never);
+
+    g.nda.unlocks.mockResolvedValue(false);
+    await expect(g.service.downloadAttachment('viewer-1', uuid(3), 'att-1')).rejects.toThrow(
+      'behind an NDA',
+    );
+    expect(g.attachments.downloadForFeed).not.toHaveBeenCalled();
+
+    g.nda.unlocks.mockResolvedValue(true);
+    g.attachments.downloadForFeed.mockResolvedValue({ bytes: 'x' } as never);
+    await expect(g.service.downloadAttachment('viewer-1', uuid(3), 'att-1')).resolves.toEqual({
+      bytes: 'x',
+    });
+    expect(g.attachments.downloadForFeed).toHaveBeenCalledWith(uuid(3), 'att-1', 'viewer-1');
   });
 });

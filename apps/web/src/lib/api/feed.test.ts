@@ -59,6 +59,26 @@ describe('feed client (M2-5-PST-09)', () => {
       expect(parseFeedPage({ posts: [{ ...post(), mine: 'yes' }], total: 1 })?.posts[0]?.mine).toBe(false);
     });
 
+    it('reads the NDA gate: gated as a plain boolean, ndaState from its five values only', () => {
+      const one = (extra: Record<string, unknown>) => parseFeedPage({ posts: [{ ...post(), ...extra }], total: 1 })?.posts[0];
+      // The server withholds a gated post's body/files; gated drives the lock card.
+      expect(one({ gated: true, ndaState: 'none' })).toMatchObject({ gated: true, ndaState: 'none' });
+      expect(one({ gated: false, ndaState: 'approved' })).toMatchObject({ gated: false, ndaState: 'approved' });
+      for (const state of ['pending', 'revoked', 'owner']) {
+        expect(one({ gated: true, ndaState: state })?.ndaState).toBe(state);
+      }
+      // An older server sends neither: read as not gated, local record may speak.
+      expect(good).toEqual(parseFeedPage(good));
+      expect(one({})?.gated).toBeUndefined();
+      expect(one({})?.ndaState).toBeUndefined();
+      // Mistyped values fall back to the safe reading: not gated (the body
+      // is withheld server-side regardless), state absent so the local
+      // record never claims an approval the server did not send.
+      expect(one({ gated: 'yes' })?.gated).toBe(false);
+      expect(one({ gated: true, ndaState: 'unlocked' })?.ndaState).toBeUndefined();
+      expect(one({ gated: true, ndaState: 42 })?.ndaState).toBeUndefined();
+    });
+
     it('reads the attachment list: scan status becomes the clean flag, junk is dropped', () => {
       const attachments = [
         { id: 'a1', fileName: 'field.png', contentType: 'image/png', sizeBytes: 2048, scanStatus: 'clean' },

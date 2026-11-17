@@ -163,6 +163,11 @@ export class RateLimitService {
     return this.check(`rate:doc-access-request:${userId}`, RATE_LIMITS.DOCUMENT_ACCESS_REQUEST);
   }
 
+  /** NDA signings, keyed by the person (same class as document requests). */
+  async checkNdaSign(userId: string) {
+    return this.check(`rate:nda-sign:${userId}`, RATE_LIMITS.DOCUMENT_ACCESS_REQUEST);
+  }
+
   /** Watermarked document downloads, keyed by the person (20 per 10 minutes). */
   async checkDocumentDownload(userId: string) {
     return this.check(`rate:doc-download:${userId}`, RATE_LIMITS.DOCUMENT_DOWNLOAD);

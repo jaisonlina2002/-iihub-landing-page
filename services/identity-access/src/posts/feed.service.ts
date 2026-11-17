@@ -6,9 +6,11 @@ import {
   PostAttachmentsService,
   type AttachmentView,
 } from '../post/attachments/post-attachments.service';
+import { NdaService, type NdaState } from '../post/nda/nda.service';
+import { NDA_ERRORS } from '../post/nda/nda.policy';
 import { EngagementService, type PostStats } from './engagement.service';
 import { POST_TYPES, type PostDomainId } from './post-types.constants';
-import { canViewPublished } from './post-visibility';
+import { canViewPublished, isNdaGated, PROTECTED_DETAIL_KEYS } from './post-visibility';
 
 /**
  * M2-5-PST-09: the feed of published posts. A published post is readable by
@@ -152,6 +154,15 @@ export interface FeedItem {
    * opening, so the Apply button starts dimmed. False on every other post.
    */
   applied: boolean;
+  /**
+   * True when the post's IP status puts its body and files behind an NDA
+   * (objective #5). The card still shows title, author and details; `excerpt`
+   * and `attachments` are withheld until `ndaState` says the viewer may read
+   * them (`approved` or `owner`).
+   */
+  gated: boolean;
+  /** The viewer's NDA state for this post; `none` on an ungated post. */
+  ndaState: NdaState;
 }
 
 export interface FeedDetail extends Omit<FeedItem, 'excerpt' | 'attachmentCount' | 'coverId'> {
@@ -195,6 +206,20 @@ export function publicDetails(raw: unknown): Record<string, string> {
     if (!text) continue;
     out[key] = text.slice(0, DETAIL_VALUE_MAX);
     if (Object.keys(out).length >= DETAIL_KEYS_MAX) break;
+  }
+  return out;
+}
+
+/**
+ * The same details with the keys that link straight to the protected files
+ * removed: a locked viewer gets the card facts (institution, domain, stage)
+ * but never a repository, drive, PDF or demo URL.
+ */
+export function lockedDetails(details: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(details)) {
+    if ((PROTECTED_DETAIL_KEYS as readonly string[]).includes(key)) continue;
+    out[key] = value;
   }
   return out;
 }
@@ -251,6 +276,7 @@ export class FeedService {
     private readonly attachments: PostAttachmentsService,
     private readonly engagement: EngagementService,
     private readonly rbac: RbacService,
+    private readonly nda: NdaService,
   ) {}
 
   /**
@@ -478,14 +504,22 @@ export class FeedService {
       viewerUserId,
       rows.map((r) => r.id),
     );
+    // The NDA state of every IP-gated post on this page (one agreement query;
+    // empty map when nothing is gated). A locked card keeps its title, author
+    // and details but carries no excerpt and no files.
+    const ndaStates = await this.nda.statesFor(viewerUserId, rows);
     return rows.map((row) => {
       const files = attachments.get(row.id) ?? [];
+      const gated = ndaStates.has(row.id);
+      const ndaState = ndaStates.get(row.id) ?? 'none';
+      const locked = gated && ndaState !== 'approved' && ndaState !== 'owner';
+      const details = publicDetails(row.details);
       return {
         id: row.id,
         postType: row.postType,
         accountType: row.accountType,
         title: row.title,
-        excerpt: bodyToExcerpt(row.body),
+        excerpt: locked ? null : bodyToExcerpt(row.body),
         // Deliberately the saved value, not a normalised copy: the web reads
         // it with tagsOf(), which already handles the list and the
         // comma-joined string the create page writes.
@@ -503,17 +537,23 @@ export class FeedService {
           logoUrl: null,
           verified: false,
         },
-        details: publicDetails(row.details),
+        details: locked ? lockedDetails(details) : details,
         stats: stats.get(row.id)!,
         // Derived from the same rows the list carries, so the count, the
-        // cover and the list can never disagree.
-        attachmentCount: files.length,
-        coverId: files.find((f) => f.scanStatus === 'clean' && /^image\/(png|jpeg)$/.test(f.contentType))?.id ?? null,
-        attachments: files,
+        // cover and the list can never disagree - and a locked card lists no
+        // files at all.
+        attachmentCount: locked ? 0 : files.length,
+        coverId:
+          locked
+            ? null
+            : (files.find((f) => f.scanStatus === 'clean' && /^image\/(png|jpeg)$/.test(f.contentType))?.id ?? null),
+        attachments: locked ? [] : files,
         // The reader's own post, computed here where both ids live.
         mine: row.authorId === viewerUserId,
         // The reader's own application, so the card's Apply button knows.
         applied: applied.has(row.id),
+        gated,
+        ndaState,
       };
     });
   }
@@ -551,13 +591,20 @@ export class FeedService {
     // The reader's own application, for the post page's Apply button (openings only).
     const isOpening = row.postType === 'job_opening' || row.postType === 'internship_opening';
     const applied = isOpening ? (await this.engagement.appliedPosts(viewerUserId, [row.id])).has(row.id) : false;
+    // NDA gate (objective #5): an IP-protected post serves its card to
+    // everyone and its body, link details and files only to a viewer with an
+    // approved agreement (or who manages the post).
+    const gated = isNdaGated(row.details);
+    const ndaState: NdaState = gated ? await this.nda.state(viewerUserId, row) : 'none';
+    const locked = gated && ndaState !== 'approved' && ndaState !== 'owner';
+    const details = publicDetails(row.details);
     return {
       post: {
         id: row.id,
         postType: row.postType,
         accountType: row.accountType,
         title: row.title,
-        body: row.body,
+        body: locked ? null : row.body,
         tags: (row.details as { tags?: string[] | string } | null)?.tags ?? null,
         // Same CHECK: a published row has a publish time.
         publishedAt: row.publishedAt as Date,
@@ -568,14 +615,16 @@ export class FeedService {
           logoUrl: null,
           verified: false,
         },
-        details: publicDetails(row.details),
+        details: locked ? lockedDetails(details) : details,
         stats: await this.engagement.statsOne(postId, viewerUserId),
         // The reader's own post, computed here where both ids live.
         mine: row.authorId === viewerUserId,
         applied,
         // Metadata only, with the scan status; the file itself comes from
-        // downloadForFeed, clean files only.
-        attachments: await this.attachments.listForFeed(postId),
+        // downloadForFeed, clean files only. A locked post lists none.
+        attachments: locked ? [] : await this.attachments.listForFeed(postId),
+        gated,
+        ndaState,
       },
     };
   }
@@ -584,6 +633,9 @@ export class FeedService {
    * A published post's attachment, for a signed-in reader. The post must be a
    * published one (the same 404 otherwise) and the file must have scanned
    * clean; the correctness of "clean" lives in the attachments service.
+   *
+   * A gated post's files are also behind the NDA: without an approved
+   * agreement this is a 403, whatever the file's own access says.
    */
   async downloadAttachment(
     viewerUserId: string,
@@ -592,10 +644,13 @@ export class FeedService {
   ) {
     const post = await this.prisma.post.findFirst({
       where: { id: postId, deletedAt: null },
-      select: { status: true, deletedAt: true },
+      select: { id: true, accountType: true, accountId: true, status: true, deletedAt: true, details: true },
     });
     if (!post || !canViewPublished(viewerUserId, post)) {
       throw new NotFoundException('Post not found.');
+    }
+    if (!(await this.nda.unlocks(viewerUserId, post))) {
+      throw new ForbiddenException(NDA_ERRORS.NDA_REQUIRED);
     }
     return this.attachments.downloadForFeed(postId, attachmentId, viewerUserId);
   }

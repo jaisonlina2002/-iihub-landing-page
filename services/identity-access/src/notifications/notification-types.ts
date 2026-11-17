@@ -15,6 +15,7 @@ export const NotificationType = {
   VERIFICATION_APPROVED: 'verification_approved',
   VERIFICATION_REJECTED: 'verification_rejected',
   NDA_REQUEST: 'nda_request',
+  NDA_DECIDED: 'nda_decided',
   MENTOR_INVITE: 'mentor_invite',
   MENTOR_INVITE_ACCEPTED: 'mentor_invite_accepted',
   GROUP_INVITE: 'group_invite',
@@ -55,6 +56,8 @@ export const PREFERENCE_FOR_TYPE = {
   [NotificationType.APPLICATION_REQUEST]: 'inAppAlerts',
   [NotificationType.DOCUMENT_ACCESS_REQUEST]: 'inAppAlerts',
   [NotificationType.DOCUMENT_ACCESS_DECIDED]: 'inAppAlerts',
+  [NotificationType.NDA_REQUEST]: 'inAppAlerts',
+  [NotificationType.NDA_DECIDED]: 'inAppAlerts',
   [NotificationType.WALLET_CHANGE]: 'inAppWallet',
   [NotificationType.CUSTOM_MATCH]: 'inAppAlerts',
 } as const;

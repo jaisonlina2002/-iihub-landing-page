@@ -1,16 +1,19 @@
 "use client";
 
 import type { RefObject } from "react";
+import { useEffect, useState } from "react";
 
 import { POST_DOMAINS } from "@/components/landing/content";
 import type { PostDetail, PostStats } from "@/lib/api/engagement";
-import { FEED_DOMAIN_IDS, feedTags } from "@/lib/api/feed";
+import { FEED_DOMAIN_IDS, feedTags, type NdaState } from "@/lib/api/feed";
+import { signNda } from "@/lib/api/nda";
 import { cardView, domainOfType, fieldText, type CardFact } from "@/lib/posts/post-schema";
 import { postTypeLabel } from "@/lib/posts/types";
 import { initialsOf } from "@/lib/text";
 
 import AttachmentList from "./AttachmentList";
 import ApplyButton from "./ApplyButton";
+import { ndaLabelOf, NdaSignatureModal } from "./CodeDocumentHub";
 import CommentThread from "./CommentThread";
 import EngagementBar from "./EngagementBar";
 import Glyph from "./Glyph";
@@ -61,6 +64,26 @@ export default function PostDetailPanel({
   const tags = feedTags(post);
   const paragraphs = (post.body ?? "").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   const accountLine = post.accountType.charAt(0).toUpperCase() + post.accountType.slice(1);
+
+  // The NDA gate (objective #5): the server withholds the body, images and
+  // files of a gated post, so they arrive as null / [] anyway — the lock card
+  // below says why and offers the signing. `ndaState` is the viewer's place
+  // in the flow; absent (older server) there is nothing to lock here.
+  const [serverState, setServerState] = useState<NdaState | undefined>(post.ndaState);
+  const [modalOpen, setModalOpen] = useState(false);
+  useEffect(() => {
+    setServerState(post.ndaState);
+  }, [post.ndaState]);
+  const locked =
+    post.gated === true &&
+    post.mine !== true &&
+    serverState !== "approved" &&
+    serverState !== "owner";
+  /** Signing: the server records it; the owner approves next, so we wait. */
+  async function signWith(signature: string) {
+    await signNda(post.id, signature);
+    setServerState("pending");
+  }
 
   // Every filled field becomes a tile; what is already under the name or in the mentor line is not repeated.
   const tiles: CardFact[] = [...view.stats, ...view.facts].filter((s) => s.value !== view.sub && s.key !== view.lead?.key);
@@ -150,7 +173,46 @@ export default function PostDetailPanel({
 
         {/* Title and text */}
         <h1 className={`${heading} break-words text-3xl font-bold leading-tight tracking-tight text-ink`}>{post.title ?? typeName}</h1>
-        {paragraphs.length > 0 ? (
+        {locked ? (
+          /* The NDA lock: facts stay, the protected text and files do not. */
+          <section aria-label="Protected content" className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-line-strong bg-white p-6 text-center">
+            <svg viewBox="0 0 24 24" className="h-6 w-6 text-rose-500" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
+            <p className="text-sm font-extrabold text-ink">This post is behind an NDA</p>
+            {serverState === "pending" ? (
+              <>
+                <p className="max-w-md text-sm leading-relaxed text-muted">
+                  Your NDA is signed and waiting for the owner&apos;s approval. The full description,
+                  pictures and files appear here as soon as it is granted.
+                </p>
+                <p role="status" className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">
+                  <span aria-hidden="true">⏳</span> Awaiting owner approval
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="max-w-md text-sm leading-relaxed text-muted">
+                  The author has marked this project <strong className="text-ink">{ndaLabelOf(post.details)}</strong>.
+                  Sign the digital NDA to read the full description, see the pictures and download the files.
+                  The owner approves each signing.
+                </p>
+                {serverState === "revoked" ? (
+                  <p className="max-w-md text-sm font-semibold text-rose-600">
+                    Your earlier access was withdrawn by the owner. You can sign again.
+                  </p>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(true)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-rose-600 px-5 py-2.5 text-sm font-bold text-white shadow transition-colors hover:bg-rose-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
+                >
+                  Sign NDA to Unlock
+                </button>
+              </>
+            )}
+          </section>
+        ) : paragraphs.length > 0 ? (
           <div className="flex flex-col gap-4 text-[15px] leading-relaxed text-[#464555]">
             {paragraphs.map((text, index) => (
               <p key={index} className="break-words whitespace-pre-line">
@@ -160,12 +222,16 @@ export default function PostDetailPanel({
           </div>
         ) : null}
 
-        {/* Pictures first, like the design's project banner */}
-        <PostImages
-            postId={post.id}
-            images={images.map((image) => ({ id: image.id, fileName: image.fileName }))}
-            title={post.title}
-          />
+        {locked ? null : (
+          <>
+            {/* Pictures first, like the design's project banner */}
+            <PostImages
+                postId={post.id}
+                images={images.map((image) => ({ id: image.id, fileName: image.fileName }))}
+                title={post.title}
+              />
+          </>
+        )}
 
         {/* Every field as a tile */}
         {tiles.length > 0 ? (
@@ -179,12 +245,12 @@ export default function PostDetailPanel({
           </dl>
         ) : null}
 
-        {files.length > 0 ? (
+        {locked || files.length === 0 ? null : (
           <section aria-label="Code & Document Hub" className="flex flex-col gap-2">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Code &amp; Document Hub</h2>
             <AttachmentList postId={post.id} files={files} />
           </section>
-        ) : null}
+        )}
 
         {view.deadline && !tiles.some((t) => t.value === view.deadline?.value) ? (
           <p className={`text-[13px] ${view.deadline.past ? "font-semibold text-[#ba1a1a]" : "text-muted"}`}>
@@ -208,6 +274,18 @@ export default function PostDetailPanel({
           <CommentThread postId={post.id} onCount={onCommentCount} inputRef={inputRef} total={post.stats.comments} />
         </div>
       </div>
+
+      {/* The signing modal for the lock above (server-authority: free, waits for approval) */}
+      {locked && modalOpen ? (
+        <NdaSignatureModal
+          statusLabel={ndaLabelOf(post.details)}
+          authorName={post.author.displayName}
+          serverLedger
+          cost={0}
+          sign={signWith}
+          onClose={() => setModalOpen(false)}
+        />
+      ) : null}
 
       {/* Footer */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] bg-white px-4 py-3.5 sm:px-6 sm:py-4">

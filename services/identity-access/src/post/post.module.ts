@@ -20,6 +20,8 @@ import { PostAttachmentsController } from './attachments/post-attachments.contro
 import { PostAttachmentsService } from './attachments/post-attachments.service';
 import { DocumentAccessController } from './document-access/document-access.controller';
 import { DocumentAccessService } from './document-access/document-access.service';
+import { NdaController } from './nda/nda.controller';
+import { NdaService } from './nda/nda.service';
 
 /**
  * Post Module. M2-5-PST-03 adds attachments; PST-05 adds drafts and atomic
@@ -59,14 +61,17 @@ import { DocumentAccessService } from './document-access/document-access.service
       },
     }),
   ],
-  controllers: [PostsController, PostAttachmentsController, DocumentAccessController],
+  controllers: [PostsController, PostAttachmentsController, DocumentAccessController, NdaController],
   providers: [
     PostsService,
     PostAccessService,
     PostAttachmentsService,
     AttachmentCleanupService,
     DocumentAccessService,
+    NdaService,
   ],
-  exports: [PostAttachmentsService],
+  // NdaService is exported so the feed module can gate a post's body and
+  // files on the viewer's agreement (objective #5).
+  exports: [PostAttachmentsService, NdaService],
 })
 export class PostModule {}

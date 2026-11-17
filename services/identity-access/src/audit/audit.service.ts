@@ -103,6 +103,11 @@ export const USER_ACTIONS = [
   'document_access_reject',
   'document_access_revoke',
   'document_download',
+  // NDA gating (objective #5): a reader signing for a protected project, and
+  // the owner approving or withdrawing that access.
+  'nda_sign',
+  'nda_approve',
+  'nda_revoke',
 ] as const;
 
 export type UserActionKind = (typeof USER_ACTIONS)[number];

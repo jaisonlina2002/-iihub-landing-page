@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import type { FeedPost } from "@/lib/api/feed";
+import type { FeedPost, NdaState } from "@/lib/api/feed";
 import type { PatentStatus } from "@/lib/autofill/autofill";
 import { fetchCreditState } from "@/lib/posts/credits";
 import {
@@ -53,6 +53,25 @@ const STATUS_COPY: Record<Exclude<PatentStatus, "NONE">, { label: string; badge:
   READY_FOR_PATENT: { label: "Ready for Patent", badge: "border-amber-300 bg-amber-50 text-amber-800" },
   PATENTED: { label: "Patented", badge: "border-rose-300 bg-rose-50 text-rose-700" },
 };
+
+/** The lock's label when the create form's `ip` value gated the post (no hub patentStatus). */
+const IP_LABELS: Record<string, string> = {
+  "ready for patent": "Ready for Patent",
+  patented: "Patented",
+};
+
+/**
+ * What a locked card calls this post's protection: the hub's patent status
+ * when it has one, else the create form's `ip` field, else a plain
+ * "IP Protected". Shared with the post detail's lock (objective #5).
+ */
+export function ndaLabelOf(details: unknown): string {
+  const record = (details ?? {}) as Record<string, unknown>;
+  const status = patentStatusOf(record);
+  if (status !== "NONE") return STATUS_COPY[status].label;
+  const ip = str(record["ip"]).toLowerCase();
+  return IP_LABELS[ip] ?? "IP Protected";
+}
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : "");
 const isHttp = (v: string) => /^https?:\/\/\S+$/i.test(v);
@@ -145,17 +164,24 @@ const sectionLabel = "block text-[11px] font-bold uppercase tracking-widest text
  * the recording and the spending (server endpoint when one exists, the
  * local ledger otherwise) and throws the message to show on failure.
  */
-function NdaSignatureModal({
+export function NdaSignatureModal({
   statusLabel,
   authorName,
   serverLedger,
+  cost = NDA_TOKEN_COST,
   sign,
   onClose,
 }: {
   statusLabel: string;
   authorName?: string;
-  /** True when a server endpoint records and spends — then its balance is the truth. */
+  /** True when a server endpoint records the signature — then its balance is the truth. */
   serverLedger: boolean;
+  /**
+   * What this signing costs, in tokens. 0 is the server's free unlock
+   * (objective #5, deduction deferred to the token economy): no balance
+   * check, no deduction copy.
+   */
+  cost?: number;
   sign: (signature: string) => Promise<void>;
   onClose: () => void;
 }) {
@@ -167,8 +193,9 @@ function NdaSignatureModal({
 
   // The wallet is read the moment the modal opens: the server's balance,
   // minus whatever this browser has already spent on NDAs (unless the
-  // server keeps that ledger itself).
+  // server keeps that ledger itself). A free signing asks for nothing.
   useEffect(() => {
+    if (cost <= 0) return;
     let alive = true;
     fetchCreditState().then((state) => {
       if (!alive) return;
@@ -183,7 +210,7 @@ function NdaSignatureModal({
     return () => {
       alive = false;
     };
-  }, [serverLedger]);
+  }, [serverLedger, cost]);
 
   async function submit() {
     const name = signature.trim();
@@ -191,13 +218,15 @@ function NdaSignatureModal({
       setError("E-Signature verification requires your full name.");
       return;
     }
-    if (balance === null) {
-      setError(balanceError ?? "We could not check your token balance. Please try again.");
-      return;
-    }
-    if (balance < NDA_TOKEN_COST) {
-      setError(`You need ${NDA_TOKEN_COST} tokens to sign this NDA. Add tokens in your wallet, then try again.`);
-      return;
+    if (cost > 0) {
+      if (balance === null) {
+        setError(balanceError ?? "We could not check your token balance. Please try again.");
+        return;
+      }
+      if (balance < cost) {
+        setError(`You need ${cost} tokens to sign this NDA. Add tokens in your wallet, then try again.`);
+        return;
+      }
     }
     setSigning(true);
     setError(null);
@@ -241,7 +270,12 @@ function NdaSignatureModal({
         <p className="text-xs leading-relaxed text-muted">
           The author has flagged this project as <strong className="text-ink">{statusLabel}</strong>
           {authorName ? ` (authored by ${authorName})` : ""}. System rules require you to sign a secure digital NDA
-          (Non-Disclosure Agreement) and exchange <strong className="text-ink">{NDA_TOKEN_COST} tokens</strong> to
+          (Non-Disclosure Agreement)
+          {cost > 0 ? (
+            <>
+              {" "}and exchange <strong className="text-ink">{cost} tokens</strong> to
+            </>
+          ) : null}{" "}
           gain developer folder access.
         </p>
 
@@ -252,13 +286,15 @@ function NdaSignatureModal({
           <p>3. This signature is recorded against the post as an audit entry.</p>
         </div>
 
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-[#92400E]">
-          <span className="tabular-nums">
-            Wallet Token Ledger: <span aria-hidden="true">🪙</span>{" "}
-            {balance !== null ? balance : balanceError ? "—" : "…"}
-          </span>
-          <span className="text-xs font-semibold">costs {NDA_TOKEN_COST} tokens</span>
-        </div>
+        {cost > 0 ? (
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-[#92400E]">
+            <span className="tabular-nums">
+              Wallet Token Ledger: <span aria-hidden="true">🪙</span>{" "}
+              {balance !== null ? balance : balanceError ? "—" : "…"}
+            </span>
+            <span className="text-xs font-semibold">costs {cost} tokens</span>
+          </div>
+        ) : null}
 
         <div className="space-y-1">
           <label htmlFor="nda-signature" className="block text-[11px] font-bold uppercase text-slate-500">
@@ -295,7 +331,7 @@ function NdaSignatureModal({
             disabled={signing}
             className="w-1/2 cursor-pointer rounded-xl bg-rose-600 py-2.5 text-xs font-bold text-white shadow transition-all hover:bg-rose-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-rose-300 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {signing ? "Signing…" : `Sign & Deduct ${NDA_TOKEN_COST} Tokens`}
+            {signing ? "Signing…" : cost > 0 ? `Sign & Deduct ${cost} Tokens` : "Sign NDA"}
           </button>
         </div>
       </div>
@@ -308,7 +344,7 @@ export default function CodeDocumentHub({
   ndaSigned = false,
   onSignNda,
 }: {
-  post: Pick<FeedPost, "id" | "title" | "mine" | "details"> & {
+  post: Pick<FeedPost, "id" | "title" | "mine" | "details" | "gated" | "ndaState"> & {
     attachmentCount?: number;
     /** The embedded author block, when the feed carried one (for the modal's byline). */
     author?: { displayName: string };
@@ -316,9 +352,10 @@ export default function CodeDocumentHub({
   /** True once the server says this viewer has signed the NDA for this post. */
   ndaSigned?: boolean;
   /**
-   * Signs the NDA on the server (recording the signature and spending the
-   * tokens); the signature the viewer typed is handed over. Not given until
-   * that endpoint exists — then this browser's ledger does it instead.
+   * Signs the NDA on the server (recording the signature); the signature the
+   * viewer typed is handed over. Given whenever the feed carried `ndaState`
+   * (objective #5), which then decides the lock — this browser's record only
+   * mirrors it. Without a server the local ledger does the signing instead.
    */
   onSignNda?: (signature: string) => Promise<void>;
 }) {
@@ -333,9 +370,16 @@ export default function CodeDocumentHub({
   const [repoDraft, setRepoDraft] = useState<RepoUrls>({ github: "", drive: "" });
   const [repoSaved, setRepoSaved] = useState(false);
   const [repoError, setRepoError] = useState<string | null>(null);
+  // The viewer's server-side state, kept here so a signing can move it to
+  // 'pending' without a refetch. Undefined = an older server: the local
+  // record below keeps its old say.
+  const [serverState, setServerState] = useState<NdaState | undefined>(post.ndaState);
+  useEffect(() => {
+    setServerState(post.ndaState);
+  }, [post.ndaState]);
 
   // A signing made earlier (in this browser) unlocks straight away and
-  // shows what it spent.
+  // shows what it spent — only while the server has no opinion of its own.
   useEffect(() => {
     const record = ndaRecordFor(post.id);
     setSigned(record !== null);
@@ -350,8 +394,15 @@ export default function CodeDocumentHub({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [post.id]);
 
-  const gated = status !== "NONE";
-  const unlocked = !gated || post.mine === true || ndaSigned || signed;
+  // The server's `gated` (both IP keys) is authoritative when present; the
+  // local patentStatus check is the older server's fallback.
+  const gated = post.gated ?? status !== "NONE";
+  const serverKnows = serverState !== undefined;
+  const unlocked = !gated ||
+    post.mine === true ||
+    (serverKnows
+      ? serverState === "approved" || serverState === "owner"
+      : ndaSigned || signed);
 
   const pdf = str(details.documentPdfUrl);
   const github = savedRepos ? savedRepos.github : str(details.githubRepoUrl);
@@ -371,7 +422,12 @@ export default function CodeDocumentHub({
   async function signWith(signature: string) {
     if (onSignNda) {
       await onSignNda(signature);
-      recordNdaSignature(post.id, signature, 0); // the server spent the tokens
+      recordNdaSignature(post.id, signature, 0); // the server keeps the record
+      if (serverKnows) {
+        // Signed, not unlocked: the owner approves next (objective #5).
+        setServerState("pending");
+        return;
+      }
       setSigned(true);
       return;
     }
@@ -396,32 +452,62 @@ export default function CodeDocumentHub({
   }
 
   if (!unlocked) {
-    const copy = STATUS_COPY[status as Exclude<PatentStatus, "NONE">];
+    const label = ndaLabelOf(details);
+    // The server's state says where the reader is in the flow: nothing yet
+    // (or a withdrawn approval — they may sign again), or waiting on the owner.
+    const waiting = serverKnows && serverState === "pending";
     return (
       <div className="space-y-2">
-        <PatentBadge status={status} />
+        {status !== "NONE" ? <PatentBadge status={status} /> : null}
         <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong bg-white p-5 text-center">
           <svg viewBox="0 0 24 24" className="h-6 w-6 text-rose-500" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4" />
           </svg>
           <p className="text-xs font-extrabold text-ink">Code &amp; Document Hub is Protected</p>
-          <p className="max-w-xs text-xs leading-relaxed text-muted">
-            This project is tagged <strong className="text-ink">{copy.label}</strong>. Sign a digital NDA (costs{" "}
-            {NDA_TOKEN_COST} tokens) to reveal the GitHub link, Google Drive link, research PDFs, and hardware demo video.
-          </p>
-          <button
-            type="button"
-            onClick={() => setModalOpen(true)}
-            className="mt-1 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow transition-colors hover:bg-rose-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
-          >
-            Sign NDA to Unlock
-          </button>
+          {waiting ? (
+            <>
+              <p className="max-w-xs text-xs leading-relaxed text-muted">
+                Your NDA is signed and waiting for the owner&apos;s approval. The repository links,
+                research PDFs and demo video appear here as soon as it is granted.
+              </p>
+              <p
+                role="status"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800"
+              >
+                <span aria-hidden="true">⏳</span> Awaiting owner approval
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="max-w-xs text-xs leading-relaxed text-muted">
+                This project is tagged <strong className="text-ink">{label}</strong>.{" "}
+                {serverKnows ? (
+                  <>Sign a digital NDA to reveal the GitHub link, Google Drive link, research PDFs, and hardware demo video. The owner approves each signing.</>
+                ) : (
+                  <>Sign a digital NDA (costs {NDA_TOKEN_COST} tokens) to reveal the GitHub link, Google Drive link, research PDFs, and hardware demo video.</>
+                )}
+              </p>
+              {serverKnows && serverState === "revoked" ? (
+                <p className="max-w-xs text-xs font-semibold text-rose-600">
+                  Your earlier access was withdrawn by the owner. You can sign again.
+                </p>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setModalOpen(true)}
+                className="mt-1 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow transition-colors hover:bg-rose-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
+              >
+                Sign NDA to Unlock
+              </button>
+            </>
+          )}
         </div>
         {modalOpen ? (
           <NdaSignatureModal
-            statusLabel={copy.label}
+            statusLabel={label}
             authorName={post.author?.displayName}
             serverLedger={onSignNda !== undefined}
+            cost={serverKnows ? 0 : NDA_TOKEN_COST}
             sign={signWith}
             onClose={() => setModalOpen(false)}
           />
