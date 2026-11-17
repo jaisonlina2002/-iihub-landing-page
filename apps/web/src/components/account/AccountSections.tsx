@@ -479,42 +479,50 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
         </button>
       </div>
 
-      {/* The active resume: what the copilot works from. */}
+      {/* The active resume: what the copilot works from. The file row and the
+          actions are separate rows: in the ~320px drawer a single flex-wrap row
+          squeezed the details into a narrow column (the reason message wrapped
+          for lines) and centred Replace/Remove against it. The details now use
+          the full width beside the icon; the actions sit on their own row. */}
       {file ? (
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5">
-          <Glyph d={ICON.file} className="h-5 w-5 shrink-0 text-indigo-600" />
-          <div className="min-w-0 flex-1">
-            {file.scanStatus && file.scanStatus !== "clean" ? (
-              <>
-                <p className="block truncate text-sm font-semibold text-[#0F172A]">{file.fileName}</p>
-                <p className="text-xs text-slate-500">
-                  Waiting for a security scan - this file cannot be downloaded yet.
-                </p>
-              </>
-            ) : (
-              <a href={RESUME_DOWNLOAD_URL} title="Download" className="block truncate text-sm font-semibold text-[#0F172A] hover:text-indigo-700 hover:underline">
-                {file.fileName}
-              </a>
-            )}
-            <p className="text-xs text-slate-500">
-              {formatSize(file.sizeBytes)} • Active Profile
-              {formatDate(file.uploadedAt) ? ` • ${formatDate(file.uploadedAt)}` : ""}
-            </p>
+        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5">
+          <div className="flex items-start gap-x-2.5">
+            <Glyph d={ICON.file} className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600" />
+            <div className="min-w-0 flex-1">
+              {file.scanStatus && file.scanStatus !== "clean" ? (
+                <>
+                  <p className="block truncate text-sm font-semibold text-[#0F172A]">{file.fileName}</p>
+                  <p className="text-xs text-slate-500">
+                    Waiting for a security scan - this file cannot be downloaded yet.
+                  </p>
+                </>
+              ) : (
+                <a href={RESUME_DOWNLOAD_URL} title="Download" className="block truncate text-sm font-semibold text-[#0F172A] hover:text-indigo-700 hover:underline">
+                  {file.fileName}
+                </a>
+              )}
+              <p className="text-xs text-slate-500">
+                {formatSize(file.sizeBytes)} • Active Profile
+                {formatDate(file.uploadedAt) ? ` • ${formatDate(file.uploadedAt)}` : ""}
+              </p>
+            </div>
           </div>
-          <label
-            htmlFor="resume-file"
-            className={`flex shrink-0 cursor-pointer items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-800 ${busy ? "pointer-events-none opacity-60" : ""}`}
-          >
-            <Glyph d={ICON.upload} className="h-3.5 w-3.5" />
-            {busy ? "Uploading…" : "Replace"}
-          </label>
-          <button
-            type="button"
-            onClick={remove}
-            className="shrink-0 cursor-pointer text-xs font-bold text-rose-600 hover:text-rose-800"
-          >
-            Remove
-          </button>
+          <div className="mt-2 flex items-center gap-4 pl-[30px]">
+            <label
+              htmlFor="resume-file"
+              className={`flex cursor-pointer items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-800 ${busy ? "pointer-events-none opacity-60" : ""}`}
+            >
+              <Glyph d={ICON.upload} className="h-3.5 w-3.5" />
+              {busy ? "Uploading…" : "Replace"}
+            </label>
+            <button
+              type="button"
+              onClick={remove}
+              className="cursor-pointer text-xs font-bold text-rose-600 hover:text-rose-800"
+            >
+              Remove
+            </button>
+          </div>
         </div>
       ) : null}
 

@@ -37,8 +37,14 @@ export default function ProfileDrawer(
       <aside
         role="dialog"
         aria-label={user ? `${user.name}'s profile` : 'My Profile'}
-        className="app-drawer-in fixed left-0 top-0 z-[70] flex h-full w-80 max-w-[85vw] flex-col gap-4 overflow-y-auto bg-slate-50 p-4 shadow-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="app-drawer-in fixed inset-y-0 left-0 z-[70] flex w-80 max-w-[85vw] flex-col overflow-hidden bg-slate-50 shadow-2xl"
       >
+        {/* The shell clips; the inner column scrolls. `min-h-0` lets this flex child
+            shrink below its content's natural height so overflow-y actually has a
+            smaller viewport to scroll - the same pattern every other scrolling
+            dialog here uses (ProfileEditor, ExportResumeDialog). `overscroll-contain`
+            keeps wheel events from chaining to the feed behind the drawer. */}
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div className="flex items-center justify-between pb-1">
           <span className="flex items-center gap-1.5 text-sm font-black text-[#0F172A]">
             <svg viewBox="0 0 24 24" className="h-4 w-4 text-indigo-600" fill="currentColor" aria-hidden="true">
@@ -63,6 +69,7 @@ export default function ProfileDrawer(
         ) : (
           <ProfilePanel />
         )}
+        </div>
       </aside>
     </>
   );
