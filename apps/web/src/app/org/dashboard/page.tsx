@@ -60,6 +60,7 @@ const card = 'rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_
 const focus =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600';
 const sectionTitle = 'font-heading text-lg font-bold text-slate-900';
+const secondaryAction = `inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-800 hover:bg-slate-50 ${focus}`;
 
 /* --------------------------------------------------------------- figures */
 
@@ -393,13 +394,25 @@ export default function OrgDashboardPage() {
           </div>
         ) : figures ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            <KpiTile
-              label="Followers"
-              value={figures.followers}
-              current={figures.followers === null ? undefined : figures.week.current.follows}
-              previous={figures.followers === null ? undefined : figures.week.previous.follows}
-              help={figures.followers === null ? 'Institutions cannot be followed yet.' : undefined}
-            />
+            {isInstitution ? (
+              // Institutions cannot be followed; who lists them on a profile is what counts.
+              <KpiTile
+                label="Students & alumni"
+                value={figures.people ? figures.people.current : null}
+                help={
+                  figures.people
+                    ? `${formatNumber(figures.people.past)} past · linked from their own profiles`
+                    : undefined
+                }
+              />
+            ) : (
+              <KpiTile
+                label="Followers"
+                value={figures.followers}
+                current={figures.followers === null ? undefined : figures.week.current.follows}
+                previous={figures.followers === null ? undefined : figures.week.previous.follows}
+              />
+            )}
             <KpiTile
               label="Interactions"
               value={figures.engagement.likes + figures.engagement.comments + figures.engagement.reshares}
@@ -532,8 +545,8 @@ export default function OrgDashboardPage() {
               </ul>
             ) : (
               <p className="mt-2 text-sm text-slate-600">
-                No posts yet. Openings, challenges and updates your organisation publishes will appear
-                here with their likes, reviews and reshares.
+                No posts yet. Openings, challenges and updates your {isInstitution ? 'institution' : 'organisation'}{' '}
+                publishes will appear here with their likes, reviews and reshares.
               </p>
             )}
           </section>
@@ -562,6 +575,23 @@ export default function OrgDashboardPage() {
               >
                 Edit profile
               </Link>
+              {isInstitution ? (
+                <>
+                  <Link href="/org/applications" className={secondaryAction}>
+                    Review applications
+                    {figures && figures.applications.pending > 0 ? ` (${formatNumber(figures.applications.pending)})` : ''}
+                  </Link>
+                  <Link href="/org/departments" className={secondaryAction}>
+                    Add a department
+                  </Link>
+                  <Link href="/org/courses" className={secondaryAction}>
+                    Add a course
+                  </Link>
+                  <Link href="/org/people" className={secondaryAction}>
+                    Students &amp; alumni
+                  </Link>
+                </>
+              ) : null}
               {publicPath ? (
                 <Link
                   href={publicPath}

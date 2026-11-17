@@ -118,7 +118,8 @@ describe('OrgSessionProvider', () => {
     );
 
     const sidebar = screen.getByRole('navigation', { name: 'Organisation dashboard' });
-    expect(within(sidebar).getByRole('button', { name: /Academic/ })).toBeInTheDocument();
+    expect(within(sidebar).getByRole('button', { name: /Students/ })).toBeInTheDocument();
+    expect(within(sidebar).getByRole('button', { name: /Opportunities/ })).toBeInTheDocument();
     expect(within(sidebar).getByRole('link', { name: 'Institution profile' })).toBeInTheDocument();
     expect(within(sidebar).getByText('Departments')).toBeInTheDocument();
     expect(screen.getByText('content')).toBeInTheDocument();

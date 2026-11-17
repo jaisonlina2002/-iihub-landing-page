@@ -32,32 +32,52 @@ describe('orgNavFor', () => {
     expect(orgNavFor(undefined)).toBe(ORG_NAV);
   });
 
-  it('builds the same core pages for an institution as for an organisation', () => {
-    // The Academic group sits right after the profile pages, for institutions only.
+  it('gives an institution its own sidebar: Overview, Profile, Students, Posts, Opportunities, Settings', () => {
+    const nav = orgNavFor('institution');
+    expect(nav.map((group) => group.label)).toEqual([
+      'Overview',
+      'Profile',
+      'Students',
+      'Posts',
+      'Opportunities',
+      'Settings',
+    ]);
     expect(hrefsOf('institution')).toEqual([
-      ...BUILT_PAGES.slice(0, 5),
+      '/org/dashboard',
+      '/feed',
+      '/org/profile',
       '/org/departments',
       '/org/courses',
-      ...BUILT_PAGES.slice(5),
+      '/org/verification',
+      '/org/people',
+      '/create',
+      '/org/posts',
+      '/org/drafts',
+      '/org/applications',
+      '/org/settings/account',
+      '/org/settings/security',
     ]);
   });
 
-  it('gives an institution its own labels and an Academic group after Institution', () => {
-    const nav = orgNavFor('institution');
+  it('keeps Departments and Courses under the institution profile, with institution wording', () => {
+    const profile = orgNavFor('institution').find((group) => group.key === 'profile');
+    expect(profile?.items.map((item) => item.label)).toEqual([
+      'Institution profile',
+      'Departments',
+      'Courses & programmes',
+      'Verification status',
+      'Institution documents',
+    ]);
     const labels = itemsOf('institution').map((item) => item.label);
-
-    expect(labels).toContain('Institution profile');
-    expect(labels).toContain('Institution documents');
-    expect(labels).toContain('Institution preferences');
     expect(labels).not.toContain('Organisation profile');
-    expect(labels).not.toContain('Organisation documents');
+    expect(labels).toContain('Students & alumni');
+  });
 
-    const keys = nav.map((group) => group.key);
-    expect(keys).toContain('academic');
-    expect(keys.indexOf('academic')).toBe(keys.indexOf('organisation') + 1);
-
-    const academic = nav.find((group) => group.key === 'academic');
-    expect(academic?.items.map((item) => item.label)).toEqual(['Departments', 'Courses & programmes']);
+  it('leaves the organisation sidebar exactly as it was', () => {
+    const labels = orgNavFor('organization').map((group) => group.label);
+    expect(labels).toContain('Organisation');
+    expect(labels).not.toContain('Students');
+    expect(itemsOf('organization').some((item) => item.href === '/org/departments')).toBe(false);
   });
 
   it('never offers a destination that is neither built nor honestly pending', () => {

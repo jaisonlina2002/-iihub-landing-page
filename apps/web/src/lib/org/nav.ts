@@ -100,46 +100,71 @@ const BASE_NAV: readonly OrgNavGroup[] = [
   },
 ];
 
-/** Institutions rename the shared group and add Academic Management. */
-const INSTITUTION_NAV: readonly OrgNavGroup[] = (() => {
-  const renamed: OrgNavGroup[] = BASE_NAV.map((group) => {
-    if (group.key === 'organisation') {
-      return {
-        ...group,
-        label: 'Institution',
-        items: group.items.map((item) =>
-          item.key === 'profile'
-            ? { ...item, label: 'Institution profile' }
-            : item.key === 'documents'
-              ? { ...item, label: 'Institution documents' }
-              : item,
-        ),
-      };
-    }
-    if (group.key === 'settings') {
-      return {
-        ...group,
-        items: group.items.map((item) =>
-          item.key === 'preferences' ? { ...item, label: 'Institution preferences' } : item,
-        ),
-      };
-    }
-    return group;
-  });
-
-  const academic: OrgNavGroup = {
-    key: 'academic',
-    label: 'Academic',
+/**
+ * The institution workspace's own sidebar (Institution Workspace plan, step 2):
+ *
+ *   Overview · Profile (with Departments and Courses) · Students · Posts ·
+ *   Opportunities · Settings
+ *
+ * Same pages as an organisation underneath - one dashboard, one composer, one
+ * applications inbox - grouped the way a college works. Team management and
+ * the notifications preference stay off an institution's sidebar until they
+ * are built; nothing pending clutters it.
+ */
+const INSTITUTION_NAV: readonly OrgNavGroup[] = [
+  {
+    key: 'overview',
+    label: 'Overview',
     items: [
+      { key: 'dashboard', label: 'Dashboard', icon: ICON.network, href: '/org/dashboard' },
+      { key: 'feed', label: 'Feed', icon: ICON.chat, href: '/feed' },
+    ],
+  },
+  {
+    key: 'profile',
+    label: 'Profile',
+    items: [
+      { key: 'profile', label: 'Institution profile', icon: ICON.edit, href: '/org/profile' },
       { key: 'departments', label: 'Departments', icon: ICON.database, href: '/org/departments' },
       { key: 'courses', label: 'Courses & programmes', icon: ICON.academic, href: '/org/courses' },
+      { key: 'verification', label: 'Verification status', icon: ICON.badge, href: '/org/verification' },
+      { key: 'documents', label: 'Institution documents', icon: ICON.file, pending: ORG_PENDING.documents },
     ],
-  };
-
-  const at = renamed.findIndex((group) => group.key === 'organisation');
-  renamed.splice(at + 1, 0, academic);
-  return renamed;
-})();
+  },
+  {
+    key: 'students',
+    label: 'Students',
+    items: [
+      // Everyone who lists the institution on their profile; the consent-based
+      // student directory replaces this page in step 3.
+      { key: 'people', label: 'Students & alumni', icon: ICON.user, href: '/org/people' },
+    ],
+  },
+  {
+    key: 'posts',
+    label: 'Posts',
+    items: [
+      { key: 'create', label: 'Create post', icon: ICON.plus, href: '/create' },
+      { key: 'my-posts', label: 'My posts', icon: ICON.file, href: '/org/posts' },
+      { key: 'drafts', label: 'Drafts', icon: ICON.edit, href: '/org/drafts' },
+    ],
+  },
+  {
+    key: 'opportunities',
+    label: 'Opportunities',
+    items: [
+      { key: 'applications', label: 'Applications', icon: ICON.briefcase, href: '/org/applications' },
+    ],
+  },
+  {
+    key: 'settings',
+    label: 'Settings',
+    items: [
+      { key: 'account', label: 'Account settings', icon: ICON.sliders, href: '/org/settings/account' },
+      { key: 'security', label: 'Security settings', icon: ICON.shield, href: '/org/settings/security' },
+    ],
+  },
+];
 
 /** The sidebar for one kind of account; an unknown kind reads as the shared one. */
 export function orgNavFor(kind?: OrgKind): readonly OrgNavGroup[] {

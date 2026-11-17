@@ -347,6 +347,7 @@ describeStack('Organisation dashboard (HTTP)', () => {
       followers: 0,
       trend: expect.any(Array),
       applications: { total: 0, pending: 0 },
+      people: { current: 0, past: 0 },
       week: { current: empty, previous: empty },
       topPosts: [],
       credits: { balance: 0, recent: [] },
@@ -372,7 +373,27 @@ describeStack('Organisation dashboard (HTTP)', () => {
       kind: 'institution',
       accountId: inst.institutionId,
       posts: { published: 0, drafts: 1 },
+      followers: null,
+      people: { current: 0, past: 0 },
     });
+  });
+
+  it('reports the linked-people head count from the kept counters', async () => {
+    const inst = await prisma.institution.create({
+      data: { name: `People College ${suffix}`, type: 'college', status: 'approved' },
+    });
+    const admin = await makeUser('institution');
+    await prisma.institutionMember.create({
+      data: { institutionId: inst.institutionId, userId: admin, role: 'admin', status: 'active' },
+    });
+    await prisma.accountStats.upsert({
+      where: { accountType_accountId: { accountType: 'institution', accountId: inst.institutionId } },
+      create: { accountType: 'institution', accountId: inst.institutionId, peopleCurrent: 7, peoplePast: 3 },
+      update: { peopleCurrent: 7, peoplePast: 3 },
+    });
+
+    const { body } = await dashboard(await tokenFor(admin)).expect(200);
+    expect(body.people).toEqual({ current: 7, past: 3 });
   });
 
   describe('activity', () => {

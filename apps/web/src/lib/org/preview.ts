@@ -78,6 +78,7 @@ export function orgDashboardPreview(search: string): OrgDashboard | null {
       engagement: { likes: 0, comments: 0, reshares: 0 },
       followers: view.kind === 'institution' ? null : 0,
       applications: { total: 0, pending: 0 },
+      people: { current: 0, past: 0 },
       trend: previewTrend(false),
       week: { current: emptyWeek(), previous: emptyWeek() },
       topPosts: [],
@@ -100,6 +101,7 @@ export function orgDashboardPreview(search: string): OrgDashboard | null {
     engagement: { likes: 12, comments: 4, reshares: 2 },
     followers: view.kind === 'institution' ? null : 37,
     applications: { total: 14, pending: 5 },
+    people: { current: 42, past: 118 },
     trend: previewTrend(true),
     week: {
       current: { likes: 9, comments: 3, reshares: 2, follows: 6, posts: 1, applications: 6 },

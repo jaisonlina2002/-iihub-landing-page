@@ -343,16 +343,59 @@ describe('Organisation dashboard overview', () => {
     expect(await screen.findByText('Nothing needs your attention. Nice work.')).toBeInTheDocument();
   });
 
-  it('an institution sees followers as not available, never as a number', async () => {
+  it('an institution sees its students and alumni instead of followers', async () => {
     mocked.mockResolvedValue({ ...view, kind: 'institution', type: 'college' });
-    mockedFigures.mockResolvedValue({ ...emptyFigures, kind: 'institution', followers: null });
+    mockedFigures.mockResolvedValue({
+      ...emptyFigures,
+      kind: 'institution',
+      followers: null,
+      people: { current: 42, past: 118 },
+      applications: { total: 4, pending: 3 },
+    });
     render(<OrgDashboardPage />);
 
     expect(await screen.findByText('Institution dashboard')).toBeInTheDocument();
     await screen.findByText('Priya Raman');
-    expect(summary('Followers')).toHaveTextContent('Not available');
-    expect(summary('Followers')).toHaveTextContent('Institutions cannot be followed yet.');
+    expect(within(screen.getByRole('region', { name: 'Summary' })).queryByText('Followers')).toBeNull();
+    expect(summary('Students & alumni')).toHaveTextContent('42');
+    expect(summary('Students & alumni')).toHaveTextContent('118 past');
     expect(summary('Verification')).toHaveTextContent('Waiting for approval');
+  });
+
+  it('gives an institution its own quick actions', async () => {
+    mocked.mockResolvedValue({ ...view, kind: 'institution', type: 'college' });
+    mockedFigures.mockResolvedValue({
+      ...emptyFigures,
+      kind: 'institution',
+      followers: null,
+      applications: { total: 4, pending: 3 },
+    });
+    render(<OrgDashboardPage />);
+
+    const actions = (await screen.findByRole('heading', { name: 'Quick actions' })).closest('section') as HTMLElement;
+    await waitFor(() =>
+      expect(within(actions).getByRole('link', { name: 'Review applications (3)' })).toHaveAttribute('href', '/org/applications'),
+    );
+    expect(within(actions).getByRole('link', { name: 'Add a department' })).toHaveAttribute('href', '/org/departments');
+    expect(within(actions).getByRole('link', { name: 'Add a course' })).toHaveAttribute('href', '/org/courses');
+    expect(within(actions).getByRole('link', { name: 'Students & alumni' })).toHaveAttribute('href', '/org/people');
+  });
+
+  it('shows "Not available" for students when an older server sends no head count', async () => {
+    mocked.mockResolvedValue({ ...view, kind: 'institution', type: 'college' });
+    mockedFigures.mockResolvedValue({ ...emptyFigures, kind: 'institution', followers: null });
+    render(<OrgDashboardPage />);
+
+    await screen.findByText('Priya Raman');
+    expect(summary('Students & alumni')).toHaveTextContent('Not available');
+  });
+
+  it('keeps an organisation free of the institution actions', async () => {
+    mocked.mockResolvedValue(view);
+    render(<OrgDashboardPage />);
+
+    const actions = (await screen.findByRole('heading', { name: 'Quick actions' })).closest('section') as HTMLElement;
+    expect(within(actions).queryByRole('link', { name: 'Add a department' })).toBeNull();
   });
 
   it('renders inside the organisation workspace with its sidebar', async () => {

@@ -110,6 +110,13 @@ export interface OrgDashboardView {
   followers: number | null;
   /** Active applications to the account's posts, and how many still wait for a decision. */
   applications: { total: number; pending: number };
+  /**
+   * People who list this page on their profile (org_affiliations), now and in
+   * the past. A head count from the trigger-kept counters, never count(*). It
+   * counts every link, including private profiles the admin cannot list: only
+   * the number is shown, never who.
+   */
+  people: { current: number; past: number };
   /** New activity per day for the last DASHBOARD_TREND_DAYS days. */
   trend: DashboardTrendDay[];
   /** The last 7 days against the 7 before them, from the trend. */
@@ -307,6 +314,7 @@ export class OrgDashboardService {
       },
       followers: accountType === 'organization' ? Number(stats?.followers ?? 0) : null,
       applications: { total: stats?.applications ?? 0, pending: stats?.applicationsPending ?? 0 },
+      people: { current: stats?.peopleCurrent ?? 0, past: stats?.peoplePast ?? 0 },
       trend,
       week,
       topPosts,

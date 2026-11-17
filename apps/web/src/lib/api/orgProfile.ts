@@ -185,6 +185,12 @@ export interface OrgDashboard {
   followers: number | null;
   /** Active applications to the account's posts, and how many still wait for a decision. */
   applications: { total: number; pending: number };
+  /**
+   * People who list this page on their profile, now and in the past: a head
+   * count only, including private profiles the admin cannot see. Optional:
+   * older API responses do not send it.
+   */
+  people?: { current: number; past: number };
   /** New activity per day for the last 30 days (IST), oldest first, zero-filled. */
   trend: OrgDashboardTrendDay[];
   /** The last 7 days against the 7 before them. */
