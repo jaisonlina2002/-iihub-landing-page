@@ -29,6 +29,22 @@ describe('notification links', () => {
     expect(notificationPresentation(item({ type: 'post_liked', entityType: 'post', entityId: 'p1' })).href).toBe('/post/p1');
     expect(notificationPresentation(item({ type: 'comment', entityType: 'post', entityId: 'p1' })).href).toBe('/post/p1#comment');
   });
+
+  it('send the author of an application notification to the applicant profile, not the post', () => {
+    expect(notificationPresentation(item({
+      type: 'application_request',
+      entityType: 'post',
+      entityId: 'p1',
+    })).href).toBe('/profile/asha');
+    // The applicant's own receipt has no actor: it still opens the post.
+    expect(notificationPresentation(item({
+      type: 'application_request',
+      entityType: 'post',
+      entityId: 'p1',
+      actor: null,
+      actorId: null,
+    })).href).toBe('/post/p1');
+  });
 });
 
 describe('notificationHeadline', () => {

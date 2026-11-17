@@ -91,12 +91,15 @@ export const NOTIFICATION_CONFIG: Record<
     Icon: FileText,
     href: baseHref(notification),
   }),
-  // Both sides of an Apply: the post's author ("Asha is interested in applying")
-  // and the applicant's own receipt ("Application request sent"). Both open the post.
+  // The post's author ("Asha is interested in applying") opens the applicant's
+  // profile; the applicant's own receipt ("Application request sent") has no
+  // actor and keeps opening the post.
   application_request: (notification) => ({
     label: 'Application',
     Icon: Briefcase,
-    href: baseHref(notification),
+    href: notification.actor?.username
+      ? `/profile/${encodeURIComponent(notification.actor.username)}`
+      : baseHref(notification),
   }),
   application_accepted: () => ({
     label: 'Application accepted',
