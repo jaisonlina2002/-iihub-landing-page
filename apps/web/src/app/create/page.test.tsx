@@ -710,6 +710,45 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(screen.getByLabelText('Description')).toBeInTheDocument();
   });
 
+  it('collects the patent record when the author selects Patented for UG STEM', async () => {
+    render(<CreatePostPage />);
+    await pickType('UG STEM Project');
+    expect(screen.queryByRole('region', { name: 'Patent record' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('radio', { name: /Patented/ }));
+    const record = await screen.findByRole('region', { name: 'Patent record' });
+    for (const label of [
+      'Application number', 'Patent date of grant', 'Title of invention',
+      'Patent number', 'Application status',
+    ]) {
+      expect(record).toHaveTextContent(label);
+    }
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A patent description long enough.' } });
+    fireEvent.change(within(record).getByLabelText(/Application number/), { target: { value: '1432/MUMNP/2010' } });
+    fireEvent.change(within(record).getByLabelText(/Patent number/), { target: { value: '272455' } });
+    fireEvent.change(within(record).getByLabelText(/Title of invention/), { target: { value: 'A method for epidermal desensitization' } });
+    fireEvent.change(within(record).getByLabelText(/Application status/), { target: { value: 'Granted' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(createDraft).toHaveBeenCalledTimes(1));
+    const saved = createDraft.mock.calls[0][0] as { details: Record<string, string> };
+    expect(saved.details['ip']).toBe('Patented');
+    expect(saved.details['patentApplicationNumber']).toBe('1432/MUMNP/2010');
+    expect(saved.details['patentNumber']).toBe('272455');
+    expect(saved.details['patentTitle']).toBe('A method for epidermal desensitization');
+    expect(saved.details['patentApplicationStatus']).toBe('Granted');
+  });
+
+  it('requires the patent record fields before saving a Patented post', async () => {
+    render(<CreatePostPage />);
+    await pickType('UG STEM Project');
+    fireEvent.click(screen.getByRole('radio', { name: /Patented/ }));
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A patent description long enough.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('patent details');
+    expect(createDraft).not.toHaveBeenCalled();
+  });
+
   it('saves exactly what was typed in Domain, and nothing for the fields left empty', async () => {
     render(<CreatePostPage />);
     fireEvent.click((await typeTiles())[0]);
@@ -986,7 +1025,7 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(screen.getByLabelText('Description')).toHaveValue('Saved body, long enough to keep.');
     expect(screen.getByLabelText('Tags')).toHaveValue('robotics, iot');
     expect(screen.getByLabelText('Domain / subject area')).toHaveValue('Agriculture & Drone Systems');
-    expect(screen.getByText('Editing your saved draft.')).toBeInTheDocument();
+    expect(screen.getByText('Editing draft.')).toBeInTheDocument();
 
     // An edit goes to the SAME draft, carrying the loaded version.
     fireEvent.change(screen.getByLabelText('Project Title'), {
@@ -1026,7 +1065,7 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(await screen.findByLabelText('Project Title')).toHaveValue('Live title');
     expect(screen.getByLabelText('Description')).toHaveValue('Live body, long enough to keep.');
     expect(screen.getByLabelText('Team members')).toHaveValue('Rohan Sharma (Mechatronics)');
-    expect(screen.getByText('Editing your published post — changes go live when you save.')).toBeInTheDocument();
+    expect(screen.getByText('Editing published post. Changes go live when you save.')).toBeInTheDocument();
 
     // One action for a live post: Save changes. Publishing already happened,
     // so there is no Publish button and no credit check rows.

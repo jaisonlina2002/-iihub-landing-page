@@ -10,7 +10,7 @@ Shared across all types (drawn by the create form itself): **Title** (text, requ
 
 ## STEM academic track — `ug_stem_project`
 
-> A capstone, robotics or hardware build by an undergraduate team.
+> An undergraduate engineering build.
 
 Domain: `academic_research` · Title label: “Project Title”
 
@@ -41,7 +41,7 @@ Domain: `academic_research` · Title label: “Project Title”
 
 ## Thesis registry — `thesis`
 
-> A master’s or doctoral dissertation with a verified defence.
+> A master’s or doctoral dissertation.
 
 Domain: `academic_research` · Title label: “Thesis Title”
 
@@ -56,7 +56,7 @@ Domain: `academic_research` · Title label: “Thesis Title”
 
 ## Publication record — `research_paper`
 
-> A journal paper, conference preprint or reproducible study.
+> A paper or reproducible study.
 
 Domain: `academic_research` · Title label: “Paper Title”
 
@@ -70,7 +70,7 @@ Domain: `academic_research` · Title label: “Paper Title”
 
 ## Startup concept — `startup_idea`
 
-> An early idea looking for co-founders and first validation.
+> An early startup idea.
 
 Domain: `ventures_innovation` · Title label: “Startup Idea Title” · Body carried by: `problem`
 
@@ -84,7 +84,7 @@ Domain: `ventures_innovation` · Title label: “Startup Idea Title” · Body c
 
 ## Incorporated venture — `startup_venture`
 
-> A registered or incubated startup ready for pilots and partners.
+> A registered or incubated startup.
 
 Domain: `ventures_innovation` · Title label: “Venture Name”
 
@@ -99,7 +99,7 @@ Domain: `ventures_innovation` · Title label: “Venture Name”
 
 ## Industry problem brief — `problem_statement`
 
-> An open industry or societal challenge for student teams to solve.
+> An open challenge for student teams.
 
 Domain: `ventures_innovation` · Title label: “Problem Statement Title”
 
@@ -114,7 +114,7 @@ Domain: `ventures_innovation` · Title label: “Problem Statement Title”
 
 ## Venture & innovation event — `event`
 
-> A demo day, pitch fest, summit, workshop or networking meetup in the innovation ecosystem.
+> A demo day, summit or meetup.
 
 Domain: `ventures_innovation` · Title label: “Event Title”
 
@@ -135,7 +135,7 @@ Domain: `ventures_innovation` · Title label: “Event Title”
 
 ## Paid internship — `internship_opening`
 
-> A paid summer or winter internship. Unpaid internships are not allowed.
+> A paid internship.
 
 Domain: `talent_opportunities` · Title label: “Internship Role”
 
@@ -152,7 +152,7 @@ Domain: `talent_opportunities` · Title label: “Internship Role”
 
 ## Full-time role — `job_opening`
 
-> A permanent role for graduates and early-career engineers.
+> A full-time role.
 
 Domain: `talent_opportunities` · Title label: “Job Title”
 
@@ -170,7 +170,7 @@ Domain: `talent_opportunities` · Title label: “Job Title”
 
 ## Technical gig — `freelance_gig`
 
-> A short, paid piece of technical work with clear deliverables.
+> A short, paid technical gig.
 
 Domain: `talent_opportunities` · Title label: “Freelance Gig Title” · Body carried by: `scope`
 
@@ -187,7 +187,7 @@ Domain: `talent_opportunities` · Title label: “Freelance Gig Title” · Body
 
 ## Mentor advisory — `mentor_opportunity`
 
-> Time and guidance from an industry or academic mentor.
+> Guidance from a mentor.
 
 Domain: `talent_opportunities` · Title label: “Mentorship Title”
 
@@ -221,7 +221,7 @@ Domain: `ecosystem_enablement` · Title label: “Hackathon Title”
 
 ## Grand competition — `challenge_competition`
 
-> A staged competition hosted by a government body or consortium.
+> A staged competition.
 
 Domain: `ecosystem_enablement` · Title label: “Competition Title”
 
@@ -237,7 +237,7 @@ Domain: `ecosystem_enablement` · Title label: “Competition Title”
 
 ## Funding call — `funding_opportunity`
 
-> A grant, fellowship or seed programme for student and MSME founders.
+> A grant or fellowship.
 
 Domain: `ecosystem_enablement` · Title label: “Funding Program Title”
 
@@ -252,7 +252,7 @@ Domain: `ecosystem_enablement` · Title label: “Funding Program Title”
 
 ## Shared lab slot — `lab_resource`
 
-> Equipment time in a college or central facility.
+> Shared lab equipment.
 
 Domain: `ecosystem_enablement` · Title label: “Lab / Resource Name”
 

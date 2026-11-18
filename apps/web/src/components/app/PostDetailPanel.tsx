@@ -7,7 +7,7 @@ import { POST_DOMAINS } from "@/components/landing/content";
 import type { PostDetail, PostStats } from "@/lib/api/engagement";
 import { FEED_DOMAIN_IDS, feedTags, type NdaState } from "@/lib/api/feed";
 import { signNda } from "@/lib/api/nda";
-import { cardView, domainOfType, fieldText, type CardFact } from "@/lib/posts/post-schema";
+import { cardView, domainOfType, fieldText, patentDetailsOf, type CardFact } from "@/lib/posts/post-schema";
 import { postTypeLabel } from "@/lib/posts/types";
 import { initialsOf } from "@/lib/text";
 
@@ -64,6 +64,8 @@ export default function PostDetailPanel({
   const tags = feedTags(post);
   const paragraphs = (post.body ?? "").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   const accountLine = post.accountType.charAt(0).toUpperCase() + post.accountType.slice(1);
+  // Public patent record, collected when the post is marked Patented.
+  const patentRecord = patentDetailsOf(post.details);
 
   // The NDA gate (objective #5): the server withholds the body, images and
   // files of a gated post, so they arrive as null / [] anyway — the lock card
@@ -220,6 +222,25 @@ export default function PostDetailPanel({
               </p>
             ))}
           </div>
+        ) : null}
+
+        {/* Patent record — public register details of a patented post, shown
+            directly below the description. */}
+        {patentRecord.length > 0 ? (
+          <section aria-label="Patent record" className="rounded-xl border border-slate-200 bg-white p-4">
+            <div className="mb-3 flex items-center gap-2">
+              <Glyph d="M12 3l6 3v5c0 4.4-3.4 8.2-6 9-2.6-.8-6-4.6-6-9V6l6-3z" className="h-[18px] w-[18px] shrink-0 text-rose-600" />
+              <h2 className="text-xs font-bold uppercase tracking-wider text-ink">Patent record</h2>
+            </div>
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2">
+              {patentRecord.map((item) => (
+                <div key={item.label} className="flex min-w-0 flex-col gap-0.5">
+                  <dt className="text-xs font-medium uppercase tracking-wider text-muted">{item.label}</dt>
+                  <dd className="break-words text-sm font-semibold text-ink">{item.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         ) : null}
 
         {locked ? null : (

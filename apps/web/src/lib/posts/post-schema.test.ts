@@ -1,4 +1,7 @@
-import { cardView, detailErrors, displayValue, isEmail, joinMulti, schemaFor, splitMulti, type FieldDef } from './post-schema';
+import {
+  cardView, detailErrors, displayValue, isEmail, isPatented, joinMulti,
+  PATENT_DETAIL_FIELDS, patentDetailsOf, schemaFor, splitMulti, type FieldDef,
+} from './post-schema';
 
 const field = (typeId: string, key: string): FieldDef => {
   const f = schemaFor(typeId).fields.find((x) => x.key === key);
@@ -115,5 +118,47 @@ describe('Event: a venture & innovation event', () => {
     expect(displayValue(field('event', 'entryFee'), '500')).toBe('₹500');
     expect(field('event', 'seats').kind).toBe('number');
     expect(field('event', 'eventType').options).toContain('Demo Day');
+  });
+});
+
+describe('Patent record: collected when Patented, shown as public facts', () => {
+  const full = {
+    ip: 'Patented',
+    patentApplicationNumber: '1432/MUMNP/2010',
+    patentGrantDate: '2016-04-01',
+    patentTitle: 'A method of adapting the procedure for epidermal desensitization',
+    patentNumber: '272455',
+    patentApplicationStatus: 'Granted',
+  };
+
+  it('recognises Patented from either IP key', () => {
+    expect(isPatented({ ip: 'Patented' })).toBe(true);
+    expect(isPatented({ patentStatus: 'PATENTED' })).toBe(true);
+    expect(isPatented({ ip: 'Ready for patent' })).toBe(false);
+    expect(isPatented(null)).toBe(false);
+  });
+
+  it('defines the five register fields with the right kinds and options', () => {
+    expect(PATENT_DETAIL_FIELDS.map((f) => f.key)).toEqual([
+      'patentApplicationNumber', 'patentGrantDate', 'patentTitle', 'patentNumber', 'patentApplicationStatus',
+    ]);
+    const status = PATENT_DETAIL_FIELDS.find((f) => f.key === 'patentApplicationStatus')!;
+    expect(status.options).toEqual(['Granted', 'Published']);
+  });
+
+  it('reads the collected record in register order, skipping empty values', () => {
+    expect(patentDetailsOf(full)).toEqual([
+      { label: 'Application number', value: '1432/MUMNP/2010' },
+      { label: 'Patent date of grant', value: '2016-04-01' },
+      { label: 'Title of invention', value: 'A method of adapting the procedure for epidermal desensitization' },
+      { label: 'Patent number', value: '272455' },
+      { label: 'Application status', value: 'Granted' },
+    ]);
+    expect(patentDetailsOf({ ...full, patentGrantDate: '' }).map((x) => x.label)).not.toContain('Patent date of grant');
+  });
+
+  it('shows nothing for a post that is not patented', () => {
+    expect(patentDetailsOf({ ...full, ip: 'Open source' })).toEqual([]);
+    expect(patentDetailsOf(null)).toEqual([]);
   });
 });
