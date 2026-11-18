@@ -146,12 +146,12 @@ Domain: `talent_opportunities` · Title label: “Internship Role”
 | --- | --- | --- | --- | --- |
 | Company | `company` | text | yes | — |
 | Duration | `duration` | select | yes | 2 months · 3 months · 4 months · 5 months · 6 months |
-| Monthly stipend | `stipend` | number | yes | — |
+| Monthly stipend | `stipend` | text | yes | fixed amount or range (₹) |
 | Work mode | `workMode` | select | yes | On-site · Hybrid · Remote |
 | Location | `location` | text | no | — |
 | Required skills | `skills` | text | yes | — |
 | Apply by | `applyBy` | date | no | — |
-| Application link | `applyLink` | url | no | — |
+| Application link or email | `applyLink` | url | no | — |
 
 ## Full-time role — `job_opening`
 
@@ -169,7 +169,7 @@ Domain: `talent_opportunities` · Title label: “Job Title”
 | Salary range per year | `salary` | text | no | — |
 | Location | `location` | text | no | — |
 | Apply by | `applyBy` | date | no | — |
-| Application link | `applyLink` | url | no | — |
+| Application link or email | `applyLink` | url | no | — |
 
 ## Technical gig — `freelance_gig`
 
