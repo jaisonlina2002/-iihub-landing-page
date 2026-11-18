@@ -245,7 +245,7 @@ services:
     mem_limit: 1g
     pids_limit: 64
     healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:4100/health"]
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:4100/health"]
       interval: 30s
       timeout: 5s
       retries: 3
