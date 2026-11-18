@@ -40,20 +40,28 @@ echo "== 2. existing files -> i2hub-media, no world access"
 chown -R "$MEDIA_UID:$MEDIA_UID" "$MEDIA_ROOT"
 chmod -R o-rwx "$MEDIA_ROOT"
 
-echo "== 3. layout"
-private_dirs=(ingest ingest/incoming ingest/quarantine private private/masters private/documents evidence tmp
+echo "== 3. layout (one folder per kind of upload)"
+image_folders=(profile-photos profile-covers org-logos org-covers institution-logos institution-covers post-images)
+private_dirs=(ingest ingest/incoming ingest/quarantine evidence tmp post-documents resumes
   # areas used by the older post-attachment storage until it moves to this layout
   incoming quarantine clean infected)
 for dir in "${private_dirs[@]}"; do
   install -d -o "$MEDIA_UID" -g "$MEDIA_UID" -m 0700 "$MEDIA_ROOT/$dir"
 done
-for dir in public public/v link-previews; do
-  # setgid: new files and folders inherit the i2hub-web group
-  install -d -o "$MEDIA_UID" -g "$WEB_GID" -m 2750 "$MEDIA_ROOT/$dir"
+for folder in "${image_folders[@]}"; do
+  # the folder: owner-only, but the media host may pass through to display/
+  install -d -o "$MEDIA_UID" -g "$WEB_GID" -m 0710 "$MEDIA_ROOT/$folder"
+  # original/: the private master, owner only
+  install -d -o "$MEDIA_UID" -g "$MEDIA_UID" -m 0700 "$MEDIA_ROOT/$folder/original"
+  # display/: setgid, new files inherit the i2hub-web group (read-only for Caddy)
+  install -d -o "$MEDIA_UID" -g "$WEB_GID" -m 2750 "$MEDIA_ROOT/$folder/display"
+  chown -R "$MEDIA_UID:$WEB_GID" "$MEDIA_ROOT/$folder/display"
+  find "$MEDIA_ROOT/$folder/display" -type d -exec chmod 2750 {} +
+  find "$MEDIA_ROOT/$folder/display" -type f -exec chmod 0640 {} +
 done
-chown -R "$MEDIA_UID:$WEB_GID" "$MEDIA_ROOT/public" "$MEDIA_ROOT/link-previews"
-find "$MEDIA_ROOT/public" "$MEDIA_ROOT/link-previews" -type d -exec chmod 2750 {} +
-find "$MEDIA_ROOT/public" "$MEDIA_ROOT/link-previews" -type f -exec chmod 0640 {} +
+install -d -o "$MEDIA_UID" -g "$WEB_GID" -m 2750 "$MEDIA_ROOT/link-previews"
+# The earlier layout's empty public/ and private/ folders are no longer used.
+rmdir "$MEDIA_ROOT/public/v" "$MEDIA_ROOT/public" "$MEDIA_ROOT/private/masters" "$MEDIA_ROOT/private/documents" "$MEDIA_ROOT/private" 2>/dev/null || true
 # The root only lets the two accounts pass through; nobody can list it.
 chown root:root "$MEDIA_ROOT"
 chmod 0711 "$MEDIA_ROOT"

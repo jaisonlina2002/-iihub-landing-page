@@ -44,7 +44,7 @@
 
 # Public display sizes of images (docs/architecture/media/02-storage-infrastructure-cost.md §3.4).
 # A separate host so no I2HUB login cookie is ever sent with an image request.
-# Serves only /srv/media-public (the disk's public/ area, mounted read-only),
+# Serves only /srv/media-public: each image folder's display/ sub-folder, read-only;
 # only WebP files, never a directory listing. Paths carry a version, so a
 # changed image always has a new URL and the long cache is safe.
 {$MEDIA_HOST} {
@@ -59,7 +59,7 @@
 		not header Referer https://{$MEDIA_HOST}/*
 	}
 	respond @hotlink 403
-	@image path_regexp ^/v/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f-]{36}/[0-9]{1,7}/[0-9]{2,4}\.webp$
+	@image path_regexp ^/(profile-photos|profile-covers|org-logos|org-covers|institution-logos|institution-covers|post-images)/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f-]{36}/[0-9]{1,7}/[0-9]{2,4}\.webp$
 	handle @image {
 		root * /srv/media-public
 		header {

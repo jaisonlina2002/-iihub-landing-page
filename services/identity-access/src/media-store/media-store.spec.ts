@@ -8,6 +8,9 @@ import { encryptionFrom, GcpKmsKeyProvider, keyProviderFromEnv, LocalKeyProvider
 import {
   assertMediaPath,
   InvalidMediaPathError,
+  isPublicArea,
+  parsePublicImagePath,
+  privateDocumentPath,
   privateMasterPath,
   publicVariantPath,
   publicVariantUrl,
@@ -21,15 +24,22 @@ const key = (n: number) => Buffer.alloc(32, n);
 describe('media layout', () => {
   it('builds the documented paths', () => {
     expect(quarantinePath(ID)).toBe(`ingest/quarantine/${ID}`);
-    expect(privateMasterPath('avatar', ID)).toBe(`private/masters/avatar/3f/a8/${ID}.webp`);
-    expect(publicVariantPath(ID, 2, 480)).toBe(`public/v/3f/a8/${ID}/2/480.webp`);
-    expect(publicVariantUrl('https://media.example/', ID, 1, 160)).toBe(`https://media.example/v/3f/a8/${ID}/1/160.webp`);
+    expect(privateMasterPath('avatar', ID)).toBe(`profile-photos/original/3f/a8/${ID}.webp`);
+    expect(privateMasterPath('org-cover', ID)).toBe(`org-covers/original/3f/a8/${ID}.webp`);
+    expect(privateDocumentPath('resume', ID)).toBe(`resumes/3f/a8/${ID}`);
+    expect(privateDocumentPath('post-document', ID)).toBe(`post-documents/3f/a8/${ID}`);
+    expect(publicVariantPath('post-image', ID, 2, 480)).toBe(`post-images/display/3f/a8/${ID}/2/480.webp`);
+    expect(publicVariantUrl('https://media.example/', 'cover', ID, 1, 960)).toBe(
+      `https://media.example/profile-covers/3f/a8/${ID}/1/960.webp`,
+    );
   });
 
   it.each([
     '../etc/passwd',
-    `public/v/3f/a8/${ID}/1/123.webp`,
-    `private/masters/avatar/3f/a8/${ID}.png`,
+    `profile-photos/display/3f/a8/${ID}/1/123.webp`,
+    `profile-photos/original/3f/a8/${ID}.png`,
+    `secrets/original/3f/a8/${ID}.webp`,
+    `resumes/display/3f/a8/${ID}/1/160.webp`,
     `/ingest/quarantine/${ID}`,
     `ingest/quarantine/${ID}/../../x`,
     `link-previews/x`,
@@ -39,8 +49,20 @@ describe('media layout', () => {
 
   it('refuses non-uuid ids and unknown widths', () => {
     expect(() => quarantinePath('../x')).toThrow(InvalidMediaPathError);
-    expect(() => publicVariantPath(ID, 1, 333)).toThrow(InvalidMediaPathError);
-    expect(() => publicVariantPath(ID, 0, 160)).toThrow(InvalidMediaPathError);
+    expect(() => publicVariantPath('avatar', ID, 1, 333)).toThrow(InvalidMediaPathError);
+    expect(() => publicVariantPath('avatar', ID, 0, 160)).toThrow(InvalidMediaPathError);
+  });
+
+  it('serves only display folders, never originals or documents', () => {
+    expect(isPublicArea(publicVariantPath('avatar', ID, 1, 160))).toBe(true);
+    expect(isPublicArea(privateMasterPath('avatar', ID))).toBe(false);
+    expect(isPublicArea(privateDocumentPath('resume', ID))).toBe(false);
+  });
+
+  it('reads a public URL path back, and refuses a wrong shard or folder', () => {
+    expect(parsePublicImagePath(`org-logos/3f/a8/${ID}/1/160.webp`)).toEqual({ purpose: 'org-logo', id: ID, version: 1, width: 160 });
+    expect(parsePublicImagePath(`org-logos/aa/bb/${ID}/1/160.webp`)).toBeNull();
+    expect(parsePublicImagePath(`resumes/3f/a8/${ID}/1/160.webp`)).toBeNull();
   });
 });
 
@@ -153,13 +175,13 @@ describe('MediaStore on the local disk', () => {
   });
 
   it('stores public display sizes as they are, group-readable', async () => {
-    const target = publicVariantPath(ID, 1, 160);
+    const target = publicVariantPath('avatar', ID, 1, 160);
     await store.put(target, Buffer.from('webp'));
     expect((await readFile(path.join(root, ...target.split('/')))).toString()).toBe('webp');
     if (process.platform !== 'win32') {
       expect((await stat(path.join(root, ...target.split('/')))).mode & 0o777).toBe(0o640);
     }
-    await store.removeDirectory(`public/v/3f/a8/${ID}/`);
+    await store.removeDirectory(`profile-photos/display/3f/a8/${ID}/`);
     expect(await store.exists(target)).toBe(false);
   });
 
@@ -174,7 +196,7 @@ describe('MediaStore on the local disk', () => {
     if (process.platform === 'win32') return;
     const outside = path.join(root, 'outside.txt');
     await writeFile(outside, 'x');
-    const target = publicVariantPath(ID, 1, 480);
+    const target = publicVariantPath('avatar', ID, 1, 480);
     await store.put(target, Buffer.from('real'));
     await rm(path.join(root, ...target.split('/')));
     await symlink(outside, path.join(root, ...target.split('/')));

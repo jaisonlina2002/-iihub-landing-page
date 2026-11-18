@@ -3,7 +3,7 @@ import type { Response } from 'express';
 
 import { Public } from '../auth/session/session.decorators';
 import { MEDIA_STORE } from './media-assets.service';
-import { InvalidMediaPathError, publicVariantPath } from './media-layout';
+import { parsePublicImagePath, publicVariantPath } from './media-layout';
 import { MediaObjectNotFoundError, MediaStore } from './media-store';
 
 /**
@@ -18,8 +18,9 @@ export class MediaPublicController {
   constructor(@Inject(MEDIA_STORE) private readonly store: MediaStore) {}
 
   @Public()
-  @Get('v/:a/:b/:id/:version/:file')
+  @Get(':folder/:a/:b/:id/:version/:file')
   async variant(
+    @Param('folder') folder: string,
     @Param('a') a: string,
     @Param('b') b: string,
     @Param('id') id: string,
@@ -28,15 +29,10 @@ export class MediaPublicController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<StreamableFile> {
     if (process.env.MEDIA_SERVE_PUBLIC === 'off') throw new NotFoundException();
-    const width = /^([0-9]{2,4})\.webp$/.exec(file);
-    let relative: string;
-    try {
-      if (!width || !/^[0-9]{1,7}$/.test(version)) throw new InvalidMediaPathError('shape');
-      relative = publicVariantPath(id, Number(version), Number(width[1]));
-      if (relative !== `public/v/${a}/${b}/${id}/${version}/${file}`) throw new InvalidMediaPathError('shard');
-    } catch {
-      throw new NotFoundException();
-    }
+    // Same shape check as the media host: <folder>/<ab>/<cd>/<id>/<version>/<width>.webp
+    const ref = parsePublicImagePath(`${folder}/${a}/${b}/${id}/${version}/${file}`);
+    if (!ref) throw new NotFoundException();
+    const relative = publicVariantPath(ref.purpose, ref.id, ref.version, ref.width);
     try {
       const content = await this.store.read(relative);
       response.set({

@@ -246,7 +246,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'PATCH /api/media/images/:id': 'session',
   'DELETE /api/media/images/:id': 'session',
   // Public display sizes only (dev fallback; Caddy serves them on staging).
-  'GET /media/v/:a/:b/:id/:version/:file': 'public',
+  'GET /media/:folder/:a/:b/:id/:version/:file': 'public',
   // M2-5-PST-05: drafts and publish. Signed-in only here; the service resolves the
   // posting account from the session and answers 404 for another account's post.
   'POST /api/posts/drafts': 'session',

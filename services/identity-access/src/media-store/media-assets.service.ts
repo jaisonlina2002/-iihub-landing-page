@@ -24,6 +24,7 @@ import { KeyProviderUnavailableError } from './key-provider';
 import {
   IMAGE_PURPOSES,
   type ImagePurpose,
+  parsePublicImagePath,
   privateMasterPath,
   publicVariantPath,
   publicVariantPrefix,
@@ -266,9 +267,9 @@ export class MediaAssetsService {
   assetIdFromUrl(url: string): string | null {
     const base = this.config.publicBaseUrl.replace(/\/+$/, '');
     if (!url.startsWith(`${base}/`)) return null;
-    const match = /^v\/[0-9a-f]{2}\/[0-9a-f]{2}\/([0-9a-f-]{36})\/[0-9]+\/[0-9]+\.webp$/.exec(url.slice(base.length + 1));
-    return match ? match[1] : null;
+    return parsePublicImagePath(url.slice(base.length + 1))?.id ?? null;
   }
+
 
   /**
    * When a profile photo, cover or logo is replaced or cleared, the image it
@@ -328,7 +329,7 @@ export class MediaAssetsService {
     const urls: Record<string, string> = {};
     if (row.status === 'ready') {
       for (const width of row.widths) {
-        urls[String(width)] = publicVariantUrl(this.config.publicBaseUrl, row.id, row.version, width);
+        urls[String(width)] = publicVariantUrl(this.config.publicBaseUrl, purpose, row.id, row.version, width);
       }
     }
     const widths = [...row.widths].sort((a, b) => a - b);
@@ -391,7 +392,7 @@ export class MediaAssetsService {
       const image = await this.processor.process(raw, purpose, crop);
       await this.store.put(privateMasterPath(purpose, job.id), image.master);
       for (const variant of image.variants) {
-        await this.store.put(publicVariantPath(job.id, job.version, variant.width), variant.content);
+        await this.store.put(publicVariantPath(purpose, job.id, job.version, variant.width), variant.content);
       }
       const updated = await this.prisma.mediaAsset.updateMany({
         where: { id: job.id, status: 'pending' },
@@ -456,7 +457,7 @@ export class MediaAssetsService {
     for (const row of rows) {
       await this.store.remove(quarantinePath(row.id));
       await this.store.remove(privateMasterPath(row.purpose as ImagePurpose, row.id));
-      await this.store.removeDirectory(publicVariantPrefix(row.id));
+      await this.store.removeDirectory(publicVariantPrefix(row.purpose as ImagePurpose, row.id));
       await this.prisma.mediaAsset.deleteMany({ where: { id: row.id } });
     }
     if (rows.length) this.logger.log(`media.purge.removed count=${rows.length}`);

@@ -31,9 +31,16 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-      # Only the public display sizes, read-only. Caddy can never see private
-      # files, quarantine or evidence, even if misconfigured.
-      - /srv/media/public:/srv/media-public:ro
+      # Only the display/ sub-folder of each image folder, read-only. Caddy
+      # can never see originals, documents, resumes, quarantine or evidence,
+      # even if misconfigured.
+      - /srv/media/profile-photos/display:/srv/media-public/profile-photos:ro
+      - /srv/media/profile-covers/display:/srv/media-public/profile-covers:ro
+      - /srv/media/org-logos/display:/srv/media-public/org-logos:ro
+      - /srv/media/org-covers/display:/srv/media-public/org-covers:ro
+      - /srv/media/institution-logos/display:/srv/media-public/institution-logos:ro
+      - /srv/media/institution-covers/display:/srv/media-public/institution-covers:ro
+      - /srv/media/post-images/display:/srv/media-public/post-images:ro
     depends_on:
       - web
       - identity-access

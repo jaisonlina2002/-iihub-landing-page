@@ -125,10 +125,10 @@ describe('MediaAssetsService', () => {
     const ready = await service.get(USER, queued.id);
     expect(ready.status).toBe('ready');
     expect([ready.width, ready.height]).toEqual([600, 600]);
-    expect(ready.url).toBe(`${BASE}/v/${queued.id.slice(0, 2)}/${queued.id.slice(2, 4)}/${queued.id}/1/480.webp`);
+    expect(ready.url).toBe(`${BASE}/profile-photos/${queued.id.slice(0, 2)}/${queued.id.slice(2, 4)}/${queued.id}/1/480.webp`);
     expect(await store.exists(quarantinePath(queued.id))).toBe(false);
     expect(await store.exists(privateMasterPath('avatar', queued.id))).toBe(true);
-    expect(await store.exists(publicVariantPath(queued.id, 1, 160))).toBe(true);
+    expect(await store.exists(publicVariantPath('avatar', queued.id, 1, 160))).toBe(true);
   });
 
   it('refuses non-images before storing anything', async () => {
@@ -191,7 +191,7 @@ describe('MediaAssetsService', () => {
     await service.remove(USER, queued.id);
     expect(await service.purge()).toBe(1);
     expect(await store.exists(privateMasterPath('avatar', queued.id))).toBe(false);
-    expect(await store.exists(publicVariantPath(queued.id, 1, 160))).toBe(false);
+    expect(await store.exists(publicVariantPath('avatar', queued.id, 1, 160))).toBe(false);
     expect(prisma.rows.has(queued.id)).toBe(false);
   });
 
@@ -200,7 +200,7 @@ describe('MediaAssetsService', () => {
     await service.drain();
     prisma.rows.get(queued.id)!.ownerUserId = null;
     expect(await service.purge()).toBe(1);
-    expect(await store.exists(publicVariantPath(queued.id, 1, 480))).toBe(false);
+    expect(await store.exists(publicVariantPath('avatar', queued.id, 1, 480))).toBe(false);
   });
 
   describe('image fields (photo, cover, logo)', () => {

@@ -7,7 +7,14 @@ import { pipeline } from 'node:stream/promises';
 
 import { createDecryptStream, createEncryptStream } from './envelope-crypto';
 import type { KeyProvider } from './key-provider';
-import { assertMediaPath, isEncryptedArea, isPublicArea, UUID_PATTERN } from './media-layout';
+import {
+  assertMediaPath,
+  DOCUMENT_FOLDERS,
+  IMAGE_FOLDERS,
+  isEncryptedArea,
+  isPublicArea,
+  UUID_PATTERN,
+} from './media-layout';
 
 export class MediaObjectNotFoundError extends Error {
   constructor(relativePath: string) {
@@ -57,10 +64,13 @@ export class LocalMediaBackend implements RawMediaBackend {
 
   async ensureLayout(): Promise<void> {
     await mkdir(this.rootDir, { recursive: true });
-    for (const dir of ['ingest/incoming', 'ingest/quarantine', 'private/masters', 'private/documents', 'evidence', 'tmp']) {
+    const privateDirs = ['ingest/incoming', 'ingest/quarantine', 'evidence', 'tmp', ...Object.values(DOCUMENT_FOLDERS)];
+    for (const folder of Object.values(IMAGE_FOLDERS)) privateDirs.push(`${folder}/original`);
+    for (const dir of privateDirs) {
       await mkdir(path.join(this.rootDir, dir), { recursive: true, mode: 0o700 });
     }
-    for (const dir of ['public/v', 'link-previews']) {
+    const publicDirs = ['link-previews', ...Object.values(IMAGE_FOLDERS).map((folder) => `${folder}/display`)];
+    for (const dir of publicDirs) {
       await mkdir(path.join(this.rootDir, dir), { recursive: true, mode: 0o2750 });
     }
   }
@@ -118,13 +128,19 @@ export class LocalMediaBackend implements RawMediaBackend {
   }
 
   async removeDirectory(relativeDir: string): Promise<void> {
-    // Only an asset's public directory: public/v/<ab>/<cd>/<uuid>/
-    const match = /^public\/v\/([0-9a-f]{2})\/([0-9a-f]{2})\/([0-9a-f-]{36})\/$/.exec(relativeDir);
-    if (!match || !UUID_PATTERN.test(match[3]) || !match[3].startsWith(match[1] + match[2])) {
+    // Only one image's display folder: <folder>/display/<ab>/<cd>/<uuid>/
+    const match = /^([a-z-]+)\/display\/([0-9a-f]{2})\/([0-9a-f]{2})\/([0-9a-f-]{36})\/$/.exec(relativeDir);
+    if (
+      !match ||
+      !Object.values(IMAGE_FOLDERS).includes(match[1]) ||
+      !UUID_PATTERN.test(match[4]) ||
+      !match[4].startsWith(match[2] + match[3])
+    ) {
       throw new MediaObjectNotFoundError(relativeDir);
     }
-    await rm(path.join(this.rootDir, 'public', 'v', match[1], match[2], match[3]), { recursive: true, force: true });
+    await rm(path.join(this.rootDir, match[1], 'display', match[2], match[3], match[4]), { recursive: true, force: true });
   }
+
 
   async listQuarantine(): Promise<Array<{ id: string; modifiedAt: Date }>> {
     const dir = path.join(this.rootDir, 'ingest', 'quarantine');
