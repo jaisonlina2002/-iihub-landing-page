@@ -64,6 +64,7 @@ Domain: `academic_research` · Title label: “Paper Title”
 | --- | --- | --- | --- | --- |
 | Publication venue | `venue` | text | yes | — |
 | Publication status | `publication` | select | yes | Preprint · Under review · Accepted · Published |
+| IP protection status | `ip` | choice | no | Open source · Ready for patent · Patented |
 | Co-authors | `coauthors` | text | yes | — |
 | Research area | `area` | text | no | — |
 | DOI / paper link | `doi` | url | no | — |

@@ -302,6 +302,18 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     fields: [
       { key: 'venue', label: 'Publication venue', kind: 'text', required: true, placeholder: 'Journal or conference name' },
       { key: 'publication', label: 'Publication status', kind: 'select', required: true, options: ['Preprint', 'Under review', 'Accepted', 'Published'] },
+      {
+        key: 'ip',
+        label: 'IP protection status',
+        kind: 'choice',
+        required: false,
+        wide: true,
+        options: [
+          { value: 'Open source', label: 'Open source', note: 'Repository and schematics open for collaboration.' },
+          { value: 'Ready for patent', label: 'Ready for patent', note: 'Technical files stay behind an NDA gate.' },
+          { value: 'Patented', label: 'Patented', note: 'A patent or provisional application number exists.' },
+        ],
+      },
       { key: 'coauthors', label: 'Co-authors', kind: 'text', required: true, wide: true, placeholder: 'Names, comma separated' },
       { key: 'area', label: 'Research area', kind: 'text', placeholder: 'e.g., Precision agriculture' },
       { key: 'doi', label: 'DOI / paper link', kind: 'url', placeholder: 'https://doi.org/...' },

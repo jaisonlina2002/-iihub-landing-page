@@ -124,6 +124,13 @@ describe('Every filled field reaches the published post', () => {
     expect(pgIp?.options).toEqual(ugIp?.options);
   });
 
+  it('lets a research paper state IP status without making it mandatory', () => {
+    const paperIp = schemaFor('research_paper').fields.find((f) => f.key === 'ip');
+    expect(paperIp).toEqual(expect.objectContaining({ label: 'IP protection status', kind: 'choice', required: false }));
+    const ugIp = schemaFor('ug_stem_project').fields.find((f) => f.key === 'ip');
+    expect(paperIp?.options).toEqual(ugIp?.options);
+  });
+
   it('shows a problem brief’s technical constraints and evaluation criteria', () => {
     const view = cardView('problem_statement', {
       constraints: 'Under 500 g and 5 W',

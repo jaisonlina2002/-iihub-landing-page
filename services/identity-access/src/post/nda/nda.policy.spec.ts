@@ -70,6 +70,7 @@ describe('what a locked viewer still sees', () => {
       demoVideoUrl: 'https://video.example/demo',
       repo: 'x/y',
       results: 'https://data.example/results',
+      doi: 'https://doi.org/10.1/example',
       tags: 'ai,health', // never a detail: the feed carries tags separately
     });
 

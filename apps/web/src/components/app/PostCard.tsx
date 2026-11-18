@@ -270,6 +270,8 @@ export default function PostCard({
   const PillIcon = look.pill.icon ? PILL_ICON[look.pill.icon] : null;
   const f = (key: string) => fieldText(post.postType, post.details, key);
   const team = teamMembersOf(post.details);
+  // A paper lists co-authors, a project lists its team: same drawer, honest label.
+  const teamLabel = post.postType === "research_paper" ? "Co-authors" : "Team Project";
   // The prototype's mentor pill: the same field the info strip used to lead
   // with, so the strip drops it again below when the pill shows it.
   const mentorText = (f("mentor") || f("guide")).trim();
@@ -487,7 +489,7 @@ export default function PostCard({
               >
                 <Glyph d={PATH.users} className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span className="min-w-0 break-words">
-                  <strong className="font-bold">Team Project: </strong>
+                  <strong className="font-bold">{teamLabel}: </strong>
                   {team.map((member) => member.name).join(", ")}
                 </span>
               </button>

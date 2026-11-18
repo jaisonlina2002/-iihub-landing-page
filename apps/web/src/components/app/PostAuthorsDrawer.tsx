@@ -59,8 +59,11 @@ const MEMBER_PILL =
   "w-fit rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 text-xs font-semibold text-[#128807]";
 
 /** What the drawer's header and dialog name say for each screen. */
-function panelTitle(panel: Panel): string {
+function panelTitle(panel: Panel, postType: string): string {
   if (panel === "author") return "Author profile";
+  if (postType === "research_paper") {
+    return panel === "team" ? "Co-authors" : "Co-author profile";
+  }
   if (panel === "team") return "Team members";
   return "Team member profile";
 }
@@ -345,7 +348,7 @@ export default function PostAuthorsDrawer({
       <aside
         role="dialog"
         aria-modal="true"
-        aria-label={panelTitle(panel)}
+        aria-label={panelTitle(panel, post.postType)}
         className="app-drawer-in fixed left-0 top-0 z-[70] flex h-full w-80 max-w-[85vw] flex-col gap-4 overflow-y-auto bg-slate-50 p-4 shadow-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         <div className="flex items-center justify-between gap-2 pb-1">
@@ -361,7 +364,7 @@ export default function PostAuthorsDrawer({
               </button>
             ) : null}
             <Glyph d={PATH.users} className="h-4 w-4 shrink-0 text-indigo-600" />
-            <span className="truncate">{panelTitle(panel)}</span>
+            <span className="truncate">{panelTitle(panel, post.postType)}</span>
           </span>
           <button
             type="button"

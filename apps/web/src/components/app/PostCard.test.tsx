@@ -640,6 +640,12 @@ describe('PostCard: the five-tab workspace', () => {
     expect(screen.getByText(/Application sent/)).toBeInTheDocument();
   });
 
+  it('calls a research paper’s co-authors by name instead of a project team', () => {
+    card({ postType: 'research_paper', details: { venue: 'Nature', publication: 'Published', coauthors: 'Asha Rao, Rohan Sharma' } });
+    expect(screen.getByRole('button', { name: /Co-authors: Asha Rao/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Team Project/ })).toBeNull();
+  });
+
   it('keeps the workspace off other non-project types too (a hackathon)', () => {
     card({});
     expect(screen.queryByRole('tab', { name: /Team Live Chat/ })).toBeNull();

@@ -78,4 +78,5 @@ export const PROTECTED_DETAIL_KEYS = [
   'demoVideoUrl',
   'repo',
   'results',
+  'doi',
 ] as const;
