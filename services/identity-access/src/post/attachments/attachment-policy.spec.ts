@@ -68,6 +68,9 @@ describe('attachment policy', () => {
       ['sheet.xlsx', MIME.xlsx, () => officeFile('xl'), MIME.xlsx],
       ['bundle.zip', MIME.zip, () => plainZip(), 'application/zip'],
       ['bundle.zip', 'application/x-zip-compressed', () => plainZip(), 'application/zip'],
+      ['results.csv', 'text/csv', () => Buffer.from('name,score\nAsha,91\n'), 'text/csv'],
+      // Windows browsers declare a CSV with the old Excel type.
+      ['results.csv', 'application/vnd.ms-excel', () => Buffer.from('a,b\n1,2\n'), 'text/csv'],
     ])('%s (%s)', async (name, declared, make, storedAs) => {
       const content = await make();
       await expect(inspectUpload(await upload(name, declared, content))).resolves.toEqual({
@@ -83,6 +86,26 @@ describe('attachment policy', () => {
         await upload('report.pdf', 'Application/PDF; charset=binary', PDF),
       );
       expect(inspected.contentType).toBe('application/pdf');
+    });
+  });
+
+  describe('CSV files', () => {
+    const refusedCsv = async (name: string, declared: string, content: Buffer) => {
+      await expect(inspectUpload(await upload(name, declared, content))).rejects.toBeInstanceOf(BadRequestException);
+    };
+
+    it('refuses binary content named .csv', async () => {
+      await refusedCsv('data.csv', 'text/csv', Buffer.from([0x61, 0x2c, 0x00, 0x62]));
+      await refusedCsv('data.csv', 'text/csv', EXE);
+    });
+
+    it('refuses a CSV carrying script code', async () => {
+      await refusedCsv('data.csv', 'text/csv', Buffer.from('a,b\n<script>alert(1)</script>,2\n'));
+      await refusedCsv('data.csv', 'text/csv', Buffer.from('a,b\n<?php echo 1; ?>,2\n'));
+    });
+
+    it('refuses text that is not named .csv', async () => {
+      await refusedCsv('data.txt', 'text/plain', Buffer.from('a,b\n1,2\n'));
     });
   });
 

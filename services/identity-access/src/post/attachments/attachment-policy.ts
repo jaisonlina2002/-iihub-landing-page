@@ -15,7 +15,7 @@ export const ATTACHMENT_UPLOAD = {
   MAX_BYTES: 50 * 1024 * 1024,
 } as const;
 
-export type AttachmentKind = 'pdf' | 'docx' | 'pptx' | 'xlsx' | 'png' | 'jpg' | 'webp' | 'zip';
+export type AttachmentKind = 'pdf' | 'docx' | 'pptx' | 'xlsx' | 'png' | 'jpg' | 'webp' | 'zip' | 'csv';
 
 interface KindRule {
   extensions: readonly string[];
@@ -63,6 +63,13 @@ export const ATTACHMENT_KINDS: Record<AttachmentKind, KindRule> = {
     declaredTypes: ['application/zip', 'application/x-zip-compressed'],
     contentType: 'application/zip',
   },
+  // Served as text/csv, always as a download (Content-Disposition: attachment)
+  // with nosniff, never shown inline.
+  csv: {
+    extensions: ['csv'],
+    declaredTypes: ['text/csv', 'application/vnd.ms-excel', 'text/plain', 'application/csv', 'text/x-csv', ''],
+    contentType: 'text/csv',
+  },
 };
 
 export const ATTACHMENT_MESSAGES = {
@@ -71,7 +78,7 @@ export const ATTACHMENT_MESSAGES = {
   TOO_LARGE: 'Files can be up to 50 MB.',
   BAD_NAME: 'That file name is not valid. Rename the file and try again.',
   UNSUPPORTED:
-    'Upload a PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), PNG, JPG, WEBP or ZIP file.',
+    'Upload a PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), CSV, PNG, JPG, WEBP or ZIP file.',
   CONTENT_MISMATCH:
     'The file does not match its type. Save it again in a supported format and re-upload.',
   UNSAFE_CONTENT:
