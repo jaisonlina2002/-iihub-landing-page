@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { getAccountDetails } from '@/lib/api/account';
 import { getErrorMessage } from '@/lib/api/client';
 import {
   fetchLoginActivity,
@@ -33,6 +34,8 @@ import {
   type TrustedDeviceView,
 } from '@/lib/api/loginActivity';
 import { formatDateTime } from '@/lib/preferences';
+
+import { SecurityCard } from '@/components/account/AccountSections';
 
 import { SecureAccountFlow } from './SecureAccountFlow';
 
@@ -76,6 +79,10 @@ export function SignInSecurityPanel() {
   const [showAll, setShowAll] = useState(false);
   const [confirmAll, setConfirmAll] = useState(false);
   const [flow, setFlow] = useState<string | null>(null);
+  // For the password row: a Google-only account needs "Set password", not
+  // "Change password". Read from /me; absent means assume a password (no false
+  // "Set password" prompt shown to a password account on a stale response).
+  const [passwordInfo, setPasswordInfo] = useState<{ email: string | null; hasPassword: boolean }>({ email: null, hasPassword: true });
 
   const load = useCallback(async () => {
     try {
@@ -98,6 +105,14 @@ export function SignInSecurityPanel() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAccountDetails().then((details) => {
+      if (!cancelled && details) setPasswordInfo({ email: details.email, hasPassword: details.hasPassword });
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   // This device first, then the others by last activity.
   const ordered = useMemo(
@@ -220,6 +235,10 @@ export function SignInSecurityPanel() {
           </p>
         ) : null}
       </section>
+
+      {/* Password lives here too, so "Set password" is on the same page a
+          person checks their sign-in security (not buried in Account settings). */}
+      <SecurityCard email={passwordInfo.email} hasPassword={passwordInfo.hasPassword} />
 
       {error ? (
         <p role="alert" className="flex items-start gap-2 rounded-2xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger">

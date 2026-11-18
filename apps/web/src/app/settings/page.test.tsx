@@ -40,7 +40,7 @@ describe('Settings page', () => {
           : reply(200, { visibility: 'public', visibilityAudience: [], visibilityPeople: [], hideContactInfo: true });
       }
       if (/\/api\/auth\/me$/.test(url)) {
-        return reply(200, { fullName: 'Asha Rao', email: 'asha@example.in', emailVerified: true, createdAt: '' });
+        return reply(200, { fullName: 'Asha Rao', email: 'asha@example.in', emailVerified: true, authProvider: 'email', hasPassword: true, createdAt: '' });
       }
       return reply(404, {});
     });
@@ -72,6 +72,25 @@ describe('Settings page', () => {
     // Deleting the account is real now: its own card, with a button that opens the confirmation.
     expect(screen.getByRole('button', { name: 'Delete my account' })).toBeEnabled();
     expect((await screen.findAllByText('2 credits')).length).toBeGreaterThan(0);
+  });
+
+  it('offers "Set password" to a Google-only account, not "Change password"', async () => {
+    // A Google account with no password: /me says hasPassword:false.
+    fetchMock.mockImplementation((url: string) => {
+      if (/\/api\/auth\/me$/.test(url)) {
+        return reply(200, {
+          fullName: 'Google Person', email: 'google@example.in', emailVerified: true,
+          authProvider: 'google', hasPassword: false, createdAt: '',
+        });
+      }
+      if (/\/api\/profile\/privacy$/.test(url)) {
+        return reply(200, { visibility: 'public', visibilityAudience: [], visibilityPeople: [], hideContactInfo: true });
+      }
+      return reply(404, {});
+    });
+    render(<SettingsPage />);
+    expect(await screen.findByRole('button', { name: 'Set password' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Change password' })).toBeNull();
   });
 
   it('opens with the account banner and two figures, each linking to its card', async () => {

@@ -17,6 +17,10 @@ export interface AccountDetails {
   createdAt: string;
   /** "YYYY-MM-DD", or "" when not added. Private to the person. */
   dateOfBirth: string;
+  /** False for accounts that sign in with Google only - a password can be set. */
+  hasPassword: boolean;
+  /** "email" or "google". */
+  authProvider: string;
 }
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -37,6 +41,8 @@ export async function getAccountDetails(): Promise<AccountDetails | null> {
       phoneVerified: data.phoneVerified === true,
       createdAt: text(data.createdAt),
       dateOfBirth: text(data.dateOfBirth),
+      hasPassword: data.hasPassword === true,
+      authProvider: text(data.authProvider),
     };
   } catch {
     return null;

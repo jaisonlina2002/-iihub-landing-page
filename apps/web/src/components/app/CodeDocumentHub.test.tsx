@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 
+import { recordNdaSignature } from '@/lib/posts/nda';
 import CodeDocumentHub, { patentStatusOf, videoEmbed } from './CodeDocumentHub';
 
 const links = {
@@ -213,6 +214,91 @@ describe('CodeDocumentHub: author repository anchors', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save Repo URLs' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Links must start with https://.');
     expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
+describe('CodeDocumentHub: the server-authority NDA gate (objective #5)', () => {
+  /** A gated post whose server carries the viewer's state; the local record says nothing. */
+  const serverPost = (ndaState?: 'none' | 'pending' | 'revoked' | 'approved' | 'owner', details: Record<string, string> = { ...links, ip: 'Ready for patent' }) => ({
+    id: 'p1',
+    title: 'Soil sensors',
+    details,
+    gated: true,
+    ndaState,
+  });
+
+  it('locks on the server’s gated flag even without a patent status, labelled from ip', () => {
+    render(<CodeDocumentHub post={serverPost('none', { ip: 'Patented' })} />);
+    expect(screen.getByText('Code & Document Hub is Protected')).toBeInTheDocument();
+    // The label comes from the create form's `ip` field, not a hub status.
+    expect(screen.getByText(/tagged/)).toHaveTextContent('Patented');
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+  });
+
+  it('asks for no tokens when the server keeps the record: free signing, "Sign NDA" button', async () => {
+    render(<CodeDocumentHub post={serverPost('none')} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sign NDA to Unlock' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Sign NDA');
+    expect(screen.getByRole('button', { name: 'Sign NDA' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sign & Deduct/ })).toBeNull();
+    // No wallet ledger, no token copy: the unlock is free while the deduction is deferred.
+    expect(screen.queryByText(/Wallet Token Ledger/)).toBeNull();
+    expect(screen.queryByText(/costs 2 tokens/)).toBeNull();
+    expect(screen.queryByText(/costs 0 tokens/)).toBeNull();
+  });
+
+  it('signing through the server ends in "Awaiting owner approval", not unlocked', async () => {
+    const sign = jest.fn().mockResolvedValue(undefined);
+    render(<CodeDocumentHub post={serverPost('none')} onSignNda={sign} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sign NDA to Unlock' }));
+    await screen.findByRole('dialog');
+    fireEvent.change(screen.getByLabelText('Input Electronic Signature to Unlock'), {
+      target: { value: 'Ada Lovelace' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign NDA' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Awaiting owner approval');
+    expect(sign).toHaveBeenCalledWith('Ada Lovelace');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+  });
+
+  it('a pending state waits without offering another signing', () => {
+    render(<CodeDocumentHub post={serverPost('pending')} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Awaiting owner approval');
+    expect(screen.queryByRole('button', { name: 'Sign NDA to Unlock' })).toBeNull();
+  });
+
+  it('a revoked state offers signing again with the withdrawal notice', () => {
+    render(<CodeDocumentHub post={serverPost('revoked')} />);
+    expect(screen.getByText(/withdrawn by the owner/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign NDA to Unlock' })).toBeInTheDocument();
+  });
+
+  it('opens straight for an approved state and for the author, with no lock at all', () => {
+    const { unmount } = render(<CodeDocumentHub post={serverPost('approved')} />);
+    expect(screen.queryByText(/is Protected/)).toBeNull();
+    expect(screen.getByRole('link', { name: /GitHub Repo/ })).toBeInTheDocument();
+    unmount();
+
+    render(<CodeDocumentHub post={{ ...serverPost('none'), mine: true }} />);
+    expect(screen.queryByText(/is Protected/)).toBeNull();
+    expect(screen.getByRole('link', { name: /GitHub Repo/ })).toBeInTheDocument();
+  });
+
+  it('the local record never overrides a server state that says pending', () => {
+    // This browser "signed" earlier; the server's pending still waits.
+    recordNdaSignature('p1', 'Ada Lovelace', 0);
+    render(<CodeDocumentHub post={serverPost('pending')} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Awaiting owner approval');
+    expect(screen.queryByText('Unlocked with your NDA.')).toBeNull();
+  });
+
+  it('an older server (no gated/ndaState) keeps the local ledger path untouched', async () => {
+    render(<CodeDocumentHub post={{ id: 'p1', title: 'Soil sensors', details: { ...links, patentStatus: 'PATENTED' } }} />);
+    expect(screen.getByText(/costs 2 tokens/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign NDA to Unlock' })).toBeInTheDocument();
   });
 });
 

@@ -129,7 +129,12 @@ jobs:
           # Throwaway value for the CI run only - never reuse it anywhere else.
           JWT_SECRET: "ci-only-jwt-secret-not-used-in-any-real-environment"
           JWT_EXPIRES_IN: "30m"
-        run: npm run test:cov --if-present -- --coverageReporters=text --coverageReporters=json-summary
+          # Each Jest worker loads the whole Nest app and its coverage maps;
+          # several workers at the default heap kept crashing the runner with
+          # "JavaScript heap out of memory". A larger heap plus a hard cap on
+          # workers keeps the suite green without racing the runner's RAM.
+          NODE_OPTIONS: "--max-old-space-size=4096"
+        run: npm run test:cov --if-present -- --coverageReporters=text --coverageReporters=json-summary --maxWorkers=2
 
       - name: Report Auth Module Coverage
         working-directory: services/identity-access

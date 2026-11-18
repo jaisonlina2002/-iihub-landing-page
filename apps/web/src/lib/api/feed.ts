@@ -148,7 +148,24 @@ export interface FeedPost {
    * knows it, so the Apply button comes back dimmed and asks for nothing more.
    */
   applied?: boolean;
+  /**
+   * True when the post's IP status puts its body and files behind an NDA
+   * (objective #5). The card still shows title, author and details; the
+   * excerpt and attachments are withheld until `ndaState` says this viewer
+   * may read them. Absent on older servers, read as not gated.
+   */
+  gated?: boolean;
+  /**
+   * This viewer's NDA state for the post: 'none' | 'pending' | 'revoked' |
+   * 'approved' | 'owner'. When present the server is the authority (the
+   * browser's local record only mirrors it); absent means an older server
+   * and the local record may still speak.
+   */
+  ndaState?: NdaState;
 }
+
+/** The viewer's NDA state for one gated post, as the feed sends it. */
+export type NdaState = 'none' | 'pending' | 'revoked' | 'approved' | 'owner';
 
 /** One file attached to a post, as the feed list sends it: metadata and scan only. */
 export interface FeedAttachment {
@@ -415,8 +432,18 @@ export function parsePost(raw: unknown): FeedPost | null {
     // and nobody but the author is ever offered Edit.
     mine: r['mine'] === undefined ? undefined : r['mine'] === true,
     applied: r['applied'] === undefined ? undefined : r['applied'] === true,
+    // Absent on an older server: the post reads as not gated, and the local
+    // NDA record (lib/posts/nda.ts) keeps its old say. Present-but-mistyped
+    // falls back to the safe reading rather than rejecting the post.
+    gated: r['gated'] === undefined ? undefined : r['gated'] === true,
+    ndaState: NDA_STATES.has(r['ndaState'] as NdaState)
+      ? (r['ndaState'] as NdaState)
+      : undefined,
   };
 }
+
+/** The ndaState values the server may send; anything else reads as absent. */
+const NDA_STATES: ReadonlySet<string> = new Set(['none', 'pending', 'revoked', 'approved', 'owner']);
 
 /**
  * Validates whatever the API returned. One bad post means the contract is

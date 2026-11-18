@@ -18,6 +18,8 @@ import { canViewPublished } from '../../posts/post-visibility';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ATTACHMENT_ERRORS, type AttachmentDownload, PostAttachmentsService } from '../attachments/post-attachments.service';
 import { PostAccessService } from '../attachments/post-access.service';
+import { NDA_ERRORS } from '../nda/nda.policy';
+import { NdaService } from '../nda/nda.service';
 import {
   type AccessRequestStatus,
   DOCUMENT_ACCESS_ERRORS,
@@ -81,7 +83,7 @@ interface PublishedAttachment {
   fileName: string;
   contentType: string;
   access: string;
-  post: { id: string; accountType: string; accountId: string; title: string | null };
+  post: { id: string; accountType: string; accountId: string; title: string | null; details: unknown };
 }
 
 export interface DocumentFile extends Omit<AttachmentDownload, 'content'> {
@@ -111,6 +113,7 @@ export class DocumentAccessService {
     private readonly prisma: PrismaService,
     private readonly access: PostAccessService,
     private readonly attachments: PostAttachmentsService,
+    private readonly nda: NdaService,
     config: ConfigService,
     @Optional() private readonly audit?: AuditService,
     @Optional() private readonly notifications?: NotificationsService,
@@ -144,6 +147,11 @@ export class DocumentAccessService {
     if (file.access !== 'on_request') throw new ConflictException(DOCUMENT_ACCESS_ERRORS.NOT_ON_REQUEST);
     if (await this.access.canManage(viewerId, file.post)) {
       throw new ConflictException(DOCUMENT_ACCESS_ERRORS.OWN_FILE);
+    }
+    // An IP-protected post's files need the NDA first: the signing gates
+    // everything on the post, this request included (objective #5).
+    if (!(await this.nda.unlocks(viewerId, file.post))) {
+      throw new ForbiddenException(NDA_ERRORS.NDA_REQUIRED);
     }
 
     const requester = await this.prisma.user.findUnique({
@@ -221,6 +229,10 @@ export class DocumentAccessService {
     const file = await this.findPublishedAttachment(postId, attachmentId);
     let grant = OWNER_GRANT;
     if (!(await this.access.canManage(viewerId, file.post))) {
+      // A gated post's files need the NDA before anything else (objective #5).
+      if (!(await this.nda.unlocks(viewerId, file.post))) {
+        throw new ForbiddenException(NDA_ERRORS.NDA_REQUIRED);
+      }
       if (file.access !== 'on_request') throw new ConflictException(DOCUMENT_ACCESS_ERRORS.NOT_ON_REQUEST);
       const row = await this.prisma.documentAccessRequest.findUnique({
         where: { attachmentId_requesterId: { attachmentId, requesterId: viewerId } },
@@ -259,18 +271,25 @@ export class DocumentAccessService {
       if (!(await this.access.canManage(viewerId, file.post))) {
         throw new ForbiddenException(DOCUMENT_ACCESS_ERRORS.TOKEN_INVALID);
       }
-    } else if (file.access === 'on_request') {
-      const request = await this.prisma.documentAccessRequest.findFirst({
-        where: { id: claims.r, attachmentId: file.id, requesterId: viewerId },
-        select: { id: true, status: true, requester: { select: { username: true } } },
-      });
-      if (!request || !grantIsLive(request.status)) {
-        throw new ForbiddenException(DOCUMENT_ACCESS_ERRORS.NOT_APPROVED);
+    } else {
+      // Re-checked at download time, like the grant itself: a revoked NDA
+      // takes effect on the next read (objective #5). A gated post's files
+      // stay behind the NDA even when the file itself is open.
+      if (!(await this.nda.unlocks(viewerId, file.post))) {
+        throw new ForbiddenException(NDA_ERRORS.NDA_REQUIRED);
       }
-      watermarkFor = { username: request.requester.username ?? viewerId.slice(0, 8), traceId: request.id };
+      if (file.access === 'on_request') {
+        const request = await this.prisma.documentAccessRequest.findFirst({
+          where: { id: claims.r, attachmentId: file.id, requesterId: viewerId },
+          select: { id: true, status: true, requester: { select: { username: true } } },
+        });
+        if (!request || !grantIsLive(request.status)) {
+          throw new ForbiddenException(DOCUMENT_ACCESS_ERRORS.NOT_APPROVED);
+        }
+        watermarkFor = { username: request.requester.username ?? viewerId.slice(0, 8), traceId: request.id };
+      }
     }
-    // else: the owner opened the file to everyone after the token was issued;
-    // it is now readable through the feed anyway, so it is served unmarked.
+    // (an 'open' file on an ungated post: served through the feed anyway, unmarked.)
 
     const original = await this.attachments.readForGrant(file.postId, file.id);
     if (!watermarkFor || original.contentType !== 'application/pdf') {
@@ -423,7 +442,7 @@ export class DocumentAccessService {
         fileName: true,
         contentType: true,
         access: true,
-        post: { select: { id: true, accountType: true, accountId: true, title: true, status: true, deletedAt: true } },
+        post: { select: { id: true, accountType: true, accountId: true, title: true, status: true, deletedAt: true, details: true } },
       },
     });
     if (!row || !canViewPublished('', row.post)) throw new NotFoundException(ATTACHMENT_ERRORS.NOT_FOUND);

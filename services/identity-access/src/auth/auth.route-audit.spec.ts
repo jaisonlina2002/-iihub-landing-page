@@ -23,6 +23,7 @@ import { FeedController } from '../posts/feed.controller';
 import { ProfileStatsController } from '../posts/profile-stats.controller';
 import { PostAttachmentsController } from '../post/attachments/post-attachments.controller';
 import { DocumentAccessController } from '../post/document-access/document-access.controller';
+import { NdaController } from '../post/nda/nda.controller';
 import { PostsController as DraftPostsController } from '../post/drafts/posts.controller';
 import { PlatformController } from '../platform/platform.controller';
 import { PostsController as CatalogPostsController } from '../posts/posts.controller';
@@ -165,6 +166,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'feed.controller.ts', controller: FeedController },
   { file: 'profile-stats.controller.ts', controller: ProfileStatsController },
   { file: 'document-access.controller.ts', controller: DocumentAccessController },
+  { file: 'nda.controller.ts', controller: NdaController },
 ];
 
 /**
@@ -275,6 +277,12 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/document-access/requests/:requestId/approve': 'session',
   'POST /api/document-access/requests/:requestId/reject': 'session',
   'POST /api/document-access/requests/:requestId/revoke': 'session',
+  // NDA gating (objective #5): signed-in only here; the service resolves the
+  // post owner from the row and answers 404 for anyone else.
+  'POST /api/feed/:postId/nda': 'session',
+  'GET /api/nda/requests': 'session',
+  'POST /api/nda/requests/:agreementId/approve': 'session',
+  'POST /api/nda/requests/:agreementId/revoke': 'session',
   'GET /api/me/post-stats': 'session',
   'GET /api/me/activity': 'session',
   // Own sign-in details: signed-in only; each route acts on the session's own user,

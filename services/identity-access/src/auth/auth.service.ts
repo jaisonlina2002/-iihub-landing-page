@@ -78,7 +78,8 @@ export class AuthService {
 
   /**
    * GET /me profile. Explicit select: passwordHash, oauthSub and institution
-   * internals must never leave the server - only public account fields.
+   * internals must never leave the server - the controller reduces the hash to
+   * a hasPassword boolean and returns only public account fields.
    */
   async findUserProfile(userId: string) {
     return this.prisma.user.findUnique({
@@ -93,6 +94,10 @@ export class AuthService {
         emailVerified: true,
         phoneVerified: true,
         accountType: true,
+        authProvider: true,
+        // Read only to tell the client whether a password is set. The hash
+        // itself is never returned - the controller reduces it to a boolean.
+        passwordHash: true,
         createdAt: true,
         dateOfBirth: true,
       },

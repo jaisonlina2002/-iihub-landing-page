@@ -123,8 +123,13 @@ export const NOTIFICATION_CONFIG: Record<
   }),
   nda_request: (notification) => ({
     label: 'NDA request',
-    Icon: FileText,
-    href: notification.entityId ? `/post/${notification.entityId}/nda` : '/feed',
+    Icon: Lock,
+    href: baseHref(notification),
+  }),
+  nda_decided: (notification) => ({
+    label: 'NDA decision',
+    Icon: Lock,
+    href: baseHref(notification),
   }),
   mentor_invite: (notification) => ({
     label: 'Mentor invite',
@@ -195,6 +200,7 @@ const ACTIONS: Record<string, { text: string; quote?: boolean }> = {
   mention: { text: 'mentioned you in a review', quote: true },
   comment_reply: { text: 'replied to a review', quote: true },
   document_access_request: { text: 'asked for one of your files' },
+  nda_request: { text: 'signed the NDA on your protected post' },
   // Only the author's copy names a person; the applicant's own receipt has no actor and keeps its title.
   application_request: { text: 'is interested in applying to your post' },
   post_liked: { text: 'liked your post' },

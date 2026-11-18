@@ -3,6 +3,7 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { addComment, fetchComments, type PostComment } from "@/lib/api/engagement";
+import { signNda } from "@/lib/api/nda";
 import ReplyThread from "./ReplyThread";
 import type { FeedPost } from "@/lib/api/feed";
 import { teamMembersOf } from "@/lib/posts/post-schema";
@@ -521,7 +522,13 @@ export default function PostCardTabs({
         {/* 📁 Code & Document Hub — its own component: links, demo player and the patent / NDA lock. */}
         {active === "hub" ? (
             <>
-              <CodeDocumentHub post={post} />
+              <CodeDocumentHub
+                post={post}
+                // The feed carried the viewer's NDA state, so the server is
+                // the authority: signing goes through its endpoint (and the
+                // owner approves next), the local ledger only mirrors it.
+                onSignNda={post.ndaState !== undefined ? (signature) => signNda(post.id, signature).then(() => undefined) : undefined}
+              />
               {/* The documents the person actually uploaded, listed like the rest of the hub. */}
               <AttachmentList
                 postId={post.id}

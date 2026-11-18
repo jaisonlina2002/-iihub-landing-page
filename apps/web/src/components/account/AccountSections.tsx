@@ -136,7 +136,7 @@ function SecurityMeter({ checks }: { checks: SecurityCheck[] }) {
   );
 }
 
-export function SecurityCard({ email, checks }: { email: string | null; checks?: SecurityCheck[] }) {
+export function SecurityCard({ email, checks, hasPassword = true }: { email: string | null; checks?: SecurityCheck[]; hasPassword?: boolean }) {
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -205,8 +205,10 @@ export function SecurityCard({ email, checks }: { email: string | null; checks?:
               <p role="status" className="flex items-center gap-1.5 font-semibold text-emerald-700">
                 <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2.4} aria-hidden="true" /> {done}
               </p>
-            ) : (
+            ) : hasPassword ? (
               "Choose a strong password you do not use anywhere else."
+            ) : (
+              "You sign in with Google. Add a password to sign in with email too."
             )
           }
           action={
@@ -219,7 +221,7 @@ export function SecurityCard({ email, checks }: { email: string | null; checks?:
               }}
               className={rowButton}
             >
-              Change password
+              {hasPassword ? "Change password" : "Set password"}
             </button>
           }
         />
@@ -234,10 +236,15 @@ export function SecurityCard({ email, checks }: { email: string | null; checks?:
 
       {open && email ? (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-          <div role="dialog" aria-modal="true" aria-label="Change password" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
-            <h3 className="text-lg font-extrabold text-[#0F172A]">Change password</h3>
-            <p className="mt-0.5 text-[13px] text-slate-500">You will be signed out of your other devices.</p>
+          <div role="dialog" aria-modal="true" aria-label={hasPassword ? "Change password" : "Set password"} className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
+            <h3 className="text-lg font-extrabold text-[#0F172A]">{hasPassword ? "Change password" : "Set a password"}</h3>
+            <p className="mt-0.5 text-[13px] text-slate-500">
+              {hasPassword
+                ? "You will be signed out of your other devices."
+                : "Verify it's you with a code sent to your email, then choose a password. You can keep signing in with Google."}
+            </p>
 
+            {hasPassword ? (
             <form onSubmit={submit} noValidate className="mt-5 space-y-3.5">
               <PasswordField id="pw-current" label="Current password" autoComplete="current-password" value={current} onChange={setCurrent} error={errors.current} />
               <PasswordField id="pw-new" label="New password" autoComplete="new-password" value={next} onChange={setNext} error={errors.password} />
@@ -262,13 +269,30 @@ export function SecurityCard({ email, checks }: { email: string | null; checks?:
                 </button>
               </div>
             </form>
+            ) : (
+              <div className="mt-5 space-y-3.5">
+                <p className="text-[13px] text-slate-600">
+                  We email a one-time code to <span className="font-semibold text-[#0F172A]">{email}</span>. Enter it to set your password.
+                </p>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={close}
+                    disabled={codeState === "sending"}
+                    className="min-h-[40px] cursor-pointer rounded-xl px-4 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
 
-            <div className="mt-4 border-t border-slate-100 pt-3 text-[13px] text-slate-600">
+            <div className={`mt-4 text-[13px] text-slate-600 ${hasPassword ? "border-t border-slate-100 pt-3" : "pt-1"}`}>
               {codeState === "sent" ? (
                 <p role="status" className="flex items-start gap-1.5 font-medium text-emerald-800">
                   <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={2.4} aria-hidden="true" />
                   <span>
-                    If that account can be recovered, a code is on its way.{" "}
+                    A code is on its way.{" "}
                     <Link href={`/forgot-password?identifier=${encodeURIComponent(email)}&step=code`} className="font-bold underline">
                       Enter the code
                     </Link>
@@ -276,7 +300,7 @@ export function SecurityCard({ email, checks }: { email: string | null; checks?:
                 </p>
               ) : (
                 <p>
-                  Forgot it?{" "}
+                  {hasPassword ? "Forgot it? " : ""}
                   <button
                     type="button"
                     disabled={codeState === "sending"}
@@ -284,7 +308,7 @@ export function SecurityCard({ email, checks }: { email: string | null; checks?:
                     title={`We email a one-time code to ${email}`}
                     className="cursor-pointer font-bold text-indigo-600 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:cursor-wait disabled:opacity-60"
                   >
-                    {codeState === "sending" ? "Sending…" : "Email me a code"}
+                    {codeState === "sending" ? "Sending…" : hasPassword ? "Email me a code" : "Send code"}
                   </button>
                 </p>
               )}

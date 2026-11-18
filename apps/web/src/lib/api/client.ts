@@ -173,8 +173,12 @@ export function createApiClient(
   // refresh token ends the whole session on the server).
   const refreshSession = (): Promise<boolean> =>
     refreshSessionOnce(() =>
+      // No custom header here: a non-safelisted header forces a CORS
+      // preflight, and the server's allow-list does not include it, so the
+      // refresh was blocked in the browser (people signed out at the
+      // 30-minute token expiry). Content-Type is already allowed.
       client
-        .post('/api/auth/refresh', {}, { headers: { 'x-session-refresh': '1' } })
+        .post('/api/auth/refresh', {})
         .then(() => true)
         .catch(() => false)
     );

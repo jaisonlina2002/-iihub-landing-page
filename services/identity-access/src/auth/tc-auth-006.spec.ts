@@ -280,6 +280,8 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       // Sign-up only verifies the email; the mobile number starts unverified.
       phoneVerified: false,
       accountType: 'individual',
+      hasPassword: true,
+      authProvider: 'email',
       createdAt: expect.any(String),
       dateOfBirth: null, // private; none added yet
     });

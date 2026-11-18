@@ -85,6 +85,7 @@ model User {
   postReshares    PostReshare[]
   postComments    PostComment[]
   documentAccessRequests DocumentAccessRequest[] @relation("DocumentAccessRequester")
+  ndaAgreements   NdaAgreement[] @relation("NdaAgreementSigner")
   notificationPreference NotificationPreference?
   @@index([institutionId])
   affiliations        OrgAffiliation[]     @relation("UserAffiliations")
@@ -463,6 +464,7 @@ model Post {
   comments    PostComment[]
   applications PostApplication[]
   documentAccessRequests DocumentAccessRequest[]
+  ndaAgreements NdaAgreement[]
 
   // NOTE: the indexes that matter for the feed and the drafts list are PARTIAL,
   // and Prisma cannot express a partial index, so they live in raw SQL
@@ -539,6 +541,35 @@ model DocumentAccessRequest {
 
   @@unique([attachmentId, requesterId])
   @@map("document_access_requests")
+}
+
+/// A reader's signed NDA for one IP-protected post (objective #5: NDA-signed
+/// access only, with an audit trail). One row per (post, signer):
+/// pending -> approved | revoked; a revoked signer may sign again, which puts
+/// the same row back to pending. The body and the files of a gated post stay
+/// out of every feed response until this row is approved (or the viewer
+/// manages the post). The owning account is copied in so the owner's inbox is
+/// one index range. Retention: deleted with the post (FK cascade) and with the
+/// signer's account (account deletion). Indexes are in the migration.
+model NdaAgreement {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId           String    @map("post_id") @db.Uuid
+  ownerAccountType String    @map("owner_account_type") @db.VarChar(20)
+  ownerAccountId   String    @map("owner_account_id") @db.Uuid
+  signerId         String    @map("signer_id") @db.Uuid
+  /// The full name the reader typed on the signature line (CHECK in the migration).
+  signature        String    @db.VarChar(200)
+  status           String    @default("pending") @db.VarChar(10) // pending | approved | revoked
+  decidedBy        String?   @map("decided_by") @db.Uuid // not a foreign key: kept if the decider leaves
+  decidedAt        DateTime? @map("decided_at") @db.Timestamptz
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  post     Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  signer   User @relation("NdaAgreementSigner", fields: [signerId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, signerId])
+  @@map("nda_agreements")
 }
 
 // An application to a post, one per person per post. Two ways in, one table:

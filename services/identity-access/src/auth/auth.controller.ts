@@ -650,6 +650,11 @@ export class AuthController {
       emailVerified: profile.emailVerified,
       phoneVerified: profile.phoneVerified,
       accountType: profile.accountType,
+      // Whether this account already has a password. False for accounts that
+      // sign in with Google only, so the UI offers "Set password" instead of
+      // demanding a current password. The hash itself is never returned.
+      hasPassword: Boolean(profile.passwordHash),
+      authProvider: profile.authProvider,
       createdAt: profile.createdAt,
       // Private to the person: only their own session ever receives it.
       dateOfBirth: formatDateOfBirth(profile.dateOfBirth),
