@@ -17,6 +17,7 @@ import { ApplicationsModule } from './applications/applications.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PostModule } from './post/post.module';
 import { AffiliationsModule } from './affiliations/affiliations.module';
+import { AssociationsModule } from './associations/associations.module';
 import { ProfileModule } from './profile/profile.module';
 import { PostsModule } from './posts/posts.module';
 import { AlertsModule } from './alerts/alerts.module';
@@ -60,6 +61,7 @@ const observeModule = observeEnabled
     AuthModule,
     ProfileModule,
     AffiliationsModule,
+    AssociationsModule,
     PostsModule,
     OrganisationModule,
     PlatformModule,

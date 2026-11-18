@@ -83,6 +83,17 @@ export const USER_ACTIONS = [
   'connection_unblock',
   'org_follow',
   'org_unfollow',
+  // Institution associations (consented, both sides): every state change.
+  'association_request',
+  'association_invite',
+  'association_approve',
+  'association_reject',
+  'association_accept',
+  'association_decline',
+  'association_cancel',
+  'association_withdraw',
+  'association_remove',
+  'association_type_change',
   // Custom alerts a person builds for themselves.
   'alert_create',
   'alert_update',

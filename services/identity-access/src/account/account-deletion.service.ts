@@ -100,6 +100,8 @@ export class AccountDeletionService {
         // People-tab links and admin removals about this person (they quote where they work or study).
         await tx.orgAffiliation.deleteMany({ where: { userId } });
         await tx.affiliationRemoval.deleteMany({ where: { userId } });
+        // Consented institution associations, open and closed (history goes too).
+        await tx.institutionAssociation.deleteMany({ where: { userId } });
         await tx.userEducation.deleteMany({ where: { userId } });
         await tx.userEmployment.deleteMany({ where: { userId } });
         await tx.userResume.deleteMany({ where: { userId } });

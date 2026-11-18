@@ -90,6 +90,7 @@ model User {
   affiliations        OrgAffiliation[]     @relation("UserAffiliations")
   affiliationRemovals AffiliationRemoval[] @relation("UserAffiliationRemovals")
   postApplications   PostApplication[]
+  institutionAssociations InstitutionAssociation[] @relation("UserInstitutionAssociations")
   @@map("users")
 }
 
@@ -133,6 +134,7 @@ model Institution {
   courses     InstitutionCourse[]
   userEducation UserEducation[]
   userEmployment UserEmployment[]
+  associations InstitutionAssociation[] @relation("InstitutionAssociations")
   recognised RecognisedInstitution? @relation("InstitutionRecognised", fields: [recognisedId], references: [id])
   claimedBy  RecognisedInstitution? @relation("InstitutionClaimedBy")
   creator    User? @relation("InstitutionCreatedBy", fields: [createdBy], references: [id])
@@ -739,6 +741,8 @@ model AccountStats {
   postsDraft     Int      @default(0) @map("posts_draft")
   peopleCurrent  Int      @default(0) @map("people_current")
   peoplePast     Int      @default(0) @map("people_past")
+  associationsActive  Int @default(0) @map("associations_active")
+  associationsPending Int @default(0) @map("associations_pending")
   applications        Int @default(0)
   applicationsPending Int @default(0) @map("applications_pending")
   updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz
@@ -971,4 +975,40 @@ model AffiliationRemoval {
   @@id([accountType, accountId, userId])
   @@index([userId])
   @@map("affiliation_removals")
+}
+
+/// A person's consented relationship with an institution (Institution
+/// Workspace step 3). Either side may start it; the other side must agree.
+///
+///   pending -> active | rejected | withdrawn;  active -> withdrawn
+///
+/// At most one open (pending or active) row per institution and person
+/// (partial unique index in the migration); closed rows are history.
+///
+/// Retention: open rows are kept while the relationship lasts; closed rows
+/// (rejected, withdrawn) are deleted 12 months after they closed
+/// (AssociationRetentionService). Every row goes with the person's account
+/// (account deletion) or the institution (FK cascade).
+model InstitutionAssociation {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  institutionId    String    @map("institution_id") @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  /// current_student | alumni | research_scholar | faculty | visiting_student | other
+  relationshipType String    @map("relationship_type") @db.VarChar(20)
+  /// pending | active | rejected | withdrawn
+  status           String    @db.VarChar(12)
+  /// student | institution
+  initiatedBy      String    @map("initiated_by") @db.VarChar(12)
+  /// student | institution; set once the row is rejected or withdrawn.
+  endedBy          String?   @map("ended_by") @db.VarChar(12)
+  decidedAt        DateTime? @map("decided_at") @db.Timestamptz
+  endedAt          DateTime? @map("ended_at") @db.Timestamptz
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @default(now()) @map("updated_at") @db.Timestamptz
+
+  institution Institution @relation("InstitutionAssociations", fields: [institutionId], references: [institutionId], onDelete: Cascade)
+  user        User        @relation("UserInstitutionAssociations", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, updatedAt(sort: Desc), id(sort: Desc)])
+  @@map("institution_associations")
 }
