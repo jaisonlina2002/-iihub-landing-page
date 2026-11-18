@@ -186,3 +186,21 @@ export function keyProviderFromEnv(env: NodeJS.ProcessEnv): KeyProvider {
   logger.error('No media key configured (MEDIA_KMS_KEY or MEDIA_KEK). Private media is unavailable.');
   return new UnavailableKeyProvider('no media key configured');
 }
+
+/**
+ * Whether private files are encrypted (MEDIA_ENCRYPTION=on|off, default on).
+ * Staging runs with it off: there the files are protected by the disk's
+ * owner-only permissions, and the encryption design ships with production.
+ * Production cannot switch it off: the setting is ignored there, loudly.
+ */
+export function encryptionFrom(env: NodeJS.ProcessEnv): boolean {
+  const requested = (env.MEDIA_ENCRYPTION ?? 'on').trim().toLowerCase();
+  const appEnv = (env.APP_ENV ?? '').trim().toLowerCase();
+  if (requested !== 'off') return true;
+  if (appEnv === 'production') {
+    new Logger('MediaKeys').error('MEDIA_ENCRYPTION=off is refused in production: private files stay encrypted.');
+    return true;
+  }
+  new Logger('MediaKeys').warn('Media encryption is OFF (MEDIA_ENCRYPTION=off). Staging/test data only.');
+  return false;
+}

@@ -161,6 +161,12 @@ export class LocalMediaBackend implements RawMediaBackend {
 export interface MediaStoreOptions {
   /** New uploads are refused at or above this share of the disk (Document 2 §3.5). */
   refuseUploadsAtRatio: number;
+  /**
+   * Encrypt private, quarantine and evidence files. On in production (forced,
+   * see encryptionFrom). Off on staging: the key-management design (Cloud
+   * KMS / AWS KMS) is a production feature, and staging holds test data only.
+   */
+  encrypt?: boolean;
 }
 
 /**
@@ -173,8 +179,12 @@ export class MediaStore {
   constructor(
     readonly backend: RawMediaBackend,
     private readonly keys: KeyProvider,
-    private readonly options: MediaStoreOptions = { refuseUploadsAtRatio: 0.9 },
+    private readonly options: MediaStoreOptions = { refuseUploadsAtRatio: 0.9, encrypt: true },
   ) {}
+
+  get encrypting(): boolean {
+    return this.options.encrypt !== false;
+  }
 
   /** For new uploads only: refuses when the disk is nearly full. */
   async assertRoomForUpload(): Promise<void> {
@@ -185,7 +195,7 @@ export class MediaStore {
   async put(relativePath: string, content: Buffer | Readable): Promise<void> {
     assertMediaPath(relativePath);
     const source = Buffer.isBuffer(content) ? Readable.from([content]) : content;
-    if (!isEncryptedArea(relativePath)) return this.backend.put(relativePath, source);
+    if (!this.encrypting || !isEncryptedArea(relativePath)) return this.backend.put(relativePath, source);
     const encrypt = await createEncryptStream(this.keys);
     source.on('error', (error) => encrypt.destroy(error));
     await this.backend.put(relativePath, source.pipe(encrypt));
@@ -193,7 +203,7 @@ export class MediaStore {
 
   async read(relativePath: string): Promise<Readable> {
     const raw = await this.backend.read(relativePath);
-    if (!isEncryptedArea(relativePath)) return raw;
+    if (!this.encrypting || !isEncryptedArea(relativePath)) return raw;
     const decrypt = createDecryptStream(this.keys);
     raw.on('error', (error) => decrypt.destroy(error));
     return raw.pipe(decrypt);

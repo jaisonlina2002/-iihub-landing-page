@@ -144,14 +144,12 @@ services:
       # container writes to /srv/media through this variable; see volumes
       # below.
       POST_ATTACHMENTS_DIR: /app/media
-      # Media storage design (docs/architecture/media/02-storage-infrastructure-cost.md):
-      # images live under the same disk in the documented layout; private files
-      # are encrypted with MEDIA_KEK (32 random bytes, base64:
-      # `openssl rand -base64 32`) until Cloud KMS is set up (MEDIA_KMS_KEY).
-      # Without a key, image uploads answer 503 and nothing else is affected.
+      # Media storage design (docs/architecture/media): images live on the
+      # media disk in the documented layout. Staging does NOT encrypt files:
+      # key management (KMS) is a production feature, staging holds test data
+      # only, and the disk is owner-only (deploy/staging/setup-media-disk.sh).
       MEDIA_ROOT: /app/media
-      MEDIA_KEK: ${MEDIA_KEK:-}
-      MEDIA_KMS_KEY: ${MEDIA_KMS_KEY:-}
+      MEDIA_ENCRYPTION: "off"
       # Display sizes are served by Caddy from the media host, not by the API.
       MEDIA_PUBLIC_BASE_URL: https://${MEDIA_HOST:-media.staging.i2hub.in}
       MEDIA_SERVE_PUBLIC: "off"

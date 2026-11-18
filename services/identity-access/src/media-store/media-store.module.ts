@@ -11,7 +11,7 @@ import { RateLimitModule } from '../rate-limit/rate-limit.module';
 import { StorageModule } from '../storage/storage.module';
 import { IMAGE_RULES } from './image-processing';
 import { IMAGE_PROCESSOR, type ImageProcessor, LocalImageProcessor, RemoteImageProcessor } from './image-processor';
-import { KEY_PROVIDER, type KeyProvider, keyProviderFromEnv } from './key-provider';
+import { encryptionFrom, KEY_PROVIDER, type KeyProvider, keyProviderFromEnv, UnavailableKeyProvider } from './key-provider';
 import { MEDIA_CONFIG, MEDIA_STORE, type MediaConfig, MediaAssetsService } from './media-assets.service';
 import { MediaPublicController } from './media-public.controller';
 import { MediaController } from './media.controller';
@@ -78,7 +78,11 @@ export function imageProcessorFrom(config: ConfigService): ImageProcessor {
     { provide: MEDIA_CONFIG, inject: [ConfigService], useFactory: mediaConfigFrom },
     {
       provide: KEY_PROVIDER,
-      useFactory: (): KeyProvider => keyProviderFromEnv(process.env),
+      // No key at all when encryption is off (staging): nothing to configure.
+      useFactory: (): KeyProvider =>
+        encryptionFrom(process.env)
+          ? keyProviderFromEnv(process.env)
+          : new UnavailableKeyProvider('media encryption is off'),
     },
     {
       provide: MEDIA_STORE,
@@ -86,7 +90,10 @@ export function imageProcessorFrom(config: ConfigService): ImageProcessor {
       useFactory: async (config: ConfigService, keys: KeyProvider) => {
         const backend = new LocalMediaBackend(mediaRootFrom(config));
         await backend.ensureLayout();
-        return new MediaStore(backend, keys, { refuseUploadsAtRatio: refuseRatio(config) });
+        return new MediaStore(backend, keys, {
+          refuseUploadsAtRatio: refuseRatio(config),
+          encrypt: encryptionFrom(process.env),
+        });
       },
     },
     {

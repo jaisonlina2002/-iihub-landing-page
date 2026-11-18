@@ -4,7 +4,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 
 import { decryptBuffer, encryptBuffer, EnvelopeFormatError } from './envelope-crypto';
-import { GcpKmsKeyProvider, keyProviderFromEnv, LocalKeyProvider, UnavailableKeyProvider } from './key-provider';
+import { encryptionFrom, GcpKmsKeyProvider, keyProviderFromEnv, LocalKeyProvider, UnavailableKeyProvider } from './key-provider';
 import {
   assertMediaPath,
   InvalidMediaPathError,
@@ -194,5 +194,31 @@ describe('MediaStore on the local disk', () => {
   it('lists quarantine files for the stale sweep', async () => {
     await store.put(quarantinePath(ID), Buffer.from('x'));
     expect((await store.backend.listQuarantine()).map((e) => e.id)).toEqual([ID]);
+  });
+});
+
+describe('encryption setting (staging off, production always on)', () => {
+  it('is on by default and can be switched off outside production only', () => {
+    expect(encryptionFrom({})).toBe(true);
+    expect(encryptionFrom({ APP_ENV: 'staging', MEDIA_ENCRYPTION: 'off' })).toBe(false);
+    expect(encryptionFrom({ APP_ENV: 'production', MEDIA_ENCRYPTION: 'off' })).toBe(true);
+  });
+
+  it('with encryption off, stores private files as they are and needs no key', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'media-plain-'));
+    try {
+      const backend = new LocalMediaBackend(root);
+      await backend.ensureLayout();
+      const store = new MediaStore(backend, new UnavailableKeyProvider('off'), { refuseUploadsAtRatio: 0.9, encrypt: false });
+      const target = privateMasterPath('avatar', ID);
+      await store.put(target, Buffer.from('pixels'));
+      expect((await readFile(path.join(root, ...target.split('/')))).toString()).toBe('pixels');
+      expect((await store.readBuffer(target)).toString()).toBe('pixels');
+      if (process.platform !== 'win32') {
+        expect((await stat(path.join(root, ...target.split('/')))).mode & 0o777).toBe(0o600);
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
