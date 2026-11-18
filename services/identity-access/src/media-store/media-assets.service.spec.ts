@@ -210,7 +210,7 @@ describe('MediaAssetsService', () => {
       return (await service.get(user, queued.id)).url!;
     };
 
-    it('accepts the owner's ready image and releases the one it replaces', async () => {
+    it("accepts the owner's ready image and releases the one it replaces", async () => {
       const first = await readyUrl();
       await service.acceptImageField(USER, first, null, ['avatar']);
       const second = await readyUrl();
@@ -229,7 +229,7 @@ describe('MediaAssetsService', () => {
       await expect(service.acceptImageField(USER, 'https://tracker.example/pixel.png', null, ['avatar'])).rejects.toThrow(/upload the image again/);
     });
 
-    it('refuses someone else's image and the wrong kind', async () => {
+    it("refuses someone else's image and the wrong kind", async () => {
       const others = await readyUrl('avatar', OTHER);
       await expect(service.acceptImageField(USER, others, null, ['avatar'])).rejects.toThrow();
       const cover = await readyUrl('cover');
