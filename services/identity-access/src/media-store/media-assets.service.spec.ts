@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import sharp = require('sharp');
+import sharp from './sharp';
 
 import type { MalwareScanner, ScanVerdict } from '../storage/malware-scanner';
 import { LocalKeyProvider } from './key-provider';

@@ -1,4 +1,5 @@
-import sharp = require('sharp');
+import sharp from './sharp';
+import type { Metadata, OutputInfo } from 'sharp';
 
 import { type ImagePurpose, VARIANT_WIDTHS } from './media-layout';
 
@@ -119,7 +120,7 @@ export async function processImage(input: Buffer, purpose: ImagePurpose, crop: C
   const open = () =>
     sharp(input, { limitInputPixels: IMAGE_RULES.MAX_PIXELS, failOn: 'error', animated: false, sequentialRead: true });
 
-  let meta: sharp.Metadata;
+  let meta: Metadata;
   try {
     meta = await open().metadata();
   } catch (error) {
@@ -145,7 +146,7 @@ export async function processImage(input: Buffer, purpose: ImagePurpose, crop: C
   if (finalWidth < IMAGE_RULES.MIN_SIDE || finalHeight < IMAGE_RULES.MIN_SIDE) throw new ImageRejectedError('too_small');
 
   let master: Buffer;
-  let info: sharp.OutputInfo;
+  let info: OutputInfo;
   try {
     let pipeline = open().rotate(); // applies EXIF orientation to the pixels
     if (crop) pipeline = pipeline.extract({ left: crop.x, top: crop.y, width: crop.width, height: crop.height });

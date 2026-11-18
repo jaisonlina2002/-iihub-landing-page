@@ -8,15 +8,11 @@ import {
   Get,
   HttpCode,
   HttpStatus,
-  Inject,
-  NotFoundException,
   Param,
   ParseUUIDPipe,
   Patch,
   PayloadTooLargeException,
   Post,
-  Res,
-  StreamableFile,
   UploadedFile,
   UseFilters,
   UseGuards,
@@ -25,13 +21,11 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 
-import { CurrentSession, Public } from '../auth/session/session.decorators';
+import { CurrentSession } from '../auth/session/session.decorators';
 import type { SessionPrincipal } from '../auth/session/session.types';
 import { TempUploadCleanupInterceptor } from '../post/attachments/upload-cleanup';
 import { UploadRateLimitGuard } from '../post/attachments/upload-rate-limit.guard';
-import { type IncomingImage, MEDIA_MESSAGES, MEDIA_STORE, MediaAssetsService } from './media-assets.service';
-import { InvalidMediaPathError, publicVariantPath } from './media-layout';
-import { MediaObjectNotFoundError, MediaStore } from './media-store';
+import { type IncomingImage, MEDIA_MESSAGES, MediaAssetsService } from './media-assets.service';
 
 @Catch(PayloadTooLargeException)
 export class ImageTooLargeFilter implements ExceptionFilter {
@@ -89,53 +83,5 @@ export class MediaController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(@CurrentSession() session: SessionPrincipal, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
     await this.assets.remove(session.userId, id);
-  }
-}
-
-/**
- * Serves public display sizes from the API for development (and as a fallback
- * when no media host is configured). On staging and production the media host
- * (Caddy reading /srv/media/public read-only, or the bucket behind a load
- * balancer) serves these paths directly; set MEDIA_SERVE_PUBLIC=off there.
- * Only public display sizes: private files never have a route here.
- */
-@Controller('media')
-export class MediaPublicController {
-  constructor(@Inject(MEDIA_STORE) private readonly store: MediaStore) {}
-
-  @Public()
-  @Get('v/:a/:b/:id/:version/:file')
-  async variant(
-    @Param('a') a: string,
-    @Param('b') b: string,
-    @Param('id') id: string,
-    @Param('version') version: string,
-    @Param('file') file: string,
-    @Res({ passthrough: true }) response: Response,
-  ): Promise<StreamableFile> {
-    if (process.env.MEDIA_SERVE_PUBLIC === 'off') throw new NotFoundException();
-    const width = /^([0-9]{2,4})\.webp$/.exec(file);
-    let relative: string;
-    try {
-      if (!width || !/^[0-9]{1,7}$/.test(version)) throw new InvalidMediaPathError('shape');
-      relative = publicVariantPath(id, Number(version), Number(width[1]));
-      if (relative !== `public/v/${a}/${b}/${id}/${version}/${file}`) throw new InvalidMediaPathError('shard');
-    } catch {
-      throw new NotFoundException();
-    }
-    try {
-      const content = await this.store.read(relative);
-      response.set({
-        'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': "default-src 'none'; sandbox",
-        'Cross-Origin-Resource-Policy': 'cross-origin',
-        // Safe: a changed image always gets a new version in its path.
-        'Cache-Control': 'public, max-age=31536000, immutable',
-      });
-      return new StreamableFile(content, { type: 'image/webp' });
-    } catch (error) {
-      if (error instanceof MediaObjectNotFoundError) throw new NotFoundException();
-      throw error;
-    }
   }
 }

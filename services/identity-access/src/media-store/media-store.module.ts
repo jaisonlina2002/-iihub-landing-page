@@ -12,7 +12,8 @@ import { StorageModule } from '../storage/storage.module';
 import { IMAGE_RULES } from './image-processing';
 import { KEY_PROVIDER, type KeyProvider, keyProviderFromEnv } from './key-provider';
 import { MEDIA_CONFIG, MEDIA_STORE, type MediaConfig, MediaAssetsService } from './media-assets.service';
-import { MediaController, MediaPublicController } from './media.controller';
+import { MediaPublicController } from './media-public.controller';
+import { MediaController } from './media.controller';
 import { LocalMediaBackend, MediaStore } from './media-store';
 import { MediaWorkerService } from './media-worker.service';
 

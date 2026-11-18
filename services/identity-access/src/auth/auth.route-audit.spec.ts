@@ -1,3 +1,5 @@
+import { MediaPublicController } from '../media-store/media-public.controller';
+import { MediaController } from '../media-store/media.controller';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -127,6 +129,8 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'health.controller.ts', controller: HealthController },
   { file: 'institution-academic.controller.ts', controller: InstitutionAcademicController },
   { file: 'org-logo.controller.ts', controller: OrgLogoController },
+  { file: 'media.controller.ts', controller: MediaController },
+  { file: 'media-public.controller.ts', controller: MediaPublicController },
   { file: 'applications.controller.ts', controller: ApplicationsController },
   { file: 'auth.controller.ts', controller: AuthController },
   { file: 'notifications.controller.ts', controller: NotificationsController },
@@ -236,6 +240,13 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'DELETE /api/posts/:postId/attachments/:attachmentId': 'session',
   // Update 2: the owner marks a file open or on request (owner check in the service).
   'PATCH /api/posts/:postId/attachments/:attachmentId/access': 'session',
+  // Image uploads (media storage, docs/architecture/media): owner-only.
+  'POST /api/media/images/': 'session',
+  'GET /api/media/images/:id': 'session',
+  'PATCH /api/media/images/:id': 'session',
+  'DELETE /api/media/images/:id': 'session',
+  // Public display sizes only (dev fallback; Caddy serves them on staging).
+  'GET /media/v/:a/:b/:id/:version/:file': 'public',
   // M2-5-PST-05: drafts and publish. Signed-in only here; the service resolves the
   // posting account from the session and answers 404 for another account's post.
   'POST /api/posts/drafts': 'session',
