@@ -111,6 +111,7 @@ const DOMAIN_OF: Record<string, PostDomainId> = {
   startup_idea: 'ventures_innovation',
   startup_venture: 'ventures_innovation',
   problem_statement: 'ventures_innovation',
+  event: 'ventures_innovation',
   internship_opening: 'talent_opportunities',
   job_opening: 'talent_opportunities',
   freelance_gig: 'talent_opportunities',
@@ -128,7 +129,7 @@ export function domainOfType(typeId: string): PostDomainId | null {
 const WORK_MODE = ['On-site', 'Hybrid', 'Remote'] as const;
 
 /**
- * The 15 schemas, keyed by the frozen catalog code.
+ * The 16 schemas, keyed by the frozen catalog code.
  *
  * Adding a field is a config edit, never a page edit: append one FieldDef to
  * that type's `fields` and the create form (TypeFields) and the post view pick
@@ -325,6 +326,35 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       badge: 'domain',
       stats: ['sponsor', 'bounty', 'deadline'],
       deadline: { key: 'deadline', label: 'Submit by' },
+    },
+  },
+  event: {
+    titleLabel: 'Event Title',
+    titlePlaceholder: 'e.g., AgriTech Demo Day 2026',
+    schemaName: 'Venture & innovation event',
+    blurb: 'A demo day, pitch fest, summit, workshop or networking meetup in the innovation ecosystem.',
+    fields: [
+      { key: 'organiser', label: 'Organising college / body', kind: 'text', required: true, wide: true, placeholder: 'Verified host' },
+      { key: 'eventType', label: 'Event type', kind: 'select', required: true, options: ['Demo Day', 'Pitch Event', 'Summit / Conference', 'Workshop', 'Networking Meetup', 'Investor Meetup'], wide: true },
+      { key: 'startDate', label: 'Starts', kind: 'date', required: true },
+      { key: 'endDate', label: 'Ends', kind: 'date' },
+      { key: 'mode', label: 'Mode', kind: 'select', required: true, options: ['On-site', 'Online', 'Hybrid'] },
+      { key: 'venue', label: 'Venue / city', kind: 'text', placeholder: 'e.g., IIT Madras' },
+      { key: 'agenda', label: 'Agenda', kind: 'textarea', required: true, wide: true, placeholder: 'Schedule, sessions and what attendees will do' },
+      { key: 'speakers', label: 'Speakers / guests', kind: 'text', wide: true, placeholder: 'e.g., founders, investors, domain experts' },
+      { key: 'entryFee', label: 'Entry fee', kind: 'text', prefix: '₹', placeholder: 'Leave blank for a free event' },
+      { key: 'seats', label: 'Seats', kind: 'number', min: 1, placeholder: 'e.g., 200' },
+      { key: 'registerBy', label: 'Register by', kind: 'date' },
+      { key: 'registerLink', label: 'Registration link', kind: 'url', required: true, wide: true, placeholder: 'Link to the registration page' },
+    ],
+    card: {
+      layout: 'strip',
+      sub: 'organiser',
+      badge: 'mode',
+      stats: ['eventType', 'startDate', 'venue'],
+      facts: ['organiser', 'mode', 'speakers', 'entryFee'],
+      deadline: { key: 'registerBy', label: 'Register by' },
+      cta: [{ key: 'registerLink', label: 'Register' }],
     },
   },
   internship_opening: {
@@ -559,7 +589,7 @@ const GENERIC_SCHEMA: TypeSchema = {
   card: { stats: [] },
 };
 
-/** The 15 type ids in catalog order; a type's number in the feed ("Type 7: ...") is its place here. */
+/** The 16 type ids in catalog order; a type's number in the feed ("Type 7: ...") is its place here. */
 export const TYPE_ORDER: readonly string[] = Object.keys(TYPE_SCHEMAS);
 
 /** One field of a post as it should read on a card (dates, money and choices formatted), or '' when it is empty. */

@@ -432,7 +432,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
     it('serves the catalog to an anonymous caller', async () => {
       const { body } = await api().get('/api/posts/types').expect(200);
 
-      expect(body.types).toHaveLength(15);
+      expect(body.types).toHaveLength(16);
       expect(body.domains).toHaveLength(4);
       expect(body.types.map((t: { id: string }) => t.id)).toEqual([
         ...POST_TYPE_CODES,
@@ -443,8 +443,8 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
       const { body } = await api().get('/api/posts/types').expect(200);
       const ids: string[] = body.types.map((t: { id: string }) => t.id);
 
-      expect(ids).toHaveLength(15);
-      expect(new Set(ids).size).toBe(15);
+      expect(ids).toHaveLength(16);
+      expect(new Set(ids).size).toBe(16);
       expect(ids).toEqual(POST_TYPES.map((type) => type.id));
     });
 

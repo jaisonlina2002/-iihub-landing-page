@@ -44,6 +44,7 @@ const POST_TYPES = [
   'startup_idea',
   'startup_venture',
   'problem_statement',
+  'event',
   'internship_opening',
   'job_opening',
   'freelance_gig',
@@ -143,7 +144,7 @@ describeDb('post and credit ledger schema (M2-5-PST-01)', () => {
   });
 
   describe('posts', () => {
-    it('stores all 15 post types in the same table, with no per-type columns', async () => {
+    it('stores all 16 post types in the same table, with no per-type columns', async () => {
       const account = randomUUID();
       for (const postType of POST_TYPES) {
         const post = await draft('individual', account, postType, {
@@ -151,7 +152,7 @@ describeDb('post and credit ledger schema (M2-5-PST-01)', () => {
         });
         expect(post.postType).toBe(postType);
       }
-      expect(POST_TYPES).toHaveLength(15);
+      expect(POST_TYPES).toHaveLength(16);
     });
 
     it('bumps the version on every update so a stale write can be detected', async () => {
@@ -169,9 +170,9 @@ describeDb('post and credit ledger schema (M2-5-PST-01)', () => {
       expect(stale.count).toBe(0);
     });
 
-    it('rejects a post type that is not one of the 15', async () => {
+    it('rejects a post type that is not one of the 16', async () => {
       await expect(
-        draft('individual', randomUUID(), 'event'),
+        draft('individual', randomUUID(), 'not_a_real_type'),
       ).rejects.toThrow();
     });
 

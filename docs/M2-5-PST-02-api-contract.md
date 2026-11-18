@@ -64,25 +64,25 @@ for accounts with no credits.
 }
 ```
 
-- `types` — always **15** entries.
+- `types` — always **16** entries.
 - `domains` — always **4** entries.
 
 ### Fields
 
 | Field | Type | Notes |
 |---|---|---|
-| `types[].id` | `string` | **The machine key.** One of the 15 codes below. Use this everywhere — in state, in payloads, in analytics. |
+| `types[].id` | `string` | **The machine key.** One of the 16 codes below. Use this everywhere — in state, in payloads, in analytics. |
 | `types[].label` | `string` | Display text only. May change; never match on it. |
 | `types[].domain` | `string` | Matches a `domains[].id`. Group or filter by this. |
 | `domains[].id` | `string` | Group key. |
 | `domains[].label` | `string` | Group heading. |
 | `domains[].blurb` | `string` | Short line under the heading. |
 
-### The 15 codes
+### The 16 codes
 
 ```
 ug_stem_project     pg_project          thesis              research_paper
-startup_idea        startup_venture     problem_statement
+startup_idea        startup_venture     problem_statement   event
 internship_opening  job_opening         freelance_gig       mentor_opportunity
 hackathon           challenge_competition  funding_opportunity  lab_resource
 ```
@@ -255,7 +255,7 @@ normalise every failure to an `ApiError` with a `status`.
 ```ts
 export type PostTypeCode =
   | 'ug_stem_project' | 'pg_project' | 'thesis' | 'research_paper'
-  | 'startup_idea' | 'startup_venture' | 'problem_statement'
+  | 'startup_idea' | 'startup_venture' | 'problem_statement' | 'event'
   | 'internship_opening' | 'job_opening' | 'freelance_gig'
   | 'mentor_opportunity' | 'hackathon' | 'challenge_competition'
   | 'funding_opportunity' | 'lab_resource';

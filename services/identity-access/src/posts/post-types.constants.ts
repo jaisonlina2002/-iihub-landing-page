@@ -1,10 +1,11 @@
 /**
  * M2-5-PST-02: the configured catalog of universal post types.
  *
- * Master Development Document 3.1.2 defines 15 post types across 4 domains.
+ * Master Development Document 3.1.2 defines 16 post types across 4 domains.
  * This file is the ONLY place a post type's display label lives: the database
- * stores just the stable code, and posts_post_type_check in the migration
- * 20261026100000_post_module enforces that the code is one of these 15.
+ * stores just the stable code, and posts_post_type_check (created by migration
+ * 20261026100000_post_module and widened by 20261118120000_add_event_post_type)
+ * enforces that the code is one of these 16.
  *
  * Changing a code here without the matching CHECK constraint will make a post
  * insert fail at the database, so treat the codes as frozen.
@@ -26,8 +27,9 @@ export interface PostType {
 }
 
 /**
- * The 15 codes, exactly as posts_post_type_check lists them. Exported so the
- * service, the tests and any future validator all read the same list.
+ * The 16 codes, exactly as the widened posts_post_type_check lists them.
+ * Exported so the service, the tests and any future validator all read the
+ * same list.
  */
 export const POST_TYPE_CODES = [
   'ug_stem_project',
@@ -37,6 +39,7 @@ export const POST_TYPE_CODES = [
   'startup_idea',
   'startup_venture',
   'problem_statement',
+  'event',
   'internship_opening',
   'job_opening',
   'freelance_gig',
@@ -99,6 +102,7 @@ export const POST_TYPES: readonly PostType[] = [
     label: 'Problem Statement',
     domain: 'ventures_innovation',
   },
+  { id: 'event', label: 'Event', domain: 'ventures_innovation' },
 
   { id: 'internship_opening', label: 'Internship Opening', domain: 'talent_opportunities' },
   { id: 'job_opening', label: 'Job Opening', domain: 'talent_opportunities' },

@@ -31,6 +31,8 @@ export interface ParsedAlert {
 
 /** Phrases (longest first) that name a kind of post. */
 const TYPE_PHRASES: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ['events', ['event']],
+  ['event', ['event']],
   ['problem statements', ['problem_statement']],
   ['problem statement', ['problem_statement']],
   ['research papers', ['research_paper']],
@@ -202,14 +204,10 @@ export function parseAlertText(raw: string): ParsedAlert {
     }
   }
   if (/(?<![\p{L}\p{N}])events?(?![\p{L}\p{N}])/u.test(rest)) {
+    // TYPE_PHRASES already matched "event(s)" above and removed the word from
+    // `rest`, so this is only reached for a plural the phrase pass missed.
     rest = rest.replace(/(?<![\p{L}\p{N}])events?(?![\p{L}\p{N}])/gu, ' ');
-    types.add('hackathon');
-    types.add('challenge_competition');
-    ignored.push({
-      text: 'events',
-      level: 'info',
-      reason: 'I2HUB has no separate "Event" category, so we match hackathons and competitions. Change the categories below if you meant something else.',
-    });
+    types.add('event');
   }
   if (types.size) {
     conditions.postTypes = [...types].slice(0, MAX_ITEMS);

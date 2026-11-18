@@ -9,6 +9,7 @@ export const POST_TYPE_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'startup_idea', label: 'Startup idea' },
   { id: 'startup_venture', label: 'Startup venture' },
   { id: 'problem_statement', label: 'Problem statement' },
+  { id: 'event', label: 'Event' },
   { id: 'internship_opening', label: 'Internship' },
   { id: 'job_opening', label: 'Job' },
   { id: 'freelance_gig', label: 'Freelance gig' },

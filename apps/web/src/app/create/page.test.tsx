@@ -21,7 +21,7 @@ jest.mock('@/lib/posts/credits', () => ({
 }));
 
 // The catalog comes from PST-02, never a hardcoded list, so the tests feed
-// the page the agreed 15 types and 4 domains.
+// the page the agreed 16 types and 4 domains.
 jest.mock('@/lib/api/posts', () => ({
   fetchPostCatalog: jest.fn(),
 }));
@@ -83,6 +83,7 @@ const CATALOG = {
     { id: 'research_paper', label: 'Research Paper', domain: 'academic_research' },
     { id: 'startup_idea', label: 'Startup Idea', domain: 'ventures_innovation' },
     { id: 'startup_venture', label: 'Startup Venture', domain: 'ventures_innovation' },
+    { id: 'event', label: 'Event', domain: 'ventures_innovation' },
     { id: 'internship_opening', label: 'Internship Opening', domain: 'talent_opportunities' },
     { id: 'job_opening', label: 'Job Opening', domain: 'talent_opportunities' },
     { id: 'freelance_gig', label: 'Freelance Gig', domain: 'talent_opportunities' },
@@ -255,7 +256,7 @@ describe('Create post', () => {
     render(<CreatePostPage />);
     expect(screen.getByRole('heading', { name: 'Create a Post' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Close' })).toHaveAttribute('href', '/feed');
-    expect(await typeTiles()).toHaveLength(15); // one pill per type, the agreed catalog
+    expect(await typeTiles()).toHaveLength(16); // one pill per type, the agreed catalog
     const step1 = screen.getByRole('region', { name: 'Post type' });
     expect(within(step1).getAllByRole('group')).toHaveLength(4); // one card per domain
   });

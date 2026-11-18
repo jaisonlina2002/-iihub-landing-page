@@ -88,8 +88,8 @@ describe('post types', () => {
     expect(postTypeLabel('unknown_code')).toBe('unknown_code');
   });
 
-  it('covers all 15 post types both ways', () => {
-    const labels = ['UG STEM Project', 'PG Project', 'Thesis', 'Research Paper', 'Startup Idea', 'Startup Venture', 'Internship Opening', 'Job Opening', 'Freelance Gig', 'Problem Statement', 'Hackathon', 'Challenge/Competition', 'Funding Opportunity', 'Lab Resource', 'Mentor Opportunity'];
+  it('covers all 16 post types both ways', () => {
+    const labels = ['UG STEM Project', 'PG Project', 'Thesis', 'Research Paper', 'Startup Idea', 'Startup Venture', 'Internship Opening', 'Job Opening', 'Freelance Gig', 'Problem Statement', 'Event', 'Hackathon', 'Challenge/Competition', 'Funding Opportunity', 'Lab Resource', 'Mentor Opportunity'];
     for (const label of labels) expect(postTypeLabel(postTypeCode(label)!)).toBe(label);
   });
 });

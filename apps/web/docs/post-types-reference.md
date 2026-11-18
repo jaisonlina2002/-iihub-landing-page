@@ -112,6 +112,27 @@ Domain: `ventures_innovation` · Title label: “Problem Statement Title”
 | Commercial bounty | `bounty` | text | no | — |
 | Submission deadline | `deadline` | date | no | — |
 
+## Venture & innovation event — `event`
+
+> A demo day, pitch fest, summit, workshop or networking meetup in the innovation ecosystem.
+
+Domain: `ventures_innovation` · Title label: “Event Title”
+
+| Field | Key | Kind | Required | Options |
+| --- | --- | --- | --- | --- |
+| Organising college / body | `organiser` | text | yes | — |
+| Event type | `eventType` | select | yes | Demo Day, Pitch Event, Summit / Conference, Workshop, Networking Meetup, Investor Meetup |
+| Starts | `startDate` | date | yes | — |
+| Ends | `endDate` | date | no | — |
+| Mode | `mode` | select | yes | On-site, Online, Hybrid |
+| Venue / city | `venue` | text | no | — |
+| Agenda | `agenda` | textarea | yes | — |
+| Speakers / guests | `speakers` | text | no | — |
+| Entry fee | `entryFee` | text | no | — |
+| Seats | `seats` | number | no | — |
+| Register by | `registerBy` | date | no | — |
+| Registration link | `registerLink` | url | yes | — |
+
 ## Paid internship — `internship_opening`
 
 > A paid summer or winter internship. Unpaid internships are not allowed.

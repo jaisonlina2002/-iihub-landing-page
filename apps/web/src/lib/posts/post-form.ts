@@ -3,7 +3,7 @@ import type { IconName } from '@/components/landing/icons';
 import { bodyFieldFor } from './post-schema';
 
 /**
- * The create-post form's configuration: one renderer, 15 catalog types, no
+ * The create-post form's configuration: one renderer, 16 catalog types, no
  * per-type pages and no second hardcoded list. The tile order follows the
  * approved design grid; any type the API adds beyond it keeps API order
  * after the known codes, so nothing is ever dropped or reordered silently.
@@ -25,6 +25,7 @@ export const POST_TYPE_DISPLAY_ORDER = [
   'job_opening',
   'freelance_gig',
   'problem_statement',
+  'event',
   'hackathon',
   'challenge_competition',
   'funding_opportunity',
@@ -45,7 +46,7 @@ export function sortCatalogTypes(types: readonly PostType[]): PostType[] {
 /**
  * What one post type requires of the form. The documented server rules
  * (TC_POST_007) are the same for every type today — a draft needs only a
- * type, a published post additionally needs a title and a body — so the 15
+ * type, a published post additionally needs a title and a body — so the 16
  * entries share one rule set. A Product decision that changes a single type
  * becomes a one-line edit here; the markup never grows a special case, and
  * no required field is ever invented for an undocumented type.
@@ -156,6 +157,7 @@ export const POST_TYPE_ICONS: Readonly<Record<string, IconName>> = {
   job_opening: 'building2',
   freelance_gig: 'laptop',
   problem_statement: 'helpCircle',
+  event: 'calendar',
   hackathon: 'codeXml',
   challenge_competition: 'trophy',
   funding_opportunity: 'wallet',

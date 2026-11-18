@@ -6,7 +6,7 @@
 
 export type PostTypeCode =
   | 'ug_stem_project' | 'pg_project' | 'thesis' | 'research_paper'
-  | 'startup_idea' | 'startup_venture' | 'problem_statement'
+  | 'startup_idea' | 'startup_venture' | 'problem_statement' | 'event'
   | 'internship_opening' | 'job_opening' | 'freelance_gig'
   | 'mentor_opportunity' | 'hackathon' | 'challenge_competition'
   | 'funding_opportunity' | 'lab_resource';

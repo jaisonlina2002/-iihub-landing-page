@@ -73,3 +73,47 @@ describe('Startup idea: Looking for takes several picks', () => {
     expect(view.stats.find((s) => s.key === 'lookingFor')?.value).toBe('Tech lead, Funding');
   });
 });
+
+describe('Event: a venture & innovation event', () => {
+  it('asks for the full field set and requires only publish-critical fields', () => {
+    const keys = schemaFor('event').fields.map((f) => f.key);
+    expect(keys).toEqual([
+      'organiser', 'eventType', 'startDate', 'endDate', 'mode', 'venue',
+      'agenda', 'speakers', 'entryFee', 'seats', 'registerBy', 'registerLink',
+    ]);
+
+    const errors = detailErrors('event', {
+      organiser: 'IIT Madras',
+      eventType: 'Demo Day',
+      startDate: '2026-12-01',
+      mode: 'Hybrid',
+      agenda: 'Pitches and demos',
+      registerLink: 'https://example.test/register',
+    });
+    expect(errors).toEqual({}); // optional fields (endDate, venue, speakers, fee, seats, registerBy) are fine empty
+
+    expect(detailErrors('event', {}).registerLink).toMatch(/required/);
+    expect(detailErrors('event', { registerLink: 'call us' }).registerLink).toMatch(/http/);
+  });
+
+  it('shows event type, date and venue on the card, a Register CTA and a register-by deadline', () => {
+    const view = cardView('event', {
+      organiser: 'IIT Madras',
+      eventType: 'Demo Day',
+      startDate: '2026-12-01',
+      mode: 'Hybrid',
+      venue: 'Chennai',
+      registerLink: 'https://example.test/register',
+      registerBy: '2026-11-25',
+    });
+    expect(view.stats.map((s) => s.key)).toEqual(['eventType', 'startDate', 'venue']);
+    expect(view.cta).toEqual({ label: 'Register', href: 'https://example.test/register' });
+    expect(view.deadline).toMatchObject({ label: 'Register by' });
+  });
+
+  it('renders the entry fee as money and the seats as a plain number', () => {
+    expect(displayValue(field('event', 'entryFee'), '500')).toBe('₹500');
+    expect(field('event', 'seats').kind).toBe('number');
+    expect(field('event', 'eventType').options).toContain('Demo Day');
+  });
+});
