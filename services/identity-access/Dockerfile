@@ -46,6 +46,12 @@ COPY --from=builder /app/dist ./dist
 RUN mkdir -p /app/geoip && cd /app/geoip   && for month in "$(date +%Y-%m)" "$(date -d "@$(( $(date +%s) - 2678400 ))" +%Y-%m)"; do        wget -q -O city.mmdb.gz "https://download.db-ip.com/free/dbip-city-lite-${month}.mmdb.gz"          && gunzip -f city.mmdb.gz && mv city.mmdb dbip-city-lite.mmdb && break;        rm -f city.mmdb.gz city.mmdb;      done;   ls -la /app/geoip
 ENV GEOIP_DB_PATH=/app/geoip/dbip-city-lite.mmdb
 
+# Never root (docs/architecture/media/02-storage-infrastructure-cost.md §3.3):
+# the API runs as i2hub-media (uid/gid 10001), the owner of /srv/media on the
+# VM. A flaw in the API then cannot act as root on the host's media disk.
+RUN addgroup -g 10001 -S i2hub-media && adduser -u 10001 -S -G i2hub-media -H -h /app i2hub-media
+USER 10001:10001
+
 EXPOSE 4000
 
 CMD ["npm", "run", "start:prod:migrated"]

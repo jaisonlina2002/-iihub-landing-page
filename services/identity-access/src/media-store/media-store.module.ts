@@ -1,0 +1,78 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+
+import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { MulterModule } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+
+import { RateLimitModule } from '../rate-limit/rate-limit.module';
+import { StorageModule } from '../storage/storage.module';
+import { IMAGE_RULES } from './image-processing';
+import { KEY_PROVIDER, type KeyProvider, keyProviderFromEnv } from './key-provider';
+import { MEDIA_CONFIG, MEDIA_STORE, type MediaConfig, MediaAssetsService } from './media-assets.service';
+import { MediaController, MediaPublicController } from './media.controller';
+import { LocalMediaBackend, MediaStore } from './media-store';
+import { MediaWorkerService } from './media-worker.service';
+
+/** MEDIA_ROOT, relative to the service's working directory unless absolute. */
+export const DEFAULT_MEDIA_ROOT = 'var/media';
+
+export function mediaRootFrom(config: ConfigService): string {
+  return path.resolve(config.get<string>('MEDIA_ROOT') || DEFAULT_MEDIA_ROOT);
+}
+
+export function mediaConfigFrom(config: ConfigService): MediaConfig {
+  const port = config.get<string>('PORT') || '4000';
+  const base = (config.get<string>('MEDIA_PUBLIC_BASE_URL') || `http://localhost:${port}/media`).replace(/\/+$/, '');
+  return { publicBaseUrl: base, incomingDir: path.join(mediaRootFrom(config), 'ingest', 'incoming') };
+}
+
+function refuseRatio(config: ConfigService): number {
+  const value = Number(config.get<string>('MEDIA_REFUSE_UPLOADS_AT') ?? 0.9);
+  return value > 0 && value <= 1 ? value : 0.9;
+}
+
+@Module({
+  imports: [
+    StorageModule, // MALWARE_SCANNER
+    RateLimitModule, // UploadRateLimitGuard
+    // Raw images stream to disk (ingest/incoming, owner-only), never to memory.
+    MulterModule.registerAsync({
+      inject: [ConfigService],
+      useFactory: async (config: ConfigService) => {
+        const { incomingDir } = mediaConfigFrom(config);
+        await mkdir(incomingDir, { recursive: true, mode: 0o700 });
+        return {
+          storage: diskStorage({
+            destination: incomingDir,
+            filename: (_request, _file, done) => done(null, randomUUID()),
+          }),
+          limits: { fileSize: IMAGE_RULES.MAX_BYTES, files: 1, fields: 3, parts: 4, fieldSize: 1024 },
+        };
+      },
+    }),
+  ],
+  controllers: [MediaController, MediaPublicController],
+  providers: [
+    { provide: MEDIA_CONFIG, inject: [ConfigService], useFactory: mediaConfigFrom },
+    {
+      provide: KEY_PROVIDER,
+      useFactory: (): KeyProvider => keyProviderFromEnv(process.env),
+    },
+    {
+      provide: MEDIA_STORE,
+      inject: [ConfigService, KEY_PROVIDER],
+      useFactory: async (config: ConfigService, keys: KeyProvider) => {
+        const backend = new LocalMediaBackend(mediaRootFrom(config));
+        await backend.ensureLayout();
+        return new MediaStore(backend, keys, { refuseUploadsAtRatio: refuseRatio(config) });
+      },
+    },
+    MediaAssetsService,
+    MediaWorkerService,
+  ],
+  exports: [MEDIA_STORE, MediaAssetsService, KEY_PROVIDER],
+})
+export class MediaStoreModule {}

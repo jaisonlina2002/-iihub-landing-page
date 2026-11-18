@@ -26,10 +26,14 @@ services:
       WEB_HOST: ${WEB_HOST:?Set WEB_HOST in .env}
       API_HOST: ${API_HOST:?Set API_HOST in .env}
       ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
+      MEDIA_HOST: ${MEDIA_HOST:-media.staging.i2hub.in}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+      # Only the public display sizes, read-only. Caddy can never see private
+      # files, quarantine or evidence, even if misconfigured.
+      - /srv/media/public:/srv/media-public:ro
     depends_on:
       - web
       - identity-access
@@ -140,6 +144,22 @@ services:
       # container writes to /srv/media through this variable; see volumes
       # below.
       POST_ATTACHMENTS_DIR: /app/media
+      # Media storage design (docs/architecture/media/02-storage-infrastructure-cost.md):
+      # images live under the same disk in the documented layout; private files
+      # are encrypted with MEDIA_KEK (32 random bytes, base64:
+      # `openssl rand -base64 32`) until Cloud KMS is set up (MEDIA_KMS_KEY).
+      # Without a key, image uploads answer 503 and nothing else is affected.
+      MEDIA_ROOT: /app/media
+      MEDIA_KEK: ${MEDIA_KEK:-}
+      MEDIA_KMS_KEY: ${MEDIA_KMS_KEY:-}
+      # Display sizes are served by Caddy from the media host, not by the API.
+      MEDIA_PUBLIC_BASE_URL: https://${MEDIA_HOST:-media.staging.i2hub.in}
+      MEDIA_SERVE_PUBLIC: "off"
+      # A real malware scanner (the clamav service below). Uploads wait in
+      # quarantine while it starts, and are never served unscanned.
+      MALWARE_SCANNER: ${MALWARE_SCANNER:-clamd}
+      CLAMD_HOST: clamav
+      CLAMD_PORT: 3310
       # Staging lets testers use open mailboxes such as name@yopmail.com for
       # organisation sign-up. Production must not: it sets APP_ENV=production
       # and no TEST_EMAIL_DOMAINS. Set TEST_EMAIL_DOMAINS= (empty) in the VM
@@ -160,13 +180,39 @@ services:
         condition: service_healthy
     volumes:
       # The dedicated media disk, mounted on the VM at /srv/media (fstab).
+      # Run deploy/staging/setup-media-disk.sh once on the VM before this image:
+      # the API now runs as uid 10001 and needs the disk to be owned by it.
       - /srv/media:/app/media
+    user: "10001:10001"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:4000/health"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 60s
+    networks:
+      - i2hub-net
+
+  # Malware scanner for uploads. The API streams each file to it over the
+  # internal network (clamd INSTREAM); it has no access to the media disk.
+  # Signatures update themselves (freshclam) inside the container.
+  clamav:
+    image: clamav/clamav:1.4
+    container_name: i2hub-clamav
+    restart: unless-stopped
+    volumes:
+      - clamav_db:/var/lib/clamav
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 300s
     networks:
       - i2hub-net
 
@@ -189,6 +235,7 @@ volumes:
   mongo_data:
   caddy_data:
   caddy_config:
+  clamav_db:
 
 networks:
   i2hub-net:

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { ClamdMalwareScanner } from './clamd-scanner';
 import { LocalObjectStorage } from './local-object-storage';
 import {
   MALWARE_SCANNER,
@@ -59,6 +60,14 @@ export function storageConfigFrom(config: ConfigService): StorageConfig {
           MALWARE_SCANNER: config.get<string>('MALWARE_SCANNER'),
           APP_ENV: config.get<string>('APP_ENV'),
         });
+        if (mode === 'clamd') {
+          const port = Number(config.get<string>('CLAMD_PORT') ?? 3310);
+          return new ClamdMalwareScanner({
+            host: config.get<string>('CLAMD_HOST') || 'clamav',
+            port: Number.isInteger(port) && port > 0 ? port : 3310,
+            timeoutMs: Number(config.get<string>('CLAMD_TIMEOUT_MS') ?? 60_000) || 60_000,
+          });
+        }
         new Logger('StorageModule').warn(
           mode === 'simulated-clean'
             ? 'Malware scanning is SIMULATED: uploads are treated as clean without being scanned. Not a production mode.'
