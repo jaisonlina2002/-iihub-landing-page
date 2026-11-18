@@ -301,16 +301,11 @@ export default function AttachmentUploader({
       >
         Choose files
       </label>
-      {onDocumentText ? (
-        <p className="text-xs text-slate-500">
-          Add a PDF, Word (.docx) file or a flyer image and the form below fills itself in — check and edit anything it fills.
+      {postId ? (
+        <p role="note" className="text-xs text-slate-500">
+          Files upload to this post as you add them.
         </p>
       ) : null}
-      <p role="note" className="text-xs text-slate-500">
-        {postId
-          ? "Files upload to this post as you add them."
-          : "Files are checked here and start uploading as soon as the draft is saved on the server."}
-      </p>
 
       {listError ? (
         <div

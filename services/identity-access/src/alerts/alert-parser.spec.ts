@@ -18,12 +18,13 @@ describe('parseAlertText', () => {
     expect(r.suggestedName).toBe('Data Analyst jobs around Trichy posted in the last 24 hours');
   });
 
-  it('reads a state, and events as hackathons and competitions with a note', () => {
+  it('reads a state, and events as the real Event type with no warning', () => {
     const r = parseAlertText('Hackathons happening in Tamil Nadu');
     expect(r.conditions).toEqual({ postTypes: ['hackathon'], place: { states: ['tamil nadu'] } });
     const events = parseAlertText('events in Kerala');
-    expect(events.conditions.postTypes).toEqual(['hackathon', 'challenge_competition']);
-    expect(events.ignored[0]).toMatchObject({ level: 'info', reason: expect.stringContaining('no separate "Event" category') });
+    expect(events.conditions.postTypes).toEqual(['event']);
+    // No missing-category note any more — Event is a real type.
+    expect(events.ignored).toEqual([]);
   });
 
   it('puts skills and subjects into the words that must appear', () => {

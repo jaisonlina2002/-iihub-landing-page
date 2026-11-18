@@ -180,7 +180,7 @@ export const JOURNEY = [
   'Career or startup success',
 ] as const;
 
-/** Master doc 3.1.2 - the 15 universal post types, four domains. */
+/** Master doc 3.1.2 - the 16 universal post types, four domains. */
 export const POST_DOMAINS: ReadonlyArray<{
   title: string;
   blurb: string;
@@ -194,7 +194,7 @@ export const POST_DOMAINS: ReadonlyArray<{
   {
     title: 'Ventures and Innovation',
     blurb: 'From first idea to a real venture.',
-    items: ['Startup Idea', 'Startup Venture', 'Problem Statement'],
+    items: ['Startup Idea', 'Startup Venture', 'Problem Statement', 'Event'],
   },
   {
     title: 'Talent and Opportunities',

@@ -60,6 +60,7 @@ export interface NdaInboxItem {
 
 interface GatedPost {
   id: string;
+  postType: string;
   accountType: string;
   accountId: string;
 }
@@ -91,7 +92,7 @@ export class NdaService {
 
   /** The viewer's state for one post: never throws, `none` for an ungated post. */
   async state(viewerId: string, post: GatedPost & { details: unknown }): Promise<NdaState> {
-    if (!isNdaGated(post.details)) return 'none';
+    if (!isNdaGated(post.postType, post.details)) return 'none';
     if (await this.access.canManage(viewerId, post)) return 'owner';
     const row = await this.prisma.ndaAgreement.findUnique({
       where: { postId_signerId: { postId: post.id, signerId: viewerId } },
@@ -107,10 +108,10 @@ export class NdaService {
    */
   async statesFor(
     viewerId: string,
-    rows: Array<{ id: string; accountType: string; accountId: string; authorId: string; details: unknown }>,
+    rows: Array<{ id: string; postType: string; accountType: string; accountId: string; authorId: string; details: unknown }>,
   ): Promise<Map<string, NdaState>> {
     const out = new Map<string, NdaState>();
-    const gated = rows.filter((row) => isNdaGated(row.details));
+    const gated = rows.filter((row) => isNdaGated(row.postType, row.details));
     if (gated.length === 0) return out;
 
     const mine = await this.prisma.ndaAgreement.findMany({
@@ -138,7 +139,7 @@ export class NdaService {
 
   /** Whether a gated post's body and files may be served to this viewer now. */
   async unlocks(viewerId: string, post: GatedPost & { details: unknown }): Promise<boolean> {
-    if (!isNdaGated(post.details)) return true;
+    if (!isNdaGated(post.postType, post.details)) return true;
     if (await this.access.canManage(viewerId, post)) return true;
     const row = await this.prisma.ndaAgreement.findUnique({
       where: { postId_signerId: { postId: post.id, signerId: viewerId } },
@@ -152,6 +153,7 @@ export class NdaService {
       where: { id: postId, deletedAt: null },
       select: {
         id: true,
+        postType: true,
         accountType: true,
         accountId: true,
         authorId: true,
@@ -162,7 +164,7 @@ export class NdaService {
     // A draft, a deleted post and no post at all answer the same (404), so
     // post ids cannot be probed - the same text as the feed's detail route.
     if (!post || post.status !== 'published') throw new NotFoundException(POST_NOT_FOUND);
-    if (!isNdaGated(post.details)) throw new ConflictException(NDA_ERRORS.NOT_GATED);
+    if (!isNdaGated(post.postType, post.details)) throw new ConflictException(NDA_ERRORS.NOT_GATED);
     if (await this.access.canManage(viewerId, post)) throw new ConflictException(NDA_ERRORS.OWN_POST);
 
     const signature = normalizeSignature(rawSignature);

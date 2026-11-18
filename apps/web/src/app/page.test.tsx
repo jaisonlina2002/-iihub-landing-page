@@ -23,11 +23,11 @@ describe('Home (landing) page', () => {
     expect(login.every((a) => a.getAttribute('href') === '/login')).toBe(true);
   });
 
-  it('lists all 15 post types', () => {
+  it('lists all 16 post types', () => {
     render(<Home />);
 
     // The ticker repeats its list once, hidden from assistive tech, so it can loop.
     const section = document.getElementById('posts') as HTMLElement;
-    expect(section.querySelectorAll('ul:not([aria-hidden="true"]) li')).toHaveLength(15);
+    expect(section.querySelectorAll('ul:not([aria-hidden="true"]) li')).toHaveLength(16);
   });
 });

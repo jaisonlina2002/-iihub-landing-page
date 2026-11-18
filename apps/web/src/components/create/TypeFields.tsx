@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { Icon } from "@/components/landing/icons";
 import { suggestAccounts, type AccountSuggestion } from "@/lib/api/account";
@@ -649,11 +649,14 @@ export default function TypeFields({
   values,
   errors,
   onChange,
+  titleSlot,
 }: {
   typeId: string;
   values: Readonly<Record<string, string>>;
   errors: DetailErrors;
   onChange: (key: string, value: string) => void;
+  /** The post title, rendered as the first field of this section. */
+  titleSlot?: ReactNode;
 }) {
   const schema = schemaFor(typeId);
   if (schema.fields.length === 0) return null;
@@ -666,12 +669,14 @@ export default function TypeFields({
           <Icon name={iconForType(typeId)} className="h-5 w-5" />
         </span>
         <div className="min-w-0">
-          <h3 className={`${HEADING} text-base font-semibold leading-6 text-ink`}>{typeName} details</h3>
+          <h3 className={`${HEADING} text-base font-semibold leading-6 text-ink`}>{typeName}</h3>
           <p className="text-[13px] leading-5 text-muted">{schema.blurb}</p>
         </div>
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-4 border-t border-[#E2E8F0] pt-4 sm:grid-cols-2 [&>*]:min-w-0">
+      {titleSlot ? <div className="border-t border-[#E2E8F0] pt-4">{titleSlot}</div> : null}
+
+      <div className={`grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-4 ${titleSlot ? "" : "border-t border-[#E2E8F0] pt-4"} sm:grid-cols-2 [&>*]:min-w-0`}>
         {schema.fields.map((field) => {
           const id = `post-${typeId}-${field.key}`;
           const error = errors[field.key];

@@ -1,5 +1,5 @@
 /**
- * The 15 post types as the screens name them, and the codes the posts service
+ * The 16 post types as the screens name them, and the codes the posts service
  * stores (`POST_TYPE_CODES` in the identity-access service). Labels match the
  * landing page and the create screen; the codes are what travels over the API.
  */
@@ -15,6 +15,7 @@ const TYPES = [
   ['Job Opening', 'job_opening'],
   ['Freelance Gig', 'freelance_gig'],
   ['Problem Statement', 'problem_statement'],
+  ['Event', 'event'],
   ['Hackathon', 'hackathon'],
   ['Challenge/Competition', 'challenge_competition'],
   ['Funding Opportunity', 'funding_opportunity'],

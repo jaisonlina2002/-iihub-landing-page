@@ -119,4 +119,33 @@ describe('PostDetailPanel: the NDA gate (objective #5)', () => {
     expect(screen.queryByText('This post is behind an NDA')).toBeNull();
     expect(screen.getByText('An ordinary post.')).toBeInTheDocument();
   });
+
+  it('shows the patent record below the description when the post is Patented', async () => {
+    await panel({
+      gated: false,
+      ndaState: undefined,
+      body: 'The research description.',
+      details: {
+        ip: 'Patented',
+        patentApplicationNumber: '1432/MUMNP/2010',
+        patentGrantDate: '2016-04-01',
+        patentTitle: 'A method for epidermal desensitization',
+        patentNumber: '272455',
+        patentApplicationStatus: 'Granted',
+      },
+    } as Partial<PostDetail>);
+    const record = screen.getByRole('region', { name: 'Patent record' });
+    expect(record).toBeInTheDocument();
+    expect(record).toHaveTextContent('1432/MUMNP/2010');
+    expect(record).toHaveTextContent('272455');
+    expect(record).toHaveTextContent('Granted');
+    // It is a section after the description, not part of the NDA lock.
+    const description = screen.getByText('The research description.');
+    expect(description.compareDocumentPosition(record) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows no patent record when the post is not patented', async () => {
+    await panel({ gated: false, ndaState: undefined, body: 'Open research.', details: { ip: 'Open source', patentNumber: '123' } } as Partial<PostDetail>);
+    expect(screen.queryByRole('region', { name: 'Patent record' })).toBeNull();
+  });
 });

@@ -170,6 +170,12 @@ const PATHS = {
       <path d="M11.3 12h1.4l.6 1.8-1.3 1.7 1.4 4.5h-2.2l1.4-4.5-1.3-1.7.6-1.8Z" />
     </>
   ),
+  calendar: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+      <path d="M3.5 9.5h17M8 3v4M16 3v4" />
+    </>
+  ),
   arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
   check: <path d="M5 12l5 5 9-10" />,
 } satisfies Record<string, ReactElement>;

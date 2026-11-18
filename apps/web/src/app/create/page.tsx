@@ -35,7 +35,13 @@ import {
   type ComposerField,
   type FieldErrors,
 } from "@/lib/posts/post-form";
-import { detailErrors, detailsFromValues, type DetailErrors } from "@/lib/posts/post-schema";
+import {
+  detailErrors,
+  detailsFromValues,
+  isPatented as recordIsPatented,
+  PATENT_DETAIL_FIELDS,
+  type DetailErrors,
+} from "@/lib/posts/post-schema";
 import { autofillFromText, HUB_KEYS, type HubKey } from "@/lib/autofill/autofill";
 import { fieldsForAutofill } from "@/lib/autofill/fields";
 import { summaryCategoryOf } from "@/lib/pdf/summary";
@@ -410,6 +416,9 @@ function CreatePostForm() {
   // Patent status belongs to projects, research and startups only.
   const category = typeId ? summaryCategoryOf(typeId) : null;
   const showPatent = category === "research" || category === "venture";
+  // When the chosen IP status is "Patented", collect the structured patent
+  // record (application number, grant date, title, patent number, status).
+  const patented = recordIsPatented(values);
 
   function setValue(key: string, value: string) {
     setValuesByType((previous) => ({
@@ -530,6 +539,19 @@ function CreatePostForm() {
     return bad.length ? `Fix these links before saving: ${bad.join(", ")}.` : null;
   }
 
+  /** Required patent-record fields when this post is marked Patented. */
+  function patentProblem(): string | null {
+    if (!showPatent || !patented) return null;
+    const missing = PATENT_DETAIL_FIELDS.filter((f) => f.required && !(values[f.key] ?? "").trim());
+    if (missing.length === 0) return null;
+    setDetailErrs((previous) => {
+      const next = { ...previous };
+      for (const field of missing) next[field.key] = "Required for a patented post.";
+      return next;
+    });
+    return `Add the patent details before saving: ${missing.map((f) => f.label).join(", ")}.`;
+  }
+
   /** Step 1 → step 2: a pill picks the type and opens its form at once. */
   function chooseType(id: string) {
     selectType(id);
@@ -551,10 +573,19 @@ function CreatePostForm() {
       const v = (values[key] ?? "").trim();
       if (v) hub[key] = v;
     }
+    const patent: Record<string, string> = {};
+    if (showPatent && patented) {
+      for (const field of PATENT_DETAIL_FIELDS) {
+        const v = (values[field.key] ?? "").trim();
+        if (v) patent[field.key] = v;
+      }
+    }
     return {
       ...detailsFromValues(typeId, values),
       // The Code & Document Hub links and the patent status ride in details too.
       ...hub,
+      // Structured patent record for an already-patented post.
+      ...patent,
       // The API has no tags column; the parsed tags ride inside details so
       // nothing typed here is dropped on the way to the server.
       tags: parseTags(tags).join(', '),
@@ -643,6 +674,8 @@ function CreatePostForm() {
     }
     const linkProblem = hubLinkProblem();
     if (linkProblem) return setError(linkProblem);
+    const patentErr = patentProblem();
+    if (patentErr) return setError(patentErr);
     setError(null);
     setSaving(true);
     try {
@@ -687,6 +720,8 @@ function CreatePostForm() {
     }
     const linkProblem = hubLinkProblem();
     if (linkProblem) return setError(linkProblem);
+    const patentErr = patentProblem();
+    if (patentErr) return setError(patentErr);
     if (publishBlocked) {
       setError("No credits left to publish. Top up and try again.");
       return;
@@ -814,7 +849,7 @@ function CreatePostForm() {
             /* ---------- Step 1: Selection — no post inputs here ---------- */
             <section aria-labelledby="post-type-heading" className="space-y-3">
               <p className="text-xs leading-relaxed text-slate-500">
-                Step 1 of 2 · Choose what you&apos;d like to publish to the ecosystem.
+                Step 1 of 2 · Pick a post type.
               </p>
               <h2 id="post-type-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
                 Post type
@@ -918,12 +953,12 @@ function CreatePostForm() {
 
             <p className="text-xs leading-relaxed text-slate-500">
               {loadingDraft
-                ? "Opening your draft…"
+                ? "Opening draft…"
                 : draft
                   ? editingPublished
-                    ? "Editing your published post — changes go live when you save."
-                    : "Editing your saved draft."
-                  : "Step 2 of 2 · Fill in the details."}
+                    ? "Editing published post. Changes go live when you save."
+                    : "Editing draft."
+                  : "Step 2 of 2 · Add the details."}
             </p>
 
             {/* Attachments first: a PDF, Word file or flyer image fills the form
@@ -945,11 +980,10 @@ function CreatePostForm() {
                     <p className="min-w-0">
                       {docNote.kind === "filled" ? (
                         <>
-                          <strong className="font-bold">Filled from {docNote.fileName}:</strong> {docNote.filled.join(", ")}. Check each
-                          one and edit as you like.
+                          <strong className="font-bold">Filled from {docNote.fileName}:</strong> {docNote.filled.join(", ")}. Check them below.
                         </>
                       ) : (
-                        <>Nothing new to fill from {docNote.fileName} — the empty fields were not found in it.</>
+                        <>Nothing to fill from {docNote.fileName}.</>
                       )}
                     </p>
                     <span className="flex shrink-0 items-center gap-1">
@@ -973,7 +1007,7 @@ function CreatePostForm() {
                   </div>
                   {docNote.kept.length > 0 ? (
                     <p className="mt-1 text-xs text-slate-500">
-                      Kept what you had already typed in: {docNote.kept.join(", ")}.
+                      Kept:{docNote.kept.join(", ")}.
                     </p>
                   ) : null}
                 </div>
@@ -984,32 +1018,38 @@ function CreatePostForm() {
                 title, the type's own fields and the Description box. */}
             {selectedType ? (
               <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
-                <div>
-                  <label htmlFor="post-title" className={labelCls}>
-                    {formCfg.titleLabel}
-                  </label>
-                  <input
-                    id="post-title"
-                    type="text"
-                    value={title}
-                    maxLength={TITLE_MAX}
-                    placeholder={formCfg.titlePlaceholder}
-                    aria-invalid={fieldErrors.title ? true : undefined}
-                    aria-describedby={fieldErrors.title ? "title-error" : undefined}
-                    onChange={(e) => {
-                      setValue("title", e.target.value);
-                      clearField("title");
-                    }}
-                    className={`mt-1 ${titleInput}`}
-                  />
-                  {fieldErrors.title ? (
-                    <p id="title-error" className="mt-1 text-xs font-medium text-rose-600">
-                      {fieldErrors.title}
-                    </p>
-                  ) : null}
-                </div>
-
-                <TypeFields typeId={typeId} values={values} errors={detailErrs} onChange={setValue} />
+                <TypeFields
+                  typeId={typeId}
+                  values={values}
+                  errors={detailErrs}
+                  onChange={setValue}
+                  titleSlot={
+                    <div>
+                      <label htmlFor="post-title" className={labelCls}>
+                        {formCfg.titleLabel}
+                      </label>
+                      <input
+                        id="post-title"
+                        type="text"
+                        value={title}
+                        maxLength={TITLE_MAX}
+                        placeholder={formCfg.titlePlaceholder}
+                        aria-invalid={fieldErrors.title ? true : undefined}
+                        aria-describedby={fieldErrors.title ? "title-error" : undefined}
+                        onChange={(e) => {
+                          setValue("title", e.target.value);
+                          clearField("title");
+                        }}
+                        className={`mt-1 ${titleInput}`}
+                      />
+                      {fieldErrors.title ? (
+                        <p id="title-error" className="mt-1 text-xs font-medium text-rose-600">
+                          {fieldErrors.title}
+                        </p>
+                      ) : null}
+                    </div>
+                  }
+                />
               </div>
             ) : step === 2 ? (
               loadingDraft || catalogState.status === "loading" ? (
@@ -1033,7 +1073,7 @@ function CreatePostForm() {
                   rows={7}
                   value={body}
                   maxLength={5000}
-                  placeholder="Describe the details, requirements, or breakthroughs... or attach a document above to fill this in."
+                  placeholder="What is this project about?"
                   aria-invalid={fieldErrors.description ? true : undefined}
                   aria-describedby={fieldErrors.description ? "description-error" : undefined}
                   onChange={(e) => {
@@ -1050,7 +1090,7 @@ function CreatePostForm() {
 
                 {bodyFieldLabel ? (
                   <p className="mt-1 text-xs text-slate-500">
-                    Optional for this type — if you leave this empty, your {bodyFieldLabel} above is used as the description.
+                    Or leave blank — your {bodyFieldLabel} above becomes the description.
                   </p>
                 ) : null}
                 <p className="mt-1 text-right text-xs text-slate-500">{body.length}/5000</p>
@@ -1065,7 +1105,7 @@ function CreatePostForm() {
                   <h2 id="hub-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
                     Code &amp; Document Hub
                   </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">Optional. These links appear in your post&apos;s Code &amp; Document Hub tab.</p>
+                  <p className="mt-0.5 text-xs text-slate-500">Optional links for your hub.</p>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {HUB_LINKS.map(({ key, label, placeholder }) => (
@@ -1093,6 +1133,75 @@ function CreatePostForm() {
                         <p id={`hub-${key}-error`} className="mt-1 text-xs font-medium text-rose-600">
                           {hubErrs[key]}
                         </p>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            {/* Structured patent record — only for an already-patented post in
+                an NDA-eligible category. These details are public record; the
+                technical body and files stay behind the NDA gate. */}
+            {selectedType && showPatent && patented ? (
+              <section aria-labelledby="patent-heading" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
+                <div>
+                  <h2 id="patent-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
+                    Patent record
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Add the details from your patent.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {PATENT_DETAIL_FIELDS.map((field) => (
+                    <div key={field.key} className={field.wide ? "min-w-0 sm:col-span-2" : "min-w-0"}>
+                      <label htmlFor={`patent-${field.key}`} className={labelCls}>
+                        {field.label}{field.required ? " *" : ""}
+                      </label>
+                      {field.kind === "select" ? (
+                        <select
+                          id={`patent-${field.key}`}
+                          value={values[field.key] ?? ""}
+                          onChange={(e) => {
+                            setValue(field.key, e.target.value);
+                            setDetailErrs((previous) => {
+                              if (!previous[field.key]) return previous;
+                              const next = { ...previous };
+                              delete next[field.key];
+                              return next;
+                            });
+                          }}
+                          aria-invalid={detailErrs[field.key] ? true : undefined}
+                          className={`mt-1 ${titleInput}`}
+                        >
+                          <option value="">Select…</option>
+                          {(field.options as readonly string[] | undefined)?.map((option) => (
+                            <option key={option} value={option}>{option}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          id={`patent-${field.key}`}
+                          type={field.kind === "date" ? "date" : "text"}
+                          value={values[field.key] ?? ""}
+                          maxLength={200}
+                          placeholder={field.placeholder}
+                          onChange={(e) => {
+                            setValue(field.key, e.target.value);
+                            setDetailErrs((previous) => {
+                              if (!previous[field.key]) return previous;
+                              const next = { ...previous };
+                              delete next[field.key];
+                              return next;
+                            });
+                          }}
+                          aria-invalid={detailErrs[field.key] ? true : undefined}
+                          className={`mt-1 ${titleInput}`}
+                        />
+                      )}
+                      {detailErrs[field.key] ? (
+                        <p className="mt-1 text-xs font-medium text-rose-600">{detailErrs[field.key]}</p>
                       ) : null}
                     </div>
                   ))}

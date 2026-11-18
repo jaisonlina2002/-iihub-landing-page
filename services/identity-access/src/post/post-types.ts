@@ -1,5 +1,5 @@
 /**
- * The 15 universal post types (Master Development Document 3.1.2) as the
+ * The 16 universal post types (Master Development Document 3.1.2) as the
  * stable codes the database CHECK constraint allows. Display labels belong to
  * the catalog (PST-02); this list is only what a draft or publish request may
  * name, so a typo is a 400 here instead of a constraint error later.
@@ -12,6 +12,7 @@ export const POST_TYPE_CODES = [
   'startup_idea',
   'startup_venture',
   'problem_statement',
+  'event',
   'internship_opening',
   'job_opening',
   'freelance_gig',

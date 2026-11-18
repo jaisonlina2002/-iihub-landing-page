@@ -15,8 +15,8 @@ send an account id or a balance.
 | DELETE | `/api/posts/:postId` | Throw a draft away (204). Only a draft can go; a published post answers 409. |
 | POST | `/api/posts/:postId/publish` | Publish and spend exactly one credit. |
 
-`postType` is one of the 15 codes: `ug_stem_project`, `pg_project`, `thesis`,
-`research_paper`, `startup_idea`, `startup_venture`, `problem_statement`,
+`postType` is one of the 16 codes: `ug_stem_project`, `pg_project`, `thesis`,
+`research_paper`, `startup_idea`, `startup_venture`, `problem_statement`, `event`,
 `internship_opening`, `job_opening`, `freelance_gig`, `mentor_opportunity`,
 `hackathon`, `challenge_competition`, `funding_opportunity`, `lab_resource`.
 

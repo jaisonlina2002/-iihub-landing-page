@@ -196,7 +196,7 @@ function Posts() {
   const row = (hidden: boolean) => (
     <ul
       aria-hidden={hidden ? 'true' : undefined}
-      aria-label={hidden ? undefined : 'The 15 post types'}
+      aria-label={hidden ? undefined : 'The 16 post types'}
       className="flex shrink-0 items-center"
     >
       {POST_TYPES.map((type) => (
