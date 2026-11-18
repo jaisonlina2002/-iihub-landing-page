@@ -336,6 +336,18 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     fields: [
       { key: 'stage', label: 'Stage', kind: 'select', required: true, options: ['Idea', 'Canvas', 'Proof-of-concept wireframe'] },
       {
+        key: 'ip',
+        label: 'IP protection status',
+        kind: 'choice',
+        required: false,
+        wide: true,
+        options: [
+          { value: 'Open source', label: 'Open source', note: 'Repository and schematics open for collaboration.' },
+          { value: 'Ready for patent', label: 'Ready for patent', note: 'Technical files stay behind an NDA gate.' },
+          { value: 'Patented', label: 'Patented', note: 'A patent or provisional application number exists.' },
+        ],
+      },
+      {
         key: 'lookingFor',
         label: 'Looking for',
         kind: 'select',

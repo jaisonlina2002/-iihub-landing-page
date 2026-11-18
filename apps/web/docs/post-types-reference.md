@@ -78,6 +78,7 @@ Domain: `ventures_innovation` · Title label: “Startup Idea Title” · Body c
 | Field | Key | Kind | Required | Options |
 | --- | --- | --- | --- | --- |
 | Stage | `stage` | select | yes | Idea · Canvas · Proof-of-concept wireframe |
+| IP protection status | `ip` | choice | no | Open source · Ready for patent · Patented |
 | Looking for | `lookingFor` | select | yes | Tech lead · Design lead · Operations lead · Domain mentor · Funding |
 | Problem statement | `problem` | textarea | yes | — |
 | Target market | `market` | text | yes | — |
