@@ -79,4 +79,6 @@ export const PROTECTED_DETAIL_KEYS = [
   'repo',
   'results',
   'doi',
+  'archive',
+  'deck',
 ] as const;

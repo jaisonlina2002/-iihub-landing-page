@@ -138,6 +138,16 @@ describe('Every filled field reaches the published post', () => {
     expect(ideaIp?.options).toEqual(ugIp?.options);
   });
 
+  it('keeps a secondary CTA link visible when the primary CTA wins', () => {
+    const view = cardView('challenge_competition', {
+      registerLink: 'https://register.example/2026',
+      briefs: 'https://briefs.example/problems',
+    });
+    expect(view.cta).toEqual({ label: 'Register', href: 'https://register.example/2026' });
+    const briefs = view.facts.find((f) => f.key === 'briefs');
+    expect(briefs?.value).toBe('briefs.example');
+  });
+
   it('shows a problem brief’s technical constraints and evaluation criteria', () => {
     const view = cardView('problem_statement', {
       constraints: 'Under 500 g and 5 W',

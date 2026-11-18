@@ -71,6 +71,8 @@ describe('what a locked viewer still sees', () => {
       repo: 'x/y',
       results: 'https://data.example/results',
       doi: 'https://doi.org/10.1/example',
+      archive: 'https://shodhganga.example/1',
+      deck: 'https://slides.example/deck',
       tags: 'ai,health', // never a detail: the feed carries tags separately
     });
 

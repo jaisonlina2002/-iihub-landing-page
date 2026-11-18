@@ -887,15 +887,18 @@ export function cardView(typeId: string, details: Readonly<Record<string, unknow
   }
 
   let cta: CardView['cta'] = null;
+  let ctaKey: string | null = null;
   for (const option of schema.card.cta ?? []) {
     const raw = text(option.key);
     if (/^https?:\/\//i.test(raw)) {
       cta = { label: option.label, href: raw };
+      ctaKey = option.key;
       break;
     }
     // "Application link or email": an email becomes a mail link.
     if (byKey.get(option.key)?.acceptsEmail && isEmail(raw)) {
       cta = { label: 'Apply by email', href: `mailto:${raw}` };
+      ctaKey = option.key;
       break;
     }
   }
@@ -909,7 +912,10 @@ export function cardView(typeId: string, details: Readonly<Record<string, unknow
   if (schema.card.sub) shown.add(schema.card.sub);
   if (schema.card.lead) shown.add(schema.card.lead);
   if (schema.card.deadline) shown.add(schema.card.deadline.key);
-  for (const option of schema.card.cta ?? []) shown.add(option.key);
+  // Only the CTA that actually renders is spoken for: a second URL field of a
+  // type with several CTAs (e.g. a competition's problem briefs) still belongs
+  // in the fact list instead of disappearing from the post.
+  if (ctaKey) shown.add(ctaKey);
   if (schema.bodyField) shown.add(schema.bodyField);
   for (const key of TEAM_MEMBER_KEYS) shown.add(key);
   const subDef = schema.card.sub ? byKey.get(schema.card.sub) : undefined;
