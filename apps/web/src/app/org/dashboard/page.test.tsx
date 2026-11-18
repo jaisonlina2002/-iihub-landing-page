@@ -343,13 +343,14 @@ describe('Organisation dashboard overview', () => {
     expect(await screen.findByText('Nothing needs your attention. Nice work.')).toBeInTheDocument();
   });
 
-  it('an institution sees its students and alumni instead of followers', async () => {
+  it('an institution sees its confirmed students instead of followers', async () => {
     mocked.mockResolvedValue({ ...view, kind: 'institution', type: 'college' });
     mockedFigures.mockResolvedValue({
       ...emptyFigures,
       kind: 'institution',
       followers: null,
       people: { current: 42, past: 118 },
+      associations: { active: 36, pending: 4 },
       applications: { total: 4, pending: 3 },
     });
     render(<OrgDashboardPage />);
@@ -357,8 +358,8 @@ describe('Organisation dashboard overview', () => {
     expect(await screen.findByText('Institution dashboard')).toBeInTheDocument();
     await screen.findByText('Priya Raman');
     expect(within(screen.getByRole('region', { name: 'Summary' })).queryByText('Followers')).toBeNull();
-    expect(summary('Students & alumni')).toHaveTextContent('42');
-    expect(summary('Students & alumni')).toHaveTextContent('118 past');
+    expect(summary('Students')).toHaveTextContent('36');
+    expect(summary('Students')).toHaveTextContent('4 waiting for an answer · 160 linked from profiles');
     expect(summary('Verification')).toHaveTextContent('Waiting for approval');
   });
 
@@ -368,6 +369,7 @@ describe('Organisation dashboard overview', () => {
       ...emptyFigures,
       kind: 'institution',
       followers: null,
+      associations: { active: 2, pending: 5 },
       applications: { total: 4, pending: 3 },
     });
     render(<OrgDashboardPage />);
@@ -378,16 +380,16 @@ describe('Organisation dashboard overview', () => {
     );
     expect(within(actions).getByRole('link', { name: 'Add a department' })).toHaveAttribute('href', '/org/departments');
     expect(within(actions).getByRole('link', { name: 'Add a course' })).toHaveAttribute('href', '/org/courses');
-    expect(within(actions).getByRole('link', { name: 'Students & alumni' })).toHaveAttribute('href', '/org/people');
+    expect(within(actions).getByRole('link', { name: 'Students (5 waiting)' })).toHaveAttribute('href', '/org/students');
   });
 
-  it('shows "Not available" for students when an older server sends no head count', async () => {
+  it('shows "Not available" for students when an older server sends no counts', async () => {
     mocked.mockResolvedValue({ ...view, kind: 'institution', type: 'college' });
     mockedFigures.mockResolvedValue({ ...emptyFigures, kind: 'institution', followers: null });
     render(<OrgDashboardPage />);
 
     await screen.findByText('Priya Raman');
-    expect(summary('Students & alumni')).toHaveTextContent('Not available');
+    expect(summary('Students')).toHaveTextContent('Not available');
   });
 
   it('keeps an organisation free of the institution actions', async () => {

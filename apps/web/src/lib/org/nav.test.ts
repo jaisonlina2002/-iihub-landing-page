@@ -49,6 +49,7 @@ describe('orgNavFor', () => {
       '/org/departments',
       '/org/courses',
       '/org/verification',
+      '/org/students',
       '/org/people',
       '/create',
       '/org/posts',
@@ -70,7 +71,8 @@ describe('orgNavFor', () => {
     ]);
     const labels = itemsOf('institution').map((item) => item.label);
     expect(labels).not.toContain('Organisation profile');
-    expect(labels).toContain('Students & alumni');
+    expect(labels).toContain('Students');
+    expect(labels).toContain('Profile links');
   });
 
   it('leaves the organisation sidebar exactly as it was', () => {

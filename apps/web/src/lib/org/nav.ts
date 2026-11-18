@@ -135,9 +135,10 @@ const INSTITUTION_NAV: readonly OrgNavGroup[] = [
     key: 'students',
     label: 'Students',
     items: [
-      // Everyone who lists the institution on their profile; the consent-based
-      // student directory replaces this page in step 3.
-      { key: 'people', label: 'Students & alumni', icon: ICON.user, href: '/org/people' },
+      // Confirmed associations (both sides agreed), requests and invites.
+      { key: 'students', label: 'Students', icon: ICON.academic, href: '/org/students' },
+      // Everyone who names the institution on their profile (self-declared).
+      { key: 'people', label: 'Profile links', icon: ICON.user, href: '/org/people' },
     ],
   },
   {
