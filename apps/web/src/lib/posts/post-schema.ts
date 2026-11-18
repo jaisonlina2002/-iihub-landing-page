@@ -175,7 +175,6 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
           { value: 'Patented', label: 'Patented', note: 'A patent or provisional application number exists.' },
         ],
       },
-      { key: 'repo', label: 'Repository / schematics link', kind: 'url', wide: true, placeholder: 'GitHub, KiCad or BOM link' },
     ],
     card: {
       layout: 'project',

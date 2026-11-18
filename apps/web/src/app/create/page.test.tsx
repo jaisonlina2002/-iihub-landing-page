@@ -680,7 +680,7 @@ describe('PST-05 drafts and publish (the real routes)', () => {
 describe('Per-type fields, as the reference shows them', () => {
   beforeEach(resetMocks);
 
-  it('shows the academic fields for UG STEM: its own institution, domain, mentor, status, IP choice and link', async () => {
+  it('shows the academic fields for UG STEM: its own institution, domain, mentor, status and IP choice', async () => {
     render(<CreatePostPage />);
     fireEvent.click((await typeTiles())[0]);
 
@@ -705,7 +705,9 @@ describe('Per-type fields, as the reference shows them', () => {
         .getAllByRole('radio')
         .map((r) => (r as HTMLInputElement).value),
     ).toEqual(['Open source', 'Ready for patent', 'Patented']);
-    expect(screen.getByLabelText('Repository / schematics link')).toHaveAttribute('type', 'url');
+    // The repository link lives only in the shared Code & Document Hub.
+    expect(screen.queryByLabelText('Repository / schematics link')).toBeNull();
+    expect(screen.getByLabelText('GitHub repository')).toHaveAttribute('type', 'url');
     expect(screen.getByLabelText('Description')).toBeInTheDocument();
   });
 

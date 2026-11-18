@@ -22,7 +22,6 @@ Domain: `academic_research` · Title label: “Project Title”
 | Team members | `teamMembers` | text | no | — |
 | Project status | `projectStatus` | select | yes | Concept · Prototype · Lab validated · Field tested |
 | IP protection status | `ip` | choice | yes | Open source · Ready for patent · Patented |
-| Repository / schematics link | `repo` | url | no | — |
 
 ## Postgraduate research track — `pg_project`
 
