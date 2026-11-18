@@ -42,6 +42,17 @@ import {
   PATENT_DETAIL_FIELDS,
   type DetailErrors,
 } from "@/lib/posts/post-schema";
+import {
+  READINESS_ANSWER_LABEL,
+  READINESS_ANSWERS,
+  PATENT_READINESS_POINTS,
+  patentReadinessDetail,
+  patentReadinessFromDetails,
+  patentReadinessOf,
+  readinessAnswerKey,
+  readinessProblem,
+  scorePatentReadiness,
+} from "@/lib/posts/patent-readiness";
 import { autofillFromText, HUB_KEYS, type HubKey } from "@/lib/autofill/autofill";
 import { fieldsForAutofill } from "@/lib/autofill/fields";
 import { summaryCategoryOf } from "@/lib/pdf/summary";
@@ -243,6 +254,9 @@ function CreatePostForm() {
   const [docNote, setDocNote] = useState<DocNote | null>(null);
   // Hub links that are not http(s), by key, shown under each input.
   const [hubErrs, setHubErrs] = useState<Partial<Record<HubKey, string>>>({});
+  // The publish-time nudge for the patent readiness check, shown in its own
+  // card so the author sees exactly what is missing.
+  const [readinessErr, setReadinessErr] = useState<string | null>(null);
   const mounted = useRef(true);
   const scrollArea = useRef<HTMLDivElement>(null);
 
@@ -316,6 +330,12 @@ function CreatePostForm() {
           if (key === 'tags' || key === 'fields') continue;
           if (typeof value === 'string') flat[key] = value;
         }
+        // The ten-point check travelled as one JSON string; put each answer
+        // back under the field key its radio group reads.
+        for (const [key, answer] of Object.entries(patentReadinessFromDetails(details))) {
+          if (answer) flat[`patentReadiness.${key}`] = answer;
+        }
+        delete flat.patentReadiness;
         const nested =
           details.fields && typeof details.fields === "object"
             ? (details.fields as Record<string, string>)
@@ -419,6 +439,11 @@ function CreatePostForm() {
   // When the chosen IP status is "Patented", collect the structured patent
   // record (application number, grant date, title, patent number, status).
   const patented = recordIsPatented(values);
+  // "Ready for patent" asks the ten disclosure points before the post goes
+  // out; the answers are scored and can advise an open-source post instead.
+  const readyForPatent = showPatent && (values.ip ?? "").trim() === "Ready for patent";
+  const readiness = patentReadinessOf(values);
+  const readinessScore = scorePatentReadiness(readiness);
 
   function setValue(key: string, value: string) {
     setValuesByType((previous) => ({
@@ -434,6 +459,7 @@ function CreatePostForm() {
     // Editing the type's own long-form field also resolves the shared
     // description rule, so its stale message disappears as soon as they type.
     if (bodyField && key === bodyField) clearField("description");
+    if (key === "ip" || key.startsWith("patentReadiness.")) setReadinessErr(null);
   }
 
   function clearField(field: ComposerField) {
@@ -580,12 +606,17 @@ function CreatePostForm() {
         if (v) patent[field.key] = v;
       }
     }
+    // The ten-point check travels with a Ready-for-patent post as one JSON
+    // string; a draft with no answers yet carries nothing.
+    const readinessJson = readyForPatent ? patentReadinessDetail(readiness) : null;
     return {
       ...detailsFromValues(typeId, values),
       // The Code & Document Hub links and the patent status ride in details too.
       ...hub,
       // Structured patent record for an already-patented post.
       ...patent,
+      // What the author could say about the invention, point by point.
+      ...(readinessJson ? { patentReadiness: readinessJson } : {}),
       // The API has no tags column; the parsed tags ride inside details so
       // nothing typed here is dropped on the way to the server.
       tags: parseTags(tags).join(', '),
@@ -722,6 +753,12 @@ function CreatePostForm() {
     if (linkProblem) return setError(linkProblem);
     const patentErr = patentProblem();
     if (patentErr) return setError(patentErr);
+    const readinessMiss = readyForPatent ? readinessProblem(readiness) : null;
+    if (readinessMiss) {
+      setReadinessErr(readinessMiss);
+      return setError(readinessMiss);
+    }
+    setReadinessErr(null);
     if (publishBlocked) {
       setError("No credits left to publish. Top up and try again.");
       return;
@@ -1059,6 +1096,141 @@ function CreatePostForm() {
                   This post type is not available. Go back and choose another one.
                 </p>
               )
+            ) : null}
+
+            {/* Patent readiness - the ten points of the invention disclosure
+                form, asked the moment "Ready for patent" is chosen. The live
+                score advises open source when almost nothing can be answered. */}
+            {selectedType && readyForPatent ? (
+              <section
+                aria-labelledby="readiness-heading"
+                className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 id="readiness-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
+                      Patent readiness check
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      The ten points an invention disclosure form asks for. Answer honestly - a filing needs all of them.
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                      readinessScore.complete
+                        ? "border-slate-300 bg-slate-50 text-slate-700"
+                        : "border-amber-200 bg-amber-50 text-amber-800"
+                    }`}
+                  >
+                    {readinessScore.complete ? `${readinessScore.score}/${readinessScore.max}` : `${readinessScore.answered}/10 answered`}
+                  </span>
+                </div>
+
+                <ol className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                  {PATENT_READINESS_POINTS.map((point) => {
+                    const answer = readiness[point.key];
+                    return (
+                      <li
+                        key={point.key}
+                        className="flex flex-col gap-2 p-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                      >
+                        <div className="flex min-w-0 items-start gap-2">
+                          <span className="mt-0.5 shrink-0 text-[11px] font-bold tabular-nums text-slate-400">
+                            {point.point}.
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold leading-5 text-slate-800">{point.label}</p>
+                            <p className="text-[11px] leading-4 text-slate-500">{point.hint}</p>
+                          </div>
+                        </div>
+                        <div
+                          role="radiogroup"
+                          aria-label={`${point.point}. ${point.label}`}
+                          className="flex shrink-0 items-center gap-1.5 self-start sm:self-auto"
+                        >
+                          {READINESS_ANSWERS.map((value) => {
+                            const chosen = answer === value;
+                            const tone = chosen
+                              ? value === "yes"
+                                ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                                : value === "partly"
+                                  ? "border-amber-300 bg-amber-50 text-amber-800"
+                                  : "border-slate-300 bg-slate-100 text-slate-700"
+                              : "border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-700";
+                            return (
+                              <label
+                                key={value}
+                                className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary ${tone}`}
+                              >
+                                <input
+                                  type="radio"
+                                  name={`readiness-${point.key}`}
+                                  value={value}
+                                  checked={chosen}
+                                  onChange={() => setValue(readinessAnswerKey(point.key), value)}
+                                  className="sr-only"
+                                />
+                                {READINESS_ANSWER_LABEL[value]}
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+
+                {readinessScore.complete ? (
+                  <div
+                    className={`rounded-xl border px-3 py-3 ${
+                      readinessScore.verdict === "strong"
+                        ? "border-emerald-200 bg-emerald-50/70"
+                        : readinessScore.verdict === "develop"
+                          ? "border-amber-200 bg-amber-50/70"
+                          : "border-rose-200 bg-rose-50/70"
+                    }`}
+                  >
+                    <p
+                      className={`text-xs font-bold ${
+                        readinessScore.verdict === "strong"
+                          ? "text-emerald-800"
+                          : readinessScore.verdict === "develop"
+                            ? "text-amber-900"
+                            : "text-rose-800"
+                      }`}
+                    >
+                      {readinessScore.verdict === "strong"
+                        ? "Strong candidate"
+                        : readinessScore.verdict === "develop"
+                          ? "Promising, still thin"
+                          : "Low patentability as described"}{" "}
+                      <span className="font-semibold tabular-nums">
+                        ({readinessScore.score}/{readinessScore.max})
+                      </span>
+                    </p>
+                    <p className="mt-1 text-xs leading-5 text-slate-600">
+                      {readinessScore.verdict === "strong"
+                        ? "This reads like something a patent agent can work with. Keep the disclosure with your records."
+                        : readinessScore.verdict === "develop"
+                          ? "The partial answers are what a patent agent will ask for. Fill them before you file."
+                          : "Too little of the disclosure can be answered to support a filing. Consider publishing it as Open source so others can build on it."}
+                    </p>
+                    {readinessScore.verdict === "low" ? (
+                      <button
+                        type="button"
+                        onClick={() => setValue("ip", "Open source")}
+                        className="mt-2 inline-flex min-h-[32px] cursor-pointer items-center rounded-lg border border-rose-300 bg-white px-3 text-xs font-bold text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                      >
+                        Switch to Open source
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {readinessErr ? (
+                  <p className="text-xs font-medium text-rose-600">{readinessErr}</p>
+                ) : null}
+              </section>
             ) : null}
 
             {/* The Description: an attachment can fill it (sectioned for this
