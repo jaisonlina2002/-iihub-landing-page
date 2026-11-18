@@ -1,4 +1,4 @@
-import { API_BASE_URL, ApiError, apiClient } from '@/lib/api/client';
+import { API_BASE_URL, ApiError, apiClient, getErrorMessage } from '@/lib/api/client';
 import { GENERIC_MESSAGE } from './user-message';
 import { tagsOf, type PostDetails } from '@/lib/posts/api';
 import { parseStats, type PostStats } from '@/lib/api/engagement';
@@ -228,8 +228,8 @@ function feedFailure(error: unknown): FeedFailure {
   if (error instanceof ApiError) {
     if (error.status === 401) return { status: 'expired' };
     if (error.status === 400 || error.status === 404) return { status: 'unknown' };
-    if (error.status === undefined) return { status: 'unreachable', message: error.message };
-    return { status: 'error', message: error.message };
+    if (error.status === undefined) return { status: 'unreachable', message: getErrorMessage(error) };
+    return { status: 'error', message: getErrorMessage(error) };
   }
   return { status: 'unreachable', message: GENERIC_MESSAGE };
 }

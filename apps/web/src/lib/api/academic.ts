@@ -6,6 +6,7 @@
  */
 
 import { API_BASE_URL } from './client';
+import { safeServerText, statusMessage } from './user-message';
 
 export interface DepartmentRecord {
   id: string;
@@ -85,11 +86,16 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     // Some answers have no body; the status code is the answer.
   }
   if (!response.ok) {
-    const message =
-      (data && typeof data === 'object' && typeof (data as { message?: unknown }).message === 'string'
-        ? (data as { message: string }).message
-        : null) ?? 'Something went wrong. Please try again.';
-    throw new AcademicError(FALLBACKS[response.status] ?? message, response.status);
+    // Status wording first, then the server's own sentence only when it reads
+    // like one for people ("That department code is already used"). A stack
+    // trace or a validation code name never reaches the screen.
+    const raw = (data as { message?: unknown } | null)?.message;
+    throw new AcademicError(
+      FALLBACKS[response.status] ??
+        safeServerText(response.status, raw) ??
+        statusMessage(response.status),
+      response.status,
+    );
   }
   return data as T;
 }

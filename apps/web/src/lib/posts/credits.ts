@@ -1,4 +1,4 @@
-import { ApiError, apiClient } from '@/lib/api/client';
+import { ApiError, apiClient, getErrorMessage } from '@/lib/api/client';
 import { GENERIC_MESSAGE } from '@/lib/api/user-message';
 
 /**
@@ -109,9 +109,9 @@ export async function fetchCreditState(
       if (error.status === 401) return { status: 'expired' };
       if (error.status === 404) return { status: 'unknown' };
       if (error.status === undefined) {
-        return { status: 'unreachable', message: error.message };
+        return { status: 'unreachable', message: getErrorMessage(error) };
       }
-      return { status: 'error', message: error.message };
+      return { status: 'error', message: getErrorMessage(error) };
     }
     return { status: 'unreachable', message: GENERIC_MESSAGE };
   }

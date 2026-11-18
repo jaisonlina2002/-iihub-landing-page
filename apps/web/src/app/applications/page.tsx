@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import AppShell from '@/components/app/AppShell';
+import { displayMessage } from '@/lib/api/user-message';
 import {
-  ApplicationsError,
   listSentApplications,
   withdrawApplication,
   type SentApplication,
@@ -52,7 +52,7 @@ export default function MyApplicationsPage() {
       .then((data) => !cancelled && (setApplications(data.applications), setError(null)))
       .catch((err: unknown) => {
         if (!cancelled) {
-          setError(err instanceof ApplicationsError ? err.message : 'Something went wrong. Please try again.');
+          setError(displayMessage(err, 'Something went wrong. Please try again.'));
         }
       });
     return () => {
@@ -137,7 +137,7 @@ function ApplicationRow({
       await withdrawApplication(application.id);
       onChanged();
     } catch (err) {
-      setError(err instanceof ApplicationsError ? err.message : 'Something went wrong. Please try again.');
+      setError(displayMessage(err, 'Something went wrong. Please try again.'));
     } finally {
       setBusy(false);
     }

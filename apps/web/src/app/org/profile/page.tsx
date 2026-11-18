@@ -6,6 +6,7 @@ import { OrgWorkspaceSkeleton } from '@/components/app/PageSkeletons';
 import { TYPE_LABELS, VerifiedBadge, initials, pagePath } from '@/components/org/OrgPage';
 import OrgShell from '@/components/org/OrgShell';
 import { OrgProfileError, getOrgProfile, type OrgProfileView } from '@/lib/api/orgProfile';
+import { displayMessage } from '@/lib/api/user-message';
 import { orgPreview } from '@/lib/org/preview';
 import { orgStatus } from '@/lib/org/status';
 
@@ -86,7 +87,7 @@ export default function OrgProfilePage() {
     return shell(
       <section className={`${card} space-y-4 p-6 text-center`}>
         <p role="alert" className="text-sm font-medium text-rose-700">
-          {error.message}
+          {displayMessage(error)}
         </p>
         <Link
           href="/org/login"

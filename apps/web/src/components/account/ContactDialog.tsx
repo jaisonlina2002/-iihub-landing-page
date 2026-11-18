@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 
 import { announceAccountUpdated } from "@/components/app/profileEvents";
 import { inputClass, labelClass } from "@/app/profile-setup/ui";
-import { AccountError, sendContactCode, verifyContact, type ContactChannel } from "@/lib/api/account";
+import { sendContactCode, verifyContact, type ContactChannel } from "@/lib/api/account";
+import { displayMessage } from "@/lib/api/user-message";
 import { validateEmail } from "@/lib/validation/auth";
 
 /**
@@ -75,7 +76,7 @@ export default function ContactDialog({
       setCode("");
       setWait(RESEND_SECONDS);
     } catch (e) {
-      setError(e instanceof AccountError ? e.message : "Something went wrong. Please try again.");
+      setError(displayMessage(e, "Something went wrong. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -90,7 +91,7 @@ export default function ContactDialog({
       announceAccountUpdated();
       setStep("done");
     } catch (e) {
-      setError(e instanceof AccountError ? e.message : "Something went wrong. Please try again.");
+      setError(displayMessage(e, "Something went wrong. Please try again."));
     } finally {
       setBusy(false);
     }

@@ -7,6 +7,7 @@ import FollowButton from '@/components/app/FollowButton';
 import { OrgPageSkeleton } from '@/components/app/PageSkeletons';
 
 import OrgPage from './OrgPage';
+import { displayMessage } from '@/lib/api/user-message';
 import {
   OrgProfileError,
   getPublicPage,
@@ -59,7 +60,7 @@ export default function PublicOrgPage({ kind, slug }: { kind: OrgKind; slug: str
                 ? 'Organisation and institution pages are open to everyone on IIHub. Sign in or create an account to see this one.'
                 : error.status === 404
                   ? 'This page does not exist, or it is not available right now.'
-                  : error.message}
+                  : displayMessage(error)}
             </p>
             <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:justify-center">
               {signedOut ? (

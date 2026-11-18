@@ -7,6 +7,7 @@ import { OrgPostRowsSkeleton } from '@/components/app/PageSkeletons';
 import { SkeletonLine } from '@/components/ui/Skeleton';
 import OrgWorkspace from '@/components/org/OrgWorkspace';
 import { formatDate } from '@/lib/org/status';
+import { displayMessage } from '@/lib/api/user-message';
 import {
   PostsError,
   listDrafts,
@@ -149,7 +150,7 @@ export default function OrgPostList({ mode }: { mode: Mode }) {
           {error ? (
             <div>
               <p role="alert" className="text-sm text-rose-700">
-                {error.message}
+                {displayMessage(error)}
               </p>
               {error.status === 401 ? (
                 <Link

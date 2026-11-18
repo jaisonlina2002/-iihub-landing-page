@@ -24,6 +24,7 @@ import { securityChecks } from "@/components/settings/securityChecks";
 import { SettingsCard, SettingsRow, SoonBadge, rowButton } from "@/components/settings/SettingsCard";
 import { SessionsCard } from "@/components/settings/SessionsCard";
 import { getStoredResume, type StoredResume } from "@/lib/api/profileSetup";
+import { displayMessage } from "@/lib/api/user-message";
 import { fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
 import { usePrivacySettings } from "@/lib/profile/usePrivacySettings";
 
@@ -215,7 +216,7 @@ export default function SettingsPage() {
               <div className="space-y-5">
                 {privacy.loadError ? (
                   <Alert>
-                    {privacy.loadError.message}{" "}
+                    {displayMessage(privacy.loadError)}{" "}
                     {privacy.loadError.status === 401 ? <Link href="/login" className="font-bold underline">Log in</Link> : null}
                   </Alert>
                 ) : privacy.saved === null ? (

@@ -1,7 +1,14 @@
 import axios, { type AxiosInstance } from 'axios';
 
 import { refreshSessionOnce } from './sessionRefresh';
-import { GENERIC_MESSAGE, NETWORK_MESSAGE, TIMEOUT_MESSAGE, isDisplaySafe, userMessage } from './user-message';
+import {
+  GENERIC_MESSAGE,
+  NETWORK_MESSAGE,
+  TIMEOUT_MESSAGE,
+  isDisplaySafe,
+  statusMessage,
+  userMessage,
+} from './user-message';
 
 /**
  * Base URL of the backend API.
@@ -78,7 +85,15 @@ export function isApiError(error: unknown): error is ApiError {
  * reads like a sentence for people, never a raw technical one.
  */
 export function getErrorMessage(error: unknown): string {
-  if (isApiError(error)) return error.message;
+  // An ApiError's message is built safe, but do not rely on that alone: a
+  // message that reads like a status line or a URL ("API responded with 409
+  // for https://...") must never reach the screen. Such a message is replaced
+  // by the plain sentence for its status, the same wording the interceptor
+  // would have used.
+  if (isApiError(error)) {
+    if (isDisplaySafe(error.message)) return error.message;
+    return error.status === undefined ? GENERIC_MESSAGE : statusMessage(error.status);
+  }
   if (error instanceof Error && isDisplaySafe(error.message)) return error.message;
   return GENERIC_MESSAGE;
 }

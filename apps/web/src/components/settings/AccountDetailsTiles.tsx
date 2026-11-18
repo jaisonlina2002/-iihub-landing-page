@@ -6,7 +6,8 @@ import { useState, type ReactNode } from "react";
 import ContactDialog from "@/components/account/ContactDialog";
 import { announceAccountUpdated } from "@/components/app/profileEvents";
 import { dateOfBirthProblem, latestDateOfBirth } from "@/lib/age";
-import { AccountError, setDateOfBirth, updateName, type AccountDetails, type ContactChannel } from "@/lib/api/account";
+import { setDateOfBirth, updateName, type AccountDetails, type ContactChannel } from "@/lib/api/account";
+import { displayMessage } from "@/lib/api/user-message";
 
 import { rowButton } from "./SettingsCard";
 
@@ -86,7 +87,7 @@ function NameRow({ fullName }: { fullName: string }) {
       announceAccountUpdated();
       setEditing(false);
     } catch (e) {
-      setError(e instanceof AccountError ? e.message : "Something went wrong. Please try again.");
+      setError(displayMessage(e, "Something went wrong. Please try again."));
     } finally {
       setSaving(false);
     }
@@ -155,7 +156,7 @@ function DateOfBirthRow({ value }: { value: string }) {
       setSaved(result.dateOfBirth);
       setEditing(false);
     } catch (e) {
-      setError(e instanceof AccountError ? e.message : "Something went wrong. Please try again.");
+      setError(displayMessage(e, "Something went wrong. Please try again."));
     } finally {
       setSaving(false);
     }

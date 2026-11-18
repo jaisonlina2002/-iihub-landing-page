@@ -8,6 +8,7 @@ import {
   type FeedState,
 } from "@/lib/api/feed";
 import { deletePost as deletePostApi } from "@/lib/posts/api";
+import { displayMessage } from "@/lib/api/user-message";
 
 /** One page per ask; the service caps `limit` at 50. */
 const PAGE = 20;
@@ -155,7 +156,7 @@ export function usePublishedFeed(): PublishedFeed {
         });
         setTotal((t) => t + 1);
       }
-      const reason = error instanceof Error && error.message ? error.message : "Please try again.";
+      const reason = displayMessage(error, "Please try again.");
       setNotice(`The post could not be deleted. ${reason}`);
     }
   }, []);

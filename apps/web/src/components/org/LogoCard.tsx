@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 
 import {
   LOGO_MAX_BYTES,
-  LogoError,
   deleteLogo,
   getLogoStatus,
   uploadLogo,
   type LogoView,
 } from '@/lib/api/logo';
+import { displayMessage } from '@/lib/api/user-message';
 
 /**
  * The organisation or institution logo. Upload, status, remove. The bytes go
@@ -39,7 +39,7 @@ export default function LogoCard() {
       setLoadError(null);
       setView(await getLogoStatus());
     } catch (err) {
-      setLoadError(err instanceof LogoError ? err.message : 'Something went wrong. Please try again.');
+      setLoadError(displayMessage(err, 'Something went wrong. Please try again.'));
     }
   }
 
@@ -63,7 +63,7 @@ export default function LogoCard() {
       setView(await uploadLogo(file));
       setConfirming(false);
     } catch (err) {
-      setError(err instanceof LogoError ? err.message : 'Something went wrong. Please try again.');
+      setError(displayMessage(err, 'Something went wrong. Please try again.'));
     } finally {
       setBusy(false);
     }
@@ -77,7 +77,7 @@ export default function LogoCard() {
       setView({ status: 'not_set' });
       setConfirming(false);
     } catch (err) {
-      setError(err instanceof LogoError ? err.message : 'Something went wrong. Please try again.');
+      setError(displayMessage(err, 'Something went wrong. Please try again.'));
     } finally {
       setBusy(false);
     }
