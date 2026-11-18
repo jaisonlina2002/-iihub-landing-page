@@ -9,6 +9,8 @@ jest.mock('@/lib/api/client', () => ({
     }
   },
   apiClient: { get: jest.fn() },
+  // The modules under test turn any failure into a message to show.
+  getErrorMessage: (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.'),
 }));
 
 import { ApiError, apiClient } from '@/lib/api/client';

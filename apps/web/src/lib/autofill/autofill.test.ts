@@ -58,8 +58,8 @@ describe('auto-fill for the new field options', () => {
 });
 
 describe('autofill coverage for all post types', () => {
-  it('provides autofill fields for all 15 post types', () => {
-    expect(TYPE_ORDER).toHaveLength(15);
+  it('provides autofill fields for all 16 post types', () => {
+    expect(TYPE_ORDER).toHaveLength(16);
 
     for (const typeId of TYPE_ORDER) {
       const schema = schemaFor(typeId);
