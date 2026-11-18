@@ -207,7 +207,7 @@ export class MediaAssetsService {
           purpose,
           sourceBytes: content.length,
           altText,
-          crop: crop ? (crop as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
+          ...(crop ? { crop: crop as unknown as Prisma.InputJsonValue } : {}),
         },
       });
       this.logger.log(`media.upload.queued purpose=${purpose} bytes=${content.length}`);
