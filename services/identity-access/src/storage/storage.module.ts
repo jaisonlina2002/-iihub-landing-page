@@ -17,11 +17,21 @@ import { OBJECT_STORAGE } from './object-storage';
 export const STORAGE_CONFIG = 'STORAGE_CONFIG';
 
 export interface StorageConfig {
-  /** Holds the quarantine/, clean/ and infected/ areas. */
+  /** Holds the clean/ area; quarantine and infected live in ingest/. */
   rootDir: string;
   /** Where multer writes request bodies before they are validated. */
   incomingDir: string;
 }
+
+/**
+ * Unscanned and infected files stay inside ingest/ (a RAM disk on staging,
+ * see docker-compose.staging.yml): nothing that has not passed the malware
+ * scan is ever written to the media disk.
+ */
+export const LEGACY_AREA_DIRS = {
+  quarantine: 'ingest/documents',
+  infected: 'ingest/infected',
+} as const;
 
 /**
  * POST_ATTACHMENTS_DIR, relative to the service's working directory unless
@@ -34,7 +44,7 @@ export function storageConfigFrom(config: ConfigService): StorageConfig {
   const rootDir = path.resolve(
     config.get<string>('POST_ATTACHMENTS_DIR') || DEFAULT_POST_ATTACHMENTS_DIR,
   );
-  return { rootDir, incomingDir: path.join(rootDir, 'incoming') };
+  return { rootDir, incomingDir: path.join(rootDir, 'ingest', 'incoming') };
 }
 
 @Module({
@@ -44,7 +54,7 @@ export function storageConfigFrom(config: ConfigService): StorageConfig {
       provide: OBJECT_STORAGE,
       inject: [STORAGE_CONFIG],
       useFactory: async ({ rootDir }: StorageConfig) => {
-        const storage = new LocalObjectStorage(rootDir);
+        const storage = new LocalObjectStorage(rootDir, LEGACY_AREA_DIRS);
         await storage.ensureLayout();
         return storage;
       },

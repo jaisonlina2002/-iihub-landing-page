@@ -196,6 +196,14 @@ services:
       # Run deploy/staging/setup-media-disk.sh once on the VM before this image:
       # the API now runs as uid 10001 and needs the disk to be owned by it.
       - /srv/media:/app/media
+    # Uploads wait for the malware scan in MEMORY, never on the media disk:
+    # the ingest area (incoming + quarantine) is a RAM disk inside the API
+    # container. An infected file is found and dropped there; only clean,
+    # re-encoded files are ever written to /srv/media. A restart empties it
+    # (uploads still waiting are reported "upload again"). 1 GB holds 20
+    # waiting uploads at the 50 MB maximum.
+    tmpfs:
+      - /app/media/ingest:size=1g,mode=0700,uid=10001,gid=10001,noexec,nosuid,nodev
     user: "10001:10001"
     cap_drop:
       - ALL
