@@ -594,7 +594,7 @@ export class FeedService {
     // NDA gate (objective #5): an IP-protected post serves its card to
     // everyone and its body, link details and files only to a viewer with an
     // approved agreement (or who manages the post).
-    const gated = isNdaGated(row.details);
+    const gated = isNdaGated(row.postType, row.details);
     const ndaState: NdaState = gated ? await this.nda.state(viewerUserId, row) : 'none';
     const locked = gated && ndaState !== 'approved' && ndaState !== 'owner';
     const details = publicDetails(row.details);
@@ -644,7 +644,7 @@ export class FeedService {
   ) {
     const post = await this.prisma.post.findFirst({
       where: { id: postId, deletedAt: null },
-      select: { id: true, accountType: true, accountId: true, status: true, deletedAt: true, details: true },
+      select: { id: true, postType: true, accountType: true, accountId: true, status: true, deletedAt: true, details: true },
     });
     if (!post || !canViewPublished(viewerUserId, post)) {
       throw new NotFoundException('Post not found.');

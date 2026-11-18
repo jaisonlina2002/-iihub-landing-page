@@ -62,6 +62,8 @@ describeStack('NDA gating over HTTP (objective #5)', () => {
   /** The protected post and an ordinary one for the "not gated" answers. */
   let protectedId: string;
   let openId: string;
+  /** An Event post that carries an IP value anyway: it must stay fully public. */
+  let eventWithIpId: string;
 
   beforeAll(async () => {
     process.env.JWT_SECRET ||= 'nda-integration-secret';
@@ -153,6 +155,25 @@ describeStack('NDA gating over HTTP (objective #5)', () => {
     });
     openId = openPost.id;
     postIds.push(openId);
+
+    // Event is in Ventures & Innovation but is NOT an NDA category: even a
+    // stray "Ready for patent" value must never gate it.
+    const eventPost = await prisma.post.create({
+      data: {
+        authorId: owner.userId,
+        accountType: 'individual',
+        accountId: owner.userId,
+        postType: 'event',
+        status: 'published',
+        title: `Demo Day ${suffix}`,
+        body: 'A public demo day announcement.',
+        details: { ip: 'Ready for patent', registerLink: 'https://example.test/register' },
+        publishedAt: new Date(Date.now() + 30 * 60_000),
+      },
+      select: { id: true },
+    });
+    eventWithIpId = eventPost.id;
+    postIds.push(eventWithIpId);
   }, 60000);
 
   afterAll(async () => {
@@ -213,6 +234,27 @@ describeStack('NDA gating over HTTP (objective #5)', () => {
         .post(`/api/feed/${openId}/nda`)
         .set(bearer(reader.token))
         .send({ signature: 'Jane Stranger' })
+        .expect(409);
+      expect(sign.body.message).toContain('not behind an NDA');
+    });
+
+    it('never gates an Event post, even when it carries a patent IP value', async () => {
+      const { body } = await api()
+        .get(`/api/feed/${eventWithIpId}`)
+        .set(bearer(reader.token))
+        .expect(200);
+      expect(body.post.gated).toBe(false);
+      expect(body.post.ndaState).toBe('none');
+      expect(body.post.body).toBe('A public demo day announcement.');
+      expect(body.post.details).toEqual({
+        ip: 'Ready for patent',
+        registerLink: 'https://example.test/register',
+      });
+
+      const sign = await api()
+        .post(`/api/feed/${eventWithIpId}/nda`)
+        .set(bearer(reader.token))
+        .send({ signature: 'Jane Reader' })
         .expect(409);
       expect(sign.body.message).toContain('not behind an NDA');
     });
