@@ -32,6 +32,7 @@ import {
   quarantinePath,
 } from './media-layout';
 import { MediaStore, MediaStoreFullError } from './media-store';
+import { MEDIA_URL_SIGNER, MediaUrlSigner } from './media-url-signer';
 
 export const MEDIA_STORE = 'MEDIA_STORE';
 export const MEDIA_CONFIG = 'MEDIA_CONFIG';
@@ -149,6 +150,7 @@ export class MediaAssetsService {
     // The isolated media-processor container on staging/production; in-process
     // in development (and in unit tests that do not pass one).
     @Optional() @Inject(IMAGE_PROCESSOR) private readonly processor: ImageProcessor = new LocalImageProcessor(),
+    @Optional() @Inject(MEDIA_URL_SIGNER) private readonly signer?: MediaUrlSigner,
   ) {}
 
   // ---------------------------------------------------------------- upload
@@ -267,7 +269,7 @@ export class MediaAssetsService {
   assetIdFromUrl(url: string): string | null {
     const base = this.config.publicBaseUrl.replace(/\/+$/, '');
     if (!url.startsWith(`${base}/`)) return null;
-    return parsePublicImagePath(url.slice(base.length + 1))?.id ?? null;
+    return parsePublicImagePath(url.slice(base.length + 1).split('?')[0])?.id ?? null;
   }
 
 
@@ -302,18 +304,22 @@ export class MediaAssetsService {
    */
   async acceptImageField(
     userId: string,
-    next: string | null | undefined,
+    incoming: string | null | undefined,
     current: string | null | undefined,
     purposes: readonly ImagePurpose[],
     options: { anyOwner?: boolean } = {},
-  ): Promise<void> {
-    if (next === undefined || next === current) return;
+  ): Promise<string | null | undefined> {
+    // A screen sends back the signed link it was given; only the plain link
+    // is ever stored (signatures expire).
+    const next = typeof incoming === 'string' && this.signer ? this.signer.canonical(incoming) : incoming;
+    if (next === undefined || next === current) return next;
     if (next !== null && !next.startsWith('preset:')) {
       if (!(await this.resolveOwnedUrl(userId, next, purposes))) {
         throw new BadRequestException(MEDIA_MESSAGES.UPLOAD_AGAIN);
       }
     }
     await this.releaseUrl(options.anyOwner ? null : userId, current);
+    return next;
   }
 
   private async ownRow(userId: string, id: string): Promise<AssetRow> {

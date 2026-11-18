@@ -61,6 +61,12 @@
 	respond @hotlink 403
 	@image path_regexp ^/(profile-photos|profile-covers|org-logos|org-covers|institution-logos|institution-covers|post-images)/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f-]{36}/[0-9]{1,7}/[0-9]{2,4}\.webp$
 	handle @image {
+		# Every image link carries an expiring signature (?e=...&s=...). The
+		# API checks it (one HMAC, no database) before a byte is served; a
+		# copied link stops working within two hours, an unsigned one at once.
+		forward_auth identity-access:4000 {
+			uri /media/verify
+		}
 		root * /srv/media-public
 		header {
 			Content-Type "image/webp"
@@ -71,7 +77,7 @@
 			# Public images, never sent with cookies: any page may read them
 			# (the resume PDF builder redraws the photo on a canvas).
 			Access-Control-Allow-Origin "*"
-			Cache-Control "public, max-age=31536000, immutable"
+			Cache-Control "private, max-age=3600"
 			X-Robots-Tag "noindex, nofollow"
 			-Via
 			-Server

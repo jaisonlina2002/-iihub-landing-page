@@ -171,7 +171,7 @@ export class OrganisationProfileService {
       field === 'logoUrl' ? (['org-logo', 'inst-logo'] as const) : (['org-cover', 'inst-cover'] as const);
     const current = (target.row as { logoUrl?: string | null; coverUrl?: string | null })[field] ?? null;
     // Any admin of the page may replace an image another admin uploaded.
-    await this.media?.acceptImageField(userId, image, current, purposes, { anyOwner: true });
+    if (this.media) image = (await this.media.acceptImageField(userId, image, current, purposes, { anyOwner: true })) ?? null;
     if (target.kind === 'organization') {
       await this.prisma.organization.update({
         where: { id: target.id },

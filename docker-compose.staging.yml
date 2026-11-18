@@ -160,6 +160,9 @@ services:
       # Display sizes are served by Caddy from the media host, not by the API.
       MEDIA_PUBLIC_BASE_URL: https://${MEDIA_HOST:-media.staging.i2hub.in}
       MEDIA_SERVE_PUBLIC: "off"
+      # Signs image links so they expire (openssl rand -hex 32). Changing it
+      # only makes links already handed out stop early; nothing is lost.
+      MEDIA_URL_SECRET: ${MEDIA_URL_SECRET:?Set MEDIA_URL_SECRET in .env (openssl rand -hex 32)}
       # A real malware scanner (the clamav service below). Uploads wait in
       # quarantine while it starts, and are never served unscanned.
       MALWARE_SCANNER: ${MALWARE_SCANNER:-clamd}

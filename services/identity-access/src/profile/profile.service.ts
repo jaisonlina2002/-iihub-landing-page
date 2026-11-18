@@ -297,8 +297,10 @@ export class ProfileService {
     if (dto.location !== undefined) data.location = dto.location;
     if (dto.about !== undefined) data.bio = dto.about;
     if (dto.avatarUrl !== undefined) {
-      await this.media?.acceptImageField(userId, dto.avatarUrl, current.avatarUrl, ['avatar']);
-      data.avatarUrl = dto.avatarUrl;
+      const accepted = this.media
+        ? await this.media.acceptImageField(userId, dto.avatarUrl, current.avatarUrl, ['avatar'])
+        : dto.avatarUrl;
+      data.avatarUrl = accepted ?? null;
     }
     if (dto.personas !== undefined) data.accountRole = dto.personas;
 
@@ -611,7 +613,7 @@ export class ProfileService {
   ): Promise<{ coverUrl: string | null }> {
     if (this.media && cover !== undefined) {
       const current = await this.prisma.user.findUnique({ where: { id: userId }, select: { coverUrl: true } });
-      await this.media.acceptImageField(userId, cover, current?.coverUrl, ['cover']);
+      cover = await this.media.acceptImageField(userId, cover, current?.coverUrl, ['cover']);
     }
     const updated = await this.prisma.user.update({
       where: { id: userId },

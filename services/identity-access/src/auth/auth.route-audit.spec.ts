@@ -247,6 +247,8 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'DELETE /api/media/images/:id': 'session',
   // Public display sizes only (dev fallback; Caddy serves them on staging).
   'GET /media/:folder/:a/:b/:id/:version/:file': 'public',
+  // The media host's signature check (Caddy forward_auth); one HMAC, no data.
+  'GET /media/verify': 'public',
   // M2-5-PST-05: drafts and publish. Signed-in only here; the service resolves the
   // posting account from the session and answers 404 for another account's post.
   'POST /api/posts/drafts': 'session',

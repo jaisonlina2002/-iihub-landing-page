@@ -49,6 +49,9 @@ describe('profile card cover', () => {
     const id = '3fa85f64-5717-4562-b3fc-2c963f66afa6';
     const uploaded = `https://media.staging.i2hub.in/profile-covers/3f/a8/${id}/1/1600.webp`;
     expect(coverStyle(uploaded)).toMatchObject({ backgroundImage: `url("${uploaded}")` });
+    const signed = `${uploaded}?e=1763460000&s=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde`;
+    expect(coverStyle(signed)).toMatchObject({ backgroundImage: `url("${signed}")` });
+    expect(coverStyle(`${uploaded}?e=1&s=x'onerror`)).not.toHaveProperty('backgroundImage');
     expect(coverStyle(`http://localhost:4000/media/org-covers/3f/a8/${id}/1/960.webp`)).toHaveProperty('backgroundImage');
     expect(coverStyle(`https://media.test/resumes/3f/a8/${id}/1/960.webp`)).not.toHaveProperty('backgroundImage');
     expect(coverStyle('https://evil.example/x.png')).not.toHaveProperty('backgroundImage');

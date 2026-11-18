@@ -32,7 +32,7 @@ export const COVER_PRESETS: readonly CoverPreset[] = [
 
 const IMAGE_COVER = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 /** An uploaded cover: a WebP display size on the media host. No quotes or brackets can reach the CSS. */
-const MEDIA_COVER = new RegExp(String.raw`^(https:\/\/[a-z0-9.-]+(:[0-9]+)?\/|http:\/\/localhost(:[0-9]+)?\/media\/)` + String.raw`(profile-covers|org-covers|institution-covers)\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f-]{36}\/[0-9]{1,7}\/[0-9]{2,4}\.webp$`);
+const MEDIA_COVER = new RegExp(String.raw`^(https:\/\/[a-z0-9.-]+(:[0-9]+)?\/|http:\/\/localhost(:[0-9]+)?\/media\/)` + String.raw`(profile-covers|org-covers|institution-covers)\/[0-9a-f]{2}\/[0-9a-f]{2}\/[0-9a-f-]{36}\/[0-9]{1,7}\/[0-9]{2,4}\.webp(\?e=[0-9]{1,12}&s=[A-Za-z0-9_-]{20,64})?$`);
 
 /** The CSS for a saved cover value; anything unknown or unsafe falls back to the default. */
 export function coverStyle(value: string | null | undefined): CSSProperties {

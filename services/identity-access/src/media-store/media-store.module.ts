@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { MulterModule } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 
@@ -17,6 +18,8 @@ import { MediaPublicController } from './media-public.controller';
 import { MediaController } from './media.controller';
 import { LocalMediaBackend, MediaStore } from './media-store';
 import { MediaWorkerService } from './media-worker.service';
+import { MEDIA_URL_SIGNER, MediaUrlSigner, mediaUrlSecretFrom } from './media-url-signer';
+import { SignMediaUrlsInterceptor } from './sign-media-urls.interceptor';
 
 /** MEDIA_ROOT, relative to the service's working directory unless absolute. */
 export const DEFAULT_MEDIA_ROOT = 'var/media';
@@ -101,9 +104,16 @@ export function imageProcessorFrom(config: ConfigService): ImageProcessor {
       inject: [ConfigService],
       useFactory: (config: ConfigService): ImageProcessor => imageProcessorFrom(config),
     },
+    {
+      provide: MEDIA_URL_SIGNER,
+      inject: [MEDIA_CONFIG],
+      useFactory: (config: MediaConfig) => new MediaUrlSigner(config.publicBaseUrl, mediaUrlSecretFrom(process.env)),
+    },
+    // Every JSON response: our image links get an expiring signature.
+    { provide: APP_INTERCEPTOR, useClass: SignMediaUrlsInterceptor },
     MediaAssetsService,
     MediaWorkerService,
   ],
-  exports: [MEDIA_STORE, MediaAssetsService, KEY_PROVIDER],
+  exports: [MEDIA_STORE, MediaAssetsService, KEY_PROVIDER, MEDIA_URL_SIGNER],
 })
 export class MediaStoreModule {}
