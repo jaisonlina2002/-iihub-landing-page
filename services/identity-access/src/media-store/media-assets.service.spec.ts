@@ -202,4 +202,44 @@ describe('MediaAssetsService', () => {
     expect(await service.purge()).toBe(1);
     expect(await store.exists(publicVariantPath(queued.id, 1, 480))).toBe(false);
   });
+
+  describe('image fields (photo, cover, logo)', () => {
+    const readyUrl = async (purpose = 'avatar', user = USER) => {
+      const queued = await upload(await photo(), { purpose }, user);
+      await service.drain();
+      return (await service.get(user, queued.id)).url!;
+    };
+
+    it('accepts the owner's ready image and releases the one it replaces', async () => {
+      const first = await readyUrl();
+      await service.acceptImageField(USER, first, null, ['avatar']);
+      const second = await readyUrl();
+      await service.acceptImageField(USER, second, first, ['avatar']);
+      const firstId = service.assetIdFromUrl(first)!;
+      expect(prisma.rows.get(firstId)!.status).toBe('deleted');
+    });
+
+    it('keeps an unchanged value, even an old base64 one or a Google photo', async () => {
+      await expect(service.acceptImageField(USER, 'data:image/png;base64,AAAA', 'data:image/png;base64,AAAA', ['avatar'])).resolves.toBeUndefined();
+      await expect(service.acceptImageField(USER, 'https://lh3.googleusercontent.com/a', 'https://lh3.googleusercontent.com/a', ['avatar'])).resolves.toBeUndefined();
+    });
+
+    it('refuses new base64 images and outside links', async () => {
+      await expect(service.acceptImageField(USER, 'data:image/png;base64,AAAA', null, ['avatar'])).rejects.toThrow(/upload the image again/);
+      await expect(service.acceptImageField(USER, 'https://tracker.example/pixel.png', null, ['avatar'])).rejects.toThrow(/upload the image again/);
+    });
+
+    it('refuses someone else's image and the wrong kind', async () => {
+      const others = await readyUrl('avatar', OTHER);
+      await expect(service.acceptImageField(USER, others, null, ['avatar'])).rejects.toThrow();
+      const cover = await readyUrl('cover');
+      await expect(service.acceptImageField(USER, cover, null, ['avatar'])).rejects.toThrow();
+    });
+
+    it('allows clearing and presets, releasing the old image', async () => {
+      const url = await readyUrl('cover');
+      await service.acceptImageField(USER, 'preset:indigo', url, ['cover']);
+      expect(prisma.rows.get(service.assetIdFromUrl(url)!)!.status).toBe('deleted');
+    });
+  });
 });

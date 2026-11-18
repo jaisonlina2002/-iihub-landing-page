@@ -51,6 +51,7 @@ export const MEDIA_MESSAGES = {
   STORAGE_FULL: 'Uploads are paused for maintenance. Please try again later.',
   UNAVAILABLE: 'Image upload is unavailable right now. Please try again.',
   NOT_FOUND: 'Image not found.',
+  UPLOAD_AGAIN: 'Please upload the image again.',
 } as const;
 
 /** Plain words for the reasons an image can be refused, safe to show the uploader. */
@@ -269,14 +270,44 @@ export class MediaAssetsService {
    * pointed to is released (if it is one of ours and nothing else uses it is
    * the caller's concern: these fields are one-to-one with their asset).
    */
-  async releaseUrl(userId: string, url: string | null | undefined): Promise<void> {
+  async releaseUrl(userId: string | null, url: string | null | undefined): Promise<void> {
     if (!url) return;
     const id = this.assetIdFromUrl(url);
     if (!id) return;
     await this.prisma.mediaAsset.updateMany({
-      where: { id, ownerUserId: userId, status: { not: 'deleted' } },
+      where: { id, ...(userId ? { ownerUserId: userId } : {}), status: { not: 'deleted' } },
       data: { status: 'deleted', deletedAt: new Date() },
     });
+  }
+
+  /**
+   * The one rule for every stored image field (profile photo and cover,
+   * organisation/institution logo and cover). A new value is accepted when it
+   * is:
+   *  - null or a built-in preset (the caller decides which presets exist),
+   *  - exactly the value already stored (a screen re-saving what it loaded,
+   *    including an old base64 value or a Google photo link), or
+   *  - one of this person's ready images of an allowed purpose.
+   * Anything else - a new base64 image, an outside link - is refused, so no
+   * new image bytes reach the database and no outside URL is ever shown.
+   * When the value changes, the image it replaces is released for the purge.
+   * `anyOwner`: organisation images can be replaced by any admin, not only
+   * the one who uploaded the old one (the caller has checked admin rights).
+   */
+  async acceptImageField(
+    userId: string,
+    next: string | null | undefined,
+    current: string | null | undefined,
+    purposes: readonly ImagePurpose[],
+    options: { anyOwner?: boolean } = {},
+  ): Promise<void> {
+    if (next === undefined || next === current) return;
+    if (next !== null && !next.startsWith('preset:')) {
+      if (!(await this.resolveOwnedUrl(userId, next, purposes))) {
+        throw new BadRequestException(MEDIA_MESSAGES.UPLOAD_AGAIN);
+      }
+    }
+    await this.releaseUrl(options.anyOwner ? null : userId, current);
   }
 
   private async ownRow(userId: string, id: string): Promise<AssetRow> {

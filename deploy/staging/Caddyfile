@@ -57,6 +57,9 @@
 			X-Content-Type-Options "nosniff"
 			Content-Security-Policy "default-src 'none'; sandbox"
 			Cross-Origin-Resource-Policy "cross-origin"
+			# Public images, never sent with cookies: any page may read them
+			# (the resume PDF builder redraws the photo on a canvas).
+			Access-Control-Allow-Origin "*"
 			Cache-Control "public, max-age=31536000, immutable"
 			X-Robots-Tag "noindex, nofollow"
 			-Via

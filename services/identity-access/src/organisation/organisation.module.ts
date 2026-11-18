@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { LogoModule } from '../logo/logo.module';
+import { MediaStoreModule } from '../media-store/media-store.module';
 import { PagesController } from './pages.controller';
 import { PagesService } from './pages.service';
 import { OrgDashboardController } from './org-dashboard.controller';
@@ -20,6 +21,6 @@ import { OrganisationProfileService } from './organisation-profile.service';
     PagesController,
   ],
   providers: [OrganisationProfileService, OrgDashboardService, PagesService],
-  imports: [LogoModule],
+  imports: [LogoModule, MediaStoreModule],
 })
 export class OrganisationModule {}

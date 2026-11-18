@@ -1,13 +1,14 @@
+import { type ImagePurpose, uploadImage } from '@/lib/api/media';
+
 /**
- * Profile-picture helpers. The browser does the work: it centre-crops the
- * chosen photo to a square, shrinks it to 256px and re-encodes it as a small
- * JPEG data URL, so the API only ever receives a ~20-40 KB string (the server
- * caps it at 60,000 characters).
+ * Profile-picture and logo helpers. The browser centre-crops the chosen photo
+ * to a square and shrinks it; the result is uploaded as a file to the media
+ * service (never stored as a base64 string), which checks, scans and
+ * re-encodes it on the server.
  */
 
-export const AVATAR_SIZE = 256;
-/** Stay under the server's 60,000-character cap with room to spare. */
-export const AVATAR_MAX_CHARS = 55_000;
+export const AVATAR_SIZE = 512;
+export type AvatarPurpose = Extract<ImagePurpose, 'avatar' | 'org-logo' | 'inst-logo'>;
 export const AVATAR_MAX_FILE_BYTES = 8 * 1024 * 1024;
 export const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 
@@ -15,7 +16,6 @@ export const AVATAR_ERRORS = {
   type: 'Choose a JPG, PNG or WebP image.',
   size: 'That file is too large. Choose an image under 8 MB.',
   read: 'We could not read that image. Try a different one.',
-  tooBig: 'That image is too detailed to use. Try a simpler photo.',
 } as const;
 
 /** Returns an error message, or null when the file can be used. */
@@ -57,11 +57,13 @@ export function loadImage(file: File): Promise<HTMLImageElement> {
 }
 
 /**
- * Crops to a square, shrinks to 256px and encodes as JPEG, lowering the
- * quality until the result fits the size budget. Rejects with a message that
- * is safe to show to the person.
+ * Crops to a centred square, shrinks to 512px and uploads it through the media
+ * service, which scans it, re-encodes it, strips its metadata and makes the
+ * display sizes. Resolves to the image's URL on the media host - the value to
+ * save as the profile photo or logo. Rejects with a message that is safe to
+ * show to the person.
  */
-export async function fitAvatar(file: File): Promise<string> {
+export async function fitAvatar(file: File, purpose: AvatarPurpose = 'avatar'): Promise<string> {
   const problem = validateAvatarFile(file);
   if (problem) throw new Error(problem);
 
@@ -79,9 +81,14 @@ export async function fitAvatar(file: File): Promise<string> {
   context.fillRect(0, 0, AVATAR_SIZE, AVATAR_SIZE);
   context.drawImage(image, sx, sy, side, side, 0, 0, AVATAR_SIZE, AVATAR_SIZE);
 
-  for (const quality of [0.86, 0.75, 0.62, 0.5, 0.4]) {
-    const dataUrl = canvas.toDataURL('image/jpeg', quality);
-    if (dataUrl.length <= AVATAR_MAX_CHARS) return dataUrl;
-  }
-  throw new Error(AVATAR_ERRORS.tooBig);
+  return uploadCanvas(canvas, purpose);
+}
+
+/** Uploads a finished canvas as a JPEG and waits until the server has processed it. */
+export async function uploadCanvas(canvas: HTMLCanvasElement, purpose: ImagePurpose): Promise<string> {
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+  if (!blob) throw new Error(AVATAR_ERRORS.read);
+  const uploaded = await uploadImage(new File([blob], `${purpose}.jpg`, { type: 'image/jpeg' }), purpose);
+  if (!uploaded.url) throw new Error(AVATAR_ERRORS.read);
+  return uploaded.url;
 }
