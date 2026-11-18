@@ -10,6 +10,7 @@ const fetchCommentPage = jest.fn();
 const fetchReplies = jest.fn().mockResolvedValue({ comments: [], nextCursor: null });
 const setLike = jest.fn();
 const fetchPostDetail = jest.fn();
+const applyWithDetails = jest.fn().mockResolvedValue({ applied: true, alreadyApplied: false });
 jest.mock('@/lib/api/engagement', () => ({
   ...jest.requireActual('@/lib/api/engagement'),
   fetchPostDetail: (...a: unknown[]) => fetchPostDetail(...a),
@@ -18,6 +19,7 @@ jest.mock('@/lib/api/engagement', () => ({
   fetchCommentPage: (...a: unknown[]) => fetchCommentPage(...a),
   fetchReplies: (...a: unknown[]) => fetchReplies(...a),
   setLike: (...a: unknown[]) => setLike(...a),
+  applyWithDetails: (...a: unknown[]) => applyWithDetails(...a),
 }));
 
 const saved = (body: string, mine = true, name = 'Asha Rao') => ({
@@ -607,16 +609,35 @@ describe('PostCard: the five-tab workspace', () => {
     expect(screen.getByRole('link', { name: /WhatsApp/ }).getAttribute('href')).toMatch(/^https:\/\/wa\.me\//);
   });
 
-  it('shows only Public Reviews and Share & Promote on job and internship openings', () => {
+  it('shows Public Reviews, Share & Promote and Apply on job and internship openings', () => {
     for (const postType of ['job_opening', 'internship_opening']) {
       const view = card({ postType, details: { company: 'Acme', applyLink: 'https://acme.example/apply' } });
       const tabs = within(screen.getByRole('tablist', { name: 'Project workspace' })).getAllByRole('tab');
-      expect(tabs.map((tab) => tab.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['💬 Public Reviews', '📣 Share & Promote']);
+      expect(tabs.map((tab) => tab.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['💬 Public Reviews', '📣 Share & Promote', '💼 Apply']);
       // The apply action and the review box stay.
       expect(screen.getByRole('link', { name: /^Apply now/ })).toBeInTheDocument();
       expect(screen.getByRole('textbox', { name: 'Peer review' })).toBeInTheDocument();
       view.unmount();
     }
+    applyWithDetails.mockClear();
+  });
+
+  it('sends everything typed in the Apply tab to the post author', async () => {
+    applyWithDetails.mockClear();
+    card({ postType: 'job_opening', details: { company: 'Acme' } });
+    fireEvent.click(screen.getByRole('tab', { name: /Apply/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Asha Rao' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Qualification' }), { target: { value: 'B.Tech' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Experience' }), { target: { value: '2 years' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'I built similar systems.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send application' }));
+    await waitFor(() => expect(applyWithDetails).toHaveBeenCalledWith('p1', {
+      name: 'Asha Rao',
+      qualification: 'B.Tech',
+      experience: '2 years',
+      message: 'I built similar systems.',
+    }));
+    expect(screen.getByText(/Application sent/)).toBeInTheDocument();
   });
 
   it('keeps the workspace off other non-project types too (a hackathon)', () => {

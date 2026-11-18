@@ -16,6 +16,7 @@ import type { Response } from 'express';
 
 import { CurrentSession } from '../auth/session/session.decorators';
 import type { SessionPrincipal } from '../auth/session/session.types';
+import { ApplyWithDetailsDto } from './dto/apply-with-details.dto';
 import { CommentsPageQueryDto } from './dto/comments-page-query.dto';
 import { FeedQueryDto } from './dto/feed-query.dto';
 import { PagePostsQueryDto } from './dto/page-posts-query.dto';
@@ -110,6 +111,21 @@ export class FeedController {
   @HttpCode(200)
   apply(@CurrentSession() session: SessionPrincipal, @Param('postId', ParseUUIDPipe) postId: string) {
     return this.engagement.applyToPost(session.userId, postId);
+  }
+
+  /**
+   * The Apply tab of a job or internship opening: the applicant's details are
+   * saved with the application and sent straight to the post author. One
+   * application per person per post; a second submit sends no second notice.
+   */
+  @Post(':postId/apply-with-details')
+  @HttpCode(200)
+  applyWithDetails(
+    @CurrentSession() session: SessionPrincipal,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Body() details: ApplyWithDetailsDto,
+  ) {
+    return this.engagement.applyWithDetails(session.userId, postId, details);
   }
 
   /** Top-level comments, oldest first, keyset-paged; each carries its replyCount. */

@@ -11,6 +11,26 @@ export function previewOf(text: string, max = 140): string {
   return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
 }
 
+/** What a reader types into the Apply tab of a job or internship opening. */
+export interface ApplicationDetails {
+  name: string;
+  qualification?: string;
+  experience?: string;
+  message: string;
+}
+
+/** The details as one labelled block: stored as the application note and sent to the author. */
+export function applicationDetailsText(details: ApplicationDetails, max = 2000): string {
+  const lines = [
+    `Name: ${details.name.trim()}`,
+    details.qualification?.trim() ? `Qualification: ${details.qualification.trim()}` : null,
+    details.experience?.trim() ? `Experience: ${details.experience.trim()}` : null,
+    `Message: ${details.message.trim()}`,
+  ].filter((line): line is string => line !== null);
+  const text = lines.join('\n');
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
 /** Most people one review can mention. */
 const MENTIONS_MAX = 5;
 /** Longest comment, same as the database column. */
@@ -610,10 +630,49 @@ export class EngagementService {
     return new Set(rows.map((r) => r.postId));
   }
 
+  /**
+   * The Apply tab of a job or internship opening: the reader sends their name,
+   * qualification, experience and message, and the author's notification carries
+   * all of it. Unlike the one-click Apply this accepts both individual and
+   * organisation/institution posts, and stores the details as the note on the
+   * same one-application-per-person row.
+   */
+  async applyWithDetails(
+    viewerId: string,
+    postId: string,
+    details: ApplicationDetails,
+  ): Promise<{ applied: boolean; alreadyApplied: boolean }> {
+    const post = await this.requirePublished(postId);
+    if (post.postType !== 'job_opening' && post.postType !== 'internship_opening') {
+      throw new BadRequestException('This post is not an opening you can apply to.');
+    }
+    if (post.authorId === viewerId) throw new BadRequestException('This is your own post.');
+
+    const existing = await this.prisma.postApplication.findUnique({
+      where: { postId_applicantId: { postId, applicantId: viewerId } },
+      select: { id: true },
+    });
+    if (existing) return { applied: true, alreadyApplied: true };
+
+    const note = applicationDetailsText(details);
+    try {
+      await this.prisma.postApplication.create({
+        data: { postId, applicantId: viewerId, status: 'submitted', note },
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) return { applied: true, alreadyApplied: true };
+      throw error;
+    }
+
+    await this.notifyApplication(post, viewerId, applicationDetailsText(details, 1000));
+    return { applied: true, alreadyApplied: false };
+  }
+
   /** The post's author hears about the application; the applicant is told it went through. */
   private async notifyApplication(
     post: { id: string; authorId: string; title: string | null },
     applicantId: string,
+    authorBody?: string,
   ): Promise<void> {
     if (!this.notifications) return;
     const title = post.title ?? 'the post';
@@ -622,7 +681,7 @@ export class EngagementService {
         userId: post.authorId,
         type: NotificationType.APPLICATION_REQUEST,
         title: 'Someone is interested in applying to your post',
-        body: previewOf(title),
+        body: authorBody ?? previewOf(title),
         actorId: applicantId,
         entityType: 'post',
         entityId: post.id,

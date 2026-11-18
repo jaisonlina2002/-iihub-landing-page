@@ -167,6 +167,27 @@ export async function applyToPost(postId: string): Promise<{ applied: boolean; a
   return { applied: body['applied'] !== false, alreadyApplied: body['alreadyApplied'] === true };
 }
 
+/** The fields of the Apply tab on a job or internship opening. */
+export interface ApplicationDetails {
+  name: string;
+  qualification?: string;
+  experience?: string;
+  message: string;
+}
+
+/**
+ * Submits the Apply tab: the server stores the details on the application and
+ * notifies the post author with everything the applicant wrote.
+ */
+export async function applyWithDetails(
+  postId: string,
+  details: ApplicationDetails,
+): Promise<{ applied: boolean; alreadyApplied: boolean }> {
+  const { data } = await apiClient.post(`${FEED_ROUTE}/${postId}/apply-with-details`, details);
+  const body = (data ?? {}) as Record<string, unknown>;
+  return { applied: body['applied'] !== false, alreadyApplied: body['alreadyApplied'] === true };
+}
+
 /** A reply to a comment (or to a reply, which is stored under the same root). */
 export async function addReply(postId: string, commentId: string, body: string): Promise<PostComment> {
   const { data } = await apiClient.post(`${FEED_ROUTE}/${postId}/comments/${commentId}/replies`, { body });

@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { addComment, fetchComments, type PostComment } from "@/lib/api/engagement";
+import { addComment, applyWithDetails, fetchComments, type PostComment } from "@/lib/api/engagement";
 import { signNda } from "@/lib/api/nda";
 import ReplyThread from "./ReplyThread";
 import type { FeedPost } from "@/lib/api/feed";
@@ -25,6 +25,8 @@ import UserLink from "./UserLink";
  *   📁 Code & Document Hub   research PDF, GitHub / Drive and demo video, locked
  *                            behind an NDA for patented / ready-for-patent work
  *   📣 Share & Promote       a ready post draft, copy button and share links
+ *   💼 Apply                 job/internship openings only: name, qualification,
+ *                            experience and message, sent to the post's author
  *
  * The whole block sits above the card's stretched title link (relative z-10)
  * and stops click propagation, so using a tab never opens the post.
@@ -36,7 +38,7 @@ import UserLink from "./UserLink";
  * kept while switching tabs.
  */
 
-type TabKey = "reviews" | "chat" | "blogs" | "hub" | "promote";
+type TabKey = "reviews" | "chat" | "blogs" | "hub" | "promote" | "apply";
 
 const TABS: readonly { key: TabKey; icon: string; label: string }[] = [
   { key: "reviews", icon: "💬", label: "Public Reviews" },
@@ -44,6 +46,7 @@ const TABS: readonly { key: TabKey; icon: string; label: string }[] = [
   { key: "blogs", icon: "📝", label: "Research Blogs" },
   { key: "hub", icon: "📁", label: "Code & Document Hub" },
   { key: "promote", icon: "📣", label: "Share & Promote" },
+  { key: "apply", icon: "💼", label: "Apply" },
 ];
 
 interface Line {
@@ -193,8 +196,9 @@ export default function PostCardTabs({
 }) {
   const comments = commentCount ?? post.stats.comments;
   // Team Live Chat, Research Blogs and Code & Document Hub only on project,
-  // research and startup posts; jobs and internships keep Reviews + Share.
-  const tabs = tabsFor(post.postType, TABS);
+  // research and startup posts; job and internship openings also get Apply.
+  // Nobody applies to their own post.
+  const tabs = tabsFor(post.postType, TABS).filter((tab) => tab.key !== "apply" || post.mine !== true);
   const baseId = useId();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [active, setActive] = useState<TabKey>("reviews");
@@ -214,6 +218,14 @@ export default function PostCardTabs({
   const [msText, setMsText] = useState("");
   const [msError, setMsError] = useState<string | null>(null);
   const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
+  // Apply tab: the applicant's details, kept while switching tabs.
+  const [applyName, setApplyName] = useState("");
+  const [applyQualification, setApplyQualification] = useState("");
+  const [applyExperience, setApplyExperience] = useState("");
+  const [applyMessage, setApplyMessage] = useState("");
+  const [applyBusy, setApplyBusy] = useState(false);
+  const [applyError, setApplyError] = useState<string | null>(null);
+  const [applySent, setApplySent] = useState(false);
 
   // Team Live Chat: the author (the server's `mine`) and the tagged team.
   const team = teamMembersOf(post.details);
@@ -290,6 +302,26 @@ export default function PostCardTabs({
       setCopied("done");
     } catch {
       setCopied("failed");
+    }
+  }
+
+  /** Sends the Apply tab: the author is notified with everything typed here. */
+  async function sendApplication() {
+    if (applyBusy || applySent || !applyName.trim() || !applyMessage.trim()) return;
+    setApplyBusy(true);
+    setApplyError(null);
+    try {
+      await applyWithDetails(post.id, {
+        name: applyName.trim(),
+        qualification: applyQualification.trim(),
+        experience: applyExperience.trim(),
+        message: applyMessage.trim(),
+      });
+      setApplySent(true);
+    } catch {
+      setApplyError("Your application was not sent. Try again.");
+    } finally {
+      setApplyBusy(false);
     }
   }
 
@@ -606,6 +638,67 @@ export default function PostCardTabs({
               </div>
             </div>
           </div>
+        ) : null}
+
+        {/* 💼 Apply (job and internship openings) */}
+        {active === "apply" ? (
+          applySent ? (
+            <Empty>Application sent. The post author has all your details.</Empty>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-[#464555]">
+                Tell the post author about yourself. Everything you write goes straight to them.
+              </p>
+              <label className={sectionLabel} htmlFor={`${baseId}-apply-name`}>Name</label>
+              <input
+                id={`${baseId}-apply-name`}
+                className={inputCls}
+                value={applyName}
+                onChange={(e) => setApplyName(e.target.value.slice(0, 120))}
+                placeholder="Your full name"
+                maxLength={120}
+              />
+              <label className={sectionLabel} htmlFor={`${baseId}-apply-qualification`}>Qualification</label>
+              <input
+                id={`${baseId}-apply-qualification`}
+                className={inputCls}
+                value={applyQualification}
+                onChange={(e) => setApplyQualification(e.target.value.slice(0, 200))}
+                placeholder="Degree or highest qualification"
+                maxLength={200}
+              />
+              <label className={sectionLabel} htmlFor={`${baseId}-apply-experience`}>Experience</label>
+              <input
+                id={`${baseId}-apply-experience`}
+                className={inputCls}
+                value={applyExperience}
+                onChange={(e) => setApplyExperience(e.target.value.slice(0, 400))}
+                placeholder="Relevant experience"
+                maxLength={400}
+              />
+              <label className={sectionLabel} htmlFor={`${baseId}-apply-message`}>Message</label>
+              <textarea
+                id={`${baseId}-apply-message`}
+                className={`${inputCls} resize-y`}
+                value={applyMessage}
+                onChange={(e) => setApplyMessage(e.target.value.slice(0, 1000))}
+                placeholder="Why you are a good fit"
+                rows={3}
+                maxLength={1000}
+              />
+              {applyError ? (
+                <p role="alert" className="text-xs font-medium text-[#b00020]">{applyError}</p>
+              ) : null}
+              <button
+                type="button"
+                disabled={applyBusy || !applyName.trim() || !applyMessage.trim()}
+                onClick={() => void sendApplication()}
+                className={sendCls}
+              >
+                {applyBusy ? "Sending…" : "Send application"}
+              </button>
+            </div>
+          )
         ) : null}
       </div>
     </div>

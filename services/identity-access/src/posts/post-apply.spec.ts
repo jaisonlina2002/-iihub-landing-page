@@ -9,7 +9,7 @@ const POST_AUTHOR = '00000000-0000-4000-8000-0000000000a1';
 const APPLICANT = '00000000-0000-4000-8000-0000000000a2';
 const POST = '00000000-0000-4000-8000-0000000000c3';
 
-type Application = { postId: string; applicantId: string; status?: string };
+type Application = { postId: string; applicantId: string; status?: string; note?: string };
 
 /**
  * Prisma, just enough for the Apply button: one post, one application table.
@@ -43,7 +43,7 @@ function setup(opts: { postType?: string; authorId?: string; existing?: boolean;
     },
   };
   // Typed with its argument, so the recorded calls can be read back below.
-  const write = jest.fn(async (_input: { userId: string; type: string; title: string }) => ({}));
+  const write = jest.fn(async (_input: { userId: string; type: string; title: string; body?: string }) => ({}));
   const notifications = {
     write,
     writeMany: jest.fn(async () => 0),
@@ -119,5 +119,62 @@ describe('applying to an opening', () => {
   it('says which of the posts the reader has already applied to', async () => {
     const { service } = setup({ existing: true });
     await expect(service.appliedPosts(APPLICANT, [POST, 'other'])).resolves.toEqual(new Set([POST]));
+  });
+});
+
+describe('the Apply tab with the applicant’s details', () => {
+  const details = {
+    name: 'Asha Rao',
+    qualification: 'B.Tech',
+    experience: '2 years of embedded systems',
+    message: 'I built a similar sensor for my final year project.',
+  };
+
+  it('works on individual and organisation openings alike, saving the details as the application note', async () => {
+    for (const accountType of ['individual', 'organization', 'institution']) {
+      const { service, prisma } = setup({ accountType });
+      await expect(service.applyWithDetails(APPLICANT, POST, details)).resolves.toEqual({
+        applied: true,
+        alreadyApplied: false,
+      });
+      expect(prisma.postApplication.create).toHaveBeenCalledWith({
+        data: {
+          postId: POST,
+          applicantId: APPLICANT,
+          status: 'submitted',
+          note: expect.stringContaining('Name: Asha Rao'),
+        },
+      });
+    }
+  });
+
+  it('sends everything the applicant typed straight to the post author', async () => {
+    const { service, write } = setup();
+    await service.applyWithDetails(APPLICANT, POST, details);
+
+    const author = write.mock.calls.find(([i]) => i.userId === POST_AUTHOR);
+    expect(author?.[0]).toMatchObject({
+      type: NotificationType.APPLICATION_REQUEST,
+      title: 'Someone is interested in applying to your post',
+    });
+    for (const value of Object.values(details)) expect(author?.[0].body).toContain(value);
+    expect(author?.[0].body).toContain('Qualification: B.Tech');
+    expect(author?.[0].body).toContain('Experience: 2 years of embedded systems');
+    expect(author?.[0].body).toContain('Message: I built a similar sensor for my final year project.');
+  });
+
+  it('still refuses a post that is not an opening, your own post, and a second submit', async () => {
+    const notOpening = setup({ postType: 'ug_stem_project' });
+    await expect(notOpening.service.applyWithDetails(APPLICANT, POST, details)).rejects.toThrow(
+      'This post is not an opening you can apply to.',
+    );
+    const own = setup({ authorId: APPLICANT });
+    await expect(own.service.applyWithDetails(APPLICANT, POST, details)).rejects.toThrow('This is your own post.');
+    const again = setup({ existing: true });
+    await expect(again.service.applyWithDetails(APPLICANT, POST, details)).resolves.toEqual({
+      applied: true,
+      alreadyApplied: true,
+    });
+    expect(again.write).not.toHaveBeenCalled();
   });
 });

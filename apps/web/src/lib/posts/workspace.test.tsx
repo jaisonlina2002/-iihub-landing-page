@@ -1,7 +1,7 @@
 import { showsWorkspace, tabsFor } from './workspace';
 
 const TABS = [
-  { key: 'reviews' }, { key: 'chat' }, { key: 'blogs' }, { key: 'hub' }, { key: 'promote' },
+  { key: 'reviews' }, { key: 'chat' }, { key: 'blogs' }, { key: 'hub' }, { key: 'promote' }, { key: 'apply' },
 ] as const;
 
 describe('workspace tabs by post type', () => {
@@ -12,10 +12,10 @@ describe('workspace tabs by post type', () => {
     }
   });
 
-  it('gives job and internship openings only Public Reviews and Share & Promote', () => {
+  it('gives job and internship openings Public Reviews, Share & Promote and Apply', () => {
     for (const type of ['job_opening', 'internship_opening']) {
       expect(showsWorkspace(type)).toBe(false);
-      expect(tabsFor(type, TABS).map((t) => t.key)).toEqual(['reviews', 'promote']);
+      expect(tabsFor(type, TABS).map((t) => t.key)).toEqual(['reviews', 'promote', 'apply']);
     }
   });
 
