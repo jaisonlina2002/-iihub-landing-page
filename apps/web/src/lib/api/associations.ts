@@ -126,3 +126,57 @@ export function associationError(error: unknown, fallback: string): string {
   const message = (error as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
   return typeof message === 'string' && message.length < 200 ? message : fallback;
 }
+
+/* ----------------------------------------------------------------- person */
+
+export interface InstitutionRef {
+  id: string;
+  slug: string | null;
+  name: string;
+  logoUrl: string | null;
+  city?: string | null;
+}
+
+export interface MyAssociation extends Association {
+  institution: InstitutionRef;
+}
+
+export interface MyAssociationsPage {
+  associations: MyAssociation[];
+  nextCursor: string | null;
+}
+
+/** Where the signed-in person stands with one institution. */
+export interface StatusWith {
+  institution: InstitutionRef;
+  association: Association | null;
+  /** False when the person is under 18 or has no date of birth on file. */
+  eligible: boolean;
+}
+
+export async function fetchMyAssociations(cursor?: string | null): Promise<MyAssociationsPage> {
+  const params = new URLSearchParams({ limit: PAGE_SIZE });
+  if (cursor) params.set('cursor', cursor);
+  const { data } = await apiClient.get<MyAssociationsPage>(`/api/associations?${params.toString()}`);
+  return data;
+}
+
+export async function fetchStatusWith(slug: string): Promise<StatusWith> {
+  const { data } = await apiClient.get<StatusWith>(`/api/associations/institution/${encodeURIComponent(slug)}`);
+  return data;
+}
+
+export async function requestToJoin(slug: string, relationshipType: RelationshipType): Promise<Association> {
+  const { data } = await apiClient.post<One>('/api/associations', { institution: slug, relationshipType });
+  return data.association;
+}
+
+const personAction = (action: 'accept' | 'decline' | 'withdraw') => async (id: string): Promise<Association> => {
+  const { data } = await apiClient.post<One>(`/api/associations/${encodeURIComponent(id)}/${action}`);
+  return data.association;
+};
+
+export const acceptInvite = personAction('accept');
+export const declineInvite = personAction('decline');
+/** Cancels the person's own pending request, or leaves an active association. */
+export const withdrawAssociation = personAction('withdraw');
