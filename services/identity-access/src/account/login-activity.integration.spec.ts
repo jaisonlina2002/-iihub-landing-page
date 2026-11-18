@@ -155,7 +155,7 @@ describeDb('Login activity (real database)', () => {
     expect(deviceB.id).toBeTruthy();
   });
 
-  it('TC_LOGIN_002: signing one session out revokes it and leaves this one alone', async () => {
+  it('TC_LOGIN_002: signing one session out revokes it, leaves this one alone, and records an audit row without secrets', async () => {
     const me = await person();
     // Session ids are UUIDs: the audit row records the session that acted.
     const current = { id: randomUUID(), createdAt: new Date(), lastSeenAt: new Date() };
@@ -168,6 +168,18 @@ describeDb('Login activity (real database)', () => {
     expect(sessions.get(me)?.has(other.id)).toBe(false);
     // The session making the request is untouched.
     expect(sessions.get(me)?.has(current.id)).toBe(true);
+
+    const auditRows = await prisma.auditLog.findMany({
+      where: { actorId: me, action: 'login_activity_session_revoked' },
+      orderBy: { timestamp: 'desc' },
+    });
+    expect(auditRows.length).toBeGreaterThanOrEqual(1);
+    const row = auditRows[0]!;
+    expect(row.entityType).toBe('user');
+    expect(row.entityId).toBe(me);
+    expect(row.sessionId).toBe(current.id);
+    const text = JSON.stringify({ oldValue: row.oldValue, newValue: row.newValue });
+    expect(text).not.toMatch(/password|token|refresh|secret|cookie/i);
   });
 
   it('TC_LOGIN_003: recent sign-ins include failures, newest first, and only the owner reads them', async () => {

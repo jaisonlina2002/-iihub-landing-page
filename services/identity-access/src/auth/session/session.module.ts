@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 
+import { PrismaModule } from '../../prisma/prisma.module';
 import { jwtOptionsFromConfig } from './jwt.config';
 import { SessionActivityController } from './session-activity.controller';
 import { SessionService } from './session.service';
@@ -21,6 +22,7 @@ import { SessionService } from './session.service';
  */
 @Module({
   imports: [
+    PrismaModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: jwtOptionsFromConfig,

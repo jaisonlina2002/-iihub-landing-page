@@ -1044,3 +1044,25 @@ model MediaAsset {
   @@index([ownerUserId])
   @@map("media_assets")
 }
+
+/// Session end history (M2-6-16C): records why a sign-in session ended.
+/// Sessions themselves live in Redis; this table keeps the history after they
+/// are removed (revoked, signed out, evicted, idle timeout, or absolute
+/// expiry). No tokens, passwords, or full network addresses are stored.
+/// Retention: 90 days (swept by the session-history retention job).
+model UserSession {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  sessionId    String   @map("session_id") @db.Uuid
+  deviceHash   String?  @map("device_hash") @db.VarChar(64)
+  startedAt    DateTime @map("started_at") @db.Timestamptz
+  lastSeenAt   DateTime? @map("last_seen_at") @db.Timestamptz
+  lastActiveAt DateTime? @map("last_active_at") @db.Timestamptz
+  endedAt      DateTime @default(now()) @map("ended_at") @db.Timestamptz
+  /// revoked | signed_out | evicted | idle_timeout | expired
+  endReason    String   @map("end_reason") @db.VarChar(30)
+
+  @@index([userId, endedAt(sort: Desc)])
+  @@index([endedAt])
+  @@map("user_sessions")
+}

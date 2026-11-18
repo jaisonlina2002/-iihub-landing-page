@@ -109,7 +109,7 @@ export class LoginActivityService {
     if (!live.some((session) => session.id === sessionId)) {
       throw new NotFoundException('Session not found');
     }
-    await this.sessions.revoke(userId, sessionId);
+    await this.sessions.revoke(userId, sessionId, 'signed_out');
     await this.audit.logAction({
       actorId: userId,
       actorType: 'user',
@@ -126,7 +126,7 @@ export class LoginActivityService {
     let revoked = 0;
     for (const session of live) {
       if (session.id === currentSessionId) continue;
-      await this.sessions.revoke(userId, session.id);
+      await this.sessions.revoke(userId, session.id, 'signed_out');
       revoked += 1;
     }
     if (revoked > 0) {
