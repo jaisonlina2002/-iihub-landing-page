@@ -24,14 +24,27 @@ export interface StorageConfig {
 }
 
 /**
- * Unscanned and infected files stay inside ingest/ (a RAM disk on staging,
- * see docker-compose.staging.yml): nothing that has not passed the malware
- * scan is ever written to the media disk.
+ * Where post documents live under the media root (docs/architecture/media):
+ *   documents/post-documents/<ab>/<cd>/<key>   scanned clean
+ *   system/ingest/documents/<key>              waiting for the scan (RAM disk on staging)
+ *   system/ingest/infected/<key>               failed the scan (RAM disk on staging)
+ * Nothing that has not passed the malware scan is written to the media disk.
  */
-export const LEGACY_AREA_DIRS = {
-  quarantine: 'ingest/documents',
-  infected: 'ingest/infected',
+export const POST_DOCUMENT_AREA_DIRS = {
+  quarantine: 'system/ingest/documents',
+  clean: 'documents/post-documents',
+  infected: 'system/ingest/infected',
 } as const;
+
+/** Organisation logo files uploaded on the org settings page, same rules. */
+export const LOGO_FILE_AREA_DIRS = {
+  quarantine: 'system/ingest/logo-files',
+  clean: 'documents/org-logo-files',
+  infected: 'system/ingest/infected',
+} as const;
+
+/** Injection token for the organisation logo files' storage. */
+export const LOGO_OBJECT_STORAGE = 'LOGO_OBJECT_STORAGE';
 
 /**
  * POST_ATTACHMENTS_DIR, relative to the service's working directory unless
@@ -44,7 +57,7 @@ export function storageConfigFrom(config: ConfigService): StorageConfig {
   const rootDir = path.resolve(
     config.get<string>('POST_ATTACHMENTS_DIR') || DEFAULT_POST_ATTACHMENTS_DIR,
   );
-  return { rootDir, incomingDir: path.join(rootDir, 'ingest', 'incoming') };
+  return { rootDir, incomingDir: path.join(rootDir, 'system', 'ingest', 'incoming') };
 }
 
 @Module({
@@ -54,7 +67,16 @@ export function storageConfigFrom(config: ConfigService): StorageConfig {
       provide: OBJECT_STORAGE,
       inject: [STORAGE_CONFIG],
       useFactory: async ({ rootDir }: StorageConfig) => {
-        const storage = new LocalObjectStorage(rootDir, LEGACY_AREA_DIRS);
+        const storage = new LocalObjectStorage(rootDir, POST_DOCUMENT_AREA_DIRS, ['clean']);
+        await storage.ensureLayout();
+        return storage;
+      },
+    },
+    {
+      provide: LOGO_OBJECT_STORAGE,
+      inject: [STORAGE_CONFIG],
+      useFactory: async ({ rootDir }: StorageConfig) => {
+        const storage = new LocalObjectStorage(rootDir, LOGO_FILE_AREA_DIRS, ['clean']);
         await storage.ensureLayout();
         return storage;
       },
@@ -89,6 +111,6 @@ export function storageConfigFrom(config: ConfigService): StorageConfig {
       },
     },
   ],
-  exports: [STORAGE_CONFIG, OBJECT_STORAGE, MALWARE_SCANNER],
+  exports: [STORAGE_CONFIG, OBJECT_STORAGE, LOGO_OBJECT_STORAGE, MALWARE_SCANNER],
 })
 export class StorageModule {}

@@ -31,7 +31,7 @@ export function mediaRootFrom(config: ConfigService): string {
 export function mediaConfigFrom(config: ConfigService): MediaConfig {
   const port = config.get<string>('PORT') || '4000';
   const base = (config.get<string>('MEDIA_PUBLIC_BASE_URL') || `http://localhost:${port}/media`).replace(/\/+$/, '');
-  return { publicBaseUrl: base, incomingDir: path.join(mediaRootFrom(config), 'ingest', 'incoming') };
+  return { publicBaseUrl: base, incomingDir: path.join(mediaRootFrom(config), 'system', 'ingest', 'incoming') };
 }
 
 function refuseRatio(config: ConfigService): number {

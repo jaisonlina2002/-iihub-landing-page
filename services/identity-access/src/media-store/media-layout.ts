@@ -4,17 +4,19 @@
  * relative paths are used on the staging disk (/srv/media) and in production
  * buckets, so moving between them never rewrites a reference.
  *
- *   profile-photos/      original/<ab>/<cd>/<id>.webp                   private master (max 4096 px)
- *   profile-covers/      display/<ab>/<cd>/<id>/<version>/<width>.webp  public display sizes
- *   org-logos/           (same two sub-folders in every image folder)
- *   org-covers/
- *   institution-logos/
- *   institution-covers/
- *   post-images/
- *   post-documents/      <ab>/<cd>/<id>                                 private only
- *   resumes/             <ab>/<cd>/<id>                                 private only
- *   ingest/quarantine/<id>                                              raw upload waiting for scan + processing
- *   evidence/<case_id>/<id>                                             held for a legal request
+ * The media root (MEDIA_ROOT, /srv/media/i2hub on staging) holds three folders:
+ *
+ *   images/<kind>/original/<ab>/<cd>/<id>.webp                   private master (max 4096 px)
+ *   images/<kind>/display/<ab>/<cd>/<id>/<version>/<width>.webp  public display sizes
+ *       <kind>: profile-photos, profile-covers, org-logos, org-covers,
+ *               institution-logos, institution-covers, post-images
+ *   images/link-previews/                                         link thumbnails
+ *   documents/post-documents/<ab>/<cd>/<id>                       private only
+ *   documents/resumes/<ab>/<cd>/<id>                              private only
+ *   documents/org-logo-files/<ab>/<cd>/<id>                       private only
+ *   system/ingest/...                                             uploads waiting for the scan (RAM disk)
+ *   system/evidence/<case_id>/<id>                                held for a legal request
+ *   system/tmp/
  *
  * Only the display/ sub-folders (and link-previews/) are ever served by the
  * media host. Paths are built only from server-generated UUIDs and fixed
@@ -105,33 +107,33 @@ export function shard(id: string): string {
 }
 
 export function quarantinePath(id: string): string {
-  return `ingest/quarantine/${requireUuid(id, 'id')}`;
+  return `system/ingest/quarantine/${requireUuid(id, 'id')}`;
 }
 
 /** The private cleaned master of an image. */
 export function privateMasterPath(purpose: ImagePurpose, id: string): string {
-  return `${imageFolder(purpose)}/original/${shard(id)}/${id}.webp`;
+  return `images/${imageFolder(purpose)}/original/${shard(id)}/${id}.webp`;
 }
 
 export function privateDocumentPath(type: DocumentType, id: string): string {
   const folder = DOCUMENT_FOLDERS[type];
   if (!folder) throw new InvalidMediaPathError('unknown document type');
-  return `${folder}/${shard(id)}/${id}`;
+  return `documents/${folder}/${shard(id)}/${id}`;
 }
 
 /** One public display size of an image. */
 export function publicVariantPath(purpose: ImagePurpose, id: string, version: number, width: number): string {
   checkVersionAndWidth(version, width);
-  return `${imageFolder(purpose)}/display/${shard(id)}/${id}/${version}/${width}.webp`;
+  return `images/${imageFolder(purpose)}/display/${shard(id)}/${id}/${version}/${width}.webp`;
 }
 
 /** The folder holding every display size and version of one image. */
 export function publicVariantPrefix(purpose: ImagePurpose, id: string): string {
-  return `${imageFolder(purpose)}/display/${shard(id)}/${id}/`;
+  return `images/${imageFolder(purpose)}/display/${shard(id)}/${id}/`;
 }
 
 export function evidencePath(caseId: string, id: string): string {
-  return `evidence/${requireUuid(caseId, 'case id')}/${requireUuid(id, 'id')}`;
+  return `system/evidence/${requireUuid(caseId, 'case id')}/${requireUuid(id, 'id')}`;
 }
 
 const IMAGE_FOLDER_NAMES = Object.values(IMAGE_FOLDERS);
@@ -139,16 +141,17 @@ const DOCUMENT_FOLDER_NAMES = Object.values(DOCUMENT_FOLDERS);
 
 /** Files that are encrypted by the app when encryption is on (production). */
 export function isEncryptedArea(relativePath: string): boolean {
-  if (relativePath.startsWith('ingest/') || relativePath.startsWith('evidence/')) return true;
-  const top = relativePath.split('/')[0];
-  if (DOCUMENT_FOLDER_NAMES.includes(top)) return true;
-  return IMAGE_FOLDER_NAMES.includes(top) && relativePath.split('/')[1] === 'original';
+  if (relativePath.startsWith('system/')) return true;
+  const [top, folder, sub] = relativePath.split('/');
+  if (top === 'documents') return DOCUMENT_FOLDER_NAMES.includes(folder);
+  return top === 'images' && IMAGE_FOLDER_NAMES.includes(folder) && sub === 'original';
 }
 
 /** Files the media host (Caddy, or the bucket backend) may serve. */
 export function isPublicArea(relativePath: string): boolean {
-  const [top, sub] = relativePath.split('/');
-  return (IMAGE_FOLDER_NAMES.includes(top) && sub === 'display') || top === 'link-previews';
+  const [top, folder, sub] = relativePath.split('/');
+  if (top !== 'images') return false;
+  return (IMAGE_FOLDER_NAMES.includes(folder) && sub === 'display') || folder === 'link-previews';
 }
 
 const IMAGES = IMAGE_FOLDER_NAMES.join('|');
@@ -163,11 +166,11 @@ const SHARD = '[0-9a-f]{2}/[0-9a-f]{2}';
  */
 export const MEDIA_PATH_PATTERN = new RegExp(
   [
-    `^ingest/quarantine/${UUID}$`,
-    `^(${IMAGES})/original/${SHARD}/${UUID}\\.webp$`,
-    `^(${IMAGES})/display/${SHARD}/${UUID}/[1-9][0-9]{0,6}/(${WIDTHS})\\.webp$`,
-    `^(${DOCS})/${SHARD}/${UUID}$`,
-    `^evidence/${UUID}/${UUID}$`,
+    `^system/ingest/quarantine/${UUID}$`,
+    `^images/(${IMAGES})/original/${SHARD}/${UUID}\\.webp$`,
+    `^images/(${IMAGES})/display/${SHARD}/${UUID}/[1-9][0-9]{0,6}/(${WIDTHS})\\.webp$`,
+    `^documents/(${DOCS})/${SHARD}/${UUID}$`,
+    `^system/evidence/${UUID}/${UUID}$`,
   ].join('|'),
 );
 

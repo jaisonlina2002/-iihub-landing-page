@@ -34,13 +34,13 @@ services:
       # Only the display/ sub-folder of each image folder, read-only. Caddy
       # can never see originals, documents, resumes, quarantine or evidence,
       # even if misconfigured.
-      - /srv/media/profile-photos/display:/srv/media-public/profile-photos:ro
-      - /srv/media/profile-covers/display:/srv/media-public/profile-covers:ro
-      - /srv/media/org-logos/display:/srv/media-public/org-logos:ro
-      - /srv/media/org-covers/display:/srv/media-public/org-covers:ro
-      - /srv/media/institution-logos/display:/srv/media-public/institution-logos:ro
-      - /srv/media/institution-covers/display:/srv/media-public/institution-covers:ro
-      - /srv/media/post-images/display:/srv/media-public/post-images:ro
+      - /srv/media/i2hub/images/profile-photos/display:/srv/media-public/profile-photos:ro
+      - /srv/media/i2hub/images/profile-covers/display:/srv/media-public/profile-covers:ro
+      - /srv/media/i2hub/images/org-logos/display:/srv/media-public/org-logos:ro
+      - /srv/media/i2hub/images/org-covers/display:/srv/media-public/org-covers:ro
+      - /srv/media/i2hub/images/institution-logos/display:/srv/media-public/institution-logos:ro
+      - /srv/media/i2hub/images/institution-covers/display:/srv/media-public/institution-covers:ro
+      - /srv/media/i2hub/images/post-images/display:/srv/media-public/post-images:ro
     depends_on:
       - web
       - identity-access
@@ -150,12 +150,12 @@ services:
       # was never read by the code -- the disk was mounted but unused). The
       # container writes to /srv/media through this variable; see volumes
       # below.
-      POST_ATTACHMENTS_DIR: /app/media
+      POST_ATTACHMENTS_DIR: /app/media/i2hub
       # Media storage design (docs/architecture/media): images live on the
       # media disk in the documented layout. Staging does NOT encrypt files:
       # key management (KMS) is a production feature, staging holds test data
       # only, and the disk is owner-only (deploy/staging/setup-media-disk.sh).
-      MEDIA_ROOT: /app/media
+      MEDIA_ROOT: /app/media/i2hub
       MEDIA_ENCRYPTION: "off"
       # Display sizes are served by Caddy from the media host, not by the API.
       MEDIA_PUBLIC_BASE_URL: https://${MEDIA_HOST:-media.staging.i2hub.in}
@@ -203,7 +203,7 @@ services:
     # (uploads still waiting are reported "upload again"). 1 GB holds 20
     # waiting uploads at the 50 MB maximum.
     tmpfs:
-      - /app/media/ingest:size=1g,mode=0700,uid=10001,gid=10001,noexec,nosuid,nodev
+      - /app/media/i2hub/system/ingest:size=1g,mode=0700,uid=10001,gid=10001,noexec,nosuid,nodev
     user: "10001:10001"
     cap_drop:
       - ALL

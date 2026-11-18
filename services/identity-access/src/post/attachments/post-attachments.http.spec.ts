@@ -80,9 +80,9 @@ describeStack('Post attachments (HTTP)', () => {
 
   // Unscanned and infected files live in ingest/ (a RAM disk on staging).
   const AREA_DIRS: Record<string, string> = {
-    incoming: 'ingest/incoming',
-    quarantine: 'ingest/documents',
-    infected: 'ingest/infected',
+    incoming: 'system/ingest/incoming',
+    quarantine: 'system/ingest/documents',
+    infected: 'system/ingest/infected',
   };
   const filesIn = async (area: string) => readdir(path.join(root, ...(AREA_DIRS[area] ?? area).split('/')));
   const rowsFor = (postId: string) => prisma.postAttachment.count({ where: { postId } });
