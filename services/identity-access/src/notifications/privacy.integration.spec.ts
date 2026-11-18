@@ -331,10 +331,16 @@ describeDb('Notification privacy (real database)', () => {
         expect(mail!.html).not.toContain(secret);
         expect(mail!.text).not.toContain(secret);
       }
-      for (const secret of [me.email, me.phone!, '1995', 'dateOfBirth']) {
+      const dob = new Date(me.dateOfBirth as Date);
+      const birthYear = String(dob.getUTCFullYear());
+      const birthIso = dob.toISOString().slice(0, 10);
+      for (const secret of [me.email, me.phone!, birthIso, 'dateOfBirth']) {
         expect(mail!.html).not.toContain(secret);
         expect(mail!.text).not.toContain(secret);
       }
+      const birthYearLeak = new RegExp(`(^|\\D)${birthYear}(\\D|$)`);
+      expect(mail!.html).not.toMatch(birthYearLeak);
+      expect(mail!.text).not.toMatch(birthYearLeak);
       // it goes only to the person's own address
       await sendAll(me.id);
       const sentToMe = send.mock.calls.filter(([m]) => m.to === me.email);
