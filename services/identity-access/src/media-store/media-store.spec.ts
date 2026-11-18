@@ -23,12 +23,12 @@ const key = (n: number) => Buffer.alloc(32, n);
 
 describe('media layout', () => {
   it('builds the documented paths', () => {
-    expect(quarantinePath(ID)).toBe(`ingest/quarantine/${ID}`);
-    expect(privateMasterPath('avatar', ID)).toBe(`profile-photos/original/3f/a8/${ID}.webp`);
-    expect(privateMasterPath('org-cover', ID)).toBe(`org-covers/original/3f/a8/${ID}.webp`);
-    expect(privateDocumentPath('resume', ID)).toBe(`resumes/3f/a8/${ID}`);
-    expect(privateDocumentPath('post-document', ID)).toBe(`post-documents/3f/a8/${ID}`);
-    expect(publicVariantPath('post-image', ID, 2, 480)).toBe(`post-images/display/3f/a8/${ID}/2/480.webp`);
+    expect(quarantinePath(ID)).toBe(`system/ingest/quarantine/${ID}`);
+    expect(privateMasterPath('avatar', ID)).toBe(`images/profile-photos/original/3f/a8/${ID}.webp`);
+    expect(privateMasterPath('org-cover', ID)).toBe(`images/org-covers/original/3f/a8/${ID}.webp`);
+    expect(privateDocumentPath('resume', ID)).toBe(`documents/resumes/3f/a8/${ID}`);
+    expect(privateDocumentPath('post-document', ID)).toBe(`documents/post-documents/3f/a8/${ID}`);
+    expect(publicVariantPath('post-image', ID, 2, 480)).toBe(`images/post-images/display/3f/a8/${ID}/2/480.webp`);
     expect(publicVariantUrl('https://media.example/', 'cover', ID, 1, 960)).toBe(
       `https://media.example/profile-covers/3f/a8/${ID}/1/960.webp`,
     );
@@ -36,10 +36,11 @@ describe('media layout', () => {
 
   it.each([
     '../etc/passwd',
-    `profile-photos/display/3f/a8/${ID}/1/123.webp`,
-    `profile-photos/original/3f/a8/${ID}.png`,
+    `images/profile-photos/display/3f/a8/${ID}/1/123.webp`,
+    `images/profile-photos/original/3f/a8/${ID}.png`,
+    `profile-photos/original/3f/a8/${ID}.webp`,
     `secrets/original/3f/a8/${ID}.webp`,
-    `resumes/display/3f/a8/${ID}/1/160.webp`,
+    `documents/resumes/display/3f/a8/${ID}/1/160.webp`,
     `/ingest/quarantine/${ID}`,
     `ingest/quarantine/${ID}/../../x`,
     `link-previews/x`,
@@ -181,7 +182,7 @@ describe('MediaStore on the local disk', () => {
     if (process.platform !== 'win32') {
       expect((await stat(path.join(root, ...target.split('/')))).mode & 0o777).toBe(0o640);
     }
-    await store.removeDirectory(`profile-photos/display/3f/a8/${ID}/`);
+    await store.removeDirectory(`images/profile-photos/display/3f/a8/${ID}/`);
     expect(await store.exists(target)).toBe(false);
   });
 

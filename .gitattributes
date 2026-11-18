@@ -1,0 +1,2 @@
+# Shell scripts run on Linux (the staging VM, containers): always LF.
+*.sh text eol=lf

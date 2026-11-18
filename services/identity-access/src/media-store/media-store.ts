@@ -64,12 +64,19 @@ export class LocalMediaBackend implements RawMediaBackend {
 
   async ensureLayout(): Promise<void> {
     await mkdir(this.rootDir, { recursive: true });
-    const privateDirs = ['ingest/incoming', 'ingest/quarantine', 'evidence', 'tmp', ...Object.values(DOCUMENT_FOLDERS)];
-    for (const folder of Object.values(IMAGE_FOLDERS)) privateDirs.push(`${folder}/original`);
+    const privateDirs = [
+      'system/ingest/incoming',
+      'system/ingest/quarantine',
+      'system/evidence',
+      'system/tmp',
+      ...Object.values(DOCUMENT_FOLDERS).map((folder) => `documents/${folder}`),
+      'documents/org-logo-files',
+    ];
+    for (const folder of Object.values(IMAGE_FOLDERS)) privateDirs.push(`images/${folder}/original`);
     for (const dir of privateDirs) {
       await mkdir(path.join(this.rootDir, dir), { recursive: true, mode: 0o700 });
     }
-    const publicDirs = ['link-previews', ...Object.values(IMAGE_FOLDERS).map((folder) => `${folder}/display`)];
+    const publicDirs = ['images/link-previews', ...Object.values(IMAGE_FOLDERS).map((folder) => `images/${folder}/display`)];
     for (const dir of publicDirs) {
       await mkdir(path.join(this.rootDir, dir), { recursive: true, mode: 0o2750 });
     }
@@ -128,8 +135,8 @@ export class LocalMediaBackend implements RawMediaBackend {
   }
 
   async removeDirectory(relativeDir: string): Promise<void> {
-    // Only one image's display folder: <folder>/display/<ab>/<cd>/<uuid>/
-    const match = /^([a-z-]+)\/display\/([0-9a-f]{2})\/([0-9a-f]{2})\/([0-9a-f-]{36})\/$/.exec(relativeDir);
+    // Only one image's display folder: images/<folder>/display/<ab>/<cd>/<uuid>/
+    const match = /^images\/([a-z-]+)\/display\/([0-9a-f]{2})\/([0-9a-f]{2})\/([0-9a-f-]{36})\/$/.exec(relativeDir);
     if (
       !match ||
       !Object.values(IMAGE_FOLDERS).includes(match[1]) ||
@@ -138,12 +145,15 @@ export class LocalMediaBackend implements RawMediaBackend {
     ) {
       throw new MediaObjectNotFoundError(relativeDir);
     }
-    await rm(path.join(this.rootDir, match[1], 'display', match[2], match[3], match[4]), { recursive: true, force: true });
+    await rm(path.join(this.rootDir, 'images', match[1], 'display', match[2], match[3], match[4]), {
+      recursive: true,
+      force: true,
+    });
   }
 
 
   async listQuarantine(): Promise<Array<{ id: string; modifiedAt: Date }>> {
-    const dir = path.join(this.rootDir, 'ingest', 'quarantine');
+    const dir = path.join(this.rootDir, 'system', 'ingest', 'quarantine');
     let entries;
     try {
       entries = await readdir(dir, { withFileTypes: true });
