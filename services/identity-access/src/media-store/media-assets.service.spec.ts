@@ -220,8 +220,8 @@ describe('MediaAssetsService', () => {
     });
 
     it('keeps an unchanged value, even an old base64 one or a Google photo', async () => {
-      await expect(service.acceptImageField(USER, 'data:image/png;base64,AAAA', 'data:image/png;base64,AAAA', ['avatar'])).resolves.toBeUndefined();
-      await expect(service.acceptImageField(USER, 'https://lh3.googleusercontent.com/a', 'https://lh3.googleusercontent.com/a', ['avatar'])).resolves.toBeUndefined();
+      await expect(service.acceptImageField(USER, 'data:image/png;base64,AAAA', 'data:image/png;base64,AAAA', ['avatar'])).resolves.toBe('data:image/png;base64,AAAA');
+      await expect(service.acceptImageField(USER, 'https://lh3.googleusercontent.com/a', 'https://lh3.googleusercontent.com/a', ['avatar'])).resolves.toBe('https://lh3.googleusercontent.com/a');
     });
 
     it('refuses new base64 images and outside links', async () => {
