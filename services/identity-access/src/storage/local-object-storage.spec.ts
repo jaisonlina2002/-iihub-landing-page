@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -165,6 +165,25 @@ describe('LocalObjectStorage', () => {
     it('returns nothing for an area whose directory is gone', async () => {
       await rm(path.join(root, 'infected'), { recursive: true });
       await expect(storage.list('infected')).resolves.toEqual([]);
+    });
+  });
+
+  describe('sharded areas (documents/<ab>/<cd>/<key>)', () => {
+    it('stores, reads, lists and removes objects in two shard levels', async () => {
+      const shardRoot = await mkdtemp(path.join(tmpdir(), 'iihub-shard-'));
+      try {
+        const sharded = new LocalObjectStorage(shardRoot, { clean: 'documents/post-documents' }, ['clean']);
+        await sharded.ensureLayout();
+        const key = randomUUID();
+        await sharded.put('clean', key, Readable.from([Buffer.from('doc')]));
+        const onDisk = path.join(shardRoot, 'documents', 'post-documents', key.slice(0, 2), key.slice(2, 4), key);
+        expect(await readFile(onDisk, 'utf8')).toBe('doc');
+        expect((await sharded.list('clean')).map((o) => o.key)).toEqual([key]);
+        await sharded.remove('clean', key);
+        expect(await sharded.exists('clean', key)).toBe(false);
+      } finally {
+        await rm(shardRoot, { recursive: true, force: true });
+      }
     });
   });
 });

@@ -56,31 +56,16 @@ jobs:
             exit 1
           fi
 
-      - name: Check required secrets
-        env:
-          SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
-          SSH_USER: ${{ secrets.STAGING_SSH_USER }}
-          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
-          SSH_KEY_B64: ${{ secrets.STAGING_SSH_KEY_B64 }}
+      # Staging holds people's data, so a deploy runs only from development.
+      # (The SSH secrets live in the protected `staging` environment, not in
+      # repository secrets: only the deploy job, after approval, can read them.
+      # A missing secret is reported there, at "Configure SSH".)
+      - name: Only from development
         run: |
-          missing=0
-          for name in SSH_HOST SSH_USER; do
-            if [ -z "${!name}" ]; then
-              echo "::error::Secret STAGING_SSH_${name#SSH_} is not set. Ask the Infra team."
-              missing=1
-            fi
-          done
-          # The key can be given as STAGING_SSH_KEY_B64 (the key file as one
-          # line of base64 - survives any copy/paste) or as STAGING_SSH_KEY.
-          if [ -z "$SSH_KEY" ] && [ -z "$SSH_KEY_B64" ]; then
-            echo "::error::Neither STAGING_SSH_KEY_B64 nor STAGING_SSH_KEY is set."
-            missing=1
-          fi
-          if [ "$missing" -ne 0 ]; then
-            echo "Add the secrets under Settings -> Secrets and variables -> Actions, then re-run."
+          if [ "${{ github.ref }}" != "refs/heads/development" ]; then
+            echo "::error::Deploys run only from development (this run is from ${{ github.ref }})."
             exit 1
           fi
-          echo "All staging secrets present."
 
       - name: Normalise the image name
         id: meta
@@ -161,8 +146,9 @@ jobs:
     needs: [preflight, build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Bound to a GitHub Environment so the box is protected by whatever
-    # approval rules Infra configures there.
+    # The `staging` environment holds the SSH secrets and requires the Super
+    # Admin's approval, from the development branch only. Nothing outside this
+    # job can read the deploy key.
     environment: staging
     steps:
       - name: Checkout Repository
