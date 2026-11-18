@@ -59,6 +59,9 @@ describe('attachment policy', () => {
   describe('TC_POST_007: accepted types', () => {
     it.each([
       ['report.pdf', MIME.pdf, () => PDF, 'application/pdf'],
+      // Browsers that cannot name a PDF declare it as a generic byte stream;
+      // the %PDF sniff, not the declaration, decides the type.
+      ['report.pdf', 'application/octet-stream', () => PDF, 'application/pdf'],
       ['photo.png', MIME.png, () => PNG, 'image/png'],
       ['photo.jpg', MIME.jpg, () => JPG, 'image/jpeg'],
       ['photo.JPEG', MIME.jpg, () => JPG, 'image/jpeg'],
@@ -115,7 +118,6 @@ describe('attachment policy', () => {
 
     it.each([
       ['an executable type on a .pdf', 'report.pdf', 'application/x-msdownload'],
-      ['octet-stream on a .pdf', 'report.pdf', 'application/octet-stream'],
       ['an image type on a .pdf', 'report.pdf', 'image/png'],
     ])('%s (declared type does not match)', async (_label, name, declared) => {
       await rejected(await upload(name, declared, PDF), ATTACHMENT_MESSAGES.UNSUPPORTED);

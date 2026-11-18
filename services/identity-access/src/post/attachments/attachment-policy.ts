@@ -35,6 +35,7 @@ export const ATTACHMENT_KINDS: Record<AttachmentKind, KindRule> = {
       'application/pdf',
       'application/x-pdf',
       'application/force-download',
+      'application/octet-stream',
       '',
     ],
     contentType: 'application/pdf',

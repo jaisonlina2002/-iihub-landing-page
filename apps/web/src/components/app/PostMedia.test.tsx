@@ -97,6 +97,16 @@ describe('PostMedia: whole pictures in the post, documents as the file count lin
     expect(screen.queryByRole('link', { name: /Open|Report/ })).toBeNull();
   });
 
+  it('shows a clean image whole and counts a clean PDF beside it as one file', () => {
+    media([img('a'), doc('d1', 'Report.pdf', 'application/pdf')]);
+    const pictures = within(screen.getByTestId('post-images')).getAllByRole('img');
+    expect(pictures).toHaveLength(1);
+    expect(pictures[0]).toHaveAttribute('src', attachmentUrl('p1', 'a'));
+    expect(pictures[0]).toHaveClass('object-contain');
+    expect(screen.getByText('1 file attached')).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /Report/ })).toBeNull();
+  });
+
   it('falls back to today’s cover picture and file count when the feed sends no list', () => {
     const { container, unmount } = media(undefined, { coverId: 'c1', attachmentCount: 3 });
     expect(container.querySelector('img')).toHaveAttribute('src', attachmentUrl('p1', 'c1'));
