@@ -630,7 +630,7 @@ describe('PostCard: the five-tab workspace', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Qualification' }), { target: { value: 'B.Tech' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Experience' }), { target: { value: '2 years' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'I built similar systems.' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send application' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(applyWithDetails).toHaveBeenCalledWith('p1', {
       name: 'Asha Rao',
       qualification: 'B.Tech',

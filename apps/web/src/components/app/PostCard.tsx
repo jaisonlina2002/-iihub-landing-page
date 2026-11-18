@@ -8,7 +8,6 @@ import { cardView, fieldText, patentDetailsOf, teamMembersOf, type CardFact, typ
 import { postTypeLabel } from "@/lib/posts/types";
 import { initialsOf } from "@/lib/text";
 
-import OpeningApplyButton from "./OpeningApplyButton";
 import Glyph from "./Glyph";
 import ProfileDrawer from "./ProfileDrawer";
 import PostAuthorsDrawer from "./PostAuthorsDrawer";
@@ -774,14 +773,6 @@ export default function PostCard({
             </span>
           ) : null}
         </div>
-        {/* One-click Apply on an individual's job or internship opening (OpeningApplyButton). */}
-        <OpeningApplyButton
-          postId={post.id}
-          postType={post.postType}
-          accountType={post.accountType}
-          mine={post.mine}
-          applied={post.applied}
-        />
       </div>
 
       {/* The left slide-over: the ONE profile drawer (the same one the

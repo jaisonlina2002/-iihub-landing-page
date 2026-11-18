@@ -695,7 +695,7 @@ export default function PostCardTabs({
                 onClick={() => void sendApplication()}
                 className={sendCls}
               >
-                {applyBusy ? "Sending…" : "Send application"}
+                {applyBusy ? "Sending…" : "Send"}
               </button>
             </div>
           )
