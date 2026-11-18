@@ -36,6 +36,7 @@ Domain: `academic_research` · Title label: “Project Title”
 | Thesis guide | `guide` | text | yes | — |
 | Team members | `teamMembers` | text | no | — |
 | Stage | `projectStatus` | select | yes | Literature review · Simulation · Prototype · Results ready |
+| IP protection status | `ip` | choice | yes | Open source · Ready for patent · Patented |
 | Benchmarks / results link | `results` | url | no | — |
 
 ## Thesis registry — `thesis`

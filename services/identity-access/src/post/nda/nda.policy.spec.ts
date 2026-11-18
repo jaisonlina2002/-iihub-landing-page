@@ -52,6 +52,7 @@ describe('what a locked viewer still sees', () => {
       googleDriveUrl: 'https://drive.example/folder',
       demoVideoUrl: 'https://video.example/demo',
       repo: 'x/y',
+      results: 'https://data.example/results',
       tags: 'ai,health', // never a detail: the feed carries tags separately
     });
 

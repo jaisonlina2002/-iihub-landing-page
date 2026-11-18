@@ -51,4 +51,5 @@ export const PROTECTED_DETAIL_KEYS = [
   'googleDriveUrl',
   'demoVideoUrl',
   'repo',
+  'results',
 ] as const;

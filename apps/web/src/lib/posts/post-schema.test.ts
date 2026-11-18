@@ -113,6 +113,13 @@ describe('Every filled field reaches the published post', () => {
     }
   });
 
+  it('gives PG projects an explicit IP status choice like UG STEM', () => {
+    const pgIp = schemaFor('pg_project').fields.find((f) => f.key === 'ip');
+    expect(pgIp).toEqual(expect.objectContaining({ label: 'IP protection status', kind: 'choice', required: true }));
+    const ugIp = schemaFor('ug_stem_project').fields.find((f) => f.key === 'ip');
+    expect(pgIp?.options).toEqual(ugIp?.options);
+  });
+
   it('shows a problem brief’s technical constraints and evaluation criteria', () => {
     const view = cardView('problem_statement', {
       constraints: 'Under 500 g and 5 W',

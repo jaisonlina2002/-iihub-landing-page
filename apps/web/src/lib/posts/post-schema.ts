@@ -204,6 +204,18 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
         hint: 'Shown on the author & team panel of the feed card. Leave empty for a solo project.',
       },
       { key: 'projectStatus', label: 'Stage', kind: 'select', required: true, options: ['Literature review', 'Simulation', 'Prototype', 'Results ready'] },
+      {
+        key: 'ip',
+        label: 'IP protection status',
+        kind: 'choice',
+        required: true,
+        wide: true,
+        options: [
+          { value: 'Open source', label: 'Open source', note: 'Repository and schematics open for collaboration.' },
+          { value: 'Ready for patent', label: 'Ready for patent', note: 'Technical files stay behind an NDA gate.' },
+          { value: 'Patented', label: 'Patented', note: 'A patent or provisional application number exists.' },
+        ],
+      },
       { key: 'results', label: 'Benchmarks / results link', kind: 'url', wide: true, placeholder: 'Link to benchmarks, data logs or a results folder' },
     ],
     card: {
