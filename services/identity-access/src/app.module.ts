@@ -15,6 +15,7 @@ import { AcademicModule } from './academic/academic.module';
 import { LogoModule } from './logo/logo.module';
 import { ApplicationsModule } from './applications/applications.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { MediaStoreModule } from './media-store/media-store.module';
 import { PostModule } from './post/post.module';
 import { AffiliationsModule } from './affiliations/affiliations.module';
 import { ProfileModule } from './profile/profile.module';
@@ -64,6 +65,7 @@ const observeModule = observeEnabled
     OrganisationModule,
     PlatformModule,
     PostModule,
+    MediaStoreModule,
     AccountModule,
     NotificationsModule,
     AlertsModule,

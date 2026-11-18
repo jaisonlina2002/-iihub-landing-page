@@ -56,6 +56,11 @@ const config: Config = {
   // DB-backed tests exceed 5s under load; keep room for parallel contention
   // while still failing fast on a genuine hang.
   testTimeout: 15_000,
+  // A worker that holds more than this after a test file is replaced by a
+  // fresh one. Native memory (the image tests decode a 48-megapixel image
+  // through sharp/libvips) otherwise stays with the worker and the next
+  // suite on it can run out of memory on CI's small runner.
+  workerIdleMemoryLimit: '768MB',
 };
 
 export default config;

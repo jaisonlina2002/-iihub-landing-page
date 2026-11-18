@@ -25,15 +25,31 @@ const isNotFound = (error: unknown) =>
  */
 export class LocalObjectStorage implements ObjectStorage {
   private readonly rootDir: string;
+  private readonly areaDirs: Record<StorageArea, string>;
 
-  constructor(rootDir: string) {
+  /**
+   * `areaDirs` places an area somewhere other than "<root>/<area>". The
+   * staging setup keeps quarantine and infected inside ingest/, which is a RAM
+   * disk: a file that has not passed the malware scan never touches the media
+   * disk. Default: one folder per area under the root.
+   */
+  constructor(rootDir: string, areaDirs: Partial<Record<StorageArea, string>> = {}) {
     this.rootDir = path.resolve(rootDir);
+    this.areaDirs = {
+      quarantine: areaDirs.quarantine ?? 'quarantine',
+      clean: areaDirs.clean ?? 'clean',
+      infected: areaDirs.infected ?? 'infected',
+    };
+  }
+
+  private dirOf(area: StorageArea): string {
+    return path.join(this.rootDir, ...this.areaDirs[area].split('/'));
   }
 
   /** Owner-only directories (ignored on Windows, which has no POSIX modes). */
   async ensureLayout(): Promise<void> {
     for (const area of STORAGE_AREAS) {
-      await mkdir(path.join(this.rootDir, area), { recursive: true, mode: 0o700 });
+      await mkdir(this.dirOf(area), { recursive: true, mode: 0o700 });
     }
   }
 
@@ -46,7 +62,7 @@ export class LocalObjectStorage implements ObjectStorage {
     if (!STORAGE_AREAS.includes(area) || !STORAGE_KEY_PATTERN.test(key)) {
       throw new InvalidStorageKeyError();
     }
-    const areaDir = path.join(this.rootDir, area);
+    const areaDir = this.dirOf(area);
     const fullPath = path.resolve(areaDir, key);
     if (path.dirname(fullPath) !== areaDir) throw new InvalidStorageKeyError();
     return fullPath;
@@ -113,7 +129,7 @@ export class LocalObjectStorage implements ObjectStorage {
   }
 
   async list(area: StorageArea): Promise<StoredObjectInfo[]> {
-    const areaDir = path.join(this.rootDir, area);
+    const areaDir = this.dirOf(area);
     let entries;
     try {
       entries = await readdir(areaDir, { withFileTypes: true });

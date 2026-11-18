@@ -81,6 +81,7 @@ model User {
   posts           Post[]
   postAttachments PostAttachment[]
   orgLogos        OrgLogo[]
+  mediaAssets     MediaAsset[]
   postLikes       PostLike[]
   postReshares    PostReshare[]
   postComments    PostComment[]
@@ -1002,4 +1003,44 @@ model AffiliationRemoval {
   @@id([accountType, accountId, userId])
   @@index([userId])
   @@map("affiliation_removals")
+}
+
+// ---------------------------------------------------------------------------
+// Media storage (docs/architecture/media, approved 18 Nov 2026).
+// Migration 20261118100000_media_assets.
+// ---------------------------------------------------------------------------
+
+/// One uploaded image (profile photo, cover, logo, post image). The bytes live
+/// in the media store, never in the database: the raw upload in
+/// ingest/quarantine (encrypted) until the worker scans and re-encodes it, then
+/// a private master (encrypted) and public display sizes.
+///   pending  -> ready | rejected       (worker)
+///   any      -> deleted                (replaced, removed, owner deleted)
+/// Deleted rows are purged by the worker after their files are removed.
+/// Retention: life of the item that uses it; account deletion sets
+/// owner_user_id NULL (FK ON DELETE SET NULL) and the worker purges the files.
+/// CHECKs and partial indexes are in the migration.
+model MediaAsset {
+  id           String    @id @db.Uuid
+  ownerUserId  String?   @map("owner_user_id") @db.Uuid
+  purpose      String    @db.VarChar(20)
+  status       String    @default("pending") @db.VarChar(10)
+  version      Int       @default(1)
+  width        Int?
+  height       Int?
+  widths       Int[]     @default([])
+  altText      String?   @map("alt_text") @db.VarChar(250)
+  crop         Json?
+  sourceBytes  Int       @map("source_bytes")
+  rejectReason String?   @map("reject_reason") @db.VarChar(30)
+  attempts     Int       @default(0)
+  lockedUntil  DateTime? @map("locked_until") @db.Timestamptz
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  processedAt  DateTime? @map("processed_at") @db.Timestamptz
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz
+
+  owner User? @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
+
+  @@index([ownerUserId])
+  @@map("media_assets")
 }

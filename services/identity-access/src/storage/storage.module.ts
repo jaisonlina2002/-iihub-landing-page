@@ -3,6 +3,7 @@ import path from 'node:path';
 import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { ClamdMalwareScanner } from './clamd-scanner';
 import { LocalObjectStorage } from './local-object-storage';
 import {
   MALWARE_SCANNER,
@@ -16,11 +17,21 @@ import { OBJECT_STORAGE } from './object-storage';
 export const STORAGE_CONFIG = 'STORAGE_CONFIG';
 
 export interface StorageConfig {
-  /** Holds the quarantine/, clean/ and infected/ areas. */
+  /** Holds the clean/ area; quarantine and infected live in ingest/. */
   rootDir: string;
   /** Where multer writes request bodies before they are validated. */
   incomingDir: string;
 }
+
+/**
+ * Unscanned and infected files stay inside ingest/ (a RAM disk on staging,
+ * see docker-compose.staging.yml): nothing that has not passed the malware
+ * scan is ever written to the media disk.
+ */
+export const LEGACY_AREA_DIRS = {
+  quarantine: 'ingest/documents',
+  infected: 'ingest/infected',
+} as const;
 
 /**
  * POST_ATTACHMENTS_DIR, relative to the service's working directory unless
@@ -33,7 +44,7 @@ export function storageConfigFrom(config: ConfigService): StorageConfig {
   const rootDir = path.resolve(
     config.get<string>('POST_ATTACHMENTS_DIR') || DEFAULT_POST_ATTACHMENTS_DIR,
   );
-  return { rootDir, incomingDir: path.join(rootDir, 'incoming') };
+  return { rootDir, incomingDir: path.join(rootDir, 'ingest', 'incoming') };
 }
 
 @Module({
@@ -43,7 +54,7 @@ export function storageConfigFrom(config: ConfigService): StorageConfig {
       provide: OBJECT_STORAGE,
       inject: [STORAGE_CONFIG],
       useFactory: async ({ rootDir }: StorageConfig) => {
-        const storage = new LocalObjectStorage(rootDir);
+        const storage = new LocalObjectStorage(rootDir, LEGACY_AREA_DIRS);
         await storage.ensureLayout();
         return storage;
       },
@@ -59,6 +70,14 @@ export function storageConfigFrom(config: ConfigService): StorageConfig {
           MALWARE_SCANNER: config.get<string>('MALWARE_SCANNER'),
           APP_ENV: config.get<string>('APP_ENV'),
         });
+        if (mode === 'clamd') {
+          const port = Number(config.get<string>('CLAMD_PORT') ?? 3310);
+          return new ClamdMalwareScanner({
+            host: config.get<string>('CLAMD_HOST') || 'clamav',
+            port: Number.isInteger(port) && port > 0 ? port : 3310,
+            timeoutMs: Number(config.get<string>('CLAMD_TIMEOUT_MS') ?? 60_000) || 60_000,
+          });
+        }
         new Logger('StorageModule').warn(
           mode === 'simulated-clean'
             ? 'Malware scanning is SIMULATED: uploads are treated as clean without being scanned. Not a production mode.'

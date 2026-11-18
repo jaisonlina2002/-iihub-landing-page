@@ -103,6 +103,12 @@ export class AccountDeletionService {
         await tx.userEducation.deleteMany({ where: { userId } });
         await tx.userEmployment.deleteMany({ where: { userId } });
         await tx.userResume.deleteMany({ where: { userId } });
+        // Their uploaded images (photo, cover, logos, post images): the rows
+        // are released here and the media worker removes the stored files.
+        await tx.mediaAsset.updateMany({
+          where: { ownerUserId: userId },
+          data: { ownerUserId: null, status: 'deleted', deletedAt: now },
+        });
         await tx.institutionMember.deleteMany({ where: { userId } });
         await tx.orgMember.deleteMany({ where: { userId } });
 

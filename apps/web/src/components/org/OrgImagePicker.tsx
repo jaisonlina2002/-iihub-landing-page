@@ -73,7 +73,7 @@ export default function OrgImagePicker({ name, logoUrl, coverUrl, onChange, prev
     setError(null);
     setBusy(kind);
     try {
-      const image = kind === 'logo' ? await fitAvatar(file) : await fitCover(file);
+      const image = kind === 'logo' ? await fitAvatar(file, 'org-logo') : await fitCover(file, 'org-cover');
       await apply(kind, image);
     } catch (failure) {
       setError(displayMessage(failure, 'We could not use that image. Try another.'));
