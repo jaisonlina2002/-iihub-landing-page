@@ -94,6 +94,13 @@ export interface AllowedType {
    */
   forbiddenInHead?: readonly Uint8Array[];
   /**
+   * The file must read as UTF-8 text: no invalid byte sequences and no control
+   * characters other than tab, line feed and carriage return in its first
+   * bytes. For kinds with no byte signature (CSV), so a binary file renamed
+   * ".csv" is refused.
+   */
+  textOnly?: boolean;
+  /**
    * Strings that must appear in the file's TAIL. An Office file keeps its
    * part list at the end, which is what tells a DOCX from a renamed ZIP.
    */
@@ -311,6 +318,21 @@ export const ATTACHMENT_TYPES: AllowedType[] = [
     ],
     archive: true,
   },
+  {
+    // CSV data files (added 19 Nov 2026). A CSV has no byte signature, so it
+    // is told apart by its name and by the absence of binary noise, like a
+    // plain-text resume. Browsers disagree on its declared type: Windows
+    // sends the old Excel type, others text/csv or text/plain.
+    mime: 'text/csv',
+    kind: 'csv',
+    extensions: ['csv'],
+    declaredTypes: ['text/csv', 'application/vnd.ms-excel', 'text/plain', 'application/csv', 'text/x-csv'],
+    requiredExtensions: ['csv'],
+    forbiddenInHead: [Buffer.from([0x00])],
+    textOnly: true,
+    signature: [],
+    hostileSignatures: [HOSTILE.php, HOSTILE.scriptTag],
+  },
 ];
 
 /** Post attachments: the test case's list, 50 MB, judged as archives too. */
@@ -476,6 +498,7 @@ export class UploadGuard {
       if (type.requiredExtensions && !type.requiredExtensions.includes(extension)) continue;
       if (!this.magicMatches(type, head)) continue;
       if (type.forbiddenInHead?.some((run) => sample.includes(Buffer.from(run)))) continue;
+      if (type.textOnly && !looksLikeText(sample)) continue;
       if (type.tailContains && !type.tailContains.every((needle) => tail.includes(needle))) continue;
       if (declaredMime && this.rules.requireDeclaredTypeMatch !== false) {
         const accepted = type.declaredTypes ?? [type.mime];
@@ -604,4 +627,23 @@ function extensionFor(type: AllowedType, displayFilename: string): string {
   const extFromName = (displayFilename.split('.').pop() ?? '').toLowerCase();
   if (type.extensions.includes(extFromName)) return extFromName;
   return type.extensions[0] as string;
+}
+
+/**
+ * True when the bytes read as UTF-8 text: valid sequences (a character cut off
+ * at the end of the sample is allowed) and no control characters other than
+ * tab, line feed and carriage return.
+ */
+export function looksLikeText(sample: Buffer): boolean {
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(sample, { stream: true });
+  } catch {
+    return false;
+  }
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if ((code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) || code === 0x7f) return false;
+  }
+  return true;
 }
