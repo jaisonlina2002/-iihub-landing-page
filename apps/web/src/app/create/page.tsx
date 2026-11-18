@@ -833,7 +833,7 @@ function CreatePostForm() {
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-white sm:bg-slate-900/60 sm:p-4 sm:backdrop-blur-sm">
         <section
           aria-labelledby="create-heading"
-          className="flex h-full w-full min-w-0 max-w-2xl flex-col overflow-hidden bg-white sm:h-auto sm:max-h-[92dvh] sm:rounded-2xl sm:border sm:border-slate-200 sm:shadow-2xl"
+          className="flex h-full w-full min-w-0 max-w-5xl flex-col overflow-hidden bg-white sm:h-auto sm:max-h-[92dvh] sm:rounded-2xl sm:border sm:border-slate-200 sm:shadow-2xl"
         >
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2.5 sm:items-start sm:border-0 sm:px-6 sm:pb-0 sm:pt-6">
             <div className="flex items-center gap-2">
@@ -998,10 +998,13 @@ function CreatePostForm() {
                   : "Step 2 of 2 · Add the details."}
             </p>
 
-            {/* Attachments first: a PDF, Word file or flyer image fills the form
-                below. PST-03 uploads take the real server post id from the PST-05
-                draft response; files picked before the first save start on it. */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
+            {/* One step-2 view in two columns: the fields on the left, the
+                attachment box on the right beside the post title. */}
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+              <div className="min-w-0 lg:sticky lg:top-0 lg:col-start-2 lg:row-start-1">
+                {/* A PDF, Word file or flyer image fills the form. PST-03 uploads
+                    take the real post id from the draft response. */}
+                <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-card">
               <AttachmentUploader postId={draft?.id ?? null} onDocumentText={handleDocumentText} />
 
               {docNote ? (
@@ -1049,8 +1052,10 @@ function CreatePostForm() {
                   ) : null}
                 </div>
               ) : null}
-            </div>
+                </div>
+              </div>
 
+              <div className="min-w-0 space-y-4">
             {/* The selected type's fields, rendered by the one schema renderer:
                 title, the type's own fields and the Description box. */}
             {selectedType ? (
@@ -1242,17 +1247,17 @@ function CreatePostForm() {
                 </label>
                 <textarea
                   id="post-body"
-                  rows={7}
+                  rows={3}
                   value={body}
                   maxLength={5000}
-                  placeholder="What is this project about?"
+                  placeholder="What is this post about?"
                   aria-invalid={fieldErrors.description ? true : undefined}
                   aria-describedby={fieldErrors.description ? "description-error" : undefined}
                   onChange={(e) => {
                     setValue("body", e.target.value);
                     clearField("description");
                   }}
-                  className="mt-1 w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                  className="mt-1 w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2 text-[13px] leading-5 text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
                 />
                 {fieldErrors.description ? (
                   <p id="description-error" className="mt-1 text-xs font-medium text-rose-600">
@@ -1397,6 +1402,8 @@ function CreatePostForm() {
                 placeholder="robotics, iot, agriculture"
                 className="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs text-slate-900 outline-none placeholder:text-slate-400 focus:ring-0"
               />
+            </div>
+              </div>
             </div>
           </div>
 

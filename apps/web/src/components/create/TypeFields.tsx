@@ -132,7 +132,7 @@ function FieldControl({
         role="radiogroup"
         aria-labelledby={`${id}-label`}
         aria-describedby={described}
-        className="mt-1.5 grid grid-cols-1 gap-2.5 sm:grid-cols-3"
+        className="mt-1 grid grid-cols-1 gap-1.5 sm:grid-cols-3"
       >
         {field.options.map((option) => (
           <label key={option.value} className="relative block cursor-pointer">
@@ -144,10 +144,10 @@ function FieldControl({
               onChange={() => onChange(option.value)}
               className="peer sr-only"
             />
-            <span className="flex h-full flex-col gap-1 rounded-xl border-2 border-[#E2E8F0] bg-white p-3.5 pr-9 transition-colors hover:border-[#c3c0ff] peer-checked:border-[#4f46e5] peer-checked:bg-primary-soft peer-focus-visible:ring-4 peer-focus-visible:ring-[#4f46e5]/20 peer-checked:[&_[data-dot]]:border-[#4f46e5] peer-checked:[&_[data-dot]]:bg-[#4f46e5] peer-checked:[&_[data-dot]]:shadow-[inset_0_0_0_3px_#fff]">
-              <span data-dot aria-hidden="true" className="absolute right-3 top-3 h-4 w-4 rounded-full border-2 border-[#c7c4d8] bg-white" />
-              <span className="text-sm font-semibold text-ink">{option.label}</span>
-              <span className="text-xs leading-4 text-muted">{option.note}</span>
+            <span className="flex h-full flex-col gap-0.5 rounded-lg border border-[#E2E8F0] bg-white p-2 pr-6 transition-colors hover:border-[#c3c0ff] peer-checked:border-[#4f46e5] peer-checked:bg-primary-soft peer-focus-visible:ring-4 peer-focus-visible:ring-[#4f46e5]/20 peer-checked:[&_[data-dot]]:border-[#4f46e5] peer-checked:[&_[data-dot]]:bg-[#4f46e5] peer-checked:[&_[data-dot]]:shadow-[inset_0_0_0_2px_#fff]">
+              <span data-dot aria-hidden="true" className="absolute right-2 top-2 h-3 w-3 rounded-full border border-[#c7c4d8] bg-white" />
+              <span className="text-xs font-semibold text-ink">{option.label}</span>
+              <span className="text-[11px] leading-3 text-muted">{option.note}</span>
             </span>
           </label>
         ))}
