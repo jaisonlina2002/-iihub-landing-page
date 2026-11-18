@@ -25,7 +25,7 @@ CREATE TABLE "media_assets" (
   "deleted_at"    TIMESTAMPTZ,
   CONSTRAINT "media_assets_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "media_assets_owner_user_id_fkey" FOREIGN KEY ("owner_user_id")
-    REFERENCES "users" ("id") ON DELETE SET NULL ON UPDATE CASCADE,
+    REFERENCES "users" ("user_id") ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT "media_assets_purpose_check" CHECK ("purpose" IN
     ('avatar', 'cover', 'org-logo', 'org-cover', 'inst-logo', 'inst-cover', 'post-image')),
   CONSTRAINT "media_assets_status_check" CHECK ("status" IN ('pending', 'ready', 'rejected', 'deleted')),
