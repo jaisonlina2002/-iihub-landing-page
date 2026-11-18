@@ -9,8 +9,21 @@ function Probe({ onSignOut }: { onSignOut?: () => void } = {}) {
 
 const MINUTE = 60 * 1000;
 
+class MockBroadcastChannel {
+  static instances: MockBroadcastChannel[] = [];
+  name: string;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  postMessage = jest.fn();
+  close = jest.fn();
+  constructor(name: string) {
+    this.name = name;
+    MockBroadcastChannel.instances.push(this);
+  }
+}
+
 describe('useSessionKeepAlive: stay signed in while someone is using the screen', () => {
   const fetchMock = jest.fn();
+  const originalBroadcastChannel = global.BroadcastChannel;
 
   beforeEach(() => {
     jest.useFakeTimers();
@@ -18,8 +31,18 @@ describe('useSessionKeepAlive: stay signed in while someone is using the screen'
     fetchMock.mockReset();
     fetchMock.mockResolvedValue({ ok: true });
     global.fetch = fetchMock as unknown as typeof fetch;
+    MockBroadcastChannel.instances = [];
+    (global as unknown as { BroadcastChannel: typeof BroadcastChannel }).BroadcastChannel =
+      MockBroadcastChannel as unknown as typeof BroadcastChannel;
   });
-  afterEach(() => jest.useRealTimers());
+  afterEach(() => {
+    jest.useRealTimers();
+    if (originalBroadcastChannel) {
+      (global as unknown as { BroadcastChannel: typeof BroadcastChannel }).BroadcastChannel = originalBroadcastChannel;
+    } else {
+      delete (global as unknown as { BroadcastChannel?: typeof BroadcastChannel }).BroadcastChannel;
+    }
+  });
 
   const refreshCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/api/auth/refresh'));
   const activityCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/api/session/activity'));
@@ -142,5 +165,16 @@ describe('useSessionKeepAlive: stay signed in while someone is using the screen'
       jest.advanceTimersByTime(IDLE_TIMEOUT_MS - IDLE_WARNING_MS);
     });
     expect(screen.getByTestId('state')).toHaveTextContent('ok');
+  });
+
+  it('TC_SESS_011: signing out in one tab signs out all open tabs', async () => {
+    const onSignOut = jest.fn();
+    render(<Probe onSignOut={onSignOut} />);
+    expect(MockBroadcastChannel.instances.length).toBeGreaterThan(0);
+    const channel = MockBroadcastChannel.instances[0];
+    await act(async () => {
+      channel.onmessage?.({ data: { type: 'signout' } } as MessageEvent);
+    });
+    expect(onSignOut).toHaveBeenCalled();
   });
 });

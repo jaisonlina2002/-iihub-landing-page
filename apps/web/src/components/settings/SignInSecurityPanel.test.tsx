@@ -165,4 +165,28 @@ describe('SignInSecurityPanel: where you are signed in, and what you can do', ()
     expect(screen.getByText(/60 minutes without real activity/)).toBeInTheDocument();
     expect(screen.getByText(/never lasts longer than 30 days/)).toBeInTheDocument();
   });
+
+  it('TC_SESS_012: warns when this sign-in is within a day of the 30-day limit', async () => {
+    const now = new Date('2026-11-30T12:00:00.000Z').getTime();
+    const dateNowSpy = jest.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      const createdAt = new Date(now - 29 * 24 * 60 * 60 * 1000 - 12 * 60 * 60 * 1000).toISOString();
+      fetchSessions.mockResolvedValue([
+        {
+          id: 's-1',
+          deviceId: 'd-1',
+          device: 'Chrome on Windows',
+          maskedIp: '203.0.113.x',
+          createdAt,
+          lastSeenAt: '2026-11-30T11:00:00.000Z',
+          current: true,
+        },
+      ]);
+      render(<SignInSecurityPanel />);
+      await settle(() => expect(screen.getByText(/This sign-in ends in about/i)).toBeInTheDocument());
+      expect(screen.getByText(/Sign in again then to keep it going/i)).toBeInTheDocument();
+    } finally {
+      dateNowSpy.mockRestore();
+    }
+  });
 });
