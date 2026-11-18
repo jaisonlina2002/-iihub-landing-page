@@ -158,6 +158,11 @@ services:
       # A real malware scanner (the clamav service below). Uploads wait in
       # quarantine while it starts, and are never served unscanned.
       MALWARE_SCANNER: ${MALWARE_SCANNER:-clamd}
+      # Images are decoded in the isolated media-processor container, never in
+      # the API process (a crafted image that breaks the decoder lands in a
+      # box with no secrets). MEDIA_PROCESSOR_TOKEN: openssl rand -hex 32.
+      MEDIA_PROCESSOR_URL: http://media-processor:4100
+      MEDIA_PROCESSOR_TOKEN: ${MEDIA_PROCESSOR_TOKEN:?Set MEDIA_PROCESSOR_TOKEN in .env (openssl rand -hex 32)}
       CLAMD_HOST: clamav
       CLAMD_PORT: 3310
       # Staging lets testers use open mailboxes such as name@yopmail.com for
@@ -196,6 +201,40 @@ services:
       start_period: 60s
     networks:
       - i2hub-net
+      - media-net
+
+  # Decodes and re-encodes uploaded images, and nothing else. Same image as the
+  # API, different entry point. It gets NO database password, NO encryption
+  # key, NO media disk and NO internet: only the internal media-net, which
+  # only the API also joins. Read-only filesystem, no Linux capabilities,
+  # capped memory and processes. If a crafted image ever exploits the image
+  # library, it runs here, with nothing to steal and nowhere to send it.
+  media-processor:
+    image: ${API_IMAGE:?API_IMAGE is set by the deploy workflow}
+    container_name: i2hub-media-processor
+    restart: unless-stopped
+    command: ["node", "dist/media-processor/main"]
+    environment:
+      NODE_ENV: production
+      PORT: 4100
+      MEDIA_PROCESSOR_TOKEN: ${MEDIA_PROCESSOR_TOKEN:?Set MEDIA_PROCESSOR_TOKEN in .env (openssl rand -hex 32)}
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:4100/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - media-net
 
   # Malware scanner for uploads. The API streams each file to it over the
   # internal network (clamd INSTREAM); it has no access to the media disk.
@@ -238,4 +277,8 @@ volumes:
   clamav_db:
 
 networks:
+  # The API <-> media-processor link only. `internal`: no route to the
+  # internet, so a compromised processor cannot send anything out.
+  media-net:
+    internal: true
   i2hub-net:

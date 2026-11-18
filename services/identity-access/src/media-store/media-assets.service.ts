@@ -10,6 +10,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
@@ -17,7 +18,8 @@ import {
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MALWARE_SCANNER, type MalwareScanner } from '../storage/malware-scanner';
-import { IMAGE_RULES, ImageRejectedError, parseCrop, processImage, sniffImageType } from './image-processing';
+import { IMAGE_RULES, ImageRejectedError, parseCrop, sniffImageType } from './image-processing';
+import { IMAGE_PROCESSOR, type ImageProcessor, ImageProcessorUnavailableError, LocalImageProcessor } from './image-processor';
 import { KeyProviderUnavailableError } from './key-provider';
 import {
   IMAGE_PURPOSES,
@@ -143,6 +145,9 @@ export class MediaAssetsService {
     @Inject(MEDIA_STORE) private readonly store: MediaStore,
     @Inject(MEDIA_CONFIG) private readonly config: MediaConfig,
     @Inject(MALWARE_SCANNER) private readonly scanner: MalwareScanner,
+    // The isolated media-processor container on staging/production; in-process
+    // in development (and in unit tests that do not pass one).
+    @Optional() @Inject(IMAGE_PROCESSOR) private readonly processor: ImageProcessor = new LocalImageProcessor(),
   ) {}
 
   // ---------------------------------------------------------------- upload
@@ -383,7 +388,7 @@ export class MediaAssetsService {
 
     try {
       const crop = parseCrop(job.crop);
-      const image = await processImage(raw, purpose, crop);
+      const image = await this.processor.process(raw, purpose, crop);
       await this.store.put(privateMasterPath(purpose, job.id), image.master);
       for (const variant of image.variants) {
         await this.store.put(publicVariantPath(job.id, job.version, variant.width), variant.content);
@@ -405,6 +410,14 @@ export class MediaAssetsService {
       else this.logger.log(`media.process.ready purpose=${purpose} variants=${image.variants.length}`);
     } catch (error) {
       if (error instanceof ImageRejectedError) return this.finishRejected(job.id, error.reason);
+      if (error instanceof ImageProcessorUnavailableError) {
+        // The processor container is down or restarting: wait for it, like
+        // an unavailable scanner, instead of burning processing attempts.
+        this.logger.warn(`media.process.processor_unavailable id=${job.id}`);
+        if (job.attempts >= MAX_SCAN_ATTEMPTS) return this.finishRejected(job.id, 'processing_failed');
+        await this.release(job.id);
+        return;
+      }
       this.logger.warn(`media.process.failed id=${job.id} reason=${(error as Error).message.slice(0, 80)}`);
       if (job.attempts >= MAX_PROCESSING_ATTEMPTS) return this.finishRejected(job.id, 'processing_failed');
       await this.release(job.id);

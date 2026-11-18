@@ -43,3 +43,64 @@ Started 18 Nov 2026, after you approved Documents 1 and 2 and chose to drop the 
 | 5 | **Private file serving** | Audit row per private download, 5-minute signed download links, per-account download alerts |
 | 6 | **Production backend** | Cloud Storage backend for `RawMediaBackend`, buckets and IAM per Document 2 §4/§6, Delhi replica, KMS key ring, Privileged Access Manager entitlements |
 | 7 | **Checks** | Restore test runbook, load test at 100k-user volumes, security test pass (upload abuse, SSRF, permissions) |
+
+## Security fixes after the attacker review (18 Nov 2026)
+
+| Weakness | Fix | Where |
+|---|---|---|
+| Images decoded inside the API process (a decoder exploit would reach the database password and the key) | Decoding moved to a separate **media-processor** container: same image, `node dist/media-processor/main`, no database password, no key, no media disk, read-only filesystem, all capabilities dropped, 1 GB memory and 64 processes cap. It sits on the `internal` network `media-net`, which only the API also joins, so it has no route to the internet. Calls are authenticated with `MEDIA_PROCESSOR_TOKEN`. If it is down, images wait; they are never accepted unprocessed | `media-store/image-processor.ts`, `media-processor/main.ts`, `docker-compose.staging.yml` |
+| No HSTS on the media host | `Strict-Transport-Security` on every image | `deploy/staging/Caddyfile` |
+| Hotlinking (other sites embedding our images) | Any request whose `Referer` is not our web host gets 403; requests with no Referer are allowed | `deploy/staging/Caddyfile` |
+| Encryption key in `.env` | Move to Cloud KMS (steps below). The code already supports it (`MEDIA_KMS_KEY`) | Google Cloud |
+
+Still open:
+- **Images of private profiles and restricted posts**: these are to move behind the API (option A), done with the post-images slice.
+- **Private-download audit**: slice 5.
+- **Per-IP rate limit on the media host**: stock Caddy has none. It needs a custom Caddy build with a rate-limit module, or a load balancer with Cloud Armor in production.
+
+### Before the next deploy
+
+On the VM, add the processor token once:
+
+```bash
+cd ~/i2hub-staging && grep -q '^MEDIA_PROCESSOR_TOKEN=' .env || echo "MEDIA_PROCESSOR_TOKEN=$(openssl rand -hex 32)" >> .env
+```
+
+Without it, `docker compose` refuses to start and names the missing variable.
+
+### Moving the key to Cloud KMS (replaces MEDIA_KEK)
+
+Run where `gcloud` is signed in as a project owner. `<PROJECT>` is the staging project id, `<VM>` the staging VM name.
+
+```bash
+gcloud services enable cloudkms.googleapis.com --project=<PROJECT>
+gcloud kms keyrings create i2hub-media --location=asia-south1 --project=<PROJECT>
+gcloud kms keys create media-private-kek --keyring=i2hub-media --location=asia-south1   --purpose=encryption --rotation-period=90d --next-rotation-time=$(date -u -d '+90 days' +%Y-%m-%dT%H:%M:%SZ) --project=<PROJECT>
+```
+
+Use a **dedicated service account** for the VM that can only use this key:
+
+```bash
+gcloud iam service-accounts create i2hub-staging-api --display-name="I2HUB staging API" --project=<PROJECT>
+gcloud kms keys add-iam-policy-binding media-private-kek --keyring=i2hub-media --location=asia-south1   --member=serviceAccount:i2hub-staging-api@<PROJECT>.iam.gserviceaccount.com   --role=roles/cloudkms.cryptoKeyEncrypterDecrypter --project=<PROJECT>
+```
+
+Attach it to the VM. The VM must be stopped, and the `cloud-platform` scope is needed for KMS:
+
+```bash
+gcloud compute instances stop <VM> --zone=asia-south1-a
+gcloud compute instances set-service-account <VM> --zone=asia-south1-a   --service-account=i2hub-staging-api@<PROJECT>.iam.gserviceaccount.com --scopes=cloud-platform
+gcloud compute instances start <VM> --zone=asia-south1-a
+```
+
+Then in `~/i2hub-staging/.env`:
+
+```
+MEDIA_KMS_KEY=projects/<PROJECT>/locations/asia-south1/keyRings/i2hub-media/cryptoKeys/media-private-kek
+```
+
+and redeploy.
+
+- **Existing files:** files already encrypted with `MEDIA_KEK` must be re-encrypted (a small migration script, to write) or deleted. Staging holds test data only, so clearing `/srv/media/private` and `/srv/media/ingest` is acceptable there.
+- **Turn on Data Access audit logs for Cloud KMS**, so every use of the key is recorded.
+- **Known limit on a single VM:** every container that can reach the VM's metadata server can obtain the VM's token, and with it use the key. The media-processor cannot (it has no route out); the others can. In production, give the API its own identity instead: Cloud Run's per-service identity, or GKE Workload Identity.

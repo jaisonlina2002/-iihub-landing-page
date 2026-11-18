@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
-import { Module } from '@nestjs/common';
+import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { MulterModule } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
@@ -10,6 +10,7 @@ import { diskStorage } from 'multer';
 import { RateLimitModule } from '../rate-limit/rate-limit.module';
 import { StorageModule } from '../storage/storage.module';
 import { IMAGE_RULES } from './image-processing';
+import { IMAGE_PROCESSOR, type ImageProcessor, LocalImageProcessor, RemoteImageProcessor } from './image-processor';
 import { KEY_PROVIDER, type KeyProvider, keyProviderFromEnv } from './key-provider';
 import { MEDIA_CONFIG, MEDIA_STORE, type MediaConfig, MediaAssetsService } from './media-assets.service';
 import { MediaPublicController } from './media-public.controller';
@@ -33,6 +34,23 @@ export function mediaConfigFrom(config: ConfigService): MediaConfig {
 function refuseRatio(config: ConfigService): number {
   const value = Number(config.get<string>('MEDIA_REFUSE_UPLOADS_AT') ?? 0.9);
   return value > 0 && value <= 1 ? value : 0.9;
+}
+
+/**
+ * MEDIA_PROCESSOR_URL set: images are decoded in the isolated media-processor
+ * container (staging, production). Unset: in-process, for development.
+ */
+export function imageProcessorFrom(config: ConfigService): ImageProcessor {
+  const url = (config.get<string>('MEDIA_PROCESSOR_URL') ?? '').trim();
+  const token = (config.get<string>('MEDIA_PROCESSOR_TOKEN') ?? '').trim();
+  const appEnv = (config.get<string>('APP_ENV') ?? '').trim().toLowerCase();
+  if (url && token) return new RemoteImageProcessor(url, token);
+  if (appEnv === 'staging' || appEnv === 'production') {
+    new Logger('MediaStoreModule').warn(
+      'Images are decoded INSIDE the API process (MEDIA_PROCESSOR_URL/TOKEN not set). Use the media-processor container.',
+    );
+  }
+  return new LocalImageProcessor();
 }
 
 @Module({
@@ -70,6 +88,11 @@ function refuseRatio(config: ConfigService): number {
         await backend.ensureLayout();
         return new MediaStore(backend, keys, { refuseUploadsAtRatio: refuseRatio(config) });
       },
+    },
+    {
+      provide: IMAGE_PROCESSOR,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService): ImageProcessor => imageProcessorFrom(config),
     },
     MediaAssetsService,
     MediaWorkerService,
