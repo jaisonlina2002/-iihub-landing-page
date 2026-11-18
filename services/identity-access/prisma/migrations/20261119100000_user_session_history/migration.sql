@@ -1,4 +1,4 @@
-﻿-- M2-6-16C: session end history (why sessions ended). Sessions live in Redis;
+-- M2-6-16C: session end history (why sessions ended). Sessions live in Redis;
 -- this table records each ended session with its reason for 90 days.
 
 CREATE TABLE IF NOT EXISTS "user_sessions" (
