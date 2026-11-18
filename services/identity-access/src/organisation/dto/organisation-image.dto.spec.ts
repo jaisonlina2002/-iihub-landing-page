@@ -25,9 +25,11 @@ describe('organisation logo and cover DTOs', () => {
     expect(await validate(empty)).toHaveLength(0);
   });
 
-  it('refuses a link, an SVG and anything that is not an image data URL', async () => {
+  // An https link passes the shape check: OrganisationProfileService then
+  // accepts it only when it is one of the admin's own uploaded images.
+  it('refuses an SVG, a plain-http link and anything that is not an image', async () => {
     for (const image of [
-      'https://example.com/logo.png',
+      'http://example.com/logo.png',
       'data:image/svg+xml;base64,AAAA',
       'data:text/html;base64,AAAA',
       'javascript:alert(1)',

@@ -3,6 +3,7 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  Optional,
 } from '@nestjs/common';
 
 import { Prisma } from '../generated/prisma/client';
@@ -14,6 +15,7 @@ import type { ProfilePrivacyDto } from './dto/profile-privacy.dto';
 import type { ProfileStep3Dto } from './dto/profile-step-3.dto';
 import { PROFILE_LIMITS, PROFILE_MESSAGES } from './profile.constants';
 import { AffiliationsService } from '../affiliations/affiliations.service';
+import { MediaAssetsService } from '../media-store/media-assets.service';
 
 interface SetupRow {
   username: string;
@@ -209,6 +211,9 @@ export class ProfileService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly affiliations: AffiliationsService,
+    // Optional only so older unit tests can build the service without it;
+    // ProfileModule always provides it.
+    @Optional() private readonly media?: MediaAssetsService,
   ) {}
 
   /** The whole setup state, so each step can save and reload. */
@@ -236,7 +241,7 @@ export class ProfileService {
   async saveStep1(userId: string, dto: ProfileStep1Dto) {
     const current = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { username: true, usernameChangedAt: true, dateOfBirth: true, createdAt: true },
+      select: { username: true, usernameChangedAt: true, dateOfBirth: true, createdAt: true, avatarUrl: true },
     });
 
     if (!current) {
@@ -291,7 +296,12 @@ export class ProfileService {
     }
     if (dto.location !== undefined) data.location = dto.location;
     if (dto.about !== undefined) data.bio = dto.about;
-    if (dto.avatarUrl !== undefined) data.avatarUrl = dto.avatarUrl;
+    if (dto.avatarUrl !== undefined) {
+      const accepted = this.media
+        ? await this.media.acceptImageField(userId, dto.avatarUrl, current.avatarUrl, ['avatar'])
+        : dto.avatarUrl;
+      data.avatarUrl = accepted ?? null;
+    }
     if (dto.personas !== undefined) data.accountRole = dto.personas;
 
     if (Object.keys(data).length > 0) {
@@ -601,6 +611,10 @@ export class ProfileService {
     userId: string,
     cover: string | null | undefined,
   ): Promise<{ coverUrl: string | null }> {
+    if (this.media && cover !== undefined) {
+      const current = await this.prisma.user.findUnique({ where: { id: userId }, select: { coverUrl: true } });
+      cover = await this.media.acceptImageField(userId, cover, current?.coverUrl, ['cover']);
+    }
     const updated = await this.prisma.user.update({
       where: { id: userId },
       data: { coverUrl: cover ?? null },
