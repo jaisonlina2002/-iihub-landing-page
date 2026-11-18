@@ -37,6 +37,15 @@ COPY prisma ./prisma
 
 RUN npm ci --omit=dev --ignore-scripts
 
+# --ignore-scripts skips the step that downloads Prisma's engines, so they
+# are fetched here, at build time, as root. The container runs as uid 10001
+# and cannot (and must not) write into node_modules at runtime; without this,
+# `prisma migrate deploy` in the deploy job fails with
+# "Can't write to /app/node_modules/@prisma/engines". No telemetry or update
+# checks at runtime either.
+ENV CHECKPOINT_DISABLE=1 PRISMA_HIDE_UPDATE_MESSAGE=1
+RUN npx prisma version
+
 COPY --from=builder /app/dist ./dist
 
 # Cities for Active sessions: the DB-IP "IP to City Lite" database (CC BY 4.0),
