@@ -83,7 +83,7 @@ interface PublishedAttachment {
   fileName: string;
   contentType: string;
   access: string;
-  post: { id: string; accountType: string; accountId: string; title: string | null; details: unknown };
+  post: { id: string; postType: string; accountType: string; accountId: string; title: string | null; details: unknown };
 }
 
 export interface DocumentFile extends Omit<AttachmentDownload, 'content'> {
@@ -442,7 +442,7 @@ export class DocumentAccessService {
         fileName: true,
         contentType: true,
         access: true,
-        post: { select: { id: true, accountType: true, accountId: true, title: true, status: true, deletedAt: true, details: true } },
+        post: { select: { id: true, postType: true, accountType: true, accountId: true, title: true, status: true, deletedAt: true, details: true } },
       },
     });
     if (!row || !canViewPublished('', row.post)) throw new NotFoundException(ATTACHMENT_ERRORS.NOT_FOUND);

@@ -376,6 +376,7 @@ describe('FeedService - the NDA gate (objective #5)', () => {
   const gatedRow = (over: Partial<Row> = {}) =>
     row({
       id: uuid(3),
+      postType: 'ug_stem_project', // Research category - eligible for the NDA gate
       body: 'The sensitive technical description.',
       details: GATED_DETAILS,
       ...over,
@@ -460,6 +461,7 @@ describe('FeedService - the NDA gate (objective #5)', () => {
   it('a locked viewer gets 403 on the file route, an approved one goes through', async () => {
     g.prisma.post.findFirst.mockResolvedValue({
       id: uuid(3),
+      postType: 'ug_stem_project',
       accountType: 'individual',
       accountId: 'author-1',
       status: 'published',

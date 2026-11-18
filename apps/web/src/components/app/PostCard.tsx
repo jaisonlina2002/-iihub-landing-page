@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 
 import { feedTags, type FeedPost } from "@/lib/api/feed";
 import { fetchPostDetail, setLike } from "@/lib/api/engagement";
-import { cardView, fieldText, teamMembersOf, type CardFact, type CardView } from "@/lib/posts/post-schema";
+import { cardView, fieldText, patentDetailsOf, teamMembersOf, type CardFact, type CardView } from "@/lib/posts/post-schema";
 import { postTypeLabel } from "@/lib/posts/types";
 import { initialsOf } from "@/lib/text";
 
@@ -15,7 +15,7 @@ import PostAuthorsDrawer from "./PostAuthorsDrawer";
 import PostCardTabs from "./PostCardTabs";
 import PostOptionsMenu from "./PostOptionsMenu";
 import PostMedia from "./PostMedia";
-import { ArrowRight, CalendarDays, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Timer, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, ChevronDown, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Timer, Users } from "lucide-react";
 import { formatDate } from "@/lib/preferences";
 
 /**
@@ -54,6 +54,7 @@ const PATH = {
   coins: "M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6",
   heart: "M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2 0 3.6 1 5.4 3 1.8-2 3.4-3 5.4-3 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21z",
   event: "M7 3v3M17 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1z",
+  shield: "M12 3l6 3v5c0 4.4-3.4 8.2-6 9-2.6-.8-6-4.6-6-9V6l6-3z",
   arrow: "M5 12h14M13 6l6 6-6 6",
 } as const;
 
@@ -240,6 +241,14 @@ export default function PostCard({
   const typeName = postTypeLabel(post.postType) ?? post.postType;
   const look = LOOKS[post.postType] ?? FALLBACK_LOOK;
   const view = cardView(post.postType, post.details);
+  // The public patent record of a patented post: a short line under the
+  // description that opens on request. The technical body and files stay
+  // behind the NDA gate; the register details are public.
+  const patentRecord = patentDetailsOf(post.details);
+  const [patentOpen, setPatentOpen] = useState(false);
+  const patentSummary = [post.details["patentNumber"], post.details["patentApplicationStatus"]]
+    .filter((part) => typeof part === "string" && part.trim() !== "")
+    .join(" · ");
   // The left profile drawer: the author block opens the author's full
   // profile, the "Team Project" badge the team (one member goes straight to
   // that profile, several show the list). It closes on its ✕, a click
@@ -538,6 +547,41 @@ export default function PostCard({
           </h3>
           {excerpt ? <PostText postId={post.id} excerpt={excerpt} truncated={truncated} /> : null}
         </div>
+
+        {/* Patent record - one small, folded line below the description; the
+            five register details open on request. Public by definition; the
+            technical body and the files stay behind the NDA gate. */}
+        {patentRecord.length > 0 ? (
+          <section aria-label="Patent record" className="w-full">
+            <button
+              type="button"
+              aria-expanded={patentOpen}
+              onClick={() => setPatentOpen((open) => !open)}
+              className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded text-[11px] leading-4 text-muted transition-colors hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Glyph d={PATH.shield} className="h-3.5 w-3.5 shrink-0 text-rose-600/80" />
+              <span className="shrink-0 font-semibold text-ink/80">Patent record</span>
+              {patentOpen || patentSummary === "" ? null : (
+                <span className="min-w-0 truncate">{patentSummary}</span>
+              )}
+              <ChevronDown
+                className={`h-3.5 w-3.5 shrink-0 transition-transform ${patentOpen ? "rotate-180" : ""}`}
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+            </button>
+            {patentOpen ? (
+              <dl className="mt-1.5 grid grid-cols-1 gap-x-6 gap-y-1.5 border-l-2 border-[#E2E8F0] pl-2.5 sm:grid-cols-2">
+                {patentRecord.map((item) => (
+                  <div key={item.label} className="flex min-w-0 flex-col">
+                    <dt className="text-[10px] uppercase tracking-wide text-muted">{item.label}</dt>
+                    <dd className="break-words text-xs font-medium leading-4 text-ink">{item.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
+          </section>
+        ) : null}
 
         {/* Pictures straight in the post, below its text and never cropped;
             documents are counted here and listed in Code & Document Hub.

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { ApiError } from '@/lib/api/client';
+import { PATENT_READINESS_POINTS } from '@/lib/posts/patent-readiness';
 import CreatePostPage from './page';
 
 const push = jest.fn();
@@ -21,7 +22,7 @@ jest.mock('@/lib/posts/credits', () => ({
 }));
 
 // The catalog comes from PST-02, never a hardcoded list, so the tests feed
-// the page the agreed 15 types and 4 domains.
+// the page the agreed 16 types and 4 domains.
 jest.mock('@/lib/api/posts', () => ({
   fetchPostCatalog: jest.fn(),
 }));
@@ -83,6 +84,7 @@ const CATALOG = {
     { id: 'research_paper', label: 'Research Paper', domain: 'academic_research' },
     { id: 'startup_idea', label: 'Startup Idea', domain: 'ventures_innovation' },
     { id: 'startup_venture', label: 'Startup Venture', domain: 'ventures_innovation' },
+    { id: 'event', label: 'Event', domain: 'ventures_innovation' },
     { id: 'internship_opening', label: 'Internship Opening', domain: 'talent_opportunities' },
     { id: 'job_opening', label: 'Job Opening', domain: 'talent_opportunities' },
     { id: 'freelance_gig', label: 'Freelance Gig', domain: 'talent_opportunities' },
@@ -255,7 +257,7 @@ describe('Create post', () => {
     render(<CreatePostPage />);
     expect(screen.getByRole('heading', { name: 'Create a Post' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Close' })).toHaveAttribute('href', '/feed');
-    expect(await typeTiles()).toHaveLength(15); // one pill per type, the agreed catalog
+    expect(await typeTiles()).toHaveLength(16); // one pill per type, the agreed catalog
     const step1 = screen.getByRole('region', { name: 'Post type' });
     expect(within(step1).getAllByRole('group')).toHaveLength(4); // one card per domain
   });
@@ -711,6 +713,122 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(screen.getByLabelText('Description')).toBeInTheDocument();
   });
 
+  it('collects the patent record when the author selects Patented for UG STEM', async () => {
+    render(<CreatePostPage />);
+    await pickType('UG STEM Project');
+    expect(screen.queryByRole('region', { name: 'Patent record' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('radio', { name: /Patented/ }));
+    const record = await screen.findByRole('region', { name: 'Patent record' });
+    for (const label of [
+      'Application number', 'Patent date of grant', 'Title of invention',
+      'Patent number', 'Application status',
+    ]) {
+      expect(record).toHaveTextContent(label);
+    }
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A patent description long enough.' } });
+    fireEvent.change(within(record).getByLabelText(/Application number/), { target: { value: '1432/MUMNP/2010' } });
+    fireEvent.change(within(record).getByLabelText(/Patent number/), { target: { value: '272455' } });
+    fireEvent.change(within(record).getByLabelText(/Title of invention/), { target: { value: 'A method for epidermal desensitization' } });
+    fireEvent.change(within(record).getByLabelText(/Application status/), { target: { value: 'Granted' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(createDraft).toHaveBeenCalledTimes(1));
+    const saved = createDraft.mock.calls[0][0] as { details: Record<string, string> };
+    expect(saved.details['ip']).toBe('Patented');
+    expect(saved.details['patentApplicationNumber']).toBe('1432/MUMNP/2010');
+    expect(saved.details['patentNumber']).toBe('272455');
+    expect(saved.details['patentTitle']).toBe('A method for epidermal desensitization');
+    expect(saved.details['patentApplicationStatus']).toBe('Granted');
+  });
+
+  it('requires the patent record fields before saving a Patented post', async () => {
+    render(<CreatePostPage />);
+    await pickType('UG STEM Project');
+    fireEvent.click(screen.getByRole('radio', { name: /Patented/ }));
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A patent description long enough.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('patent details');
+    expect(createDraft).not.toHaveBeenCalled();
+  });
+
+  /** Answer every one of the ten disclosure points with the same answer. */
+  function answerReadiness(label: 'Yes' | 'Partly' | 'Not yet') {
+    for (const point of PATENT_READINESS_POINTS) {
+      const group = screen.getByRole('radiogroup', { name: new RegExp(`^${point.point}\\.`) });
+      fireEvent.click(within(group).getByRole('radio', { name: label }));
+    }
+  }
+
+  it('asks the ten disclosure points the moment Ready for patent is chosen', async () => {
+    render(<CreatePostPage />);
+    await pickType('UG STEM Project');
+    expect(screen.queryByRole('region', { name: 'Patent readiness check' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('radio', { name: /Ready for patent/ }));
+    const check = await screen.findByRole('region', { name: 'Patent readiness check' });
+    for (const label of [
+      'Nature of the invention',
+      'Field of the invention',
+      'Closest prior art',
+      'Synopsis and novelty',
+      'How the problem is solved',
+      'Technical improvement',
+      'Components and their advantages',
+      'Construction and process flow',
+      'Features you would claim',
+      '2D line drawings',
+    ]) {
+      expect(check).toHaveTextContent(label);
+    }
+    expect(within(check).getAllByRole('radiogroup')).toHaveLength(10);
+    expect(within(check).getByText('0/10 answered')).toBeInTheDocument();
+  });
+
+  it('will not publish a Ready-for-patent post until all ten points are answered', async () => {
+    render(<CreatePostPage />);
+    await chooseTypeAndWrite();
+    fireEvent.click(screen.getByRole('radio', { name: /Ready for patent/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/readiness check/i);
+    expect(publishDraft).not.toHaveBeenCalled();
+    expect(createDraft).not.toHaveBeenCalled();
+  });
+
+  it('advises Open source when almost nothing in the disclosure can be answered', async () => {
+    render(<CreatePostPage />);
+    await pickType('UG STEM Project');
+    fireEvent.click(screen.getByRole('radio', { name: /Ready for patent/ }));
+    answerReadiness('Not yet');
+
+    expect(screen.getByText(/Low patentability as described/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to Open source' }));
+    expect(screen.getByRole('radio', { name: /Open source/ })).toBeChecked();
+    expect(screen.queryByRole('region', { name: 'Patent readiness check' })).toBeNull();
+  });
+
+  it('saves the ten answers with a Ready-for-patent post, and a strong check gives no advice', async () => {
+    fetchState.mockResolvedValue({
+      status: 'ready',
+      summary: { accountType: 'individual', balance: 5, canPublish: true },
+    });
+    render(<CreatePostPage />);
+    await chooseTypeAndWrite();
+    fireEvent.click(screen.getByRole('radio', { name: /Ready for patent/ }));
+    answerReadiness('Yes');
+    expect(screen.getByText(/Strong candidate/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Switch to Open source' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => expect(publishDraft).toHaveBeenCalledTimes(1));
+    const saved = createDraft.mock.calls[0][0] as { details: Record<string, string> };
+    expect(JSON.parse(saved.details['patentReadiness'])).toMatchObject({
+      nature: 'yes', field: 'yes', priorArt: 'yes', synopsis: 'yes', solution: 'yes',
+      gains: 'yes', components: 'yes', process: 'yes', claims: 'yes', drawings: 'yes',
+    });
+  });
+
   it('saves exactly what was typed in Domain, and nothing for the fields left empty', async () => {
     render(<CreatePostPage />);
     fireEvent.click((await typeTiles())[0]);
@@ -968,6 +1086,31 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(publishDraft).not.toHaveBeenCalled();
   });
 
+  it('brings the ten answered disclosure points back when a Ready-for-patent draft resumes', async () => {
+    search = '?draft=post-1';
+    getPost.mockResolvedValue({
+      ...SERVER_POST,
+      title: 'Saved title',
+      body: 'Saved body, long enough to keep.',
+      details: {
+        ip: 'Ready for patent',
+        patentReadiness: JSON.stringify({ nature: 'yes', field: 'partly', priorArt: 'no' }),
+      },
+    });
+    render(<CreatePostPage />);
+
+    // The check reopens because the draft's IP status says Ready for patent,
+    // and each stored answer returns to the radio group that reads it.
+    const check = await screen.findByRole('region', { name: 'Patent readiness check' });
+    const point = (n: number) =>
+      within(check).getByRole('radiogroup', { name: new RegExp(`^${n}\\.`) });
+    expect(within(point(1)).getByRole('radio', { name: 'Yes' })).toBeChecked();
+    expect(within(point(2)).getByRole('radio', { name: 'Partly' })).toBeChecked();
+    expect(within(point(3)).getByRole('radio', { name: 'Not yet' })).toBeChecked();
+    expect(within(point(4)).getByRole('radio', { name: 'Yes' })).not.toBeChecked();
+    expect(within(check).getByText('3/10 answered')).toBeInTheDocument();
+  });
+
   it('resumes a saved draft from ?draft= and saves edits to the same draft with its version', async () => {
     search = '?draft=post-1';
     getPost.mockResolvedValue({
@@ -987,7 +1130,7 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(screen.getByLabelText('Description')).toHaveValue('Saved body, long enough to keep.');
     expect(screen.getByLabelText('Tags')).toHaveValue('robotics, iot');
     expect(screen.getByLabelText('Domain / subject area')).toHaveValue('Agriculture & Drone Systems');
-    expect(screen.getByText('Editing your saved draft.')).toBeInTheDocument();
+    expect(screen.getByText('Editing draft.')).toBeInTheDocument();
 
     // An edit goes to the SAME draft, carrying the loaded version.
     fireEvent.change(screen.getByLabelText('Project Title'), {
@@ -1027,7 +1170,7 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(await screen.findByLabelText('Project Title')).toHaveValue('Live title');
     expect(screen.getByLabelText('Description')).toHaveValue('Live body, long enough to keep.');
     expect(screen.getByLabelText('Team members')).toHaveValue('Rohan Sharma (Mechatronics)');
-    expect(screen.getByText('Editing your published post — changes go live when you save.')).toBeInTheDocument();
+    expect(screen.getByText('Editing published post. Changes go live when you save.')).toBeInTheDocument();
 
     // One action for a live post: Save changes. Publishing already happened,
     // so there is no Publish button and no credit check rows.

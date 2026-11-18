@@ -744,3 +744,52 @@ describe("PostCard: the verified tick and the logo are the server's facts", () =
     expect(container.querySelector('img')).toHaveAttribute('src', 'https://cdn.test/asha.png');
   });
 });
+
+describe('PostCard: the patent record is public, short and hidden until asked', () => {
+  const patented: Partial<FeedPost> = {
+    postType: 'ug_stem_project',
+    title: 'Epidermal Desensitization Method',
+    details: {
+      ip: 'Patented',
+      patentApplicationNumber: '1432/MUMNP/2010',
+      patentGrantDate: '2016-04-01',
+      patentTitle: 'A method of adapting the procedure for epidermal desensitization',
+      patentNumber: '272455',
+      patentApplicationStatus: 'Granted',
+    },
+  };
+
+  it('keeps the record collapsed to one short line until asked', () => {
+    card(patented);
+    const record = screen.getByRole('region', { name: 'Patent record' });
+    const toggle = within(record).getByRole('button', { name: /Patent record/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    // The short line says which patent it is; the five details stay folded.
+    expect(within(record).getByText('272455 · Granted')).toBeInTheDocument();
+    expect(within(record).queryByText('1432/MUMNP/2010')).toBeNull();
+  });
+
+  it('opens all five register details on request, and folds them away again', () => {
+    card(patented);
+    const record = screen.getByRole('region', { name: 'Patent record' });
+    const toggle = within(record).getByRole('button', { name: /Patent record/ });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    for (const value of [
+      '1432/MUMNP/2010',
+      '2016-04-01',
+      'A method of adapting the procedure for epidermal desensitization',
+      '272455',
+      'Granted',
+    ]) {
+      expect(within(record).getByText(value)).toBeInTheDocument();
+    }
+    fireEvent.click(toggle);
+    expect(within(record).queryByText('1432/MUMNP/2010')).toBeNull();
+  });
+
+  it('shows no patent record for a post that is not patented', () => {
+    card({ postType: 'ug_stem_project', details: { ip: 'Open source', patentNumber: '272455' } });
+    expect(screen.queryByRole('region', { name: 'Patent record' })).toBeNull();
+  });
+});

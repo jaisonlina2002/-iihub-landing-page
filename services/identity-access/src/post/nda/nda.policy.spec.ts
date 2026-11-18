@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { isNdaGated, PROTECTED_DETAIL_KEYS } from '../../posts/post-visibility';
+import { isNdaEligibleType, isNdaGated, PROTECTED_DETAIL_KEYS } from '../../posts/post-visibility';
 import { publicDetails, lockedDetails } from '../../posts/feed.service';
 import {
   maySignNda,
@@ -17,27 +17,44 @@ import {
  * nda.integration.spec.ts; these are the rules behind them.
  */
 
-describe('isNdaGated - which IP statuses put a post behind the NDA', () => {
-  it('gates both spellings of "ready for patent" and "patented"', () => {
-    expect(isNdaGated({ ip: 'Ready for patent' })).toBe(true);
-    expect(isNdaGated({ ip: 'Patented' })).toBe(true);
-    expect(isNdaGated({ patentStatus: 'READY_FOR_PATENT' })).toBe(true);
-    expect(isNdaGated({ patentStatus: 'PATENTED' })).toBe(true);
+describe('isNdaGated - only Research + Ventures posts, and only for IP statuses', () => {
+  const RESEARCH = 'ug_stem_project';
+  const VENTURE = 'startup_idea';
+
+  it('gates both spellings of "ready for patent" and "patented" in eligible categories', () => {
+    for (const type of [RESEARCH, 'pg_project', 'thesis', 'research_paper', VENTURE, 'startup_venture', 'problem_statement']) {
+      expect(isNdaGated(type, { ip: 'Ready for patent' })).toBe(true);
+      expect(isNdaGated(type, { patentStatus: 'PATENTED' })).toBe(true);
+    }
     // Either key is enough: the create form writes `ip`, the hub writes `patentStatus`.
-    expect(isNdaGated({ ip: 'Open source', patentStatus: 'PATENTED' })).toBe(true);
+    expect(isNdaGated(RESEARCH, { ip: 'Open source', patentStatus: 'PATENTED' })).toBe(true);
     // Whitespace and case from a hand-typed form still gate.
-    expect(isNdaGated({ ip: '  ready for patent ' })).toBe(true);
+    expect(isNdaGated(RESEARCH, { ip: '  ready for patent ' })).toBe(true);
+  });
+
+  it('never gates Event, Talent or Ecosystem posts even when they carry an IP value', () => {
+    for (const type of ['event', 'hackathon', 'job_opening', 'internship_opening', 'freelance_gig', 'mentor_opportunity', 'challenge_competition', 'funding_opportunity', 'lab_resource']) {
+      expect(isNdaGated(type, { ip: 'Ready for patent' })).toBe(false);
+      expect(isNdaGated(type, { patentStatus: 'PATENTED' })).toBe(false);
+    }
   });
 
   it('does not gate anything else, including absent or malformed values', () => {
-    expect(isNdaGated({ ip: 'Open source' })).toBe(false);
-    expect(isNdaGated({ patentStatus: 'NONE' })).toBe(false);
-    expect(isNdaGated({})).toBe(false);
-    expect(isNdaGated(null)).toBe(false);
-    expect(isNdaGated(undefined)).toBe(false);
-    expect(isNdaGated('Ready for patent')).toBe(false);
-    expect(isNdaGated(['Patented'])).toBe(false);
-    expect(isNdaGated({ ip: 42 })).toBe(false);
+    expect(isNdaGated(RESEARCH, { ip: 'Open source' })).toBe(false);
+    expect(isNdaGated(RESEARCH, { patentStatus: 'NONE' })).toBe(false);
+    expect(isNdaGated(RESEARCH, {})).toBe(false);
+    expect(isNdaGated(RESEARCH, null)).toBe(false);
+    expect(isNdaGated(RESEARCH, undefined)).toBe(false);
+    expect(isNdaGated(RESEARCH, 'Ready for patent')).toBe(false);
+    expect(isNdaGated(RESEARCH, ['Patented'])).toBe(false);
+    expect(isNdaGated(RESEARCH, { ip: 42 })).toBe(false);
+  });
+
+  it('exposes which types may carry an NDA', () => {
+    expect(isNdaEligibleType('ug_stem_project')).toBe(true);
+    expect(isNdaEligibleType('startup_idea')).toBe(true);
+    expect(isNdaEligibleType('event')).toBe(false);
+    expect(isNdaEligibleType('hackathon')).toBe(false);
   });
 });
 

@@ -5,7 +5,7 @@
 
 export interface PostDraft {
   id: string;
-  /** One of the 15 post types, for example "Hackathon". */
+  /** One of the 16 post types, for example "Hackathon". */
   type: string;
   title: string;
   body: string;

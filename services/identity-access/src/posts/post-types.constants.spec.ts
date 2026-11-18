@@ -14,8 +14,10 @@ import {
 /**
  * M2-5-PST-02: the catalog is the only place a post type's label lives, so the
  * codes in here and the codes in the database CHECK must never drift. This test
- * reads the real migration rather than repeating the list, so adding a 16th
+ * reads the real migration rather than repeating the list, so adding a 17th
  * type to the schema without adding it here fails before it ever reaches prod.
+ * New types widen posts_post_type_check in a later migration, so read the most
+ * recent one that redefines the constraint, not the original CREATE TABLE.
  */
 // Jest runs with cwd at the package root, the same way the route audit spec
 // resolves src/. This suite runs in ESM mode, so there is no __dirname here.
@@ -23,7 +25,7 @@ const MIGRATION = path.resolve(
   process.cwd(),
   'prisma',
   'migrations',
-  '20261026100000_post_module',
+  '20261118120000_add_event_post_type',
   'migration.sql',
 );
 
@@ -37,9 +39,9 @@ const codesFromMigration = (): string[] => {
 };
 
 describe('post type catalog (M2-5-PST-02)', () => {
-  it('offers the 15 universal post types from Master doc 3.1.2', () => {
-    expect(POST_TYPES).toHaveLength(15);
-    expect(POST_TYPE_CODES).toHaveLength(15);
+  it('offers the 16 universal post types from Master doc 3.1.2', () => {
+    expect(POST_TYPES).toHaveLength(16);
+    expect(POST_TYPE_CODES).toHaveLength(16);
   });
 
   it('uses the exact codes the database CHECK allows', () => {

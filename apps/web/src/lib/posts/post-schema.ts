@@ -49,7 +49,50 @@ export interface FieldDef {
   acceptsEmail?: boolean;
 }
 
-/** A plain email address ("hr@company.com"), no "mailto:" and no spaces. */
+/**
+ * Structured patent record, collected only when a post's IP status is
+ * "Patented" (academic/research and ventures/innovation posts). The values are
+ * public record — a granted or published patent is public by definition — so
+ * they ride in `details` as ordinary facts; the technical body and files stay
+ * behind the NDA gate. Each key is also a schema-style field so the create
+ * form and card display can share one definition.
+ */
+export const PATENT_DETAIL_FIELDS: readonly FieldDef[] = [
+  { key: 'patentApplicationNumber', label: 'Application number', kind: 'text', required: true, placeholder: 'e.g., 1432/MUMNP/2010' },
+  { key: 'patentGrantDate', label: 'Patent date of grant', kind: 'date' },
+  { key: 'patentTitle', label: 'Title of invention', kind: 'text', required: true, wide: true, placeholder: 'As recorded on the patent' },
+  { key: 'patentNumber', label: 'Patent number', kind: 'text', required: true, placeholder: 'e.g., 272455' },
+  {
+    key: 'patentApplicationStatus',
+    label: 'Application status',
+    kind: 'select',
+    required: true,
+    options: ['Granted', 'Published'],
+  },
+];
+
+/** True when a details record marks the post as patented (either IP key). */
+export function isPatented(details: Readonly<Record<string, unknown>> | null | undefined): boolean {
+  const ip = typeof details?.['ip'] === 'string' ? details['ip'].trim().toLowerCase() : '';
+  const patent = typeof details?.['patentStatus'] === 'string' ? details['patentStatus'].trim().toLowerCase() : '';
+  return ip === 'patented' || patent === 'patented';
+}
+
+/** The collected patent record of a patented post, in register order. */
+export function patentDetailsOf(
+  details: Readonly<Record<string, unknown>> | null | undefined,
+): { label: string; value: string }[] {
+  if (!isPatented(details)) return [];
+  return PATENT_DETAIL_FIELDS.map((field) => {
+    const raw = details?.[field.key];
+    return {
+      label: field.label,
+      value: typeof raw === 'string' ? raw.trim() : '',
+    };
+  }).filter((item) => item.value !== '');
+}
+
+/** The shared email/url regex for a plain email address ("hr@company.com"). */
 export const isEmail = (value: string): boolean => /^[^\s@<>():;,]+@[^\s@<>():;,]+\.[a-z]{2,}$/i.test(value.trim());
 
 /** The picks of a multi-select, as saved ("Tech lead, Funding" → ["Tech lead", "Funding"]). */
@@ -111,6 +154,7 @@ const DOMAIN_OF: Record<string, PostDomainId> = {
   startup_idea: 'ventures_innovation',
   startup_venture: 'ventures_innovation',
   problem_statement: 'ventures_innovation',
+  event: 'ventures_innovation',
   internship_opening: 'talent_opportunities',
   job_opening: 'talent_opportunities',
   freelance_gig: 'talent_opportunities',
@@ -128,7 +172,7 @@ export function domainOfType(typeId: string): PostDomainId | null {
 const WORK_MODE = ['On-site', 'Hybrid', 'Remote'] as const;
 
 /**
- * The 15 schemas, keyed by the frozen catalog code.
+ * The 16 schemas, keyed by the frozen catalog code.
  *
  * Adding a field is a config edit, never a page edit: append one FieldDef to
  * that type's `fields` and the create form (TypeFields) and the post view pick
@@ -149,7 +193,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     titleLabel: 'Project Title',
     titlePlaceholder: 'e.g., Low-Cost LoRa Sensor Nodes for Precision Farming',
     schemaName: 'STEM academic track',
-    blurb: 'A capstone, robotics or hardware build by an undergraduate team.',
+    blurb: 'An undergraduate engineering build.',
     fields: [
       { key: 'institution', label: 'College / institution', kind: 'text', required: true, placeholder: 'e.g., IIT Patna, Dept. of Electrical Engineering' },
       { key: 'domain', label: 'Domain / subject area', kind: 'text', required: true, placeholder: 'e.g., Agriculture and drone systems' },
@@ -159,8 +203,8 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
         label: 'Team members',
         kind: 'text',
         wide: true,
-        placeholder: 'Names, comma separated with roles in brackets, e.g., Rohan Sharma (Mechatronics), Vikram Malhotra (Firmware)',
-        hint: 'Shown on the author & team panel of the feed card. Leave empty for a solo project.',
+        placeholder: 'e.g., Rohan Sharma (Mechatronics), Vikram Malhotra (Firmware)',
+        hint: 'Leave blank for a solo project.',
       },
       { key: 'projectStatus', label: 'Project status', kind: 'select', required: true, options: ['Concept', 'Prototype', 'Lab validated', 'Field tested'] },
       {
@@ -190,7 +234,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     titleLabel: 'Project Title',
     titlePlaceholder: 'e.g., Adaptive Battery Management System',
     schemaName: 'Postgraduate research track',
-    blurb: 'Advanced engineering, simulation models or specialised hardware testing.',
+    blurb: 'Advanced postgraduate engineering work.',
     fields: [
       { key: 'institution', label: 'University / institution', kind: 'text', required: true, placeholder: 'e.g., IISc Bengaluru' },
       { key: 'specialisation', label: 'Specialisation', kind: 'text', required: true, placeholder: 'e.g., VLSI, power electronics' },
@@ -200,8 +244,8 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
         label: 'Team members',
         kind: 'text',
         wide: true,
-        placeholder: 'Names, comma separated with roles in brackets, e.g., Priya Nair (Simulation), Arjun Mehta (Firmware)',
-        hint: 'Shown on the author & team panel of the feed card. Leave empty for a solo project.',
+        placeholder: 'e.g., Priya Nair (Simulation), Arjun Mehta (Firmware)',
+        hint: 'Leave blank for a solo project.',
       },
       { key: 'projectStatus', label: 'Stage', kind: 'select', required: true, options: ['Literature review', 'Simulation', 'Prototype', 'Results ready'] },
       {
@@ -231,7 +275,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     titleLabel: 'Thesis Title',
     titlePlaceholder: 'e.g., A Study on Thin-Film Solar Efficiency',
     schemaName: 'Thesis registry',
-    blurb: 'A master’s or doctoral dissertation with a verified defence.',
+    blurb: 'A master’s or doctoral dissertation.',
     fields: [
       { key: 'university', label: 'University', kind: 'text', required: true, placeholder: 'Accredited institution' },
       { key: 'degree', label: 'Degree', kind: 'select', required: true, options: ['Master’s', 'Doctoral (PhD)'] },
@@ -254,7 +298,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     titleLabel: 'Paper Title',
     titlePlaceholder: 'e.g., Multispectral Crop Health Detection',
     schemaName: 'Publication record',
-    blurb: 'A journal paper, conference preprint or reproducible study.',
+    blurb: 'A paper or reproducible study.',
     fields: [
       { key: 'venue', label: 'Publication venue', kind: 'text', required: true, placeholder: 'Journal or conference name' },
       { key: 'publication', label: 'Publication status', kind: 'select', required: true, options: ['Preprint', 'Under review', 'Accepted', 'Published'] },
@@ -275,7 +319,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     titleLabel: 'Startup Idea Title',
     titlePlaceholder: 'e.g., AgroSense Robotics',
     schemaName: 'Startup concept',
-    blurb: 'An early idea looking for co-founders and first validation.',
+    blurb: 'An early startup idea.',
     bodyField: 'problem',
     fields: [
       { key: 'stage', label: 'Stage', kind: 'select', required: true, options: ['Idea', 'Canvas', 'Proof-of-concept wireframe'] },
@@ -299,7 +343,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     titleLabel: 'Venture Name',
     titlePlaceholder: 'e.g., AgroSense Robotics Pvt. Ltd.',
     schemaName: 'Incorporated venture',
-    blurb: 'A registered or incubated startup ready for pilots and partners.',
+    blurb: 'A registered or incubated startup.',
     fields: [
       { key: 'productStage', label: 'Product stage', kind: 'select', required: true, options: ['Alpha', 'Pilot', 'Commercial'] },
       { key: 'funding', label: 'Funding stage', kind: 'select', options: ['Bootstrapped', 'Pre-seed', 'Seed', 'Series A or later'] },
@@ -321,7 +365,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     titleLabel: 'Problem Statement Title',
     titlePlaceholder: 'e.g., Low-Cost Water Quality Sensing',
     schemaName: 'Industry problem brief',
-    blurb: 'An open industry or societal challenge for student teams to solve.',
+    blurb: 'An open challenge for student teams.',
     fields: [
       { key: 'sponsor', label: 'Industry sponsor', kind: 'text', required: true, placeholder: 'Company or PSU' },
       { key: 'domain', label: 'Domain', kind: 'text', placeholder: 'e.g., Water and sanitation' },
@@ -338,11 +382,40 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
       deadline: { key: 'deadline', label: 'Submit by' },
     },
   },
+  event: {
+    titleLabel: 'Event Title',
+    titlePlaceholder: 'e.g., AgriTech Demo Day 2026',
+    schemaName: 'Venture & innovation event',
+    blurb: 'A demo day, summit or meetup.',
+    fields: [
+      { key: 'organiser', label: 'Organising college / body', kind: 'text', required: true, wide: true, placeholder: 'Verified host' },
+      { key: 'eventType', label: 'Event type', kind: 'select', required: true, options: ['Demo Day', 'Pitch Event', 'Summit / Conference', 'Workshop', 'Networking Meetup', 'Investor Meetup'], wide: true },
+      { key: 'startDate', label: 'Starts', kind: 'date', required: true },
+      { key: 'endDate', label: 'Ends', kind: 'date' },
+      { key: 'mode', label: 'Mode', kind: 'select', required: true, options: ['On-site', 'Online', 'Hybrid'] },
+      { key: 'venue', label: 'Venue / city', kind: 'text', placeholder: 'e.g., IIT Madras' },
+      { key: 'agenda', label: 'Agenda', kind: 'textarea', required: true, wide: true, placeholder: 'Schedule, sessions and what attendees will do' },
+      { key: 'speakers', label: 'Speakers / guests', kind: 'text', wide: true, placeholder: 'e.g., founders, investors, domain experts' },
+      { key: 'entryFee', label: 'Entry fee', kind: 'text', prefix: '₹', placeholder: 'Leave blank for a free event' },
+      { key: 'seats', label: 'Seats', kind: 'number', min: 1, placeholder: 'e.g., 200' },
+      { key: 'registerBy', label: 'Register by', kind: 'date' },
+      { key: 'registerLink', label: 'Registration link', kind: 'url', required: true, wide: true, placeholder: 'Link to the registration page' },
+    ],
+    card: {
+      layout: 'strip',
+      sub: 'organiser',
+      badge: 'mode',
+      stats: ['eventType', 'startDate', 'venue'],
+      facts: ['organiser', 'mode', 'speakers', 'entryFee'],
+      deadline: { key: 'registerBy', label: 'Register by' },
+      cta: [{ key: 'registerLink', label: 'Register' }],
+    },
+  },
   internship_opening: {
     titleLabel: 'Internship Role',
     titlePlaceholder: 'e.g., EV Battery Management Intern',
     schemaName: 'Paid internship',
-    blurb: 'A paid summer or winter internship. Unpaid internships are not allowed.',
+    blurb: 'A paid internship.',
     fields: [
       { key: 'company', label: 'Company', kind: 'text', required: true, placeholder: 'Registered company name' },
       { key: 'duration', label: 'Duration', kind: 'select', required: true, options: ['2 months', '3 months', '4 months', '5 months', '6 months'] },
@@ -381,7 +454,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     titleLabel: 'Job Title',
     titlePlaceholder: 'e.g., Junior Robotics Engineer',
     schemaName: 'Full-time role',
-    blurb: 'A permanent role for graduates and early-career engineers.',
+    blurb: 'A full-time role.',
     fields: [
       { key: 'company', label: 'Company', kind: 'text', required: true, placeholder: 'Registered company name' },
       { key: 'department', label: 'Department / team', kind: 'text', required: true, placeholder: 'e.g., Hardware, Systems, AI' },
@@ -414,7 +487,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     titleLabel: 'Freelance Gig Title',
     titlePlaceholder: 'e.g., Drone Telemetry Dashboard',
     schemaName: 'Technical gig',
-    blurb: 'A short, paid piece of technical work with clear deliverables.',
+    blurb: 'A short, paid technical gig.',
     bodyField: 'scope',
     fields: [
       { key: 'scope', label: 'Scope of work', kind: 'textarea', required: true, wide: true, placeholder: 'Milestones and how you will accept the work' },
@@ -440,7 +513,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     titleLabel: 'Mentorship Title',
     titlePlaceholder: 'e.g., Robotics Career Mentorship',
     schemaName: 'Mentor advisory',
-    blurb: 'Time and guidance from an industry or academic mentor.',
+    blurb: 'Guidance from a mentor.',
     fields: [
       { key: 'expertise', label: 'Domain expertise', kind: 'text', required: true, placeholder: 'e.g., Quantum cryptography' },
       { key: 'availability', label: 'Availability', kind: 'select', required: true, options: ['Weekly (45 min)', 'Bi-weekly (45 min)', 'Monthly (60 min)', 'On request'] },
@@ -462,7 +535,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     titleLabel: 'Hackathon Title',
     titlePlaceholder: 'e.g., National AgriTech Hackathon 2026',
     schemaName: 'National hackathon',
-    blurb: 'A build sprint hosted by a college or organisation.',
+    blurb: 'A hosted build sprint.',
     fields: [
       { key: 'organiser', label: 'Organising college / body', kind: 'text', required: true, wide: true, placeholder: 'Verified host' },
       { key: 'startDate', label: 'Starts', kind: 'date', required: true },
@@ -489,7 +562,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     titleLabel: 'Competition Title',
     titlePlaceholder: 'e.g., Smart Mobility Design Challenge',
     schemaName: 'Grand competition',
-    blurb: 'A staged competition hosted by a government body or consortium.',
+    blurb: 'A staged competition.',
     fields: [
       { key: 'host', label: 'Host body', kind: 'text', required: true, placeholder: 'Government, defence or consortium' },
       { key: 'reward', label: 'Reward pool', kind: 'text', required: true, prefix: '₹', placeholder: 'Cash and incubation guarantees' },
@@ -516,7 +589,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     titleLabel: 'Funding Program Title',
     titlePlaceholder: 'e.g., Atal New India Challenge',
     schemaName: 'Funding call',
-    blurb: 'A grant, fellowship or seed programme for student and MSME founders.',
+    blurb: 'A grant or fellowship.',
     fields: [
       { key: 'entity', label: 'Disbursing entity', kind: 'text', required: true, placeholder: 'e.g., DBT, DST, MeitY' },
       { key: 'fundingType', label: 'Funding type', kind: 'select', required: true, options: ['Grant', 'Fellowship', 'Seed equity', 'Loan'] },
@@ -539,7 +612,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     titleLabel: 'Lab / Resource Name',
     titlePlaceholder: 'e.g., PCB Prototyping Lab',
     schemaName: 'Shared lab slot',
-    blurb: 'Equipment time in a college or central facility.',
+    blurb: 'Shared lab equipment.',
     fields: [
       { key: 'institute', label: 'Hosting institute', kind: 'text', required: true, placeholder: 'College and central facility' },
       { key: 'equipment', label: 'Equipment', kind: 'text', required: true, wide: true, placeholder: 'Exact make, model and sensitivity' },
@@ -565,12 +638,12 @@ const GENERIC_SCHEMA: TypeSchema = {
   titleLabel: 'Title',
   titlePlaceholder: 'Give your post a title',
   schemaName: 'General post',
-  blurb: 'A post with a title and a description.',
+  blurb: 'A simple post.',
   fields: [],
   card: { stats: [] },
 };
 
-/** The 15 type ids in catalog order; a type's number in the feed ("Type 7: ...") is its place here. */
+/** The 16 type ids in catalog order; a type's number in the feed ("Type 7: ...") is its place here. */
 export const TYPE_ORDER: readonly string[] = Object.keys(TYPE_SCHEMAS);
 
 /** One field of a post as it should read on a card (dates, money and choices formatted), or '' when it is empty. */
