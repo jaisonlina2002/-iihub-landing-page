@@ -47,7 +47,12 @@ export interface RegisterPayload {
 
 /** Fields `POST /api/auth/login` accepts today. */
 export interface LoginPayload {
-  email: string;
+  /**
+   * The email OR the username from the single "Email or Username" box. It is
+   * `identifier`, not `email`: the server validates the legacy `email` field
+   * as an email address only, so a username sent there is refused with a 400.
+   */
+  identifier: string;
   password: string;
 }
 

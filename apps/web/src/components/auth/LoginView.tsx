@@ -16,9 +16,9 @@ import BrandName from './BrandName';
 
 export interface LoginValues {
   /**
-   * Whatever was typed into the single "Email or Username" box. The API
-   * still names its field `email`, so `LoginForm` is the place that maps it
-   * across — see the note there.
+   * Whatever was typed into the single "Email or Username" box. It travels
+   * to the API as `identifier` - the server accepts an email or a username
+   * there, and refuses a username sent in its legacy `email` field.
    */
   identifier: string;
   password: string;

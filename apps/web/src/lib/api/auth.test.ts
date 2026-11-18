@@ -57,7 +57,7 @@ describe('Auth API Client Verification', () => {
     } as Response);
 
     await expect(
-      loginUser({ email: 'test@example.com', password: 'wrong' })
+      loginUser({ identifier: 'test@example.com', password: 'wrong' })
     ).rejects.toThrow('Email or password is incorrect.');
   });
 

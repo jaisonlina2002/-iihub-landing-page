@@ -40,7 +40,26 @@ describe('Member sign-in form', () => {
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith(`/otp?identifier=${encodeURIComponent(EMAIL)}&from=login&remember=1`),
     );
-    expect(loginUser).toHaveBeenCalledWith({ email: EMAIL, password: PASSWORD });
+    expect(loginUser).toHaveBeenCalledWith({ identifier: EMAIL, password: PASSWORD });
+  });
+
+  it('sends a username as the identifier and carries the account email to the code screen', async () => {
+    // The code is stored under the account's email, so the screen that asks
+    // for it must carry that email even though the person typed a username.
+    loginUser.mockResolvedValueOnce({
+      otpSent: true,
+      user: { email: EMAIL, username: 'asha', accountRole: ['student'] },
+      message: '',
+    });
+    render(<LoginForm />);
+    fireEvent.change(screen.getByLabelText(/email or username/i), { target: { value: 'asha' } });
+    fireEvent.change(screen.getByLabelText(/^password/i), { target: { value: PASSWORD } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(`/otp?identifier=${encodeURIComponent(EMAIL)}&from=login`),
+    );
+    expect(loginUser).toHaveBeenCalledWith({ identifier: 'asha', password: PASSWORD });
   });
 
   it('does not carry the box when it is not ticked', async () => {
