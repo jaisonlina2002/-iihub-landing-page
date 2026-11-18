@@ -142,5 +142,24 @@ SUDO
 chmod 0440 /etc/sudoers.d/i2hub-roles
 visudo -cf /etc/sudoers.d/i2hub-roles >/dev/null && echo "   sudoers rule valid"
 
+echo "== 6. SSH: no tunnels for developers and the Sub-admin"
+# Without this, anyone with SSH can forward a port to a service that listens
+# only on the VM (Grafana on 127.0.0.1, the databases on the Docker network)
+# and use it from their own laptop, past every rule above.
+cat > /etc/ssh/sshd_config.d/60-i2hub-roles.conf <<'SSHD'
+Match Group i2hub-dev,i2hub-subadmin
+    AllowTcpForwarding no
+    AllowStreamLocalForwarding no
+    PermitTunnel no
+    X11Forwarding no
+    AllowAgentForwarding no
+    PermitOpen none
+SSHD
+chmod 0644 /etc/ssh/sshd_config.d/60-i2hub-roles.conf
+if sshd -t; then systemctl reload ssh 2>/dev/null || systemctl reload sshd; echo "   sshd reloaded"; else echo "   sshd config invalid - NOT reloaded" >&2; rm -f /etc/ssh/sshd_config.d/60-i2hub-roles.conf; fi
+
+echo "== 7. home folders private (the deploy .env lives in iihub_admin's home)"
+for h in /home/*; do chmod 0750 "$h"; done
+
 echo "== done. Current access:"
 getent group sudo google-sudoers docker adm i2hub-superadmin i2hub-subadmin i2hub-dev
