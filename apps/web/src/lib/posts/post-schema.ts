@@ -370,6 +370,18 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     blurb: 'A registered or incubated startup.',
     fields: [
       { key: 'productStage', label: 'Product stage', kind: 'select', required: true, options: ['Alpha', 'Pilot', 'Commercial'] },
+      {
+        key: 'ip',
+        label: 'IP protection status',
+        kind: 'choice',
+        required: false,
+        wide: true,
+        options: [
+          { value: 'Open source', label: 'Open source', note: 'Repository and schematics open for collaboration.' },
+          { value: 'Ready for patent', label: 'Ready for patent', note: 'Technical files stay behind an NDA gate.' },
+          { value: 'Patented', label: 'Patented', note: 'A patent or provisional application number exists.' },
+        ],
+      },
       { key: 'funding', label: 'Funding stage', kind: 'select', options: ['Bootstrapped', 'Pre-seed', 'Seed', 'Series A or later'] },
       { key: 'team', label: 'Team size', kind: 'number', required: true, min: 1, placeholder: 'e.g., 6' },
       { key: 'location', label: 'Location', kind: 'text', required: true, placeholder: 'e.g., Chennai' },

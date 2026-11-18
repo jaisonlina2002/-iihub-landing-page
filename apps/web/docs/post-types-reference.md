@@ -93,6 +93,7 @@ Domain: `ventures_innovation` · Title label: “Venture Name”
 | Field | Key | Kind | Required | Options |
 | --- | --- | --- | --- | --- |
 | Product stage | `productStage` | select | yes | Alpha · Pilot · Commercial |
+| IP protection status | `ip` | choice | no | Open source · Ready for patent · Patented |
 | Funding stage | `funding` | select | no | Bootstrapped · Pre-seed · Seed · Series A or later |
 | Team size | `team` | number | yes | — |
 | Location | `location` | text | yes | — |
