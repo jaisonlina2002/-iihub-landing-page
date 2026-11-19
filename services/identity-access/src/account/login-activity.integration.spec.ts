@@ -182,6 +182,35 @@ describeDb('Login activity (real database)', () => {
     expect(text).not.toMatch(/password|token|refresh|secret|cookie/i);
   });
 
+  it('M2-6-20B: signing out other sessions revokes them and records an audit row without identifiers or secrets', async () => {
+    const me = await person();
+    const current = { id: randomUUID(), createdAt: new Date(), lastSeenAt: new Date() };
+    const otherA = { id: randomUUID(), createdAt: new Date(), lastSeenAt: new Date() };
+    const otherB = { id: randomUUID(), createdAt: new Date(), lastSeenAt: new Date() };
+    addSessions(me, [current, otherA, otherB]);
+
+    const count = await activity.signOutOtherSessions(me, current.id);
+
+    expect(count).toBe(2);
+    expect(revoked.sort()).toEqual([otherA.id, otherB.id].sort());
+    expect(sessions.get(me)?.has(current.id)).toBe(true);
+    expect(sessions.get(me)?.has(otherA.id)).toBe(false);
+    expect(sessions.get(me)?.has(otherB.id)).toBe(false);
+
+    const auditRows = await prisma.auditLog.findMany({
+      where: { actorId: me, action: 'login_activity_sessions_revoked' },
+      orderBy: { timestamp: 'desc' },
+    });
+    expect(auditRows.length).toBeGreaterThanOrEqual(1);
+    const row = auditRows[0]!;
+    expect(row.entityType).toBe('user');
+    expect(row.entityId).toBe(me);
+    expect(row.sessionId).toBe(current.id);
+    expect(row.newValue).toMatchObject({ revoked: 2 });
+    const text = JSON.stringify({ oldValue: row.oldValue, newValue: row.newValue });
+    expect(text).not.toMatch(/password|token|refresh|secret|cookie/i);
+  });
+
   it('TC_LOGIN_003: recent sign-ins include failures, newest first, and only the owner reads them', async () => {
     const me = await person();
     const someoneElse = await person();
