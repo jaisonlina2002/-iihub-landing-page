@@ -142,7 +142,7 @@ export class AccountService {
 
     // Every other device is signed out; this one stays.
     for (const id of await this.sessions.listSessionIds(userId)) {
-      if (id !== ctx.sessionId) await this.sessions.revoke(userId, id);
+      if (id !== ctx.sessionId) await this.sessions.revoke(userId, id, 'signed_out');
     }
     // Remembered devices (the 30-day "skip the code" cookie) are forgotten too.
     await this.trustedDevices.revokeAll(userId);

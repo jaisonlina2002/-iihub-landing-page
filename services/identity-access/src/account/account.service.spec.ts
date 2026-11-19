@@ -196,9 +196,9 @@ describe('AccountService', () => {
 
       expect(await bcrypt.compare('Brand@New12345', users[0].passwordHash!)).toBe(true);
       expect(sessions.revoke).toHaveBeenCalledTimes(2);
-      expect(sessions.revoke).toHaveBeenCalledWith('u1', 's2');
-      expect(sessions.revoke).toHaveBeenCalledWith('u1', 's3');
-      expect(sessions.revoke).not.toHaveBeenCalledWith('u1', 's1');
+      expect(sessions.revoke).toHaveBeenCalledWith('u1', 's2', 'signed_out');
+      expect(sessions.revoke).toHaveBeenCalledWith('u1', 's3', 'signed_out');
+      expect(sessions.revoke).not.toHaveBeenCalledWith('u1', 's1', 'signed_out');
       expect(audit.logAction).toHaveBeenCalledWith(expect.objectContaining({ action: 'password_change', actorId: 'u1' }));
       // Every remembered device must pass the emailed code again.
       expect(trustedDevices.revokeAll).toHaveBeenCalledWith('u1');
