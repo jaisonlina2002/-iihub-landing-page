@@ -141,13 +141,27 @@ async function typeTiles(): Promise<HTMLElement[]> {
  * Pick a type by its pill; the click moves to step 2 by itself. The cards
  * are gone once a type is chosen — Back returns to step 1 first.
  */
-async function pickType(label: string) {
-  if (!screen.queryByRole('region', { name: 'Post type' })) {
+/** Slide 2 → slide 3: the IP, description and final fields. */
+function goToDetails() {
+  const next = screen.queryByRole('button', { name: /Next/ });
+  if (next) fireEvent.click(next);
+}
+
+async function pickType(label: string, stayBasic = false) {
+  while (!screen.queryByRole('region', { name: 'Post type' })) {
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   }
   const pill = (await typeTiles()).find((node) => node.textContent?.trim() === label);
   if (!pill) throw new Error(`no post-type pill labelled "${label}"`);
   fireEvent.click(pill);
+  if (!stayBasic) goToDetails();
+}
+
+/** Pick the first catalog tile; stay on slide 2 only when asked. */
+async function pickFirstType(stayBasic = false) {
+  const tiles = await typeTiles();
+  fireEvent.click(tiles[0]);
+  if (!stayBasic) goToDetails();
 }
 
 /** The fields UG STEM Project needs before it can be published. */
@@ -156,17 +170,17 @@ async function fillUgStemRequired() {
   fireEvent.change(screen.getByLabelText('Domain / subject area'), { target: { value: 'Agriculture' } });
   fireEvent.change(screen.getByLabelText('Faculty mentor'), { target: { value: 'Dr. Rao (IISc)' } });
   fireEvent.change(screen.getByLabelText('Project status'), { target: { value: 'Prototype' } });
-  fireEvent.click(screen.getByRole('radio', { name: /Open source/ }));
   // Pick-to-add: the mentor name enters the form only once the live directory
-  // has confirmed it. Wait for that answer, then put the field back to rest.
-  // (Patient timeout: the full suite on a loaded machine can stall a second.)
+  // has confirmed it. Settle it on slide 2 before moving to the IP fields.
   await screen.findByRole('option', { name: /Dr\. Rao/ }, { timeout: 10000 });
   fireEvent.blur(screen.getByLabelText('Faculty mentor'));
+  goToDetails();
+  fireEvent.click(screen.getByRole('radio', { name: /Open source/ }));
 }
 
 /** Pick the first catalog tile, then fill the fields several cases share. */
 async function chooseTypeAndWrite() {
-  fireEvent.click((await typeTiles())[0]);
+  await pickFirstType(true);
   fireEvent.change(screen.getByLabelText('Project Title'), {
     target: { value: 'My project' },
   });
@@ -235,7 +249,7 @@ describe('Create post', () => {
 
   it('saves the draft on the server and goes back to Home', async () => {
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[0]);
+    await pickFirstType();
     fireEvent.change(screen.getByLabelText('Description'), {
       target: { value: 'My project\nA long enough description.' },
     });
@@ -269,7 +283,7 @@ describe('Create post', () => {
     );
     render(<CreatePostPage />);
     // The credit strip lives in the step-2 footer: pick a type to see it.
-    fireEvent.click((await typeTiles())[0]);
+    await pickFirstType();
     expect(screen.getByText('Checking your credit balance…')).toBeInTheDocument();
 
     await act(async () => {
@@ -286,7 +300,7 @@ describe('Create post', () => {
       summary: { accountType: 'individual', balance: 5, canPublish: true },
     });
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[0]);
+    await pickFirstType();
     await waitFor(() =>
       expect(
         screen.getByText('You have 5 credits. Publishing spends one; saving drafts is free.'),
@@ -305,7 +319,7 @@ describe('Create post', () => {
       summary: { accountType: 'organization', balance: 2, canPublish: true },
     });
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[0]);
+    await pickFirstType();
     // The organization side's balance is the one on screen, and it frees Publish.
     await waitFor(() =>
       expect(
@@ -325,7 +339,7 @@ describe('Create post', () => {
     });
     render(<CreatePostPage />);
 
-    fireEvent.click((await typeTiles())[0]);
+    await pickFirstType();
 
     await waitFor(() => expect(screen.getByLabelText('Credits')).toBeInTheDocument());
     expect(screen.getByText('You are out of credits')).toBeInTheDocument();
@@ -349,7 +363,7 @@ describe('Create post', () => {
     });
     maybeRoute.mockReturnValue('/credits/top-up');
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[0]);
+    await pickFirstType();
     const link = await screen.findByRole('link', { name: 'Top up credits' });
     expect(link).toHaveAttribute('href', '/credits/top-up');
   });
@@ -361,7 +375,7 @@ describe('Create post', () => {
     });
     maybeRoute.mockReturnValue(null);
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[0]);
+    await pickFirstType();
     await waitFor(() => expect(screen.getByLabelText('Credits')).toBeInTheDocument());
     expect(screen.queryByRole('link', { name: /top up/i })).not.toBeInTheDocument();
     expect(screen.getByText('Top up is coming soon.')).toBeInTheDocument();
@@ -449,7 +463,7 @@ describe('Create post', () => {
   it('names a session-expired check without blocking the composer', async () => {
     fetchState.mockResolvedValue({ status: 'expired' });
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[0]);
+    await pickFirstType();
     expect(
       await screen.findByText('Your session has ended. Sign in again to see your credit balance.'),
     ).toBeInTheDocument();
@@ -462,7 +476,7 @@ describe('Create post', () => {
       message: 'We could not reach the server.',
     });
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[0]);
+    await pickFirstType();
     expect(
       await screen.findByText('Could not check your credits — we could not reach the server right now.'),
     ).toBeInTheDocument();
@@ -475,7 +489,7 @@ describe('Create post', () => {
       message: 'Something went wrong on our side. Please try again in a moment.',
     });
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[0]);
+    await pickFirstType();
     expect(
       await screen.findByText(
         'Could not check your credits. Something went wrong on our side. Please try again in a moment.',
@@ -505,10 +519,12 @@ describe('Create post', () => {
       summary: { accountType: 'individual', balance: 5, canPublish: true },
     });
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[0]);
+    await pickFirstType(true);
+    goToDetails();
     fireEvent.change(screen.getByLabelText('Description'), {
       target: { value: 'A long enough description here.' },
     });
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
 
@@ -525,7 +541,7 @@ describe('Create post', () => {
 
   it('checks attachment files against the PST-007 rules before anything uploads', async () => {
     render(<CreatePostPage />);
-    await typeTiles();
+    await pickFirstType();
 
     const input = screen.getByLabelText('Choose files');
     const good = new File(['x'], 'report.pdf', { type: 'application/pdf' });
@@ -541,7 +557,7 @@ describe('Create post', () => {
 
   it('keeps the Tags box below the attachments and carries the tags into details', async () => {
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[0]);
+    await pickFirstType();
     const input = screen.getByLabelText('Tags');
     expect(input).toHaveAttribute('placeholder', 'robotics, iot, agriculture');
 
@@ -578,12 +594,13 @@ describe('PST-05 drafts and publish (the real routes)', () => {
 
   it('hands the saved draft id to the attachments, so queued files start uploading', async () => {
     render(<CreatePostPage />);
+    await pickFirstType(true);
     const input = screen.getByLabelText('Choose files');
     const file = new File(['x'], 'notes.pdf', { type: 'application/pdf' });
     fireEvent.change(input, { target: { files: [file] } });
     expect(screen.getByText('Ready to upload')).toBeInTheDocument();
 
-    fireEvent.click((await typeTiles())[0]);
+    goToDetails();
     fireEvent.change(screen.getByLabelText('Description'), {
       target: { value: 'A description for the draft with files.' },
     });
@@ -684,7 +701,7 @@ describe('Per-type fields, as the reference shows them', () => {
 
   it('shows the academic fields for UG STEM: its own institution, domain, mentor, status and IP choice', async () => {
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[0]);
+    await pickFirstType(true);
 
     expect(screen.getByLabelText('Project Title')).toHaveAttribute(
       'placeholder',
@@ -702,6 +719,7 @@ describe('Per-type fields, as the reference shows them', () => {
         .getAllByRole('option')
         .map((o) => o.textContent),
     ).toEqual(['Select…', 'Concept', 'Prototype', 'Lab validated', 'Field tested']);
+    goToDetails();
     expect(
       within(screen.getByRole('radiogroup', { name: /IP protection status/ }))
         .getAllByRole('radio')
@@ -831,11 +849,12 @@ describe('Per-type fields, as the reference shows them', () => {
 
   it('saves exactly what was typed in Domain, and nothing for the fields left empty', async () => {
     render(<CreatePostPage />);
-    fireEvent.click((await typeTiles())[0]);
+    await pickFirstType(true);
+    fireEvent.change(screen.getByLabelText('Domain / subject area'), { target: { value: '  Solid-state batteries ' } });
+    goToDetails();
     fireEvent.change(screen.getByLabelText('Description'), {
       target: { value: 'My project\nA long enough description.' },
     });
-    fireEvent.change(screen.getByLabelText('Domain / subject area'), { target: { value: '  Solid-state batteries ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
 
     await waitFor(() => expect(createDraft).toHaveBeenCalledTimes(1));
@@ -846,7 +865,7 @@ describe('Per-type fields, as the reference shows them', () => {
 
   it('shows the startup fields for Startup Idea: stage, looking for, problem, market and location', async () => {
     render(<CreatePostPage />);
-    await pickType('Startup Idea');
+    await pickType('Startup Idea', true);
 
     expect(screen.getByLabelText('Startup Idea Title')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Startup concept details' })).toBeInTheDocument();
@@ -855,6 +874,7 @@ describe('Per-type fields, as the reference shows them', () => {
         .getAllByRole('option')
         .map((option) => option.textContent),
     ).toEqual(['Select…', 'Idea', 'Canvas', 'Proof-of-concept wireframe']);
+    goToDetails();
     expect(screen.getByLabelText('Looking for').tagName).toBe('SELECT');
     expect(screen.getByLabelText('Problem statement').tagName).toBe('TEXTAREA');
     expect(screen.getByLabelText('Target market')).toBeInTheDocument();
@@ -886,7 +906,7 @@ describe('Per-type fields, as the reference shows them', () => {
 
   it('shows the opening fields for Internship Opening: company, duration, stipend, mode, skills and dates', async () => {
     render(<CreatePostPage />);
-    await pickType('Internship Opening');
+    await pickType('Internship Opening', true);
 
     expect(screen.getByLabelText('Internship Role')).toHaveAttribute(
       'placeholder',
@@ -903,6 +923,7 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(stipend).toHaveAttribute('type', 'text');
     expect(screen.getByText(/A fixed amount or a range per month/)).toBeInTheDocument();
     expect(screen.getByLabelText('Work mode')).toBeInTheDocument();
+    goToDetails();
     expect(screen.getByLabelText('Required skills')).toBeInTheDocument();
     expect(screen.getByLabelText('Apply by')).toHaveAttribute('type', 'date');
     // The link accepts an email address too, so it is a plain text field now.
@@ -913,7 +934,7 @@ describe('Per-type fields, as the reference shows them', () => {
 
   it('shows the hackathon fields: organiser, dates, mode, tracks, prize and a registration link', async () => {
     render(<CreatePostPage />);
-    await pickType('Hackathon');
+    await pickType('Hackathon', true);
 
     expect(screen.getByLabelText('Hackathon Title')).toHaveAttribute(
       'placeholder',
@@ -923,6 +944,7 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(screen.getByLabelText('Starts')).toHaveAttribute('type', 'date');
     expect(screen.getByLabelText('Ends')).toHaveAttribute('type', 'date');
     expect(screen.getByLabelText('Mode').tagName).toBe('SELECT');
+    goToDetails();
     expect(screen.getByLabelText('Tracks')).toBeInTheDocument();
     expect(screen.getByLabelText('Prize pool')).toBeInTheDocument();
     expect(screen.getByLabelText('Registration link')).toHaveAttribute('type', 'url');
@@ -931,19 +953,20 @@ describe('Per-type fields, as the reference shows them', () => {
 
   it('shows the funding fields: entity, type, grant size, deadline and eligibility', async () => {
     render(<CreatePostPage />);
-    await pickType('Funding Opportunity');
+    await pickType('Funding Opportunity', true);
 
     expect(screen.getByLabelText('Funding Program Title')).toBeInTheDocument();
     expect(screen.getByLabelText('Disbursing entity')).toBeInTheDocument();
     expect(screen.getByLabelText('Funding type').tagName).toBe('SELECT');
     expect(screen.getByLabelText('Grant size')).toBeInTheDocument();
+    goToDetails();
     expect(screen.getByLabelText('Application deadline')).toHaveAttribute('type', 'date');
     expect(screen.getByLabelText('Eligibility')).toBeInTheDocument();
   });
 
   it('swaps the fields with the type and keeps each type’s text separate', async () => {
     render(<CreatePostPage />);
-    await pickType('UG STEM Project');
+    await pickType('UG STEM Project', true);
     fireEvent.change(screen.getByLabelText('Project Title'), {
       target: { value: 'My LoRa title' },
     });
@@ -954,27 +977,28 @@ describe('Per-type fields, as the reference shows them', () => {
     // the type - an unanswered search dies with the field's unmount.
     await screen.findByRole('option', { name: /Dr\. Rao/ }, { timeout: 10000 });
 
-    await pickType('Hackathon');
+    await pickType('Hackathon', true);
     expect(screen.queryByLabelText('Project Title')).toBeNull();
     expect(screen.queryByLabelText('Faculty mentor')).toBeNull();
     fireEvent.change(screen.getByLabelText('Organising college / body'), {
       target: { value: 'ISRO' },
     });
 
-    await pickType('UG STEM Project');
+    await pickType('UG STEM Project', true);
     expect(screen.getByLabelText('Project Title')).toHaveValue('My LoRa title');
     expect(screen.getByLabelText('Faculty mentor')).toHaveValue('Dr. Rao');
 
-    await pickType('Hackathon');
+    await pickType('Hackathon', true);
     expect(screen.getByLabelText('Organising college / body')).toHaveValue('ISRO');
     expect(screen.getByLabelText('Hackathon Title')).toHaveValue('');
   });
 
   it('keeps only the filled fields of the type in the draft the server receives', async () => {
     render(<CreatePostPage />);
-    await pickType('Job Opening');
+    await pickType('Job Opening', true);
     fireEvent.change(screen.getByLabelText('Company'), { target: { value: 'IIT Patna' } });
     fireEvent.change(screen.getByLabelText('Experience'), { target: { value: '1–3 years' } });
+    goToDetails();
     fireEvent.change(screen.getByLabelText('Description'), {
       target: { value: 'A long enough description.' },
     });
@@ -991,8 +1015,9 @@ describe('Per-type fields, as the reference shows them', () => {
 
   it('saving a draft never needs the required fields, publishing does', async () => {
     render(<CreatePostPage />);
-    await pickType('Hackathon');
+    await pickType('Hackathon', true);
     fireEvent.change(screen.getByLabelText('Hackathon Title'), { target: { value: 'AgriTech sprint' } });
+    goToDetails();
     fireEvent.change(screen.getByLabelText('Description'), {
       target: { value: 'A long enough description.' },
     });
@@ -1007,8 +1032,9 @@ describe('Per-type fields, as the reference shows them', () => {
   it('publishing names the missing fields of that type and marks each one', async () => {
     fetchState.mockResolvedValue({ status: 'ready', summary: { accountType: 'individual', balance: 3, canPublish: true } });
     render(<CreatePostPage />);
-    await pickType('Hackathon');
+    await pickType('Hackathon', true);
     fireEvent.change(screen.getByLabelText('Hackathon Title'), { target: { value: 'AgriTech sprint' } });
+    goToDetails();
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A long enough description.' } });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).not.toHaveAttribute('aria-disabled', 'true'));
 
@@ -1021,24 +1047,26 @@ describe('Per-type fields, as the reference shows them', () => {
     // Nothing reached the server, and the typed text is kept.
     expect(createDraft).not.toHaveBeenCalled();
     expect(publishDraft).not.toHaveBeenCalled();
-    expect(screen.getByLabelText('Hackathon Title')).toHaveValue('AgriTech sprint');
 
     // Filling a field clears its own message.
     fireEvent.change(screen.getByLabelText('Tracks'), { target: { value: 'Hardware' } });
     expect(screen.queryByText('Tracks is required to publish.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByLabelText('Starts')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Hackathon Title')).toHaveValue('AgriTech sprint');
   });
 
   it('publishes once every required field of the type is filled', async () => {
     fetchState.mockResolvedValue({ status: 'ready', summary: { accountType: 'individual', balance: 3, canPublish: true } });
     render(<CreatePostPage />);
-    await pickType('Hackathon');
+    await pickType('Hackathon', true);
     fireEvent.change(screen.getByLabelText('Hackathon Title'), { target: { value: 'AgriTech sprint' } });
-    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A long enough description.' } });
     fireEvent.change(screen.getByLabelText('Organising college / body'), { target: { value: 'IIT Madras' } });
     fireEvent.change(screen.getByLabelText('Starts'), { target: { value: '2026-12-01' } });
     fireEvent.change(screen.getByLabelText('Ends'), { target: { value: '2026-12-03' } });
     fireEvent.change(screen.getByLabelText('Mode'), { target: { value: 'Hybrid' } });
+    goToDetails();
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A long enough description.' } });
     fireEvent.change(screen.getByLabelText('Tracks'), { target: { value: 'Hardware, defence' } });
     fireEvent.change(screen.getByLabelText('Registration link'), { target: { value: 'https://hack.example/register' } });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).not.toHaveAttribute('aria-disabled', 'true'));
@@ -1065,14 +1093,15 @@ describe('Per-type fields, as the reference shows them', () => {
   it('accepts a fixed stipend or a range and holds the application link to a real link or email', async () => {
     fetchState.mockResolvedValue({ status: 'ready', summary: { accountType: 'individual', balance: 3, canPublish: true } });
     render(<CreatePostPage />);
-    await pickType('Internship Opening');
+    await pickType('Internship Opening', true);
     fireEvent.change(screen.getByLabelText('Internship Role'), { target: { value: 'EV intern' } });
-    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A long enough description.' } });
     fireEvent.change(screen.getByLabelText('Company'), { target: { value: 'Acme' } });
     fireEvent.change(screen.getByLabelText('Duration'), { target: { value: '3 months' } });
     // A range is a valid monthly stipend now, so this never blocks publishing.
     fireEvent.change(screen.getByLabelText('Monthly stipend'), { target: { value: '9,000 – 12,000' } });
     fireEvent.change(screen.getByLabelText('Work mode'), { target: { value: 'Hybrid' } });
+    goToDetails();
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A long enough description.' } });
     fireEvent.change(screen.getByLabelText('Required skills'), { target: { value: 'STM32' } });
     fireEvent.change(screen.getByLabelText('Application link or email'), { target: { value: 'apply by email' } });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).not.toHaveAttribute('aria-disabled', 'true'));
@@ -1098,6 +1127,8 @@ describe('Per-type fields, as the reference shows them', () => {
       },
     });
     render(<CreatePostPage />);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Next/ })).toBeInTheDocument());
+    goToDetails();
 
     // The check reopens because the draft's IP status says Ready for patent,
     // and each stored answer returns to the radio group that reads it.
@@ -1127,10 +1158,12 @@ describe('Per-type fields, as the reference shows them', () => {
 
     // The draft arrives and fills the form; the subtitle says which state we are in.
     expect(await screen.findByLabelText('Project Title')).toHaveValue('Saved title');
-    expect(screen.getByLabelText('Description')).toHaveValue('Saved body, long enough to keep.');
-    expect(screen.getByLabelText('Tags')).toHaveValue('robotics, iot');
     expect(screen.getByLabelText('Domain / subject area')).toHaveValue('Agriculture & Drone Systems');
     expect(screen.getByText('Editing draft.')).toBeInTheDocument();
+    goToDetails();
+    expect(screen.getByLabelText('Description')).toHaveValue('Saved body, long enough to keep.');
+    expect(screen.getByLabelText('Tags')).toHaveValue('robotics, iot');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
 
     // An edit goes to the SAME draft, carrying the loaded version.
     fireEvent.change(screen.getByLabelText('Project Title'), {
@@ -1168,9 +1201,11 @@ describe('Per-type fields, as the reference shows them', () => {
 
     // The live post fills the form exactly like a draft, new field included.
     expect(await screen.findByLabelText('Project Title')).toHaveValue('Live title');
-    expect(screen.getByLabelText('Description')).toHaveValue('Live body, long enough to keep.');
     expect(screen.getByLabelText('Team members')).toHaveValue('Rohan Sharma (Mechatronics)');
     expect(screen.getByText('Editing published post. Changes go live when you save.')).toBeInTheDocument();
+    goToDetails();
+    expect(screen.getByLabelText('Description')).toHaveValue('Live body, long enough to keep.');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
 
     // One action for a live post: Save changes. Publishing already happened,
     // so there is no Publish button and no credit check rows.
@@ -1207,7 +1242,7 @@ describe('Per-type fields, as the reference shows them', () => {
     );
     // Not a dead end: the composer still accepts a brand-new post — the type
     // picker is back, and the empty form appears as soon as a type is picked.
-    fireEvent.click((await typeTiles())[0]);
+    await pickFirstType(true);
     expect(screen.getByLabelText('Project Title')).toHaveValue('');
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
   });

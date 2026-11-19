@@ -109,10 +109,13 @@ function FileThumb({ item, postId }: { item: Item; postId: string | null }) {
 export default function AttachmentUploader({
   postId,
   onDocumentText,
+  compact = false,
 }: {
   postId: string | null;
   /** The text read from a picked PDF / DOCX / image, so the page can auto-fill the form. */
   onDocumentText?: (extractedText: string, fileName: string) => void;
+  /** Compact form: just a label, Choose files and the queued file rows, for the card header. */
+  compact?: boolean;
 }) {
   const [items, setItems] = useState<Item[]>([]);
   // Reading (OCR above all) takes a while: the latest callback is called when
@@ -274,17 +277,23 @@ export default function AttachmentUploader({
 
   return (
     <section aria-labelledby="attachments-heading" className="space-y-2">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-        <h2
-          id="attachments-heading"
-          className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600"
-        >
+      {compact ? (
+        <h2 id="attachments-heading" className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
           Attachments
         </h2>
-        <span className="text-xs text-slate-500">
-          PDF, DOCX, PPTX, XLSX, PNG, JPG, ZIP · up to 50 MB
-        </span>
-      </div>
+      ) : (
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+          <h2
+            id="attachments-heading"
+            className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600"
+          >
+            Attachments
+          </h2>
+          <span className="text-xs text-slate-500">
+            PDF, DOCX, PPTX, XLSX, PNG, JPG, ZIP · up to 50 MB
+          </span>
+        </div>
+      )}
 
       <input
         ref={input}
@@ -297,7 +306,11 @@ export default function AttachmentUploader({
       />
       <label
         htmlFor="post-files"
-        className="inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-100 peer-focus-visible:ring-4 peer-focus-visible:ring-brand-orange/50"
+        className={
+          compact
+            ? "inline-flex min-h-[32px] cursor-pointer items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 peer-focus-visible:ring-4 peer-focus-visible:ring-brand-orange/50"
+            : "inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-100 peer-focus-visible:ring-4 peer-focus-visible:ring-brand-orange/50"
+        }
       >
         Choose files
       </label>

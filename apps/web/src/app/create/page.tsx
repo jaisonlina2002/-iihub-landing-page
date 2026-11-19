@@ -116,7 +116,7 @@ type DocNote =
 
 const TITLE_MAX = 120;
 
-type Step = 1 | 2;
+type Step = 1 | 2 | 3;
 
 /**
  * The balance as a number, or null when it is not known. The pre-flight
@@ -417,6 +417,13 @@ function CreatePostForm() {
   const selectedType = sortedTypes.find((t) => t.id === typeId) ?? null;
   const domains = ready?.domains ?? [];
   const formCfg = formForType(typeId);
+  // Slide 2 holds the basics up to Project status; slide 3 starts at IP status.
+  // Types without an IP field split at the midpoint so every type still has two
+  // field slides after the type picker.
+  const ipIndex = formCfg.fields.findIndex((f) => f.key === "ip");
+  const splitIndex = ipIndex >= 0 ? ipIndex : Math.ceil(formCfg.fields.length / 2);
+  const basicFields = formCfg.fields.slice(0, splitIndex);
+  const detailFields = formCfg.fields.slice(splitIndex);
   const values = valuesByType[typeId] ?? {};
   const title = values.title ?? "";
   const body = values.body ?? "";
@@ -584,11 +591,18 @@ function CreatePostForm() {
     setStep(2);
   }
 
-  /** Step 2 → step 1: change the type. Everything typed is kept per type. */
+  /** Walk back through the wizard; everything typed is kept per type. */
   function goBack() {
     if (saving || publishing) return;
     setError(null);
-    setStep(1);
+    setStep((s) => (s === 3 ? 2 : 1));
+  }
+
+  /** Slide 2 → slide 3: from IP status onwards. */
+  function goNext() {
+    if (saving || publishing) return;
+    setError(null);
+    setStep(3);
   }
 
   /** This type's own fields as the draft's `details`: only the ones filled in, plus the tags. */
@@ -886,7 +900,7 @@ function CreatePostForm() {
             /* ---------- Step 1: Selection — no post inputs here ---------- */
             <section aria-labelledby="post-type-heading" className="space-y-3">
               <p className="text-xs leading-relaxed text-slate-500">
-                Step 1 of 2 · Pick a post type.
+                Step 1 of 3 · Pick a post type.
               </p>
               <h2 id="post-type-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
                 Post type
@@ -970,7 +984,7 @@ function CreatePostForm() {
           {/* ---------- Step 2: Form fields ----------
               Kept mounted (only hidden) while on step 1, so files already
               picked in the uploader and typed tags survive a trip back. */}
-          <div className={step === 2 ? "space-y-4" : "hidden"}>
+          <div className={step === 1 ? "hidden" : "space-y-4"}>
             <div className="flex items-center justify-between gap-3">
               <button
                 type="button"
@@ -995,19 +1009,13 @@ function CreatePostForm() {
                   ? editingPublished
                     ? "Editing published post. Changes go live when you save."
                     : "Editing draft."
-                  : "Step 2 of 2 · Add the details."}
+                  : step === 2
+                    ? "Step 2 of 3 · Add the basics."
+                    : "Step 3 of 3 · Finish the details."}
             </p>
 
-            {/* One step-2 view in two columns: the fields on the left, the
-                attachment box on the right beside the post title. */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-              <div className="min-w-0 lg:sticky lg:top-0 lg:col-start-2 lg:row-start-1">
-                {/* A PDF, Word file or flyer image fills the form. PST-03 uploads
-                    take the real post id from the draft response. */}
-                <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-card">
-              <AttachmentUploader postId={draft?.id ?? null} onDocumentText={handleDocumentText} />
-
-              {docNote ? (
+            {/* The uploader sits in the form card header, beside the type title. */}
+            {step === 2 && docNote ? (
                 <div
                   role="status"
                   className={`mt-3 rounded-lg border px-3 py-2 text-xs ${
@@ -1052,12 +1060,9 @@ function CreatePostForm() {
                   ) : null}
                 </div>
               ) : null}
-                </div>
-              </div>
 
-              <div className="min-w-0 space-y-4">
             {/* The selected type's fields, rendered by the one schema renderer:
-                title, the type's own fields and the Description box. */}
+                the slide's fields, with the title on slide 2. */}
             {selectedType ? (
               <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
                 <TypeFields
@@ -1065,7 +1070,12 @@ function CreatePostForm() {
                   values={values}
                   errors={detailErrs}
                   onChange={setValue}
+                  fields={step === 2 ? basicFields : detailFields}
+                  headerSlot={
+                    <AttachmentUploader postId={draft?.id ?? null} onDocumentText={handleDocumentText} compact />
+                  }
                   titleSlot={
+                    step === 2 ? (
                     <div>
                       <label htmlFor="post-title" className={labelCls}>
                         {formCfg.titleLabel}
@@ -1090,6 +1100,7 @@ function CreatePostForm() {
                         </p>
                       ) : null}
                     </div>
+                    ) : undefined
                   }
                 />
               </div>
@@ -1106,7 +1117,7 @@ function CreatePostForm() {
             {/* Patent readiness - the ten points of the invention disclosure
                 form, asked the moment "Ready for patent" is chosen. The live
                 score advises open source when almost nothing can be answered. */}
-            {selectedType && readyForPatent ? (
+            {step === 3 && selectedType && readyForPatent ? (
               <section
                 aria-labelledby="readiness-heading"
                 className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card"
@@ -1240,7 +1251,7 @@ function CreatePostForm() {
 
             {/* The Description: an attachment can fill it (sectioned for this
                 type's domain), and it stays fully editable. */}
-            {selectedType ? (
+            {step === 3 && selectedType ? (
               <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
                 <label htmlFor="post-body" className="block text-xs font-bold uppercase tracking-wide text-slate-600">
                   Description
@@ -1276,7 +1287,7 @@ function CreatePostForm() {
 
             {/* Code & Document Hub: what the post's hub tab shows. Its links
                 land in `details`. */}
-            {selectedType ? (
+            {step === 3 && selectedType ? (
               <section aria-labelledby="hub-heading" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
                 <div>
                   <h2 id="hub-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
@@ -1320,7 +1331,7 @@ function CreatePostForm() {
             {/* Structured patent record — only for an already-patented post in
                 an NDA-eligible category. These details are public record; the
                 technical body and files stay behind the NDA gate. */}
-            {selectedType && showPatent && patented ? (
+            {step === 3 && selectedType && showPatent && patented ? (
               <section aria-labelledby="patent-heading" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
                 <div>
                   <h2 id="patent-heading" className="font-heading text-xs font-bold uppercase tracking-wide text-slate-600">
@@ -1388,6 +1399,7 @@ function CreatePostForm() {
 
             {/* Milestone-2's Tags box. PST-05 has no tags column, so the tags
                 ride inside the draft's `details`. */}
+            {step === 3 ? (
             <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2">
               <label htmlFor="post-tags" className="shrink-0 text-[11px] font-bold uppercase text-slate-500">
                 Tags
@@ -1403,8 +1415,7 @@ function CreatePostForm() {
                 className="min-w-0 flex-1 border-0 bg-transparent p-0 text-xs text-slate-900 outline-none placeholder:text-slate-400 focus:ring-0"
               />
             </div>
-              </div>
-            </div>
+            ) : null}
           </div>
 
           </div>
@@ -1413,7 +1424,7 @@ function CreatePostForm() {
               two separate actions — Publish (aria-disabled with its reason only
               when the balance is below 1) and Save draft. Editing a published
               post drops the credit rows and Publish: one action, Save changes. */}
-          {step === 2 ? (
+          {step >= 2 ? (
             <footer className="shrink-0 border-t border-slate-200 bg-slate-50 px-4 py-3 sm:px-6">
               {error ? <p role="alert" className="mb-2 text-sm font-medium text-rose-600">{error}</p> : null}
               {editingPublished ? null : (
@@ -1429,6 +1440,16 @@ function CreatePostForm() {
                     : publishReason}
                 </p>
                 <div className="flex shrink-0 items-center gap-2 [&>*]:flex-1 [&>*]:justify-center sm:[&>*]:flex-none">
+                  {step === 2 ? (
+                    <button
+                      type="button"
+                      id="next-button"
+                      onClick={goNext}
+                      className="inline-flex min-h-[40px] cursor-pointer items-center rounded-xl bg-gradient-to-r from-[#FF9933] to-amber-600 px-6 text-sm font-bold text-white shadow-md transition hover:brightness-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/50"
+                    >
+                      Next →
+                    </button>
+                  ) : null}
                   {editingPublished ? null : (
                     <button
                       type="button"

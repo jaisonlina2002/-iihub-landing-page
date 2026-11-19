@@ -650,6 +650,8 @@ export default function TypeFields({
   errors,
   onChange,
   titleSlot,
+  headerSlot,
+  fields: fieldsProp,
 }: {
   typeId: string;
   values: Readonly<Record<string, string>>;
@@ -657,27 +659,35 @@ export default function TypeFields({
   onChange: (key: string, value: string) => void;
   /** The post title, rendered as the first field of this section. */
   titleSlot?: ReactNode;
+  /** A compact slot in the card header (the attachment picker). */
+  headerSlot?: ReactNode;
+  /** Which slice of the type's fields this slide shows; defaults to all. */
+  fields?: readonly FieldDef[];
 }) {
   const schema = schemaFor(typeId);
-  if (schema.fields.length === 0) return null;
+  const fields = fieldsProp ?? schema.fields;
+  if (fields.length === 0 && !headerSlot) return null;
   const typeName = postTypeLabel(typeId) ?? schema.schemaName;
 
   return (
     <section aria-label={`${schema.schemaName} details`} className="flex flex-col gap-4">
-      <div className="flex items-start gap-3">
-        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
-          <Icon name={iconForType(typeId)} className="h-5 w-5" />
-        </span>
-        <div className="min-w-0">
-          <h3 className={`${HEADING} text-base font-semibold leading-6 text-ink`}>{typeName}</h3>
-          <p className="text-[13px] leading-5 text-muted">{schema.blurb}</p>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+            <Icon name={iconForType(typeId)} className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <h3 className={`${HEADING} text-base font-semibold leading-6 text-ink`}>{typeName}</h3>
+            <p className="text-[13px] leading-5 text-muted">{schema.blurb}</p>
+          </div>
         </div>
+        {headerSlot ? <div className="shrink-0">{headerSlot}</div> : null}
       </div>
 
       {titleSlot ? <div className="border-t border-[#E2E8F0] pt-4">{titleSlot}</div> : null}
 
       <div className={`grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-4 ${titleSlot ? "" : "border-t border-[#E2E8F0] pt-4"} sm:grid-cols-2 [&>*]:min-w-0`}>
-        {schema.fields.map((field) => {
+        {fields.map((field) => {
           const id = `post-${typeId}-${field.key}`;
           const error = errors[field.key];
           const wide = field.wide || field.kind === "textarea" || field.kind === "choice";
