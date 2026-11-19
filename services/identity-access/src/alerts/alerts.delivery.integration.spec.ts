@@ -119,8 +119,12 @@ describeDb('Alert matches reach the notification centre (real database)', () => 
   it('keeps every match in the notification list with no cap of 10, paged by cursor', async () => {
     const author = await person();
     const sub = await person();
-    await alerts.create(sub, { name: 'All jobs', conditions: { postTypes: ['job_opening'] } });
-    for (let i = 0; i < 23; i += 1) await matcher.run(await publish(author, `Job ${i}`));
+    // A keyword only this test's posts carry: other suites publish job openings
+    // into the same database at the same time, and a plain "all jobs" alert
+    // would match them too (the count then drifts, e.g. 27 instead of 23).
+    const token = `pagecheck${Math.random().toString(36).slice(2, 10)}`;
+    await alerts.create(sub, { name: 'All jobs', conditions: { postTypes: ['job_opening'], keywords: [token] } });
+    for (let i = 0; i < 23; i += 1) await matcher.run(await publish(author, `Job ${i} ${token}`));
 
     const seen: string[] = [];
     let cursor: string | undefined;
@@ -146,7 +150,9 @@ describeDb('Alert matches reach the notification centre (real database)', () => 
     // Worker 1 claims the job and dies before finishing (the lease is set, the job stays pending).
     await prisma.$executeRaw`UPDATE alert_match_jobs SET attempts = attempts + 1, next_attempt_at = now() + make_interval(mins => ${JOB_LEASE_MINUTES}) WHERE post_id = ${postId}::uuid`;
     await matcher.drain(5000); // worker 2 must leave it alone: the lease is still running
-    expect(await prisma.alertMatch.count({ where: { ruleId: made.id } })).toBe(0);
+    // Only this test's post: drain() also finishes other suites' jobs, which
+    // this broad alert may match.
+    expect(await prisma.alertMatch.count({ where: { ruleId: made.id, postId } })).toBe(0);
     expect(await prisma.alertMatchJob.findUnique({ where: { postId } })).toMatchObject({ status: 'pending', attempts: 1 });
 
     // The lease runs out: the next worker picks it up and finishes it.

@@ -462,6 +462,7 @@ model Post {
   alertJob     AlertMatchJob?
   orgFanoutJob OrgFanoutJob?
   attachments  PostAttachment[]
+  images       PostImage[]
   ledger      CreditLedger[]
   likes       PostLike[]
   reshares    PostReshare[]
@@ -1043,10 +1044,29 @@ model MediaAsset {
   processedAt  DateTime? @map("processed_at") @db.Timestamptz
   deletedAt    DateTime? @map("deleted_at") @db.Timestamptz
 
-  owner User? @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
+  owner     User?      @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
+  postImage PostImage?
 
   @@index([ownerUserId])
   @@map("media_assets")
+}
+
+/// The pictures of a post (at most 5), in the author's order, each an uploaded
+/// image (media_assets, purpose post-image) with an optional caption. Alt text
+/// lives on the image itself. Migration 20261119300000_post_images.
+/// Retention: rows go with the post (CASCADE); an image no longer used by a
+/// live post is released and purged by the media worker.
+model PostImage {
+  postId   String  @map("post_id") @db.Uuid
+  position Int     @db.SmallInt
+  assetId  String  @unique @map("asset_id") @db.Uuid
+  caption  String? @db.VarChar(200)
+
+  post  Post       @relation(fields: [postId], references: [id], onDelete: Cascade)
+  asset MediaAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@id([postId, position])
+  @@map("post_images")
 }
 
 /// Session end history (M2-6-16C): records why a sign-in session ended.
