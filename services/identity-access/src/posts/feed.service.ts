@@ -1,4 +1,5 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { type PostImageView, PostImagesService } from '../post/images/post-images.service';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { RbacService } from '../auth/rbac/rbac.service';
@@ -142,6 +143,8 @@ export interface FeedItem {
    * same rows so the three always agree. Absent attachments read as `[]`.
    */
   attachments: AttachmentView[];
+  /** The post's pictures in order (signed display links); [] when locked. */
+  images: PostImageView[];
   /**
    * True when the reader wrote this post (the server's own
    * `currentUserId === post.authorId`, decided where both ids exist). The
@@ -168,6 +171,8 @@ export interface FeedItem {
 export interface FeedDetail extends Omit<FeedItem, 'excerpt' | 'attachmentCount' | 'coverId'> {
   body: string | null;
   attachments: AttachmentView[];
+  /** The post's pictures in order (signed display links); [] when locked. */
+  images: PostImageView[];
 }
 
 // The visibility rule lives in post-visibility.ts (imported by the post module
@@ -277,6 +282,8 @@ export class FeedService {
     private readonly engagement: EngagementService,
     private readonly rbac: RbacService,
     private readonly nda: NdaService,
+    // Optional only so older unit tests can build the service without it.
+    @Optional() private readonly postImages?: PostImagesService,
   ) {}
 
   /**
@@ -498,6 +505,7 @@ export class FeedService {
     const accounts = await this.accountsFor(rows);
     const stats = await this.engagement.statsFor(rows.map((r) => r.id), viewerUserId);
     const attachments = await this.attachments.attachmentsFor(rows.map((r) => r.id));
+    const images = this.postImages ? await this.postImages.imagesFor(rows.map((r) => r.id)) : new Map<string, PostImageView[]>();
     // Which of these posts the reader has already applied to, so the one-click
     // Apply on an opening comes back dimmed.
     const applied = await this.engagement.appliedPosts(
@@ -548,6 +556,8 @@ export class FeedService {
             ? null
             : (files.find((f) => f.scanStatus === 'clean' && /^image\/(png|jpeg)$/.test(f.contentType))?.id ?? null),
         attachments: locked ? [] : files,
+        // The post's pictures, in order; withheld from a locked card like files.
+        images: locked ? [] : (images.get(row.id) ?? []),
         // The reader's own post, computed here where both ids live.
         mine: row.authorId === viewerUserId,
         // The reader's own application, so the card's Apply button knows.
@@ -623,6 +633,7 @@ export class FeedService {
         // Metadata only, with the scan status; the file itself comes from
         // downloadForFeed, clean files only. A locked post lists none.
         attachments: locked ? [] : await this.attachments.listForFeed(postId),
+        images: locked ? [] : ((await this.postImages?.imagesFor([postId]))?.get(postId) ?? []),
         gated,
         ndaState,
       },

@@ -6,6 +6,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import AppShell from "@/components/app/AppShell";
 import { CreateRouteSkeleton, PostFormSkeleton, PostTypesSkeleton } from "@/components/app/PageSkeletons";
 import AttachmentUploader from "@/components/create/AttachmentUploader";
+import PostImagesUploader from "@/components/create/PostImagesUploader";
 import { Icon } from "@/components/landing/icons";
 import { getErrorMessage } from "@/lib/api/client";
 import {
@@ -997,6 +998,13 @@ function CreatePostForm() {
                     : "Editing draft."
                   : "Step 2 of 2 · Add the details."}
             </p>
+
+            {/* The post's pictures: up to 5, in order, with captions and alt text.
+                Uploaded as pictures, so the server re-encodes them and removes
+                location data (unlike an image attached as a file). */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
+              <PostImagesUploader postId={draft?.id ?? null} />
+            </div>
 
             {/* Attachments first: a PDF, Word file or flyer image fills the form
                 below. PST-03 uploads take the real server post id from the PST-05

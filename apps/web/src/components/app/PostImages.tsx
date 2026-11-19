@@ -9,7 +9,19 @@ import { attachmentUrl } from "@/lib/api/feed";
 export interface PostImage {
   id: string;
   fileName: string;
+  /** A post picture's own display link (media host); attachments have none and use the attachments endpoint. */
+  src?: string;
+  /** Larger size for the full-size viewer, when there is one. */
+  fullSrc?: string;
+  /** Alt text the author wrote, read by screen readers. */
+  alt?: string | null;
+  /** Caption shown under the picture. */
+  caption?: string | null;
 }
+
+const srcOf = (postId: string, image: PostImage) => image.src ?? attachmentUrl(postId, image.id);
+const fullOf = (postId: string, image: PostImage) => image.fullSrc ?? image.src ?? attachmentUrl(postId, image.id);
+const altOf = (image: PostImage) => image.alt || image.caption || image.fileName;
 
 const FOCUS = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
@@ -54,8 +66,8 @@ export default function PostImages({ postId, images, title }: { postId: string; 
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={attachmentUrl(postId, image.id)}
-            alt={title ? `${title}: ${image.fileName}` : image.fileName}
+            src={srcOf(postId, image)}
+            alt={image.alt ? image.alt : title ? `${title}: ${altOf(image)}` : altOf(image)}
             loading="lazy"
             decoding="async"
             className="block h-auto max-h-[min(75vh,720px)] w-auto max-w-full object-contain"
@@ -119,8 +131,8 @@ export default function PostImages({ postId, images, title }: { postId: string; 
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={attachmentUrl(postId, image.id)}
-                  alt={image.fileName}
+                  src={srcOf(postId, image)}
+                  alt={altOf(image)}
                   loading="lazy"
                   decoding="async"
                   className="block h-auto max-h-[min(75vh,720px)] w-auto max-w-full object-contain"
@@ -235,7 +247,7 @@ function Lightbox({ postId, images, start, onClose }: { postId: string; images: 
         </span>
         <div className="flex shrink-0 items-center gap-1">
           <a
-            href={attachmentUrl(postId, image.id)}
+            href={fullOf(postId, image)}
             target="_blank"
             rel="noopener noreferrer"
             className="flex h-10 items-center gap-1.5 rounded-lg px-3 font-semibold hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
@@ -265,8 +277,8 @@ function Lightbox({ postId, images, start, onClose }: { postId: string; images: 
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           key={image.id}
-          src={attachmentUrl(postId, image.id)}
-          alt={image.fileName}
+          src={fullOf(postId, image)}
+          alt={altOf(image)}
           className="max-h-full max-w-full object-contain"
         />
         {many ? (
