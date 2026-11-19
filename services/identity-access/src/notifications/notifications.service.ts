@@ -345,7 +345,7 @@ export class NotificationsService {
 
     // Keyset paging: "older than the last row seen". No OFFSET and no COUNT, so
     // page 1 and page 10,000 cost the same.
-    const rows = await this.store.list(userId, { unread, after, limit: limit + 1 });
+    const rows = await this.store.list(userId, { unread, type: query.type, after, limit: limit + 1 });
     // The people behind the page: one PostgreSQL read by primary key for the whole page.
     const items = await this.withActors(rows.slice(0, limit));
     const last = items[items.length - 1];

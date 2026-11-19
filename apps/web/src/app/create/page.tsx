@@ -30,6 +30,7 @@ import {
   formForType,
   iconForType,
   sortCatalogTypes,
+  typesForAccount,
   validateDraft,
   validatePublish,
   type ComposerField,
@@ -40,6 +41,7 @@ import { autofillFromText, HUB_KEYS, type HubKey } from "@/lib/autofill/autofill
 import { fieldsForAutofill } from "@/lib/autofill/fields";
 import { summaryCategoryOf } from "@/lib/pdf/summary";
 import TypeFields from "@/components/create/TypeFields";
+import NotifyStudentsPanel, { notifyPayload, type NotifyChoice } from "@/components/create/NotifyStudentsPanel";
 
 /** The Code & Document Hub inputs, in the order the form shows them. */
 const HUB_LINKS: readonly { key: Exclude<HubKey, "patentStatus">; label: string; placeholder: string }[] = [
@@ -227,6 +229,9 @@ function CreatePostForm() {
   const [creditState, setCreditState] = useState<CreditState>({ status: 'loading' });
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  // "Notify my students" (institutions): null = the type's default, on for an announcement.
+  const [notifyOn, setNotifyOn] = useState<boolean | null>(null);
+  const [notifyTypes, setNotifyTypes] = useState<NotifyChoice["types"]>([]);
   const [draft, setDraft] = useState<DraftRef | null>(null);
   // True while the form holds the author's PUBLISHED post (?draft=<id> of a
   // live post): it is edited in place — saving sends the changes live, and the
@@ -387,7 +392,8 @@ function CreatePostForm() {
   }, [catalogAttempt]);
 
   const ready = catalogState.status === "ready" ? catalogState.catalog : null;
-  const sortedTypes = ready ? sortCatalogTypes(ready.types) : [];
+  // An announcement is for institutions only; others never see it (the server refuses it too).
+  const sortedTypes = ready ? typesForAccount(sortCatalogTypes(ready.types), accountType) : [];
   const selectedType = sortedTypes.find((t) => t.id === typeId) ?? null;
   const domains = ready?.domains ?? [];
   const formCfg = formForType(typeId);
@@ -731,7 +737,9 @@ function CreatePostForm() {
         if (!mounted.current) return;
         setDraft({ id: post.id, version: post.version });
         try {
-          await publishDraft(post.id);
+          // "Notify my students" travels only when an institution turned it on.
+          const notify = accountType === "institution" ? notifyPayload(notifyChoice) : undefined;
+          await (notify ? publishDraft(post.id, notify) : publishDraft(post.id));
           if (!mounted.current) return;
           router.push(homeRoute);
         } catch (publishErr) {
@@ -751,6 +759,7 @@ function CreatePostForm() {
     "w-full rounded-lg border border-slate-200 p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40";
   const labelCls = "block text-[11px] font-bold uppercase text-slate-500";
   const selectedTone = toneFor(selectedType?.domain);
+  const notifyChoice: NotifyChoice = { enabled: notifyOn ?? typeId === "announcement", types: notifyTypes };
 
   return (
     <AppShell
@@ -915,6 +924,17 @@ function CreatePostForm() {
                 </span>
               ) : null}
             </div>
+
+            {typeId === "announcement" ? (
+              <div role="note" className="flex items-start gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2.5 text-xs text-violet-900">
+                <Icon name="megaphone" className="mt-0.5 h-4 w-4 shrink-0" />
+                <p>
+                  <span className="font-bold">Official communication from your institution.</span> It shows in the feed
+                  with an Announcement badge. Students you choose to notify also see it as a banner when they next
+                  open IIHub.
+                </p>
+              </div>
+            ) : null}
 
             <p className="text-xs leading-relaxed text-slate-500">
               {loadingDraft
@@ -1128,6 +1148,16 @@ function CreatePostForm() {
           {step === 2 ? (
             <footer className="shrink-0 border-t border-slate-200 bg-slate-50 px-4 py-3 sm:px-6">
               {error ? <p role="alert" className="mb-2 text-sm font-medium text-rose-600">{error}</p> : null}
+              {editingPublished || accountType !== "institution" ? null : (
+                <NotifyStudentsPanel
+                  value={notifyChoice}
+                  disabled={publishing || saving}
+                  onChange={(next) => {
+                    setNotifyOn(next.enabled);
+                    setNotifyTypes(next.types);
+                  }}
+                />
+              )}
               {editingPublished ? null : (
                 <>
                   <CreditCheckNote status={creditState.status} message={'message' in creditState ? creditState.message : undefined} />

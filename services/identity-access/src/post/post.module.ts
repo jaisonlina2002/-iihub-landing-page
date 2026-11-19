@@ -7,6 +7,7 @@ import { diskStorage } from 'multer';
 
 import { AuthModule } from '../auth/auth.module';
 import { AlertsModule } from '../alerts/alerts.module';
+import { AssociationsModule } from '../associations/associations.module';
 import { RateLimitModule } from '../rate-limit/rate-limit.module';
 import { RelationshipsModule } from '../relationships/relationships.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -34,6 +35,7 @@ import { DocumentAccessService } from './document-access/document-access.service
     NotificationsModule,
     AlertsModule,
     RelationshipsModule,
+    AssociationsModule, // Notify my students on an institution publish
     // Uploads stream to disk, not memory (50 MB each). Names are random so
     // the client's file name never reaches the filesystem. One part only.
     MulterModule.registerAsync({

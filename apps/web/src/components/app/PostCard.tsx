@@ -15,7 +15,7 @@ import PostAuthorsDrawer from "./PostAuthorsDrawer";
 import PostCardTabs from "./PostCardTabs";
 import PostOptionsMenu from "./PostOptionsMenu";
 import PostMedia from "./PostMedia";
-import { ArrowRight, CalendarDays, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Timer, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Megaphone, Timer, Users } from "lucide-react";
 import { formatDate } from "@/lib/preferences";
 
 /**
@@ -354,12 +354,21 @@ export default function PostCard({
   const isVerified = post.author.verified;
   // The body's own picture: a logo for an entity, a person's avatar otherwise.
   const authorPicture = post.author.logoUrl ?? post.author.avatarUrl;
+  // An institution's official communication: a violet edge and a labelled strip.
+  const isAnnouncement = post.postType === "announcement";
 
   return (
     <article
       data-testid="feed-post"
-      className="relative flex flex-col overflow-hidden rounded-2xl border border-line-strong bg-white shadow-card transition hover:border-[#b8b3ff] hover:shadow-[0_4px_20px_rgba(53,37,205,0.10)] focus-within:ring-2 focus-within:ring-[#4f46e5]/25"
+      data-announcement={isAnnouncement ? "true" : undefined}
+      className={`relative flex flex-col overflow-hidden rounded-2xl border border-line-strong bg-white shadow-card ${isAnnouncement ? "border-l-4 border-l-violet-500" : ""} transition hover:border-[#b8b3ff] hover:shadow-[0_4px_20px_rgba(53,37,205,0.10)] focus-within:ring-2 focus-within:ring-[#4f46e5]/25`}
     >
+      {isAnnouncement ? (
+        <div className="flex items-center gap-1.5 bg-violet-50 px-5 py-1.5 text-xs font-bold uppercase tracking-wide text-violet-800 sm:px-6">
+          <Megaphone className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+          Announcement
+        </div>
+      ) : null}
       <div className="flex flex-col gap-3.5 p-5 sm:p-6">
         {/* Header: Author info, verified status & Domain/Status badges */}
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">

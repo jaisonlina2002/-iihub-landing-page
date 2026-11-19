@@ -1,5 +1,8 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
   IsIn,
   IsInt,
   IsObject,
@@ -7,7 +10,10 @@ import {
   IsString,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
+
+import { RELATIONSHIP_TYPES } from '../../../associations/associations.service';
 
 import { POST_TYPE_CODES } from '../../post-types';
 
@@ -75,4 +81,26 @@ export class UpdateDraftDto {
   @IsOptional()
   @IsObject()
   details?: Record<string, unknown>;
+}
+
+/** Who hears about an institution post: every confirmed association, or only these types. */
+export class NotifyStudentsDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(RELATIONSHIP_TYPES.length)
+  @IsIn(RELATIONSHIP_TYPES as unknown as string[], { each: true })
+  types?: string[];
+}
+
+/**
+ * Publish. The body is optional; notifyStudents is for institutions only
+ * (Institution Workspace step 4): the post stays public, and the confirmed
+ * associations of the institution are told about it.
+ */
+export class PublishPostDto {
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => NotifyStudentsDto)
+  notifyStudents?: NotifyStudentsDto;
 }

@@ -20,6 +20,8 @@ const TYPES = [
   ['Funding Opportunity', 'funding_opportunity'],
   ['Lab Resource', 'lab_resource'],
   ['Mentor Opportunity', 'mentor_opportunity'],
+  // Institutions only (the server refuses it from anyone else).
+  ['Announcement', 'announcement'],
 ] as const;
 
 export type PostTypeCode = (typeof TYPES)[number][1];

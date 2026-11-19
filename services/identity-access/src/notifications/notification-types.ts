@@ -59,6 +59,9 @@ export const PREFERENCE_FOR_TYPE = {
   [NotificationType.CONNECTION_ACCEPTED]: 'inAppConnections',
   [NotificationType.CONNECTION_DECLINED]: 'inAppConnections',
   [NotificationType.POST_PUBLISHED]: 'inAppFollowing',
+  // An institution telling its confirmed students about a post: the same
+  // switch as updates from pages the person follows.
+  [NotificationType.COLLEGE_ANNOUNCEMENT]: 'inAppFollowing',
   [NotificationType.APPLICATION_REQUEST]: 'inAppAlerts',
   [NotificationType.ASSOCIATION_REQUEST]: 'inAppAlerts',
   [NotificationType.ASSOCIATION_INVITE]: 'inAppAlerts',

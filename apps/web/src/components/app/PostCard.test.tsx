@@ -713,3 +713,27 @@ describe("PostCard: the verified tick and the logo are the server's facts", () =
     expect(container.querySelector('img')).toHaveAttribute('src', 'https://cdn.test/asha.png');
   });
 });
+
+describe('PostCard: an institution announcement', () => {
+  it('carries the Announcement strip and the institution as author', () => {
+    card({
+      postType: 'announcement',
+      accountType: 'institution',
+      title: 'Semester results are out',
+      author: { displayName: 'Kaveri College', avatarUrl: null, username: null, logoUrl: '/logo.png', verified: true },
+    });
+    const article = screen.getByTestId('feed-post');
+    expect(article).toHaveAttribute('data-announcement', 'true');
+    expect(within(article).getAllByText('Announcement').length).toBeGreaterThan(0);
+    expect(article.querySelector('.lucide-megaphone')).not.toBeNull();
+    expect(within(article).getByText('Kaveri College')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Semester results are out' })).toHaveAttribute('href', '/post/p1');
+  });
+
+  it('leaves every other type without it', () => {
+    card({});
+    const article = screen.getByTestId('feed-post');
+    expect(article).not.toHaveAttribute('data-announcement');
+    expect(within(article).queryByText('Announcement')).toBeNull();
+  });
+});

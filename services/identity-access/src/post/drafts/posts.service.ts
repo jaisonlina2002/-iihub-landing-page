@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   HttpException,
@@ -13,10 +14,11 @@ import type { Post } from '../../generated/prisma/client';
 import { RbacService } from '../../auth/rbac/rbac.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PostAccessService, POST_NOT_FOUND } from '../attachments/post-access.service';
-import { publishRequiredFields } from '../post-types';
+import { postTypeAllowedFor, publishRequiredFields } from '../post-types';
 import type { CreateDraftDto, UpdateDraftDto } from './dto/draft.dto';
 import { AlertMatcherService } from '../../alerts/alert-matcher.service';
 import { OrgPostFanoutService } from '../../relationships/org-post-fanout.service';
+import { InstitutionPostFanoutService } from '../../associations/institution-post-fanout.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 
 export const POST_ERRORS = {
@@ -72,7 +74,14 @@ export interface PublishResult {
   post: PostView;
   /** True only on the call that actually spent the credit. A repeat is false. */
   charged: boolean;
+  /** True when this publish queued "Notify my students" (institutions only). */
+  notifyingStudents?: boolean;
 }
+
+/** Only institutions may post these types (an announcement). */
+export const TYPE_NOT_ALLOWED = 'Only institutions can post an announcement.';
+/** "Notify my students" is for institutions. */
+export const NOTIFY_NOT_ALLOWED = 'Only institutions can notify their students.';
 
 interface PostingAccount {
   accountType: 'individual' | 'organization' | 'institution';
@@ -115,10 +124,12 @@ export class PostsService {
     @Optional() private readonly notifications?: NotificationsService,
     @Optional() private readonly alerts?: AlertMatcherService,
     @Optional() private readonly followFanout?: OrgPostFanoutService,
+    @Optional() private readonly studentFanout?: InstitutionPostFanoutService,
   ) {}
 
   async createDraft(userId: string, dto: CreateDraftDto): Promise<PostView> {
     const account = await this.resolveAccount(userId);
+    if (!postTypeAllowedFor(dto.postType, account.accountType)) throw new ForbiddenException(TYPE_NOT_ALLOWED);
     this.checkDetails(dto.details);
     const post = await this.prisma.post.create({
       data: {
@@ -140,6 +151,9 @@ export class PostsService {
 
     const current = await this.prisma.post.findFirst({ where: { id: postId, deletedAt: null } });
     if (!current) throw new NotFoundException(POST_NOT_FOUND);
+    if (dto.postType !== undefined && !postTypeAllowedFor(dto.postType, current.accountType)) {
+      throw new ForbiddenException(TYPE_NOT_ALLOWED);
+    }
 
     const data: Record<string, unknown> = {};
     if (dto.postType !== undefined) data.postType = dto.postType;
@@ -270,8 +284,15 @@ export class PostsService {
     };
   }
 
-  async publish(userId: string, postId: string): Promise<PublishResult> {
+  async publish(
+    userId: string,
+    postId: string,
+    options: { notifyStudents?: { types?: string[] } } = {},
+  ): Promise<PublishResult> {
     const target = await this.access.findManageablePost(userId, postId);
+    if (options.notifyStudents && target.accountType !== 'institution') {
+      throw new BadRequestException(NOTIFY_NOT_ALLOWED);
+    }
 
     const result = await this.prisma.$transaction(async (tx): Promise<PublishResult> => {
       // Lock the post row: two publishes of the same post run one after the
@@ -326,7 +347,18 @@ export class PostsService {
           update: { orgId: target.accountId, authorId: userId },
         });
       }
-      return { post: toView(published), charged: true };
+      // "Notify my students": the confirmed associations of the institution
+      // hear about it (a durable job, enqueued only with the publish itself).
+      const notifyingStudents = target.accountType === 'institution' && Boolean(options.notifyStudents);
+      if (notifyingStudents) {
+        const types = options.notifyStudents?.types ?? [];
+        await tx.institutionFanoutJob.upsert({
+          where: { postId },
+          create: { postId, institutionId: target.accountId, authorId: userId, types },
+          update: {},
+        });
+      }
+      return { post: toView(published), charged: true, notifyingStudents };
     });
 
     // After the commit, never inside it: a person is only told about a publish
@@ -338,6 +370,7 @@ export class PostsService {
       this.alerts?.onPublished(postId);
       // Followers of an organisation hear when it publishes (fire and forget, durable job is the safety net).
       this.followFanout?.onPublished(postId);
+      if (result.notifyingStudents) this.studentFanout?.onPublished(postId);
     }
     return result;
   }

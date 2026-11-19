@@ -45,6 +45,13 @@ export interface PublishResult {
   post: ServerPost;
   /** True only on the call that actually spent the credit. */
   charged: boolean;
+  /** True when this publish queued "Notify my students" (institutions only). */
+  notifyingStudents?: boolean;
+}
+
+/** Optional publish choices; notifyStudents is for institutions only. */
+export interface PublishOptions {
+  notifyStudents?: { types?: string[] };
 }
 
 /** One classified failure of any draft/publish call. */
@@ -86,9 +93,11 @@ export async function updateDraft(
 }
 
 /** POST /api/posts/:postId/publish — spends exactly one credit; repeats are safe. */
-export async function publishDraft(postId: string): Promise<PublishResult> {
+export async function publishDraft(postId: string, options?: PublishOptions): Promise<PublishResult> {
   return unwrap(() =>
-    apiClient.post<PublishResult>(`/api/posts/${postId}/publish`),
+    options
+      ? apiClient.post<PublishResult>(`/api/posts/${postId}/publish`, options)
+      : apiClient.post<PublishResult>(`/api/posts/${postId}/publish`),
   );
 }
 

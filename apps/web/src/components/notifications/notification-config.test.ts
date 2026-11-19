@@ -31,6 +31,16 @@ describe('notification links', () => {
   });
 });
 
+describe('institution announcements', () => {
+  it('are labelled Announcement and open the post, not a missing page', () => {
+    const shown = notificationPresentation(
+      item({ type: 'college_announcement', title: 'Kaveri College posted an announcement', actor: null, actorId: null, entityType: 'post', entityId: 'p9' }),
+    );
+    expect(shown.label).toBe('Announcement');
+    expect(shown.href).toBe('/post/p9');
+  });
+});
+
 describe('notificationHeadline', () => {
   it('says what the person did', () => {
     expect(notificationHeadline(item({}))).toEqual({ actorName: 'Asha Rao', text: 'accepted your connection request', quote: false });

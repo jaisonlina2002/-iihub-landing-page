@@ -45,6 +45,8 @@ export const POST_TYPE_CODES = [
   'challenge_competition',
   'funding_opportunity',
   'lab_resource',
+  // Institution Workspace step 4: institutions only (INSTITUTION_ONLY_POST_TYPES).
+  'announcement',
 ] as const;
 
 export type PostTypeCode = (typeof POST_TYPE_CODES)[number];
@@ -117,6 +119,8 @@ export const POST_TYPES: readonly PostType[] = [
     domain: 'ecosystem_enablement',
   },
   { id: 'lab_resource', label: 'Lab Resource', domain: 'ecosystem_enablement' },
+  // Institutions only (the drafts service enforces it).
+  { id: 'announcement', label: 'Announcement', domain: 'ecosystem_enablement' },
 ];
 
 /**

@@ -457,6 +457,7 @@ model Post {
   alertMatches AlertMatch[]
   alertJob     AlertMatchJob?
   orgFanoutJob OrgFanoutJob?
+  institutionFanoutJob InstitutionFanoutJob?
   attachments  PostAttachment[]
   ledger      CreditLedger[]
   likes       PostLike[]
@@ -1011,4 +1012,26 @@ model InstitutionAssociation {
 
   @@index([userId, updatedAt(sort: Desc), id(sort: Desc)])
   @@map("institution_associations")
+}
+
+/// "Notify my students" for one institution post (Institution Workspace
+/// step 4): enqueued in the publish transaction, drained in chunks by
+/// InstitutionFanoutWorkerService. Finished jobs are purged after a week.
+model InstitutionFanoutJob {
+  postId        String   @id @map("post_id") @db.Uuid
+  institutionId String   @map("institution_id") @db.Uuid
+  authorId      String   @map("author_id") @db.Uuid
+  /// Null: every confirmed association; otherwise only these relationship types.
+  types         String[] @db.VarChar(20)
+  status        String   @default("pending") @db.VarChar(10) // pending | done | failed
+  attempts      Int      @default(0) @db.SmallInt
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz
+  cursor        String   @default("00000000-0000-0000-0000-000000000000") @db.Uuid
+  written       Int      @default(0)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@map("institution_fanout_jobs")
 }

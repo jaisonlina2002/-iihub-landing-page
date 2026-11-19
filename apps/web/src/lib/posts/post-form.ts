@@ -30,7 +30,16 @@ export const POST_TYPE_DISPLAY_ORDER = [
   'funding_opportunity',
   'lab_resource',
   'mentor_opportunity',
+  'announcement',
 ] as const;
+
+/** Types only an institution may post; the server enforces it, the picker just hides them. */
+export const INSTITUTION_ONLY_TYPES: ReadonlySet<string> = new Set(['announcement']);
+
+/** The catalog an account may pick from: an announcement is for institutions only. */
+export function typesForAccount<T extends { id: string }>(types: readonly T[], accountType: string): T[] {
+  return accountType === 'institution' ? [...types] : types.filter((t) => !INSTITUTION_ONLY_TYPES.has(t.id));
+}
 
 /** Catalog types in the approved grid order. Keyed by `id`, never by label. */
 export function sortCatalogTypes(types: readonly PostType[]): PostType[] {
@@ -161,6 +170,7 @@ export const POST_TYPE_ICONS: Readonly<Record<string, IconName>> = {
   funding_opportunity: 'wallet',
   lab_resource: 'flask',
   mentor_opportunity: 'users',
+  announcement: 'megaphone',
 };
 
 /** Unknown or future types keep the plain file glyph — never a wrong picture. */

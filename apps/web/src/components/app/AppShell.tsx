@@ -13,6 +13,7 @@ import { Wallet } from 'lucide-react';
 import Glyph from './Glyph';
 import { ICON } from './icons';
 import MessagesMenu from './MessagesMenu';
+import AnnouncementBanner from './AnnouncementBanner';
 import NotificationBell from './NotificationBell';
 import ProfileDrawer from './ProfileDrawer';
 import ProfileEditor from './ProfileEditor';
@@ -277,6 +278,8 @@ export default function AppShell({
       {profileOpen ? <ProfileDrawer onClose={() => setProfileOpen(false)} /> : null}
       {isOrg ? null : <ProfileEditor />}
       {isOrg ? null : <AlertsModalHost />}
+      {/* An institution's announcement to its confirmed students (people only). */}
+      {isOrg ? null : <AnnouncementBanner />}
       {idle.warning ? (
         <IdleSessionWarning onStaySignedIn={idle.staySignedIn} onSignOut={() => void signOutEverywhere()} />
       ) : null}

@@ -15,7 +15,7 @@ import {
 
 import { CurrentSession } from '../../auth/session/session.decorators';
 import type { SessionPrincipal } from '../../auth/session/session.types';
-import { CreateDraftDto, UpdateDraftDto } from './dto/draft.dto';
+import { CreateDraftDto, PublishPostDto, UpdateDraftDto } from './dto/draft.dto';
 import { PostsService } from './posts.service';
 
 /**
@@ -91,7 +91,8 @@ export class PostsController {
   async publish(
     @CurrentSession() session: SessionPrincipal,
     @Param('postId', ParseUUIDPipe) postId: string,
+    @Body() dto: PublishPostDto = {},
   ) {
-    return this.posts.publish(session.userId, postId);
+    return this.posts.publish(session.userId, postId, { notifyStudents: dto?.notifyStudents });
   }
 }

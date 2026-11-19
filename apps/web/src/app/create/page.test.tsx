@@ -1162,3 +1162,94 @@ describe('Create post as an organisation', () => {
     expect(screen.getByRole('link', { name: 'Close' })).toHaveAttribute('href', '/feed');
   });
 });
+
+describe('Create post: institution announcements (step 4)', () => {
+  beforeEach(resetMocks);
+
+  const WITH_ANNOUNCEMENT = {
+    ...CATALOG,
+    types: [...CATALOG.types, { id: 'announcement', label: 'Announcement', domain: 'ecosystem_enablement' }],
+  };
+  const as = (accountType: string) => {
+    fetchCatalog.mockResolvedValue(WITH_ANNOUNCEMENT);
+    fetchState.mockResolvedValue({ status: 'ready', summary: { accountType, balance: 3, canPublish: true } });
+  };
+  const labels = async () => (await typeTiles()).map((node) => node.textContent?.trim());
+
+  it.each(['individual', 'organization'])('hides Announcement from an %s account', async (accountType) => {
+    as(accountType);
+    render(<CreatePostPage />);
+    await waitFor(() => expect(fetchState).toHaveBeenCalled());
+    await act(async () => undefined);
+    expect(await labels()).not.toContain('Announcement');
+    expect(await labels()).toHaveLength(15);
+  });
+
+  async function writeAnnouncement() {
+    render(<CreatePostPage />);
+    await waitFor(async () => expect(await labels()).toContain('Announcement'));
+    await pickType('Announcement');
+    fireEvent.change(screen.getByLabelText('Announcement title'), { target: { value: 'Semester results are out' } });
+    fireEvent.change(screen.getByLabelText('Description'), {
+      target: { value: 'Results are on the portal from Monday morning.' },
+    });
+  }
+
+  it('lets an institution post an announcement and notify chosen groups', async () => {
+    as('institution');
+    await writeAnnouncement();
+    expect(screen.getByText(/Official communication from your institution/)).toBeInTheDocument();
+
+    // On by default for an announcement; no group = everyone confirmed.
+    const notify = screen.getByRole('checkbox', { name: /Notify my students/ });
+    expect(notify).toBeChecked();
+    expect(screen.getByText(/Everyone confirmed with your institution/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Alumni' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Current student' }));
+    expect(screen.getByText('Alumni, Current student')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() =>
+      expect(publishDraft).toHaveBeenCalledWith('post-1', { notifyStudents: { types: ['alumni', 'current_student'] } }),
+    );
+    expect(createDraft).toHaveBeenCalledWith(expect.objectContaining({ postType: 'announcement' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
+  });
+
+  it('publishes without notifying when the box is cleared, and only once on a double click', async () => {
+    as('institution');
+    await writeAnnouncement();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Notify my students/ }));
+    const publish = screen.getByRole('button', { name: 'Publish' });
+    fireEvent.click(publish);
+    fireEvent.click(publish);
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
+    expect(publishDraft).toHaveBeenCalledTimes(1);
+    expect(publishDraft).toHaveBeenCalledWith('post-1');
+  });
+
+  it('keeps the text and says why when the publish is refused', async () => {
+    as('institution');
+    publishDraft.mockRejectedValue(new ApiError('Only institutions can notify their students.', { status: 400 }));
+    await writeAnnouncement();
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Announcement title')).toHaveValue('Semester results are out');
+  });
+
+  it('offers Notify my students to an institution on other post types too, off by default', async () => {
+    as('institution');
+    render(<CreatePostPage />);
+    await pickType('Hackathon');
+    expect(screen.getByRole('checkbox', { name: /Notify my students/ })).not.toBeChecked();
+  });
+
+  it('never offers Notify my students to a person', async () => {
+    as('individual');
+    render(<CreatePostPage />);
+    await pickType('Hackathon');
+    await act(async () => undefined);
+    expect(screen.queryByRole('checkbox', { name: /Notify my students/ })).toBeNull();
+  });
+});

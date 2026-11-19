@@ -23,7 +23,8 @@ const MIGRATION = path.resolve(
   process.cwd(),
   'prisma',
   'migrations',
-  '20261026100000_post_module',
+  // The latest migration that redefines posts_post_type_check (step 4 added 'announcement').
+  '20261118140000_institution_announcements',
   'migration.sql',
 );
 
@@ -37,9 +38,10 @@ const codesFromMigration = (): string[] => {
 };
 
 describe('post type catalog (M2-5-PST-02)', () => {
-  it('offers the 15 universal post types from Master doc 3.1.2', () => {
-    expect(POST_TYPES).toHaveLength(15);
-    expect(POST_TYPE_CODES).toHaveLength(15);
+  it('offers the 15 universal post types from Master doc 3.1.2, plus the institution announcement', () => {
+    expect(POST_TYPES).toHaveLength(16);
+    expect(POST_TYPE_CODES).toHaveLength(16);
+    expect(POST_TYPE_CODES[15]).toBe('announcement');
   });
 
   it('uses the exact codes the database CHECK allows', () => {
