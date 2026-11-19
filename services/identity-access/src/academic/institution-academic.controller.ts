@@ -10,6 +10,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Req,
 } from '@nestjs/common';
 
@@ -22,6 +23,7 @@ import {
   CreateDepartmentDto,
   UpdateCourseDto,
   UpdateDepartmentDto,
+  UpdatePatentsDto,
 } from './dto/academic.dto';
 
 /**
@@ -45,6 +47,14 @@ export class InstitutionAcademicController {
   @Get()
   list(@Req() request: AuthorizedRequest) {
     return this.academic.list(this.institutionId(request));
+  }
+
+  /** Patent statistics (filed / published / granted), as the institution reports them. */
+  @Put('patents')
+  updatePatents(@Req() request: AuthorizedRequest, @Body() dto: UpdatePatentsDto) {
+    const actorId = request.auth?.userId;
+    if (!actorId) throw new ForbiddenException(FORBIDDEN_MESSAGE);
+    return this.academic.updatePatents(this.institutionId(request), actorId, dto);
   }
 
   /* ------------------------------------------------------- departments */

@@ -363,10 +363,21 @@ export default function PostCard({
       data-announcement={isAnnouncement ? "true" : undefined}
       className={`relative flex flex-col overflow-hidden rounded-2xl border border-line-strong bg-white shadow-card ${isAnnouncement ? "border-l-4 border-l-violet-500" : ""} transition hover:border-[#b8b3ff] hover:shadow-[0_4px_20px_rgba(53,37,205,0.10)] focus-within:ring-2 focus-within:ring-[#4f46e5]/25`}
     >
-      {isAnnouncement ? (
-        <div className="flex items-center gap-1.5 bg-violet-50 px-5 py-1.5 text-xs font-bold uppercase tracking-wide text-violet-800 sm:px-6">
-          <Megaphone className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
-          Announcement
+      {isAnnouncement || post.audience === "institution" ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-violet-50 px-5 py-1.5 text-xs font-bold uppercase tracking-wide text-violet-800 sm:px-6">
+          {isAnnouncement ? (
+            <span className="inline-flex items-center gap-1.5">
+              <Megaphone className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+              Announcement
+            </span>
+          ) : null}
+          {post.audience === "institution" ? (
+            // Only this institution's people can see it; the badge says so to them.
+            <span className="inline-flex items-center gap-1.5" data-testid="institution-only">
+              <Lock className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+              Institution-only
+            </span>
+          ) : null}
         </div>
       ) : null}
       <div className="flex flex-col gap-3.5 p-5 sm:p-6">

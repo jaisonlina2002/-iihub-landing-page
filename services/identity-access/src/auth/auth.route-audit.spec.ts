@@ -358,6 +358,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   // Institution academic lists (departments and courses & programmes): the
   // institution comes from the session; individuals get 403, as do organisations.
   'GET /api/institution/academic/': 'institution-admin',
+  'PUT /api/institution/academic/patents': 'institution-admin',
   'POST /api/institution/academic/departments': 'institution-admin',
   'PATCH /api/institution/academic/departments/:id': 'institution-admin',
   'DELETE /api/institution/academic/departments/:id': 'institution-admin',

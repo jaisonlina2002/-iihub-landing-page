@@ -26,6 +26,8 @@ export interface ServerPost {
   publishedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** 'public', or 'institution' (institutions only). Older servers send none. */
+  audience?: string;
 }
 
 /** A draft as the composer sends it; the account comes from the session. */
@@ -34,6 +36,8 @@ export interface DraftInput {
   title: string;
   body: string;
   details: Record<string, unknown>;
+  /** Institutions only: who may read it. Left out for everyone else. */
+  audience?: 'public' | 'institution';
 }
 
 /** An edit carries the version the editor loaded (409 when it went stale). */

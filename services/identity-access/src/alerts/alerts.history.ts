@@ -41,7 +41,7 @@ export async function alertHistory(
            END AS source
       FROM alert_matches m
       JOIN notification_rules r ON r.id = m.rule_id
-      JOIN posts p ON p.id = m.post_id AND p.status = 'published' AND p.deleted_at IS NULL
+      JOIN posts p ON p.id = m.post_id AND p.status = 'published' AND p.deleted_at IS NULL AND p.audience = 'public'
       JOIN users a ON a.user_id = p.author_id
      WHERE m.user_id = ${userId}::uuid
        ${opts.ruleId ? Prisma.sql`AND m.rule_id = ${opts.ruleId}::uuid` : Prisma.empty}

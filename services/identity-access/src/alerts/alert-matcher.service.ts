@@ -141,8 +141,10 @@ export class AlertMatcherService {
 
   /** Matches one post. Safe to run again: it returns how many NEW matches it recorded. */
   async run(postId: string): Promise<number> {
+    // Custom alerts reach anyone on the platform, so an institution-only post
+    // never matches: its own people hear about it through "Notify my students".
     const post = await this.prisma.post.findFirst({
-      where: { id: postId, status: 'published', deletedAt: null },
+      where: { id: postId, status: 'published', deletedAt: null, audience: 'public' },
       select: {
         id: true, authorId: true, postType: true, title: true, body: true, details: true, accountType: true, accountId: true, publishedAt: true,
         author: {

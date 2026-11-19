@@ -45,7 +45,7 @@ describe('ApplicationsService', () => {
   const audit = { logAction: fn() };
   const notifications = { write: fn(), eventIdFor: (...parts: string[]) => parts.join('|') };
 
-  const prisma = { user: { findFirst: user }, orgMember: { findFirst: orgMember }, institutionMember: { findFirst: institutionMember }, organization, institution, post: { findFirst: post }, postApplication, userResume };
+  const prisma = { user: { findFirst: user }, orgMember: { findFirst: orgMember }, institutionMember: { findFirst: institutionMember, findMany: jest.fn(async () => []) }, institutionAssociation: { findMany: jest.fn(async () => []) }, organization, institution, post: { findFirst: post }, postApplication, userResume };
   const service = new ApplicationsService(prisma as any, audit as any, notifications as any);
 
   beforeEach(() => {

@@ -20,6 +20,7 @@ import { AlertMatcherService } from '../../alerts/alert-matcher.service';
 import { OrgPostFanoutService } from '../../relationships/org-post-fanout.service';
 import { InstitutionPostFanoutService } from '../../associations/institution-post-fanout.service';
 import { NotificationsService } from '../../notifications/notifications.service';
+import { AuditService } from '../../audit/audit.service';
 
 export const POST_ERRORS = {
   NO_ACCOUNT: 'This account cannot create posts.',
@@ -61,6 +62,8 @@ export interface PostView {
   publishedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+  /** public, or institution (only the institution's members and associated people). */
+  audience: string;
 }
 
 /** A published post with its engagement, for the "my posts" list. */
@@ -101,8 +104,12 @@ function toView(post: Post): PostView {
     publishedAt: post.publishedAt,
     createdAt: post.createdAt,
     updatedAt: post.updatedAt,
+    audience: post.audience,
   };
 }
+
+/** Institution-only is an institution's choice; nobody else has an institution to limit a post to. */
+export const AUDIENCE_NOT_ALLOWED = 'Only institutions can limit a post to their own members.';
 
 /**
  * Drafts and publishing (M2-5-PST-05).
@@ -125,11 +132,15 @@ export class PostsService {
     @Optional() private readonly alerts?: AlertMatcherService,
     @Optional() private readonly followFanout?: OrgPostFanoutService,
     @Optional() private readonly studentFanout?: InstitutionPostFanoutService,
+    @Optional() private readonly audit?: AuditService,
   ) {}
 
   async createDraft(userId: string, dto: CreateDraftDto): Promise<PostView> {
     const account = await this.resolveAccount(userId);
     if (!postTypeAllowedFor(dto.postType, account.accountType)) throw new ForbiddenException(TYPE_NOT_ALLOWED);
+    if (dto.audience === 'institution' && account.accountType !== 'institution') {
+      throw new BadRequestException(AUDIENCE_NOT_ALLOWED);
+    }
     this.checkDetails(dto.details);
     const post = await this.prisma.post.create({
       data: {
@@ -140,6 +151,7 @@ export class PostsService {
         title: dto.title || null,
         body: dto.body || null,
         details: (dto.details ?? {}) as object,
+        audience: dto.audience ?? 'public',
       },
     });
     return toView(post);
@@ -154,8 +166,13 @@ export class PostsService {
     if (dto.postType !== undefined && !postTypeAllowedFor(dto.postType, current.accountType)) {
       throw new ForbiddenException(TYPE_NOT_ALLOWED);
     }
+    if (dto.audience === 'institution' && current.accountType !== 'institution') {
+      throw new BadRequestException(AUDIENCE_NOT_ALLOWED);
+    }
 
     const data: Record<string, unknown> = {};
+    const audienceChange = dto.audience !== undefined && dto.audience !== current.audience;
+    if (audienceChange) data.audience = dto.audience;
     if (dto.postType !== undefined) data.postType = dto.postType;
     if (dto.title !== undefined) data.title = dto.title || null;
     if (dto.body !== undefined) data.body = dto.body || null;
@@ -179,14 +196,32 @@ export class PostsService {
     // One statement decides: a post at the version the editor saw may change,
     // a draft and a live post alike. A second tab, or a retry after a publish,
     // matches no row. (The post_version trigger bumps the version.)
-    const changed = await this.prisma.post.updateMany({
-      where: {
-        id: postId,
-        deletedAt: null,
-        status: { in: ['draft', 'published'] },
-        version: dto.expectedVersion,
-      },
-      data,
+    // A visibility change is recorded with the edit, in one transaction.
+    const changed = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.post.updateMany({
+        where: {
+          id: postId,
+          deletedAt: null,
+          status: { in: ['draft', 'published'] },
+          version: dto.expectedVersion,
+        },
+        data,
+      });
+      if (result.count > 0 && audienceChange) {
+        await this.audit?.logAction(
+          {
+            actorId: userId,
+            actorType: 'user',
+            action: 'post_audience_change',
+            entityType: 'post',
+            entityId: postId,
+            oldValue: { audience: current.audience },
+            newValue: { audience: dto.audience },
+          },
+          tx,
+        );
+      }
+      return result;
     });
     if (changed.count === 0) {
       throw new ConflictException(
@@ -250,7 +285,7 @@ export class PostsService {
    */
   async listPublished(
     userId: string,
-    options: { limit?: number; offset?: number } = {},
+    options: { limit?: number; offset?: number; types?: readonly string[] } = {},
   ): Promise<{ posts: PublishedPostView[]; total: number }> {
     const account = await this.resolveAccount(userId);
     const where = {
@@ -258,6 +293,8 @@ export class PostsService {
       accountId: account.accountId,
       status: 'published',
       deletedAt: null,
+      // Optional narrowing to some types (the institution dashboard's Projects); one account's rows only.
+      ...(options.types && options.types.length > 0 ? { postType: { in: [...options.types] } } : {}),
     };
     const [rows, total] = await Promise.all([
       this.prisma.post.findMany({

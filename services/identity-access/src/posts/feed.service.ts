@@ -8,7 +8,7 @@ import {
 } from '../post/attachments/post-attachments.service';
 import { EngagementService, type PostStats } from './engagement.service';
 import { POST_TYPES, type PostDomainId } from './post-types.constants';
-import { canViewPublished } from './post-visibility';
+import { canViewPublished, viewerScope, visiblePostWhere } from './post-visibility';
 
 /**
  * M2-5-PST-09: the feed of published posts. A published post is readable by
@@ -129,6 +129,8 @@ export interface FeedItem {
   details: Record<string, string>;
   /** Likes, comments and reshares, and what the reader did. */
   stats: PostStats;
+  /** 'public', or 'institution' (only the institution's members and associated people read it). */
+  audience: string;
   /** How many files the post has attached. */
   attachmentCount: number;
   /** The attachment to show as the card's picture (a clean PNG or JPG), or null. */
@@ -178,6 +180,7 @@ const FEED_ROW_SELECT = {
   body: true,
   details: true,
   publishedAt: true,
+  audience: true,
   author: { select: { fullName: true, avatarUrl: true, username: true } },
 } as const;
 
@@ -258,10 +261,11 @@ export class FeedService {
    * counts on the feed's filter pills. Same visibility rule as the feed itself:
    * published and not deleted, whoever wrote them.
    */
-  async counts(): Promise<{ total: number; domains: Record<PostDomainId, number> }> {
+  async counts(viewerUserId?: string): Promise<{ total: number; domains: Record<PostDomainId, number> }> {
+    const scope = await viewerScope(this.prisma, viewerUserId);
     const rows = await this.prisma.post.groupBy({
       by: ['postType'],
-      where: { status: 'published', deletedAt: null },
+      where: { status: 'published', deletedAt: null, AND: [visiblePostWhere(scope)] },
       _count: { _all: true },
     });
     const domains: Record<PostDomainId, number> = {
@@ -297,9 +301,11 @@ export class FeedService {
     }
     if (options.account === 'mine') return this.minePage(viewerUserId, options);
 
+    const scope = await viewerScope(this.prisma, viewerUserId);
     const where = {
       status: 'published' as const,
       deletedAt: null,
+      AND: [visiblePostWhere(scope)],
       ...(options.type
         ? { postType: options.type }
         : options.domain
@@ -380,12 +386,14 @@ export class FeedService {
   ): Promise<{ posts: FeedItem[]; nextCursor: string | null }> {
     const limit = Math.min(Math.max(options.limit ?? 20, 1), FEED_MAX_LIMIT);
     const after = options.cursor === undefined ? null : decodeCursor(options.cursor);
+    const scope = await viewerScope(this.prisma, viewerUserId);
 
     const where = {
       accountType: account.accountType,
       accountId: account.accountId,
       status: 'published' as const,
       deletedAt: null,
+      AND: [visiblePostWhere(scope)],
       ...(options.types
         ? { postType: { in: [...options.types] } }
         : options.type
@@ -465,6 +473,7 @@ export class FeedService {
       body: string | null;
       details: unknown;
       publishedAt: Date | null;
+      audience: string;
       author: { fullName: string; avatarUrl: string | null; username: string | null };
     }[],
     viewerUserId: string,
@@ -484,6 +493,7 @@ export class FeedService {
         id: row.id,
         postType: row.postType,
         accountType: row.accountType,
+        audience: row.audience,
         title: row.title,
         excerpt: bodyToExcerpt(row.body),
         // Deliberately the saved value, not a normalised copy: the web reads
@@ -537,10 +547,11 @@ export class FeedService {
         body: true,
         details: true,
         publishedAt: true,
+        audience: true,
         author: { select: { fullName: true, avatarUrl: true, username: true } },
       },
     });
-    if (!row || !canViewPublished('', row)) {
+    if (!row || !canViewPublished(await viewerScope(this.prisma, viewerUserId), row)) {
       // The same text for "no such post", "it is a draft" and "it was
       // deleted", so a post id cannot be probed. A reader gets their own
       // drafts through GET /api/posts/:postId, not here.
@@ -556,6 +567,7 @@ export class FeedService {
         id: row.id,
         postType: row.postType,
         accountType: row.accountType,
+        audience: row.audience,
         title: row.title,
         body: row.body,
         tags: (row.details as { tags?: string[] | string } | null)?.tags ?? null,
@@ -592,9 +604,9 @@ export class FeedService {
   ) {
     const post = await this.prisma.post.findFirst({
       where: { id: postId, deletedAt: null },
-      select: { status: true, deletedAt: true },
+      select: { status: true, deletedAt: true, audience: true, accountType: true, accountId: true },
     });
-    if (!post || !canViewPublished(viewerUserId, post)) {
+    if (!post || !canViewPublished(await viewerScope(this.prisma, viewerUserId), post)) {
       throw new NotFoundException('Post not found.');
     }
     return this.attachments.downloadForFeed(postId, attachmentId, viewerUserId);

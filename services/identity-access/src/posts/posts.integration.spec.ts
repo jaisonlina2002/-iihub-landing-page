@@ -1052,6 +1052,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
         'applied',
         'attachmentCount',
         'attachments',
+        'audience',
         'author',
         'coverId',
         'details',

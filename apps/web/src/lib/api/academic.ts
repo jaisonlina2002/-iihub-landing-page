@@ -17,17 +17,31 @@ export type CourseType = 'degree' | 'diploma' | 'certificate' | 'doctoral' | 'fe
 
 export type CourseDuration = '6 months' | '1 year' | '2 years' | '3 years' | '4 years' | '5 years';
 
+/** Courses Offered groups: UG, PG, Doctorate (null = not set yet). */
+export type CourseLevel = 'ug' | 'pg' | 'doctorate';
+
 export interface CourseRecord {
   id: string;
   name: string;
   type: CourseType;
   duration: CourseDuration;
+  level?: CourseLevel | null;
   departmentId: string | null;
+}
+
+/** Patent figures as the institution reports them (not verified by I2HUB). */
+export interface PatentStats {
+  filed: number;
+  published: number;
+  granted: number;
+  updatedAt: string | null;
 }
 
 export interface AcademicLists {
   departments: DepartmentRecord[];
   courses: CourseRecord[];
+  /** Absent on an older server; read as zeros. */
+  patents?: PatentStats;
 }
 
 export interface DepartmentInput {
@@ -39,8 +53,49 @@ export interface CourseInput {
   name: string;
   type: CourseType;
   duration: CourseDuration;
+  level: CourseLevel | null;
   departmentId: string | null;
 }
+
+export const COURSE_LEVELS: readonly CourseLevel[] = ['ug', 'pg', 'doctorate'];
+export const COURSE_LEVEL_LABELS: Record<CourseLevel, string> = {
+  ug: 'UG',
+  pg: 'PG',
+  doctorate: 'Doctorate',
+};
+/** Long names, for headings and screen readers. */
+export const COURSE_LEVEL_NAMES: Record<CourseLevel, string> = {
+  ug: 'Undergraduate',
+  pg: 'Postgraduate',
+  doctorate: 'Doctorate',
+};
+
+/** A department's (or the institution's) courses, grouped UG / PG / Doctorate, then "not set". */
+export function groupByLevel(courses: readonly CourseRecord[]): { level: CourseLevel | null; courses: CourseRecord[] }[] {
+  const groups: { level: CourseLevel | null; courses: CourseRecord[] }[] = [
+    ...COURSE_LEVELS.map((level) => ({ level: level as CourseLevel | null, courses: [] as CourseRecord[] })),
+    { level: null, courses: [] },
+  ];
+  const seen = new Set<string>();
+  for (const course of courses) {
+    if (seen.has(course.id)) continue;
+    seen.add(course.id);
+    const level = course.level && COURSE_LEVELS.includes(course.level) ? course.level : null;
+    groups.find((g) => g.level === level)!.courses.push(course);
+  }
+  return groups;
+}
+
+/** The id the "Institution-wide" group goes by in a URL (courses with no department). */
+export const GENERAL_DEPARTMENT = 'general';
+
+/** The courses of one department, or of none (GENERAL_DEPARTMENT). */
+export function coursesOf(lists: AcademicLists, departmentId: string): CourseRecord[] {
+  const target = departmentId === GENERAL_DEPARTMENT ? null : departmentId;
+  return lists.courses.filter((c) => (c.departmentId ?? null) === target);
+}
+
+export const NO_PATENTS: PatentStats = { filed: 0, published: 0, granted: 0, updatedAt: null };
 
 export class AcademicError extends Error {
   status?: number;
@@ -136,5 +191,13 @@ export function updateCourse(id: string, input: Partial<CourseInput>): Promise<C
 export function deleteCourse(id: string): Promise<void> {
   return call<void>(`/api/institution/academic/courses/${encodeURIComponent(id)}`, {
     method: 'DELETE',
+  });
+}
+
+/** Saves the three patent figures (whole numbers, 0 or more). */
+export function updatePatents(input: { filed: number; published: number; granted: number }): Promise<PatentStats> {
+  return call<PatentStats>('/api/institution/academic/patents', {
+    method: 'PUT',
+    body: JSON.stringify(input),
   });
 }

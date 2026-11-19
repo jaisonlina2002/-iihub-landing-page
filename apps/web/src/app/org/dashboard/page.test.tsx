@@ -29,6 +29,12 @@ jest.mock('socket.io-client', () => ({
   })),
 }));
 
+// The institution's own sections load their own data; they have their own tests.
+jest.mock('@/components/org/dashboard/InstitutionSections', () => ({
+  __esModule: true,
+  default: () => <div data-testid="institution-sections" />,
+}));
+
 jest.mock('@/lib/api/notifications', () => ({
   fetchNotifications: jest.fn(async () => ({ items: [], nextCursor: null, limit: 20, unreadCount: 0 })),
 }));
@@ -378,9 +384,11 @@ describe('Organisation dashboard overview', () => {
     await waitFor(() =>
       expect(within(actions).getByRole('link', { name: 'Review applications (3)' })).toHaveAttribute('href', '/org/applications'),
     );
-    expect(within(actions).getByRole('link', { name: 'Add a department' })).toHaveAttribute('href', '/org/departments');
-    expect(within(actions).getByRole('link', { name: 'Add a course' })).toHaveAttribute('href', '/org/courses');
+    expect(within(actions).getByRole('link', { name: 'Departments & courses' })).toHaveAttribute('href', '/org/departments');
+    expect(within(actions).queryByRole('link', { name: 'Add a course' })).toBeNull();
     expect(within(actions).getByRole('link', { name: 'Students (5 waiting)' })).toHaveAttribute('href', '/org/students');
+    // Courses offered, patents and projects.
+    expect(screen.getByTestId('institution-sections')).toBeInTheDocument();
   });
 
   it('shows "Not available" for students when an older server sends no counts', async () => {
@@ -397,7 +405,8 @@ describe('Organisation dashboard overview', () => {
     render(<OrgDashboardPage />);
 
     const actions = (await screen.findByRole('heading', { name: 'Quick actions' })).closest('section') as HTMLElement;
-    expect(within(actions).queryByRole('link', { name: 'Add a department' })).toBeNull();
+    expect(within(actions).queryByRole('link', { name: 'Departments & courses' })).toBeNull();
+    expect(screen.queryByTestId('institution-sections')).toBeNull();
   });
 
   it('renders inside the organisation workspace with its sidebar', async () => {

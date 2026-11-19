@@ -1245,6 +1245,28 @@ describe('Create post: institution announcements (step 4)', () => {
     expect(screen.getByRole('checkbox', { name: /Notify my students/ })).not.toBeChecked();
   });
 
+  it('lets an institution make a post Institution-only, and sends it with the draft', async () => {
+    as('institution');
+    await writeAnnouncement();
+    const restricted = screen.getByRole('radio', { name: /Institution-only/ });
+    expect(screen.getByRole('radio', { name: /Public/ })).toBeChecked();
+    fireEvent.click(restricted);
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
+    expect(createDraft).toHaveBeenCalledWith(expect.objectContaining({ postType: 'announcement', audience: 'institution' }));
+  });
+
+  it('never offers the visibility choice to a person or an organisation, and sends no audience', async () => {
+    for (const accountType of ['individual', 'organization']) {
+      as(accountType);
+      const view = render(<CreatePostPage />);
+      await pickType('Hackathon');
+      await act(async () => undefined);
+      expect(screen.queryByRole('radio', { name: /Institution-only/ })).toBeNull();
+      view.unmount();
+    }
+  });
+
   it('never offers Notify my students to a person', async () => {
     as('individual');
     render(<CreatePostPage />);

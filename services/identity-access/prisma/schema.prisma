@@ -120,6 +120,11 @@ model Institution {
   rejectionReason String?   @map("rejection_reason") @db.Text
   verified        Boolean   @default(false)
   recognisedId    String?   @map("recognised_id") @db.Uuid
+  // Patent statistics as reported by the institution (CHECK >= 0 in the migration).
+  patentsFiled     Int       @default(0) @map("patents_filed")
+  patentsPublished Int       @default(0) @map("patents_published")
+  patentsGranted   Int       @default(0) @map("patents_granted")
+  patentsUpdatedAt DateTime? @map("patents_updated_at") @db.Timestamptz
   createdBy       String?   @map("created_by") @db.Uuid
   deletedAt       DateTime? @map("deleted_at") @db.Timestamptz
   state           String?   @db.VarChar(100)
@@ -398,6 +403,8 @@ model InstitutionCourse {
   // CHECK in the 20261105120000 migration:
   // '6 months' | '1 year' | '2 years' | '3 years' | '4 years' | '5 years'
   duration       String   @db.VarChar(20)
+  // ug | pg | doctorate (CHECK in the 20261119100000 migration); null = not set yet.
+  level          String?  @db.VarChar(10)
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   institution Institution            @relation(fields: [institutionId], references: [institutionId], onDelete: Cascade)
@@ -452,6 +459,8 @@ model Post {
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   version     Int       @default(1) // bumped by a DB trigger on every update; see post_version migration
+  // public | institution (institution posts only); the rule is in posts/post-visibility.ts.
+  audience    String    @default("public") @db.VarChar(15)
 
   author      User             @relation(fields: [authorId], references: [id])
   alertMatches AlertMatch[]

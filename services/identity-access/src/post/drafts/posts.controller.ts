@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -17,6 +18,17 @@ import { CurrentSession } from '../../auth/session/session.decorators';
 import type { SessionPrincipal } from '../../auth/session/session.types';
 import { CreateDraftDto, PublishPostDto, UpdateDraftDto } from './dto/draft.dto';
 import { PostsService } from './posts.service';
+import { POST_TYPE_CODES } from '../post-types';
+
+/** "ug_stem_project,thesis" -> known post type codes only (unknown ones are a 400, never silently dropped). */
+function parseTypes(raw: string | undefined): string[] | undefined {
+  if (raw === undefined || raw.trim() === '') return undefined;
+  const types = [...new Set(raw.split(',').map((t) => t.trim()).filter(Boolean))];
+  if (types.length > POST_TYPE_CODES.length || types.some((t) => !(POST_TYPE_CODES as readonly string[]).includes(t))) {
+    throw new BadRequestException('types must be post type codes, comma separated.');
+  }
+  return types;
+}
 
 /**
  * Drafts and publishing (M2-5-PST-05). Every route needs a live session
@@ -55,8 +67,9 @@ export class PostsController {
     @CurrentSession() session: SessionPrincipal,
     @Query('limit', new ParseIntPipe({ optional: true })) limit?: number,
     @Query('offset', new ParseIntPipe({ optional: true })) offset?: number,
+    @Query('types') types?: string,
   ) {
-    return this.posts.listPublished(session.userId, { limit, offset });
+    return this.posts.listPublished(session.userId, { limit, offset, types: parseTypes(types) });
   }
 
   @Get(':postId')

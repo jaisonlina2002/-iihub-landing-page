@@ -94,6 +94,10 @@ export const USER_ACTIONS = [
   'association_withdraw',
   'association_remove',
   'association_type_change',
+  // Institution-reported patent statistics, and a post's audience (public /
+  // institution-only) changing after it was created.
+  'institution_patents_update',
+  'post_audience_change',
   // Custom alerts a person builds for themselves.
   'alert_create',
   'alert_update',

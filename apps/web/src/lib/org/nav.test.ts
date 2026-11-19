@@ -46,7 +46,6 @@ describe('orgNavFor', () => {
       '/feed',
       '/org/profile',
       '/org/departments',
-      '/org/courses',
       '/org/verification',
       '/org/students',
       '/org/people',
@@ -59,12 +58,11 @@ describe('orgNavFor', () => {
     ]);
   });
 
-  it('keeps Departments and Courses under the institution profile, with institution wording', () => {
+  it('keeps Departments & courses (one item) under the institution profile, with institution wording', () => {
     const profile = orgNavFor('institution').find((group) => group.key === 'profile');
     expect(profile?.items.map((item) => item.label)).toEqual([
       'Institution profile',
-      'Departments',
-      'Courses & programmes',
+      'Departments & courses',
       'Verification status',
       'Institution documents',
     ]);

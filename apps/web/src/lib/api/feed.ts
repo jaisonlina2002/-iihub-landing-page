@@ -144,6 +144,12 @@ export interface FeedPost {
    */
   mine?: boolean;
   /**
+   * 'institution' when only the posting institution's members and confirmed
+   * students can read it (the server already left it out for everyone else);
+   * 'public' otherwise. Absent on an older server.
+   */
+  audience?: 'public' | 'institution';
+  /**
    * True when the reader has already applied to this opening: the server
    * knows it, so the Apply button comes back dimmed and asks for nothing more.
    */
@@ -415,6 +421,7 @@ export function parsePost(raw: unknown): FeedPost | null {
     // and nobody but the author is ever offered Edit.
     mine: r['mine'] === undefined ? undefined : r['mine'] === true,
     applied: r['applied'] === undefined ? undefined : r['applied'] === true,
+    audience: r['audience'] === 'institution' ? 'institution' : r['audience'] === 'public' ? 'public' : undefined,
   };
 }
 

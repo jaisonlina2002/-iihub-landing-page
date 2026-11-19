@@ -42,6 +42,7 @@ import { fieldsForAutofill } from "@/lib/autofill/fields";
 import { summaryCategoryOf } from "@/lib/pdf/summary";
 import TypeFields from "@/components/create/TypeFields";
 import NotifyStudentsPanel, { notifyPayload, type NotifyChoice } from "@/components/create/NotifyStudentsPanel";
+import AudienceChoice, { type PostAudience } from "@/components/create/AudienceChoice";
 
 /** The Code & Document Hub inputs, in the order the form shows them. */
 const HUB_LINKS: readonly { key: Exclude<HubKey, "patentStatus">; label: string; placeholder: string }[] = [
@@ -232,6 +233,8 @@ function CreatePostForm() {
   // "Notify my students" (institutions): null = the type's default, on for an announcement.
   const [notifyOn, setNotifyOn] = useState<boolean | null>(null);
   const [notifyTypes, setNotifyTypes] = useState<NotifyChoice["types"]>([]);
+  // Institutions: Public, or Institution-only (members and confirmed students).
+  const [audience, setAudience] = useState<PostAudience>("public");
   const [draft, setDraft] = useState<DraftRef | null>(null);
   // True while the form holds the author's PUBLISHED post (?draft=<id> of a
   // live post): it is edited in place — saving sends the changes live, and the
@@ -299,6 +302,7 @@ function CreatePostForm() {
         // A published post opens the same way for its author (Edit Project on
         // the feed card): the form fills in, and saving sends the changes live.
         setEditingPublished(post.status === "published");
+        setAudience((post as { audience?: string }).audience === "institution" ? "institution" : "public");
         const details = (post.details ?? {}) as Record<string, unknown>;
         const rawTags = details.tags;
         setTags(
@@ -574,6 +578,8 @@ function CreatePostForm() {
       title: title.trim(),
       body: bodyText,
       details: detailsFor(),
+      // Only an institution chooses who may read it; everyone else stays public.
+      ...(accountType === "institution" ? { audience } : {}),
     };
     return draft
       ? updateDraft(draft.id, { ...input, expectedVersion: draft.version })
@@ -924,6 +930,10 @@ function CreatePostForm() {
                 </span>
               ) : null}
             </div>
+
+            {accountType === "institution" ? (
+              <AudienceChoice value={audience} onChange={setAudience} disabled={saving || publishing} />
+            ) : null}
 
             {typeId === "announcement" ? (
               <div role="note" className="flex items-start gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2.5 text-xs text-violet-900">

@@ -14,7 +14,7 @@ import { decodeCursor, encodeCursor } from '../../common/keyset-cursor';
 import { Prisma } from '../../generated/prisma/client';
 import { NotificationType } from '../../notifications/notification-types';
 import { NotificationsService } from '../../notifications/notifications.service';
-import { canViewPublished } from '../../posts/post-visibility';
+import { canViewPublished, viewerScope } from '../../posts/post-visibility';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ATTACHMENT_ERRORS, type AttachmentDownload, PostAttachmentsService } from '../attachments/post-attachments.service';
 import { PostAccessService } from '../attachments/post-access.service';
@@ -124,7 +124,7 @@ export class DocumentAccessService {
   // ---------------------------------------------------------------- reader
 
   async status(viewerId: string, postId: string, attachmentId: string) {
-    const file = await this.findPublishedAttachment(postId, attachmentId);
+    const file = await this.findPublishedAttachment(postId, attachmentId, viewerId);
     const isManager = await this.access.canManage(viewerId, file.post);
     const row =
       file.access === 'on_request' && !isManager
@@ -140,7 +140,7 @@ export class DocumentAccessService {
   }
 
   async request(viewerId: string, postId: string, attachmentId: string, sessionId?: string) {
-    const file = await this.findPublishedAttachment(postId, attachmentId);
+    const file = await this.findPublishedAttachment(postId, attachmentId, viewerId);
     if (file.access !== 'on_request') throw new ConflictException(DOCUMENT_ACCESS_ERRORS.NOT_ON_REQUEST);
     if (await this.access.canManage(viewerId, file.post)) {
       throw new ConflictException(DOCUMENT_ACCESS_ERRORS.OWN_FILE);
@@ -218,7 +218,7 @@ export class DocumentAccessService {
 
   /** A 30-minute token for this person and file: needs a live grant, or to manage the post. */
   async issueToken(viewerId: string, postId: string, attachmentId: string) {
-    const file = await this.findPublishedAttachment(postId, attachmentId);
+    const file = await this.findPublishedAttachment(postId, attachmentId, viewerId);
     let grant = OWNER_GRANT;
     if (!(await this.access.canManage(viewerId, file.post))) {
       if (file.access !== 'on_request') throw new ConflictException(DOCUMENT_ACCESS_ERRORS.NOT_ON_REQUEST);
@@ -252,7 +252,7 @@ export class DocumentAccessService {
       select: { id: true, postId: true },
     });
     if (!row) throw new NotFoundException(ATTACHMENT_ERRORS.NOT_FOUND);
-    const file = await this.findPublishedAttachment(row.postId, row.id);
+    const file = await this.findPublishedAttachment(row.postId, row.id, viewerId);
 
     let watermarkFor: { username: string; traceId: string } | null = null;
     if (claims.r === OWNER_GRANT) {
@@ -413,8 +413,8 @@ export class DocumentAccessService {
 
   // --------------------------------------------------------------- helpers
 
-  /** A clean-or-not attachment on a post the feed can show; 404 otherwise. */
-  private async findPublishedAttachment(postId: string, attachmentId: string): Promise<PublishedAttachment> {
+  /** A clean-or-not attachment on a post this viewer may read (feed rule, incl. institution-only); 404 otherwise. */
+  private async findPublishedAttachment(postId: string, attachmentId: string, viewerId: string): Promise<PublishedAttachment> {
     const row = await this.prisma.postAttachment.findFirst({
       where: { id: attachmentId, postId },
       select: {
@@ -423,11 +423,13 @@ export class DocumentAccessService {
         fileName: true,
         contentType: true,
         access: true,
-        post: { select: { id: true, accountType: true, accountId: true, title: true, status: true, deletedAt: true } },
+        post: { select: { id: true, accountType: true, accountId: true, title: true, status: true, deletedAt: true, audience: true } },
       },
     });
-    if (!row || !canViewPublished('', row.post)) throw new NotFoundException(ATTACHMENT_ERRORS.NOT_FOUND);
-    const { status: _s, deletedAt: _d, ...post } = row.post;
+    if (!row || !canViewPublished(await viewerScope(this.prisma, viewerId), row.post)) {
+      throw new NotFoundException(ATTACHMENT_ERRORS.NOT_FOUND);
+    }
+    const { status: _s, deletedAt: _d, audience: _a, ...post } = row.post;
     return { ...row, post };
   }
 

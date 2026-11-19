@@ -13,6 +13,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+import { POST_AUDIENCES } from '../../../posts/post-visibility';
 import { RELATIONSHIP_TYPES } from '../../../associations/associations.service';
 
 import { POST_TYPE_CODES } from '../../post-types';
@@ -49,6 +50,11 @@ export class CreateDraftDto {
   @IsOptional()
   @IsObject()
   details?: Record<string, unknown>;
+
+  /** public (default) or institution: only the institution's members and associated people (institutions only). */
+  @IsOptional()
+  @IsIn(POST_AUDIENCES as unknown as string[])
+  audience?: string;
 }
 
 /**
@@ -81,6 +87,11 @@ export class UpdateDraftDto {
   @IsOptional()
   @IsObject()
   details?: Record<string, unknown>;
+
+  /** Change who may read it: public or institution (institutions only). */
+  @IsOptional()
+  @IsIn(POST_AUDIENCES as unknown as string[])
+  audience?: string;
 }
 
 /** Who hears about an institution post: every confirmed association, or only these types. */

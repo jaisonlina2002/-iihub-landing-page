@@ -126,8 +126,8 @@ const INSTITUTION_NAV: readonly OrgNavGroup[] = [
     label: 'Profile',
     items: [
       { key: 'profile', label: 'Institution profile', icon: ICON.edit, href: '/org/profile' },
-      { key: 'departments', label: 'Departments', icon: ICON.database, href: '/org/departments' },
-      { key: 'courses', label: 'Courses & programmes', icon: ICON.academic, href: '/org/courses' },
+      // One home for both: departments as cards, each opening its courses (UG / PG / Doctorate).
+      { key: 'departments', label: 'Departments & courses', icon: ICON.database, href: '/org/departments' },
       { key: 'verification', label: 'Verification status', icon: ICON.badge, href: '/org/verification' },
       { key: 'documents', label: 'Institution documents', icon: ICON.file, pending: ORG_PENDING.documents },
     ],

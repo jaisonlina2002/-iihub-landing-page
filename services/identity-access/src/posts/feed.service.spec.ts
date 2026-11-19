@@ -48,6 +48,8 @@ const emptyStats = (ids: string[]) =>
 
 const make = () => {
   const prisma = {
+    // The viewer's institution scope (post-visibility): none, so every post read here is public.
+    institutionAssociation: { findMany: async () => [] }, institutionMember: { findMany: async () => [] },
     post: {
       findMany: jest.fn<(args: unknown) => Promise<Row[]>>(),
       count: jest.fn<(args: unknown) => Promise<number>>(),
@@ -128,7 +130,8 @@ describe('FeedService.page - the global feed (unchanged contract)', () => {
     });
 
     const args = g.findManyArgs();
-    expect(args.where).toEqual({ status: 'published', deletedAt: null });
+    // Published, not deleted, and (a viewer in no institution) public only.
+    expect(args.where).toEqual({ status: 'published', deletedAt: null, AND: [{ audience: 'public' }] });
     expect(args.orderBy).toEqual([{ publishedAt: 'desc' }, { id: 'desc' }]);
     expect(args.take).toBe(20);
     expect(args.skip).toBe(40);

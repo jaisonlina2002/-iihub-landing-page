@@ -737,3 +737,15 @@ describe('PostCard: an institution announcement', () => {
     expect(within(article).queryByText('Announcement')).toBeNull();
   });
 });
+
+describe('PostCard: an institution-only post', () => {
+  it('says it is Institution-only to the people who can see it', () => {
+    card({ accountType: 'institution', postType: 'ug_stem_project', audience: 'institution' });
+    expect(screen.getByTestId('institution-only')).toHaveTextContent('Institution-only');
+  });
+
+  it('carries no such badge on a public post', () => {
+    card({ audience: 'public' });
+    expect(screen.queryByTestId('institution-only')).toBeNull();
+  });
+});

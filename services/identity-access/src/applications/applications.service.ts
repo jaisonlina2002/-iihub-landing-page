@@ -10,6 +10,7 @@ import { AuditService } from '../audit/audit.service';
 import { FORBIDDEN_MESSAGE } from '../auth/rbac/rbac.constants';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { canViewAudience, viewerScope } from '../posts/post-visibility';
 import {
   ADMIN_SETTABLE,
   APPLICATIONS_MESSAGES,
@@ -32,6 +33,7 @@ const POST_SELECT = {
   accountType: true,
   accountId: true,
   details: true,
+  audience: true,
 } as const;
 
 /**
@@ -93,12 +95,15 @@ export class ApplicationsService {
     if (accountType !== 'individual') throw new ForbiddenException(FORBIDDEN_MESSAGE);
   }
 
-  private async findApplicablePost(postId: string) {
+  /** A published entity post the applicant may read (institution-only posts included only for its people). */
+  private async findApplicablePost(postId: string, userId: string) {
     const post = await this.prisma.post.findFirst({
       where: { id: postId, status: 'published', deletedAt: null },
       select: POST_SELECT,
     });
-    if (!post) throw new NotFoundException(APPLICATIONS_MESSAGES.NOT_FOUND);
+    if (!post || !canViewAudience(await viewerScope(this.prisma, userId), post)) {
+      throw new NotFoundException(APPLICATIONS_MESSAGES.NOT_FOUND);
+    }
     if (post.accountType !== 'organization' && post.accountType !== 'institution') {
       throw new ForbiddenException(APPLICATIONS_MESSAGES.NOT_ENTITY_POST);
     }
@@ -125,10 +130,12 @@ export class ApplicationsService {
   async state(userId: string, accountType: string | undefined, postId: string) {
     this.assertIndividual(accountType);
 
-    const post = await this.prisma.post.findFirst({
+    const found = await this.prisma.post.findFirst({
       where: { id: postId, status: 'published', deletedAt: null },
       select: POST_SELECT,
     });
+    // A post this person may not read answers as if it were not there.
+    const post = found && canViewAudience(await viewerScope(this.prisma, userId), found) ? found : null;
     const isEntityPost = !!post && (post.accountType === 'organization' || post.accountType === 'institution');
 
     const [existing, resume] = await Promise.all([
@@ -156,7 +163,7 @@ export class ApplicationsService {
   /* --------------------------------------------------------------- create */
 
   async create(userId: string, dto: CreateApplicationDto): Promise<{ status: ApplicationStatus }> {
-    const post = await this.findApplicablePost(dto.postId);
+    const post = await this.findApplicablePost(dto.postId, userId);
 
     // Applications close at applyBy, that day inclusive.
     const applyBy = this.applyByOf(post);

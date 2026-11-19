@@ -7,6 +7,7 @@ import { OrgWorkspaceSkeleton } from '@/components/app/PageSkeletons';
 import { SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
 import { TYPE_LABELS, VerifiedBadge, initials, pagePath } from '@/components/org/OrgPage';
 import OrgShell from '@/components/org/OrgShell';
+import InstitutionSections from '@/components/org/dashboard/InstitutionSections';
 import { EngagementTrend, KpiTile, LiveActivity, LiveBadge, TopPosts } from '@/components/org/dashboard/LiveWidgets';
 import { fetchNotifications, type NotificationItem } from '@/lib/api/notifications';
 import { useDashboardLive } from '@/lib/org/useDashboardLive';
@@ -552,6 +553,9 @@ export default function OrgDashboardPage() {
               </p>
             )}
           </section>
+
+          {/* Institutions: Courses offered, Patent statistics and Projects. */}
+          {isInstitution && !preview ? <InstitutionSections /> : null}
         </div>
 
         <div className="space-y-6">
@@ -584,10 +588,7 @@ export default function OrgDashboardPage() {
                     {figures && figures.applications.pending > 0 ? ` (${formatNumber(figures.applications.pending)})` : ''}
                   </Link>
                   <Link href="/org/departments" className={secondaryAction}>
-                    Add a department
-                  </Link>
-                  <Link href="/org/courses" className={secondaryAction}>
-                    Add a course
+                    Departments &amp; courses
                   </Link>
                   <Link href="/org/students" className={secondaryAction}>
                     Students

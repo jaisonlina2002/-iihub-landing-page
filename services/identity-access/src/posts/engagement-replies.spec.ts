@@ -34,6 +34,8 @@ function setup(opts: { participants?: string[]; blocked?: string[] } = {}) {
   let seq = 0;
   const blocked = new Set(opts.blocked ?? []);
   const prisma = {
+    // The viewer's institution scope (post-visibility): none, so every post read here is public.
+    institutionAssociation: { findMany: async () => [] }, institutionMember: { findMany: async () => [] },
     post: { findFirst: jest.fn(async () => ({ id: POST, authorId: POST_AUTHOR, title: 'Campus hackathon' })) },
     userConnection: { findFirst: jest.fn(async () => null) },
     postComment: {

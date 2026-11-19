@@ -80,6 +80,7 @@ function Row({ post, mode }: { post: PostRecord | PublishedPostRecord; mode: Mod
       <p className="mt-0.5 text-xs text-slate-500">
         {type}
         {published.publishedAt ? ` · Published ${formatDate(published.publishedAt)}` : ''}
+        {published.audience === 'institution' ? ' · Institution-only' : ''}
       </p>
       <p className="mt-1 text-xs text-slate-600">
         {published.likes} likes · {published.comments} reviews · {published.reshares} reshares
