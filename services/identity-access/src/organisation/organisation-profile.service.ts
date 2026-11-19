@@ -1,9 +1,11 @@
 import {
   BadRequestException,
   Injectable,
+  Optional,
   NotFoundException,
 } from '@nestjs/common';
 
+import { MediaAssetsService } from '../media-store/media-assets.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { OrganisationProfileDto } from './dto/organisation-profile.dto';
 import {
@@ -85,7 +87,12 @@ type Target =
  */
 @Injectable()
 export class OrganisationProfileService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // Optional only so older unit tests can build the service without it;
+    // OrganisationModule always provides it.
+    @Optional() private readonly media?: MediaAssetsService,
+  ) {}
 
   async get(userId: string): Promise<OrganisationProfileView> {
     return this.view(await this.load(userId));
@@ -160,6 +167,11 @@ export class OrganisationProfileService {
     image: string | null,
   ): Promise<OrganisationProfileView> {
     const target = await this.load(userId);
+    const purposes =
+      field === 'logoUrl' ? (['org-logo', 'inst-logo'] as const) : (['org-cover', 'inst-cover'] as const);
+    const current = (target.row as { logoUrl?: string | null; coverUrl?: string | null })[field] ?? null;
+    // Any admin of the page may replace an image another admin uploaded.
+    if (this.media) image = (await this.media.acceptImageField(userId, image, current, purposes, { anyOwner: true })) ?? null;
     if (target.kind === 'organization') {
       await this.prisma.organization.update({
         where: { id: target.id },

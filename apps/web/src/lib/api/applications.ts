@@ -4,6 +4,7 @@
  */
 
 import { API_BASE_URL } from './client';
+import { safeServerText, statusMessage } from './user-message';
 
 export type ApplicationStatus = 'submitted' | 'shortlisted' | 'rejected' | 'withdrawn';
 
@@ -75,11 +76,14 @@ async function call<T>(path: string, init: RequestInit): Promise<T> {
   }
 
   if (!response.ok) {
-    const message =
-      (data && typeof data.message === 'string' && data.message) ||
-      FALLBACKS[response.status] ||
-      'Something went wrong. Please try again.';
-    throw new ApplicationsError(message, response.status);
+    // The screen's own sentence for this status wins; otherwise the server's
+    // text only when it reads like one for people, never a raw technical line.
+    throw new ApplicationsError(
+      FALLBACKS[response.status] ??
+        safeServerText(response.status, data?.message) ??
+        statusMessage(response.status),
+      response.status,
+    );
   }
   return data as unknown as T;
 }

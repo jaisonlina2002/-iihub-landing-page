@@ -118,7 +118,9 @@ export function buildResumeData(me: ProfileSetupData, fullName: string, i2hub: r
       })),
     skills: me.skills.map((s) => s.trim()).filter(Boolean),
     languages: me.languages.filter((l) => l.name.trim()).map((l) => (l.level ? `${l.name.trim()} (${l.level})` : l.name.trim())),
-    photo: /^data:image\/(jpeg|png);base64,/.test(me.avatarUrl) ? me.avatarUrl : null,
+    // A data URL (older photos) is used as it is; an uploaded photo is a link on
+    // the media host and is turned into a JPEG when the PDF is drawn.
+    photo: /^data:image\/(jpeg|png);base64,/.test(me.avatarUrl) || /^https?:\/\//.test(me.avatarUrl) ? me.avatarUrl : null,
   };
 }
 
@@ -486,7 +488,32 @@ async function bold(data: ResumeData): Promise<Doc> {
 const RENDERERS: Record<ResumeTemplateId, (data: ResumeData) => Promise<Doc>> = { classic, modern, bold };
 
 /** Makes the PDF for one template. */
+/**
+ * The PDF library embeds only JPEG/PNG data, so an uploaded photo (a WebP on the
+ * media host) is drawn onto a canvas and re-encoded as a JPEG data URL. If it
+ * cannot be loaded, the resume is made without a photo rather than failing.
+ */
+export async function photoAsDataUrl(photo: string | null): Promise<string | null> {
+  if (!photo || photo.startsWith('data:')) return photo;
+  try {
+    const response = await fetch(photo, { credentials: 'omit' });
+    if (!response.ok) return null;
+    const bitmap = await createImageBitmap(await response.blob());
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext('2d');
+    if (!context) return null;
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0);
+    return canvas.toDataURL('image/jpeg', 0.9);
+  } catch {
+    return null;
+  }
+}
+
 export async function renderResumePdf(data: ResumeData, template: ResumeTemplateId): Promise<Blob> {
-  const doc = await RENDERERS[template](data);
+  const doc = await RENDERERS[template]({ ...data, photo: await photoAsDataUrl(data.photo) });
   return doc.output('blob');
 }

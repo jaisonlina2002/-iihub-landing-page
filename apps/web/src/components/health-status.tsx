@@ -7,6 +7,8 @@ import {
   summariseChecks,
   type HealthPayload,
 } from '@/lib/api';
+import { getErrorMessage } from '@/lib/api/client';
+import { isDisplaySafe } from '@/lib/api/user-message';
 
 type CheckPhase = 'idle' | 'checking' | 'ok' | 'error';
 
@@ -68,15 +70,19 @@ async function probeViaProxy(): Promise<CheckState> {
       return {
         phase: 'error',
         latencyMs: latency(),
-        message: `Proxy returned a non-JSON response (HTTP ${response.status})`,
+        message: 'The health check got an unexpected answer. Please try again.',
       };
     }
 
     if (!response.ok || !body.ok) {
+      const errorText =
+        typeof body.error === 'string' && isDisplaySafe(body.error)
+          ? body.error
+          : 'The health check could not be completed. Please try again.';
       return {
         phase: 'error',
         latencyMs: latency(),
-        message: body.error ?? `Proxy responded with HTTP ${response.status}`,
+        message: errorText,
       };
     }
 
@@ -93,7 +99,7 @@ async function probeViaProxy(): Promise<CheckState> {
     return {
       phase: 'error',
       latencyMs: latency(),
-      message: error instanceof Error ? error.message : 'Proxy request failed',
+      message: getErrorMessage(error),
     };
   }
 }

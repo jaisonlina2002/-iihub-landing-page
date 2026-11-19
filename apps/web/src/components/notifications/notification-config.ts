@@ -114,12 +114,12 @@ export const NOTIFICATION_CONFIG: Record<
   verification_approved: () => ({
     label: 'Verification approved',
     Icon: ShieldCheck,
-    href: '/settings/security',
+    href: '/settings',
   }),
   verification_rejected: () => ({
     label: 'Verification rejected',
     Icon: ShieldCheck,
-    href: '/settings/security',
+    href: '/settings',
   }),
   nda_request: (notification) => ({
     label: 'NDA request',

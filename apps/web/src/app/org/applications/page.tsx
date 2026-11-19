@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import OrgShell from '@/components/org/OrgShell';
+import { displayMessage } from '@/lib/api/user-message';
 import {
-  ApplicationsError,
   applicationResumeUrl,
   listReceivedApplications,
   setApplicationStatus,
@@ -54,7 +54,7 @@ export default function OrgApplicationsPage() {
       .then((data) => !cancelled && (setApplications(data.applications), setError(null)))
       .catch((err: unknown) => {
         if (!cancelled) {
-          setError(err instanceof ApplicationsError ? err.message : 'Something went wrong. Please try again.');
+          setError(displayMessage(err, 'Something went wrong. Please try again.'));
         }
       });
     return () => {
@@ -150,7 +150,7 @@ function ApplicationRow({
       await setApplicationStatus(application.id, status);
       onChanged();
     } catch (err) {
-      setError(err instanceof ApplicationsError ? err.message : 'Something went wrong. Please try again.');
+      setError(displayMessage(err, 'Something went wrong. Please try again.'));
     } finally {
       setBusy(false);
     }

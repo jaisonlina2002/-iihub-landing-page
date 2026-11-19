@@ -25,15 +25,41 @@ const isNotFound = (error: unknown) =>
  */
 export class LocalObjectStorage implements ObjectStorage {
   private readonly rootDir: string;
+  private readonly areaDirs: Record<StorageArea, string>;
+  private readonly sharded: ReadonlySet<StorageArea>;
 
-  constructor(rootDir: string) {
+  /**
+   * `areaDirs` places an area somewhere other than "<root>/<area>". The
+   * staging setup keeps quarantine and infected inside ingest/, which is a RAM
+   * disk: a file that has not passed the malware scan never touches the media
+   * disk. Default: one folder per area under the root.
+   */
+  /**
+   * `sharded` areas keep each object in <area>/<ab>/<cd>/<key> (the first four
+   * characters of the key), so no single folder grows to millions of files.
+   */
+  constructor(
+    rootDir: string,
+    areaDirs: Partial<Record<StorageArea, string>> = {},
+    sharded: readonly StorageArea[] = [],
+  ) {
     this.rootDir = path.resolve(rootDir);
+    this.sharded = new Set(sharded);
+    this.areaDirs = {
+      quarantine: areaDirs.quarantine ?? 'quarantine',
+      clean: areaDirs.clean ?? 'clean',
+      infected: areaDirs.infected ?? 'infected',
+    };
+  }
+
+  private dirOf(area: StorageArea): string {
+    return path.join(this.rootDir, ...this.areaDirs[area].split('/'));
   }
 
   /** Owner-only directories (ignored on Windows, which has no POSIX modes). */
   async ensureLayout(): Promise<void> {
     for (const area of STORAGE_AREAS) {
-      await mkdir(path.join(this.rootDir, area), { recursive: true, mode: 0o700 });
+      await mkdir(this.dirOf(area), { recursive: true, mode: 0o700 });
     }
   }
 
@@ -46,7 +72,9 @@ export class LocalObjectStorage implements ObjectStorage {
     if (!STORAGE_AREAS.includes(area) || !STORAGE_KEY_PATTERN.test(key)) {
       throw new InvalidStorageKeyError();
     }
-    const areaDir = path.join(this.rootDir, area);
+    const areaDir = this.sharded.has(area)
+      ? path.join(this.dirOf(area), key.slice(0, 2), key.slice(2, 4))
+      : this.dirOf(area);
     const fullPath = path.resolve(areaDir, key);
     if (path.dirname(fullPath) !== areaDir) throw new InvalidStorageKeyError();
     return fullPath;
@@ -113,7 +141,27 @@ export class LocalObjectStorage implements ObjectStorage {
   }
 
   async list(area: StorageArea): Promise<StoredObjectInfo[]> {
-    const areaDir = path.join(this.rootDir, area);
+    if (!this.sharded.has(area)) return this.listDir(this.dirOf(area));
+    // Two shard levels: <area>/<ab>/<cd>/<key>
+    const found: StoredObjectInfo[] = [];
+    for (const first of await this.subdirs(this.dirOf(area))) {
+      for (const second of await this.subdirs(first)) found.push(...(await this.listDir(second)));
+    }
+    return found;
+  }
+
+  private async subdirs(dir: string): Promise<string[]> {
+    try {
+      return (await readdir(dir, { withFileTypes: true }))
+        .filter((entry) => entry.isDirectory() && /^[0-9a-f]{2}$/.test(entry.name))
+        .map((entry) => path.join(dir, entry.name));
+    } catch (error) {
+      if (isNotFound(error)) return [];
+      throw error;
+    }
+  }
+
+  private async listDir(areaDir: string): Promise<StoredObjectInfo[]> {
     let entries;
     try {
       entries = await readdir(areaDir, { withFileTypes: true });

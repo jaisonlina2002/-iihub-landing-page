@@ -383,7 +383,7 @@ Python`),
     });
   });
 
-  it('the cover: a built-in cover or a small image can be saved, reloaded and removed, and nothing else is accepted', async () => {
+  it('the cover: a built-in cover can be saved, reloaded and removed; a new base64 image or an outside link is refused', async () => {
     const preset = await as(tokenA)
       .put('/api/profile/cover', { cover: 'preset:ocean' })
       .expect(200);
@@ -392,11 +392,11 @@ Python`),
       (await as(tokenA).get('/api/profile/setup').expect(200)).body.coverUrl,
     ).toBe('preset:ocean');
 
+    // Images are uploaded through /api/media/images; a new base64 image is
+    // no longer stored in the database (media storage design).
     const image = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
-    expect(
-      (await as(tokenA).put('/api/profile/cover', { cover: image }).expect(200))
-        .body,
-    ).toEqual({ coverUrl: image });
+    const refused = await as(tokenA).put('/api/profile/cover', { cover: image }).expect(400);
+    expect(refused.body.message).toBe('Please upload the image again.');
 
     for (const bad of [
       'https://example.org/c.png',

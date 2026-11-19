@@ -44,12 +44,13 @@ export const REQUIRED_FOR_COMPLETE = {
 } as const;
 
 /**
- * The logo and cover of a page: a small image the browser has already resized
- * and encoded (PNG, JPEG or WebP data URL). Never a link, so nothing is fetched
- * from another site. A 256px logo is ~20-40 KB; a 1200x300 cover is ~60-150 KB.
+ * The logo and cover of a page: an image uploaded through /api/media/images
+ * (a link on our media host). The shape check is here; the service accepts a
+ * link only when it is a ready logo/cover image uploaded by this admin, and a
+ * data URL only when it is the value already stored (no new base64 images).
  */
 export const ORG_IMAGE_PATTERN =
-  /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+  /^(data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}|https:\/\/[^\s]+)$/;
 
 export const ORG_IMAGE_LIMITS = {
   LOGO_MAX_CHARS: 60_000,

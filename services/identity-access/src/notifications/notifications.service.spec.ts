@@ -434,6 +434,27 @@ describe('NotificationsService', () => {
     const write = (service: ReturnType<typeof setup>['service'], type: string, n = 1) =>
       service.write({ userId: 'u1', type, title: 'T', eventId: `${type}-${n}` });
 
+    it('TC_NOTIF_009: switching the bell off silences deliveries, Account & Security still arrives, and the change is audited', async () => {
+      const { service, audit, notifications } = setup();
+      await service.updatePreferences('u1', { inApp: false });
+      expect(audit.logAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorId: 'u1',
+          action: 'notification_pref_change',
+          entityType: 'notification_preferences',
+          newValue: expect.objectContaining({ inApp: false }),
+        }),
+      );
+
+      expect(await write(service, 'connection_request')).toBeNull();
+      const listed = await service.list('u1', {});
+      expect(listed.items).toHaveLength(0);
+      expect(notifications).toHaveLength(0);
+
+      expect(await write(service, 'security_alert')).not.toBeNull();
+      expect(await service.list('u1', {})).toEqual(expect.objectContaining({ unreadCount: expect.any(Number) }));
+    });
+
     it('drops only the kind of activity that was switched off', async () => {
       const { service } = setup();
       await service.updatePreferences('u1', { inAppLikes: false });

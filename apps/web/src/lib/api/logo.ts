@@ -5,6 +5,7 @@
  */
 
 import { API_BASE_URL } from './client';
+import { safeServerText } from './user-message';
 
 export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
 
@@ -56,7 +57,9 @@ async function call<T>(path: string, init: RequestInit, allowNotFound = false): 
   if (!response.ok) {
     const message = await serverMessage(response);
     throw new LogoError(
-      FALLBACKS[response.status] ?? message ?? 'Something went wrong. Please try again.',
+      FALLBACKS[response.status] ??
+        safeServerText(response.status, message) ??
+        'Something went wrong. Please try again.',
       response.status,
     );
   }

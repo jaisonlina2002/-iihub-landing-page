@@ -274,6 +274,8 @@ describe('ApplicationsService', () => {
       postApplication.findFirst.mockResolvedValue({ id: 'app-1', applicantId: 'applicant-1' });
       userResume.findUnique.mockResolvedValue({
         content: Buffer.from('pdf-bytes'),
+        storageRef: null,
+        scanStatus: 'clean',
         contentType: 'application/pdf',
         fileName: 'asha.pdf',
         sizeBytes: 9,
@@ -283,7 +285,21 @@ describe('ApplicationsService', () => {
       const resume = await service.resumeFor(ORG_ADMIN, 'app-1');
 
       expect(resume).toMatchObject({ fileName: 'asha.pdf', contentType: 'application/pdf', sizeBytes: 9 });
-      expect(Buffer.isBuffer(resume.content)).toBe(true);
+      expect(Buffer.from(resume.content).toString()).toBe('pdf-bytes');
+    });
+
+    it('never serves a resume that no malware scanner has cleared', async () => {
+      postApplication.findFirst.mockResolvedValue({ id: 'app-1', applicantId: 'applicant-1' });
+      userResume.findUnique.mockResolvedValue({
+        content: Buffer.from('pdf-bytes'),
+        storageRef: null,
+        scanStatus: 'pending',
+        contentType: 'application/pdf',
+        fileName: 'asha.pdf',
+        sizeBytes: 9,
+        uploadedAt: new Date('2026-11-01T00:00:00.000Z'),
+      });
+      await expect(service.resumeFor(ORG_ADMIN, 'app-1')).rejects.toMatchObject({ status: 409 });
     });
 
     it('answers 404 when the application is not this account’s', async () => {

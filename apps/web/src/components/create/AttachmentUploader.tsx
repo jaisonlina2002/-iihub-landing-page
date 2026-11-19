@@ -36,7 +36,7 @@ import {
  */
 
 /** Mirror of attachment-policy.ts (the server stays the authority). */
-const ALLOWED = [".pdf", ".docx", ".pptx", ".xlsx", ".png", ".jpg", ".jpeg", ".zip"];
+const ALLOWED = [".pdf", ".docx", ".pptx", ".xlsx", ".csv", ".png", ".jpg", ".jpeg", ".zip"];
 const MAX_BYTES = 50 * 1024 * 1024;
 const ACCEPT = ALLOWED.join(",");
 
@@ -63,7 +63,7 @@ interface Item {
 function checkFile(file: File): string | null {
   const lower = file.name.toLowerCase();
   if (!ALLOWED.some((ext) => lower.endsWith(ext))) {
-    return "That file type is not allowed. Use PDF, DOCX, PPTX, XLSX, PNG, JPG or ZIP.";
+    return "That file type is not allowed. Use PDF, DOCX, PPTX, XLSX, CSV, PNG, JPG or ZIP.";
   }
   if (file.size === 0) return "That file is empty.";
   if (file.size > MAX_BYTES) return "Files can be up to 50 MB.";
@@ -290,7 +290,7 @@ export default function AttachmentUploader({
             Attachments
           </h2>
           <span className="text-xs text-slate-500">
-            PDF, DOCX, PPTX, XLSX, PNG, JPG, ZIP · up to 50 MB
+            PDF, DOCX, PPTX, XLSX, CSV, PNG, JPG, ZIP · up to 50 MB
           </span>
         </div>
       )}

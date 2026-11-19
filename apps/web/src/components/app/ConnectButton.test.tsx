@@ -1,6 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { ApiError } from '@/lib/api/client';
+
 import ConnectButton from './ConnectButton';
 
 const fetchRelationshipStatus = jest.fn();
@@ -154,5 +156,23 @@ describe('ConnectButton', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Connect' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong. Please try again.');
+  });
+
+  it('treats a duplicate request as the state it is, with no error beside it', async () => {
+    // The API answers 409 when the request is already there. The status read
+    // afterwards says "outgoing", so the pill is the whole answer - the raw
+    // status line must never be printed next to it.
+    fetchRelationshipStatus.mockResolvedValueOnce({ state: 'none' });
+    fetchRelationshipStatus.mockResolvedValue({ state: 'outgoing', id: 'c1' });
+    sendConnectionRequest.mockRejectedValue(
+      new ApiError('API responded with 409 for https://api-staging.i2hub.in/api/relationships/request/u2', {
+        status: 409,
+      }),
+    );
+    render(<ConnectButton userId="u1" />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Connect' }));
+    expect(await screen.findByText('Request sent')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

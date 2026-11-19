@@ -1,9 +1,10 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { JwtService, TokenExpiredError } from '@nestjs/jwt';
 import Redis from 'ioredis';
 
+import { PrismaService } from '../../prisma/prisma.service';
 import { REDIS_CLIENT } from '../../redis/redis.constants';
 import {
   MAX_SESSIONS_PER_USER,
@@ -49,13 +50,64 @@ const sha256 = (value: string): string =>
  * its session alive in Redis. That is what lets idle timeout, eviction and
  * logout take effect immediately instead of when the token happens to expire.
  */
+type SessionEndReason = 'revoked' | 'signed_out' | 'evicted' | 'idle_timeout' | 'expired';
+
 @Injectable()
 export class SessionService {
+  private readonly logger = new Logger(SessionService.name);
+
   constructor(
     @Inject(REDIS_CLIENT)
     private readonly redis: Redis,
     private readonly jwt: JwtService,
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
+
+  /** Best-effort history row (M2-6-16C): never fails the auth operation. */
+  private async recordSessionEnd(
+    userId: string,
+    sessionId: string,
+    endReason: SessionEndReason,
+    record?: Partial<SessionRecord> | null,
+  ): Promise<void> {
+    if (!this.prisma) return;
+    try {
+      const startedAt = record?.createdAt ? new Date(record.createdAt) : new Date();
+      const lastSeenAt = record?.lastSeenAt ? new Date(record.lastSeenAt) : null;
+      const lastActiveAt = record?.lastActiveAt ?? record?.lastSeenAt;
+      await this.prisma.userSession.create({
+        data: {
+          userId,
+          sessionId,
+          deviceHash: record?.deviceHash ?? null,
+          startedAt,
+          lastSeenAt,
+          lastActiveAt: lastActiveAt ? new Date(lastActiveAt) : null,
+          endedAt: new Date(),
+          endReason,
+        },
+      });
+    } catch (error) {
+      this.logger.warn(`session.history.failed user=${userId} session=${sessionId} ${error instanceof Error ? error.message : 'unknown'}`);
+    }
+  }
+
+  private async recordSessionEnds(
+    userId: string,
+    sessionIds: string[],
+    endReason: SessionEndReason,
+    records?: Map<string, SessionRecord>,
+  ): Promise<void> {
+    for (const id of sessionIds) {
+      await this.recordSessionEnd(userId, id, endReason, records?.get(id) ?? null);
+    }
+  }
+
+  private reasonFromScript(result: unknown): SessionEndReason | null {
+    if (result === 2) return 'idle_timeout';
+    if (result === 3) return 'expired';
+    return null;
+  }
 
   /**
    * Call after credentials are verified. A 4th session evicts the oldest.
@@ -78,6 +130,14 @@ export class SessionService {
       ...(deviceHash ? { deviceHash } : {}),
     };
 
+    // Snapshot records so evicted sessions can be recorded in history (M2-6-16C).
+    let existing: Record<string, string> = {};
+    try {
+      existing = await this.redis.hgetall(sessionKey(userId));
+    } catch {
+      existing = {};
+    }
+
     const evictedSessionIds = (await this.redis.eval(
       CREATE_SESSION_SCRIPT,
       1,
@@ -90,7 +150,16 @@ export class SessionService {
       SESSION_ABSOLUTE_LIFETIME_SECONDS,
       deviceHash ?? '',
     )) as string[];
-    if (evictedSessionIds?.length) await this.announceEnded(userId, evictedSessionIds);
+    if (evictedSessionIds?.length) {
+      const records = new Map<string, SessionRecord>();
+      for (const [id, raw] of Object.entries(existing)) {
+        if (evictedSessionIds.includes(id)) {
+          try { records.set(id, JSON.parse(raw) as SessionRecord); } catch { /* ignore */ }
+        }
+      }
+      await this.announceEnded(userId, evictedSessionIds);
+      await this.recordSessionEnds(userId, evictedSessionIds, 'evicted', records);
+    }
 
     return {
       ...(await this.issueTokens(userId, sessionId, refreshSecret)),
@@ -125,6 +194,12 @@ export class SessionService {
     }
 
     const now = Date.now();
+    let raw: string | null = null;
+    try {
+      raw = await this.redis.hget(sessionKey(payload.sub), payload.sid);
+    } catch {
+      raw = null;
+    }
     const alive = await this.redis.eval(
       countsAsActivity ? TOUCH_ACTIVITY_SCRIPT : TOUCH_SESSION_SCRIPT,
       1,
@@ -133,7 +208,13 @@ export class SessionService {
       IDLE_TIMEOUT_MS,
       ...(countsAsActivity ? [SESSION_ACTIVITY_MIN_INTERVAL_MS, payload.sid] : [payload.sid]),
     );
-    if (alive !== 1) throw new SessionExpiredException();
+    if (alive !== 1) {
+      const reason = this.reasonFromScript(alive);
+      if (reason && raw) {
+        try { await this.recordSessionEnd(payload.sub, payload.sid, reason, JSON.parse(raw) as SessionRecord); } catch { /* ignore */ }
+      }
+      throw new SessionExpiredException();
+    }
 
     return { userId: payload.sub, sessionId: payload.sid };
   }
@@ -149,6 +230,8 @@ export class SessionService {
    * keystroke. Returns false when the session is gone or idle.
    */
   async recordActivity(userId: string, sessionId: string): Promise<boolean> {
+    let raw: string | null = null;
+    try { raw = await this.redis.hget(sessionKey(userId), sessionId); } catch { raw = null; }
     const alive = await this.redis.eval(
       TOUCH_ACTIVITY_SCRIPT,
       1,
@@ -158,6 +241,10 @@ export class SessionService {
       SESSION_ACTIVITY_MIN_INTERVAL_MS,
       sessionId,
     );
+    const reason = this.reasonFromScript(alive);
+    if (reason && raw) {
+      try { await this.recordSessionEnd(userId, sessionId, reason, JSON.parse(raw) as SessionRecord); } catch { /* ignore */ }
+    }
     return alive === 1;
   }
 
@@ -172,6 +259,8 @@ export class SessionService {
     if (!match) throw new SessionExpiredException();
     const [, userId, sessionId, presentedSecret] = match;
 
+    let raw: string | null = null;
+    try { raw = await this.redis.hget(sessionKey(userId), sessionId); } catch { raw = null; }
     const nextSecret = randomBytes(32).toString('base64url');
     const result = await this.redis.eval(
       ROTATE_REFRESH_SCRIPT,
@@ -183,7 +272,13 @@ export class SessionService {
       sha256(presentedSecret),
       sha256(nextSecret),
     );
-    if (result !== 1) throw new SessionExpiredException();
+    if (result !== 1) {
+      const reason = this.reasonFromScript(result);
+      if (reason && raw) {
+        try { await this.recordSessionEnd(userId, sessionId, reason, JSON.parse(raw) as SessionRecord); } catch { /* ignore */ }
+      }
+      throw new SessionExpiredException();
+    }
 
     return {
       userId,
@@ -196,9 +291,14 @@ export class SessionService {
    * Logout. The refresh token lives inside the session record, so deleting
    * the record revokes both at once.
    */
-  async revoke(userId: string, sessionId: string): Promise<void> {
+  async revoke(userId: string, sessionId: string, endReason: SessionEndReason = 'revoked'): Promise<void> {
+    let raw: string | null = null;
+    try { raw = await this.redis.hget(sessionKey(userId), sessionId); } catch { raw = null; }
     await this.redis.hdel(sessionKey(userId), sessionId);
     await this.announceEnded(userId, [sessionId]);
+    if (raw) {
+      try { await this.recordSessionEnd(userId, sessionId, endReason, JSON.parse(raw) as SessionRecord); } catch { await this.recordSessionEnd(userId, sessionId, endReason, null); }
+    }
   }
 
   /**
@@ -206,9 +306,16 @@ export class SessionService {
    * password reset signs every device out). Deleting the whole hash kills the
    * access tokens too - SessionGuard requires a live record on every request.
    */
-  async revokeAll(userId: string): Promise<void> {
+  async revokeAll(userId: string, endReason: SessionEndReason = 'revoked'): Promise<void> {
+    let fields: Record<string, string> = {};
+    try { fields = await this.redis.hgetall(sessionKey(userId)); } catch { fields = {}; }
     await this.redis.del(sessionKey(userId));
     await this.announceEnded(userId, null);
+    const records = new Map<string, SessionRecord>();
+    for (const [id, raw] of Object.entries(fields)) {
+      try { records.set(id, JSON.parse(raw) as SessionRecord); } catch { /* ignore */ }
+    }
+    await this.recordSessionEnds(userId, Object.keys(fields), endReason, records);
   }
 
   /**
@@ -279,7 +386,9 @@ export class SessionService {
       return;
     }
 
-    await this.redis.eval(
+    let raw: string | null = null;
+    try { raw = await this.redis.hget(sessionKey(payload.sub), payload.sid); } catch { raw = null; }
+    const result = await this.redis.eval(
       REAP_SESSION_SCRIPT,
       1,
       sessionKey(payload.sub),
@@ -287,6 +396,10 @@ export class SessionService {
       IDLE_TIMEOUT_MS,
       payload.sid,
     );
+    const reason = this.reasonFromScript(result);
+    if (reason && raw) {
+      try { await this.recordSessionEnd(payload.sub, payload.sid, reason, JSON.parse(raw) as SessionRecord); } catch { /* ignore */ }
+    }
   }
 
   private async issueTokens(

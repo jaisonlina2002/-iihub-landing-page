@@ -3,6 +3,7 @@ import path from 'node:path';
 import { Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { ClamdMalwareScanner } from './clamd-scanner';
 import { LocalObjectStorage } from './local-object-storage';
 import {
   MALWARE_SCANNER,
@@ -16,11 +17,34 @@ import { OBJECT_STORAGE } from './object-storage';
 export const STORAGE_CONFIG = 'STORAGE_CONFIG';
 
 export interface StorageConfig {
-  /** Holds the quarantine/, clean/ and infected/ areas. */
+  /** Holds the clean/ area; quarantine and infected live in ingest/. */
   rootDir: string;
   /** Where multer writes request bodies before they are validated. */
   incomingDir: string;
 }
+
+/**
+ * Where post documents live under the media root (docs/architecture/media):
+ *   documents/post-documents/<ab>/<cd>/<key>   scanned clean
+ *   system/ingest/documents/<key>              waiting for the scan (RAM disk on staging)
+ *   system/ingest/infected/<key>               failed the scan (RAM disk on staging)
+ * Nothing that has not passed the malware scan is written to the media disk.
+ */
+export const POST_DOCUMENT_AREA_DIRS = {
+  quarantine: 'system/ingest/documents',
+  clean: 'documents/post-documents',
+  infected: 'system/ingest/infected',
+} as const;
+
+/** Organisation logo files uploaded on the org settings page, same rules. */
+export const LOGO_FILE_AREA_DIRS = {
+  quarantine: 'system/ingest/logo-files',
+  clean: 'documents/org-logo-files',
+  infected: 'system/ingest/infected',
+} as const;
+
+/** Injection token for the organisation logo files' storage. */
+export const LOGO_OBJECT_STORAGE = 'LOGO_OBJECT_STORAGE';
 
 /**
  * POST_ATTACHMENTS_DIR, relative to the service's working directory unless
@@ -33,7 +57,7 @@ export function storageConfigFrom(config: ConfigService): StorageConfig {
   const rootDir = path.resolve(
     config.get<string>('POST_ATTACHMENTS_DIR') || DEFAULT_POST_ATTACHMENTS_DIR,
   );
-  return { rootDir, incomingDir: path.join(rootDir, 'incoming') };
+  return { rootDir, incomingDir: path.join(rootDir, 'system', 'ingest', 'incoming') };
 }
 
 @Module({
@@ -43,7 +67,16 @@ export function storageConfigFrom(config: ConfigService): StorageConfig {
       provide: OBJECT_STORAGE,
       inject: [STORAGE_CONFIG],
       useFactory: async ({ rootDir }: StorageConfig) => {
-        const storage = new LocalObjectStorage(rootDir);
+        const storage = new LocalObjectStorage(rootDir, POST_DOCUMENT_AREA_DIRS, ['clean']);
+        await storage.ensureLayout();
+        return storage;
+      },
+    },
+    {
+      provide: LOGO_OBJECT_STORAGE,
+      inject: [STORAGE_CONFIG],
+      useFactory: async ({ rootDir }: StorageConfig) => {
+        const storage = new LocalObjectStorage(rootDir, LOGO_FILE_AREA_DIRS, ['clean']);
         await storage.ensureLayout();
         return storage;
       },
@@ -59,6 +92,14 @@ export function storageConfigFrom(config: ConfigService): StorageConfig {
           MALWARE_SCANNER: config.get<string>('MALWARE_SCANNER'),
           APP_ENV: config.get<string>('APP_ENV'),
         });
+        if (mode === 'clamd') {
+          const port = Number(config.get<string>('CLAMD_PORT') ?? 3310);
+          return new ClamdMalwareScanner({
+            host: config.get<string>('CLAMD_HOST') || 'clamav',
+            port: Number.isInteger(port) && port > 0 ? port : 3310,
+            timeoutMs: Number(config.get<string>('CLAMD_TIMEOUT_MS') ?? 60_000) || 60_000,
+          });
+        }
         new Logger('StorageModule').warn(
           mode === 'simulated-clean'
             ? 'Malware scanning is SIMULATED: uploads are treated as clean without being scanned. Not a production mode.'
@@ -70,6 +111,6 @@ export function storageConfigFrom(config: ConfigService): StorageConfig {
       },
     },
   ],
-  exports: [STORAGE_CONFIG, OBJECT_STORAGE, MALWARE_SCANNER],
+  exports: [STORAGE_CONFIG, OBJECT_STORAGE, LOGO_OBJECT_STORAGE, MALWARE_SCANNER],
 })
 export class StorageModule {}

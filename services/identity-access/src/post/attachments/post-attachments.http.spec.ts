@@ -78,7 +78,13 @@ describeStack('Post attachments (HTTP)', () => {
   const uploadPdf = (token = ownerToken, postId = ownerPost, name = 'blueprint.pdf') =>
     as(token).upload(postId, PDF, name, MIME.pdf);
 
-  const filesIn = async (area: string) => readdir(path.join(root, area));
+  // Unscanned and infected files live in ingest/ (a RAM disk on staging).
+  const AREA_DIRS: Record<string, string> = {
+    incoming: 'system/ingest/incoming',
+    quarantine: 'system/ingest/documents',
+    infected: 'system/ingest/infected',
+  };
+  const filesIn = async (area: string) => readdir(path.join(root, ...(AREA_DIRS[area] ?? area).split('/')));
   const rowsFor = (postId: string) => prisma.postAttachment.count({ where: { postId } });
 
   const makeUser = async (

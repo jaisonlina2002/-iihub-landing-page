@@ -10,7 +10,8 @@ import ExportResumeDialog from "@/components/app/ExportResumeDialog";
 import Glyph from "@/components/app/Glyph";
 import { ICON } from "@/components/app/icons";
 import { ACCOUNT_UPDATED_EVENT, announceProfileUpdated } from "@/components/app/profileEvents";
-import { AccountError, changePassword, getAccountDetails, type AccountDetails } from "@/lib/api/account";
+import { changePassword, getAccountDetails, type AccountDetails } from "@/lib/api/account";
+import { displayMessage } from "@/lib/api/user-message";
 import { forgotPassword } from "@/lib/api/auth";
 import { validateNewPassword } from "@/lib/validation/auth";
 import { applyResumeToProfile } from "@/lib/profile/applyResume";
@@ -23,7 +24,6 @@ import {
   type ProfileSetupData,
   type StoredResume,
 } from "@/lib/api/profileSetup";
-import { displayMessage } from "@/lib/api/user-message";
 
 /**
  * The cards on My account: who the account belongs to, how the person signs
@@ -176,7 +176,7 @@ export function SecurityCard({ email, checks, hasPassword = true }: { email: str
       close();
       setDone(result.message);
     } catch (e) {
-      setErrors({ form: e instanceof AccountError ? e.message : "Something went wrong. Please try again." });
+      setErrors({ form: displayMessage(e, "Something went wrong. Please try again.") });
     } finally {
       setBusy(false);
     }

@@ -9,6 +9,7 @@ import OrgShell from '@/components/org/OrgShell';
 import AccountDetailsTiles from '@/components/settings/AccountDetailsTiles';
 import LogoCard from '@/components/org/LogoCard';
 import { OrgProfileError, getOrgProfile, type OrgProfileView } from '@/lib/api/orgProfile';
+import { displayMessage } from '@/lib/api/user-message';
 import { EMAIL_LOCKED_REASON } from '@/lib/org/settings';
 import { orgStatus } from '@/lib/org/status';
 
@@ -58,7 +59,7 @@ export default function OrgAccountSettingsPage() {
     return shell(
       <section className={`${card} space-y-4 p-6 text-center`}>
         <p role="alert" className="text-sm font-medium text-rose-700">
-          {error.message}
+          {displayMessage(error)}
         </p>
         <Link
           href="/org/login"

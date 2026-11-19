@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { PostsError, discardDraft, listDrafts, type PostRecord } from "./api";
+import { discardDraft, listDrafts, type PostRecord } from "./api";
 import { displayMessage } from "@/lib/api/user-message";
 
 /** One page per ask; the service allows `limit` up to 50. */
@@ -48,7 +48,7 @@ export function useDrafts() {
       .catch((e: unknown) => {
         failedOffset.current = offset;
         if (offset === 0) setDrafts(null);
-        setError(e instanceof PostsError ? e.message : "Could not load your drafts.");
+        setError(displayMessage(e, "Could not load your drafts."));
       })
       .finally(() => {
         inflight.current = false;

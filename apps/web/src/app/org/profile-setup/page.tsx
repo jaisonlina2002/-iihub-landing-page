@@ -15,6 +15,7 @@ import {
   type OrgProfileFields,
   type OrgProfileView,
 } from '@/lib/api/orgProfile';
+import { displayMessage } from '@/lib/api/user-message';
 import { orgPreview } from '@/lib/org/preview';
 import OrgImagePicker from '@/components/org/OrgImagePicker';
 import { inputClass as fieldInput, labelClass, sectionCard } from '@/app/profile-setup/ui';
@@ -493,11 +494,7 @@ export default function OrgProfileSetupPage() {
       setDraft(toDraft(next.profile));
       return true;
     } catch (error) {
-      setSaveError(
-        error instanceof OrgProfileError
-          ? error.message
-          : 'Something went wrong. Please try again.',
-      );
+      setSaveError(displayMessage(error, 'Something went wrong. Please try again.'));
       return false;
     } finally {
       setSaving(false);
@@ -560,7 +557,7 @@ export default function OrgProfileSetupPage() {
     return page(
       <section className="relative m-auto w-full max-w-md space-y-4 rounded-3xl bg-white p-6 text-center shadow-xl ring-1 ring-slate-900/5">
         <p role="alert" className="text-sm font-medium text-rose-700">
-          {loadError.message}
+          {displayMessage(loadError)}
         </p>
         <Link
           href="/org/login"

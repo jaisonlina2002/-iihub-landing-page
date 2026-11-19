@@ -3,10 +3,10 @@
 import { useEffect, useState } from 'react';
 
 import { getStoredResume, type StoredResume } from '@/lib/api/profileSetup';
+import { getErrorMessage } from '@/lib/api/client';
 import {
   applicationState,
   createApplication,
-  ApplicationsError,
   type ApplicationState,
   type ApplicationStatus,
 } from '@/lib/api/applications';
@@ -127,11 +127,7 @@ function ApplyDialog({
       const result = await createApplication(postId, note);
       onApplied(result.status);
     } catch (err) {
-      if (err instanceof ApplicationsError) {
-        setError(err.message);
-      } else {
-        setError('Something went wrong. Please try again.');
-      }
+      setError(getErrorMessage(err));
       setBusy(false);
     }
   }

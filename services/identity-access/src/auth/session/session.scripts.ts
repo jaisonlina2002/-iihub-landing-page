@@ -20,11 +20,19 @@
  *
  * A session with no lastActiveAt yet - one created before this field existed
  * - falls back to lastSeenAt, so the upgrade does not sign anybody out.
+ *
+ * M2-6-16C: when a dead session is removed, the reason is returned so the
+ * service can record it (2 = idle_timeout, 3 = absolute expiry). 0 = not
+ * found, 1 = alive/success.
  */
 const IS_ALIVE = `
 local function alive(s, now, idleMs)
   local last = s.lastActiveAt or s.lastSeenAt
   return (now - last) < idleMs and now < s.expiresAt
+end
+local function endReason(s, now, idleMs)
+  if now >= s.expiresAt then return 3 end
+  return 2
 end
 `;
 
@@ -77,7 +85,8 @@ return evicted
 
 /**
  * ARGV: now, idleMs, sessionId
- * Returns 1 and slides lastSeenAt if the session is alive, else 0.
+ * Returns 1 and slides lastSeenAt if the session is alive, 0 if not found,
+ * or 2/3 if removed because it ended (idle_timeout / absolute expiry).
  *
  * This is the "seen" touch: any authenticated request, including the
  * background ones. It does NOT move lastActiveAt, so it cannot keep an idle
@@ -91,8 +100,9 @@ local raw = redis.call('HGET', KEYS[1], ARGV[3])
 if not raw then return 0 end
 local s = cjson.decode(raw)
 if not alive(s, now, idleMs) then
+  local reason = endReason(s, now, idleMs)
   redis.call('HDEL', KEYS[1], ARGV[3])
-  return 0
+  return reason
 end
 s.lastSeenAt = now
 redis.call('HSET', KEYS[1], ARGV[3], cjson.encode(s))
@@ -101,8 +111,9 @@ return 1
 
 /**
  * ARGV: now, idleMs, sessionId, minIntervalMs
- * Returns 1 and slides lastActiveAt (and lastSeenAt) when the session is alive
- * AND the last real action was more than minIntervalMs ago, else 0.
+ * Returns 1 when the session is alive (and its activity time is updated when
+ * due), 0 if not found, or 2/3 if removed because it ended (idle_timeout /
+ * absolute expiry).
  *
  * The idle window is measured against lastActiveAt, so a session whose owner
  * has not done anything for the whole window is refused - even though the
@@ -115,8 +126,9 @@ local raw = redis.call('HGET', KEYS[1], ARGV[4])
 if not raw then return 0 end
 local s = cjson.decode(raw)
 if not alive(s, now, idleMs) then
+  local reason = endReason(s, now, idleMs)
   redis.call('HDEL', KEYS[1], ARGV[4])
-  return 0
+  return reason
 end
 local last = s.lastActiveAt or s.lastSeenAt
 if (now - last) < minInterval then
@@ -132,19 +144,23 @@ return 1
 /**
  * ARGV: now, idleMs, sessionId
  * Deletes the session only if it is dead; a live one is left untouched (no
- * idle-window slide). Returns 1 if a dead session was revoked, else 0.
+ * idle-window slide). Returns 2/3 if a dead session was removed (idle_timeout
+ * / absolute expiry), else 0.
  */
 export const REAP_SESSION_SCRIPT = `${IS_ALIVE}
 local raw = redis.call('HGET', KEYS[1], ARGV[3])
 if not raw then return 0 end
-if alive(cjson.decode(raw), tonumber(ARGV[1]), tonumber(ARGV[2])) then return 0 end
+local s = cjson.decode(raw)
+if alive(s, tonumber(ARGV[1]), tonumber(ARGV[2])) then return 0 end
+local reason = endReason(s, tonumber(ARGV[1]), tonumber(ARGV[2]))
 redis.call('HDEL', KEYS[1], ARGV[3])
-return 1
+return reason
 `;
 
 /**
  * ARGV: now, idleMs, sessionId, presentedRefreshHash, newRefreshHash
- * Returns 1 on rotation, 0 if the session is gone or dead, -1 on replay.
+ * Returns 1 on rotation, 0 if the session is gone, 2/3 if removed because it
+ * ended (idle_timeout / absolute expiry), -1 on replay.
  *
  * A hash mismatch on a live session means an already-used refresh token was
  * presented: either the client retried or the token was stolen. The two are
@@ -158,8 +174,9 @@ local s = cjson.decode(raw)
 -- M2-6-16A: a refresh is refused once the session is idle. Polling for a new
 -- token must not be a way to keep an abandoned session alive.
 if not alive(s, now, idleMs) then
+  local reason = endReason(s, now, idleMs)
   redis.call('HDEL', KEYS[1], ARGV[3])
-  return 0
+  return reason
 end
 if s.refreshHash ~= ARGV[4] then
   redis.call('HDEL', KEYS[1], ARGV[3])

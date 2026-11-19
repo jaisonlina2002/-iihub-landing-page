@@ -1,3 +1,4 @@
+import { LOGO_OBJECT_STORAGE } from '../storage/storage.module';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 
@@ -16,7 +17,6 @@ import { AuditService } from '../audit/audit.service';
 import { FORBIDDEN_MESSAGE } from '../auth/rbac/rbac.constants';
 import { MALWARE_SCANNER, type MalwareScanner, type ScanVerdict } from '../storage/malware-scanner';
 import {
-  OBJECT_STORAGE,
   type ObjectStorage,
   StorageObjectNotFoundError,
   STORAGE_AREAS,
@@ -89,7 +89,7 @@ export class OrgLogoService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
-    @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+    @Inject(LOGO_OBJECT_STORAGE) private readonly storage: ObjectStorage,
     @Inject(MALWARE_SCANNER) private readonly scanner: MalwareScanner,
   ) {}
 

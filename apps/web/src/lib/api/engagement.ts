@@ -1,4 +1,4 @@
-import { ApiError, apiClient } from '@/lib/api/client';
+import { ApiError, apiClient, getErrorMessage } from '@/lib/api/client';
 import { GENERIC_MESSAGE } from './user-message';
 
 import { FEED_ROUTE, parsePost, type FeedPost } from '@/lib/api/feed';
@@ -257,7 +257,7 @@ export async function fetchPostDetail(postId: string): Promise<DetailState> {
     if (error instanceof ApiError) {
       if (error.status === 401) return { status: 'expired' };
       if (error.status === 404 || error.status === 400) return { status: 'missing' };
-      return { status: 'error', message: error.message };
+      return { status: 'error', message: getErrorMessage(error) };
     }
     return { status: 'error', message: GENERIC_MESSAGE };
   }

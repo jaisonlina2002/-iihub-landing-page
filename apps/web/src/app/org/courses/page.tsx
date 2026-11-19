@@ -5,7 +5,6 @@ import { useEffect, useState, type FormEvent } from 'react';
 import OrgShell from '@/components/org/OrgShell';
 import { useOrgSession } from '@/components/org/org-session';
 import {
-  AcademicError,
   COURSE_DURATION_OPTIONS,
   COURSE_TYPE_LABELS,
   COURSE_TYPE_OPTIONS,
@@ -18,6 +17,7 @@ import {
   type CourseRecord,
   type CourseType,
 } from '@/lib/api/academic';
+import { displayMessage } from '@/lib/api/user-message';
 
 /**
  * Courses & programmes for an institution admin: list, add, edit and remove.
@@ -52,7 +52,7 @@ export default function CoursesPage() {
       .then((data) => !cancelled && (setLists(data), setLoadError(null)))
       .catch((error: unknown) => {
         if (!cancelled) {
-          setLoadError(error instanceof AcademicError ? error.message : 'Something went wrong. Please try again.');
+          setLoadError(displayMessage(error, 'Something went wrong. Please try again.'));
         }
       });
     return () => {
@@ -269,7 +269,7 @@ function AddCourseCard({
       setDepartmentId(null);
       onAdded();
     } catch (err) {
-      setError(err instanceof AcademicError ? err.message : 'Something went wrong. Please try again.');
+      setError(displayMessage(err, 'Something went wrong. Please try again.'));
     } finally {
       setBusy(false);
     }
@@ -342,7 +342,7 @@ function CourseRow({
       setEditing(false);
       onChanged();
     } catch (err) {
-      setError(err instanceof AcademicError ? err.message : 'Something went wrong. Please try again.');
+      setError(displayMessage(err, 'Something went wrong. Please try again.'));
     } finally {
       setBusy(false);
     }
@@ -356,7 +356,7 @@ function CourseRow({
       await deleteCourse(course.id);
       onChanged();
     } catch (err) {
-      setError(err instanceof AcademicError ? err.message : 'Something went wrong. Please try again.');
+      setError(displayMessage(err, 'Something went wrong. Please try again.'));
     } finally {
       setBusy(false);
     }

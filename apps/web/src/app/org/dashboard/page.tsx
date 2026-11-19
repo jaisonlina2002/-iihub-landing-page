@@ -20,6 +20,7 @@ import {
   type OrgProfileView,
 } from '@/lib/api/orgProfile';
 import { postTypeLabel } from '@/lib/posts/types';
+import { displayMessage } from '@/lib/api/user-message';
 import { activityText, formatDate, orgStatus } from '@/lib/org/status';
 
 /**
@@ -217,9 +218,7 @@ export default function OrgDashboardPage() {
         setUpdatedAt(new Date());
       })
       .catch((e: unknown) =>
-        setFiguresError(
-          e instanceof OrgProfileError ? e.message : 'Something went wrong. Please try again.',
-        ),
+        setFiguresError(displayMessage(e, 'Something went wrong. Please try again.')),
       );
   }, []);
 
@@ -305,7 +304,7 @@ export default function OrgDashboardPage() {
         <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
           <section className={`${card} space-y-4 p-6 text-center`}>
             <p role="alert" className="text-sm font-medium text-rose-700">
-              {error.message}
+              {displayMessage(error)}
             </p>
             <Link
               href="/org/login"

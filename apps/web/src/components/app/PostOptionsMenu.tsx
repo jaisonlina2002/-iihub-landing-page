@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { deletePost } from "@/lib/posts/api";
+import { displayMessage } from "@/lib/api/user-message";
 
 /**
  * The "⋯" post options on a feed card, for the post's own author only (the
@@ -124,7 +125,7 @@ export default function PostOptionsMenu({
       await deletePost(postId);
       setConfirming(false);
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : "The post could not be deleted. Try again.");
+      setError(displayMessage(e, "The post could not be deleted. Try again."));
     } finally {
       setDeleting(false);
     }

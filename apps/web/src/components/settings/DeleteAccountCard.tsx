@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 
-import { AccountError, deleteAccount } from "@/lib/api/account";
+import { deleteAccount } from "@/lib/api/account";
+import { displayMessage } from "@/lib/api/user-message";
 import { navigateTo } from "@/lib/navigation";
 
 /**
@@ -25,7 +26,7 @@ export default function DeleteAccountCard() {
       // The sessions are gone on the server; leave the signed-in pages.
       navigateTo("/login?deleted=1");
     } catch (e) {
-      setError(e instanceof AccountError ? e.message : "Something went wrong. Your account was not deleted.");
+      setError(displayMessage(e, "Something went wrong. Your account was not deleted."));
       setBusy(false);
     }
   }

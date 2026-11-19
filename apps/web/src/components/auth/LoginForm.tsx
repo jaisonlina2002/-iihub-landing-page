@@ -77,6 +77,15 @@ export default function LoginForm({
       return;
     }
 
+    // The code is stored under the account's email, never under whatever was
+    // typed, so a username sign-in must carry the email returned by the
+    // server to the code screen - /otp looks the code up by that identifier.
+    const account = result.user as { email?: unknown } | undefined;
+    const codeIdentifier =
+      typeof account?.email === 'string' && account.email
+        ? account.email
+        : values.identifier;
+
     // The OTP screen finalises the round-trip. `from=login` tells it to send
     // the person into the app (never /welcome or /profile-setup, which are
     // sign-up-only screens) after the code is accepted; the callback they
@@ -84,7 +93,7 @@ export default function LoginForm({
     // `remember=1` carries the ticked box to the code screen, which sends it
     // with the code so the server can remember this browser.
     const remember = values.rememberMe ? '&remember=1' : '';
-    const target = `/otp?identifier=${encodeURIComponent(values.identifier)}&from=login${remember}`;
+    const target = `/otp?identifier=${encodeURIComponent(codeIdentifier)}&from=login${remember}`;
     router.push(callbackUrl ? `${target}&cb=${encodeURIComponent(callbackUrl)}` : target);
   }
 

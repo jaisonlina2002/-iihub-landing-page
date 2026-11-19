@@ -6,7 +6,7 @@ import { Check, Clock3, Loader2, Undo2, UserCheck, UserMinus, UserPlus, X } from
 import MoreMenu, { type MoreMenuItem } from './MoreMenu';
 import { useViewerIsOrg } from './viewerKind';
 
-import { getErrorMessage } from '@/lib/api/client';
+import { getErrorMessage, isApiError } from '@/lib/api/client';
 import {
   acceptConnection,
   declineConnection,
@@ -69,6 +69,18 @@ export default function ConnectButton(props: ConnectButtonProps) {
 
 function menuLabel(name?: string) {
   return name ? `More actions for ${name}` : 'More actions';
+}
+
+/**
+ * True when a refused request answers 409 and the state read afterwards
+ * explains it: a request from either side, a connection, or a cooldown after
+ * a withdrawal or decline. The button itself then shows that state, so a red
+ * line beside it would only repeat it. A 409 that leaves the person on a bare
+ * "Connect" (nothing on screen explains it) is still worth a sentence.
+ */
+function isConflictExplainedBy(cause: unknown, status: RelationshipStatus | null): boolean {
+  if (!isApiError(cause) || cause.status !== 409) return false;
+  return status !== null && (status.state !== 'none' || Boolean(status.retryAfter));
 }
 
 function PersonConnectButton({
@@ -134,9 +146,19 @@ function PersonConnectButton({
       setHowMet(null);
       setStatus({ state: 'outgoing', id: sent.id });
     } catch (cause) {
-      // Keep the card open so the person can change the answer or try again.
-      setError(getErrorMessage(cause));
-      await refresh();
+      // A 409 means the relationship already exists - a request from either
+      // side, a live connection, or a cooldown after a withdrawal or decline.
+      // Read the state again and let the button say it; a red line beside
+      // "Request sent" (or "Connect from ...") would only repeat it. Never a
+      // raw status line: getErrorMessage() drops anything technical.
+      const settled = await fetchRelationshipStatus(userId).catch(() => null);
+      if (settled) setStatus(settled);
+      if (isConflictExplainedBy(cause, settled)) {
+        setHowMet(null);
+      } else {
+        // Keep the card open so the person can change the answer or try again.
+        setError(getErrorMessage(cause));
+      }
     } finally {
       setBusy(null);
     }

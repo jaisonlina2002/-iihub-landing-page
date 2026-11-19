@@ -1,3 +1,4 @@
+import { MediaStoreModule } from '../media-store/media-store.module';
 import { Module } from '@nestjs/common';
 
 import { AuthModule } from '../auth/auth.module';
@@ -11,7 +12,7 @@ import { LoginActivityService } from './login-activity.service';
 
 /** Password, email and mobile management for the signed-in person. */
 @Module({
-  imports: [AuthModule, NotificationsModule, OtpModule, GeoModule],
+  imports: [AuthModule, NotificationsModule, OtpModule, GeoModule, MediaStoreModule],
   controllers: [AccountController],
   providers: [AccountService, AccountDeletionService, LoginActivityService],
 })

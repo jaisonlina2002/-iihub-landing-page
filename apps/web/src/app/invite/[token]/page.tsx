@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import { useMe } from '@/components/app/useMe';
+import { displayMessage } from '@/lib/api/user-message';
 import { acceptInvitation, getInvitationByToken, type Invitation } from '@/lib/org/invitations';
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
@@ -42,7 +43,7 @@ export default function AcceptInvitePage() {
       await acceptInvitation(token);
       setState('accepted');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not accept the invitation.');
+      setError(displayMessage(err, 'Could not accept the invitation.'));
     } finally {
       setBusy(false);
     }

@@ -5,7 +5,6 @@ import { useEffect, useState, type FormEvent } from 'react';
 import OrgShell from '@/components/org/OrgShell';
 import { useOrgSession } from '@/components/org/org-session';
 import {
-  AcademicError,
   createDepartment,
   deleteDepartment,
   listAcademic,
@@ -13,6 +12,7 @@ import {
   type AcademicLists,
   type DepartmentRecord,
 } from '@/lib/api/academic';
+import { displayMessage } from '@/lib/api/user-message';
 
 /**
  * Departments for an institution admin: list, add, rename and remove. The
@@ -46,7 +46,7 @@ export default function DepartmentsPage() {
       .then((data) => !cancelled && (setLists(data), setLoadError(null)))
       .catch((error: unknown) => {
         if (!cancelled) {
-          setLoadError(error instanceof AcademicError ? error.message : 'Something went wrong. Please try again.');
+          setLoadError(displayMessage(error, 'Something went wrong. Please try again.'));
         }
       });
     return () => {
@@ -150,7 +150,7 @@ function AddDepartmentCard({ atLimit, count, onAdded }: { atLimit: boolean; coun
       setName('');
       onAdded();
     } catch (err) {
-      setError(err instanceof AcademicError ? err.message : 'Something went wrong. Please try again.');
+      setError(displayMessage(err, 'Something went wrong. Please try again.'));
     } finally {
       setBusy(false);
     }
@@ -219,7 +219,7 @@ function DepartmentRow({ department, onChanged }: { department: DepartmentRecord
       setEditing(false);
       onChanged();
     } catch (err) {
-      setError(err instanceof AcademicError ? err.message : 'Something went wrong. Please try again.');
+      setError(displayMessage(err, 'Something went wrong. Please try again.'));
     } finally {
       setBusy(false);
     }
@@ -233,7 +233,7 @@ function DepartmentRow({ department, onChanged }: { department: DepartmentRecord
       await deleteDepartment(department.id);
       onChanged();
     } catch (err) {
-      setError(err instanceof AcademicError ? err.message : 'Something went wrong. Please try again.');
+      setError(displayMessage(err, 'Something went wrong. Please try again.'));
     } finally {
       setBusy(false);
     }

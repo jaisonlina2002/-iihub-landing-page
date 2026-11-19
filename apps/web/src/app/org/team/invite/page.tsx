@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 
 import OrgShell from '@/components/org/OrgShell';
+import { displayMessage } from '@/lib/api/user-message';
 import {
   listInvitations,
   revokeInvitation,
@@ -50,7 +51,7 @@ export default function InviteTeamPage() {
       setEmail('');
       setNotice(`Invitation saved for ${value}.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send the invitation.');
+      setError(displayMessage(err, 'Could not send the invitation.'));
     } finally {
       setBusy(false);
     }

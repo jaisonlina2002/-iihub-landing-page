@@ -35,11 +35,13 @@ export const PROFILE_LIMITS = {
  */
 /**
  * The cover across the profile card: one of the built-in presets ("preset:" and
- * a short id) or a small image the browser has already resized, as a data URL.
- * Never a link, so nothing is fetched from another site.
+ * a short id) or an uploaded image on our media host. The shape check is here;
+ * ProfileService (MediaAssetsService.acceptImageField) accepts a link only when
+ * it is one of the person's own uploaded covers, and a data URL only when it is
+ * the value already stored (no new base64 images).
  */
 export const COVER_PATTERN =
-  /^(preset:[a-z0-9-]{1,30}|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2})$/;
+  /^(preset:[a-z0-9-]{1,30}|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}|https:\/\/[^\s]+)$/;
 
 export const AVATAR_PATTERN =
   /^(data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}|https:\/\/[^\s]+)$/;
