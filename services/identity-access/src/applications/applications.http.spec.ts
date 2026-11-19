@@ -112,6 +112,9 @@ describeStack('Applications over HTTP (org post <- individual resume)', () => {
         contentType: 'application/pdf',
         sizeBytes: RESUME.length,
         content: RESUME,
+        // Scanned clean: only such a resume is ever served, to its owner or
+        // to an organisation (a pending one is refused, see below).
+        scanStatus: 'clean',
       },
     });
 
@@ -204,6 +207,11 @@ describeStack('Applications over HTTP (org post <- individual resume)', () => {
         res.on('end', () => cb(null, Buffer.concat(chunks)));
       });
     expect(resume.body.equals(RESUME)).toBe(true);
+
+    // A resume no malware scanner has cleared is never served to an organisation.
+    await prisma.userResume.update({ where: { userId: applicant.userId }, data: { scanStatus: 'pending' } });
+    await api().get(`/api/applications/${rows[0].id}/resume`).set(bearer(orgAdmin.token)).expect(409);
+    await prisma.userResume.update({ where: { userId: applicant.userId }, data: { scanStatus: 'clean' } });
   });
 
   it('the organisation can shortlist and the applicant withdraws afterwards', async () => {
