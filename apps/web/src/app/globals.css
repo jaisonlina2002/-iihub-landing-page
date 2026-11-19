@@ -117,7 +117,6 @@ body {
 
 /* Hide scrollbars completely for .no-scrollbar elements */
 .no-scrollbar::-webkit-scrollbar,
-*::-webkit-scrollbar.no-scrollbar,
 .no-scrollbar *::-webkit-scrollbar {
   display: none !important;
   width: 0 !important;
