@@ -1,13 +1,18 @@
-import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 
+import { ConflictException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+
 import { safeUploadName } from '../../media/upload-guard';
+import { MEDIA_STORE } from '../../media-store/media-assets.service';
+import type { MediaStore } from '../../media-store/media-store';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   MALWARE_SCANNER,
   type MalwareScanner,
   type ScanVerdict,
 } from '../../storage/malware-scanner';
+import { readResumeContent, resumePath } from './resume-files';
 import { parseResumeText, type ParsedResume } from './resume-parser';
 import {
   detectKind,
@@ -80,6 +85,9 @@ export class ResumeService {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(MALWARE_SCANNER) private readonly scanner: MalwareScanner,
+    // The media store (documents/resumes). Optional only so older unit tests
+    // can build the service without it; then the file stays in the row.
+    @Optional() @Inject(MEDIA_STORE) private readonly store?: MediaStore,
   ) {}
 
   /** Parses the file and, only if it is a readable resume, stores it (replacing any earlier one). */
@@ -148,26 +156,42 @@ export class ResumeService {
       throw new ConflictException(RESUME_MESSAGES.INFECTED);
     }
 
+    // The file goes to the media store first; the row points at it. The
+    // replaced file is removed only after the row is saved, so a failure on
+    // either side never leaves the person without a resume.
+    const previous = await this.prisma.userResume.findUnique({ where: { userId }, select: { storageRef: true } });
+    const storageRef = this.store ? randomUUID() : null;
+    if (this.store && storageRef) await this.store.put(resumePath(storageRef), upload.buffer);
     const data = {
       fileName: safeFileName(upload.originalname),
       contentType: RESUME_CONTENT_TYPES[kind],
       sizeBytes: upload.buffer.length,
-      content: new Uint8Array(upload.buffer),
+      content: storageRef ? null : new Uint8Array(upload.buffer),
+      storageRef,
       uploadedAt: new Date(),
       scanStatus,
     };
-    const stored = await this.prisma.userResume.upsert({
-      where: { userId },
-      create: { userId, ...data },
-      update: data,
-      select: {
-        fileName: true,
-        contentType: true,
-        sizeBytes: true,
-        uploadedAt: true,
-        scanStatus: true,
-      },
-    });
+    let stored;
+    try {
+      stored = await this.prisma.userResume.upsert({
+        where: { userId },
+        create: { userId, ...data },
+        update: data,
+        select: {
+          fileName: true,
+          contentType: true,
+          sizeBytes: true,
+          uploadedAt: true,
+          scanStatus: true,
+        },
+      });
+    } catch (error) {
+      if (this.store && storageRef) await this.store.remove(resumePath(storageRef)).catch(() => undefined);
+      throw error;
+    }
+    if (this.store && previous?.storageRef) {
+      await this.store.remove(resumePath(previous.storageRef)).catch(() => undefined);
+    }
     return { fields, file: { ...stored, scanStatus: asScanStatus(stored.scanStatus) } };
   }
 
@@ -218,6 +242,7 @@ export class ResumeService {
         uploadedAt: true,
         scanStatus: true,
         content: true,
+        storageRef: true,
       },
     });
     if (!resume) throw new NotFoundException('No resume uploaded.');
@@ -227,11 +252,14 @@ export class ResumeService {
     if (scanStatus !== 'clean') {
       throw new ConflictException(RESUME_MESSAGES.PENDING_SCAN);
     }
-    return { ...resume, scanStatus };
+    const { storageRef: _ref, content: _old, ...info } = resume;
+    return { ...info, scanStatus, content: await readResumeContent(this.store, resume) };
   }
 
   /** Deleting when there is nothing stored is fine: the end state is the same. */
   async remove(userId: string): Promise<void> {
+    const row = await this.prisma.userResume.findUnique({ where: { userId }, select: { storageRef: true } });
     await this.prisma.userResume.deleteMany({ where: { userId } });
+    if (this.store && row?.storageRef) await this.store.remove(resumePath(row.storageRef)).catch(() => undefined);
   }
 }

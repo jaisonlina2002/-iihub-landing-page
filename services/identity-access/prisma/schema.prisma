@@ -407,15 +407,19 @@ model InstitutionCourse {
   @@map("institution_courses")
 }
 
-// The one resume a person has uploaded on profile setup. The file itself is
-// kept here (5 MB cap, PDF / .docx / .txt); only its owner can read or delete
-// it. A new upload replaces the old one.
+// The one resume a person has uploaded on profile setup (5 MB cap, PDF /
+// .docx / .txt); only its owner, and the organisations they apply to, can read
+// it. A new upload replaces the old one. The file lives in the media store
+// (documents/resumes/<ab>/<cd>/<storage_ref>); `content` only holds resumes
+// uploaded before the move, until the startup backfill moves them out.
+// Migration 20261119200000_resume_files.
 model UserResume {
   userId      String   @id @map("user_id") @db.Uuid
   fileName    String   @map("file_name") @db.VarChar(255)
   contentType String   @map("content_type") @db.VarChar(100)
   sizeBytes   Int      @map("size_bytes") @db.Integer
-  content     Bytes
+  content     Bytes?
+  storageRef  String?  @unique @map("storage_ref") @db.Uuid
   uploadedAt  DateTime @default(now()) @map("uploaded_at") @db.Timestamptz
   // Whether a malware scanner has cleared the file. The same rule as a post
   // attachment: a file no scanner has cleared is never served.
