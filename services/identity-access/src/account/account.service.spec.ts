@@ -164,7 +164,7 @@ function setup(overrides: Partial<FakeUser> = {}) {
   const otp = new OtpService(redis as never, provider);
   const sessions = {
     listSessionIds: jest.fn(async () => ['s1', 's2', 's3']),
-    revoke: jest.fn(async (_userId: string, _sessionId: string): Promise<void> => undefined),
+    revoke: jest.fn(async (_userId: string, _sessionId: string, _reason?: string): Promise<void> => undefined),
   };
   const trustedDevices = { revokeAll: jest.fn(async (_userId: string): Promise<number> => 0) };
   const audit = { logAction: jest.fn(async (_input: unknown): Promise<void> => undefined) };
