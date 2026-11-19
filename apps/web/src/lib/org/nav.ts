@@ -45,7 +45,9 @@ const BASE_NAV: readonly OrgNavGroup[] = [
     label: 'Overview',
     items: [
       { key: 'dashboard', label: 'Dashboard', icon: ICON.network, href: '/org/dashboard' },
-      { key: 'feed', label: 'Feed', icon: ICON.chat, href: '/feed' },
+      // The organisation's own published posts (all types). The community feed
+      // stays one click away: the I2HUB logo in the top bar opens /feed.
+      { key: 'our-posts', label: 'Our posts', icon: ICON.file, href: '/org/posts' },
     ],
   },
   {
@@ -73,7 +75,6 @@ const BASE_NAV: readonly OrgNavGroup[] = [
     label: 'Posts & activities',
     items: [
       { key: 'create', label: 'Create post', icon: ICON.plus, href: '/create' },
-      { key: 'my-posts', label: 'My posts', icon: ICON.file, href: '/org/posts' },
       { key: 'drafts', label: 'Drafts', icon: ICON.edit, href: '/org/drafts' },
     ],
   },
