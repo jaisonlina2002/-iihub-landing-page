@@ -2,6 +2,7 @@ import { StreamableFile } from '@nestjs/common';
 import { lastValueFrom, of } from 'rxjs';
 
 import { MediaUrlSigner, mediaUrlSecretFrom } from './media-url-signer';
+import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { SignMediaUrlsInterceptor } from './sign-media-urls.interceptor';
 
 const BASE = 'https://media.test';
@@ -80,5 +81,24 @@ describe('SignMediaUrlsInterceptor', () => {
     expect(await run(file)).toBe(file);
     const when = new Date();
     expect(((await run({ when })) as { when: Date }).when).toBe(when);
+  });
+});
+
+describe('live notifications (socket)', () => {
+  it('signs image links in every message the gateway sends', () => {
+    const signer = new MediaUrlSigner(BASE, Buffer.alloc(32, 7));
+    const sent: Array<{ room: string; event: string; payload: { actor: { avatarUrl: string } } }> = [];
+    const room = (name: string) => ({ emit: (event: string, payload: never) => sent.push({ room: name, event, payload }) });
+    const gateway = new NotificationsGateway({} as never, {} as never, {} as never, signer);
+    gateway.server = { to: room, local: { to: room } } as never;
+
+    gateway.emitToUser('u1', { actor: { avatarUrl: PLAIN } });
+    gateway.emitLocalToUser('u1', 'notification:read', { actor: { avatarUrl: PLAIN } });
+
+    expect(sent).toHaveLength(2);
+    for (const message of sent) {
+      expect(message.payload.actor.avatarUrl).toMatch(/\?e=\d+&s=[A-Za-z0-9_-]+$/);
+      expect(signer.verify(message.payload.actor.avatarUrl.slice(BASE.length))).toBe(true);
+    }
   });
 });
