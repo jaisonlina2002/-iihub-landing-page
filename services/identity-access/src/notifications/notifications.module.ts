@@ -1,3 +1,4 @@
+import { MediaStoreModule } from '../media-store/media-store.module';
 import { Module } from '@nestjs/common';
 
 import { SessionModule } from '../auth/session/session.module';
@@ -18,7 +19,7 @@ import { NotificationsService } from './notifications.service';
  * import this one to write a security alert at sign-in.
  */
 @Module({
-  imports: [SessionModule, MailModule, RateLimitModule],
+  imports: [SessionModule, MailModule, RateLimitModule, MediaStoreModule],
   controllers: [NotificationsController],
   providers: [
     NotificationStore,

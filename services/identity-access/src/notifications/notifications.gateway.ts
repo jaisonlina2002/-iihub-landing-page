@@ -1,6 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   OnGatewayConnection,
   OnGatewayInit,
@@ -19,6 +19,8 @@ import { SESSION_ENDED_CHANNEL, type SessionEndedMessage } from '../auth/session
 import { SessionService } from '../auth/session/session.service';
 import type { SessionPrincipal } from '../auth/session/session.types';
 import { isOriginAllowed } from '../common/cors-origins';
+import { MEDIA_URL_SIGNER, type MediaUrlSigner } from '../media-store/media-url-signer';
+import { signMediaUrlsIn } from '../media-store/sign-media-urls.interceptor';
 import { REDIS_CLIENT } from '../redis/redis.constants';
 import { NotificationCacheService } from './notification-cache.service';
 
@@ -55,7 +57,15 @@ export class NotificationsGateway implements OnGatewayInit, OnGatewayConnection 
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly sessions: SessionService,
     private readonly cache: NotificationCacheService,
+    // Image links in live messages get the same expiring signature as in HTTP
+    // responses. Optional only for older unit tests.
+    @Optional() @Inject(MEDIA_URL_SIGNER) private readonly signer?: MediaUrlSigner,
   ) {}
+
+  /** Every payload that leaves over the socket: our image links signed. */
+  private signed(payload: unknown): unknown {
+    return this.signer ? signMediaUrlsIn(this.signer, payload) : payload;
+  }
 
   async afterInit() {
     const pub = this.redis.duplicate();
@@ -89,7 +99,7 @@ export class NotificationsGateway implements OnGatewayInit, OnGatewayConnection 
   }
 
   emitToUser(userId: string, payload: unknown) {
-    this.server?.to(`notif:${userId}`).emit('notification:new', payload);
+    this.server?.to(`notif:${userId}`).emit('notification:new', this.signed(payload));
   }
 
   /**
@@ -98,7 +108,7 @@ export class NotificationsGateway implements OnGatewayInit, OnGatewayConnection 
    * adapter would deliver the same event once per instance.
    */
   emitLocalToUser(userId: string, event: string, payload: unknown) {
-    this.server?.local.to(`notif:${userId}`).emit(event, payload);
+    this.server?.local.to(`notif:${userId}`).emit(event, this.signed(payload));
   }
 
   /**
