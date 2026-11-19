@@ -1,8 +1,14 @@
+import { MEDIA_STORE } from '../media-store/media-assets.service';
+import type { MediaStore } from '../media-store/media-store';
+import { readResumeContent } from '../profile/resume/resume-files';
+import { RESUME_MESSAGES } from '../profile/resume/resume-text';
 import {
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
 
@@ -47,6 +53,7 @@ export class ApplicationsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    @Optional() @Inject(MEDIA_STORE) private readonly store?: MediaStore,
   ) {}
 
   /* ------------------------------------------------------------ utilities */
@@ -410,13 +417,16 @@ export class ApplicationsService {
       where: { userId: row.applicantId },
     });
     if (!resume) throw new NotFoundException(APPLICATIONS_MESSAGES.RESUME_GONE);
+    // The same rule as the owner's own download: a file no malware scanner has
+    // cleared is never served - to an organisation least of all.
+    if (resume.scanStatus !== 'clean') throw new ConflictException(RESUME_MESSAGES.PENDING_SCAN);
 
     return {
       fileName: resume.fileName,
       contentType: resume.contentType,
       sizeBytes: resume.sizeBytes,
       uploadedAt: resume.uploadedAt,
-      content: resume.content,
+      content: await readResumeContent(this.store, resume),
     };
   }
 

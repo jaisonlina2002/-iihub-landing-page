@@ -5,6 +5,7 @@ import { MediaStoreModule } from '../media-store/media-store.module';
 import { StorageModule } from '../storage/storage.module';
 import { ProfileController } from './profile.controller';
 import { ProfileService } from './profile.service';
+import { ResumeFileBackfillService } from './resume/resume-file-backfill.service';
 import { ResumeService } from './resume/resume.service';
 
 /**
@@ -18,6 +19,6 @@ import { ResumeService } from './resume/resume.service';
 @Module({
   imports: [AffiliationsModule, StorageModule, MediaStoreModule],
   controllers: [ProfileController],
-  providers: [ProfileService, ResumeService],
+  providers: [ProfileService, ResumeService, ResumeFileBackfillService],
 })
 export class ProfileModule {}

@@ -1,3 +1,4 @@
+import { MediaStoreModule } from '../media-store/media-store.module';
 import { Module } from '@nestjs/common';
 
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -10,7 +11,7 @@ import { ApplicationsService } from './applications.service';
  * the "your application was reviewed" notification through the shared store.
  */
 @Module({
-  imports: [NotificationsModule],
+  imports: [NotificationsModule, MediaStoreModule],
   controllers: [ApplicationsController],
   providers: [ApplicationsService],
 })

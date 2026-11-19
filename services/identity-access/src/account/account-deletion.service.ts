@@ -1,7 +1,10 @@
-import { ConflictException, Inject, Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger, NotFoundException, BadRequestException, Optional } from '@nestjs/common';
 import type Redis from 'ioredis';
 
 import { AuditService } from '../audit/audit.service';
+import { MEDIA_STORE } from '../media-store/media-assets.service';
+import type { MediaStore } from '../media-store/media-store';
+import { resumePath } from '../profile/resume/resume-files';
 import { Prisma } from '../generated/prisma/client';
 import { SessionService } from '../auth/session/session.service';
 import { TrustedDeviceService } from '../auth/session/trusted-device.service';
@@ -39,6 +42,8 @@ export class AccountDeletionService {
     private readonly audit: AuditService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly notifications: NotificationStore,
+    // Their resume file in the media store, removed once the erasure commits.
+    @Optional() @Inject(MEDIA_STORE) private readonly store?: MediaStore,
   ) {}
 
   async deleteAccount(userId: string, dto: DeleteAccountDto, ctx: RequestContext) {
@@ -56,6 +61,7 @@ export class AccountDeletionService {
     }
 
     const now = new Date();
+    const resumeFile = await this.prisma.userResume.findUnique({ where: { userId }, select: { storageRef: true } });
     await this.prisma.$transaction(
       async (tx) => {
         // One erasure at a time for this person.
@@ -165,6 +171,15 @@ export class AccountDeletionService {
       },
       { timeout: 60_000 },
     );
+
+    // After the commit: the resume file itself (the row went with the erasure).
+    if (this.store && resumeFile?.storageRef) {
+      await this.store.remove(resumePath(resumeFile.storageRef)).catch((error: unknown) =>
+        new Logger(AccountDeletionService.name).error(
+          `account.delete.resume_file_left ${error instanceof Error ? error.message : 'unknown'}`,
+        ),
+      );
+    }
 
     // After the commit: their notifications (MongoDB) - the ones they received and
     // the ones that quote them for others. Tried twice; if MongoDB is down both times
