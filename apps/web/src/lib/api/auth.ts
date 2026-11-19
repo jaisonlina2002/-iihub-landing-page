@@ -45,9 +45,9 @@ export interface RegisterPayload {
   acceptTerms: boolean;
 }
 
-/** Fields `POST /api/auth/login` accepts today. */
+/** Fields `POST /api/auth/login` accepts today: email OR username in `identifier`. */
 export interface LoginPayload {
-  email: string;
+  identifier: string;
   password: string;
 }
 

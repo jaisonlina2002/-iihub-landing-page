@@ -65,7 +65,7 @@ export default function LoginForm({
     // throws here and LoginView shows the error), then sends a 6-digit code
     // to the account's email. The OTP screen creates the session.
     const result = await loginUser({
-      email: values.identifier,
+      identifier: values.identifier,
       password: values.password,
     });
 

@@ -15,11 +15,11 @@ jest.mock('@/lib/api/auth', () => ({
 const EMAIL = 'asha@example.in';
 const PASSWORD = 'Valid@12345';
 
-async function signIn(tickRemember: boolean) {
+async function signIn(tickRemember: boolean, identifier = EMAIL) {
   render(<LoginForm />);
   // Set the values directly: typing key by key is slow enough to hit Jest's
   // 5 s limit on a busy machine and proves nothing about this form.
-  fireEvent.change(screen.getByLabelText(/email or username/i), { target: { value: EMAIL } });
+  fireEvent.change(screen.getByLabelText(/email or username/i), { target: { value: identifier } });
   fireEvent.change(screen.getByLabelText(/^password/i), { target: { value: PASSWORD } });
   if (tickRemember) {
     fireEvent.click(screen.getByLabelText(/^remember me$/i));
@@ -40,7 +40,17 @@ describe('Member sign-in form', () => {
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith(`/otp?identifier=${encodeURIComponent(EMAIL)}&from=login&remember=1`),
     );
-    expect(loginUser).toHaveBeenCalledWith({ email: EMAIL, password: PASSWORD });
+    expect(loginUser).toHaveBeenCalledWith({ identifier: EMAIL, password: PASSWORD });
+  });
+
+  it('sends a username as the identifier, so the API can find the account', async () => {
+    loginUser.mockResolvedValueOnce({ otpSent: true, message: '' });
+    await signIn(false, 'asha.rao');
+
+    expect(loginUser).toHaveBeenCalledWith({ identifier: 'asha.rao', password: PASSWORD });
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith('/otp?identifier=asha.rao&from=login'),
+    );
   });
 
   it('does not carry the box when it is not ticked', async () => {
