@@ -13,7 +13,7 @@ Status legend: ✅ already works · ⏳ planned · ❌ will not work until done
 
 **Frontend (done):** `/login` now has one field labelled
 **"Email or Username"**, validated by `validateIdentifier()` in
-`apps/web/src/lib/validation/auth.ts`.
+`frontend/src/lib/validation/auth.ts`.
 
 **Backend today:** `POST /api/auth/login` takes `{ email, password }` and
 looks the user up by email only.
@@ -27,9 +27,9 @@ passes client validation, is sent in the `email` slot
 
 | File | Change |
 |---|---|
-| `services/identity-access/src/auth/dto/login.dto.ts` | Accept an optional `username` field, or rename `email` to `identifier` |
-| `services/identity-access/src/auth/auth.service.ts` | Resolve the account with `WHERE email = $1 OR username = $1` |
-| `services/identity-access/prisma/schema.prisma` | Add a `username String? @unique` column if one does not exist |
+| `backend/src/auth/dto/login.dto.ts` | Accept an optional `username` field, or rename `email` to `identifier` |
+| `backend/src/auth/auth.service.ts` | Resolve the account with `WHERE email = $1 OR username = $1` |
+| `backend/prisma/schema.prisma` | Add a `username String? @unique` column if one does not exist |
 
 **Username rules the frontend already enforces** — the backend must match
 them or a valid client value will be rejected:
@@ -449,7 +449,7 @@ domains through so a tester can read the code in an open inbox:
 |---|---|---|
 | `TEST_EMAIL_DOMAINS` (API) | local `.env`, staging compose | `yopmail.com` (comma separated, exact domains) |
 | `APP_ENV` (API) | local `development`, staging compose `staging` | production must be `production` |
-| `NEXT_PUBLIC_TEST_EMAIL_DOMAINS`, `NEXT_PUBLIC_APP_ENV` (web) | `apps/web/.env.local`; the staging web image build args | baked in at build |
+| `NEXT_PUBLIC_TEST_EMAIL_DOMAINS`, `NEXT_PUBLIC_APP_ENV` (web) | `frontend/.env.local`; the staging web image build args | baked in at build |
 
 **Off by default and never in production:** with nothing set the list is empty,
 and the API ignores the setting whenever `APP_ENV=production`, so copying the

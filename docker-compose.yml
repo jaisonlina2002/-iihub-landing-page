@@ -81,12 +81,14 @@ services:
       retries: 5
     networks:
       - iihub-net
-  identity-access:
+  # The backend API. Locally one container runs every role (APP_ROLE unset =
+  # all); staging runs the same image as core, async (and later content).
+  core:
     build:
-      context: ./services/identity-access
+      context: ./backend
       target: development
-    image: iihub-identity-access:dev
-    container_name: iihub-identity-access
+    image: iihub-backend:dev
+    container_name: iihub-core
     restart: unless-stopped
     # start:migrated applies pending migrations first, then starts the API. Without
     # it a fresh `docker compose up` boots against an empty database and every
@@ -96,7 +98,7 @@ services:
     # newly added packages on its own (see scripts/sync-deps.mjs).
     command: sh -c "node scripts/sync-deps.mjs && npm run start:migrated"
     volumes:
-      - ./services/identity-access:/app
+      - ./backend:/app
       - api_node_modules:/app/node_modules
     ports:
       - "4100:4000"
@@ -113,7 +115,7 @@ services:
       MONGO_USER: ${MONGO_USER:-iihub}
       MONGO_PASSWORD: ${MONGO_PASSWORD}
       MONGO_DB: ${MONGO_DB:-iihub}
-      # Offline city lookup for Active sessions (the services/identity-access/geoip
+      # Offline city lookup for Active sessions (the backend/geoip
       # folder is mounted with the code; `npm run geoip:fetch` fills it).
       GEOIP_DB_PATH: ${GEOIP_DB_PATH:-/app/geoip/dbip-city-lite.mmdb}
       # Zoho CPaaS OTP delivery (M2-3-05). Values come from the gitignored
@@ -154,9 +156,9 @@ services:
   # API gateway (Apache APISIX, standalone: routes from infra/gateway/apisix.yaml,
   # no etcd, no Admin API). The Docker web at :3100 calls the API through it,
   # as staging does. The API stays reachable directly on :4100 for debugging.
-  apisix:
+  gateway:
     image: apache/apisix:3.20.0-debian
-    container_name: iihub-apisix
+    container_name: iihub-gateway
     restart: unless-stopped
     ports:
       - "127.0.0.1:8080:9080"
@@ -164,7 +166,7 @@ services:
       - ./infra/gateway/config.yaml:/usr/local/apisix/conf/config.yaml:ro
       - ./infra/gateway/apisix.yaml:/usr/local/apisix/conf/apisix.yaml:ro
     depends_on:
-      identity-access:
+      core:
         condition: service_started
     healthcheck:
       # The image has no curl or wget: check that the gateway port answers.
@@ -178,8 +180,8 @@ services:
 
   web:
     build:
-      context: ./apps/web
-    image: iihub-web:dev
+      context: ./frontend
+    image: iihub-frontend:dev
     container_name: iihub-web
     restart: unless-stopped
     working_dir: /app
@@ -190,14 +192,14 @@ services:
       # Browser-facing API URL for the Docker web at :3100. Host mode
       # (npm run dev) keeps NEXT_PUBLIC_API_URL=http://localhost:4000 so the
       # two stacks never collide: web :3000/:3100, api :4000/:4100.
-      # Through the gateway (apisix, :8080), the same path as staging.
+      # Through the gateway (:8080), the same path as staging.
       NEXT_PUBLIC_API_URL: http://localhost:8080
       # Server-only base URL for route handlers (/api/health). From inside the
       # web container the backend is reachable by its Compose service name.
-      API_URL: ${API_URL:-http://identity-access:4000}
+      API_URL: ${API_URL:-http://core:4000}
       WATCHPACK_POLLING: "true"
     volumes:
-      - ./apps/web:/app
+      - ./frontend:/app
       - web_node_modules:/app/node_modules
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000 || exit 1"]

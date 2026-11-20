@@ -6,7 +6,7 @@ Started 18 Nov 2026, after you approved Documents 1 and 2 and chose to drop the 
 
 | Piece | Where | What it does |
 |---|---|---|
-| Object layout | `services/identity-access/src/media-store/media-layout.ts` | The documented paths (`ingest/`, `private/`, `public/v/…`, `evidence/`). Every path is checked against one strict pattern before the disk is touched |
+| Object layout | `backend/src/media-store/media-layout.ts` | The documented paths (`ingest/`, `private/`, `public/v/…`, `evidence/`). Every path is checked against one strict pattern before the disk is touched |
 | Envelope encryption | `media-store/envelope-crypto.ts` | Each private file gets its own AES-256-GCM key. The file is encrypted in 64 KiB chunks, each checked before release; changed, cut-short or extended files are refused |
 | Keys | `media-store/key-provider.ts` | **Cloud KMS** over its REST API, using the VM's service account (no key file on disk). `MEDIA_KEK` as a stop-gap outside production, which production refuses. A fixed key in dev/test only. With no key, uploads fail closed |
 | Store | `media-store/media-store.ts` | Disk backend: modes 0700/0600 private, 2750/0640 public; atomic writes; symlinks refused; uploads refused at 90% full. Encrypts `ingest/`, `private/` and `evidence/` automatically |
@@ -17,8 +17,8 @@ Started 18 Nov 2026, after you approved Documents 1 and 2 and chose to drop the 
 | Worker | `media-store/media-worker.service.ts` | Every 2 s: claim (lease + SKIP LOCKED), scan, re-encode, store, mark ready. Raw upload deleted whatever the outcome. Purges deleted images every 5 min; sweeps orphaned quarantine files hourly |
 | Account deletion | `account/account-deletion.service.ts` | Releases the person's images; the worker removes the files |
 | Dev serving | `GET /media/v/…` (public sizes only) | Off on staging (`MEDIA_SERVE_PUBLIC=off`), where Caddy serves them |
-| Staging hardening | `services/identity-access/Dockerfile`, `docker-compose.staging.yml`, `deploy/staging/Caddyfile` | API runs as uid 10001 with all capabilities dropped and `no-new-privileges`. A `clamav` service. Caddy serves only `/srv/media/public` (read-only) on `MEDIA_HOST` with nosniff, a sandbox CSP and immutable caching |
-| VM setup | `deploy/staging/setup-media-disk.sh` | Accounts, layout, ownership and modes, `nodev,nosuid,noexec`, and the snapshot schedule commands |
+| Staging hardening | `backend/Dockerfile`, `infra/server/old-gcp-vm/docker-compose.staging.yml`, `infra/proxy/Caddyfile` | API runs as uid 10001 with all capabilities dropped and `no-new-privileges`. A `clamav` service. Caddy serves only `/srv/media/public` (read-only) on `MEDIA_HOST` with nosniff, a sandbox CSP and immutable caching |
+| VM setup | `infra/server/old-gcp-vm/setup-media-disk.sh` | Accounts, layout, ownership and modes, `nodev,nosuid,noexec`, and the snapshot schedule commands |
 
 ### Changes from Document 2
 
@@ -27,7 +27,7 @@ Started 18 Nov 2026, after you approved Documents 1 and 2 and chose to drop the 
 
 ### Before deploying slice 1 to staging (in this order)
 
-1. On the VM: `sudo bash deploy/staging/setup-media-disk.sh`. The API will run as uid 10001 and needs the disk handed to it first.
+1. On the VM: `sudo bash infra/server/old-gcp-vm/setup-media-disk.sh`. The API will run as uid 10001 and needs the disk handed to it first.
 2. In `~/i2hub-staging/.env`: `MEDIA_KEK=$(openssl rand -base64 32)`, and optionally `MEDIA_HOST`.
 3. DNS: `media.staging.i2hub.in` (or your `MEDIA_HOST`) as an A record to 8.234.127.87.
 4. Snapshot schedule: the gcloud commands the script prints.
@@ -48,9 +48,9 @@ Started 18 Nov 2026, after you approved Documents 1 and 2 and chose to drop the 
 
 | Weakness | Fix | Where |
 |---|---|---|
-| Images decoded inside the API process (a decoder exploit would reach the database password and the key) | Decoding moved to a separate **media-processor** container: same image, `node dist/media-processor/main`, no database password, no key, no media disk, read-only filesystem, all capabilities dropped, 1 GB memory and 64 processes cap. It sits on the `internal` network `media-net`, which only the API also joins, so it has no route to the internet. Calls are authenticated with `MEDIA_PROCESSOR_TOKEN`. If it is down, images wait; they are never accepted unprocessed | `media-store/image-processor.ts`, `media-processor/main.ts`, `docker-compose.staging.yml` |
-| No HSTS on the media host | `Strict-Transport-Security` on every image | `deploy/staging/Caddyfile` |
-| Hotlinking (other sites embedding our images) | Any request whose `Referer` is not our web host gets 403; requests with no Referer are allowed | `deploy/staging/Caddyfile` |
+| Images decoded inside the API process (a decoder exploit would reach the database password and the key) | Decoding moved to a separate **media-processor** container: same image, `node dist/media-processor/main`, no database password, no key, no media disk, read-only filesystem, all capabilities dropped, 1 GB memory and 64 processes cap. It sits on the `internal` network `media-net`, which only the API also joins, so it has no route to the internet. Calls are authenticated with `MEDIA_PROCESSOR_TOKEN`. If it is down, images wait; they are never accepted unprocessed | `media-store/image-processor.ts`, `media-processor/main.ts`, `infra/server/old-gcp-vm/docker-compose.staging.yml` |
+| No HSTS on the media host | `Strict-Transport-Security` on every image | `infra/proxy/Caddyfile` |
+| Hotlinking (other sites embedding our images) | Any request whose `Referer` is not our web host gets 403; requests with no Referer are allowed | `infra/proxy/Caddyfile` |
 | Encryption key in `.env` | Move to Cloud KMS (steps below). The code already supports it (`MEDIA_KMS_KEY`) | Google Cloud |
 
 Still open:

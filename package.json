@@ -4,9 +4,9 @@
   "private": true,
   "description": "IIHUB AEMS monorepo root - helper scripts only; each app installs its own dependencies",
   "scripts": {
-    "dev": "node scripts/preflight-dev.mjs && concurrently -k -n api,web -c blue,green \"npm --prefix services/identity-access run start:migrated\" \"npm --prefix apps/web run dev\"",
+    "dev": "node scripts/preflight-dev.mjs && concurrently -k -n api,web -c blue,green \"npm --prefix backend run start:migrated\" \"npm --prefix frontend run dev\"",
     "dev:infra": "docker compose up -d postgres redis mongo typesense",
-    "dev:docker": "docker compose up -d identity-access web",
+    "dev:docker": "docker compose up -d core gateway web",
     "stop": "docker compose stop",
     "reset": "docker compose down",
     "rebuild": "docker compose up -d --build"

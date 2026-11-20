@@ -24,7 +24,7 @@ page load and on every navigation.
 
 - **Base URL** — `NEXT_PUBLIC_API_URL` (defaults to `http://localhost:4000`).
 - **Authentication** — the session is an **httpOnly cookie**. The existing
-  `apiClient` in `apps/web/src/lib/api/client.ts` already sends it via
+  `apiClient` in `frontend/src/lib/api/client.ts` already sends it via
   `withCredentials: true`. **Do not add an `Authorization` header.**
 - **Neither endpoint takes any parameters.** No query string, no body. A
   parameter is not merely ignored — it is rejected with `400`. See §5.
@@ -211,7 +211,7 @@ With the account owner's email and the amount:
 ```
 docker exec -i <postgres-container> psql -U <pg-user> -d <db> \
   -v ON_ERROR_STOP=1 -v account_email=<email> -v amount=<n> \
-  -f - < scripts/grant-credits.sql
+  -f - < database/ops/grant-credits.sql
 ```
 
 These grants land as `reason: 'dev_seed'` rows and show up in the wallet
@@ -239,7 +239,7 @@ URLs.
 
 ### Handling errors
 
-`getErrorMessage()` / `isApiError()` from `apps/web/src/lib/api/client.ts` already
+`getErrorMessage()` / `isApiError()` from `frontend/src/lib/api/client.ts` already
 normalise every failure to an `ApiError` with a `status`.
 
 | Status | Suggested UI |
@@ -294,7 +294,7 @@ export interface CreditCheck {
 Suggested client wrapper:
 
 ```ts
-// apps/web/src/lib/api/posts.ts
+// frontend/src/lib/api/posts.ts
 import { apiClient } from './client';
 import type { CreditCheck, PostCatalog } from './posts.types';
 
@@ -315,8 +315,8 @@ export async function fetchCreditCheck(): Promise<CreditCheck> {
 
 ## 7. Replacing the hardcoded list
 
-`apps/web/src/components/landing/content.ts` exports `POST_DOMAINS`, a hardcoded
-copy of these types, and `apps/web/src/app/create/page.tsx` renders from it. Both
+`frontend/src/components/landing/content.ts` exports `POST_DOMAINS`, a hardcoded
+copy of these types, and `frontend/src/app/create/page.tsx` renders from it. Both
 should switch to the API. That cleanup is **M2-5-PST-06A**, but it is only safe
 once the UI keys on `id` instead of `label`.
 
@@ -379,7 +379,7 @@ the same forbid-non-whitelisted rule as credits/check.
 | `postType` | catalog type code |
 | `accountType` | `'individual' \| 'organization' \| 'institution'` |
 | `title`, `excerpt` | `string \| null`. `excerpt` is the body shortened to 280 characters (an ellipsis marks truncation); the full body only comes back per post. |
-| `tags` | `string[] \| string \| null` — **as saved**. The web reads it with `tagsOf()` (`apps/web/src/lib/posts/api.ts`), which already handles both a list and the comma-joined string the create page writes. |
+| `tags` | `string[] \| string \| null` — **as saved**. The web reads it with `tagsOf()` (`frontend/src/lib/posts/api.ts`), which already handles both a list and the comma-joined string the create page writes. |
 | `publishedAt` | ISO timestamp |
 | `author` | `{ displayName: string, avatarUrl: string \| null, profile?: AuthorProfile \| null, logoUrl: string \| null, verified: boolean }` - `profile` only on **individual** accounts (see below). |
 | `mine` | `boolean` - the server's own `currentUserId === post.authorId` for **this** reader. Neither id is ever sent; the flag lets the web show Edit on the author's own card alone. Absent on older servers (the web then treats every post as not mine). |

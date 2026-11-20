@@ -73,8 +73,8 @@ mode" that could behave differently and surprise you.
 ```bash
 ssh staging
 cd ~/i2hub-staging
-docker compose -f docker-compose.staging.yml ps
-docker compose -f docker-compose.staging.yml images
+docker compose -f infra/server/old-gcp-vm/docker-compose.staging.yml ps
+docker compose -f infra/server/old-gcp-vm/docker-compose.staging.yml images
 ```
 
 `images` prints the SHA tag now running. Then check the endpoints:
@@ -105,7 +105,7 @@ column can be undone by reverting code, but the column stays. A migration that
 ```bash
 ssh staging
 cd ~/i2hub-staging
-docker compose -f docker-compose.staging.yml run --rm \
+docker compose -f infra/server/old-gcp-vm/docker-compose.staging.yml run --rm \
   identity-access npx prisma migrate status
 ```
 
@@ -127,9 +127,9 @@ Backups are the only true undo for data. Confirm the backup schedule with Infra
 ```bash
 ssh staging
 cd ~/i2hub-staging
-docker compose -f docker-compose.staging.yml stop identity-access   # stop writes first
+docker compose -f infra/server/old-gcp-vm/docker-compose.staging.yml stop identity-access   # stop writes first
 # ... restore procedure supplied by Infra ...
-docker compose -f docker-compose.staging.yml start identity-access
+docker compose -f infra/server/old-gcp-vm/docker-compose.staging.yml start identity-access
 ```
 
 > Stop the API **before** restoring. Restoring underneath a running app writes
@@ -157,9 +157,9 @@ The deploy job's last two steps poll health for up to 5 minutes. If it goes red:
 ssh staging
 cd ~/i2hub-staging
 
-docker compose -f docker-compose.staging.yml ps          # what is running / restarting?
-docker compose -f docker-compose.staging.yml logs --tail=100 identity-access
-docker compose -f docker-compose.staging.yml logs --tail=100 web
+docker compose -f infra/server/old-gcp-vm/docker-compose.staging.yml ps          # what is running / restarting?
+docker compose -f infra/server/old-gcp-vm/docker-compose.staging.yml logs --tail=100 identity-access
+docker compose -f infra/server/old-gcp-vm/docker-compose.staging.yml logs --tail=100 web
 ```
 
 Most common causes, in order of likelihood:
@@ -179,7 +179,7 @@ If the site must come down rather than serve errors:
 ```bash
 ssh staging
 cd ~/i2hub-staging
-docker compose -f docker-compose.staging.yml stop identity-access web
+docker compose -f infra/server/old-gcp-vm/docker-compose.staging.yml stop identity-access web
 ```
 
 `stop`, **not** `down`. `down` also removes the network, and `--volumes` would
@@ -205,13 +205,13 @@ On the staging box, `~/i2hub-staging/.env` must contain:
 Verify what the running API actually sees:
 
 ```bash
-docker compose -f docker-compose.staging.yml exec -T identity-access printenv | grep -E '^(NODE_ENV|CORS_ORIGINS|JWT_EXPIRES_IN)='
+docker compose -f infra/server/old-gcp-vm/docker-compose.staging.yml exec -T identity-access printenv | grep -E '^(NODE_ENV|CORS_ORIGINS|JWT_EXPIRES_IN)='
 ```
 
 Do **not** print `JWT_SECRET` to check it — compare fingerprints instead:
 
 ```bash
-docker compose -f docker-compose.staging.yml exec -T identity-access \
+docker compose -f infra/server/old-gcp-vm/docker-compose.staging.yml exec -T identity-access \
   node -e "console.log(require('crypto').createHash('sha256').update(process.env.JWT_SECRET).digest('hex').slice(0,12))"
 ```
 

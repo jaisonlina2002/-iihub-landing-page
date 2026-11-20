@@ -46,7 +46,7 @@ MongoDB Search (`$search`, `$searchMeta`, `$vectorSearch`, `$rankFusion`, `$scor
 `notification_rules` + `notification_rule_anchors (facet, value, rule_id)` is an inverted index over alert keywords, maintained by the alert worker, with a `(rule_id, post_id)` unique key for replay safety. It is the closest thing to a search index I2HUB already has.
 
 **8. Deployment of a new service is a compose edit — and the deploy pipeline is gated.** **[V]**
-`docker-compose.staging.yml` defines one user-defined network (`i2hub-net`) and named volumes; a new service joins by adding a block. But `docs/deployment-rollback.md` is still marked **DRAFT**, the staging SSH secrets are with the Infra team, and the workflow is `workflow_dispatch` only, gated on the literal phrase `deploy`. **There is no production environment at all.**
+`infra/server/old-gcp-vm/docker-compose.staging.yml` defines one user-defined network (`i2hub-net`) and named volumes; a new service joins by adding a block. But `docs/deployment-rollback.md` is still marked **DRAFT**, the staging SSH secrets are with the Infra team, and the workflow is `workflow_dispatch` only, gated on the literal phrase `deploy`. **There is no production environment at all.**
 
 ## 0.2 What the measured numbers say
 
@@ -88,16 +88,16 @@ Full reasoning in §6.6. The short version: Meilisearch is MIT (permissive), mem
 | Data | axios for HTTP; **socket.io-client 4.8.4** for realtime | [V] |
 | Media | jspdf, mammoth (docx→html), pdfjs-dist, tesseract.js (OCR), lottie-react | [V] |
 | Tests | Jest + React Testing Library; ESLint via `next lint` | [V] |
-| Location | `apps/web` | [V] |
+| Location | `frontend` | [V] |
 
 **Search-related frontend components** (all four are the entire search UI): **[V]**
 
 | File | Role |
 | --- | --- |
-| `apps/web/src/components/app/SiteSearch.tsx` | The header bar. A **form**, not a live filter — submit goes to `/search?q=`. Collapses to an icon below the `sm` breakpoint. |
-| `apps/web/src/components/app/SearchSuggestions.tsx` | The typeahead. 250 ms debounce. `flattenSuggestions` merges the three kinds into one flat, arrow-key-navigable list. |
-| `apps/web/src/app/search/page.tsx` | The results page. Three tabs (`People`, `Posts`, `Organisations`), one cursor per tab with "Show more", and `school`/`org`/`city` filters **on the People tab only**. |
-| `apps/web/src/lib/api/people.ts` | The client. `PersonHit`, `OrgHit`, `PostHit`, `SearchSuggestions`, `PeopleFilters`. |
+| `frontend/src/components/app/SiteSearch.tsx` | The header bar. A **form**, not a live filter — submit goes to `/search?q=`. Collapses to an icon below the `sm` breakpoint. |
+| `frontend/src/components/app/SearchSuggestions.tsx` | The typeahead. 250 ms debounce. `flattenSuggestions` merges the three kinds into one flat, arrow-key-navigable list. |
+| `frontend/src/app/search/page.tsx` | The results page. Three tabs (`People`, `Posts`, `Organisations`), one cursor per tab with "Show more", and `school`/`org`/`city` filters **on the People tab only**. |
+| `frontend/src/lib/api/people.ts` | The client. `PersonHit`, `OrgHit`, `PostHit`, `SearchSuggestions`, `PeopleFilters`. |
 
 **Everything else that shows a name** — the network page, the org people tab, connection cards, the public profile — reads its own API, not the search module. **[V]**
 
@@ -112,7 +112,7 @@ Full reasoning in §6.6. The short version: Meilisearch is MIT (permissive), mem
 | Realtime | `@nestjs/websockets` / `platform-socket.io` 12.4, `@socket.io/redis-adapter` 8.3 | [V] |
 | Auth | `@nestjs/jwt` 12, bcryptjs 3 | [V] |
 | Runtime | Node **24** | [V] |
-| Location | `services/identity-access` — **one** deployable backend | [V] |
+| Location | `backend` — **one** deployable backend | [V] |
 
 **It is a modular monolith, not microservices.** Feature modules: `auth` (session, google, rbac, registration, dto), `people`, `alerts`, `affiliations`, `notifications`, `account`, `audit`, `rate-limit`, `redis`, `prisma`, `health`, `profile`, `org-*`. Modules communicate by direct in-process injection. There is **no service-to-service HTTP, no message bus and no service registry**. **[V]**
 
@@ -224,7 +224,7 @@ Plus three retention sweepers on `setInterval`: `device-retention`, `notificatio
 
 ## 1.8 Deployment architecture and internal service communication
 
-**`docker-compose.staging.yml` — six services on one network:** **[V]**
+**`infra/server/old-gcp-vm/docker-compose.staging.yml` — six services on one network:** **[V]**
 
 | Service | Image | Notes |
 | --- | --- | --- |
@@ -258,7 +258,7 @@ Plus three retention sweepers on `setInterval`: `device-retention`, `notificatio
 - `docs/deployment-rollback.md` is headed **"Status: DRAFT. The pipeline is written but cannot run yet. `STAGING_SSH_HOST`, `STAGING_SSH_USER` and `STAGING_SSH_KEY` are still with the Infra/PM team."**
 - The workflow file itself carries the same note. **There is no production environment, no production compose file and no production workflow.**
 
-**How a new service (a search engine) would be deployed independently:** add a block to `docker-compose.staging.yml` with its own named volume, join `i2hub-net`, publish **no** host port, and set `depends_on` health conditions. The API reaches it by service name. The image is built in the same GHCR workflow (a third build step) and pulled by the same deploy job. **[R]**
+**How a new service (a search engine) would be deployed independently:** add a block to `infra/server/old-gcp-vm/docker-compose.staging.yml` with its own named volume, join `i2hub-net`, publish **no** host port, and set `depends_on` health conditions. The API reaches it by service name. The image is built in the same GHCR workflow (a third build step) and pulled by the same deploy job. **[R]**
 
 ## 1.9 Source of truth per major entity
 
@@ -600,7 +600,7 @@ Covered in §1.1. The reusable pieces worth naming for any future work: **[V]**
 | **Relationships** | n/a |
 | **Visibility rules** | n/a |
 | **Indexes** | n/a — **no geospatial index of any kind; `postgis` is not installed** |
-| **Approximate records** | **0 canonical records.** Location facts live in: `users.location` (free text), `organizations.city` + `.pincode` (free text), `institutions.city` + `.state` + `.pincode`, and a **TypeScript literal** in `services/identity-access/src/alerts/places.ts`. |
+| **Approximate records** | **0 canonical records.** Location facts live in: `users.location` (free text), `organizations.city` + `.pincode` (free text), `institutions.city` + `.state` + `.pincode`, and a **TypeScript literal** in `backend/src/alerts/places.ts`. |
 
 **The TypeScript literal, in full:** **[V]**
 
@@ -630,7 +630,7 @@ Covered in §1.1. The reusable pieces worth naming for any future work: **[V]**
 | **Indexes** | `posts_search_title_trgm_idx` (GIN `lower(title)`, partial); `posts_search_recent_title_idx` (btree `(published_at DESC, id DESC) INCLUDE (title)`, partial, 56 MB/1M); `posts_feed_published_idx`; `posts_author_published_idx`; `posts_type_published_idx` (`post_type, published_at DESC`); `posts_account_published_idx`; `posts_account_status_idx`; `posts_account_type_account_id_status_idx`. `post_comments_post_id_created_at_idx`, `post_comments_author_created_idx`. `post_likes_pkey` / `post_reshares_pkey` (composite). `post_stats_pkey`. |
 | **Approximate records** | `posts`: **36** local · **1,000,007** scale · `post_comments`: **800,000** scale · `post_likes`: **4,000,000** scale · `post_reshares`: **200,000** scale · `post_stats`: **1,000,000** scale · `post_attachments`: **0** scale |
 
-**`post_type` is the category vocabulary — 15 codes, no table:** `ug_stem_project`, `pg_project`, `thesis`, `research_paper`, `startup_idea`, `startup_venture`, `internship_opening`, `job_opening`, `freelance_gig`, `problem_statement`, `hackathon`, `challenge_competition`, `funding_opportunity`, `lab_resource`, `mentor_opportunity`. The label map lives in `apps/web/src/lib/posts/types.ts`; the codes are stored in `posts.post_type` (`VarChar(40)`). **There is no `categories` table and no `post_categories` join.** **[V]**
+**`post_type` is the category vocabulary — 15 codes, no table:** `ug_stem_project`, `pg_project`, `thesis`, `research_paper`, `startup_idea`, `startup_venture`, `internship_opening`, `job_opening`, `freelance_gig`, `problem_statement`, `hackathon`, `challenge_competition`, `funding_opportunity`, `lab_resource`, `mentor_opportunity`. The label map lives in `frontend/src/lib/posts/types.ts`; the codes are stored in `posts.post_type` (`VarChar(40)`). **There is no `categories` table and no `post_categories` join.** **[V]**
 
 **Note for §5.7:** five of these fifteen types **are** jobs and opportunities — `job_opening`, `internship_opening`, `freelance_gig`, `funding_opportunity`, `mentor_opportunity`. The brief calls jobs "future"; **they already exist as post types and are already filterable in the data** — they are simply not exposed as a search filter. **[V]**
 
@@ -651,7 +651,7 @@ Covered in §1.1. The reusable pieces worth naming for any future work: **[V]**
 | **Indexes** | n/a |
 | **Approximate records** | **0 canonical records.** Skills exist as `users.skills` (`varchar[]`, unnormalised). Categories exist only as the `post_type` string on `posts`. |
 
-**But the vocabulary is already written** — in TypeScript, not in the database: `apps/web/src/app/profile-setup/skillCatalog.ts`. **[V]**
+**But the vocabulary is already written** — in TypeScript, not in the database: `frontend/src/app/profile-setup/skillCatalog.ts`. **[V]**
 
 | Property | Finding |
 | --- | --- |
@@ -1146,7 +1146,7 @@ Queues: three PostgreSQL tables polled by in-process workers, `SKIP LOCKED`, wit
 
 **Adding a search engine as an independent service:** **[R]**
 
-1. Add a block to `docker-compose.staging.yml`: image from GHCR, its own named volume, `restart: unless-stopped`, a `healthcheck`, `networks: [i2hub-net]`, **no `ports:` mapping**, and a master API key from the VM `.env`.
+1. Add a block to `infra/server/old-gcp-vm/docker-compose.staging.yml`: image from GHCR, its own named volume, `restart: unless-stopped`, a `healthcheck`, `networks: [i2hub-net]`, **no `ports:` mapping**, and a master API key from the VM `.env`.
 2. Add a third build step to `deploy.yml` (API and web already build this way) and push to GHCR tagged with the commit SHA.
 3. The API reaches it at `http://<service>:8108` over `i2hub-net`.
 4. The staging compose copy is applied by the existing deploy job; a rollback is a deploy of an older commit.

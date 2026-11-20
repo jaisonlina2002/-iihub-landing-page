@@ -5,14 +5,14 @@ server-side validation, account-ownership checks and a malware-scan gate.
 Development storage is the local disk; the code is written against a storage
 interface so an S3-compatible adapter can replace it (see the last section).
 
-Code: `services/identity-access/src/post/attachments/` and
-`services/identity-access/src/storage/`.
+Code: `backend/src/post/attachments/` and
+`backend/src/storage/`.
 
 ## Storage
 
 | Setting | Default | Notes |
 |---|---|---|
-| `POST_ATTACHMENTS_DIR` | `var/post-attachments` | Relative to `services/identity-access` unless absolute. Git- and docker-ignored. The API serves no static files, so nothing here is reachable except through the routes below. |
+| `POST_ATTACHMENTS_DIR` | `var/post-attachments` | Relative to `backend` unless absolute. Git- and docker-ignored. The API serves no static files, so nothing here is reachable except through the routes below. |
 
 Layout under that directory:
 
@@ -257,7 +257,7 @@ Retrying an upload stores a new file and a new record (no idempotency key).
 The HTTP suite needs Postgres and Redis; the others need nothing.
 
 ```bash
-cd services/identity-access
+cd backend
 # unit suites only
 npm test -- src/storage src/post/attachments/attachment-policy src/post/attachments/post-access src/post/attachments/attachment-cleanup
 

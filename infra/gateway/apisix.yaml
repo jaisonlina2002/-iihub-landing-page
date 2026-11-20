@@ -1,7 +1,7 @@
 # I2HUB API gateway routes (Apache APISIX, standalone file mode).
 #
-# Every path still goes to the one API (identity-access). When a container is
-# split out (core, content, async, search), only its upstream changes here;
+# Every path still goes to the one API container (core). When content is split
+# out (and later search), only its upstream and paths change here;
 # public paths stay the same.
 #
 # Order: specific routes first (higher priority), the catch-all last.
@@ -9,12 +9,12 @@
 
 upstreams:
   - id: api
-    name: identity-access
+    name: core
     type: roundrobin
     scheme: http
     pass_host: pass
     nodes:
-      "identity-access:4000": 1
+      "core:4000": 1
     timeout: { connect: 5, send: 60, read: 60 }
     # Retry only when the API could not be reached at all; a request that
     # reached it is never sent twice.

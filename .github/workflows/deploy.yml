@@ -12,7 +12,7 @@
 #   3. deploy    - sends the compose file, Caddyfile and gateway files
 #                  (infra/gateway) to the Hostinger
 #                  server over SSH. The deploy key can run ONE thing there,
-#                  /usr/local/sbin/i2hub-deploy <sha> (deploy/hostinger/
+#                  /usr/local/sbin/i2hub-deploy <sha> (infra/server/
 #                  i2hub-deploy): pull, migrate in a one-off container (a
 #                  failure stops the deploy), up -d, restart Caddy only if its
 #                  file changed, then wait for the API and web health checks.
@@ -26,7 +26,7 @@
 #   STAGING_SSH_USER     deploy
 #   STAGING_SSH_KEY_B64  the deploy private key, base64, one line
 #   STAGING_SSH_PORT     optional, default 22
-# The server's host key is pinned in deploy/hostinger/ssh_host_ed25519.pub.
+# The server's host key is pinned in infra/server/ssh_host_ed25519.pub.
 #
 # Rollback procedure: docs/deployment-rollback.md
 
@@ -84,7 +84,7 @@ jobs:
           prefix="${REGISTRY}/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
           echo "image_prefix=$prefix" >> "$GITHUB_OUTPUT"
           echo "short_sha=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
-          echo "Images will be tagged: $prefix/identity-access:${GITHUB_SHA::12}"
+          echo "Images will be tagged: $prefix/backend:${GITHUB_SHA::12} and $prefix/frontend:${GITHUB_SHA::12}"
 
   # =================================================================
   # JOB 2: BUILD - both images, tagged with the commit SHA
@@ -117,11 +117,11 @@ jobs:
       # the bundle). Same key = byte-for-byte the same input, so the existing
       # image is reused under the new SHA instead of being built again.
       - name: Build and push the API image (skipped if its source is unchanged)
-        working-directory: services/identity-access
+        working-directory: backend
         run: |
           set -euo pipefail
-          key="$(git rev-parse HEAD:services/identity-access | cut -c1-16)"
-          image="$PREFIX/identity-access"
+          key="$(git rev-parse HEAD:backend | cut -c1-16)"
+          image="$PREFIX/backend"
           if docker buildx imagetools inspect "$image:src-$key" >/dev/null 2>&1; then
             docker buildx imagetools create -t "$image:$SHA" "$image:src-$key"
             echo "API source unchanged: reused $image:src-$key as $image:$SHA"
@@ -133,7 +133,7 @@ jobs:
           fi
 
       - name: Build and push the web image (skipped if its source is unchanged)
-        working-directory: apps/web
+        working-directory: frontend
         env:
           # Next inlines NEXT_PUBLIC_* into the client bundle at BUILD time, so
           # this has to be a build arg - setting it on the running container
@@ -146,9 +146,9 @@ jobs:
           if [ -z "$API_URL" ]; then
             echo "::warning::Actions variable STAGING_API_URL is unset. The client bundle will carry an empty API URL."
           fi
-          tree="$(git rev-parse HEAD:apps/web)"
+          tree="$(git rev-parse HEAD:frontend)"
           key="$(printf '%s|%s|staging|%s|1' "$tree" "$API_URL" "$TEST_EMAIL_DOMAINS" | sha256sum | cut -c1-16)"
-          image="$PREFIX/web"
+          image="$PREFIX/frontend"
           if docker buildx imagetools inspect "$image:src-$key" >/dev/null 2>&1; then
             docker buildx imagetools create -t "$image:$SHA" "$image:src-$key"
             echo "Web source unchanged: reused $image:src-$key as $image:$SHA"
@@ -213,11 +213,12 @@ jobs:
           # Pinned host key: a different server answering on this address is refused.
           port="${SSH_PORT:-22}"
           if [ "$port" = "22" ]; then hostpat="$SSH_HOST"; else hostpat="[$SSH_HOST]:$port"; fi
-          echo "$hostpat $(cat deploy/hostinger/ssh_host_ed25519.pub)" > "$d/known_hosts"
+          echo "$hostpat $(cat infra/server/ssh_host_ed25519.pub)" > "$d/known_hosts"
 
           # The compose file, Caddyfile and gateway files travel on stdin;
           # i2hub-deploy accepts only these names and validates them.
-          tar -czf - -C deploy/hostinger docker-compose.hostinger.yml -C ../staging Caddyfile                      -C ../../infra gateway/config.yaml gateway/apisix.yaml \
+          tar -czf - -C infra/compose docker-compose.hostinger.yml -C ../proxy Caddyfile \
+                     -C .. gateway/config.yaml gateway/apisix.yaml \
             | ssh -i "$d/key" -p "$port" \
                 -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
                 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" \

@@ -107,11 +107,11 @@ jobs:
           while IFS= read -r f; do
             [ -z "$f" ] && continue
             case "$f" in
-              services/identity-access/*|backend/*)            backend=true ;;
-              apps/web/*|frontend/*)                           frontend=true ;;
+              backend/*|services/identity-access/*)            backend=true ;;   # old path: branches cut before the move
+              frontend/*|apps/web/*)                           frontend=true ;;
               infra/gateway/*)                                 gateway=true ;;
               docker-compose.yml)                              backend=true; frontend=true; gateway=true ;;
-              docs/*|*.md|.claude/*|deploy/*|LICENSE|.gitignore|.editorconfig|.github/workflows/deploy.yml) ;;
+              docs/*|*.md|.claude/*|infra/server/*|infra/compose/*|infra/proxy/*|database/*|deploy/*|LICENSE|.gitignore|.editorconfig|.github/workflows/deploy.yml) ;;
               .github/workflows/ci.yml)                        backend=true; frontend=true; gateway=true ;;
               *) backend=true; frontend=true ;;   # root package files, anything else
             esac
@@ -173,35 +173,35 @@ jobs:
         with:
           node-version: 24
           cache: 'npm'
-          cache-dependency-path: services/identity-access/package-lock.json
+          cache-dependency-path: backend/package-lock.json
 
       # M2-3-01 step 9: the container runs `npm run start:dev`, which only works
       # if `prestart:dev` regenerates the Prisma client first. Assert it stays.
       - name: Assert prestart:dev runs prisma generate
-        working-directory: services/identity-access
+        working-directory: backend
         run: |
           node -e 'const s=(require("./package.json").scripts||{});const v=s["prestart:dev"];if(!v){console.error("FAIL: scripts prestart:dev is missing");process.exit(1)}if(!/prisma\s+generate/.test(v)){console.error("FAIL: prestart:dev must run prisma generate -> got: "+v);process.exit(1)}console.log("OK: prestart:dev -> "+v)'
 
       # npm ci installs exactly what package-lock.json lists: faster than
       # npm install and the same result on every run.
       - name: Install Dependencies
-        working-directory: services/identity-access
+        working-directory: backend
         run: npm ci --no-audit --no-fund
 
       - name: Fix Binary Permissions
-        working-directory: services/identity-access
+        working-directory: backend
         run: chmod -R +x node_modules/.bin/ || true
 
       - name: Code Quality (Lint)
-        working-directory: services/identity-access
+        working-directory: backend
         run: npx --no-install oxlint src/ test/ --deny-warnings || npm run lint --if-present
 
       - name: Type Check (tsc)
-        working-directory: services/identity-access
+        working-directory: backend
         run: npx --no-install tsc --noEmit -p tsconfig.json
 
       - name: Apply Migrations (migrate:deploy)
-        working-directory: services/identity-access
+        working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
         # Applies pending migrations to the throwaway service database. This is
@@ -212,7 +212,7 @@ jobs:
         run: npm run migrate:deploy
 
       - name: Run Test Suites
-        working-directory: services/identity-access
+        working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
           REDIS_HOST: "localhost"
@@ -232,7 +232,7 @@ jobs:
         run: npm run test:cov --if-present -- --coverageReporters=text --coverageReporters=json-summary --maxWorkers=1
 
       - name: Report Auth Module Coverage
-        working-directory: services/identity-access
+        working-directory: backend
         run: |
           node -e '
           const fs = require("fs");
@@ -286,7 +286,7 @@ jobs:
       # (GET / -> 200) was never checked. Runs after migrate:deploy so the
       # database the app boots against already has its schema.
       - name: Run E2E Suite
-        working-directory: services/identity-access
+        working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
           REDIS_HOST: "localhost"
@@ -299,7 +299,7 @@ jobs:
         run: npm run test:e2e
 
       - name: Build Service
-        working-directory: services/identity-access
+        working-directory: backend
         run: npm run build --if-present
 
   # =================================================================
@@ -321,26 +321,26 @@ jobs:
         with:
           node-version: 24
           cache: 'npm'
-          cache-dependency-path: apps/web/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install Dependencies
-        working-directory: apps/web
+        working-directory: frontend
         run: npm ci --no-audit --no-fund
 
       - name: Fix Binary Permissions
-        working-directory: apps/web
+        working-directory: frontend
         run: chmod -R +x node_modules/.bin/ || true
 
       - name: Code Quality (Lint)
-        working-directory: apps/web
+        working-directory: frontend
         run: npm run lint --if-present
 
       - name: Run Component Tests
-        working-directory: apps/web
+        working-directory: frontend
         run: npm test --if-present
 
       - name: Build Next.js Application
-        working-directory: apps/web
+        working-directory: frontend
         env:
           NEXT_TELEMETRY_DISABLED: 1
         run: npm run build --if-present
