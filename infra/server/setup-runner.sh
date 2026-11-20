@@ -146,6 +146,8 @@ docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1 || true
 docker network prune -f >/dev/null 2>&1 || true
 docker volume prune -af >/dev/null 2>&1 || true
 docker image prune -af --filter "until=168h" >/dev/null 2>&1 || true
+# Deploy builds leave layers behind; keep the newest 4 GB (fast rebuilds), drop the rest.
+docker builder prune -f --max-used-space 4gb >/dev/null 2>&1 || true
 echo "runner clean-up done"
 EOF
 chown "$RUNNER_USER:$RUNNER_USER" "$AREA/hooks/clean.sh"; chmod 750 "$AREA/hooks/clean.sh"

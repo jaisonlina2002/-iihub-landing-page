@@ -30,7 +30,8 @@ describe('APP_ROLE', () => {
  * runsBackgroundWork() first; otherwise each http copy would run it too.
  */
 describe('every background worker respects APP_ROLE', () => {
-  const src = path.join(__dirname, '..');
+  // Specs run with cwd = backend (ES modules: no __dirname).
+  const src = path.join(process.cwd(), 'src');
   const files: string[] = [];
   const walk = (dir: string) => {
     for (const name of fs.readdirSync(dir)) {
