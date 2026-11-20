@@ -121,6 +121,88 @@ export async function changeRelationshipType(id: string, relationshipType: Relat
   return data.association;
 }
 
+/* -------------------------------------------------------- student directory */
+
+/** The academic-year filter: 1st to 4th year (from the admission year), or alumni. */
+export const DIRECTORY_YEARS = ['1', '2', '3', '4', 'alumni'] as const;
+export type DirectoryYear = (typeof DIRECTORY_YEARS)[number];
+export const DIRECTORY_YEAR_LABELS: Record<DirectoryYear, string> = {
+  '1': '1st year',
+  '2': '2nd year',
+  '3': '3rd year',
+  '4': '4th year',
+  alumni: 'Alumni',
+};
+
+/** "1st year", "5th year", "Alumni", or null when not known. */
+export function studyYearLabel(yearOfStudy: number | null, relationshipType: string): string | null {
+  if (relationshipType === 'alumni') return 'Alumni';
+  if (!yearOfStudy) return null;
+  const tens = yearOfStudy % 100;
+  const suffix = tens >= 11 && tens <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[yearOfStudy % 10] ?? 'th';
+  return `${yearOfStudy}${suffix} year`;
+}
+
+export interface NamedRef {
+  id: string;
+  name: string;
+}
+
+/** One Student Directory card: only what the person shares plus what the institution set. */
+export interface StudentCard {
+  id: string;
+  relationshipType: RelationshipType;
+  person: AssociatedPerson;
+  department: NamedRef | null;
+  course: NamedRef | null;
+  admissionYear: number | null;
+  yearOfStudy: number | null;
+}
+
+export interface StudentDirectoryPage {
+  students: StudentCard[];
+  nextCursor: string | null;
+}
+
+export interface StudentDirectoryFilters {
+  department?: string | null;
+  year?: DirectoryYear | null;
+  q?: string | null;
+}
+
+export async function fetchStudentDirectory(
+  filters: StudentDirectoryFilters,
+  cursor?: string | null,
+): Promise<StudentDirectoryPage> {
+  const params = new URLSearchParams({ limit: PAGE_SIZE });
+  if (filters.department) params.set('department', filters.department);
+  if (filters.year) params.set('year', filters.year);
+  const q = filters.q?.trim();
+  if (q) params.set('q', q);
+  if (cursor) params.set('cursor', cursor);
+  const { data } = await apiClient.get<StudentDirectoryPage>(`/api/institution/associations/directory?${params.toString()}`);
+  return data;
+}
+
+/** A field left out stays as it is; null clears it. */
+export interface StudentDetailsInput {
+  departmentId?: string | null;
+  courseId?: string | null;
+  admissionYear?: number | null;
+}
+
+export async function updateStudentDetails(
+  id: string,
+  input: StudentDetailsInput,
+): Promise<Pick<StudentCard, 'department' | 'course' | 'admissionYear' | 'yearOfStudy'>> {
+  const { data } = await apiClient.patch<{ association: StudentCard }>(
+    `/api/institution/associations/${encodeURIComponent(id)}/details`,
+    input,
+  );
+  const { department, course, admissionYear, yearOfStudy } = data.association;
+  return { department, course, admissionYear, yearOfStudy };
+}
+
 /** The server's one-line reason for a refused change, when it sent one. */
 export function associationError(error: unknown, fallback: string): string {
   const message = (error as { response?: { data?: { message?: unknown } } })?.response?.data?.message;

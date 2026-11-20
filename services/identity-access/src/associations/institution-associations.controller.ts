@@ -24,6 +24,8 @@ import {
   ChangeTypeDto,
   DirectoryQueryDto,
   InviteAssociationDto,
+  StudentDirectoryQueryDto,
+  UpdateDetailsDto,
 } from './dto/associations.dto';
 
 /**
@@ -50,6 +52,15 @@ export class InstitutionAssociationsController {
   @Get()
   directory(@Req() request: AuthorizedRequest, @Query() query: DirectoryQueryDto) {
     return this.associations.directory(this.institutionId(request), query);
+  }
+
+  /**
+   * The Student Directory: confirmed students and alumni (faculty left out),
+   * filtered by department, academic year and a name / department / course search.
+   */
+  @Get('directory')
+  studentDirectory(@Req() request: AuthorizedRequest, @Query() query: StudentDirectoryQueryDto) {
+    return this.associations.studentDirectory(this.institutionId(request), query);
   }
 
   /** People who list the institution in their education and can be invited. */
@@ -116,6 +127,23 @@ export class InstitutionAssociationsController {
       session.userId,
       id,
       dto.relationshipType,
+      this.context(request),
+    );
+  }
+
+  /** Department, course and admission year of a confirmed person. */
+  @Patch(':id/details')
+  updateDetails(
+    @Req() request: AuthorizedRequest,
+    @CurrentSession() session: SessionPrincipal,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateDetailsDto,
+  ) {
+    return this.associations.updateDetails(
+      this.institutionId(request),
+      session.userId,
+      id,
+      { departmentId: dto.departmentId, courseId: dto.courseId, admissionYear: dto.admissionYear },
       this.context(request),
     );
   }

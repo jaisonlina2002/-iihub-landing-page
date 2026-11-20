@@ -375,11 +375,13 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/associations/:id/withdraw': 'account-types:individual',
   'GET /api/institution/associations/': 'institution-admin',
   'GET /api/institution/associations/candidates': 'institution-admin',
+  'GET /api/institution/associations/directory': 'institution-admin',
   'POST /api/institution/associations/invite': 'institution-admin',
   'POST /api/institution/associations/:id/approve': 'institution-admin',
   'POST /api/institution/associations/:id/reject': 'institution-admin',
   'POST /api/institution/associations/:id/remove': 'institution-admin',
   'PATCH /api/institution/associations/:id': 'institution-admin',
+  'PATCH /api/institution/associations/:id/details': 'institution-admin',
 };
 
 const allRoutes = (): RouteInfo[] =>

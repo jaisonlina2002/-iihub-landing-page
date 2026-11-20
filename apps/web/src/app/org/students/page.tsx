@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import AppShell from '@/components/app/AppShell';
 import OrgWorkspace from '@/components/org/OrgWorkspace';
+import StudentDirectory from '@/components/org/students/StudentDirectory';
 import { SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
 import {
   RELATIONSHIP_LABELS,
@@ -33,10 +34,11 @@ const dangerButton = `inline-flex min-h-[40px] items-center rounded-lg bg-rose-6
 const selectClass = `min-h-[40px] rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-800 ${focus}`;
 const formatNumber = (n: number) => n.toLocaleString('en-IN');
 
-type Tab = 'active' | 'requests' | 'candidates';
+type Tab = 'directory' | 'active' | 'requests' | 'candidates';
 
 const TABS: { key: Tab; label: string }[] = [
-  { key: 'active', label: 'Active' },
+  { key: 'directory', label: 'Student Directory' },
+  { key: 'active', label: 'All confirmed' },
   { key: 'requests', label: 'Requests' },
   { key: 'candidates', label: 'From profiles' },
 ];
@@ -44,7 +46,10 @@ const TABS: { key: Tab; label: string }[] = [
 /**
  * The institution's Students directory (Institution Workspace step 3).
  *
- *   Active         confirmed associations; filter by type, change a type, remove
+ *   Student Directory  confirmed students, scholars and alumni (no faculty):
+ *                  filter by department, academic year and search; set each
+ *                  person's department, course and admission year
+ *   All confirmed  every confirmed association; filter by type, change a type, remove
  *   Requests       people asking to join (approve / reject) and the
  *                  institution's own invites still waiting (cancel)
  *   From profiles  people who name the institution in their education but are
@@ -54,9 +59,20 @@ const TABS: { key: Tab; label: string }[] = [
  * list shows only what they agreed to share (name, photo, type).
  */
 export default function OrgStudentsPage() {
-  const [tab, setTab] = useState<Tab>('active');
+  const [tab, setTab] = useState<Tab>('directory');
   const [counts, setCounts] = useState<{ active: number; pending: number } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  // The header counts (from the counters table) whichever tab opens first.
+  useEffect(() => {
+    let cancelled = false;
+    fetchDirectory({ status: 'pending' })
+      .then((data) => !cancelled && setCounts(data.counts))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <AppShell variant="org">
@@ -112,7 +128,9 @@ export default function OrgStudentsPage() {
           </div>
 
           <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="pt-3">
-            {tab === 'active' ? (
+            {tab === 'directory' ? (
+              <StudentDirectory onNotice={setNotice} />
+            ) : tab === 'active' ? (
               <ActivePanel onCounts={setCounts} onNotice={setNotice} />
             ) : tab === 'requests' ? (
               <RequestsPanel onCounts={setCounts} onNotice={setNotice} />

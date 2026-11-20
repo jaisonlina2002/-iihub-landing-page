@@ -19,6 +19,10 @@ jest.mock('@/components/app/AppShell', () => ({
   __esModule: true,
   default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
+jest.mock('@/components/org/students/StudentDirectory', () => ({
+  __esModule: true,
+  default: () => <p>Student directory panel</p>,
+}));
 jest.mock('@/lib/api/associations', () => ({
   ...jest.requireActual('@/lib/api/associations'),
   fetchDirectory: jest.fn(),
@@ -60,10 +64,25 @@ beforeEach(() => {
   for (const mock of [directory, candidates, invite, approve, reject, remove, changeType]) mock.mockReset();
 });
 
-describe('Students: Active', () => {
+/** The page opens on the Student Directory; the old Active list is "All confirmed". */
+const openConfirmed = () => fireEvent.click(screen.getByRole('tab', { name: 'All confirmed' }));
+
+describe('Students page', () => {
+  it('opens on the Student Directory and still shows the counts', async () => {
+    directory.mockResolvedValue(page([], { active: 4, pending: 3 }));
+    render(<OrgStudentsPage />);
+    expect(screen.getByRole('tab', { name: 'Student Directory' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Student directory panel')).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Requests (3)' })).toBeInTheDocument();
+    expect(screen.getByText('Confirmed').nextSibling).toHaveTextContent('4');
+  });
+});
+
+describe('Students: All confirmed', () => {
   it('lists confirmed students with the counts, and filters by type', async () => {
     directory.mockResolvedValue(page([entry('a1', 'Asha Rao')]));
     render(<OrgStudentsPage />);
+    openConfirmed();
 
     expect(await screen.findByRole('link', { name: 'Asha Rao' })).toHaveAttribute('href', '/profile/u-a1');
     expect(screen.getByText(/Current student · confirmed/)).toBeInTheDocument();
@@ -79,6 +98,7 @@ describe('Students: Active', () => {
     directory.mockResolvedValue(page([entry('a1', 'Asha Rao')]));
     changeType.mockResolvedValue({ ...entry('a1', 'Asha Rao'), relationshipType: 'alumni' });
     render(<OrgStudentsPage />);
+    openConfirmed();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Change type for Asha Rao' }));
     fireEvent.change(screen.getByLabelText('New type for Asha Rao'), { target: { value: 'alumni' } });
@@ -93,6 +113,7 @@ describe('Students: Active', () => {
     directory.mockResolvedValue(page([entry('a1', 'Asha Rao')]));
     remove.mockResolvedValue({});
     render(<OrgStudentsPage />);
+    openConfirmed();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Remove Asha Rao' }));
     expect(remove).not.toHaveBeenCalled();
@@ -105,9 +126,11 @@ describe('Students: Active', () => {
 
   it('pages with "Show more"', async () => {
     directory
+      .mockResolvedValueOnce(page([])) // the header counts
       .mockResolvedValueOnce(page([entry('a1', 'Asha Rao')], undefined, 'c1'))
       .mockResolvedValueOnce(page([entry('a2', 'Ravi K')]));
     render(<OrgStudentsPage />);
+    openConfirmed();
     fireEvent.click(await screen.findByRole('button', { name: 'Show more' }));
     expect(await screen.findByRole('link', { name: 'Ravi K' })).toBeInTheDocument();
     expect(directory).toHaveBeenLastCalledWith({ status: 'active', type: null, cursor: 'c1' });
@@ -116,6 +139,7 @@ describe('Students: Active', () => {
   it('asks a signed-out admin to sign in', async () => {
     directory.mockRejectedValue({ response: { status: 401 } });
     render(<OrgStudentsPage />);
+    openConfirmed();
     expect(await screen.findByRole('alert')).toHaveTextContent('Please sign in to your institution account.');
     expect(screen.getByRole('link', { name: 'Institution sign in' })).toHaveAttribute('href', '/org/login');
   });
@@ -134,8 +158,6 @@ describe('Students: Requests', () => {
     reject.mockResolvedValue({});
     remove.mockResolvedValue({});
     render(<OrgStudentsPage />);
-    await screen.findByRole('link', { name: 'Meera S' });
-
     fireEvent.click(screen.getByRole('tab', { name: /Requests/ }));
     await waitFor(() => expect(directory).toHaveBeenLastCalledWith({ status: 'pending', type: null, cursor: null }));
     expect(await screen.findByText(/Asked to join as alumni/)).toBeInTheDocument();

@@ -52,6 +52,38 @@ type Side = 'student' | 'institution';
 export const ASSOCIATIONS_DEFAULT = 20;
 export const ASSOCIATIONS_MAX = 50;
 
+/**
+ * Student Directory: every confirmed relationship except faculty (faculty are
+ * staff, not students; they stay in the "All confirmed" list).
+ */
+export const STUDENT_DIRECTORY_TYPES = RELATIONSHIP_TYPES.filter((t) => t !== 'faculty');
+/** The academic-year filter: 1st to 4th year, or alumni. */
+export const DIRECTORY_YEARS = ['1', '2', '3', '4', 'alumni'] as const;
+export type DirectoryYear = (typeof DIRECTORY_YEARS)[number];
+/** The longest name / department / course search text. */
+export const DIRECTORY_SEARCH_MAX = 80;
+/** Earliest admission year the institution can record. */
+export const ADMISSION_YEAR_MIN = 1950;
+
+/**
+ * The calendar year the current academic year started in. Indian academic
+ * years start in June (IST): on 20 Nov 2026 it is 2026, on 10 Mar 2027 still 2026.
+ */
+export function academicYearStart(now: Date = new Date()): number {
+  const ist = istToday(now);
+  return ist.getUTCMonth() >= 5 ? ist.getUTCFullYear() : ist.getUTCFullYear() - 1;
+}
+
+/**
+ * Which year of study a person admitted in `admissionYear` is in now: 1 for
+ * this academic year's intake. Null when unknown, in the future, or for alumni.
+ */
+export function yearOfStudy(admissionYear: number | null, relationshipType: string, now: Date = new Date()): number | null {
+  if (admissionYear === null || relationshipType === 'alumni') return null;
+  const year = academicYearStart(now) - admissionYear + 1;
+  return year >= 1 ? year : null;
+}
+
 /** How a relationship type reads in a notification. */
 const TYPE_LABEL: Record<RelationshipType, string> = {
   current_student: 'current student',
@@ -72,6 +104,11 @@ export const ASSOCIATION_MESSAGES = {
   WRONG_STATE: 'This association has already changed. Refresh to see where it stands.',
   SAME_TYPE: 'That is already the relationship type.',
   BAD_CURSOR: 'That page cursor is not valid.',
+  NOTHING_TO_CHANGE: 'Send a department, course or admission year to change.',
+  BAD_DEPARTMENT: "That department is not one of your institution's departments.",
+  BAD_COURSE: "That course is not one of your institution's courses.",
+  COURSE_NOT_IN_DEPARTMENT: 'That course belongs to a different department.',
+  BAD_ADMISSION_YEAR: 'The admission year must be a year from 1950 to next year.',
 } as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -132,6 +169,34 @@ const view = (row: Row): AssociationView => ({
 
 /** The person, as the institution sees them: what they agreed to share, nothing more. */
 const PERSON_SELECT = { fullName: true, username: true, avatarUrl: true, accountState: true } as const;
+
+/** Where a confirmed person sits in the institution (set by the institution). */
+const DETAILS_SELECT = {
+  departmentId: true,
+  courseId: true,
+  admissionYear: true,
+  department: { select: { id: true, name: true } },
+  course: { select: { id: true, name: true } },
+} satisfies Prisma.InstitutionAssociationSelect;
+type DetailsRow = Prisma.InstitutionAssociationGetPayload<{ select: typeof DETAILS_SELECT }>;
+
+/** The directory's academic fields for one row. */
+export interface AcademicDetails {
+  department: { id: string; name: string } | null;
+  course: { id: string; name: string } | null;
+  admissionYear: number | null;
+  /** 1 = first year this academic year; null when not known or alumni. */
+  yearOfStudy: number | null;
+}
+
+function details(row: DetailsRow & { relationshipType: string }, now: Date = new Date()): AcademicDetails {
+  return {
+    department: row.department ? { id: row.department.id, name: row.department.name } : null,
+    course: row.course ? { id: row.course.id, name: row.course.name } : null,
+    admissionYear: row.admissionYear,
+    yearOfStudy: yearOfStudy(row.admissionYear, row.relationshipType, now),
+  };
+}
 
 /** A move from one status to another, by one side. */
 interface Move {
@@ -325,6 +390,196 @@ export class AssociationsService {
         })),
       nextCursor: rows.length > take ? encodeAssociationCursor(visible[visible.length - 1]) : null,
     };
+  }
+
+  /**
+   * The Student Directory: confirmed (active) associations, faculty left out,
+   * active accounts only. Filters combine: department, academic year (1..4
+   * from the admission year, or alumni) and a search over name, department
+   * and course. Newest change first, keyset cursor, hard limit. Each card shows
+   * only name, username, photo, type and the details the institution set.
+   */
+  async studentDirectory(
+    institutionId: string,
+    opts: { department?: string; year?: DirectoryYear; q?: string; cursor?: string; limit?: number },
+    now: Date = new Date(),
+  ) {
+    const take = clampLimit(opts.limit);
+    const after = opts.cursor ? decodeAssociationCursor(opts.cursor) : null;
+    const and: Prisma.InstitutionAssociationWhereInput[] = [];
+
+    if (opts.year === 'alumni') {
+      and.push({ relationshipType: 'alumni' });
+    } else if (opts.year) {
+      and.push({
+        relationshipType: { in: STUDENT_DIRECTORY_TYPES.filter((t) => t !== 'alumni') },
+        admissionYear: academicYearStart(now) - (Number(opts.year) - 1),
+      });
+    } else {
+      and.push({ relationshipType: { in: [...STUDENT_DIRECTORY_TYPES] } });
+    }
+    if (opts.department) and.push({ departmentId: opts.department });
+
+    const q = opts.q?.trim();
+    if (q) {
+      // Department and course names are the institution's own short lists:
+      // resolve the matches first (bounded), then match the ids.
+      const [departments, courses] = await Promise.all([
+        this.prisma.institutionDepartment.findMany({
+          where: { institutionId, name: { contains: q, mode: 'insensitive' } },
+          select: { id: true },
+          take: ASSOCIATIONS_MAX,
+        }),
+        this.prisma.institutionCourse.findMany({
+          where: { institutionId, name: { contains: q, mode: 'insensitive' } },
+          select: { id: true },
+          take: ASSOCIATIONS_MAX,
+        }),
+      ]);
+      and.push({
+        OR: [
+          { user: { fullName: { contains: q, mode: 'insensitive' } } },
+          ...(departments.length ? [{ departmentId: { in: departments.map((d) => d.id) } }] : []),
+          ...(courses.length ? [{ courseId: { in: courses.map((c) => c.id) } }] : []),
+        ],
+      });
+    }
+    if (after) and.push(keysetAfter(after));
+
+    const rows = await this.prisma.institutionAssociation.findMany({
+      where: {
+        institutionId,
+        status: 'active',
+        // A suspended or deleted account is never listed.
+        user: { accountState: 'active' },
+        AND: and,
+      },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      take: take + 1,
+      select: {
+        id: true,
+        relationshipType: true,
+        updatedAt: true,
+        userId: true,
+        ...DETAILS_SELECT,
+        user: { select: { fullName: true, username: true, avatarUrl: true } },
+      },
+    });
+    const visible = rows.slice(0, take);
+    return {
+      students: visible.map((row) => ({
+        id: row.id,
+        relationshipType: row.relationshipType,
+        person: {
+          userId: row.userId,
+          fullName: row.user.fullName,
+          username: row.user.username ?? '',
+          avatarUrl: row.user.avatarUrl,
+        },
+        ...details(row, now),
+      })),
+      nextCursor: rows.length > take ? encodeAssociationCursor(visible[visible.length - 1]) : null,
+    };
+  }
+
+  /**
+   * The institution sets a confirmed person's department, course and
+   * admission year. `undefined` leaves a field as it is, `null` clears it.
+   * Both ids must be the institution's own, and the course must belong to the
+   * department (a course alone fills in its department; a new department
+   * drops a course from another one). Repeating the same change is not an
+   * error and writes no second audit row.
+   */
+  async updateDetails(
+    institutionId: string,
+    adminId: string,
+    id: string,
+    patch: { departmentId?: string | null; courseId?: string | null; admissionYear?: number | null },
+    context: Context = {},
+    now: Date = new Date(),
+  ) {
+    if (patch.departmentId === undefined && patch.courseId === undefined && patch.admissionYear === undefined) {
+      throw new BadRequestException(ASSOCIATION_MESSAGES.NOTHING_TO_CHANGE);
+    }
+    if (
+      patch.admissionYear !== undefined &&
+      patch.admissionYear !== null &&
+      (patch.admissionYear < ADMISSION_YEAR_MIN || patch.admissionYear > academicYearStart(now) + 1)
+    ) {
+      throw new BadRequestException(ASSOCIATION_MESSAGES.BAD_ADMISSION_YEAR);
+    }
+
+    const row = await this.prisma.$transaction(async (tx) => {
+      const before = await tx.institutionAssociation.findFirst({
+        where: { id, institutionId },
+        select: { status: true, departmentId: true, courseId: true, admissionYear: true },
+      });
+      if (!before) throw new NotFoundException(ASSOCIATION_MESSAGES.NOT_FOUND);
+      if (before.status !== 'active') throw new ConflictException(ASSOCIATION_MESSAGES.WRONG_STATE);
+
+      const next = {
+        departmentId: patch.departmentId !== undefined ? patch.departmentId : before.departmentId,
+        courseId: patch.courseId !== undefined ? patch.courseId : before.courseId,
+        admissionYear: patch.admissionYear !== undefined ? patch.admissionYear : before.admissionYear,
+      };
+
+      if (next.courseId) {
+        const course = await tx.institutionCourse.findFirst({
+          where: { id: next.courseId, institutionId },
+          select: { departmentId: true },
+        });
+        if (!course) throw new BadRequestException(ASSOCIATION_MESSAGES.BAD_COURSE);
+        if (course.departmentId) {
+          if (patch.departmentId === undefined && patch.courseId !== undefined) {
+            next.departmentId = course.departmentId;
+          } else if (next.departmentId && next.departmentId !== course.departmentId) {
+            if (patch.courseId !== undefined) throw new BadRequestException(ASSOCIATION_MESSAGES.COURSE_NOT_IN_DEPARTMENT);
+            // A new department leaves the old course behind.
+            next.courseId = null;
+          }
+        }
+      }
+      if (next.departmentId && next.departmentId !== before.departmentId) {
+        const department = await tx.institutionDepartment.findFirst({
+          where: { id: next.departmentId, institutionId },
+          select: { id: true },
+        });
+        if (!department) throw new BadRequestException(ASSOCIATION_MESSAGES.BAD_DEPARTMENT);
+      }
+
+      const changed =
+        next.departmentId !== before.departmentId ||
+        next.courseId !== before.courseId ||
+        next.admissionYear !== before.admissionYear;
+      if (changed) {
+        // The order key (updated_at) is left alone: editing details must not
+        // reshuffle the directory under someone paging through it.
+        const { count } = await tx.institutionAssociation.updateMany({
+          where: { id, institutionId, status: 'active' },
+          data: next,
+        });
+        if (count === 0) throw new ConflictException(ASSOCIATION_MESSAGES.WRONG_STATE);
+        await this.audit.logAction(
+          {
+            actorId: adminId,
+            actorType: 'user',
+            action: 'association_details_change',
+            entityType: 'institution_association',
+            entityId: id,
+            // Ids and the year only.
+            oldValue: { departmentId: before.departmentId, courseId: before.courseId, admissionYear: before.admissionYear },
+            newValue: next,
+            ...context,
+          },
+          tx,
+        );
+      }
+      return tx.institutionAssociation.findUniqueOrThrow({
+        where: { id },
+        select: { ...ROW_SELECT, ...DETAILS_SELECT },
+      });
+    });
+    return { association: { ...view(row), ...details(row, now) } };
   }
 
   /**
@@ -632,7 +887,30 @@ export class AssociationsService {
         },
         tx,
       );
+      if (move.to === 'active') await this.prefillAdmissionYear(tx, row);
       return { row, changed: true };
+    });
+  }
+
+  /**
+   * When an association becomes active, the admission year starts as the
+   * start year of the person's own PUBLIC People link to this institution (a
+   * student link only). Never overwrites a year the institution already set;
+   * the admin can correct it. Nothing from a private profile is read.
+   */
+  private async prefillAdmissionYear(tx: Prisma.TransactionClient, row: Row): Promise<void> {
+    const link = await tx.orgAffiliation.findUnique({
+      where: {
+        accountType_accountId_userId: { accountType: 'institution', accountId: row.institutionId, userId: row.userId },
+      },
+      select: { relation: true, isPublic: true, startYear: true },
+    });
+    const year = link?.startYear;
+    if (!link || !link.isPublic || link.relation !== 'student' || !year) return;
+    if (year < ADMISSION_YEAR_MIN || year > academicYearStart() + 1) return;
+    await tx.institutionAssociation.updateMany({
+      where: { id: row.id, admissionYear: null },
+      data: { admissionYear: year },
     });
   }
 

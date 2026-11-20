@@ -2,10 +2,14 @@ import { Transform } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
 
 import {
+  ADMISSION_YEAR_MIN,
   ASSOCIATION_STATUSES,
   ASSOCIATIONS_MAX,
+  DIRECTORY_SEARCH_MAX,
+  DIRECTORY_YEARS,
   RELATIONSHIP_TYPES,
   type AssociationStatus,
+  type DirectoryYear,
   type RelationshipType,
 } from '../associations.service';
 
@@ -64,4 +68,41 @@ export class InviteAssociationDto {
 export class ChangeTypeDto {
   @IsIn(RELATIONSHIP_TYPES)
   relationshipType!: RelationshipType;
+}
+
+/** GET /api/institution/associations/directory - the Student Directory. */
+export class StudentDirectoryQueryDto extends AssociationPageQueryDto {
+  @IsOptional()
+  @IsUUID()
+  department?: string;
+
+  @IsOptional()
+  @IsIn(DIRECTORY_YEARS)
+  year?: DirectoryYear;
+
+  @Transform(trim)
+  @IsOptional()
+  @IsString()
+  @MaxLength(DIRECTORY_SEARCH_MAX)
+  q?: string;
+}
+
+/**
+ * PATCH /api/institution/associations/:id/details. A field left out stays as
+ * it is; null clears it.
+ */
+export class UpdateDetailsDto {
+  @IsOptional()
+  @IsUUID()
+  departmentId?: string | null;
+
+  @IsOptional()
+  @IsUUID()
+  courseId?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(ADMISSION_YEAR_MIN)
+  @Max(2200)
+  admissionYear?: number | null;
 }

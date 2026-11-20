@@ -94,6 +94,8 @@ export const USER_ACTIONS = [
   'association_withdraw',
   'association_remove',
   'association_type_change',
+  // The institution sets a confirmed person's department, course and admission year.
+  'association_details_change',
   // Institution-reported patent statistics, and a post's audience (public /
   // institution-only) changing after it was created.
   'institution_patents_update',

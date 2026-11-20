@@ -361,8 +361,9 @@ model InstitutionDepartment {
   code           String   @db.VarChar(20)
   name           String   @db.VarChar(100)
 
-  institution Institution         @relation(fields: [institutionId], references: [institutionId], onDelete: Cascade)
-  courses     InstitutionCourse[]
+  institution  Institution              @relation(fields: [institutionId], references: [institutionId], onDelete: Cascade)
+  courses      InstitutionCourse[]
+  associations InstitutionAssociation[]
   @@unique([institutionId, code])
   @@index([institutionId])
   @@map("institution_departments")
@@ -408,7 +409,8 @@ model InstitutionCourse {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   institution Institution            @relation(fields: [institutionId], references: [institutionId], onDelete: Cascade)
-  department  InstitutionDepartment? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  department   InstitutionDepartment?   @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  associations InstitutionAssociation[]
   @@index([institutionId])
   @@index([departmentId])
   @@map("institution_courses")
@@ -1015,9 +1017,16 @@ model InstitutionAssociation {
   endedAt          DateTime? @map("ended_at") @db.Timestamptz
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime  @default(now()) @map("updated_at") @db.Timestamptz
+  /// Student Directory: set by the institution (20261120100000 migration).
+  departmentId     String?   @map("department_id") @db.Uuid
+  courseId         String?   @map("course_id") @db.Uuid
+  /// The year the person joined; the academic year (1st..4th) is worked out from it.
+  admissionYear    Int?      @map("admission_year") @db.SmallInt
 
-  institution Institution @relation("InstitutionAssociations", fields: [institutionId], references: [institutionId], onDelete: Cascade)
-  user        User        @relation("UserInstitutionAssociations", fields: [userId], references: [id], onDelete: Cascade)
+  institution Institution            @relation("InstitutionAssociations", fields: [institutionId], references: [institutionId], onDelete: Cascade)
+  user        User                   @relation("UserInstitutionAssociations", fields: [userId], references: [id], onDelete: Cascade)
+  department  InstitutionDepartment? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  course      InstitutionCourse?     @relation(fields: [courseId], references: [id], onDelete: SetNull)
 
   @@index([userId, updatedAt(sort: Desc), id(sort: Desc)])
   @@map("institution_associations")
