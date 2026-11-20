@@ -167,7 +167,8 @@ services:
       identity-access:
         condition: service_started
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:9080/health || exit 1"]
+      # The image has no curl or wget: check that the gateway port answers.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9080' || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 6

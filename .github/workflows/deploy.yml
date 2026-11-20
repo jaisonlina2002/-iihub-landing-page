@@ -9,7 +9,8 @@
 #                  them to GHCR, tagged with the commit SHA. An image whose
 #                  source did not change is NOT rebuilt: the image already
 #                  built from identical source is tagged with the new SHA.
-#   3. deploy    - sends the compose file and Caddyfile to the Hostinger
+#   3. deploy    - sends the compose file, Caddyfile and gateway files
+#                  (infra/gateway) to the Hostinger
 #                  server over SSH. The deploy key can run ONE thing there,
 #                  /usr/local/sbin/i2hub-deploy <sha> (deploy/hostinger/
 #                  i2hub-deploy): pull, migrate in a one-off container (a
@@ -214,9 +215,9 @@ jobs:
           if [ "$port" = "22" ]; then hostpat="$SSH_HOST"; else hostpat="[$SSH_HOST]:$port"; fi
           echo "$hostpat $(cat deploy/hostinger/ssh_host_ed25519.pub)" > "$d/known_hosts"
 
-          # The compose file and Caddyfile travel on stdin; i2hub-deploy
-          # accepts only these two names and validates the compose file.
-          tar -czf - -C deploy/hostinger docker-compose.hostinger.yml -C ../staging Caddyfile \
+          # The compose file, Caddyfile and gateway files travel on stdin;
+          # i2hub-deploy accepts only these names and validates them.
+          tar -czf - -C deploy/hostinger docker-compose.hostinger.yml -C ../staging Caddyfile                      -C ../../infra gateway/config.yaml gateway/apisix.yaml \
             | ssh -i "$d/key" -p "$port" \
                 -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
                 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" \
