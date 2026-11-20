@@ -2,6 +2,7 @@ import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@ne
 
 import { PrismaService } from '../../prisma/prisma.service';
 import { TrustedDeviceService } from './trusted-device.service';
+import { runsBackgroundWork } from '../../common/app-role';
 
 /** How often the sweep runs. */
 export const DEVICE_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -28,6 +29,8 @@ export class DeviceRetentionService implements OnApplicationBootstrap, OnModuleD
   ) {}
 
   onApplicationBootstrap(): void {
+    // Background work runs only in the worker role (the async container), never in the http copies.
+    if (!runsBackgroundWork()) return;
     if (process.env.NODE_ENV === 'test') return;
     void this.sweepSafely();
     this.timer = setInterval(() => void this.sweepSafely(), DEVICE_SWEEP_INTERVAL_MS);

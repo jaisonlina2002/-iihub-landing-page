@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 
 import { OrgPostFanoutService } from './org-post-fanout.service';
+import { runsBackgroundWork } from '../common/app-role';
 
 export const FANOUT_INTERVAL_MS = 15_000;
 export const FANOUT_PURGE_INTERVAL_MS = 6 * 60 * 60_000;
@@ -20,6 +21,8 @@ export class OrgFanoutWorkerService implements OnApplicationBootstrap, OnModuleD
   constructor(private readonly fanout: OrgPostFanoutService) {}
 
   onApplicationBootstrap(): void {
+    // Background work runs only in the worker role (the async container), never in the http copies.
+    if (!runsBackgroundWork()) return;
     if (process.env.NODE_ENV === 'test' || process.env.ORG_FANOUT_WORKER === 'off') return;
     this.every(FANOUT_INTERVAL_MS, async () => {
       if (this.running) return;

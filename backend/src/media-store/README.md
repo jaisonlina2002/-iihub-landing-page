@@ -28,7 +28,7 @@ Tests: 5 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 - **Routes:** `/api/media/images`, `/media`
 - **PostgreSQL tables used** (Prisma model names): `mediaAsset`
 - **Background work:** `media-worker.service.ts` (runs on a timer inside the process)
-- **Uses these modules:** `auth`, `post`, `prisma`, `rate-limit`, `storage`
+- **Uses these modules:** `auth`, `common`, `post`, `prisma`, `rate-limit`, `storage`
 - **Runs in:** core (staging). Locally: the one backend container.
 - **Personal data:** what is kept and for how long, and how account deletion reaches it: `docs/legal/india-privacy-baseline.md`.
 

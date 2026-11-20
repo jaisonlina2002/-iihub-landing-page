@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 
 import { NOTIFICATION_RETENTION_DAYS, NotificationStore } from './notification.store';
+import { runsBackgroundWork } from '../common/app-role';
 
 /** Sprint 6 baseline: notifications are deleted 60 days after creation. */
 export { NOTIFICATION_RETENTION_DAYS };
@@ -20,6 +21,8 @@ export class NotificationRetentionService implements OnApplicationBootstrap, OnM
   constructor(private readonly store: NotificationStore) {}
 
   onApplicationBootstrap(): void {
+    // Background work runs only in the worker role (the async container), never in the http copies.
+    if (!runsBackgroundWork()) return;
     if (process.env.NODE_ENV === 'test') return;
     void this.sweepSafely();
     this.timer = setInterval(() => void this.sweepSafely(), RETENTION_SWEEP_INTERVAL_MS);

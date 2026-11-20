@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 
 import { AlertMatcherService } from './alert-matcher.service';
+import { runsBackgroundWork } from '../common/app-role';
 
 export const MATCH_INTERVAL_MS = 15_000;
 export const MATCH_PURGE_INTERVAL_MS = 6 * 60 * 60_000;
@@ -19,6 +20,8 @@ export class AlertWorkerService implements OnApplicationBootstrap, OnModuleDestr
   constructor(private readonly matcher: AlertMatcherService) {}
 
   onApplicationBootstrap(): void {
+    // Background work runs only in the worker role (the async container), never in the http copies.
+    if (!runsBackgroundWork()) return;
     if (process.env.NODE_ENV === 'test' || process.env.ALERT_WORKER === 'off') return;
     this.every(MATCH_INTERVAL_MS, async () => {
       if (this.running) return;

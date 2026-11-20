@@ -1,6 +1,7 @@
-// A stand-in for the API, used only by check-gateway.sh: answers every request
-// with what arrived (path, size, forwarded-for, request ID) and accepts a
-// WebSocket upgrade, so the gateway can be tested without the real stack.
+// A stand-in for one backend copy, used only by check-gateway.sh: answers every
+// request with its own name (NAME) and what arrived (path, size, forwarded-for,
+// request ID), and accepts a WebSocket upgrade, so the gateway can be tested
+// without the real stack.
 const http = require('http');
 
 const server = http.createServer((req, res) => {
@@ -10,6 +11,7 @@ const server = http.createServer((req, res) => {
     res.setHeader('X-Powered-By', 'Express');
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify({
+      node: process.env.NAME || 'api',
       path: req.url,
       bytes,
       xff: req.headers['x-forwarded-for'] || null,

@@ -21,7 +21,7 @@ Tests: 3 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 
 - **PostgreSQL tables used** (Prisma model names): `alertMatch`, `emailOutbox`, `user`
 - **Background work:** `mail-worker.service.ts` (runs on a timer inside the process)
-- **Uses these modules:** `prisma`
+- **Uses these modules:** `common`, `prisma`
 - **Runs in:** core (staging). Locally: the one backend container.
 - **Personal data:** what is kept and for how long, and how account deletion reaches it: `docs/legal/india-privacy-baseline.md`.
 
