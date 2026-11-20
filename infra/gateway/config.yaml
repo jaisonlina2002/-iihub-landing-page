@@ -1,0 +1,41 @@
+# APISIX node settings (standalone: routes come from apisix.yaml, no etcd,
+# no Admin API). Mounted read-only at /usr/local/apisix/conf/config.yaml.
+deployment:
+  role: data_plane
+  role_data_plane:
+    config_provider: yaml
+
+apisix:
+  node_listen: 9080
+  enable_ipv6: false
+  enable_server_tokens: false
+  router:
+    # Lets routes use path parameters such as /api/posts/:postId/attachments.
+    http: radixtree_uri_with_parameter
+
+nginx_config:
+  error_log_level: warn
+  # Two workers are plenty for staging and keep memory near 50 MB.
+  worker_processes: 2
+  http:
+    # The largest accepted request: post attachments are capped at 50 MB in the
+    # API (attachment-policy.ts); the extra 2 MB is the multipart envelope.
+    client_max_body_size: 52m
+    # Uploads are passed to the API as they arrive, not buffered to disk first.
+    enable_access_log: true
+    access_log_format: '$remote_addr - [$time_local] "$request" $status $body_bytes_sent $request_time "$upstream_addr" $upstream_status $upstream_response_time req=$http_x_request_id'
+    access_log_format_escape: default
+    keepalive_timeout: 60s
+    # No real_ip rewrite on purpose: APISIX appends Caddy's address to
+    # X-Forwarded-For, so the API counts exactly two proxy hops (TRUST_PROXY=2)
+    # and request.ip is the real client.
+
+plugins:
+  # Only what the routes use; everything else stays unloaded.
+  - request-id
+  - proxy-rewrite
+  - response-rewrite
+  - client-control
+  - limit-count
+  - cors
+  - prometheus

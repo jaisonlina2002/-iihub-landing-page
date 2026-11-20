@@ -1,3 +1,6 @@
 # Shell scripts run on Linux (the staging VM, containers): always LF.
 *.sh text eol=lf
 deploy/hostinger/i2hub-deploy text eol=lf
+# APISIX reads these on Linux: line endings must be LF or the #END marker is missed.
+infra/gateway/*.yaml text eol=lf
+infra/gateway/test/* text eol=lf
