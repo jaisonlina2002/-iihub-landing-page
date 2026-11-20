@@ -56,6 +56,16 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      # Every folder people navigate into keeps a README (what it is for, what
+      # is inside). Takes about a second, so it runs on every CI run.
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Every folder has a README
+        run: node scripts/check-readmes.mjs
+
       - name: Decide which jobs run
         id: decide
         env:
