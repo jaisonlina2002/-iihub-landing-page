@@ -2,8 +2,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import type { FeedPost } from '@/lib/api/feed';
 
-import OpeningApplyButton from './OpeningApplyButton';
+// PostCard first: it loads lib/api/feed before engagement, as the app does.
+// Loading OpeningApplyButton first hits the feed <-> engagement import loop.
 import PostCard from './PostCard';
+import OpeningApplyButton from './OpeningApplyButton';
 
 const applyToPost = jest.fn();
 jest.mock('@/lib/api/engagement', () => ({
