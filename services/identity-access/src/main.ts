@@ -76,13 +76,15 @@ async function bootstrap() {
     credentials: true,
   });
 
-  // Behind a reverse proxy (Caddy on staging) every request arrives from the
-  // proxy's address. Trust exactly one hop so request.ip is the real client;
-  // without it all users share one IP and therefore one rate-limit bucket
+  // Behind reverse proxies every request arrives from the last proxy's
+  // address. TRUST_PROXY is the number of proxy hops in front of the API, so
+  // request.ip is the real client: 1 = Caddy only, 2 = Caddy then APISIX.
+  // Without it all users share one IP and therefore one rate-limit bucket
   // (5 sign-ups per hour for the whole site). Off by default: trusting
   // X-Forwarded-For with no proxy in front would let anyone spoof their IP.
-  if (process.env.TRUST_PROXY === '1') {
-    app.getHttpAdapter().getInstance().set('trust proxy', 1);
+  const proxyHops = Number(process.env.TRUST_PROXY ?? 0);
+  if (Number.isInteger(proxyHops) && proxyHops > 0 && proxyHops <= 5) {
+    app.getHttpAdapter().getInstance().set('trust proxy', proxyHops);
   }
 
   await app.listen(process.env.PORT ?? 4000);

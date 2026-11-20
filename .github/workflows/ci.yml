@@ -51,6 +51,7 @@ jobs:
     outputs:
       backend: ${{ steps.decide.outputs.backend }}
       frontend: ${{ steps.decide.outputs.frontend }}
+      gateway: ${{ steps.decide.outputs.gateway }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -69,11 +70,12 @@ jobs:
           out() {
             echo "backend=$1" >> "$GITHUB_OUTPUT"
             echo "frontend=$2" >> "$GITHUB_OUTPUT"
-            echo "backend=$1 frontend=$2 - $3"
+            echo "gateway=$3" >> "$GITHUB_OUTPUT"
+            echo "backend=$1 frontend=$2 gateway=$3 - $4"
           }
           api() { curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO/$1"; }
 
-          if [ "$EVENT" = "workflow_dispatch" ]; then out true true "started by hand: full CI"; exit 0; fi
+          if [ "$EVENT" = "workflow_dispatch" ]; then out true true true "started by hand: full CI"; exit 0; fi
 
           # 1. The same code already passed CI. Matches the commit itself, or
           #    any recently passed commit with an identical file tree (a merge
@@ -84,9 +86,9 @@ jobs:
             passed="$(api "actions/workflows/ci.yml/runs?status=success&per_page=30" \
               | python3 -c 'import json,sys; print("\n".join(dict.fromkeys(r["head_sha"] for r in json.load(sys.stdin)["workflow_runs"])))' || true)"
             for s in $passed; do
-              if [ "$s" = "$SHA" ]; then out false false "commit ${SHA::12} already passed CI"; exit 0; fi
+              if [ "$s" = "$SHA" ]; then out false false false "commit ${SHA::12} already passed CI"; exit 0; fi
               t="$(api "git/commits/$s" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tree"]["sha"])' 2>/dev/null || true)"
-              if [ "$t" = "$tree" ]; then out false false "identical code (commit ${s::12}) already passed CI"; exit 0; fi
+              if [ "$t" = "$tree" ]; then out false false false "identical code (commit ${s::12}) already passed CI"; exit 0; fi
             done
             base="$BEFORE"
           else
@@ -96,22 +98,25 @@ jobs:
           # 2. What changed since the previous push / the pull request base.
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
              || ! git fetch -q --no-tags --depth=1 origin "$base"; then
-            out true true "nothing to compare with: full CI"; exit 0
+            out true true true "nothing to compare with: full CI"; exit 0
           fi
           files="$(git diff --name-only "$base" HEAD)"
           echo "Changed files:"; echo "$files" | sed 's/^/  /'
 
-          backend=false; frontend=false
+          backend=false; frontend=false; gateway=false
           while IFS= read -r f; do
             [ -z "$f" ] && continue
             case "$f" in
               services/identity-access/*|backend/*)            backend=true ;;
               apps/web/*|frontend/*)                           frontend=true ;;
+              infra/gateway/*)                                 gateway=true ;;
+              docker-compose.yml)                              backend=true; frontend=true; gateway=true ;;
               docs/*|*.md|.claude/*|deploy/*|LICENSE|.gitignore|.editorconfig|.github/workflows/deploy.yml) ;;
-              *) backend=true; frontend=true ;;   # CI file, root package files, anything else
+              .github/workflows/ci.yml)                        backend=true; frontend=true; gateway=true ;;
+              *) backend=true; frontend=true ;;   # root package files, anything else
             esac
           done <<< "$files"
-          out "$backend" "$frontend" "based on the changed files"
+          out "$backend" "$frontend" "$gateway" "based on the changed files"
 
   # =================================================================
   # JOB 1: BACKEND CI (NestJS + PostgreSQL + Redis + Oxlint)
@@ -339,3 +344,23 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: 1
         run: npm run build --if-present
+
+  # =================================================================
+  # JOB 3: API GATEWAY (APISIX config in infra/gateway)
+  # =================================================================
+  gateway-ci:
+    name: API gateway checks
+    needs: changes
+    if: needs.changes.outputs.gateway == 'true'
+    runs-on: [ self-hosted, i2hub ]
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # Starts APISIX with the repo's config in front of a stand-in API and
+      # checks routing, size limits, WebSocket, headers and failover.
+      - name: Run the gateway checks
+        run: bash infra/gateway/test/check-gateway.sh
