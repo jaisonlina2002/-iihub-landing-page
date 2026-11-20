@@ -1,0 +1,181 @@
+#!/usr/bin/env bash
+# I2HUB self-hosted GitHub Actions runner. Safe to re-run. Run as root on
+# Ubuntu 24.04 with Docker CE installed (docker-ce-rootless-extras included).
+#
+#   sudo bash setup-runner.sh                 prepare everything
+#   then register once (needs a token from GitHub, valid 1 hour):
+#   sudo -u runner /srv/runner/actions-runner/config.sh --unattended \
+#     --url https://github.com/Indian-Innovators-Hub/IIHub_Project \
+#     --token <TOKEN> --name "$(hostname)-i2hub" --labels i2hub \
+#     --work /srv/runner/work --replace
+#   sudo bash setup-runner.sh start
+#
+# What it builds, and why each part keeps CI away from the site:
+#   - account `runner`: no password, no sudo, not in the docker group.
+#   - its OWN rootless Docker (data in /srv/runner/docker): it cannot see,
+#     stop or reuse the site's containers.
+#   - /srv/runner is a fixed 40 GB file: CI can fill only that, never the disk.
+#   - CPU 2 / memory 7 GB / no swap for everything the account starts.
+#   - firewall: the account cannot reach Docker or private networks, where the
+#     site's databases and API listen.
+#   - before and after every job, its containers, networks and volumes are
+#     removed, so every job starts like a fresh GitHub machine.
+set -euo pipefail
+[[ $EUID -eq 0 ]] || { echo "Run as root." >&2; exit 1; }
+
+RUNNER_USER=runner
+AREA_IMG=/var/lib/i2hub-runner.img
+AREA=/srv/runner
+AREA_SIZE=40G
+CPU_QUOTA=200%
+MEM_MAX=7G
+
+if [[ "${1:-}" == "start" ]]; then
+  U=$(id -u "$RUNNER_USER")
+  sudo -u "$RUNNER_USER" XDG_RUNTIME_DIR=/run/user/$U DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$U/bus \
+    systemctl --user enable --now actions-runner.service
+  sudo -u "$RUNNER_USER" XDG_RUNTIME_DIR=/run/user/$U DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$U/bus \
+    systemctl --user --no-pager status actions-runner.service | head -5
+  exit 0
+fi
+
+export DEBIAN_FRONTEND=noninteractive
+# postgresql-client: the backend tests call psql, as GitHub-hosted machines provide it.
+apt-get install -y -qq uidmap slirp4netns dbus-user-session curl python3 postgresql-client >/dev/null
+
+echo "== account"
+id "$RUNNER_USER" >/dev/null 2>&1 || adduser --disabled-password --gecos "" "$RUNNER_USER" >/dev/null
+passwd -l "$RUNNER_USER" >/dev/null
+for g in docker sudo adm users lxd; do gpasswd -d "$RUNNER_USER" "$g" >/dev/null 2>&1 || true; done
+chmod 750 "/home/$RUNNER_USER"
+grep -q "^$RUNNER_USER:" /etc/subuid || usermod --add-subuids 200000-265535 --add-subgids 200000-265535 "$RUNNER_USER"
+U=$(id -u "$RUNNER_USER")
+
+echo "== fixed-size area $AREA ($AREA_SIZE)"
+if [[ ! -f $AREA_IMG ]]; then
+  fallocate -l "$AREA_SIZE" "$AREA_IMG"; chmod 600 "$AREA_IMG"; mkfs.ext4 -q -F -L i2hub-runner "$AREA_IMG"
+fi
+install -d -m 750 "$AREA"
+grep -q "$AREA_IMG" /etc/fstab || echo "$AREA_IMG $AREA ext4 loop,nodev,nosuid 0 2" >> /etc/fstab
+mountpoint -q "$AREA" || mount "$AREA"
+chown "$RUNNER_USER:$RUNNER_USER" "$AREA"; chmod 750 "$AREA"
+install -d -o "$RUNNER_USER" -g "$RUNNER_USER" -m 700 "$AREA/docker" "$AREA/work"
+install -d -o "$RUNNER_USER" -g "$RUNNER_USER" -m 750 "$AREA/hooks" "$AREA/actions-runner"
+
+echo "== CPU and memory limits"
+install -d "/etc/systemd/system/user-$U.slice.d"
+cat > "/etc/systemd/system/user-$U.slice.d/50-i2hub-limits.conf" <<EOF
+[Slice]
+CPUQuota=$CPU_QUOTA
+MemoryMax=$MEM_MAX
+MemorySwapMax=0
+TasksMax=4096
+EOF
+install -d /etc/systemd/system/user@.service.d
+cat > /etc/systemd/system/user@.service.d/delegate.conf <<EOF
+[Service]
+Delegate=cpu cpuset io memory pids
+EOF
+systemctl daemon-reload
+loginctl enable-linger "$RUNNER_USER"
+sleep 2
+
+echo "== rootless Docker for $RUNNER_USER"
+cat > /etc/apparmor.d/usr.bin.rootlesskit <<EOF
+abi <abi/4.0>,
+include <tunables/global>
+
+/usr/bin/rootlesskit flags=(unconfined) {
+  userns,
+  include if exists <local/usr.bin.rootlesskit>
+}
+EOF
+systemctl reload apparmor.service || systemctl restart apparmor.service
+install -d -o "$RUNNER_USER" -g "$RUNNER_USER" -m 700 "/home/$RUNNER_USER/.config" "/home/$RUNNER_USER/.config/docker"
+cat > "/home/$RUNNER_USER/.config/docker/daemon.json" <<EOF
+{
+  "data-root": "$AREA/docker",
+  "log-driver": "json-file",
+  "log-opts": { "max-size": "10m", "max-file": "2" }
+}
+EOF
+chown -R "$RUNNER_USER:$RUNNER_USER" "/home/$RUNNER_USER/.config"
+R="sudo -u $RUNNER_USER XDG_RUNTIME_DIR=/run/user/$U DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$U/bus"
+$R dockerd-rootless-setuptool.sh install >/dev/null
+$R DOCKER_HOST=unix:///run/user/$U/docker.sock docker info --format "rootless docker: root={{.DockerRootDir}}"
+
+echo "== firewall: $RUNNER_USER cannot reach Docker or private networks"
+F=/etc/ufw/before.rules
+if ! grep -q "i2hub-runner-isolation" "$F"; then
+  cp -p "$F" "/root/before.rules.$(date +%s).bak"
+  python3 - "$F" "$U" <<'P'
+import sys
+p, uid = sys.argv[1], sys.argv[2]
+s = open(p).read()
+rules = f"""# i2hub-runner-isolation: the CI account (uid {uid}) may not reach Docker/private networks
+-A ufw-before-output -m owner --uid-owner {uid} -d 172.16.0.0/12 -j REJECT
+-A ufw-before-output -m owner --uid-owner {uid} -d 192.168.0.0/16 -j REJECT
+-A ufw-before-output -m owner --uid-owner {uid} -d 10.0.0.0/8 -j REJECT
+"""
+i = s.rindex("COMMIT")
+open(p, "w").write(s[:i] + rules + "\n" + s[i:])
+P
+fi
+ufw reload >/dev/null
+
+echo "== GitHub runner program"
+D="$AREA/actions-runner"
+if [[ ! -x $D/run.sh ]]; then
+  J=$(curl -fsSL https://api.github.com/repos/actions/runner/releases/latest)
+  V=$(printf '%s' "$J" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"].lstrip("v"))')
+  SUM=$(printf '%s' "$J" | python3 -c 'import json,sys,re; m=re.search(r"BEGIN SHA linux-x64 -->\s*([0-9a-f]{64})", json.load(sys.stdin)["body"]); print(m.group(1) if m else "")')
+  [[ -n $SUM ]] || { echo "No checksum in the release notes; stopping." >&2; exit 1; }
+  T=$(mktemp -d); curl -fsSL -o "$T/runner.tgz" "https://github.com/actions/runner/releases/download/v$V/actions-runner-linux-x64-$V.tar.gz"
+  [[ $(sha256sum "$T/runner.tgz" | cut -c1-64) == "$SUM" ]] || { echo "Checksum mismatch; stopping." >&2; rm -rf "$T"; exit 1; }
+  sudo -u "$RUNNER_USER" tar -xzf "$T/runner.tgz" -C "$D"; rm -rf "$T"
+  "$D/bin/installdependencies.sh" >/dev/null
+  echo "runner $V installed (checksum OK)"
+fi
+
+echo "== clean-up before and after every job"
+cat > "$AREA/hooks/clean.sh" <<EOF
+#!/usr/bin/env bash
+# Removes ONLY this account's own containers, networks and volumes.
+export DOCKER_HOST=unix:///run/user/$U/docker.sock
+docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1 || true
+docker network prune -f >/dev/null 2>&1 || true
+docker volume prune -af >/dev/null 2>&1 || true
+docker image prune -af --filter "until=168h" >/dev/null 2>&1 || true
+echo "runner clean-up done"
+EOF
+chown "$RUNNER_USER:$RUNNER_USER" "$AREA/hooks/clean.sh"; chmod 750 "$AREA/hooks/clean.sh"
+cat > "$D/.env" <<EOF
+DOCKER_HOST=unix:///run/user/$U/docker.sock
+ACTIONS_RUNNER_HOOK_JOB_STARTED=$AREA/hooks/clean.sh
+ACTIONS_RUNNER_HOOK_JOB_COMPLETED=$AREA/hooks/clean.sh
+EOF
+chown "$RUNNER_USER:$RUNNER_USER" "$D/.env"
+
+echo "== service (inside the account's limits)"
+install -d -o "$RUNNER_USER" -g "$RUNNER_USER" "/home/$RUNNER_USER/.config/systemd/user"
+cat > "/home/$RUNNER_USER/.config/systemd/user/actions-runner.service" <<EOF
+[Unit]
+Description=GitHub Actions runner (i2hub, self-hosted)
+After=docker.service
+Wants=docker.service
+
+[Service]
+WorkingDirectory=$D
+ExecStart=$D/run.sh
+Restart=always
+RestartSec=10
+KillMode=process
+KillSignal=SIGTERM
+TimeoutStopSec=5min
+
+[Install]
+WantedBy=default.target
+EOF
+chown "$RUNNER_USER:$RUNNER_USER" "/home/$RUNNER_USER/.config/systemd/user/actions-runner.service"
+$R systemctl --user daemon-reload
+echo "done. Register the runner (see the top of this file), then: sudo bash $0 start"

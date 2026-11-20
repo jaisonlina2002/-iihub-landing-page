@@ -270,6 +270,8 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/feed/:postId/like': 'session',
   // Apply to a job or internship opening (opening type and "not your own post" checked in the service).
   'POST /api/feed/:postId/apply': 'session',
+  // The Apply tab: the applicant's details saved with the application (same checks as above).
+  'POST /api/feed/:postId/apply-with-details': 'session',
   'DELETE /api/feed/:postId/like': 'session',
   'POST /api/feed/:postId/reshare': 'session',
   'DELETE /api/feed/:postId/reshare': 'session',
