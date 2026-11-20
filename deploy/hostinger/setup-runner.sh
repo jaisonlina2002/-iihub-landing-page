@@ -40,7 +40,8 @@ if [[ "${1:-}" == "start" ]]; then
 fi
 
 export DEBIAN_FRONTEND=noninteractive
-apt-get install -y -qq uidmap slirp4netns dbus-user-session curl python3 >/dev/null
+# postgresql-client: the backend tests call psql, as GitHub-hosted machines provide it.
+apt-get install -y -qq uidmap slirp4netns dbus-user-session curl python3 postgresql-client >/dev/null
 
 echo "== account"
 id "$RUNNER_USER" >/dev/null 2>&1 || adduser --disabled-password --gecos "" "$RUNNER_USER" >/dev/null

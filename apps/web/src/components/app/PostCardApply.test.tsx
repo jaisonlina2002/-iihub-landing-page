@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import type { FeedPost } from '@/lib/api/feed';
 
+import OpeningApplyButton from './OpeningApplyButton';
 import PostCard from './PostCard';
 
 const applyToPost = jest.fn();
@@ -23,9 +24,30 @@ const base: FeedPost = {
   stats: { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false },
 } as unknown as FeedPost;
 
-const card = (overrides: Partial<FeedPost> = {}) => render(<PostCard post={{ ...base, ...overrides }} />);
+// The feed card no longer carries the one-click Apply (commit e613b7ea: the
+// card's Apply tab replaced it); the post's own page keeps it through
+// OpeningApplyButton, so the button is tested on its own here.
+const card = (overrides: Partial<FeedPost> = {}) => {
+  const post = { ...base, ...overrides };
+  return render(
+    <OpeningApplyButton
+      postId={post.id}
+      postType={post.postType}
+      accountType={post.accountType}
+      mine={post.mine}
+      applied={post.applied}
+    />,
+  );
+};
 
-describe('PostCard: the Apply button of an opening', () => {
+describe('PostCard: no one-click Apply in the card footer', () => {
+  it('shows no Apply button on an opening in the feed', () => {
+    render(<PostCard post={base} />);
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+  });
+});
+
+describe('OpeningApplyButton: the Apply button of an opening', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     applyToPost.mockResolvedValue({ applied: true, alreadyApplied: false });
