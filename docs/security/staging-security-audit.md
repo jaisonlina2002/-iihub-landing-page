@@ -74,7 +74,7 @@ Compose confirms it: only `caddy` has `ports:`; the databases publish none.
 | `src/notifications/notifications.gateway.ts` | Socket.IO `cors.origin` uses the allowlist; new `allowRequest` rejects a WebSocket upgrade from an unlisted origin. |
 | `src/post/attachments/upload-rate-limit.guard.ts` (new), `post-attachments.controller.ts`, `post.module.ts`, `rate-limit.constants.ts`, `rate-limit.service.ts` | Upload limit 20/min + 200/day per person, 429 with `Retry-After`, enforced before multer writes the file. |
 | `src/health/health.controller.ts` | Production `/health` body is status only; degraded dependencies are logged. |
-| `deploy/staging/Caddyfile` | `X-Robots-Tag: noindex, nofollow` and `-Via` on both hosts. Both hosts stay public. |
+| `infra/proxy/Caddyfile` | `X-Robots-Tag: noindex, nofollow` and `-Via` on both hosts. Both hosts stay public. |
 
 Tests: `cors-origins.spec` 4/4, `upload-rate-limit.guard.spec` 3/3,
 `health.controller.spec` 4/4, `rate-limit.service.spec` 9/9,

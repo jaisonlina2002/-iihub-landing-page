@@ -47,7 +47,7 @@ There are **two unrelated media systems**.
 
 | Media | Column | How it is made | Size cap (server) |
 |---|---|---|---|
-| Profile photo | `users.avatar_url` (text) | Browser resizes to 256×256 JPEG, sends a `data:image/...` string in JSON (`apps/web/src/lib/image/avatar.ts`) | 60,000 characters (`profile.constants.ts` `AVATAR_MAX_CHARS`) |
+| Profile photo | `users.avatar_url` (text) | Browser resizes to 256×256 JPEG, sends a `data:image/...` string in JSON (`frontend/src/lib/image/avatar.ts`) | 60,000 characters (`profile.constants.ts` `AVATAR_MAX_CHARS`) |
 | Profile cover | `users.cover_url` | Browser resizes to 1200×300, or a built-in preset id (`lib/profile/cover.ts`) | 250,000 characters |
 | Organisation and institution logo and cover | `organizations.logo_url`, `cover_url`; `institutions.logo_url`, `cover_url` | Same pattern; `PUT /api/org/profile/logo`, `PUT /api/org/profile/cover` | 60,000 / 250,000 characters (`organisation.constants.ts`) |
 | Google sign-in photo | `users.avatar_url` | Google's photo URL is stored (`google-auth.service.ts`), so it loads from Google | n/a |
@@ -56,7 +56,7 @@ These values are returned inside JSON by the feed, search (`people/search.servic
 
 ### 1.2 Files behind a storage interface
 
-`services/identity-access/src/storage/`:
+`backend/src/storage/`:
 
 - `ObjectStorage` interface: `put`, `move`, `exists`, `read`, `remove`, `list`. Its comment states an S3-compatible adapter can replace the local one without changing the callers.
 - `LocalObjectStorage`: files on disk. The root comes from `POST_ATTACHMENTS_DIR` (staging: `/app/media`, bind-mounted from `/srv/media`, a dedicated VM disk).
@@ -89,7 +89,7 @@ The code comments cite ClamAV as the intended scanner. None is integrated.
 Links are strings inside `posts.details` (JSONB):
 
 - The four hub fields: `documentPdfUrl`, `githubRepoUrl`, `googleDriveUrl`, `demoVideoUrl`.
-- Type-specific action links: `applyLink`, `registerLink`, plus `repo`, `results`, `archive`, `doi`, `deck`, `briefs` defined in `apps/web/src/lib/posts/post-schema.ts`.
+- Type-specific action links: `applyLink`, `registerLink`, plus `repo`, `results`, `archive`, `doi`, `deck`, `briefs` defined in `frontend/src/lib/posts/post-schema.ts`.
 
 Validation exists in the browser only (`^https?://\S+\.\S+`). The server only caps `details` at 50 KB. The author's "Save Repo URLs" edit (`lib/posts/nda.ts`) is written to **browser localStorage only** and never reaches the server. Videos are embedded in the browser (`videoEmbed()` in `CodeDocumentHub.tsx`), including Google Drive, which the confirmed requirements now exclude.
 
@@ -443,5 +443,5 @@ Official:
 
 Internal:
 
-- `docs/legal/india-privacy-baseline.md`, `docs/architecture/system-design.md`, `docs/deployment-rollback.md`, `docker-compose.staging.yml`
-- Code paths cited inline (`services/identity-access/src/...`, `apps/web/src/...`)
+- `docs/legal/india-privacy-baseline.md`, `docs/architecture/system-design.md`, `docs/deployment-rollback.md`, `infra/server/old-gcp-vm/docker-compose.staging.yml`
+- Code paths cited inline (`backend/src/...`, `frontend/src/...`)

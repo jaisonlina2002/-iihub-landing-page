@@ -59,8 +59,8 @@ feature" in the pull request. In short:
 
 ## Repo conventions
 
-- Backend: `services/identity-access` (NestJS + Prisma + Redis). Web:
-  `apps/web` (Next.js).
+- Backend: `backend` (NestJS + Prisma + Redis). Web:
+  `frontend` (Next.js).
 - Tests need `NODE_OPTIONS=--experimental-vm-modules` for the backend.
 - Web gates: `npx tsc --noEmit`, `npx jest`, `next lint`.
 - Money and post-visibility rules each live in **one** function — change them

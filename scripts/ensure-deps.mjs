@@ -6,8 +6,8 @@ import { dirname, join } from 'node:path';
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 
 const apps = [
-  ['api', join(root, 'services', 'identity-access')],
-  ['web', join(root, 'apps', 'web')],
+  ['api', join(root, 'backend')],
+  ['web', join(root, 'frontend')],
 ];
 
 let needsInstall = false;

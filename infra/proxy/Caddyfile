@@ -1,0 +1,92 @@
+# HTTPS for staging. Caddy gets and renews the Let's Encrypt certificates by
+# itself once the two hostnames resolve to the VM and ports 80/443 are open.
+# The names come from ~/i2hub-staging/.env (WEB_HOST, API_HOST, ACME_EMAIL).
+
+# HTTP/3 (QUIC) is switched off on purpose. Caddy advertises
+# `Alt-Svc: h3=":443"` by default, but the stack publishes TCP 80/443 only
+# (infra/server/old-gcp-vm/docker-compose.staging.yml: ports "80:80", "443:443" - no "443:443/udp"),
+# so a browser that believes the advertisement opens a UDP connection that can
+# never arrive. Chrome retries a failed GET on another protocol but never
+# retries a POST, so file uploads failed with "Cannot reach the API" while
+# every read worked. Re-enable h3 (and publish 443/udp plus the firewall rule)
+# only when QUIC is actually reachable.
+{
+	email {$ACME_EMAIL}
+	servers {
+		protocols h1 h2
+	}
+}
+
+# Both hosts stay public: the browser calls the API directly from the page.
+# Staging is not for search engines (test accounts, half-built pages), so every
+# response says noindex. `-Via` drops the "Via: 1.1 Caddy" header that names
+# the proxy. Security headers (HSTS, CSP, nosniff, frame-ancestors) are set by
+# the apps themselves: next.config.mjs for the site, main.ts for the API.
+{$WEB_HOST} {
+	encode gzip
+	log
+	header {
+		X-Robots-Tag "noindex, nofollow"
+		-Via
+	}
+	reverse_proxy web:3000
+}
+
+{$API_HOST} {
+	encode gzip
+	log
+	header {
+		X-Robots-Tag "noindex, nofollow"
+		-Via
+	}
+	# API_UPSTREAM: gateway:9080 on Hostinger (the gateway); unset = the API
+	# directly, as before. Switching back is one line in the compose file.
+	reverse_proxy {$API_UPSTREAM:core:4000}
+}
+
+# Public display sizes of images (docs/architecture/media/02-storage-infrastructure-cost.md §3.4).
+# A separate host so no I2HUB login cookie is ever sent with an image request.
+# Serves only /srv/media-public: each image folder's display/ sub-folder, read-only;
+# only WebP files, never a directory listing. Paths carry a version, so a
+# changed image always has a new URL and the long cache is safe.
+{$MEDIA_HOST} {
+	log
+	# Hotlinking: other websites may not embed our images (bandwidth costs,
+	# and copies of people's photos on unknown pages). Requests with no
+	# Referer (direct opens, apps, privacy-minded browsers) and from our own
+	# site are allowed.
+	@hotlink {
+		header Referer *
+		not header Referer https://{$WEB_HOST}/*
+		not header Referer https://{$MEDIA_HOST}/*
+	}
+	respond @hotlink 403
+	@image path_regexp ^/(profile-photos|profile-covers|org-logos|org-covers|institution-logos|institution-covers|post-images)/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f-]{36}/[0-9]{1,7}/[0-9]{2,4}\.webp$
+	handle @image {
+		# Every image link carries an expiring signature (?e=...&s=...). The
+		# API checks it (one HMAC, no database) before a byte is served; a
+		# copied link stops working within two hours, an unsigned one at once.
+		forward_auth core:4000 {
+			uri /media/verify
+		}
+		root * /srv/media-public
+		header {
+			Content-Type "image/webp"
+			X-Content-Type-Options "nosniff"
+			Strict-Transport-Security "max-age=63072000; includeSubDomains"
+			Content-Security-Policy "default-src 'none'; sandbox"
+			Cross-Origin-Resource-Policy "cross-origin"
+			# Public images, never sent with cookies: any page may read them
+			# (the resume PDF builder redraws the photo on a canvas).
+			Access-Control-Allow-Origin "*"
+			Cache-Control "private, max-age=3600"
+			X-Robots-Tag "noindex, nofollow"
+			-Via
+			-Server
+		}
+		file_server
+	}
+	handle {
+		respond 404
+	}
+}

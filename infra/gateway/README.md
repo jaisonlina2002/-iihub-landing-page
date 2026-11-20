@@ -3,7 +3,7 @@
 Every request to the API host passes through APISIX:
 
 ```
-Browser → Caddy (HTTPS) → APISIX → identity-access (the API)
+Browser → proxy (Caddy, HTTPS) → gateway (APISIX) → core (the API)
 ```
 
 Today all paths go to the one API. When a container is split out (core,

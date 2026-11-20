@@ -16,7 +16,7 @@ cleanup() { docker rm -f "$P-api" "$P-apisix" >/dev/null 2>&1 || true; docker ne
 trap cleanup EXIT
 
 docker network create "$P" >/dev/null
-docker run -d --name "$P-api" --network "$P" --network-alias identity-access \
+docker run -d --name "$P-api" --network "$P" --network-alias core \
   -v "$PWD/infra/gateway/test/stub-api.js:/stub.js:ro" "$NODE_IMAGE" node /stub.js >/dev/null
 docker run -d --name "$P-apisix" --network "$P" \
   -v "$PWD/infra/gateway/config.yaml:/usr/local/apisix/conf/config.yaml:ro" \
