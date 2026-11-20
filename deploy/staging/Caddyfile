@@ -39,7 +39,9 @@
 		X-Robots-Tag "noindex, nofollow"
 		-Via
 	}
-	reverse_proxy identity-access:4000
+	# API_UPSTREAM: apisix:9080 on Hostinger (the gateway); unset = the API
+	# directly, as before. Switching back is one line in the compose file.
+	reverse_proxy {$API_UPSTREAM:identity-access:4000}
 }
 
 # Public display sizes of images (docs/architecture/media/02-storage-infrastructure-cost.md §3.4).

@@ -29,6 +29,9 @@ services:
       API_HOST: ${API_HOST:?Set API_HOST in .env}
       ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
       MEDIA_HOST: ${MEDIA_HOST:-media.staging.i2hub.in}
+      # The API host goes through the gateway. To bypass it (rollback), set
+      # identity-access:4000 here and run: docker compose up -d caddy
+      API_UPSTREAM: apisix:9080
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - /srv/i2hub/data/caddy/data:/data
@@ -45,7 +48,36 @@ services:
       - /srv/i2hub/media/images/post-images/display:/srv/media-public/post-images:ro
     depends_on:
       - web
+      - apisix
+    networks:
+      - i2hub-net
+
+  # API gateway (Apache APISIX, standalone). Caddy sends the API host here;
+  # APISIX routes every path to identity-access (infra/gateway/apisix.yaml in
+  # Git, copied to ./gateway by i2hub-deploy). No etcd, no Admin API, no port
+  # published: only Caddy reaches it.
+  apisix:
+    image: apache/apisix:3.20.0-debian
+    container_name: i2hub-apisix
+    restart: unless-stopped
+    volumes:
+      - ./gateway/config.yaml:/usr/local/apisix/conf/config.yaml:ro
+      - ./gateway/apisix.yaml:/usr/local/apisix/conf/apisix.yaml:ro
+    mem_limit: 512m
+    pids_limit: 512
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
       - identity-access
+    healthcheck:
+      # The image has no curl or wget: check that the gateway port answers.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9080' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     networks:
       - i2hub-net
 
@@ -112,9 +144,9 @@ services:
     environment:
       NODE_ENV: production
       PORT: 4000
-      # Behind Caddy: trust one proxy hop so request.ip is the real client and
-      # the per-IP rate limits do not collapse into one shared bucket.
-      TRUST_PROXY: "1"
+      # Behind Caddy and APISIX: trust two proxy hops so request.ip is the real
+      # client and the per-IP rate limits do not collapse into one shared bucket.
+      TRUST_PROXY: "2"
       # The browser calls the API from the web host, so CORS names it exactly.
       CORS_ORIGINS: https://${WEB_HOST:?Set WEB_HOST in .env}
       # Use hex passwords (openssl rand -hex 24) so no character needs URL

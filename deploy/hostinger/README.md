@@ -9,6 +9,7 @@ IP 189.72.159.167. It replaced the Google Cloud VM on 20 November 2026.
 |---|---|---|
 | `docker-compose.hostinger.yml` | `/srv/i2hub/config/staging/` | The staging stack. Same services and images as `docker-compose.staging.yml`; all data in folders under `/srv/i2hub`, outside the containers. |
 | `../staging/Caddyfile` | `/srv/i2hub/config/staging/` | HTTPS and the media host (shared with the old VM). |
+| `../../infra/gateway/*.yaml` | `/srv/i2hub/config/staging/gateway/` | The API gateway (APISIX): routes and settings. Copied by `i2hub-deploy`. |
 | `i2hub-deploy` | `/usr/local/sbin/i2hub-deploy` | The only command the `deploy` SSH key can run: pull, migrate, start, health checks. |
 | `setup-access.sh` | run once as root | Role-based access: `i2hub-subadmin`, `i2hub-dev`, the `i2hub` tool. |
 | `setup-runner.sh` | run once as root | The self-hosted GitHub Actions runner (label `i2hub`). |
@@ -42,3 +43,18 @@ written by `i2hub-deploy`) are on the server only, never in Git.
 
 GitHub → Actions → **Deploy to Staging** → branch `development` → type
 `deploy`. By hand on the server (same thing): `sudo i2hub-deploy <commit>`.
+
+## API gateway
+
+```
+Browser → Caddy (HTTPS) → APISIX → identity-access
+```
+
+Caddy sends the API host to `apisix:9080` (`API_UPSTREAM` in the compose
+file). Routes and limits: `infra/gateway/README.md`. Logs: `i2hub logs apisix`.
+
+**Bypass the gateway** (if it ever misbehaves): in
+`/srv/i2hub/config/staging/docker-compose.hostinger.yml` set
+`API_UPSTREAM: identity-access:4000` and `TRUST_PROXY: "1"`, then
+`docker compose --env-file .env --env-file images.env -f docker-compose.hostinger.yml up -d caddy identity-access`.
+The site keeps working without APISIX.
