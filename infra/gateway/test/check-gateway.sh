@@ -69,9 +69,13 @@ check "photo of 5 MB accepted"               200 "$(body 5000000 /api/media/imag
 check "resume of 5 MB accepted"              200 "$(body 5000000 /api/profile/resume)"
 check "logo of 5 MB accepted"                200 "$(body 5000000 /api/org/logo)"
 
-# Failover: core down, the gateway answers 502 at once; core back, traffic flows.
+# Failover: core down, the gateway answers at once with 502 (address known,
+# nothing listening) or 503 (name gone from Docker DNS; re-resolved every 5 s,
+# config.yaml dns_resolver_valid); core back, traffic flows.
 docker stop "$P-core" >/dev/null
-check "core down: gateway answers 502"        502 "$(code "$G/api/auth/me")"
+down="$(code "$G/api/auth/me")"
+case "$down" in 502|503) down=502-or-503 ;; esac
+check "core down: gateway answers 502/503"    502-or-503 "$down"
 docker start "$P-core" >/dev/null
 back=000; for _ in $(seq 1 20); do back="$(code "$G/api/auth/me")"; [ "$back" = 200 ] && break; sleep 2; done
 check "core back: traffic flows again"        200 "$back"
