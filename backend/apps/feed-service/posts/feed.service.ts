@@ -1,4 +1,4 @@
-import { type PostImageView, PostImagesService } from '../post/images/post-images.service';
+import { type PostImageView, PostImagesService } from '../../post-service/post/images/post-images.service';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';

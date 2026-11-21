@@ -1,4 +1,4 @@
-import { MediaStoreModule } from '../media-store/media-store.module';
+import { MediaStoreModule } from '../../media-service/media-store/media-store.module';
 import { PostImagesController } from './images/post-images.controller';
 import { PostImagesService } from './images/post-images.service';
 import { randomUUID } from 'node:crypto';
