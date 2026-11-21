@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Fails when a folder that people navigate into has no README.md.
 // Every such README says what the folder is for and what is inside it.
-// CI runs this in "Detect changes"; run it locally with: node scripts/check-readmes.mjs
+// CI runs this as its first step ("Every folder has a README"); run it locally with: node scripts/check-readmes.mjs
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 

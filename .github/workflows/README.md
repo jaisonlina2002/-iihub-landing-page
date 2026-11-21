@@ -6,7 +6,7 @@ The two GitHub Actions workflows. Both run on the I2HUB self-hosted runner, so t
 
 | Name | What it is |
 |---|---|
-| `ci.yml` | CI POLICY (2026-10-08): runs ONLY for main, development and milestone/* branches - feature/* pushes get no CI (saves runner time). |
+| `ci.yml` | CI for main, development and milestone-* (and by hand for any branch). One job, so runs go first come, first served on the one runner: each run waits until the previous one has finished; nothing is cancelled. Runs only the parts whose files changed. |
 | `deploy.yml` | Runs only when started by hand (workflow_dispatch), only from development. |
 
 
