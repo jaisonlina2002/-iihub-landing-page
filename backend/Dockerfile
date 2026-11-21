@@ -1,16 +1,22 @@
+# Build from the REPO ROOT (docker build -f backend/Dockerfile .): the image
+# needs backend/ and the database schema in database/postgres/. Inside the image
+# the backend is /app and the schema /database/postgres, the same neighbours as
+# in the repo. /backend points at /app, so the path Prisma generates its client
+# to (relative to the schema) works in both places.
 FROM node:24-alpine AS base
 
 WORKDIR /app
+RUN ln -s /app /backend
 
-COPY package*.json prisma.config.ts ./
-COPY prisma ./prisma
+COPY backend/package*.json backend/prisma.config.ts ./
+COPY database/postgres /database/postgres
 
 RUN npm ci
 
 
 FROM base AS development
 
-COPY . .
+COPY backend/ .
 
 EXPOSE 4000
 
@@ -19,7 +25,7 @@ CMD ["npm", "run", "start:dev"]
 
 FROM base AS builder
 
-COPY . .
+COPY backend/ .
 
 RUN npm run build
 
@@ -27,13 +33,14 @@ RUN npm run build
 FROM node:24-alpine AS production
 
 WORKDIR /app
+RUN ln -s /app /backend
 
 ENV NODE_ENV=production
 ENV PORT=4000
 
-COPY package*.json prisma.config.ts ./
+COPY backend/package*.json backend/prisma.config.ts ./
 
-COPY prisma ./prisma
+COPY database/postgres /database/postgres
 
 RUN npm ci --omit=dev --ignore-scripts
 

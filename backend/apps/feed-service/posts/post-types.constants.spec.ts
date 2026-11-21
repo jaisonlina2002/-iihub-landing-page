@@ -23,7 +23,10 @@ import {
 // resolves src/. This suite runs in ESM mode, so there is no __dirname here.
 const MIGRATION = path.resolve(
   process.cwd(),
-  'prisma',
+  '..',
+  'database',
+  'postgres',
+  'baseline',
   'migrations',
   '20261118120000_add_event_post_type',
   'migration.sql',

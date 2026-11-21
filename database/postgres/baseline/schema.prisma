@@ -1,6 +1,6 @@
 generator client {
   provider            = "prisma-client"
-  output              = "../libs/database/generated/prisma"
+  output              = "../../../backend/libs/database/generated/prisma"
   moduleFormat        = "cjs"
   importFileExtension = ""
   previewFeatures     = ["partialIndexes"]

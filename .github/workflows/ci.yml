@@ -118,6 +118,7 @@ jobs:
             [ -z "$f" ] && continue
             case "$f" in
               backend/*|services/identity-access/*)            backend=true ;;   # old path: branches cut before the move
+              database/postgres/*)                             backend=true ;;   # schema and migrations
               frontend/*|apps/web/*)                           frontend=true ;;
               infra/gateway/*)                                 gateway=true ;;
               docker-compose.yml)                              backend=true; frontend=true; gateway=true ;;

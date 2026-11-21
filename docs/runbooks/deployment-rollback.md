@@ -85,7 +85,7 @@ sudo i2hub-alert status                        # all checks OK
    `_prisma_migrations` table.
 2. If the old code still works with the new schema (an added column or table),
    leave the schema; just roll the code back.
-3. If not, each migration folder in `backend/prisma/migrations/` that changed
+3. If not, each migration folder in `database/postgres/baseline/migrations/` that changed
    existing data has a `down.sql`. Run it by hand as root, in reverse order,
    after reading it, then delete that migration's row from `_prisma_migrations`.
 4. Data lost or damaged: restore from a backup. **Nightly off-server backups are

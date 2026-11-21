@@ -1,6 +1,6 @@
 # compose
 
-The Docker Compose file for the Hostinger staging server and the example of its settings file. (The local development compose file stays at the repo root.)
+Docker Compose files that run on servers: the Hostinger staging stack and the example of its settings file. The local development stack is docker-compose.yml at the repo root, so docker compose up works from there.
 
 ## What is inside
 

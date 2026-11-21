@@ -119,17 +119,18 @@ jobs:
       # of its source folder (plus, for the web, the build arguments baked into
       # the bundle). Same key = byte-for-byte the same input, so the existing
       # image is reused under the new SHA instead of being built again.
+      # Built from the repo root: the image needs backend/ and the schema in
+      # database/postgres/, so both trees make up the reuse key.
       - name: Build and push the API image (skipped if its source is unchanged)
-        working-directory: backend
         run: |
           set -euo pipefail
-          key="$(git rev-parse HEAD:backend | cut -c1-16)"
+          key="$(printf '%s|%s' "$(git rev-parse HEAD:backend)" "$(git rev-parse HEAD:database/postgres)" | sha256sum | cut -c1-16)"
           image="$PREFIX/backend"
           if docker buildx imagetools inspect "$image:src-$key" >/dev/null 2>&1; then
             docker buildx imagetools create -t "$image:$SHA" "$image:src-$key"
             echo "API source unchanged: reused $image:src-$key as $image:$SHA"
           else
-            docker build --target production -t "$image:$SHA" -t "$image:src-$key" .
+            docker build -f backend/Dockerfile --target production -t "$image:$SHA" -t "$image:src-$key" .
             docker push "$image:$SHA"
             docker push "$image:src-$key"
             echo "Built and pushed $image:$SHA"

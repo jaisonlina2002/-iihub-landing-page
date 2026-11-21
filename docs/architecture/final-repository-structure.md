@@ -535,6 +535,8 @@ backend/
 
 ### 4.1 Why the schema stays in `backend/prisma` [V]
 
+> **Changed 21 Nov 2026:** the schema and migrations moved to `database/postgres/baseline/`, as the system design asks. The backend image is now built from the repo root (`docker build -f backend/Dockerfile .`), which removes the reason below.
+
 - **The image needs it.** The API Dockerfile runs `COPY prisma ./prisma` and `prisma.config.ts` in both the build and production stages.
 - **Install generates from it.** `postinstall: prisma generate` reads it.
 - **Migrations run from the image.** The deploy runs `npx prisma migrate deploy` inside the API container.
