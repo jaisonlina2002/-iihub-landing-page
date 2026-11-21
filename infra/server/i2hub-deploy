@@ -124,6 +124,17 @@ wait_for() {  # name, command
   echo "$1 never became healthy. Last logs:"; $C logs --tail=50 "$1"; return 1
 }
 for svc in core async; do wait_for "$svc" http://localhost:4000/health; done
+# Containers without a web server of their own (nats, databases): Docker's
+# health check must say healthy, and nothing may be restarting.
+wait_docker_healthy() {
+  for i in $(seq 1 30); do
+    bad=$(docker ps -a --filter name=i2hub- --format '{{.Names}} {{.Status}}' | grep -E 'Restarting|unhealthy|Exited|health: starting' || true)
+    [[ -z $bad ]] && { echo "all containers healthy after $i check(s)."; return 0; }
+    sleep 5
+  done
+  echo "containers not healthy:"; echo "$bad"; return 1
+}
+wait_docker_healthy
 wait_for web http://127.0.0.1:3000/
 # The whole path the proxy uses: through the gateway to the API (from the web container,
 # which has wget and sits on the same network).

@@ -255,7 +255,7 @@ services:
     image: nats:2.10-alpine
     container_name: i2hub-nats
     restart: unless-stopped
-    command: ["--jetstream", "--store_dir", "/data", "--auth", "${NATS_TOKEN:?Set NATS_TOKEN in .env}", "--http_port", "8222", "--max_payload", "1MB"]
+    command: ["--jetstream", "--store_dir", "/data", "--auth", "${NATS_TOKEN:?Set NATS_TOKEN in .env}", "--http_port", "8222"]
     volumes:
       - /srv/i2hub/data/nats:/data
     mem_limit: 256m
