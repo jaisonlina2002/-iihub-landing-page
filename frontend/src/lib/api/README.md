@@ -13,6 +13,7 @@ One file per backend area: the functions that call the API and the types of what
 | `alerts.ts` | Exports `AlertConditions`, `Alert`, `AlertList`, `Place`, `PlaceKind`... |
 | `api-error.ts` | Exports `normalizeApiError` |
 | `applications.ts` | Applications between individuals and entity posts: what the detail page renders, the individual's own list, and the receiving org/institution's list. |
+| `associations.ts` | A person's institution links and the institution side: requests, invites, the Student Directory and student details. |
 | `auth.ts` | Internal API client for the auth flows. |
 | `client.ts` | Exports `API_BASE_URL`, `resolveTimeoutMs`, `ApiError`, `isApiError`, `getErrorMessage`... |
 | `document-access.ts` | Exports `AttachmentAccess`, `AccessRequestStatus`, `AccessDecision`, `AccessRequest`, `AccessStatus`... |

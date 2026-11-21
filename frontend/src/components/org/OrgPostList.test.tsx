@@ -110,13 +110,16 @@ describe('OrgPostList', () => {
       expect(screen.getByText('0 published posts')).toBeInTheDocument();
     });
 
-    it('highlights My posts in the sidebar', async () => {
+    it('is Our posts for an organisation, highlighted in the sidebar', async () => {
       mockedPublished.mockResolvedValue({ posts: [], total: 0 });
       render(<OrgPostList mode="published" />);
 
       await screen.findByText(/Nothing published yet/);
+      expect(screen.getByRole('heading', { level: 1, name: 'Our posts' })).toBeInTheDocument();
       const nav = screen.getByRole('navigation', { name: 'Organisation dashboard' });
-      expect(within(nav).getByRole('link', { name: 'My posts' })).toHaveAttribute('aria-current', 'page');
+      expect(within(nav).getByRole('link', { name: 'Our posts' })).toHaveAttribute('aria-current', 'page');
+      expect(within(nav).queryByRole('link', { name: 'My posts' })).toBeNull();
+      expect(within(nav).queryByRole('link', { name: 'Feed' })).toBeNull();
     });
   });
 

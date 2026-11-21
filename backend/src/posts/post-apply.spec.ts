@@ -18,6 +18,8 @@ function setup(opts: { postType?: string; authorId?: string; existing?: boolean;
   const applications: Application[] = [];
   if (opts.existing) applications.push({ postId: POST, applicantId: APPLICANT });
   const prisma = {
+    // The viewer's institution scope (post-visibility): none, so every post read here is public.
+    institutionAssociation: { findMany: async () => [] }, institutionMember: { findMany: async () => [] },
     post: {
       findFirst: jest.fn(async () => ({
         id: POST,

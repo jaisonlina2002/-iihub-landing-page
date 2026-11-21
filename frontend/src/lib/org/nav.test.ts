@@ -9,12 +9,11 @@ const hrefsOf = (kind?: OrgKind) =>
 /** The pages the workspace sidebar can actually open, in sidebar order. */
 const BUILT_PAGES = [
   '/org/dashboard',
-  '/feed',
+  '/org/posts',
   '/org/profile',
   '/org/verification',
   '/org/people',
   '/create',
-  '/org/posts',
   '/org/drafts',
   '/org/applications',
   '/org/settings/account',
@@ -47,8 +46,8 @@ describe('orgNavFor', () => {
       '/feed',
       '/org/profile',
       '/org/departments',
-      '/org/courses',
       '/org/verification',
+      '/org/students',
       '/org/people',
       '/create',
       '/org/posts',
@@ -59,18 +58,36 @@ describe('orgNavFor', () => {
     ]);
   });
 
-  it('keeps Departments and Courses under the institution profile, with institution wording', () => {
+  it('keeps Departments & courses (one item) under the institution profile, with institution wording', () => {
     const profile = orgNavFor('institution').find((group) => group.key === 'profile');
     expect(profile?.items.map((item) => item.label)).toEqual([
       'Institution profile',
-      'Departments',
-      'Courses & programmes',
+      'Departments & courses',
       'Verification status',
       'Institution documents',
     ]);
     const labels = itemsOf('institution').map((item) => item.label);
     expect(labels).not.toContain('Organisation profile');
-    expect(labels).toContain('Students & alumni');
+    expect(labels).toContain('Students');
+    expect(labels).toContain('Profile links');
+  });
+
+  it('gives an organisation Our posts in place of Feed, with no second My posts', () => {
+    const items = itemsOf('organization');
+    const overview = orgNavFor('organization').find((group) => group.key === 'overview');
+    expect(overview?.items.map((item) => item.label)).toEqual(['Dashboard', 'Our posts']);
+    expect(items.filter((item) => item.href === '/org/posts')).toHaveLength(1);
+    expect(items.map((item) => item.label)).not.toContain('Feed');
+    expect(items.map((item) => item.label)).not.toContain('My posts');
+    const posts = orgNavFor('organization').find((group) => group.key === 'posts');
+    expect(posts?.items.map((item) => item.label)).toEqual(['Create post', 'Drafts']);
+  });
+
+  it('leaves the institution sidebar with Feed and My posts', () => {
+    const labels = itemsOf('institution').map((item) => item.label);
+    expect(labels).toContain('Feed');
+    expect(labels).toContain('My posts');
+    expect(labels).not.toContain('Our posts');
   });
 
   it('leaves the organisation sidebar exactly as it was', () => {

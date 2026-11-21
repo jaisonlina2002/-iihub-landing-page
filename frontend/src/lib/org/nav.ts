@@ -45,7 +45,9 @@ const BASE_NAV: readonly OrgNavGroup[] = [
     label: 'Overview',
     items: [
       { key: 'dashboard', label: 'Dashboard', icon: ICON.network, href: '/org/dashboard' },
-      { key: 'feed', label: 'Feed', icon: ICON.chat, href: '/feed' },
+      // The organisation's own published posts (all types). The community feed
+      // stays one click away: the I2HUB logo in the top bar opens /feed.
+      { key: 'our-posts', label: 'Our posts', icon: ICON.file, href: '/org/posts' },
     ],
   },
   {
@@ -73,7 +75,6 @@ const BASE_NAV: readonly OrgNavGroup[] = [
     label: 'Posts & activities',
     items: [
       { key: 'create', label: 'Create post', icon: ICON.plus, href: '/create' },
-      { key: 'my-posts', label: 'My posts', icon: ICON.file, href: '/org/posts' },
       { key: 'drafts', label: 'Drafts', icon: ICON.edit, href: '/org/drafts' },
     ],
   },
@@ -125,8 +126,8 @@ const INSTITUTION_NAV: readonly OrgNavGroup[] = [
     label: 'Profile',
     items: [
       { key: 'profile', label: 'Institution profile', icon: ICON.edit, href: '/org/profile' },
-      { key: 'departments', label: 'Departments', icon: ICON.database, href: '/org/departments' },
-      { key: 'courses', label: 'Courses & programmes', icon: ICON.academic, href: '/org/courses' },
+      // One home for both: departments as cards, each opening its courses (UG / PG / Doctorate).
+      { key: 'departments', label: 'Departments & courses', icon: ICON.database, href: '/org/departments' },
       { key: 'verification', label: 'Verification status', icon: ICON.badge, href: '/org/verification' },
       { key: 'documents', label: 'Institution documents', icon: ICON.file, pending: ORG_PENDING.documents },
     ],
@@ -135,9 +136,10 @@ const INSTITUTION_NAV: readonly OrgNavGroup[] = [
     key: 'students',
     label: 'Students',
     items: [
-      // Everyone who lists the institution on their profile; the consent-based
-      // student directory replaces this page in step 3.
-      { key: 'people', label: 'Students & alumni', icon: ICON.user, href: '/org/people' },
+      // Confirmed associations (both sides agreed), requests and invites.
+      { key: 'students', label: 'Students', icon: ICON.academic, href: '/org/students' },
+      // Everyone who names the institution on their profile (self-declared).
+      { key: 'people', label: 'Profile links', icon: ICON.user, href: '/org/people' },
     ],
   },
   {

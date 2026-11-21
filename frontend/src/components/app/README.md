@@ -7,6 +7,7 @@ The app frame and the shared building blocks of the signed-in app: shell, menus,
 | Name | What it is |
 |---|---|
 | `ActivityLog.tsx` | Component: activity log. |
+| `AnnouncementBanner.tsx` | Component: announcement banner. |
 | `AppShell.tsx` | Component: app shell. |
 | `ApplyButton.tsx` | Component: apply button. |
 | `AttachmentList.tsx` | Component: attachment list. |

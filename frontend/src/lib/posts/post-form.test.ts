@@ -1,6 +1,8 @@
 import {
   bodyFieldFor,
   descriptionText,
+  iconForType,
+  typesForAccount,
   validateDraft,
   validatePublish,
 } from './post-form';
@@ -92,5 +94,17 @@ describe('composer description rule', () => {
     expect(bodyFieldFor('freelance_gig')).toBe('scope');
     expect(bodyFieldFor('ug_stem_project')).toBeNull();
     expect(bodyFieldFor('problem_statement')).toBeNull();
+  });
+});
+
+describe('typesForAccount', () => {
+  const types = [{ id: 'hackathon' }, { id: 'announcement' }];
+  it('keeps Announcement for an institution only', () => {
+    expect(typesForAccount(types, 'institution').map((t) => t.id)).toEqual(['hackathon', 'announcement']);
+    expect(typesForAccount(types, 'organization').map((t) => t.id)).toEqual(['hackathon']);
+    expect(typesForAccount(types, 'individual').map((t) => t.id)).toEqual(['hackathon']);
+  });
+  it('draws it with the megaphone', () => {
+    expect(iconForType('announcement')).toBe('megaphone');
   });
 });

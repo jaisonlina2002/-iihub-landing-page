@@ -17,6 +17,7 @@ The pages. Each folder is a URL (Next.js App Router): the folder name is the pat
 | `forgot-password/` | Page /forgot-password: asking for a password reset code. |
 | `google/` | Pages for Google sign-in (confirming the account after Google sends the person back). |
 | `institution/` | Page /institution/<slug>: an institution's public page. |
+| `institutions/` | Page /institutions: the person's own institution links (My institutions). |
 | `invite/` | Page /invite/<token>: accepting an invitation to join an organisation. |
 | `login/` | Page /login: sign-in for people. |
 | `network/` | Page /network: connections, invitations and suggestions. |

@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { OrgWorkspaceSkeleton } from '@/components/app/PageSkeletons';
 import { TYPE_LABELS, VerifiedBadge, initials, pagePath } from '@/components/org/OrgPage';
 import OrgShell from '@/components/org/OrgShell';
+import PatentStatsForm from '@/components/org/academic/PatentStats';
 import { OrgProfileError, getOrgProfile, type OrgProfileView } from '@/lib/api/orgProfile';
 import { displayMessage } from '@/lib/api/user-message';
 import { orgPreview } from '@/lib/org/preview';
@@ -226,6 +227,9 @@ export default function OrgProfilePage() {
           </Field>
         </Section>
       </div>
+
+      {/* Institutions report their patent figures here; the dashboard shows them. */}
+      {isOrg ? null : <PatentStatsForm />}
 
       <p className="text-xs text-slate-500">
         Logo upload, registration number, country and a contact phone number are not part of the profile yet.

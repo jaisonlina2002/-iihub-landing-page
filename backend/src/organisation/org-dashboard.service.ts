@@ -117,6 +117,11 @@ export interface OrgDashboardView {
    * the number is shown, never who.
    */
   people: { current: number; past: number };
+  /**
+   * Institutions only (null for organisations): confirmed associations and
+   * those waiting for an answer, from the trigger-kept counters.
+   */
+  associations: { active: number; pending: number } | null;
   /** New activity per day for the last DASHBOARD_TREND_DAYS days. */
   trend: DashboardTrendDay[];
   /** The last 7 days against the 7 before them, from the trend. */
@@ -315,6 +320,10 @@ export class OrgDashboardService {
       followers: accountType === 'organization' ? Number(stats?.followers ?? 0) : null,
       applications: { total: stats?.applications ?? 0, pending: stats?.applicationsPending ?? 0 },
       people: { current: stats?.peopleCurrent ?? 0, past: stats?.peoplePast ?? 0 },
+      associations:
+        accountType === 'institution'
+          ? { active: stats?.associationsActive ?? 0, pending: stats?.associationsPending ?? 0 }
+          : null,
       trend,
       week,
       topPosts,

@@ -6,7 +6,9 @@ Components of the organisation and institution workspace.
 
 | Name | What it is |
 |---|---|
+| `academic/` | Institution workspace: departments, courses and patent statistics. |
 | `dashboard/` | The organisation dashboard: counts, charts and live figures. |
+| `JoinInstitutionBar.tsx` | Component: join institution bar. |
 | `LogoCard.tsx` | Component: logo card. |
 | `OrgFeedCards.tsx` | Component: org feed cards. |
 | `OrgFeedPanels.tsx` | Component: org feed panels. |
@@ -20,6 +22,7 @@ Components of the organisation and institution workspace.
 | `PeopleTab.tsx` | Component: people tab. |
 | `PublicOrgPage.tsx` | Component: public org page. |
 | `org-session.tsx` | Keeps the organisation workspace session and passes it to its pages. |
+| `students/` | Institution workspace: the Student Directory. |
 
 Tests: 9 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 

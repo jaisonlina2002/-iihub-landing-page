@@ -65,8 +65,9 @@ export class FeedController {
 
   /** Published posts in total and per domain, for the filter pills' counts. */
   @Get('counts')
-  counts() {
-    return this.feed.counts();
+  counts(@CurrentSession() session: SessionPrincipal) {
+    // Counted with the reader's own visibility (institution-only posts included only where they may read them).
+    return this.feed.counts(session.userId);
   }
 
   @Get(':postId')

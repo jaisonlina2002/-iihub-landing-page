@@ -6,6 +6,7 @@ import AppShell from '@/components/app/AppShell';
 import { OrgPostRowsSkeleton } from '@/components/app/PageSkeletons';
 import { SkeletonLine } from '@/components/ui/Skeleton';
 import OrgWorkspace from '@/components/org/OrgWorkspace';
+import { useOrgKind } from '@/components/org/org-session';
 import { formatDate } from '@/lib/org/status';
 import { displayMessage } from '@/lib/api/user-message';
 import {
@@ -80,6 +81,7 @@ function Row({ post, mode }: { post: PostRecord | PublishedPostRecord; mode: Mod
       <p className="mt-0.5 text-xs text-slate-500">
         {type}
         {published.publishedAt ? ` · Published ${formatDate(published.publishedAt)}` : ''}
+        {published.audience === 'institution' ? ' · Institution-only' : ''}
       </p>
       <p className="mt-1 text-xs text-slate-600">
         {published.likes} likes · {published.comments} reviews · {published.reshares} reshares
@@ -89,7 +91,11 @@ function Row({ post, mode }: { post: PostRecord | PublishedPostRecord; mode: Mod
 }
 
 export default function OrgPostList({ mode }: { mode: Mode }) {
-  const copy = COPY[mode];
+  const kind = useOrgKind();
+  // An organisation reaches this page as "Our posts" (its sidebar); an
+  // institution's sidebar still calls it "My posts".
+  const copy =
+    mode === 'published' && kind !== 'institution' ? { ...COPY.published, title: 'Our posts' } : COPY[mode];
   const [page, setPage] = useState(0);
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<PostsError | null>(null);

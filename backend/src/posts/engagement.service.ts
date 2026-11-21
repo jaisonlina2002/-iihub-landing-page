@@ -4,6 +4,10 @@ import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/notification-types';
+import { canViewAudience, viewerScope } from './post-visibility';
+
+/** An institution-only post cannot be reshared outside the institution. */
+export const RESHARE_NOT_ALLOWED = 'This post is for the institution’s members only and cannot be reshared.';
 
 /** The first words of a comment, on one line, for the notification preview. */
 export function previewOf(text: string, max = 140): string {
@@ -205,7 +209,7 @@ export class EngagementService {
   }
 
   async setLike(viewerId: string, postId: string, on: boolean): Promise<PostStats> {
-    const post = await this.requirePublished(postId);
+    const post = await this.requirePublished(postId, viewerId);
     if (on) {
       await this.prisma.postLike.upsert({
         where: { postId_userId: { postId, userId: viewerId } },
@@ -220,8 +224,10 @@ export class EngagementService {
   }
 
   async setReshare(viewerId: string, postId: string, on: boolean): Promise<PostStats> {
-    await this.requirePublished(postId);
+    const post = await this.requirePublished(postId, viewerId);
     if (on) {
+      // A reshare shows the post to the resharer's audience; an institution-only post stays inside.
+      if (post.audience !== 'public') throw new BadRequestException(RESHARE_NOT_ALLOWED);
       await this.prisma.postReshare.upsert({
         where: { postId_userId: { postId, userId: viewerId } },
         create: { postId, userId: viewerId },
@@ -244,7 +250,7 @@ export class EngagementService {
     cursor?: string,
     limit?: number,
   ): Promise<{ comments: CommentView[]; nextCursor: string | null }> {
-    await this.requirePublished(postId);
+    await this.requirePublished(postId, viewerId);
     const take = pageSize(limit);
     const after = decodeCursor(cursor);
     const rows = await this.prisma.postComment.findMany({
@@ -278,7 +284,7 @@ export class EngagementService {
     cursor?: string,
     limit?: number,
   ): Promise<{ replies: CommentView[]; nextCursor: string | null }> {
-    await this.requirePublished(postId);
+    await this.requirePublished(postId, viewerId);
     const root = await this.prisma.postComment.findFirst({
       where: { id: commentId, postId, rootId: null },
       select: { id: true },
@@ -318,7 +324,7 @@ export class EngagementService {
     text: string,
     parentId?: string | null,
   ): Promise<{ comment: CommentView }> {
-    const post = await this.requirePublished(postId);
+    const post = await this.requirePublished(postId, viewerId);
     const body = (text ?? '').trim();
     if (body.length === 0) throw new BadRequestException('Write something before posting.');
     if (body.length > COMMENT_MAX) {
@@ -375,7 +381,7 @@ export class EngagementService {
     parentCommentId: string,
     text: string,
   ): Promise<{ comment: CommentView }> {
-    const post = await this.requirePublished(postId);
+    const post = await this.requirePublished(postId, viewerId);
     const body = (text ?? '').trim();
     if (body.length === 0) throw new BadRequestException('Write something before posting.');
     if (body.length > COMMENT_MAX) {
@@ -566,14 +572,18 @@ export class EngagementService {
     return new Set(people.map((p) => p.username).filter((u): u is string => Boolean(u)));
   }
 
+  /** A published post this viewer may read (the feed rule, incl. institution-only), or the same 404 as a missing one. */
   private async requirePublished(
     postId: string,
-  ): Promise<{ id: string; authorId: string; title: string | null; postType: string; accountType: string }> {
+    viewerId: string,
+  ): Promise<{ id: string; authorId: string; title: string | null; postType: string; accountType: string; audience: string }> {
     const post = await this.prisma.post.findFirst({
       where: { id: postId, status: 'published', deletedAt: null },
-      select: { id: true, authorId: true, title: true, postType: true, accountType: true },
+      select: { id: true, authorId: true, title: true, postType: true, accountType: true, accountId: true, audience: true },
     });
-    if (!post) throw new NotFoundException('Post not found.');
+    if (!post || !canViewAudience(await viewerScope(this.prisma, viewerId), post)) {
+      throw new NotFoundException('Post not found.');
+    }
     return post;
   }
 
@@ -586,7 +596,7 @@ export class EngagementService {
    * request is in, and sends no second notification.
    */
   async applyToPost(viewerId: string, postId: string): Promise<{ applied: boolean; alreadyApplied: boolean }> {
-    const post = await this.requirePublished(postId);
+    const post = await this.requirePublished(postId, viewerId);
     if (post.postType !== 'job_opening' && post.postType !== 'internship_opening') {
       throw new BadRequestException('This post is not an opening you can apply to.');
     }
@@ -642,7 +652,7 @@ export class EngagementService {
     postId: string,
     details: ApplicationDetails,
   ): Promise<{ applied: boolean; alreadyApplied: boolean }> {
-    const post = await this.requirePublished(postId);
+    const post = await this.requirePublished(postId, viewerId);
     if (post.postType !== 'job_opening' && post.postType !== 'internship_opening') {
       throw new BadRequestException('This post is not an opening you can apply to.');
     }

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import FollowButton from '@/components/app/FollowButton';
 import { OrgPageSkeleton } from '@/components/app/PageSkeletons';
 
+import JoinInstitutionBar from './JoinInstitutionBar';
 import OrgPage from './OrgPage';
 import { displayMessage } from '@/lib/api/user-message';
 import {
@@ -105,7 +106,10 @@ export default function PublicOrgPage({ kind, slug }: { kind: OrgKind; slug: str
             <span>Follow {page.name} to get its new posts in your notifications.</span>
             <FollowButton orgId={page.id} />
           </div>
-        ) : null
+        ) : (
+          // Institutions are not followed: a person asks to be confirmed instead.
+          <JoinInstitutionBar slug={page.slug} name={page.name} />
+        )
       }
     />
   );

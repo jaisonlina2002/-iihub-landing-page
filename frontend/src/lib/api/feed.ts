@@ -144,6 +144,12 @@ export interface FeedPost {
    */
   mine?: boolean;
   /**
+   * 'institution' when only the posting institution's members and confirmed
+   * students can read it (the server already left it out for everyone else);
+   * 'public' otherwise. Absent on an older server.
+   */
+  audience?: 'public' | 'institution';
+  /**
    * True when the reader has already applied to this opening: the server
    * knows it, so the Apply button comes back dimmed and asks for nothing more.
    */
@@ -439,6 +445,7 @@ export function parsePost(raw: unknown): FeedPost | null {
     ndaState: NDA_STATES.has(r['ndaState'] as NdaState)
       ? (r['ndaState'] as NdaState)
       : undefined,
+    audience: r['audience'] === 'institution' ? 'institution' : r['audience'] === 'public' ? 'public' : undefined,
   };
 }
 

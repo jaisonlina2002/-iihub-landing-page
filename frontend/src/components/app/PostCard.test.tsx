@@ -820,3 +820,39 @@ describe('PostCard: the patent record is public, short and hidden until asked', 
     expect(screen.queryByRole('region', { name: 'Patent record' })).toBeNull();
   });
 });
+
+describe('PostCard: an institution announcement', () => {
+  it('carries the Announcement strip and the institution as author', () => {
+    card({
+      postType: 'announcement',
+      accountType: 'institution',
+      title: 'Semester results are out',
+      author: { displayName: 'Kaveri College', avatarUrl: null, username: null, logoUrl: '/logo.png', verified: true },
+    });
+    const article = screen.getByTestId('feed-post');
+    expect(article).toHaveAttribute('data-announcement', 'true');
+    expect(within(article).getAllByText('Announcement').length).toBeGreaterThan(0);
+    expect(article.querySelector('.lucide-megaphone')).not.toBeNull();
+    expect(within(article).getByText('Kaveri College')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Semester results are out' })).toHaveAttribute('href', '/post/p1');
+  });
+
+  it('leaves every other type without it', () => {
+    card({});
+    const article = screen.getByTestId('feed-post');
+    expect(article).not.toHaveAttribute('data-announcement');
+    expect(within(article).queryByText('Announcement')).toBeNull();
+  });
+});
+
+describe('PostCard: an institution-only post', () => {
+  it('says it is Institution-only to the people who can see it', () => {
+    card({ accountType: 'institution', postType: 'ug_stem_project', audience: 'institution' });
+    expect(screen.getByTestId('institution-only')).toHaveTextContent('Institution-only');
+  });
+
+  it('carries no such badge on a public post', () => {
+    card({ audience: 'public' });
+    expect(screen.queryByTestId('institution-only')).toBeNull();
+  });
+});

@@ -19,6 +19,8 @@ import { OrgDashboardController } from '../organisation/org-dashboard.controller
 import { OrgPostInsightsController } from '../organisation/org-post-insights.controller';
 import { AffiliationsController } from '../affiliations/affiliations.controller';
 import { OrgPeopleController } from '../affiliations/org-people.controller';
+import { AssociationsController } from '../associations/associations.controller';
+import { InstitutionAssociationsController } from '../associations/institution-associations.controller';
 import { OrgVerificationController } from '../organisation/org-verification.controller';
 import { PagesController } from '../organisation/pages.controller';
 import { FeedController } from '../posts/feed.controller';
@@ -146,6 +148,8 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'org-post-insights.controller.ts', controller: OrgPostInsightsController },
   { file: 'affiliations.controller.ts', controller: AffiliationsController },
   { file: 'org-people.controller.ts', controller: OrgPeopleController },
+  { file: 'associations.controller.ts', controller: AssociationsController },
+  { file: 'institution-associations.controller.ts', controller: InstitutionAssociationsController },
   {
     file: 'org-verification.controller.ts',
     controller: OrgVerificationController,
@@ -377,12 +381,30 @@ const EXPECTED_ROUTES: Record<string, string> = {
   // Institution academic lists (departments and courses & programmes): the
   // institution comes from the session; individuals get 403, as do organisations.
   'GET /api/institution/academic/': 'institution-admin',
+  'PUT /api/institution/academic/patents': 'institution-admin',
   'POST /api/institution/academic/departments': 'institution-admin',
   'PATCH /api/institution/academic/departments/:id': 'institution-admin',
   'DELETE /api/institution/academic/departments/:id': 'institution-admin',
   'POST /api/institution/academic/courses': 'institution-admin',
   'PATCH /api/institution/academic/courses/:id': 'institution-admin',
   'DELETE /api/institution/academic/courses/:id': 'institution-admin',
+  // Institution associations (consented, both sides). The person's side is for
+  // personal accounts; the institution's side for its own approved admin.
+  'GET /api/associations/': 'account-types:individual',
+  'GET /api/associations/institution/:slug': 'account-types:individual',
+  'POST /api/associations/': 'account-types:individual',
+  'POST /api/associations/:id/accept': 'account-types:individual',
+  'POST /api/associations/:id/decline': 'account-types:individual',
+  'POST /api/associations/:id/withdraw': 'account-types:individual',
+  'GET /api/institution/associations/': 'institution-admin',
+  'GET /api/institution/associations/candidates': 'institution-admin',
+  'GET /api/institution/associations/directory': 'institution-admin',
+  'POST /api/institution/associations/invite': 'institution-admin',
+  'POST /api/institution/associations/:id/approve': 'institution-admin',
+  'POST /api/institution/associations/:id/reject': 'institution-admin',
+  'POST /api/institution/associations/:id/remove': 'institution-admin',
+  'PATCH /api/institution/associations/:id': 'institution-admin',
+  'PATCH /api/institution/associations/:id/details': 'institution-admin',
 };
 
 const allRoutes = (): RouteInfo[] =>

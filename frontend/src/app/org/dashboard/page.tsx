@@ -7,6 +7,7 @@ import { OrgWorkspaceSkeleton } from '@/components/app/PageSkeletons';
 import { SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
 import { TYPE_LABELS, VerifiedBadge, initials, pagePath } from '@/components/org/OrgPage';
 import OrgShell from '@/components/org/OrgShell';
+import InstitutionSections from '@/components/org/dashboard/InstitutionSections';
 import { EngagementTrend, KpiTile, LiveActivity, LiveBadge, TopPosts } from '@/components/org/dashboard/LiveWidgets';
 import { fetchNotifications, type NotificationItem } from '@/lib/api/notifications';
 import { useDashboardLive } from '@/lib/org/useDashboardLive';
@@ -394,13 +395,15 @@ export default function OrgDashboardPage() {
         ) : figures ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {isInstitution ? (
-              // Institutions cannot be followed; who lists them on a profile is what counts.
+              // Institutions cannot be followed: confirmed students are what counts.
               <KpiTile
-                label="Students & alumni"
-                value={figures.people ? figures.people.current : null}
+                label="Students"
+                value={figures.associations ? figures.associations.active : null}
                 help={
-                  figures.people
-                    ? `${formatNumber(figures.people.past)} past · linked from their own profiles`
+                  figures.associations
+                    ? `${formatNumber(figures.associations.pending)} waiting for an answer${
+                        figures.people ? ` · ${formatNumber(figures.people.current + figures.people.past)} linked from profiles` : ''
+                      }`
                     : undefined
                 }
               />
@@ -549,6 +552,9 @@ export default function OrgDashboardPage() {
               </p>
             )}
           </section>
+
+          {/* Institutions: Courses offered, Patent statistics and Projects. */}
+          {isInstitution && !preview ? <InstitutionSections /> : null}
         </div>
 
         <div className="space-y-6">
@@ -581,13 +587,13 @@ export default function OrgDashboardPage() {
                     {figures && figures.applications.pending > 0 ? ` (${formatNumber(figures.applications.pending)})` : ''}
                   </Link>
                   <Link href="/org/departments" className={secondaryAction}>
-                    Add a department
+                    Departments &amp; courses
                   </Link>
-                  <Link href="/org/courses" className={secondaryAction}>
-                    Add a course
-                  </Link>
-                  <Link href="/org/people" className={secondaryAction}>
-                    Students &amp; alumni
+                  <Link href="/org/students" className={secondaryAction}>
+                    Students
+                    {figures?.associations && figures.associations.pending > 0
+                      ? ` (${formatNumber(figures.associations.pending)} waiting)`
+                      : ''}
                   </Link>
                 </>
               ) : null}

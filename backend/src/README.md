@@ -11,6 +11,7 @@ The backend source code. One folder per product area (module); shared plumbing (
 | `affiliations/` | Who works or studies at an organisation or institution (the People tab), and removing someone from it. |
 | `alerts/` | Custom alerts a person sets up (for example "new internships in Chennai"): the rules, matching new posts against them, history and the daily digest. |
 | `applications/` | Applications to job and internship openings: applying with a resume and note, the applicant's own list, and the organisation's list with decisions. |
+| `associations/` | Consented links between a person and an institution, the Student Directory, and "Notify my students". |
 | `audit/` | Writes audit_log rows: who did what, when, from where. |
 | `auth/` | Sign-up, sign-in, sign-out, password reset, Google sign-in, sessions and roles, for people and for organisations. |
 | `common/` | Small generic helpers used by many modules (allowed origins, paging, age, slugs). |
