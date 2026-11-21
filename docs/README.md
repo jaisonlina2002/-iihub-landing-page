@@ -16,6 +16,7 @@ Project documentation: architecture, legal and privacy, security, search, featur
 | `adr-notification-store.md` | ADR (proposed): where notifications are stored at 10 million users Context |
 | `backend-changes.md` | Backend changes the new auth UI needs |
 | `deployment-rollback.md` | Deployment & Rollback — Staging 1. |
+| `direct-messaging-spec.md` | Direct messaging (1:1 chat) — specification |
 | `engineering-baseline.md` | Engineering baseline — building for 100,000+ users |
 | `org-dashboard.md` | Organisation dashboard Status by phase |
 | `post-applications.md` | In-app applications Rules |
