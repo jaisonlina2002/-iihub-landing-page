@@ -1,14 +1,19 @@
 # I2HUB API gateway routes (Apache APISIX, standalone file mode).
 #
-# Every path still goes to the one API container (core). When content is split
-# out (and later search), only its upstream and paths change here;
-# public paths stay the same.
+# Every API path goes to core (the whole API, requests only). The background
+# work runs in async, which gets no traffic from here.
+#
+# More copies later: start core-2 (same definition in the compose file) and add
+# "core-2:4000": 1 under nodes in BOTH upstreams below. Round robin, health
+# checks, failover and sticky live updates are already set up for it.
+# Splitting content out later: add a content upstream and point the posts,
+# feed, media and applications paths at it. Public paths never change.
 #
 # Order: specific routes first (higher priority), the catch-all last.
-# APISIX reloads this file on change; it is read only when the last line is #END.
+# APISIX reads this file only when its last line is #END.
 
 upstreams:
-  - id: api
+  - id: core
     name: core
     type: roundrobin
     scheme: http
@@ -16,11 +21,11 @@ upstreams:
     nodes:
       "core:4000": 1
     timeout: { connect: 5, send: 60, read: 60 }
-    # Retry only when the API could not be reached at all; a request that
-    # reached it is never sent twice.
+    # Only when a copy could not be reached is the request tried on another
+    # one. Nginx never resends a POST/PATCH/DELETE that reached a copy.
     retries: 1
     retry_timeout: 10
-    checks:
+    checks: &checks
       active:
         type: http
         http_path: /health
@@ -30,6 +35,21 @@ upstreams:
       passive:
         healthy:   { successes: 3, http_statuses: [200, 201, 204, 301, 302, 304] }
         unhealthy: { http_failures: 5, tcp_failures: 2, timeouts: 3, http_statuses: [502, 503, 504] }
+
+  # Live updates: with several core copies, a browser keeps reaching the same
+  # one (hashed on its long-lived device cookie), so Socket.IO's long-polling
+  # fallback works. Pushes reach every copy through Redis.
+  - id: core-live
+    name: core-live
+    type: chash
+    hash_on: cookie
+    key: i2hub_did
+    scheme: http
+    pass_host: pass
+    nodes:
+      "core:4000": 1
+    timeout: { connect: 5, send: 3600, read: 3600 }
+    checks: *checks
 
 # On every route: a request ID (returned to the browser and logged by APISIX),
 # and no Server / X-Powered-By headers in answers.
@@ -47,13 +67,11 @@ routes:
   - id: socket-io
     uri: /socket.io/*
     priority: 30
-    upstream_id: api
+    upstream_id: core-live
     enable_websocket: true
-    timeout: { connect: 5, send: 3600, read: 3600 }
 
   # Uploads: the only routes allowed up to 50 MB, with time for a slow line.
   - id: uploads
-    # The four upload endpoints in the API (multer FileInterceptor).
     uris:
       - /api/posts/:postId/attachments
       - /api/media/images
@@ -61,7 +79,7 @@ routes:
       - /api/org/logo
     methods: [POST]
     priority: 20
-    upstream_id: api
+    upstream_id: core
     timeout: { connect: 5, send: 300, read: 300 }
     plugins:
       client-control: { max_body_size: 52428800 }
@@ -70,14 +88,13 @@ routes:
   - id: health
     uri: /health
     priority: 10
-    upstream_id: api
+    upstream_id: core
 
-  # Everything else on the API host: the JSON API and the media routes.
-  # Ordinary requests are capped at 2 MB.
-  - id: api
+  # Everything else on the API host. Ordinary requests are capped at 2 MB.
+  - id: core
     uri: /*
     priority: 0
-    upstream_id: api
+    upstream_id: core
     plugins:
       client-control: { max_body_size: 2097152 }
 #END

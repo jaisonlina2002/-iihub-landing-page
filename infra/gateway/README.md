@@ -6,9 +6,10 @@ Every request to the API host passes through APISIX:
 Browser → proxy (Caddy, HTTPS) → gateway (APISIX) → core (the API)
 ```
 
-Today all paths go to the one API. When a container is split out (core,
-content, async, search), only its `upstreams` entry and the paths that point at
-it change in `apisix.yaml`. Public paths never change.
+`async` runs the background work and gets no traffic from the gateway. Both
+run the same backend image (APP_ROLE decides the role). To add copies of core
+later, list them under `nodes` in `apisix.yaml` (round robin, health checks,
+failover and sticky live updates are already set up). Public paths never change.
 
 ## Files
 
@@ -16,20 +17,23 @@ it change in `apisix.yaml`. Public paths never change.
 |---|---|
 | `config.yaml` | APISIX node settings: standalone (no etcd, no Admin API), port 9080, 52 MB body ceiling, 2 workers, plugin list |
 | `apisix.yaml` | Routes and upstreams. Must end with `#END`. APISIX reloads it on change, no restart needed |
-| `test/check-gateway.sh` | Starts APISIX with these files in front of a stand-in API and checks it. CI runs it when anything here changes |
+| `test/check-gateway.sh` | Starts APISIX with these files in front of a stand-in core and checks routing, live updates, limits, headers and failover. CI runs it when anything here changes |
 
 ## What the gateway does today
 
 | Route | Paths | Rules |
 |---|---|---|
-| `socket-io` | `/socket.io/*` | WebSocket, 1-hour reads (live updates) |
-| `uploads` | `POST` attachments, photos, resume, logo | Up to 50 MB, 5-minute timeouts |
+| `socket-io` | `/socket.io/*` | WebSocket, 1-hour reads; with several core copies, the same copy per browser (`i2hub_did` cookie) |
+| `uploads` | `POST` post attachments, photos, resume, logo | Up to 50 MB, 5-minute timeouts |
 | `health` | `/health` | |
-| `api` | everything else | Up to 2 MB |
+| `core` | everything else | Up to 2 MB |
+
+Core is checked on `/health` every 5 seconds; a copy that fails, or answers
+502/503/504, is taken out and put back when healthy. A request that could not
+reach a copy at all is tried once on another one (never a POST that reached it).
 
 On every route: an `X-Request-ID` (sent back to the browser and in the access
-log), and no `Server` / `X-Powered-By` headers. The API is checked on `/health`
-every 5 seconds; a copy that fails is taken out and put back when healthy.
+log), and no `Server` / `X-Powered-By` headers.
 
 Session checks, CORS and rate limits stay in the API for now.
 

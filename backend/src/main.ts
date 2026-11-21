@@ -3,6 +3,7 @@ import { ValidationPipe } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 
 import { AppModule, ObserveInstrument, observeEnabled } from './app.module';
+import { appRole } from './common/app-role';
 import { allowedOrigins } from './common/cors-origins';
 
 /**
@@ -43,6 +44,8 @@ function securityHeaders() {
 }
 
 async function bootstrap() {
+  // Fails here, before anything starts, if APP_ROLE has an unknown value.
+  appRole();
   const app = await NestFactory.create(
     AppModule,
     // Same gate as ObserveModule in app.module.ts: no keys, no agent.
@@ -88,5 +91,7 @@ async function bootstrap() {
   }
 
   await app.listen(process.env.PORT ?? 4000);
+  // One line per container start, so the logs say which role this copy runs.
+  console.log(`backend started: role=${appRole()} port=${process.env.PORT ?? 4000}`);
 }
 bootstrap();

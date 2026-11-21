@@ -2,6 +2,7 @@ import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@ne
 
 import { DigestService } from './digest.service';
 import { EmailOutboxService } from './email-outbox.service';
+import { runsBackgroundWork } from '../common/app-role';
 
 export const DRAIN_INTERVAL_MS = 30_000;
 export const DIGEST_INTERVAL_MS = 5 * 60_000;
@@ -25,6 +26,8 @@ export class MailWorkerService implements OnApplicationBootstrap, OnModuleDestro
   ) {}
 
   onApplicationBootstrap(): void {
+    // Background work runs only in the worker role (the async container), never in the http copies.
+    if (!runsBackgroundWork()) return;
     if (process.env.NODE_ENV === 'test' || process.env.MAIL_WORKER === 'off') return;
     this.every(DRAIN_INTERVAL_MS, () => this.drain());
     this.every(DIGEST_INTERVAL_MS, () => this.digest.run());

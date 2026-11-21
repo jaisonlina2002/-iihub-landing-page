@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 
 import { MediaAssetsService } from './media-assets.service';
+import { runsBackgroundWork } from '../common/app-role';
 
 export const MEDIA_WORKER_INTERVAL_MS = 2_000;
 export const MEDIA_PURGE_INTERVAL_MS = 5 * 60_000;
@@ -21,6 +22,8 @@ export class MediaWorkerService implements OnApplicationBootstrap, OnModuleDestr
   constructor(private readonly assets: MediaAssetsService) {}
 
   onApplicationBootstrap(): void {
+    // Background work runs only in the worker role (the async container), never in the http copies.
+    if (!runsBackgroundWork()) return;
     if (process.env.NODE_ENV === 'test' || process.env.MEDIA_WORKER === 'off') return;
     this.every(MEDIA_WORKER_INTERVAL_MS, async () => {
       if (this.draining) return;

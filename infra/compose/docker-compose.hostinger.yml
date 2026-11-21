@@ -16,6 +16,126 @@ name: i2hub_staging
 # the VM has 4 GB of RAM. Mongo stays because GET /health returns 503 unless it
 # answers, and the deploy health check waits for 200.
 
+# One definition for every backend container (core, async). They run the same
+# image; APP_ROLE decides what each does (backend/src/common/app-role.ts):
+#   http    requests only - core, behind the gateway
+#   worker  background work only (email, alerts, image scans, fan-out, sweeps)
+x-backend-env: &backend-env
+  NODE_ENV: production
+  PORT: 4000
+  # Behind Caddy and APISIX: trust two proxy hops so request.ip is the real
+  # client and the per-IP rate limits do not collapse into one shared bucket.
+  TRUST_PROXY: "2"
+  # The browser calls the API from the web host, so CORS names it exactly.
+  CORS_ORIGINS: https://${WEB_HOST:?Set WEB_HOST in .env}
+  # Use hex passwords (openssl rand -hex 24) so no character needs URL
+  # encoding in this string.
+  DATABASE_URL: postgresql://${POSTGRES_USER:-iihub}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-iihub}?schema=public
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  REDIS_PASSWORD: ${REDIS_PASSWORD}
+  MONGO_HOST: mongo
+  MONGO_PORT: 27017
+  # Notifications are stored in MongoDB (Master Doc 7.2.3, schema reference).
+  MONGO_USER: ${MONGO_USER:-iihub}
+  MONGO_PASSWORD: ${MONGO_PASSWORD:?Set MONGO_PASSWORD in .env}
+  MONGO_DB: ${MONGO_DB:-iihub}
+  JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+  JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-30m}
+  CPASS_API_URL: ${CPASS_API_URL:-}
+  CPASS_CLIENT_ID: ${CPASS_CLIENT_ID:-}
+  CPASS_CLIENT_SECRET: ${CPASS_CLIENT_SECRET:-}
+  CPASS_FROM_ADDRESS: ${CPASS_FROM_ADDRESS:-}
+  CPASS_EMAIL_TEMPLATE_KEY: ${CPASS_EMAIL_TEMPLATE_KEY:-}
+  CPASS_INLINE_IMAGES: ${CPASS_INLINE_IMAGES:-}
+  CPASS_SMS_ENABLED: ${CPASS_SMS_ENABLED:-false}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  # Derived from the hostnames, so only the client id and secret are secrets.
+  # This URI must be registered in the Google Cloud client character for character.
+  GOOGLE_REDIRECT_URI: https://${API_HOST:?Set API_HOST in .env}/api/auth/callback
+  WEB_APP_URL: https://${WEB_HOST:?Set WEB_HOST in .env}
+  # Media storage (M2-5-PST-03): the dedicated media disk mounted on the
+  # VM at /srv/media and passed to the container as /app/media - space
+  # separate from the boot disk, so uploads can never fill the filesystem
+  # of everything else. The mount is only effective when the app reads the
+  # same path: storage.module.ts reads POST_ATTACHMENTS_DIR (MEDIA_ROOT
+  # was never read by the code -- the disk was mounted but unused). The
+  # container writes to /srv/media through this variable; see volumes
+  # below.
+  POST_ATTACHMENTS_DIR: /app/media/i2hub
+  # Media storage design (docs/architecture/media): images live on the
+  # media disk in the documented layout. Staging does NOT encrypt files:
+  # key management (KMS) is a production feature, staging holds test data
+  # only, and the disk is owner-only (infra/server/old-gcp-vm/setup-media-disk.sh).
+  MEDIA_ROOT: /app/media/i2hub
+  MEDIA_ENCRYPTION: "off"
+  # Display sizes are served by Caddy from the media host, not by the API.
+  MEDIA_PUBLIC_BASE_URL: https://${MEDIA_HOST:-media.staging.i2hub.in}
+  MEDIA_SERVE_PUBLIC: "off"
+  # Signs image links so they expire (openssl rand -hex 32). Changing it
+  # only makes links already handed out stop early; nothing is lost.
+  MEDIA_URL_SECRET: ${MEDIA_URL_SECRET:?Set MEDIA_URL_SECRET in .env (openssl rand -hex 32)}
+  # A real malware scanner (the clamav service below). Uploads wait in
+  # quarantine while it starts, and are never served unscanned.
+  MALWARE_SCANNER: ${MALWARE_SCANNER:-clamd}
+  # Images are decoded in the isolated processor container, never in
+  # the API process (a crafted image that breaks the decoder lands in a
+  # box with no secrets). MEDIA_PROCESSOR_TOKEN: openssl rand -hex 32.
+  MEDIA_PROCESSOR_URL: http://processor:4100
+  MEDIA_PROCESSOR_TOKEN: ${MEDIA_PROCESSOR_TOKEN:?Set MEDIA_PROCESSOR_TOKEN in .env (openssl rand -hex 32)}
+  CLAMD_HOST: clamav
+  CLAMD_PORT: 3310
+  # Staging lets testers use open mailboxes such as name@yopmail.com for
+  # organisation sign-up. Production must not: it sets APP_ENV=production
+  # and no TEST_EMAIL_DOMAINS. Set TEST_EMAIL_DOMAINS= (empty) in the VM
+  # .env to switch it off here too.
+  APP_ENV: staging
+  TEST_EMAIL_DOMAINS: ${TEST_EMAIL_DOMAINS-yopmail.com}
+  # Starter credits written to every NEW individual account at sign-up, so
+  # testers can publish without a manual top-up. Existing accounts are not
+  # touched. Set SIGNUP_CREDITS=0 in the VM .env to switch it off. Production
+  # sets APP_ENV=production, which ignores this setting.
+  SIGNUP_CREDITS: ${SIGNUP_CREDITS-3}
+
+x-backend: &backend
+  # Tag is the commit SHA, passed in by deploy.yml.
+  image: ${API_IMAGE:?API_IMAGE is set by the deploy workflow}
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    mongo:
+      condition: service_healthy
+  volumes:
+    # The media disk (infra/server/setup-media-disk.sh), mounted at /srv/media
+    # nodev,nosuid,noexec, exactly as on the Google Cloud VM: a disk file of
+    # its own, so uploads can never fill the system disk, and it grows in place
+    # ("setup-media-disk.sh grow <size>"). Owner i2hub-media (uid 10001).
+    - /srv/media:/app/media
+    # Uploads wait for the malware scan in MEMORY, never on the media disk:
+    # ingest/ (incoming + quarantine) is one RAM disk SHARED by every backend
+    # container, so the copy that received an upload and the worker that scans
+    # it see the same file. An infected file is dropped there; only clean,
+    # re-encoded files reach /srv/media. When every backend container
+    # stops it is emptied (uploads still waiting are reported "upload again").
+    - ingest:/app/media/i2hub/system/ingest
+  # About 300 MB in use; the cap stops one copy from starving the others.
+  mem_limit: 1g
+  user: "10001:10001"
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  healthcheck:
+    test: ["CMD", "wget", "--spider", "-q", "http://localhost:4000/health"]
+    interval: 10s
+    timeout: 5s
+    retries: 5
+    start_period: 60s
+
 services:
   proxy:
     image: caddy:2-alpine
@@ -39,13 +159,13 @@ services:
       # Only the display/ sub-folder of each image folder, read-only. Caddy
       # can never see originals, documents, resumes, quarantine or evidence,
       # even if misconfigured.
-      - /srv/i2hub/media/images/profile-photos/display:/srv/media-public/profile-photos:ro
-      - /srv/i2hub/media/images/profile-covers/display:/srv/media-public/profile-covers:ro
-      - /srv/i2hub/media/images/org-logos/display:/srv/media-public/org-logos:ro
-      - /srv/i2hub/media/images/org-covers/display:/srv/media-public/org-covers:ro
-      - /srv/i2hub/media/images/institution-logos/display:/srv/media-public/institution-logos:ro
-      - /srv/i2hub/media/images/institution-covers/display:/srv/media-public/institution-covers:ro
-      - /srv/i2hub/media/images/post-images/display:/srv/media-public/post-images:ro
+      - /srv/media/i2hub/images/profile-photos/display:/srv/media-public/profile-photos:ro
+      - /srv/media/i2hub/images/profile-covers/display:/srv/media-public/profile-covers:ro
+      - /srv/media/i2hub/images/org-logos/display:/srv/media-public/org-logos:ro
+      - /srv/media/i2hub/images/org-covers/display:/srv/media-public/org-covers:ro
+      - /srv/media/i2hub/images/institution-logos/display:/srv/media-public/institution-logos:ro
+      - /srv/media/i2hub/images/institution-covers/display:/srv/media-public/institution-covers:ro
+      - /srv/media/i2hub/images/post-images/display:/srv/media-public/post-images:ro
     depends_on:
       - web
       - gateway
@@ -136,121 +256,31 @@ services:
     networks:
       - i2hub-net
 
+  # core: the whole API (sign-in, accounts, profiles, organisations, network,
+  # posts, feed, media, applications, wallet, live updates). Requests only; the
+  # background work runs in async. Add copies (core-2, ...) here and in
+  # infra/gateway/apisix.yaml when real traffic needs them.
   core:
-    # Tag is the commit SHA, passed in by deploy.yml.
-    image: ${API_IMAGE:?API_IMAGE is set by the deploy workflow}
+    <<: *backend
     container_name: i2hub-core
-    restart: unless-stopped
     environment:
-      NODE_ENV: production
-      PORT: 4000
-      # Behind Caddy and APISIX: trust two proxy hops so request.ip is the real
-      # client and the per-IP rate limits do not collapse into one shared bucket.
-      TRUST_PROXY: "2"
-      # The browser calls the API from the web host, so CORS names it exactly.
-      CORS_ORIGINS: https://${WEB_HOST:?Set WEB_HOST in .env}
-      # Use hex passwords (openssl rand -hex 24) so no character needs URL
-      # encoding in this string.
-      DATABASE_URL: postgresql://${POSTGRES_USER:-iihub}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-iihub}?schema=public
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
-      MONGO_HOST: mongo
-      MONGO_PORT: 27017
-      # Notifications are stored in MongoDB (Master Doc 7.2.3, schema reference).
-      MONGO_USER: ${MONGO_USER:-iihub}
-      MONGO_PASSWORD: ${MONGO_PASSWORD:?Set MONGO_PASSWORD in .env}
-      MONGO_DB: ${MONGO_DB:-iihub}
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
-      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-30m}
-      CPASS_API_URL: ${CPASS_API_URL:-}
-      CPASS_CLIENT_ID: ${CPASS_CLIENT_ID:-}
-      CPASS_CLIENT_SECRET: ${CPASS_CLIENT_SECRET:-}
-      CPASS_FROM_ADDRESS: ${CPASS_FROM_ADDRESS:-}
-      CPASS_EMAIL_TEMPLATE_KEY: ${CPASS_EMAIL_TEMPLATE_KEY:-}
-      CPASS_INLINE_IMAGES: ${CPASS_INLINE_IMAGES:-}
-      CPASS_SMS_ENABLED: ${CPASS_SMS_ENABLED:-false}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-      # Derived from the hostnames, so only the client id and secret are secrets.
-      # This URI must be registered in the Google Cloud client character for character.
-      GOOGLE_REDIRECT_URI: https://${API_HOST:?Set API_HOST in .env}/api/auth/callback
-      WEB_APP_URL: https://${WEB_HOST:?Set WEB_HOST in .env}
-      # Media storage (M2-5-PST-03): the dedicated media disk mounted on the
-      # VM at /srv/media and passed to the container as /app/media - space
-      # separate from the boot disk, so uploads can never fill the filesystem
-      # of everything else. The mount is only effective when the app reads the
-      # same path: storage.module.ts reads POST_ATTACHMENTS_DIR (MEDIA_ROOT
-      # was never read by the code -- the disk was mounted but unused). The
-      # container writes to /srv/media through this variable; see volumes
-      # below.
-      POST_ATTACHMENTS_DIR: /app/media/i2hub
-      # Media storage design (docs/architecture/media): images live on the
-      # media disk in the documented layout. Staging does NOT encrypt files:
-      # key management (KMS) is a production feature, staging holds test data
-      # only, and the disk is owner-only (infra/server/old-gcp-vm/setup-media-disk.sh).
-      MEDIA_ROOT: /app/media/i2hub
-      MEDIA_ENCRYPTION: "off"
-      # Display sizes are served by Caddy from the media host, not by the API.
-      MEDIA_PUBLIC_BASE_URL: https://${MEDIA_HOST:-media.staging.i2hub.in}
-      MEDIA_SERVE_PUBLIC: "off"
-      # Signs image links so they expire (openssl rand -hex 32). Changing it
-      # only makes links already handed out stop early; nothing is lost.
-      MEDIA_URL_SECRET: ${MEDIA_URL_SECRET:?Set MEDIA_URL_SECRET in .env (openssl rand -hex 32)}
-      # A real malware scanner (the clamav service below). Uploads wait in
-      # quarantine while it starts, and are never served unscanned.
-      MALWARE_SCANNER: ${MALWARE_SCANNER:-clamd}
-      # Images are decoded in the isolated processor container, never in
-      # the API process (a crafted image that breaks the decoder lands in a
-      # box with no secrets). MEDIA_PROCESSOR_TOKEN: openssl rand -hex 32.
-      MEDIA_PROCESSOR_URL: http://processor:4100
-      MEDIA_PROCESSOR_TOKEN: ${MEDIA_PROCESSOR_TOKEN:?Set MEDIA_PROCESSOR_TOKEN in .env (openssl rand -hex 32)}
-      CLAMD_HOST: clamav
-      CLAMD_PORT: 3310
-      # Staging lets testers use open mailboxes such as name@yopmail.com for
-      # organisation sign-up. Production must not: it sets APP_ENV=production
-      # and no TEST_EMAIL_DOMAINS. Set TEST_EMAIL_DOMAINS= (empty) in the VM
-      # .env to switch it off here too.
-      APP_ENV: staging
-      TEST_EMAIL_DOMAINS: ${TEST_EMAIL_DOMAINS-yopmail.com}
-      # Starter credits written to every NEW individual account at sign-up, so
-      # testers can publish without a manual top-up. Existing accounts are not
-      # touched. Set SIGNUP_CREDITS=0 in the VM .env to switch it off. Production
-      # sets APP_ENV=production, which ignores this setting.
-      SIGNUP_CREDITS: ${SIGNUP_CREDITS-3}
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      mongo:
-        condition: service_healthy
-    volumes:
-      # Media on the server at /srv/i2hub/media (owned by uid 10001, the API's
-      # user). Same path inside the container as on the Google Cloud VM.
-      - /srv/i2hub/media:/app/media/i2hub
-    # Uploads wait for the malware scan in MEMORY, never on the media disk:
-    # the ingest area (incoming + quarantine) is a RAM disk inside the API
-    # container. An infected file is found and dropped there; only clean,
-    # re-encoded files are ever written to /srv/media. A restart empties it
-    # (uploads still waiting are reported "upload again"). 1 GB holds 20
-    # waiting uploads at the 50 MB maximum.
-    tmpfs:
-      - /app/media/i2hub/system/ingest:size=1g,mode=0700,uid=10001,gid=10001,noexec,nosuid,nodev
-    user: "10001:10001"
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:4000/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
+      <<: *backend-env
+      APP_ROLE: http
     networks:
-      - i2hub-net
-      - media-net
+      i2hub-net: {}
+      media-net: {}
+
+  # async: the background workers (email, alerts and digest, image scans,
+  # organisation fan-out, retention sweeps). One copy; no traffic from the gateway.
+  async:
+    <<: *backend
+    container_name: i2hub-async
+    environment:
+      <<: *backend-env
+      APP_ROLE: worker
+    networks:
+      i2hub-net: {}
+      media-net: {}
 
   # Decodes and re-encodes uploaded images, and nothing else. Same image as the
   # API, different entry point. It gets NO database password, NO encryption
@@ -323,3 +353,13 @@ networks:
   media-net:
     internal: true
   i2hub-net:
+
+volumes:
+  # The upload waiting area (see x-backend): one RAM disk shared by every
+  # backend container. 1 GB holds 20 waiting uploads at the 50 MB maximum.
+  ingest:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=1g,uid=10001,gid=10001,mode=0700,noexec,nosuid,nodev

@@ -6,6 +6,7 @@ import { MEDIA_STORE } from '../../media-store/media-assets.service';
 import type { MediaStore } from '../../media-store/media-store';
 import { PrismaService } from '../../prisma/prisma.service';
 import { resumePath } from './resume-files';
+import { runsBackgroundWork } from '../../common/app-role';
 
 export const RESUME_BACKFILL_BATCH = 20;
 
@@ -26,6 +27,8 @@ export class ResumeFileBackfillService implements OnApplicationBootstrap {
   ) {}
 
   onApplicationBootstrap(): void {
+    // Background work runs only in the worker role (the async container), never in the http copies.
+    if (!runsBackgroundWork()) return;
     if (process.env.NODE_ENV === 'test' || !this.store) return;
     void this.run().catch((error: unknown) =>
       this.logger.warn(`resume.backfill.failed ${error instanceof Error ? error.message.slice(0, 120) : 'unknown'}`),

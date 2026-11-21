@@ -13,6 +13,7 @@ IP 189.72.159.167. It replaced the Google Cloud VM on 20 November 2026.
 | `i2hub-deploy` | `/usr/local/sbin/i2hub-deploy` | The only command the `deploy` SSH key can run: pull, migrate, start, health checks. |
 | `setup-access.sh` | run once as root | Role-based access: `i2hub-subadmin`, `i2hub-dev`, the `i2hub` tool. |
 | `setup-runner.sh` | run once as root | The self-hosted GitHub Actions runner (label `i2hub`). |
+| `setup-media-disk.sh` | run once as root; `grow <size>` later | The media disk at `/srv/media`: same layout, accounts (`i2hub-media`, `i2hub-web`) and mount options as on Google Cloud. A disk file of its own (Hostinger sells no second disk), so uploads cannot fill the system disk; `grow` enlarges it while in use. |
 | `ssh_host_ed25519.pub` | — | The server's SSH host key, pinned by the deploy workflow. |
 
 Secrets (`/srv/i2hub/config/staging/.env`) and image versions (`images.env`,
@@ -23,9 +24,10 @@ written by `i2hub-deploy`) are on the server only, never in Git.
 ```
 /srv/i2hub/
   data/postgres/16  data/mongo  data/redis  data/nats  data/clamav  data/caddy
-  media/            images/ documents/ system/  (owner uid 10001)
   backups/
   config/staging/   compose file, Caddyfile, .env, images.env  (root only)
+/srv/media/         the media disk (own 50 GB disk file, nodev,nosuid,noexec)
+  i2hub/            images/ documents/ system/  (owner i2hub-media, uid 10001)
 /srv/runner/        CI runner only: fixed 40 GB area, its own Docker
 ```
 
@@ -44,17 +46,36 @@ written by `i2hub-deploy`) are on the server only, never in Git.
 GitHub → Actions → **Deploy to Staging** → branch `development` → type
 `deploy`. By hand on the server (same thing): `sudo i2hub-deploy <commit>`.
 
+## Containers
+
+| Container | What it runs |
+|---|---|
+| `i2hub-proxy` | Caddy: HTTPS for the site, API and media hosts |
+| `i2hub-gateway` | APISIX: routes, limits, health checks (`infra/gateway`) |
+| `i2hub-web` | The website (Next.js) |
+| `i2hub-core` | Backend, role `http`: the whole API (accounts, profiles, organisations, network, posts, feed, media, applications, wallet, live updates) |
+| `i2hub-async` | Backend, role `worker`: email, alerts and digest, image scans, fan-out, retention sweeps |
+| `i2hub-processor` | Image decoding in a sandbox (no database, no internet) |
+| `i2hub-clamav` | Virus scanning |
+| `i2hub-postgres`, `i2hub-mongo`, `i2hub-redis` | Databases; data in `/srv/i2hub/data` (moving out of Docker next) |
+
+`core` and `async` run the same image; `APP_ROLE` decides what each does
+(`backend/src/common/app-role.ts`). Uploads waiting for the virus scan sit in
+one RAM disk (`ingest` volume) shared by both. Logs: `i2hub logs core`,
+`i2hub logs async`, `i2hub logs gateway`, and so on.
+
 ## API gateway
 
 ```
-Browser → proxy (Caddy, HTTPS) → gateway (APISIX) → core (the API)
+Browser → proxy (Caddy, HTTPS) → gateway (APISIX) → core
 ```
 
 The proxy sends the API host to `gateway:9080` (`API_UPSTREAM` in the compose
-file). Routes and limits: `infra/gateway/README.md`. Logs: `i2hub logs gateway`.
+file). Routes and limits: `infra/gateway/README.md`.
 
 **Bypass the gateway** (if it ever misbehaves): in
 `/srv/i2hub/config/staging/docker-compose.hostinger.yml` set
-`API_UPSTREAM: core:4000` and `TRUST_PROXY: "1"`, then
-`docker compose --env-file .env --env-file images.env -f docker-compose.hostinger.yml up -d proxy core`.
-The site keeps working without the gateway.
+`API_UPSTREAM: core:4000` under the proxy, and `TRUST_PROXY: "1"` under
+`x-backend-env`, then
+`docker compose --env-file .env --env-file images.env -f docker-compose.hostinger.yml up -d`.
+The proxy then reaches core directly.

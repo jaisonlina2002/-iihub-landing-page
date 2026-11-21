@@ -14,6 +14,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { OBJECT_STORAGE, type ObjectStorage, type StorageArea } from '../../storage/object-storage';
 import { STORAGE_CONFIG, type StorageConfig } from '../../storage/storage.module';
+import { runsBackgroundWork } from '../../common/app-role';
 
 /** A request that has been writing for an hour is not coming back. */
 export const INCOMING_MAX_AGE_MS = 60 * 60 * 1000;
@@ -86,6 +87,8 @@ export class AttachmentCleanupService implements OnApplicationBootstrap, OnModul
   ) {}
 
   onApplicationBootstrap(): void {
+    // Background work runs only in the worker role (the async container), never in the http copies.
+    if (!runsBackgroundWork()) return;
     void this.sweepSafely();
     this.timer = setInterval(() => void this.sweepSafely(), SWEEP_INTERVAL_MS);
     this.timer.unref();
