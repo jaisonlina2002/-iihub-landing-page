@@ -131,11 +131,17 @@ wait_for web http://gateway:9080/health
 
 $C images
 
-# Keep the backend/frontend images of this version and the previous one
-# (images.env.prev, for a quick rollback); remove every older one.
-keep=" $(cut -d= -f2 images.env | tr '\n' ' ') $(cut -d= -f2 images.env.prev 2>/dev/null | tr '\n' ' ') "
-for img in $(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E "^$PREFIX/(backend|frontend):"); do
-  [[ "$keep" == *" $img "* ]] || { docker rmi "$img" >/dev/null 2>&1 && echo "removed old image $img"; }
+# Keep the 5 newest backend images and the 5 newest frontend images (this
+# version included, for quick rollbacks); remove every older one. The versions
+# in images.env and images.env.prev are never removed, whatever their age.
+KEEP_IMAGES=5
+pinned=" $(cut -d= -f2 images.env | tr '\n' ' ') $(cut -d= -f2 images.env.prev 2>/dev/null | tr '\n' ' ') "
+for repo in backend frontend; do
+  docker images "$PREFIX/$repo" --format '{{.CreatedAt}}|{{.Repository}}:{{.Tag}}' | sort -r | cut -d'|' -f2 \
+    | tail -n +$((KEEP_IMAGES + 1)) | while read -r img; do
+      [[ "$pinned" == *" $img "* ]] && continue
+      docker rmi "$img" >/dev/null 2>&1 && echo "removed old image $img"
+    done
 done
 docker image prune -f >/dev/null 2>&1 || true
 

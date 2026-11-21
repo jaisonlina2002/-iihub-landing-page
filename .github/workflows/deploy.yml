@@ -16,6 +16,9 @@
 #                  i2hub-deploy): pull, migrate in a one-off container (a
 #                  failure stops the deploy), up -d, restart Caddy only if its
 #                  file changed, then wait for the API and web health checks.
+#                  The server keeps the 5 newest backend and frontend images.
+#   4. registry-cleanup - keeps the 5 newest backend and frontend images in
+#                  GHCR and deletes older ones.
 #
 # RUNNER (2026-11-20): every job runs on the I2HUB self-hosted runner (label
 # `i2hub`), so a deploy uses no GitHub Actions minutes. The deploy key lives
@@ -223,3 +226,33 @@ jobs:
                 -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
                 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" \
                 "$SSH_USER@$SSH_HOST" "$SHA"
+
+  # =================================================================
+  # JOB 4: REGISTRY CLEAN-UP - keep the 5 newest builds in GHCR
+  # =================================================================
+  # Every build adds a backend and a frontend image to GHCR; nothing removed
+  # them. After a successful deploy, keep the 5 newest versions of each (the
+  # one just deployed included) and delete the rest. A failure here never
+  # fails the deploy.
+  registry-cleanup:
+    name: Keep the 5 newest images in GHCR
+    needs: [deploy]
+    runs-on: [ self-hosted, i2hub ]
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      packages: write
+    steps:
+      - name: Backend images
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: iihub_project/backend
+          package-type: container
+          min-versions-to-keep: 5
+
+      - name: Frontend images
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: iihub_project/frontend
+          package-type: container
+          min-versions-to-keep: 5
