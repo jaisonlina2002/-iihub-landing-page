@@ -42,6 +42,13 @@ const ACCEPT = ALLOWED.join(",");
 
 type ItemStatus = "queued" | "uploading" | "done" | "failed";
 
+const SCAN_TEXT: Record<PostAttachment["scanStatus"], string> = {
+  pending: "Uploaded. Checking for viruses…",
+  clean: "Uploaded.",
+  infected: "Failed the virus check. Remove it.",
+  failed: "Could not be checked. Remove it and upload again.",
+};
+
 interface Item {
   id: string;
   /** Picked files carry their bytes; rows restored from the server do not. */
@@ -149,6 +156,38 @@ export default function AttachmentUploader({
       }
     }
   });
+
+  // The virus check runs on the server after the upload, usually within a few
+  // seconds. While any file is still waiting, ask again every 3 seconds (for
+  // at most 3 minutes) and show the result.
+  const waiting = items.some((item) => item.attachment?.scanStatus === "pending");
+  const polls = useRef(0);
+  useEffect(() => {
+    if (!postId || !waiting) {
+      polls.current = 0;
+      return;
+    }
+    if (polls.current >= 60) return;
+    const timer = setTimeout(() => {
+      polls.current += 1;
+      Promise.resolve()
+        .then(() => listPostAttachments(postId))
+        .then((saved) => {
+          if (!Array.isArray(saved)) return;
+          const byId = new Map(saved.map((attachment) => [attachment.id, attachment]));
+          setItems((current) =>
+            current.map((item) => {
+              const fresh = item.attachment ? byId.get(item.attachment.id) : undefined;
+              return fresh && fresh.scanStatus !== item.attachment?.scanStatus
+                ? { ...item, attachment: { ...item.attachment, ...fresh } }
+                : item;
+            }),
+          );
+        })
+        .catch(() => undefined);
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [postId, waiting, items]);
 
   // The post id arriving (fresh save or a resumed ?draft=) also means "show
   // what the server already holds". Seeded by attachment id, so a re-run can
@@ -435,19 +474,20 @@ export default function AttachmentUploader({
 
               {item.status === "done" ? (
                 <p
+                  role="status"
                   className={`mt-1 text-xs font-medium ${
-                    item.attachment?.scanStatus === "infected"
+                    item.attachment?.scanStatus === "infected" || item.attachment?.scanStatus === "failed"
                       ? "text-rose-600"
-                      : "text-emerald-600"
+                      : item.attachment?.scanStatus === "clean"
+                        ? "text-emerald-600"
+                        : "text-slate-500"
                   }`}
                 >
-                  {item.attachment?.scanStatus === "infected"
-                    ? "Uploaded — the scanner flagged this file; remove it."
-                    : `Uploaded — scan: ${item.attachment?.scanStatus ?? "pending"}.`}
+                  {SCAN_TEXT[item.attachment?.scanStatus ?? "pending"]}
                 </p>
               ) : null}
 
-              {item.status === "done" && item.attachment && postId && item.attachment.scanStatus !== "infected" ? (
+              {item.status === "done" && item.attachment && postId && (item.attachment.scanStatus === "clean" || item.attachment.scanStatus === "pending") ? (
                 <FileAccessToggle
                   postId={postId}
                   attachmentId={item.attachment.id}

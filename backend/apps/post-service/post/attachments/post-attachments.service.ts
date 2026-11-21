@@ -12,7 +12,6 @@ import {
   NotFoundException,
   Optional,
   ServiceUnavailableException,
-  UnprocessableEntityException,
 } from '@nestjs/common';
 
 import { AuditService } from '../../../../libs/audit/audit.service';
@@ -22,7 +21,6 @@ import {
   DOCUMENT_ACCESS_ERRORS,
   mayDownloadDirectly,
 } from '../document-access/document-access.policy';
-import { MALWARE_SCANNER, type MalwareScanner, type ScanVerdict } from '../../../../libs/storage/malware-scanner';
 import {
   OBJECT_STORAGE,
   type ObjectStorage,
@@ -37,17 +35,24 @@ export const ATTACHMENT_ERRORS = {
   PENDING_SCAN:
     'This file is waiting for a security scan and cannot be opened yet.',
   INFECTED: 'This file failed the security scan and was not attached.',
+  SCAN_FAILED: 'This file could not be checked. Remove it and upload it again.',
   FILE_MISSING: 'The file for this attachment is no longer available.',
   STORAGE_UNAVAILABLE: 'File storage is unavailable. Please try again.',
   SAVE_FAILED: 'The attachment could not be saved. Please try again.',
 } as const;
 
 /**
- * pending  stored, waiting for a malware scan - cannot be downloaded
- * clean    scanned clean - downloadable by the post's account
- * missing  the record exists but its file does not (reported, never served)
+ * pending   stored, waiting for the malware scan (async worker) - not downloadable
+ * clean     scanned clean - downloadable by those allowed to see it
+ * infected  the scanner found malware - never served, deleted after 30 days
+ * failed    could not be scanned (scanner down too long, file lost) - never served
+ * Kept in post_attachments.scan_status (AttachmentScanService writes it).
  */
-export type ScanStatus = 'pending' | 'clean' | 'missing';
+export type ScanStatus = 'pending' | 'clean' | 'infected' | 'failed';
+const SCAN_STATUSES: readonly ScanStatus[] = ['pending', 'clean', 'infected', 'failed'];
+
+/** Readers (feed, applications) only ever see these; infected and failed files are the owner's business. */
+const READER_VISIBLE = { scanStatus: { in: ['pending', 'clean'] } };
 
 /** Safe display metadata - no storage key, path or URL. */
 export interface AttachmentView {
@@ -79,9 +84,14 @@ interface AttachmentRow {
   createdAt: Date;
   /** Absent only in old test fixtures; treated as 'open'. */
   access?: string;
+  /** Absent only in old test fixtures; treated as 'pending'. */
+  scanStatus?: string;
 }
 
-const toView = (row: AttachmentRow, scanStatus: ScanStatus): AttachmentView => ({
+const statusOf = (row: AttachmentRow): ScanStatus =>
+  (SCAN_STATUSES as readonly string[]).includes(row.scanStatus ?? '') ? (row.scanStatus as ScanStatus) : 'pending';
+
+const toView = (row: AttachmentRow, scanStatus: ScanStatus = statusOf(row)): AttachmentView => ({
   id: row.id,
   postId: row.postId,
   fileName: row.fileName,
@@ -106,12 +116,13 @@ export class PostAttachmentsService {
     private readonly prisma: PrismaService,
     private readonly access: PostAccessService,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
-    @Inject(MALWARE_SCANNER) private readonly scanner: MalwareScanner,
     @Optional() private readonly audit?: AuditService,
   ) {}
 
   /**
-   * Validate -> store in quarantine -> scan -> record. The storage write and
+   * Validate -> store in quarantine -> record (pending). The malware scan runs
+   * later in the async container (AttachmentScanService), never inside this
+   * request: a 50 MB file must not hold an API connection. The storage write and
    * the database insert are not one transaction: if the insert fails, the
    * stored object is deleted again (compensation); if the process dies in
    * between, AttachmentCleanupService removes the unreferenced object later.
@@ -137,12 +148,6 @@ export class PostAttachmentsService {
       throw new ServiceUnavailableException(ATTACHMENT_ERRORS.STORAGE_UNAVAILABLE);
     }
 
-    const verdict = await this.scan(storageRef);
-    if (verdict === 'infected') {
-      this.logger.warn(`Upload for post ${postId} was flagged by the malware scan`);
-      throw new UnprocessableEntityException(ATTACHMENT_ERRORS.INFECTED);
-    }
-
     let row: AttachmentRow;
     try {
       row = await this.prisma.postAttachment.create({
@@ -163,7 +168,7 @@ export class PostAttachmentsService {
       throw new InternalServerErrorException(ATTACHMENT_ERRORS.SAVE_FAILED);
     }
 
-    return toView(row, verdict === 'clean' ? 'clean' : 'pending');
+    return toView(row);
   }
 
   async list(userId: string, postId: string): Promise<AttachmentView[]> {
@@ -172,7 +177,7 @@ export class PostAttachmentsService {
       where: { postId },
       orderBy: { createdAt: 'asc' },
     });
-    return Promise.all(rows.map(async (row) => toView(row, await this.statusOf(row.storageRef))));
+    return rows.map((row) => toView(row));
   }
 
   /**
@@ -192,20 +197,21 @@ export class PostAttachmentsService {
    * Metadata of one post's attachments for the feed reader (M2-5-PST-09),
    * including the scan status. No owner check here: the feed service only
    * calls it after finding a published post. A pending file is listed -
-   * metadata is safe - but downloadForFeed refuses it.
+   * metadata is safe - but downloadForFeed refuses it. Infected and failed
+   * files are not listed to readers at all.
    */
   async listForFeed(postId: string): Promise<AttachmentView[]> {
     const rows = await this.prisma.postAttachment.findMany({
-      where: { postId },
+      where: { postId, ...READER_VISIBLE },
       orderBy: { createdAt: 'asc' },
     });
-    return Promise.all(rows.map(async (row) => toView(row, await this.statusOf(row.storageRef))));
+    return rows.map((row) => toView(row));
   }
 
   /**
    * For the feed list: every post's attachments with metadata and scan
-   * status, one query for all the posts of a page (plus the same per-file
-   * storage check `listForFeed` does). The card draws pictures from the clean
+   * status, one query for all the posts of a page (the status is a column,
+   * so no storage call per file). The card draws pictures from the clean
    * images and file cards from the documents; the feed's `attachmentCount`
    * and `coverId` are derived from these same rows, so the three always
    * agree. Only objects in the clean area are ever marked clean.
@@ -214,15 +220,12 @@ export class PostAttachmentsService {
     const out = new Map<string, AttachmentView[]>();
     if (postIds.length === 0) return out;
     const rows = await this.prisma.postAttachment.findMany({
-      where: { postId: { in: postIds } },
+      where: { postId: { in: postIds }, ...READER_VISIBLE },
       orderBy: { createdAt: 'asc' },
     });
-    const withStatus = await Promise.all(
-      rows.map(async (row) => ({ row, status: await this.statusOf(row.storageRef) })),
-    );
-    for (const { row, status } of withStatus) {
+    for (const row of rows) {
       const list = out.get(row.postId) ?? [];
-      list.push(toView(row, status));
+      list.push(toView(row));
       out.set(row.postId, list);
     }
     return out;
@@ -292,13 +295,14 @@ export class PostAttachmentsService {
         newValue: { access },
       });
     }
-    return toView(updated, await this.statusOf(updated.storageRef));
+    return toView(updated);
   }
 
   private async readClean(row: AttachmentRow): Promise<AttachmentDownload> {
-    const status = await this.statusOf(row.storageRef);
+    const status = statusOf(row);
     if (status === 'pending') throw new ConflictException(ATTACHMENT_ERRORS.PENDING_SCAN);
-    if (status === 'missing') return this.fileMissing(row);
+    if (status === 'infected') throw new ConflictException(ATTACHMENT_ERRORS.INFECTED);
+    if (status === 'failed') throw new ConflictException(ATTACHMENT_ERRORS.SCAN_FAILED);
 
     try {
       const content = await this.storage.read('clean', row.storageRef);
@@ -345,37 +349,6 @@ export class PostAttachmentsService {
     });
     if (!row) throw new NotFoundException(ATTACHMENT_ERRORS.NOT_FOUND);
     return row;
-  }
-
-  private async statusOf(storageRef: string): Promise<ScanStatus> {
-    if (await this.storage.exists('clean', storageRef)) return 'clean';
-    if (await this.storage.exists('quarantine', storageRef)) return 'pending';
-    return 'missing';
-  }
-
-  /**
-   * Runs the scanner over the quarantined object and moves it accordingly.
-   * Anything that goes wrong leaves the file in quarantine - unusable, never
-   * accidentally clean.
-   */
-  private async scan(storageRef: string): Promise<ScanVerdict> {
-    let verdict: ScanVerdict;
-    try {
-      verdict = await this.scanner.scan(await this.storage.read('quarantine', storageRef));
-    } catch (error) {
-      this.logger.warn(`Malware scan could not run: ${(error as Error).message}`);
-      return 'unavailable';
-    }
-
-    try {
-      if (verdict === 'clean') await this.storage.move(storageRef, 'quarantine', 'clean');
-      if (verdict === 'infected') await this.storage.move(storageRef, 'quarantine', 'infected');
-    } catch (error) {
-      this.logger.error(`Moving a scanned object failed: ${(error as Error).message}`);
-      if (verdict === 'clean') return 'unavailable';
-      await this.storage.remove('quarantine', storageRef).catch(() => undefined);
-    }
-    return verdict;
   }
 
   private async discardObject(storageRef: string): Promise<void> {

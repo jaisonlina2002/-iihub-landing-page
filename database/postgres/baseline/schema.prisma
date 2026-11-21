@@ -513,6 +513,13 @@ model PostAttachment {
   /// directly; anyone else needs an approved document_access_requests row and a
   /// short-lived signed token (PDFs are watermarked). CHECK in the migration.
   access      String   @default("open") @db.VarChar(12)
+  /// pending | clean | infected | failed. Scanned by the async worker
+  /// (AttachmentScanWorker); infected and failed rows are deleted 30 days after
+  /// scanned_at. CHECK and partial indexes in the migration.
+  scanStatus   String    @default("pending") @map("scan_status") @db.VarChar(10)
+  scanAttempts Int       @default(0) @map("scan_attempts") @db.SmallInt
+  nextScanAt   DateTime  @default(now()) @map("next_scan_at") @db.Timestamptz
+  scannedAt    DateTime? @map("scanned_at") @db.Timestamptz
 
   post           Post                    @relation(fields: [postId], references: [id], onDelete: Cascade)
   uploader       User                    @relation(fields: [uploadedBy], references: [id])

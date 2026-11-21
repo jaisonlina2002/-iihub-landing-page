@@ -30,7 +30,8 @@ import { OBJECT_STORAGE, type ObjectStorage } from '../../../../libs/storage/obj
 import { PostModule } from '../post.module';
 import { ATTACHMENT_MESSAGES, ATTACHMENT_UPLOAD } from './attachment-policy';
 import { POST_NOT_FOUND } from './post-access.service';
-import { ATTACHMENT_ERRORS } from './post-attachments.service';
+import { ATTACHMENT_ERRORS, PostAttachmentsService } from './post-attachments.service';
+import { AttachmentScanService, MAX_SCAN_ATTEMPTS, SCANNED_RETENTION_DAYS } from './attachment-scan.service';
 
 const describeStack = describeWithDatabaseAndRedis('Post attachments');
 
@@ -86,6 +87,10 @@ describeStack('Post attachments (HTTP)', () => {
   };
   const filesIn = async (area: string) => readdir(path.join(root, ...(AREA_DIRS[area] ?? area).split('/')));
   const rowsFor = (postId: string) => prisma.postAttachment.count({ where: { postId } });
+  /** What the async worker does every 2 seconds: scan every due file now. */
+  const scanNow = () => app.get(AttachmentScanService).scanDue(500);
+  const statusOf = async (id: string) =>
+    (await prisma.postAttachment.findUniqueOrThrow({ where: { id } })).scanStatus;
 
   const makeUser = async (
     tag: string,
@@ -362,12 +367,23 @@ describeStack('Post attachments (HTTP)', () => {
       expect(res.body.message).toBe(ATTACHMENT_ERRORS.PENDING_SCAN);
     });
 
-    it('a scanner error leaves the file pending, never clean', async () => {
-      verdict = new Error('scanner crashed');
+    it('the upload answers at once: the scan never runs inside the request', async () => {
+      verdict = 'clean';
+      scanner.scan.mockClear();
 
       const { body } = await uploadPdf().expect(201);
 
       expect(body.attachment.scanStatus).toBe('pending');
+      expect(scanner.scan).not.toHaveBeenCalled();
+    });
+
+    it('a scanner error leaves the file pending, never clean', async () => {
+      verdict = new Error('scanner crashed');
+
+      const { body } = await uploadPdf().expect(201);
+      await scanNow();
+
+      expect(await statusOf(body.attachment.id)).toBe('pending');
       await as(ownerToken)
         .get(`/api/posts/${ownerPost}/attachments/${body.attachment.id}/file`)
         .expect(409);
@@ -376,7 +392,8 @@ describeStack('Post attachments (HTTP)', () => {
     it('a clean file is downloadable by the owner, privately and byte for byte', async () => {
       verdict = 'clean';
       const { body } = await uploadPdf(ownerToken, ownerPost, 'résumé final.pdf').expect(201);
-      expect(body.attachment.scanStatus).toBe('clean');
+      await scanNow();
+      expect(await statusOf(body.attachment.id)).toBe('clean');
 
       const res = await as(ownerToken)
         .get(`/api/posts/${ownerPost}/attachments/${body.attachment.id}/file`)
@@ -397,16 +414,72 @@ describeStack('Post attachments (HTTP)', () => {
       );
     });
 
-    it('an infected file is refused, kept out of the post, and never served', async () => {
+    it('an infected file is moved aside, never served, hidden from readers, and audited', async () => {
       verdict = 'infected';
-      const before = await rowsFor(ownerPost);
       const infectedBefore = (await filesIn('infected')).length;
 
-      const res = await uploadPdf().expect(422);
+      const { body } = await uploadPdf().expect(201);
+      await scanNow();
 
-      expect(res.body.message).toBe(ATTACHMENT_ERRORS.INFECTED);
-      expect(await rowsFor(ownerPost)).toBe(before);
+      expect(await statusOf(body.attachment.id)).toBe('infected');
       expect(await filesIn('infected')).toHaveLength(infectedBefore + 1);
+      const res = await as(ownerToken)
+        .get(`/api/posts/${ownerPost}/attachments/${body.attachment.id}/file`)
+        .expect(409);
+      expect(res.body.message).toBe(ATTACHMENT_ERRORS.INFECTED);
+      // The owner sees it (to remove it); readers never do.
+      const own = await as(ownerToken).get(`/api/posts/${ownerPost}/attachments`).expect(200);
+      expect(own.body.attachments.find((a: { id: string }) => a.id === body.attachment.id).scanStatus).toBe('infected');
+      const forReaders = await app.get(PostAttachmentsService).listForFeed(ownerPost);
+      expect(forReaders.map((a) => a.id)).not.toContain(body.attachment.id);
+      const audit = await prisma.auditLog.findFirst({ where: { action: 'attachment_infected', entityId: body.attachment.id } });
+      expect(audit).not.toBeNull();
+    });
+
+    it('a scanner that stays down marks the file failed after the last attempt', async () => {
+      verdict = 'unavailable';
+      const { body } = await uploadPdf().expect(201);
+      await prisma.postAttachment.update({
+        where: { id: body.attachment.id },
+        data: { scanAttempts: MAX_SCAN_ATTEMPTS - 1, nextScanAt: new Date() },
+      });
+
+      await scanNow();
+
+      expect(await statusOf(body.attachment.id)).toBe('failed');
+      const res = await as(ownerToken)
+        .get(`/api/posts/${ownerPost}/attachments/${body.attachment.id}/file`)
+        .expect(409);
+      expect(res.body.message).toBe(ATTACHMENT_ERRORS.SCAN_FAILED);
+    });
+
+    it('a waiting file that was lost (RAM disk emptied) is marked failed, not left pending', async () => {
+      verdict = 'clean';
+      const { body } = await uploadPdf().expect(201);
+      const { storageRef } = await prisma.postAttachment.findUniqueOrThrow({ where: { id: body.attachment.id } });
+      await storage.remove('quarantine', storageRef);
+
+      await scanNow();
+
+      expect(await statusOf(body.attachment.id)).toBe('failed');
+    });
+
+    it('infected and failed files are deleted 30 days after the scan, clean ones are kept', async () => {
+      verdict = 'infected';
+      const infected = (await uploadPdf().expect(201)).body.attachment.id;
+      await scanNow();
+      verdict = 'clean';
+      const clean = (await uploadPdf().expect(201)).body.attachment.id;
+      await scanNow();
+      const old = new Date(Date.now() - (SCANNED_RETENTION_DAYS + 1) * 86_400_000);
+      await prisma.postAttachment.updateMany({ where: { id: { in: [infected, clean] } }, data: { scannedAt: old } });
+      const { storageRef } = await prisma.postAttachment.findUniqueOrThrow({ where: { id: infected } });
+
+      await app.get(AttachmentScanService).purgeExpired();
+
+      expect(await prisma.postAttachment.findUnique({ where: { id: infected } })).toBeNull();
+      expect(await filesIn('infected')).not.toContain(storageRef);
+      expect(await statusOf(clean)).toBe('clean');
     });
   });
 
@@ -416,6 +489,7 @@ describeStack('Post attachments (HTTP)', () => {
     beforeAll(async () => {
       verdict = 'clean';
       attachmentId = (await uploadPdf().expect(201)).body.attachment.id;
+      await scanNow();
     });
 
     it.each([
@@ -458,6 +532,7 @@ describeStack('Post attachments (HTTP)', () => {
       const post = await makePost(userIds[0]);
       verdict = 'clean';
       const clean = (await uploadPdf(ownerToken, post, 'one.pdf').expect(201)).body.attachment;
+      await scanNow();
       verdict = 'unavailable';
       const pending = (await uploadPdf(ownerToken, post, 'two.pdf').expect(201)).body.attachment;
 
@@ -578,6 +653,7 @@ describeStack('Post attachments (HTTP)', () => {
     it('a record whose file has vanished is reported, not served', async () => {
       verdict = 'clean';
       const { body } = await uploadPdf().expect(201);
+      await scanNow();
       const { storageRef } = await prisma.postAttachment.findUniqueOrThrow({
         where: { id: body.attachment.id },
       });
@@ -588,9 +664,11 @@ describeStack('Post attachments (HTTP)', () => {
         .expect(404);
       expect(res.body.message).toBe(ATTACHMENT_ERRORS.FILE_MISSING);
 
+      // Listing reads the stored status (no storage call per file); the
+      // download is where a vanished file is found and reported.
       const list = await as(ownerToken).get(`/api/posts/${ownerPost}/attachments`).expect(200);
       const entry = list.body.attachments.find((a: { id: string }) => a.id === body.attachment.id);
-      expect(entry.scanStatus).toBe('missing');
+      expect(entry.scanStatus).toBe('clean');
     });
 
     it('two simultaneous deletes: one 204, the other 404 - never a 500', async () => {

@@ -68,7 +68,7 @@ describe('AttachmentUploader', () => {
     fireEvent.click(retry);
 
     await waitFor(() =>
-      expect(screen.getByText(/Uploaded — scan: pending/)).toBeInTheDocument(),
+      expect(screen.getByText('Uploaded. Checking for viruses…')).toBeInTheDocument(),
     );
     expect(upload).toHaveBeenCalledTimes(2);
     expect(
@@ -105,5 +105,30 @@ describe('AttachmentUploader', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('checks back while the virus check runs, then shows its result', async () => {
+    jest.useFakeTimers();
+    try {
+      upload.mockResolvedValue(ATTACHMENT);
+      render(<AttachmentUploader postId="post-1" />);
+      pick();
+      expect(await screen.findByText('Uploaded. Checking for viruses…')).toBeInTheDocument();
+
+      list.mockResolvedValue([{ ...ATTACHMENT, scanStatus: 'clean' }]);
+      await jest.advanceTimersByTimeAsync(3000);
+
+      await waitFor(() => expect(screen.getByText('Uploaded.')).toBeInTheDocument());
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('says plainly when a file failed the virus check', async () => {
+    upload.mockResolvedValue({ ...ATTACHMENT, scanStatus: 'infected' });
+    render(<AttachmentUploader postId="post-1" />);
+    pick();
+
+    expect(await screen.findByText('Failed the virus check. Remove it.')).toBeInTheDocument();
   });
 });

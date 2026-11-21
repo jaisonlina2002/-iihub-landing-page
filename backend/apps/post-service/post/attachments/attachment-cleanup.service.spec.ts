@@ -112,12 +112,16 @@ describe('AttachmentCleanupService - abandoned uploads', () => {
     expect(await storage.exists('quarantine', recent)).toBe(true);
   });
 
-  it('keeps infected objects - their retention is a security decision', async () => {
-    const infected = await storeObject('infected', ORPHAN_MAX_AGE_MS * 10);
+  it('keeps an infected object while its row exists, removes it once no row references it', async () => {
+    const kept = await storeObject('infected', ORPHAN_MAX_AGE_MS * 10);
+    referenced.add(kept);
+    const orphan = await storeObject('infected', ORPHAN_MAX_AGE_MS * 10);
 
     await service.sweep(now);
 
-    expect(await storage.exists('infected', infected)).toBe(true);
+    expect(await storage.exists('infected', kept)).toBe(true);
+    // Its row was purged after 30 days, or the person deleted their account.
+    expect(await storage.exists('infected', orphan)).toBe(false);
   });
 
   it('copes with no incoming directory yet', async () => {

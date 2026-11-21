@@ -98,6 +98,10 @@ export const USER_ACTIONS = [
   // file, a reader asking, and every watermarked copy handed out (the trace
   // behind the watermark's id).
   'attachment_access_change',
+  // The background malware scan of a post attachment: malware found, or the
+  // file could not be scanned. The row and file are deleted 30 days later.
+  'attachment_infected',
+  'attachment_scan_failed',
   'document_access_request',
   'document_access_approve',
   'document_access_reject',

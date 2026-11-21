@@ -1265,7 +1265,7 @@ describe('Per-type fields, as the reference shows them', () => {
     // The reference comes back with the form, without the bytes ever being picked.
     expect(await screen.findByText('diagram.pdf')).toBeInTheDocument();
     expect(listPostAttachments).toHaveBeenCalledWith('post-1');
-    expect(screen.getByText('Uploaded — scan: clean.')).toBeInTheDocument();
+    expect(screen.getByText('Uploaded.')).toBeInTheDocument();
 
     // A refused delete keeps the row on screen (with the server's reason)…
     removePostAttachment.mockRejectedValueOnce(new Error('The server refused the delete.'));

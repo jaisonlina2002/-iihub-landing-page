@@ -15,6 +15,8 @@ import { RelationshipsModule } from '../../relationship-service/relationships/re
 import { NotificationsModule } from '../../notification-service/notifications/notifications.module';
 import { STORAGE_CONFIG, type StorageConfig, StorageModule } from '../../../libs/storage/storage.module';
 import { AttachmentCleanupService } from './attachments/attachment-cleanup.service';
+import { AttachmentScanService } from './attachments/attachment-scan.service';
+import { AttachmentScanWorker } from './attachments/attachment-scan.worker';
 import { ATTACHMENT_UPLOAD } from './attachments/attachment-policy';
 import { PostAccessService } from './attachments/post-access.service';
 import { PostsController } from './drafts/posts.controller';
@@ -71,6 +73,8 @@ import { NdaService } from './nda/nda.service';
     PostAccessService,
     PostAttachmentsService,
     AttachmentCleanupService,
+    AttachmentScanService,
+    AttachmentScanWorker,
     DocumentAccessService,
     NdaService,
     PostImagesService,

@@ -6,8 +6,10 @@ Files attached to a post: upload, scan, who may download, and clean-up of remove
 
 | Name | What it is |
 |---|---|
-| `attachment-cleanup.service.ts` | Logic for attachment cleanup. `AttachmentCleanupService`: `onApplicationBootstrap()`, `onModuleDestroy()`, `sweep()`, `orphanPassBlocker()` |
+| `attachment-cleanup.service.ts` | Removes abandoned uploads and stored files no row references (quarantine, clean and infected areas). `AttachmentCleanupService`: `onApplicationBootstrap()`, `onModuleDestroy()`, `sweep()`, `orphanPassBlocker()` |
 | `attachment-policy.ts` | Exports `ATTACHMENT_UPLOAD`, `AttachmentKind`, `ATTACHMENT_KINDS`, `ATTACHMENT_MESSAGES`, `IncomingFile`... |
+| `attachment-scan.service.ts` | The malware scan, run in the async container, never inside the upload request: claims waiting rows (SKIP LOCKED, lease), scans, moves the file to clean or infected, writes `scan_status`; retries a scanner that is down (12 tries) then marks the file failed; deletes infected and failed rows and files 30 days after the scan. Audits infected and failed. |
+| `attachment-scan.worker.ts` | Runs the scan every 2 seconds and the 30-day purge every 6 hours. Worker role only. |
 | `post-access.service.ts` | Logic for post access. `PostAccessService`: `findManageablePost()`, `findDeletablePost()`, `canManage()`, `managedAccounts()` |
 | `post-attachments.controller.ts` | HTTP endpoints under `/api/posts/:postId/attachments`. |
 | `post-attachments.service.ts` | Logic for post attachments. `PostAttachmentsService`: `upload()`, `list()`, `download()`, `listForFeed()`, `attachmentsFor()`, `downloadForFeed()`... |

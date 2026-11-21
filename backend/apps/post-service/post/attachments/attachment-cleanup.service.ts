@@ -44,10 +44,12 @@ export const ORPHAN_GUARD_MIN_CANDIDATES = 20;
 export type OrphanSkipReason = 'disabled' | 'migration-in-flight' | 'migration-check-failed' | 'mass-deletion-guard';
 
 /**
- * Infected objects are kept: AEMS 10.1 sends malware to quarantine storage,
- * and how long to retain it there is an open security decision.
+ * Every area, infected included: an infected file keeps its row (status
+ * 'infected') for 30 days and is then deleted with it (AttachmentScanService);
+ * once no row references it - that purge, or account deletion removing the
+ * person's rows - the sweep removes the file.
  */
-const SWEPT_AREAS: StorageArea[] = ['quarantine', 'clean'];
+const SWEPT_AREAS: StorageArea[] = ['quarantine', 'clean', 'infected'];
 
 export interface SweepResult {
   incomingRemoved: number;
