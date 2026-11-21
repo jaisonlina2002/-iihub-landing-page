@@ -17,13 +17,17 @@ name: IIHub AEMS CI Pipeline
 # when the previous run has finished, and every run waits its turn. Nothing is
 # cancelled: a second push to the same branch queues behind the first.
 #
-# WHAT RUNS (step `decide` chooses, so nothing is started that is not needed):
-#   - The exact same code already passed CI (e.g. the commit was tested on
-#     milestone-2 and is now pushed to development): nothing runs, all green.
-#   - Only docs/markdown/deploy files changed: nothing runs, all green.
-#   - Backend files changed: backend steps only. Frontend files: frontend only.
-#   - CI file, root package files or anything not listed: both.
-#   - Started by hand (workflow_dispatch): everything, always.
+# WHAT RUNS (scripts/ci-plan.py decides; its header has the full rules):
+#   - Compared with the LAST GREEN run of the branch: green last time -> only
+#     the new changes are checked; red last time -> everything since the last
+#     green run is checked again, until it passes.
+#   - Each part (backend, frontend, gateway) only when its files changed.
+#   - Tests: only those related to the changed files, plus the audit tests,
+#     unless the change touches dependencies, test set-up, the database
+#     schema, sign-in code (coverage gate) or CI itself: then the full suite.
+#   - Lint, type check, build and e2e always run for a part that changed.
+#   - The exact same code already passed CI, or only docs changed: nothing.
+#   - Started by hand: incremental too; tick "full" to run everything.
 # Skipped steps do not fail the run. CSS is NOT skipped: Tailwind and Next.js
 # compile it during the frontend build.
 on:
@@ -37,6 +41,11 @@ on:
   # workflow for a conflicting pull request, so the pipeline is started by
   # hand against the branch instead.
   workflow_dispatch:
+    inputs:
+      full:
+        description: Run every check and the full test suites (ignore what changed)
+        type: boolean
+        default: false
 
 jobs:
   ci:
@@ -113,67 +122,17 @@ jobs:
           REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
           SHA: ${{ github.sha }}
-          BEFORE: ${{ github.event.before }}
+          REF_NAME: ${{ github.ref_name }}
+          HEAD_REF: ${{ github.head_ref }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-          out() {
-            echo "backend=$1" >> "$GITHUB_OUTPUT"
-            echo "frontend=$2" >> "$GITHUB_OUTPUT"
-            echo "gateway=$3" >> "$GITHUB_OUTPUT"
-            echo "backend=$1 frontend=$2 gateway=$3 - $4"
-          }
-          api() { curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO/$1"; }
-
-          if [ "$EVENT" = "workflow_dispatch" ]; then out true true true "started by hand: full CI"; exit 0; fi
-
-          # 1. The same code already passed CI. Matches the commit itself, or
-          #    any recently passed commit with an identical file tree (a merge
-          #    that changed nothing). Pushes only: a pull request is tested as
-          #    its own merge result.
-          if [ "$EVENT" = "push" ]; then
-            tree="$(git rev-parse 'HEAD^{tree}')"
-            passed="$(api "actions/workflows/ci.yml/runs?status=success&per_page=30" \
-              | python3 -c 'import json,sys; print("\n".join(dict.fromkeys(r["head_sha"] for r in json.load(sys.stdin)["workflow_runs"])))' || true)"
-            for s in $passed; do
-              if [ "$s" = "$SHA" ]; then out false false false "commit ${SHA::12} already passed CI"; exit 0; fi
-              t="$(api "git/commits/$s" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tree"]["sha"])' 2>/dev/null || true)"
-              if [ "$t" = "$tree" ]; then out false false false "identical code (commit ${s::12}) already passed CI"; exit 0; fi
-            done
-            base="$BEFORE"
-          else
-            base="$PR_BASE"
-          fi
-
-          # 2. What changed since the previous push / the pull request base.
-          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
-             || ! git fetch -q --no-tags --depth=1 origin "$base"; then
-            out true true true "nothing to compare with: full CI"; exit 0
-          fi
-          files="$(git diff --name-only "$base" HEAD)"
-          echo "Changed files:"; echo "$files" | sed 's/^/  /'
-
-          backend=false; frontend=false; gateway=false
-          while IFS= read -r f; do
-            [ -z "$f" ] && continue
-            case "$f" in
-              backend/*|services/identity-access/*)            backend=true ;;   # old path: branches cut before the move
-              database/postgres/*)                             backend=true ;;   # schema and migrations
-              frontend/*|apps/web/*)                           frontend=true ;;
-              infra/gateway/*)                                 gateway=true ;;
-              docker-compose.yml)                              backend=true; frontend=true; gateway=true ;;
-              docs/*|*.md|.claude/*|infra/server/*|infra/compose/*|infra/proxy/*|database/*|deploy/*|LICENSE|.gitignore|.editorconfig|.github/workflows/deploy.yml) ;;
-              .github/workflows/ci.yml)                        backend=true; frontend=true; gateway=true ;;
-              *) backend=true; frontend=true ;;   # root package files, anything else
-            esac
-          done <<< "$files"
-          out "$backend" "$frontend" "$gateway" "based on the changed files"
+          FULL: ${{ inputs.full }}
+        run: python3 scripts/ci-plan.py
 
       # ---------------------------------------------------------------
       # BACKEND (NestJS + PostgreSQL + Redis + Mongo + Oxlint)
       # ---------------------------------------------------------------
       - name: "Backend: Assert prestart:dev runs prisma generate"
-        if: steps.decide.outputs.backend == 'true'
+        if: steps.decide.outputs.backend != 'none'
         working-directory: backend
         run: |
           node -e 'const s=(require("./package.json").scripts||{});const v=s["prestart:dev"];if(!v){console.error("FAIL: scripts prestart:dev is missing");process.exit(1)}if(!/prisma\s+generate/.test(v)){console.error("FAIL: prestart:dev must run prisma generate -> got: "+v);process.exit(1)}console.log("OK: prestart:dev -> "+v)'
@@ -181,27 +140,27 @@ jobs:
       # npm ci installs exactly what package-lock.json lists: faster than
       # npm install and the same result on every run.
       - name: "Backend: Install Dependencies"
-        if: steps.decide.outputs.backend == 'true'
+        if: steps.decide.outputs.backend != 'none'
         working-directory: backend
         run: npm ci --no-audit --no-fund
 
       - name: "Backend: Fix Binary Permissions"
-        if: steps.decide.outputs.backend == 'true'
+        if: steps.decide.outputs.backend != 'none'
         working-directory: backend
         run: chmod -R +x node_modules/.bin/ || true
 
       - name: "Backend: Code Quality (Lint)"
-        if: steps.decide.outputs.backend == 'true'
+        if: steps.decide.outputs.backend != 'none'
         working-directory: backend
         run: npx --no-install oxlint apps/ libs/ test/ --deny-warnings || npm run lint --if-present
 
       - name: "Backend: Type Check (tsc)"
-        if: steps.decide.outputs.backend == 'true'
+        if: steps.decide.outputs.backend != 'none'
         working-directory: backend
         run: npx --no-install tsc --noEmit -p tsconfig.json
 
       - name: "Backend: Apply Migrations (migrate:deploy)"
-        if: steps.decide.outputs.backend == 'true'
+        if: steps.decide.outputs.backend != 'none'
         working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
@@ -213,7 +172,7 @@ jobs:
         run: npm run migrate:deploy
 
       - name: "Backend: Run Test Suites"
-        if: steps.decide.outputs.backend == 'true'
+        if: steps.decide.outputs.backend != 'none'
         working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
@@ -231,10 +190,23 @@ jobs:
           # without racing the runner's RAM.
           NODE_OPTIONS: "--max-old-space-size=4096"
           JEST_WORKERS: "1"
-        run: npm run test:cov --if-present -- --coverageReporters=text --coverageReporters=json-summary --maxWorkers=1
+          PLAN: ${{ steps.decide.outputs.backend }}
+        run: |
+          if [ "$PLAN" = full ]; then
+            npm run test:cov --if-present -- --coverageReporters=text --coverageReporters=json-summary --maxWorkers=1
+            exit 0
+          fi
+          # Related tests only: those that import a changed file (directly or
+          # not), plus the audit tests that read the whole code base.
+          mapfile -t files < "$RUNNER_TEMP/ci-backend-files.txt"
+          mapfile -t audits < <(find apps libs test -name '*audit*.spec.ts' -o -name 'app-role.spec.ts' | sort)
+          echo "Changed: ${#files[@]} file(s); audit tests: ${#audits[@]}"
+          npm test -- --findRelatedTests "${files[@]}" "${audits[@]}" --passWithNoTests --maxWorkers=1
 
+      # Needs the full suite's coverage; ci-plan.py runs the full suite whenever
+      # sign-in or one-time-code files change.
       - name: "Backend: Report Auth Module Coverage"
-        if: steps.decide.outputs.backend == 'true'
+        if: steps.decide.outputs.backend == 'full'
         working-directory: backend
         run: |
           node -e '
@@ -290,7 +262,7 @@ jobs:
       # (GET / -> 200) was never checked. Runs after migrate:deploy so the
       # database the app boots against already has its schema.
       - name: "Backend: Run E2E Suite"
-        if: steps.decide.outputs.backend == 'true'
+        if: steps.decide.outputs.backend != 'none'
         working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
@@ -304,7 +276,7 @@ jobs:
         run: npm run test:e2e
 
       - name: "Backend: Build Service"
-        if: steps.decide.outputs.backend == 'true'
+        if: steps.decide.outputs.backend != 'none'
         working-directory: backend
         run: npm run build --if-present
 
@@ -312,27 +284,34 @@ jobs:
       # FRONTEND (Next.js)
       # ---------------------------------------------------------------
       - name: "Frontend: Install Dependencies"
-        if: steps.decide.outputs.frontend == 'true'
+        if: steps.decide.outputs.frontend != 'none'
         working-directory: frontend
         run: npm ci --no-audit --no-fund
 
       - name: "Frontend: Fix Binary Permissions"
-        if: steps.decide.outputs.frontend == 'true'
+        if: steps.decide.outputs.frontend != 'none'
         working-directory: frontend
         run: chmod -R +x node_modules/.bin/ || true
 
       - name: "Frontend: Code Quality (Lint)"
-        if: steps.decide.outputs.frontend == 'true'
+        if: steps.decide.outputs.frontend != 'none'
         working-directory: frontend
         run: npm run lint --if-present
 
       - name: "Frontend: Run Component Tests"
-        if: steps.decide.outputs.frontend == 'true'
+        if: steps.decide.outputs.frontend != 'none'
         working-directory: frontend
-        run: npm test --if-present
+        env:
+          PLAN: ${{ steps.decide.outputs.frontend }}
+        run: |
+          if [ "$PLAN" = full ]; then npm test --if-present; exit 0; fi
+          mapfile -t files < "$RUNNER_TEMP/ci-frontend-files.txt"
+          echo "Changed: ${#files[@]} file(s)"
+          if [ "${#files[@]}" -eq 0 ]; then echo "No changed source file has tests to run."; exit 0; fi
+          npx --no-install jest --findRelatedTests "${files[@]}" --passWithNoTests
 
       - name: "Frontend: Build Next.js Application"
-        if: steps.decide.outputs.frontend == 'true'
+        if: steps.decide.outputs.frontend != 'none'
         working-directory: frontend
         env:
           NEXT_TELEMETRY_DISABLED: 1
