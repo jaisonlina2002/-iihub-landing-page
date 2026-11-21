@@ -53,6 +53,11 @@ RUN npm ci --omit=dev --ignore-scripts
 ENV CHECKPOINT_DISABLE=1 PRISMA_HIDE_UPDATE_MESSAGE=1
 RUN npx prisma version
 
+# The running image needs only node. npm, npx, yarn and corepack (and the
+# copies of undici and brace-expansion bundled inside npm, which Trivy flags)
+# are removed: fewer tools for anyone who gets in, nothing to patch twice.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-*       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
+
 COPY --from=builder /app/dist ./dist
 
 # Cities for Active sessions: the DB-IP "IP to City Lite" database (CC BY 4.0),
@@ -70,4 +75,6 @@ USER 10001:10001
 
 EXPOSE 4000
 
-CMD ["npm", "run", "start:prod:migrated"]
+# The app only. Migrations run once per deploy (i2hub-deploy:
+# ./node_modules/.bin/prisma migrate deploy), never on container start.
+CMD ["node", "dist/apps/platform/main"]

@@ -98,7 +98,8 @@ echo "--- pulling images ($sha) ---"
 $C pull -q
 
 echo "--- running migrations ---"
-$C run --rm -T --no-deps core npx prisma migrate deploy < /dev/null
+# Prisma's own command: the production image has no npm/npx (Dockerfile).
+$C run --rm -T --no-deps core ./node_modules/.bin/prisma migrate deploy < /dev/null
 
 echo "--- starting the stack ---"
 # One-time moves to new container names (20-21 Nov 2026): the old containers

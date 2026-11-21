@@ -28,6 +28,10 @@ name: IIHub AEMS CI Pipeline
 #   - Lint, type check, build and e2e always run for a part that changed.
 #   - The exact same code already passed CI, or only docs changed: nothing.
 #   - Started by hand: incremental too; tick "full" to run everything.
+#   - Every night: a full run of development.
+#   - Security on every run: no secrets in the changed files (gitleaks), no
+#     high or critical vulnerability in production dependencies (npm audit).
+#   - A failure does not stop the other parts: every problem shows in one run.
 # Skipped steps do not fail the run. CSS is NOT skipped: Tailwind and Next.js
 # compile it during the frontend build.
 on:
@@ -40,6 +44,11 @@ on:
   # for conflicts to be resolved: GitHub does not run the pull_request
   # workflow for a conflicting pull request, so the pipeline is started by
   # hand against the branch instead.
+  # Every night a full run of development (02:00 IST), so anything the
+  # "related tests only" shortcut could miss is caught within a day. GitHub
+  # runs schedules from the DEFAULT branch's copy of this file.
+  schedule:
+    - cron: '30 20 * * *'
   workflow_dispatch:
     inputs:
       full:
@@ -99,6 +108,9 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          # The nightly run checks development (a schedule starts on the default branch).
+          ref: ${{ github.event_name == 'schedule' && 'development' || '' }}
 
       # Every folder people navigate into keeps a README (what it is for, what
       # is inside). Takes about a second, so it runs on every CI run.
@@ -125,14 +137,40 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           HEAD_REF: ${{ github.head_ref }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-          FULL: ${{ inputs.full }}
+          FULL: ${{ inputs.full || github.event_name == 'schedule' }}
         run: python3 scripts/ci-plan.py
+
+      # Secrets: gitleaks over the changed files (every file in a full run).
+      # Pinned release, checked against its published SHA-256.
+      - name: "Security: no secrets in the code"
+        if: ${{ !cancelled() && steps.decide.outcome == 'success' }}
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TOOL_CACHE/gitleaks/$GITLEAKS_VERSION"
+          if [ ! -x "$dir/gitleaks" ]; then
+            mkdir -p "$dir"
+            curl -fsSL -o "$RUNNER_TEMP/gitleaks.tgz" "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+            echo "$GITLEAKS_SHA256  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+            tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$dir" gitleaks
+          fi
+          list="$RUNNER_TEMP/ci-changed-files.txt"
+          if [ "$(head -1 "$list")" = ALL ]; then
+            target=.
+          else
+            target="$RUNNER_TEMP/secret-scan"; rm -rf "$target"; mkdir -p "$target"
+            while IFS= read -r f; do [ -f "$f" ] && install -D "$f" "$target/$f"; done < "$list"
+          fi
+          echo "Scanning: $([ "$target" = . ] && echo 'every file' || echo "$(wc -l < "$list") changed file(s)")"
+          "$dir/gitleaks" dir "$target" --config .gitleaks.toml --redact --no-banner --exit-code 1
 
       # ---------------------------------------------------------------
       # BACKEND (NestJS + PostgreSQL + Redis + Mongo + Oxlint)
       # ---------------------------------------------------------------
       - name: "Backend: Assert prestart:dev runs prisma generate"
-        if: steps.decide.outputs.backend != 'none'
+        if: ${{ !cancelled() && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: |
           node -e 'const s=(require("./package.json").scripts||{});const v=s["prestart:dev"];if(!v){console.error("FAIL: scripts prestart:dev is missing");process.exit(1)}if(!/prisma\s+generate/.test(v)){console.error("FAIL: prestart:dev must run prisma generate -> got: "+v);process.exit(1)}console.log("OK: prestart:dev -> "+v)'
@@ -140,27 +178,35 @@ jobs:
       # npm ci installs exactly what package-lock.json lists: faster than
       # npm install and the same result on every run.
       - name: "Backend: Install Dependencies"
-        if: steps.decide.outputs.backend != 'none'
+        id: be_install
+        if: ${{ !cancelled() && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: npm ci --no-audit --no-fund
 
+      # Known vulnerabilities in what ships (production dependencies), high or
+      # critical: fix by upgrading; see `npm audit` for the advisory.
+      - name: "Backend: Security: dependency vulnerabilities"
+        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
+        working-directory: backend
+        run: npm audit --omit=dev --audit-level=high
+
       - name: "Backend: Fix Binary Permissions"
-        if: steps.decide.outputs.backend != 'none'
+        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: chmod -R +x node_modules/.bin/ || true
 
       - name: "Backend: Code Quality (Lint)"
-        if: steps.decide.outputs.backend != 'none'
+        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: npx --no-install oxlint apps/ libs/ test/ --deny-warnings || npm run lint --if-present
 
       - name: "Backend: Type Check (tsc)"
-        if: steps.decide.outputs.backend != 'none'
+        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: npx --no-install tsc --noEmit -p tsconfig.json
 
       - name: "Backend: Apply Migrations (migrate:deploy)"
-        if: steps.decide.outputs.backend != 'none'
+        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
@@ -172,7 +218,7 @@ jobs:
         run: npm run migrate:deploy
 
       - name: "Backend: Run Test Suites"
-        if: steps.decide.outputs.backend != 'none'
+        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
@@ -206,7 +252,7 @@ jobs:
       # Needs the full suite's coverage; ci-plan.py runs the full suite whenever
       # sign-in or one-time-code files change.
       - name: "Backend: Report Auth Module Coverage"
-        if: steps.decide.outputs.backend == 'full'
+        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend == 'full' }}
         working-directory: backend
         run: |
           node -e '
@@ -262,7 +308,7 @@ jobs:
       # (GET / -> 200) was never checked. Runs after migrate:deploy so the
       # database the app boots against already has its schema.
       - name: "Backend: Run E2E Suite"
-        if: steps.decide.outputs.backend != 'none'
+        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
@@ -276,7 +322,7 @@ jobs:
         run: npm run test:e2e
 
       - name: "Backend: Build Service"
-        if: steps.decide.outputs.backend != 'none'
+        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: npm run build --if-present
 
@@ -284,22 +330,28 @@ jobs:
       # FRONTEND (Next.js)
       # ---------------------------------------------------------------
       - name: "Frontend: Install Dependencies"
-        if: steps.decide.outputs.frontend != 'none'
+        id: fe_install
+        if: ${{ !cancelled() && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend
         run: npm ci --no-audit --no-fund
 
+      - name: "Frontend: Security: dependency vulnerabilities"
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+
       - name: "Frontend: Fix Binary Permissions"
-        if: steps.decide.outputs.frontend != 'none'
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend
         run: chmod -R +x node_modules/.bin/ || true
 
       - name: "Frontend: Code Quality (Lint)"
-        if: steps.decide.outputs.frontend != 'none'
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend
         run: npm run lint --if-present
 
       - name: "Frontend: Run Component Tests"
-        if: steps.decide.outputs.frontend != 'none'
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend
         env:
           PLAN: ${{ steps.decide.outputs.frontend }}
@@ -311,7 +363,7 @@ jobs:
           npx --no-install jest --findRelatedTests "${files[@]}" --passWithNoTests
 
       - name: "Frontend: Build Next.js Application"
-        if: steps.decide.outputs.frontend != 'none'
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend
         env:
           NEXT_TELEMETRY_DISABLED: 1
@@ -321,5 +373,5 @@ jobs:
       # API GATEWAY (APISIX config in infra/gateway)
       # ---------------------------------------------------------------
       - name: "Gateway: Run the gateway checks"
-        if: steps.decide.outputs.gateway == 'true'
+        if: ${{ !cancelled() && steps.decide.outputs.gateway == 'true' }}
         run: bash infra/gateway/test/check-gateway.sh

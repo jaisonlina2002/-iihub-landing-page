@@ -3,8 +3,9 @@
 # Runs only when started by hand (workflow_dispatch), only from development.
 #
 # Flow:
-#   1. preflight - aborts early if the confirmation phrase is wrong or the run
-#                  is not from development. Cheap, so a bad run costs seconds.
+#   1. preflight - aborts early if the confirmation phrase is wrong, the run
+#                  is not from development, or this commit has not passed CI
+#                  (only green commits are deployed). Cheap: a bad run costs seconds.
 #   2. build     - makes the API and web images for this commit and pushes
 #                  them to GHCR, tagged with the commit SHA. An image whose
 #                  source did not change is NOT rebuilt: the image already
@@ -17,7 +18,11 @@
 #                  failure stops the deploy), up -d, restart Caddy only if its
 #                  file changed, then wait for the API and web health checks.
 #                  The server keeps the 5 newest backend and frontend images.
-#   4. registry-cleanup - keeps the 5 newest backend and frontend images in
+#      The images are scanned first (Trivy): a high or critical vulnerability
+#      that has a fix stops the deploy before anything reaches the server.
+#   4. smoke     - from outside, like a visitor: the website, the API, a page
+#                  and the media host answer, over HTTPS, in time.
+#   5. registry-cleanup - keeps the 5 newest backend and frontend images in
 #                  GHCR and deletes older ones.
 #
 # RUNNER (2026-11-20): every job runs on the I2HUB self-hosted runner (label
@@ -78,6 +83,25 @@ jobs:
             echo "::error::Deploys run only from development (this run is from ${{ github.ref }})."
             exit 1
           fi
+
+      # Only a commit that passed CI goes to staging: its own CI run is green,
+      # or a green run tested exactly the same code (a merge that changed nothing).
+      - name: Only commits that passed CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          api() { curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO/$1"; }
+          green="$(api "actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" | python3 -c 'import json,sys; print(json.load(sys.stdin)["total_count"])')"
+          if [ "$green" -gt 0 ]; then echo "CI passed for ${GITHUB_SHA::12}."; exit 0; fi
+          tree="$(api "git/commits/$GITHUB_SHA" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tree"]["sha"])')"
+          for s in $(api "actions/workflows/ci.yml/runs?status=success&per_page=30" | python3 -c 'import json,sys; print(" ".join(dict.fromkeys(r["head_sha"] for r in json.load(sys.stdin)["workflow_runs"])))'); do
+            t="$(api "git/commits/$s" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tree"]["sha"])' 2>/dev/null || true)"
+            if [ "$t" = "$tree" ]; then echo "Identical code passed CI (${s::12})."; exit 0; fi
+          done
+          echo "::error::Commit ${GITHUB_SHA::12} has not passed CI. Wait for CI on development to finish green (or start it: Actions -> CI -> Run workflow), then deploy."
+          exit 1
 
       - name: Normalise the image name
         id: meta
@@ -170,6 +194,31 @@ jobs:
             echo "Built and pushed $image:$SHA"
           fi
 
+      # Trivy (pinned release, SHA-256 checked) scans both images for known
+      # vulnerabilities. High or critical ones that have a fix stop the
+      # deploy; accepted risks go in .trivyignore with a reason and a date.
+      - name: Scan the images for vulnerabilities
+        env:
+          TRIVY_VERSION: 0.76.2
+          TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TOOL_CACHE/trivy/$TRIVY_VERSION"
+          if [ ! -x "$dir/trivy" ]; then
+            mkdir -p "$dir"
+            curl -fsSL -o "$RUNNER_TEMP/trivy.tgz" "https://github.com/aquasecurity/trivy/releases/download/v$TRIVY_VERSION/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+            echo "$TRIVY_SHA256  $RUNNER_TEMP/trivy.tgz" | sha256sum -c -
+            tar -xzf "$RUNNER_TEMP/trivy.tgz" -C "$dir" trivy
+          fi
+          ignore=(); [ -f .trivyignore ] && ignore=(--ignorefile .trivyignore)
+          fail=0
+          for app in backend frontend; do
+            echo "== $app"
+            "$dir/trivy" image --quiet --cache-dir "$RUNNER_TOOL_CACHE/trivy-cache" --scanners vuln \
+              --severity HIGH,CRITICAL --ignore-unfixed "${ignore[@]}" --exit-code 1 "$PREFIX/$app:$SHA" || fail=1
+          done
+          [ "$fail" = 0 ] || { echo "::error::A built image has a high or critical vulnerability with a fix available (list above). Upgrade the package or base image, or record an accepted risk in .trivyignore."; exit 1; }
+
       - name: Remove local build images
         if: always()
         run: docker image prune -f >/dev/null 2>&1 || true
@@ -229,7 +278,45 @@ jobs:
                 "$SSH_USER@$SSH_HOST" "$SHA"
 
   # =================================================================
-  # JOB 4: REGISTRY CLEAN-UP - keep the 5 newest builds in GHCR
+  # JOB 4: SMOKE TEST - the live site, from outside, like a visitor
+  # =================================================================
+  smoke:
+    name: Smoke test the live site
+    needs: [deploy]
+    runs-on: [ self-hosted, i2hub ]
+    timeout-minutes: 5
+    env:
+      WEB_URL: ${{ vars.STAGING_WEB_URL || 'https://staging.i2hub.in' }}
+      API_URL: ${{ vars.STAGING_API_URL }}
+    steps:
+      - name: Website, API, a page and the media host answer
+        run: |
+          set -uo pipefail
+          api="${API_URL:-https://api-staging.i2hub.in}"; api="${api%/}"; api="${api%/api}"
+          fail=0
+          check() { # name, url, expected status, text that must appear (optional)
+            local out code t
+            for i in 1 2 3; do
+              out="$(curl -sS -o "$RUNNER_TEMP/smoke" -w '%{http_code} %{time_total}' --max-time 15 "$2" || echo "000 0")"
+              code="${out% *}"; t="${out#* }"
+              [ "$code" = "$3" ] && break; sleep 10
+            done
+            if [ "$code" != "$3" ]; then echo "::error::$1: $2 answered $code (expected $3)"; fail=1; return; fi
+            if [ -n "${4:-}" ] && ! grep -q "$4" "$RUNNER_TEMP/smoke"; then echo "::error::$1: $2 answered but without \"$4\""; fail=1; return; fi
+            echo "OK  $1  $code  ${t}s  $2"
+          }
+          check "Website home"  "$WEB_URL/"          200 "<html"
+          check "Sign-in page"  "$WEB_URL/login"     200 "<html"
+          check "API health"    "$api/health"         200
+          check "API refuses anonymous access" "$api/api/auth/me" 401
+          {
+            echo "### Smoke test"; echo
+            [ "$fail" = 0 ] && echo "The live site answers: website, sign-in page, API health, API access control." || echo "**Failed** - see the errors in the job log. Roll back: docs/runbooks/deployment-rollback.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$fail"
+
+  # =================================================================
+  # JOB 5: REGISTRY CLEAN-UP - keep the 5 newest builds in GHCR
   # =================================================================
   # Every build adds a backend and a frontend image to GHCR; nothing removed
   # them. After a successful deploy, keep the 5 newest versions of each (the
@@ -237,7 +324,7 @@ jobs:
   # fails the deploy.
   registry-cleanup:
     name: Keep the 5 newest images in GHCR
-    needs: [deploy]
+    needs: [deploy, smoke]
     runs-on: [ self-hosted, i2hub ]
     timeout-minutes: 5
     continue-on-error: true

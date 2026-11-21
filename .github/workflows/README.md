@@ -6,8 +6,8 @@ The two GitHub Actions workflows. Both run on the I2HUB self-hosted runner, so t
 
 | Name | What it is |
 |---|---|
-| `ci.yml` | CI for main, development and milestone-* (and by hand for any branch). One job, so runs go first come, first served on the one runner: each run waits until the previous one has finished; nothing is cancelled. Runs only the parts whose files changed. |
-| `deploy.yml` | Runs only when started by hand (workflow_dispatch), only from development. |
+| `ci.yml` | CI for main, development and milestone-* (and by hand for any branch), plus a full run of development every night. One job, first come first served. Checks what changed since the branch's last green run (scripts/ci-plan.py): only the parts and tests that need it, the full suite when a change affects everything. Every run: secret scan (gitleaks, .gitleaks.toml) and dependency vulnerabilities (npm audit, high and critical). A failing part does not stop the others. |
+| `deploy.yml` | Deploy to staging, by hand, from development only, and only for a commit that passed CI. Builds (or reuses) the images, scans them (Trivy: high and critical with a fix stop the deploy; accepted risks in .trivyignore), deploys over SSH, then smoke-tests the live site from outside. |
 
 
 _Keep this file current when you add, move or remove files here._

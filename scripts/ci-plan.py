@@ -53,7 +53,7 @@ EVERYTHING_FULL = ['.github/workflows/ci.yml', 'scripts/ci-plan.py', 'docker-com
 NO_CODE = [
     'docs/*', '*.md', '.claude/*', 'infra/server/*', 'infra/compose/*', 'infra/proxy/*', 'infra/k8s/*',
     'infra/observability/*', 'database/*', 'deploy/*', 'LICENSE', '.gitignore', '.editorconfig',
-    '.github/workflows/deploy.yml', '.github/*.md',
+    '.github/workflows/deploy.yml', '.github/*.md', '.gitleaks.toml', '.trivyignore',
 ]
 
 
@@ -70,13 +70,23 @@ def api(path):
         return json.load(r)
 
 
-def write_plan(backend, frontend, gateway, why, backend_files=(), frontend_files=()):
+def write_plan(backend, frontend, gateway, why, backend_files=(), frontend_files=(), changed=None):
+    """changed: every changed file that still exists (for the secret scan); None = scan everything."""
     with open(ENV['GITHUB_OUTPUT'], 'a') as out:
         out.write(f'backend={backend}\nfrontend={frontend}\ngateway={str(gateway).lower()}\n')
-    for name, files in (('backend', backend_files), ('frontend', frontend_files)):
+    lists = (('backend', backend_files), ('frontend', frontend_files),
+             ('changed', ['ALL'] if changed is None else changed))
+    for name, files in lists:
         with open(os.path.join(TEMP, f'ci-{name}-files.txt'), 'w') as f:
             f.write('\n'.join(files) + ('\n' if files else ''))
     print(f'PLAN backend={backend} frontend={frontend} gateway={str(gateway).lower()} - {why}')
+    if ENV.get('GITHUB_STEP_SUMMARY'):
+        words = {'none': 'skipped', 'related': 'checks; tests for the changed files only', 'full': 'everything, full test suite'}
+        scan = 'all files' if changed is None else f'{len(changed)} changed file(s)'
+        with open(ENV['GITHUB_STEP_SUMMARY'], 'a') as out:
+            out.write(f'### CI plan\n\n{why}\n\n| Part | What runs |\n|---|---|\n'
+                      f'| Backend | {words[backend]} |\n| Frontend | {words[frontend]} |\n'
+                      f'| Gateway | {"checks" if gateway else "skipped"} |\n| Secret scan | {scan} |\n')
     sys.exit(0)
 
 
@@ -117,10 +127,10 @@ if EVENT != 'pull_request':
     tree = subprocess.run(['git', 'rev-parse', 'HEAD^{tree}'], capture_output=True, text=True).stdout.strip()
     for s in passed_runs():
         if s == SHA:
-            write_plan('none', 'none', False, f'commit {SHA[:12]} already passed CI')
+            write_plan('none', 'none', False, f'commit {SHA[:12]} already passed CI', changed=[])
         try:
             if api(f'git/commits/{s}')['tree']['sha'] == tree:
-                write_plan('none', 'none', False, f'identical code (commit {s[:12]}) already passed CI')
+                write_plan('none', 'none', False, f'identical code (commit {s[:12]}) already passed CI', changed=[])
         except (urllib.error.URLError, KeyError, ValueError):
             pass
 
@@ -183,4 +193,5 @@ write_plan(
     backend, frontend, gateway, f'changes since the last green run ({base[:12]})',
     [p for p in backend_src if exists('backend', p)],
     [p for p in frontend_src if exists('frontend', p)],
+    sorted(p for p in paths if os.path.isfile(p)),
 )

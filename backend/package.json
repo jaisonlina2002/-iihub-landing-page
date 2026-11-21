@@ -56,7 +56,7 @@
     "prisma": "^7.10.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
-    "sharp": "^0.34.5",
+    "sharp": "0.35.5",
     "socket.io": "^4.8.4"
   },
   "devDependencies": {
@@ -80,6 +80,7 @@
   },
   "overrides": {
     "glob": "^14.0.2",
-    "minimatch": "^11.0.1"
+    "minimatch": "^11.0.1",
+    "effect": "3.22.4"
   }
 }

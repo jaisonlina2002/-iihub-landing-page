@@ -68,7 +68,7 @@ case "$cmd" in
     if [[ "$2" == clamav ]]; then systemctl restart clamav-daemon; else docker restart "i2hub-$2"; fi ;;
   migrations)
     need subadmin superadmin
-    docker exec i2hub-core npx prisma migrate status 2>&1 | tail -20 ;;
+    docker exec i2hub-core ./node_modules/.bin/prisma migrate status 2>&1 | tail -20 ;;
   help|*)
     echo "i2hub (your role: $role)"
     echo "  i2hub status                 containers and their state"

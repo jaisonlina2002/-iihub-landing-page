@@ -71,6 +71,11 @@ COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/public ./public
 
+# The running image needs only node. npm, npx, yarn and corepack (and the
+# copies of undici and brace-expansion bundled inside npm, which Trivy flags)
+# are removed: fewer tools for anyone who gets in, nothing to patch twice.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-*       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
+
 # Alpine's node image ships a `node` user (uid 1000). Never run as root.
 USER node
 
