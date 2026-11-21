@@ -90,6 +90,10 @@ x-backend-env: &backend-env
   # listens on 3310; the firewall lets only Docker networks reach it.
   CLAMD_HOST: host.docker.internal
   CLAMD_PORT: 3310
+  # Events between services (backend/libs/events): the async container
+  # publishes the outbox to NATS JetStream. Token: openssl rand -hex 32.
+  NATS_URL: nats://nats:4222
+  NATS_TOKEN: ${NATS_TOKEN:?Set NATS_TOKEN in .env (openssl rand -hex 32)}
   # Staging lets testers use open mailboxes such as name@yopmail.com for
   # organisation sign-up. Production must not: it sets APP_ENV=production
   # and no TEST_EMAIL_DOMAINS. Set TEST_EMAIL_DOMAINS= (empty) in the VM
@@ -237,6 +241,26 @@ services:
       - /srv/i2hub/data/redis:/data
     healthcheck:
       test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - i2hub-net
+
+  # The event bus (NATS JetStream): events between services, from each
+  # service's outbox. Internal only: no published port; clients need the
+  # token. Stream data in /srv/i2hub/data/nats, outside the container. The
+  # stream keeps 7 days and at most 2 GB (set by the backend on connect).
+  nats:
+    image: nats:2.10-alpine
+    container_name: i2hub-nats
+    restart: unless-stopped
+    command: ["--jetstream", "--store_dir", "/data", "--auth", "${NATS_TOKEN:?Set NATS_TOKEN in .env}", "--http_port", "8222", "--max_payload", "1MB"]
+    volumes:
+      - /srv/i2hub/data/nats:/data
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
       interval: 10s
       timeout: 5s
       retries: 5

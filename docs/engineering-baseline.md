@@ -479,6 +479,8 @@ What it does **not** prove:
 | `alert_match_jobs` | done/failed jobs 7 days | deleted for the user's posts | none |
 | `org_fanout_jobs` | done/failed jobs 7 days | deleted where user is author | none |
 | `email_outbox` | sent/failed 30 days (`OUTBOX_RETENTION_DAYS`); pending: until sent or given up, **no age limit found** | hard-deleted | none for send; preference changes audited as above |
+| `event_outbox` | published/failed 7 days (`OUTBOX_RETENTION_DAYS`, libs/events); pending: until published or given up after 8 tries | hard-deleted by age (payloads hold ids, not profiles) | none |
+| `processed_events` | 30 days (`PROCESSED_RETENTION_DAYS`) | holds only event ids | none |
 | `org_follows` | until unfollow | deleted | `org_follow`, `org_unfollow` |
 | `user_connections` (incl. blocks) | until withdrawn or removed | deleted both directions | `connection_request`, `connection_withdraw`, `connection_block`, `connection_unblock` |
 | `audit_log` | append-only; retention period **unknown**; baseline law doc asks for at least one year | not deleted; holds `account_delete` with no name or email | `account_delete` |

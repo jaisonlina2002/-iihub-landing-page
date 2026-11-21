@@ -51,6 +51,8 @@ are carved out (docs/architecture/system-design.md).
 | `user_connections` | `UserConnection` | relationship-service | feed-service (read), identity-service (write), post-service (read), profile-service (read) |
 | `credit_ledger` | `CreditLedger` | wallet-service | feed-service (read/write), organization-service (read), post-service (write) |
 | `audit_log` | `AuditLog` | shared: libs/audit (every service writes its own rows) | identity-service (read), libs/audit (read/write), organization-service (read) |
+| `event_outbox` | `EventOutbox` | shared: libs/events (every service writes its own events) | - |
+| `processed_events` | `ProcessedEvent` | shared: libs/events (every consumer records its own) | - |
 
 **Why identity-service writes so many tables:** account deletion. It removes a
 person's rows everywhere in one transaction today. When services are carved out,

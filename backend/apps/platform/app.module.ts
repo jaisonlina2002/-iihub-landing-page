@@ -25,6 +25,7 @@ import { PeopleModule } from '../profile-service/people/people.module';
 import { RelationshipsModule } from '../relationship-service/relationships/relationships.module';
 import { RedisModule } from '../../libs/cache/redis.module';
 import { RateLimitModule } from '../../libs/rate-limit/rate-limit.module';
+import { EventsModule } from '../../libs/events/events.module';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -76,6 +77,7 @@ const observeModule = observeEnabled
     ApplicationsModule,
     RedisModule,
     RateLimitModule,
+    EventsModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService, HealthService],
