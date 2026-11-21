@@ -14,10 +14,10 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-import AppShell from '@/components/app/AppShell';
-import HowMetCard, { HowMetLine } from '@/components/app/HowMetCard';
-import MoreMenu from '@/components/app/MoreMenu';
-import { getErrorMessage } from '@/lib/api/client';
+import AppShell from '@/shared/layout/AppShell';
+import HowMetCard, { HowMetLine } from '@/features/relationship/components/HowMetCard';
+import MoreMenu from '@/shared/ui/MoreMenu';
+import { getErrorMessage } from '@/shared/api-client/client';
 import {
   acceptConnection,
   blockPerson,
@@ -41,9 +41,9 @@ import {
   type Suggestion,
   type SuggestionReason,
   type Suggestions,
-} from '@/lib/api/network';
-import { initialsOf } from '@/lib/text';
-import { ListSkeleton } from '@/components/app/PageSkeletons';
+} from '@/features/relationship/api/network';
+import { initialsOf } from '@/shared/utils/text';
+import { ListSkeleton } from '@/shared/layout/PageSkeletons';
 
 /**
  * My network (LinkedIn-style): a "Manage my network" menu on the left (a row of

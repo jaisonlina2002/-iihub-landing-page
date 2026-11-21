@@ -2,12 +2,12 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { OrgWorkspaceSkeleton } from '@/components/app/PageSkeletons';
-import OrgShell from '@/components/org/OrgShell';
-import { OrgProfileError, getOrgVerification, type OrgVerification } from '@/lib/api/orgProfile';
-import { displayMessage } from '@/lib/api/user-message';
-import { orgVerificationPreview } from '@/lib/org/preview';
-import { activityText, formatDate, orgStatus } from '@/lib/org/status';
+import { OrgWorkspaceSkeleton } from '@/shared/layout/PageSkeletons';
+import OrgShell from '@/features/organization/components/OrgShell';
+import { OrgProfileError, getOrgVerification, type OrgVerification } from '@/features/organization/api/orgProfile';
+import { displayMessage } from '@/shared/api-client/user-message';
+import { orgVerificationPreview } from '@/features/organization/preview';
+import { activityText, formatDate, orgStatus } from '@/features/organization/status';
 
 /**
  * Verification status (GET /api/org/verification). Read-only by design: the

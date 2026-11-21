@@ -9,7 +9,7 @@ The website: one Next.js application (App Router, React, Tailwind CSS). It calls
 | `docs/` | Reference notes generated from the frontend code. |
 | `public/` | Static files served as they are (images, icons). |
 | `scripts/` | Developer scripts for the frontend (for example checking that the API answers). |
-| `src/` | The frontend source code: pages (app), reusable components, hooks and client libraries (lib). |
+| `src/` | The frontend source code: pages (app/, one folder per web address), product areas (features/, matching the backend services) and shared code (shared/). |
 | `.env.example` | `.env.local` is gitignored; Next.js loads it automatically. |
 | `Dockerfile` | ---- dev -------------------------------------------------------------- Local `docker compose up`. |
 | `jest.config.js` | Jest config for frontend. |

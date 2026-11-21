@@ -3,37 +3,37 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { useAccountDetails } from "@/components/account/AccountSections";
-import { displayLocation } from "@/lib/profile/location";
-import { personaLine, personaMeta } from "@/lib/profile/persona";
-import AppShell from "@/components/app/AppShell";
-import { OrgProfileCard, OrgStrengthCard, useOrgSummary } from "@/components/org/OrgFeedCards";
-import OrgOwnPosts from "@/components/org/OrgOwnPosts";
-import { InviteTeamCard, OrgThisWeekCard } from "@/components/org/OrgFeedPanels";
-import { ViewerIsOrgContext } from "@/components/app/viewerKind";
-import Avatar from "@/components/app/Avatar";
-import CoverPicker from "@/components/app/CoverPicker";
+import { useAccountDetails } from "@/features/identity/components/account/AccountSections";
+import { displayLocation } from "@/features/profile/location";
+import { personaLine, personaMeta } from "@/features/profile/persona";
+import AppShell from "@/shared/layout/AppShell";
+import { OrgProfileCard, OrgStrengthCard, useOrgSummary } from "@/features/organization/components/OrgFeedCards";
+import OrgOwnPosts from "@/features/organization/components/OrgOwnPosts";
+import { InviteTeamCard, OrgThisWeekCard } from "@/features/organization/components/OrgFeedPanels";
+import { ViewerIsOrgContext } from "@/shared/session/viewerKind";
+import Avatar from "@/shared/ui/Avatar";
+import CoverPicker from "@/features/profile/components/CoverPicker";
 import {
   AtSign, Briefcase, Building2, ChevronRight, CircleCheck, CircleHelp, CirclePlus, FileText, Flame, FlaskConical, GraduationCap,
   LayoutGrid, MapPin, Network, Plus, Rocket, Settings, Trophy, Users, type LucideIcon,
 } from "lucide-react";
-import { fetchProfileMetrics, type ProfileMetrics } from "@/lib/api/engagement";
-import PostCard from "@/components/app/PostCard";
-import DraftList from "@/components/app/DraftList";
-import { editProfileSection, openProfilePanel, type ProfileSection } from "@/components/app/profileEvents";
-import { profileSteps, useMe } from "@/components/app/useMe";
-import { POST_DOMAINS } from "@/components/landing/content";
-import { feedTags } from "@/lib/api/feed";
-import { fetchFeedCounts, type FeedCounts } from "@/lib/api/feed";
-import { fetchPageList, pageHref, pageInitials, type PageListItem } from "@/lib/api/pages";
-import { creditUi, fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
-import { coverStyle } from "@/lib/profile/cover";
-import { useDrafts } from "@/lib/posts/useDrafts";
-import { usePublishedFeed } from "@/lib/posts/usePublishedFeed";
-import { usePullToRefresh } from "@/lib/usePullToRefresh";
-import FeedPageSkeleton, { PostListSkeleton } from "@/components/app/FeedSkeleton";
-import PullToRefreshIndicator from "@/components/app/PullToRefreshIndicator";
-import { copyrightLine } from "@/lib/site";
+import { fetchProfileMetrics, type ProfileMetrics } from "@/features/feed/api/engagement";
+import PostCard from "@/features/post/components/PostCard";
+import DraftList from "@/features/post/components/DraftList";
+import { editProfileSection, openProfilePanel, type ProfileSection } from "@/features/profile/components/profileEvents";
+import { profileSteps, useMe } from "@/shared/session/useMe";
+import { POST_DOMAINS } from "@/features/landing/content";
+import { feedTags } from "@/features/feed/api/feed";
+import { fetchFeedCounts, type FeedCounts } from "@/features/feed/api/feed";
+import { fetchPageList, pageHref, pageInitials, type PageListItem } from "@/features/organization/api/pages";
+import { creditUi, fetchCreditState, topUpRoute, type CreditState } from "@/features/wallet/credits";
+import { coverStyle } from "@/features/profile/cover";
+import { useDrafts } from "@/features/post/useDrafts";
+import { usePublishedFeed } from "@/features/feed/usePublishedFeed";
+import { usePullToRefresh } from "@/shared/hooks/usePullToRefresh";
+import FeedPageSkeleton, { PostListSkeleton } from "@/features/feed/components/FeedSkeleton";
+import PullToRefreshIndicator from "@/shared/layout/PullToRefreshIndicator";
+import { copyrightLine } from "@/shared/utils/site";
 
 /**
  * Home, built like the prototype's signed-in feed: a profile and shortcuts

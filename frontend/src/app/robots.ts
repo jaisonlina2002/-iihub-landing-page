@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 
-import { INDEXABLE, SITE_URL } from '@/lib/site';
+import { INDEXABLE, SITE_URL } from '@/shared/utils/site';
 
 /**
  * /robots.txt. Only the production build may be crawled; development and

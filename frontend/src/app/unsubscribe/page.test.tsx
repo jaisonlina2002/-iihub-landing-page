@@ -7,7 +7,7 @@ let query = '?token=abc.def';
 jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(query) }));
 
 const post = jest.fn();
-jest.mock('@/lib/api/client', () => ({
+jest.mock('@/shared/api-client/client', () => ({
   apiClient: { post: (...a: unknown[]) => post(...a) },
   getErrorMessage: (e: Error) => e.message,
 }));

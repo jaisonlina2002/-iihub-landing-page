@@ -3,18 +3,18 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
-import AppShell from '@/components/app/AppShell';
-import { ListSkeleton } from '@/components/app/PageSkeletons';
-import { getErrorMessage } from '@/lib/api/client';
+import AppShell from '@/shared/layout/AppShell';
+import { ListSkeleton } from '@/shared/layout/PageSkeletons';
+import { getErrorMessage } from '@/shared/api-client/client';
 import {
   decideAccessRequest,
   fetchAccessInbox,
   type AccessDecision,
   type AccessRequestStatus,
   type InboxItem,
-} from '@/lib/api/document-access';
-import { decideNda, fetchNdaInbox, type NdaInboxItem, type NdaStatus } from '@/lib/api/nda';
-import { formatDateTime } from '@/lib/preferences';
+} from '@/features/post/api/document-access';
+import { decideNda, fetchNdaInbox, type NdaInboxItem, type NdaStatus } from '@/features/post/api/nda';
+import { formatDateTime } from '@/shared/utils/preferences';
 
 const TABS: { status: AccessRequestStatus; label: string; empty: string }[] = [
   { status: 'pending', label: 'Waiting', empty: 'No one is waiting for a file.' },

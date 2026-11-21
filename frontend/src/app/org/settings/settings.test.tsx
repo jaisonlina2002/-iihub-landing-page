@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import OrgAccountSettingsPage from './account/page';
 import OrgSecuritySettingsPage from './security/page';
-import { ADMIN_CAN, EMAIL_LOCKED_REASON } from '@/lib/org/settings';
-import { changePassword, getAccountDetails, type AccountDetails } from '@/lib/api/account';
-import { getOrgProfile, OrgProfileError, type OrgProfileView } from '@/lib/api/orgProfile';
+import { ADMIN_CAN, EMAIL_LOCKED_REASON } from '@/features/organization/settings';
+import { changePassword, getAccountDetails, type AccountDetails } from '@/features/identity/api/account';
+import { getOrgProfile, OrgProfileError, type OrgProfileView } from '@/features/organization/api/orgProfile';
 
 let path = '/org/settings/account';
 jest.mock('next/navigation', () => ({
@@ -11,21 +11,21 @@ jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn() }),
 }));
 
-jest.mock('@/lib/api/account', () => ({
-  ...jest.requireActual('@/lib/api/account'),
+jest.mock('@/features/identity/api/account', () => ({
+  ...jest.requireActual('@/features/identity/api/account'),
   getAccountDetails: jest.fn(),
   changePassword: jest.fn(),
 }));
 
-jest.mock('@/lib/api/orgProfile', () => ({
-  ...jest.requireActual('@/lib/api/orgProfile'),
+jest.mock('@/features/organization/api/orgProfile', () => ({
+  ...jest.requireActual('@/features/organization/api/orgProfile'),
   getOrgProfile: jest.fn(),
   signOutOrg: jest.fn(),
 }));
 
 // The logo card ships on this page; the api is mocked so these tests stay offline.
-jest.mock('@/lib/api/logo', () => ({
-  ...jest.requireActual('@/lib/api/logo'),
+jest.mock('@/features/organization/api/logo', () => ({
+  ...jest.requireActual('@/features/organization/api/logo'),
   getLogoStatus: jest.fn(async () => ({ status: 'not_set' })),
   uploadLogo: jest.fn(),
   deleteLogo: jest.fn(),

@@ -1,6 +1,6 @@
 'use client';
 
-import OrgPostList from '@/components/org/OrgPostList';
+import OrgPostList from '@/features/organization/components/OrgPostList';
 
 /** The organisation's drafts (GET /api/posts/drafts). Read-only for now. */
 export default function OrgDraftsPage() {

@@ -13,7 +13,7 @@ Status legend: ✅ already works · ⏳ planned · ❌ will not work until done
 
 **Frontend (done):** `/login` now has one field labelled
 **"Email or Username"**, validated by `validateIdentifier()` in
-`frontend/src/lib/validation/auth.ts`.
+`frontend/src/shared/validation/auth.ts`.
 
 **Backend today:** `POST /api/auth/login` takes `{ email, password }` and
 looks the user up by email only.

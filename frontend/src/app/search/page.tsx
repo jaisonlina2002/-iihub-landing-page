@@ -5,13 +5,13 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { BadgeCheck, Search as SearchIcon, SearchX } from 'lucide-react';
 
-import AppShell from '@/components/app/AppShell';
-import ConnectButton from '@/components/app/ConnectButton';
-import UserLink from '@/components/app/UserLink';
-import { SuggestionPanel, useSearchSuggestions } from '@/components/app/SearchSuggestions';
-import { searchHref } from '@/components/app/SiteSearch';
-import { getErrorMessage } from '@/lib/api/client';
-import { pageHref, pageInitials } from '@/lib/api/pages';
+import AppShell from '@/shared/layout/AppShell';
+import ConnectButton from '@/features/relationship/components/ConnectButton';
+import UserLink from '@/features/profile/components/UserLink';
+import { SuggestionPanel, useSearchSuggestions } from '@/features/search/components/SearchSuggestions';
+import { searchHref } from '@/features/search/components/SiteSearch';
+import { getErrorMessage } from '@/shared/api-client/client';
+import { pageHref, pageInitials } from '@/features/organization/api/pages';
 import {
   SEARCH_MIN_CHARS,
   searchKind,
@@ -20,12 +20,12 @@ import {
   type PersonHit,
   type PostHit,
   type SearchKind,
-} from '@/lib/api/people';
-import { personaMeta } from '@/lib/profile/persona';
-import { postTypeLabel } from '@/lib/posts/types';
-import { formatDate } from '@/lib/preferences';
-import { initialsOf } from '@/lib/text';
-import { ListSkeleton, SearchResultsSkeleton, SearchRouteSkeleton } from '@/components/app/PageSkeletons';
+} from '@/features/profile/api/people';
+import { personaMeta } from '@/features/profile/persona';
+import { postTypeLabel } from '@/features/post/types';
+import { formatDate } from '@/shared/utils/preferences';
+import { initialsOf } from '@/shared/utils/text';
+import { ListSkeleton, SearchResultsSkeleton, SearchRouteSkeleton } from '@/shared/layout/PageSkeletons';
 
 /**
  * Search, served by the identity service (GET /api/search): people, posts and

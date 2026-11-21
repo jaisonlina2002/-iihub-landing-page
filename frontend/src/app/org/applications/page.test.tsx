@@ -1,21 +1,21 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
-import { OrgSessionContext } from '@/components/org/org-session';
+import { OrgSessionContext } from '@/features/organization/components/org-session';
 import OrgApplicationsPage from './page';
 import {
   ApplicationsError,
   listReceivedApplications,
   setApplicationStatus,
   type ReceivedApplication,
-} from '@/lib/api/applications';
+} from '@/features/post/api/applications';
 
 jest.mock('next/navigation', () => ({
   usePathname: () => '/org/applications',
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
 }));
 
-jest.mock('@/lib/api/applications', () => {
-  const actual = jest.requireActual('@/lib/api/applications');
+jest.mock('@/features/post/api/applications', () => {
+  const actual = jest.requireActual('@/features/post/api/applications');
   return {
     ...actual,
     listReceivedApplications: jest.fn(),

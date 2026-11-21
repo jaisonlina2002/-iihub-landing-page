@@ -1,10 +1,10 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { SecurityCard, useAccountDetails } from '@/components/account/AccountSections';
-import OrgShell from '@/components/org/OrgShell';
-import { ACCOUNT_TYPES } from '@/components/settings/AccountDetailsTiles';
-import { ADMIN_CAN } from '@/lib/org/settings';
+import { SecurityCard, useAccountDetails } from '@/features/identity/components/account/AccountSections';
+import OrgShell from '@/features/organization/components/OrgShell';
+import { ACCOUNT_TYPES } from '@/features/identity/components/settings/AccountDetailsTiles';
+import { ADMIN_CAN } from '@/features/organization/settings';
 
 /**
  * Security settings for an organisation admin. The password card is the one

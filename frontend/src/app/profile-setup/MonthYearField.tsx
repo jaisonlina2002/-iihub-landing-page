@@ -1,7 +1,7 @@
 "use client";
 
-import Select from "@/components/ui/Select";
-import { MONTHS, type MonthYear } from "@/lib/profile/entries";
+import Select from "@/shared/ui/Select";
+import { MONTHS, type MonthYear } from "@/features/profile/entries";
 import { FieldError, inputClass, labelClass } from "./ui";
 
 const MONTH_OPTIONS = [

@@ -11,7 +11,7 @@ jest.mock('next/navigation', () => ({
 
 const verifyOtp = jest.fn();
 const resendOtp = jest.fn();
-jest.mock('@/lib/api/auth', () => ({
+jest.mock('@/features/identity/api/auth', () => ({
   verifyOtp: (...args: unknown[]) => verifyOtp(...args),
   resendOtp: (...args: unknown[]) => resendOtp(...args),
 }));

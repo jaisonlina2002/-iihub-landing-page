@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import AppShell from "@/components/app/AppShell";
-import PostDetailPanel from "@/components/app/PostDetailPanel";
-import { PostSkeleton } from "@/components/app/PageSkeletons";
-import { fetchPostDetail, type DetailState } from "@/lib/api/engagement";
+import AppShell from "@/shared/layout/AppShell";
+import PostDetailPanel from "@/features/post/components/PostDetailPanel";
+import { PostSkeleton } from "@/shared/layout/PageSkeletons";
+import { fetchPostDetail, type DetailState } from "@/features/feed/api/engagement";
 
 /**
  * One published post in full: the whole text, every field the author filled

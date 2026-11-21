@@ -3,15 +3,15 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
-import AppShell from '@/components/app/AppShell';
-import { displayMessage } from '@/lib/api/user-message';
+import AppShell from '@/shared/layout/AppShell';
+import { displayMessage } from '@/shared/api-client/user-message';
 import {
   listSentApplications,
   withdrawApplication,
   type SentApplication,
   type ApplicationStatus,
-} from '@/lib/api/applications';
-import { postTypeLabel } from '@/lib/posts/types';
+} from '@/features/post/api/applications';
+import { postTypeLabel } from '@/features/post/types';
 
 /**
  * "My applications" — the applications the signed-in individual sent, newest

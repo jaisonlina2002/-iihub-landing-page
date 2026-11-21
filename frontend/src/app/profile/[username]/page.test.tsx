@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 
-import { ApiError } from '@/lib/api/client';
+import { ApiError } from '@/shared/api-client/client';
 
 import PersonProfilePage from './page';
 
@@ -11,15 +11,15 @@ jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn() }),
   useParams: () => ({ username: 'asha' }),
 }));
-jest.mock('@/components/app/AppShell', () => ({
+jest.mock('@/shared/layout/AppShell', () => ({
   __esModule: true,
   default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
-jest.mock('@/components/app/ConnectButton', () => ({
+jest.mock('@/features/relationship/components/ConnectButton', () => ({
   __esModule: true,
   // The real one adds the page's menu items (Block) to its own "⋯" menu.
   default: ({ name, menuItems = [] }: { name: string; menuItems?: Array<{ label: string; onSelect: () => void }> }) => {
-    const MoreMenu = jest.requireActual('@/components/app/MoreMenu').default;
+    const MoreMenu = jest.requireActual('@/shared/ui/MoreMenu').default;
     return (
       <>
         <button type="button">Connect</button>
@@ -30,10 +30,10 @@ jest.mock('@/components/app/ConnectButton', () => ({
 }));
 
 const fetchPersonProfile = jest.fn();
-jest.mock('@/lib/api/people', () => ({ fetchPersonProfile: (...a: unknown[]) => fetchPersonProfile(...a) }));
+jest.mock('@/features/profile/api/people', () => ({ fetchPersonProfile: (...a: unknown[]) => fetchPersonProfile(...a) }));
 const blockPerson = jest.fn();
 const unblockPerson = jest.fn();
-jest.mock('@/lib/api/network', () => ({
+jest.mock('@/features/relationship/api/network', () => ({
   blockPerson: (...a: unknown[]) => blockPerson(...a),
   unblockPerson: (...a: unknown[]) => unblockPerson(...a),
 }));

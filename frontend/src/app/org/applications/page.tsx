@@ -2,16 +2,16 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
-import OrgShell from '@/components/org/OrgShell';
-import { displayMessage } from '@/lib/api/user-message';
+import OrgShell from '@/features/organization/components/OrgShell';
+import { displayMessage } from '@/shared/api-client/user-message';
 import {
   applicationResumeUrl,
   listReceivedApplications,
   setApplicationStatus,
   type ReceivedApplication,
   type ApplicationStatus,
-} from '@/lib/api/applications';
-import { postTypeLabel } from '@/lib/posts/types';
+} from '@/features/post/api/applications';
+import { postTypeLabel } from '@/features/post/types';
 
 /**
  * Applications to the posts this organisation/institution published. The

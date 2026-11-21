@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-import { OrgSessionContext } from '@/components/org/org-session';
+import { OrgSessionContext } from '@/features/organization/components/org-session';
 import CoursesPage from './page';
 import {
   AcademicError,
@@ -11,15 +11,15 @@ import {
   type AcademicLists,
   type CourseRecord,
   type DepartmentRecord,
-} from '@/lib/api/academic';
+} from '@/features/organization/api/academic';
 
 jest.mock('next/navigation', () => ({
   usePathname: () => '/org/courses',
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
 }));
 
-jest.mock('@/lib/api/academic', () => {
-  const actual = jest.requireActual('@/lib/api/academic');
+jest.mock('@/features/organization/api/academic', () => {
+  const actual = jest.requireActual('@/features/organization/api/academic');
   return {
     ...actual,
     listAcademic: jest.fn(),

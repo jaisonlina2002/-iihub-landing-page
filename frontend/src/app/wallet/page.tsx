@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactElement } from "react";
 
-import AppShell from "@/components/app/AppShell";
-import { WalletSkeleton } from "@/components/app/PageSkeletons";
-import Glyph from "@/components/app/Glyph";
-import IconButton from "@/components/app/IconButton";
-import { ICON } from "@/components/app/icons";
+import AppShell from "@/shared/layout/AppShell";
+import { WalletSkeleton } from "@/shared/layout/PageSkeletons";
+import Glyph from "@/shared/ui/Glyph";
+import IconButton from "@/shared/ui/IconButton";
+import { ICON } from "@/shared/ui/icons";
 import {
   fetchWalletHistory,
   walletAccountName,
@@ -15,8 +15,8 @@ import {
   type WalletEntry,
   type WalletPage,
   type WalletState,
-} from "@/lib/api/wallet";
-import { formatDate } from "@/lib/preferences";
+} from "@/features/wallet/api/wallet";
+import { formatDate } from "@/shared/utils/preferences";
 
 /**
  * Wallet (M2-5-PST-04B): the balance and its ledger, read-only. Online

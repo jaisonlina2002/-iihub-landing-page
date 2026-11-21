@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
-import OrgSessionProvider from '@/components/org/org-session';
-import { NOINDEX } from '@/lib/site';
+import OrgSessionProvider from '@/features/organization/components/org-session';
+import { NOINDEX } from '@/shared/utils/site';
 
 /**
  * Organisation screens are signed-in, so the section defaults to noindex; the

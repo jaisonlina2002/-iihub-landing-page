@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 
-import LandingPage from '@/components/landing/LandingPage';
-import { SITE_DESCRIPTION, SITE_TITLE, publicPageMetadata } from '@/lib/site';
+import LandingPage from '@/features/landing/LandingPage';
+import { SITE_DESCRIPTION, SITE_TITLE, publicPageMetadata } from '@/shared/utils/site';
 
 const base = publicPageMetadata('/', SITE_TITLE, SITE_DESCRIPTION);
 

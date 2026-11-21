@@ -1,8 +1,8 @@
-import type { Certification } from "@/lib/api/profileSetup";
+import type { Certification } from "@/features/profile/api/profileSetup";
 import type {
   EducationFields,
   ExperienceFields,
-} from "@/lib/profile/entries";
+} from "@/features/profile/entries";
 
 /** Everything the profile setup form holds, across its three steps. */
 export interface ProfileForm {

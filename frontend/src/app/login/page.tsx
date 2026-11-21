@@ -2,8 +2,8 @@
 
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
-import LoginForm from '@/components/auth/LoginForm';
-import { AuthScreenSkeleton } from '@/components/app/PageSkeletons';
+import LoginForm from '@/features/identity/components/LoginForm';
+import { AuthScreenSkeleton } from '@/shared/layout/PageSkeletons';
 
 function LoginScreen() {
   const searchParams = useSearchParams();

@@ -8,7 +8,7 @@
  * Public and throw-away mailboxes an organisation cannot register with. An
  * organisation is proved by an address on its own domain (one domain, one
  * organisation), so a shared mailbox proves nothing. Kept in step with
- * FREE_MAIL_DOMAINS in frontend/src/lib/validation/org.ts - the server is the
+ * FREE_MAIL_DOMAINS in frontend/src/shared/validation/org.ts - the server is the
  * authority, the web list only gives an early inline error.
  *
  * Matched on a dot boundary: mail.yahoo.com is caught by yahoo.com,

@@ -2,15 +2,15 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import AppShell from '@/components/app/AppShell';
-import { OrgWorkspaceSkeleton } from '@/components/app/PageSkeletons';
-import { SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
-import { TYPE_LABELS, VerifiedBadge, initials, pagePath } from '@/components/org/OrgPage';
-import OrgShell from '@/components/org/OrgShell';
-import { EngagementTrend, KpiTile, LiveActivity, LiveBadge, TopPosts } from '@/components/org/dashboard/LiveWidgets';
-import { fetchNotifications, type NotificationItem } from '@/lib/api/notifications';
-import { useDashboardLive } from '@/lib/org/useDashboardLive';
-import { orgDashboardPreview, orgPreview } from '@/lib/org/preview';
+import AppShell from '@/shared/layout/AppShell';
+import { OrgWorkspaceSkeleton } from '@/shared/layout/PageSkeletons';
+import { SkeletonLine, SkeletonRegion } from '@/shared/ui/Skeleton';
+import { TYPE_LABELS, VerifiedBadge, initials, pagePath } from '@/features/organization/components/OrgPage';
+import OrgShell from '@/features/organization/components/OrgShell';
+import { EngagementTrend, KpiTile, LiveActivity, LiveBadge, TopPosts } from '@/features/organization/components/dashboard/LiveWidgets';
+import { fetchNotifications, type NotificationItem } from '@/features/notification/api/notifications';
+import { useDashboardLive } from '@/features/organization/useDashboardLive';
+import { orgDashboardPreview, orgPreview } from '@/features/organization/preview';
 import {
   OrgProfileError,
   getOrgDashboard,
@@ -18,10 +18,10 @@ import {
   type OrgDashboard,
   type OrgDashboardPost,
   type OrgProfileView,
-} from '@/lib/api/orgProfile';
-import { postTypeLabel } from '@/lib/posts/types';
-import { displayMessage } from '@/lib/api/user-message';
-import { activityText, formatDate, orgStatus } from '@/lib/org/status';
+} from '@/features/organization/api/orgProfile';
+import { postTypeLabel } from '@/features/post/types';
+import { displayMessage } from '@/shared/api-client/user-message';
+import { activityText, formatDate, orgStatus } from '@/features/organization/status';
 
 /**
  * The organisation admin's dashboard overview. Nothing here is invented: the

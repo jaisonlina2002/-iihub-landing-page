@@ -6,7 +6,7 @@ import {
   OrgProfileError,
   type OrgDashboard,
   type OrgProfileView,
-} from '@/lib/api/orgProfile';
+} from '@/features/organization/api/orgProfile';
 
 jest.mock('next/navigation', () => ({
   usePathname: () => '/org/dashboard',
@@ -29,12 +29,12 @@ jest.mock('socket.io-client', () => ({
   })),
 }));
 
-jest.mock('@/lib/api/notifications', () => ({
+jest.mock('@/features/notification/api/notifications', () => ({
   fetchNotifications: jest.fn(async () => ({ items: [], nextCursor: null, limit: 20, unreadCount: 0 })),
 }));
 
-jest.mock('@/lib/api/orgProfile', () => {
-  const actual = jest.requireActual('@/lib/api/orgProfile');
+jest.mock('@/features/organization/api/orgProfile', () => {
+  const actual = jest.requireActual('@/features/organization/api/orgProfile');
   return { ...actual, getOrgProfile: jest.fn(), getOrgDashboard: jest.fn(), signOutOrg: jest.fn() };
 });
 

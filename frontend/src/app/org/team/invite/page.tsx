@@ -3,15 +3,15 @@
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 
-import OrgShell from '@/components/org/OrgShell';
-import { displayMessage } from '@/lib/api/user-message';
+import OrgShell from '@/features/organization/components/OrgShell';
+import { displayMessage } from '@/shared/api-client/user-message';
 import {
   listInvitations,
   revokeInvitation,
   sendInvitation,
   type Invitation,
   type InviteRole,
-} from '@/lib/org/invitations';
+} from '@/features/organization/invitations';
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
 const focus =

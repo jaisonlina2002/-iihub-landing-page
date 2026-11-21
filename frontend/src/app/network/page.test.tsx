@@ -24,7 +24,7 @@ const matched = {
     { key: 'other', kind: 'other', placeId: null, placeName: null, shared: false, together: null, years: null },
   ],
 };
-jest.mock('@/lib/api/network', () => ({
+jest.mock('@/features/relationship/api/network', () => ({
   fetchConnections: (...a: unknown[]) => fetchConnections(...a),
   fetchPending: (...a: unknown[]) => fetchPending(...a),
   fetchFollowing: (...a: unknown[]) => fetchFollowing(...a),
@@ -42,7 +42,7 @@ jest.mock('@/lib/api/network', () => ({
   removeConnection: jest.fn(),
   HOW_MET_OTHER_MAX: 100,
 }));
-jest.mock('@/components/app/AppShell', () => ({
+jest.mock('@/shared/layout/AppShell', () => ({
   __esModule: true,
   default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
@@ -209,7 +209,7 @@ describe('My network page', () => {
     expect(screen.getByRole('tab', { name: 'Blocked' })).toHaveAttribute('aria-selected', 'true');
   });
   it('asks before withdrawing a sent request, and names the 15-day wait', async () => {
-    const withdrawConnection = jest.requireMock('@/lib/api/network').withdrawConnection as jest.Mock;
+    const withdrawConnection = jest.requireMock('@/features/relationship/api/network').withdrawConnection as jest.Mock;
     fetchPending.mockImplementation((direction: string) =>
       Promise.resolve(
         direction === 'outgoing'

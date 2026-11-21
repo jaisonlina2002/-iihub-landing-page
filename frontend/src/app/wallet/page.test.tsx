@@ -6,7 +6,7 @@ jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn() }),
 }));
 
-jest.mock('@/lib/api/client', () => ({
+jest.mock('@/shared/api-client/client', () => ({
   ApiError: class extends Error {
     readonly status?: number;
     constructor(message: string, options: { status?: number } = {}) {
@@ -17,7 +17,7 @@ jest.mock('@/lib/api/client', () => ({
   apiClient: { get: jest.fn() },
 }));
 
-jest.mock('@/lib/api/notifications', () => ({
+jest.mock('@/features/notification/api/notifications', () => ({
   fetchNotifications: jest.fn().mockResolvedValue({
     items: [],
     total: 0,
@@ -32,11 +32,11 @@ jest.mock('@/lib/api/notifications', () => ({
   updateNotificationPreferences: jest.fn(),
 }));
 
-jest.mock('@/lib/notifications/useNotificationsSocket', () => ({
+jest.mock('@/features/notification/useNotificationsSocket', () => ({
   useNotificationsSocket: () => undefined,
 }));
 
-import { apiClient, ApiError } from '@/lib/api/client';
+import { apiClient, ApiError } from '@/shared/api-client/client';
 
 /**
  * The wallet is read-only (M2-5-PST-04B): these tests prove what each state

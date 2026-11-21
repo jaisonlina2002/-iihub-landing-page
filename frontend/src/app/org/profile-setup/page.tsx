@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { LogoMark } from '@/components/auth/LoginView';
-import { MESH_BG, MeshOrbs } from '@/components/auth/MeshBackground';
+import { LogoMark } from '@/features/identity/components/LoginView';
+import { MESH_BG, MeshOrbs } from '@/features/identity/components/MeshBackground';
 import {
   OrgProfileError,
   BUSINESS_MODELS,
@@ -14,13 +14,13 @@ import {
   saveOrgProfile,
   type OrgProfileFields,
   type OrgProfileView,
-} from '@/lib/api/orgProfile';
-import { displayMessage } from '@/lib/api/user-message';
-import { orgPreview } from '@/lib/org/preview';
-import OrgImagePicker from '@/components/org/OrgImagePicker';
+} from '@/features/organization/api/orgProfile';
+import { displayMessage } from '@/shared/api-client/user-message';
+import { orgPreview } from '@/features/organization/preview';
+import OrgImagePicker from '@/features/organization/components/OrgImagePicker';
 import { inputClass as fieldInput, labelClass, sectionCard } from '@/app/profile-setup/ui';
-import BrandName from '@/components/auth/BrandName';
-import { SetupSkeleton } from '@/components/app/PageSkeletons';
+import BrandName from '@/features/identity/components/BrandName';
+import { SetupSkeleton } from '@/shared/layout/PageSkeletons';
 
 /**
  * Complete your profile, for an organisation or institute admin.

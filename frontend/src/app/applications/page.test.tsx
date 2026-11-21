@@ -6,7 +6,7 @@ import {
   listSentApplications,
   withdrawApplication,
   type SentApplication,
-} from '@/lib/api/applications';
+} from '@/features/post/api/applications';
 
 let path = '/applications';
 jest.mock('next/navigation', () => ({
@@ -14,8 +14,8 @@ jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
 }));
 
-jest.mock('@/lib/api/applications', () => {
-  const actual = jest.requireActual('@/lib/api/applications');
+jest.mock('@/features/post/api/applications', () => {
+  const actual = jest.requireActual('@/features/post/api/applications');
   return {
     ...actual,
     listSentApplications: jest.fn(),
@@ -23,13 +23,13 @@ jest.mock('@/lib/api/applications', () => {
   };
 });
 
-jest.mock('@/lib/api/profileSetup', () => {
-  const actual = jest.requireActual('@/lib/api/profileSetup');
+jest.mock('@/features/profile/api/profileSetup', () => {
+  const actual = jest.requireActual('@/features/profile/api/profileSetup');
   return { ...actual, getStoredResume: jest.fn() };
 });
 
-jest.mock('@/lib/api/account', () => ({
-  ...jest.requireActual('@/lib/api/account'),
+jest.mock('@/features/identity/api/account', () => ({
+  ...jest.requireActual('@/features/identity/api/account'),
   getAccountDetails: jest.fn(async () => null),
 }));
 

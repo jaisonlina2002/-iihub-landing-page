@@ -23,7 +23,7 @@ const RULES = [
   'database', 'database/*', 'database/*/*',
   'docs', 'docs/*',
   'frontend', 'frontend/docs', 'frontend/scripts', 'frontend/src', 'frontend/src/*',
-  'frontend/src/app/*', 'frontend/src/components/*', 'frontend/src/components/*/*', 'frontend/src/lib/*',
+  'frontend/src/app/*', 'frontend/src/features/*', 'frontend/src/features/*/*', 'frontend/src/shared/*',
   'infra', 'infra/*', 'infra/*/*',
   'scripts',
 ];

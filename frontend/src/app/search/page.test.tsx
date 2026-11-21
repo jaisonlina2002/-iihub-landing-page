@@ -12,18 +12,18 @@ jest.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(query),
 }));
 
-jest.mock('@/components/app/AppShell', () => ({
+jest.mock('@/shared/layout/AppShell', () => ({
   __esModule: true,
   default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
-jest.mock('@/components/app/ConnectButton', () => ({
+jest.mock('@/features/relationship/components/ConnectButton', () => ({
   __esModule: true,
   default: ({ userId }: { userId: string }) => <button type="button">Connect {userId}</button>,
 }));
 
 const searchKind = jest.fn();
 const suggestSearch = jest.fn();
-jest.mock('@/lib/api/people', () => ({
+jest.mock('@/features/profile/api/people', () => ({
   SEARCH_MIN_CHARS: 2,
   searchKind: (...a: unknown[]) => searchKind(...a),
   suggestSearch: (...a: unknown[]) => suggestSearch(...a),

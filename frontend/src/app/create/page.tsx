@@ -3,27 +3,27 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import AppShell from "@/components/app/AppShell";
-import { CreateRouteSkeleton, PostFormSkeleton, PostTypesSkeleton } from "@/components/app/PageSkeletons";
-import AttachmentUploader from "@/components/create/AttachmentUploader";
-import { Icon } from "@/components/landing/icons";
-import { getErrorMessage } from "@/lib/api/client";
+import AppShell from "@/shared/layout/AppShell";
+import { CreateRouteSkeleton, PostFormSkeleton, PostTypesSkeleton } from "@/shared/layout/PageSkeletons";
+import AttachmentUploader from "@/features/post/components/create/AttachmentUploader";
+import { Icon } from "@/features/landing/icons";
+import { getErrorMessage } from "@/shared/api-client/client";
 import {
   createDraft,
   draftFailure,
   publishDraft,
   updateDraft,
   type ServerPost,
-} from "@/lib/api/drafts";
-import { fetchPostCatalog } from "@/lib/api/posts";
-import type { PostCatalog } from "@/lib/api/posts.types";
+} from "@/features/post/api/drafts";
+import { fetchPostCatalog } from "@/features/post/api/posts";
+import type { PostCatalog } from "@/features/post/api/posts.types";
 // The resume path (?draft=<id>) reads the draft through the S5-frontend
 // client; our own save/publish calls stay in @/lib/api/posts.
-import { getPost } from "@/lib/posts/api";
-import Glyph from "@/components/app/Glyph";
-import { ICON } from "@/components/app/icons";
-import { fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
-import { parseTags } from "@/lib/posts/drafts";
+import { getPost } from "@/features/post/api";
+import Glyph from "@/shared/ui/Glyph";
+import { ICON } from "@/shared/ui/icons";
+import { fetchCreditState, topUpRoute, type CreditState } from "@/features/wallet/credits";
+import { parseTags } from "@/features/post/drafts";
 import {
   bodyFieldFor,
   descriptionText,
@@ -34,14 +34,14 @@ import {
   validatePublish,
   type ComposerField,
   type FieldErrors,
-} from "@/lib/posts/post-form";
+} from "@/features/post/post-form";
 import {
   detailErrors,
   detailsFromValues,
   isPatented as recordIsPatented,
   PATENT_DETAIL_FIELDS,
   type DetailErrors,
-} from "@/lib/posts/post-schema";
+} from "@/features/post/post-schema";
 import {
   READINESS_ANSWER_LABEL,
   READINESS_ANSWERS,
@@ -52,11 +52,11 @@ import {
   readinessAnswerKey,
   readinessProblem,
   scorePatentReadiness,
-} from "@/lib/posts/patent-readiness";
-import { autofillFromText, HUB_KEYS, type HubKey } from "@/lib/autofill/autofill";
-import { fieldsForAutofill } from "@/lib/autofill/fields";
-import { summaryCategoryOf } from "@/lib/pdf/summary";
-import TypeFields from "@/components/create/TypeFields";
+} from "@/features/post/patent-readiness";
+import { autofillFromText, HUB_KEYS, type HubKey } from "@/features/post/autofill/autofill";
+import { fieldsForAutofill } from "@/features/post/autofill/fields";
+import { summaryCategoryOf } from "@/shared/pdf/summary";
+import TypeFields from "@/features/post/components/create/TypeFields";
 
 /** The Code & Document Hub inputs, in the order the form shows them. */
 const HUB_LINKS: readonly { key: Exclude<HubKey, "patentStatus">; label: string; placeholder: string }[] = [

@@ -11,7 +11,7 @@ const fetchNotifications = jest.fn();
 const markNotificationRead = jest.fn();
 const markAllNotificationsRead = jest.fn();
 
-jest.mock('@/lib/api/notifications', () => ({
+jest.mock('@/features/notification/api/notifications', () => ({
   fetchNotifications: (...args: unknown[]) => fetchNotifications(...args),
   fetchUnreadCount: jest.fn().mockResolvedValue(0),
   markNotificationRead: (...args: unknown[]) => markNotificationRead(...args),
@@ -29,7 +29,7 @@ type SocketHandlers = {
   onStatus?: (connected: boolean) => void;
 };
 const mockListeners = new Set<SocketHandlers>();
-jest.mock('@/lib/notifications/useNotificationsSocket', () => ({
+jest.mock('@/features/notification/useNotificationsSocket', () => ({
   useNotificationsSocket: (handlers: SocketHandlers) => {
     mockListeners.add(handlers);
   },

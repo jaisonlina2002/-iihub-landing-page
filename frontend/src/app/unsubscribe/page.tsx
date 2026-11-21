@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 
-import { apiClient, getErrorMessage } from '@/lib/api/client';
-import { AuthScreenSkeleton } from '@/components/app/PageSkeletons';
+import { apiClient, getErrorMessage } from '@/shared/api-client/client';
+import { AuthScreenSkeleton } from '@/shared/layout/PageSkeletons';
 
 type State = 'idle' | 'working' | 'done' | { error: string };
 

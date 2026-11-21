@@ -1,18 +1,18 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import OrgPeoplePage from './page';
-import PeopleTab, { personLine } from '@/components/org/PeopleTab';
-import { fetchMyPagePeople, fetchPagePeople, removePagePerson } from '@/lib/api/affiliations';
+import PeopleTab, { personLine } from '@/features/organization/components/PeopleTab';
+import { fetchMyPagePeople, fetchPagePeople, removePagePerson } from '@/features/organization/api/affiliations';
 
 jest.mock('next/navigation', () => ({
   usePathname: () => '/org/people',
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
 }));
-jest.mock('@/components/app/AppShell', () => ({
+jest.mock('@/shared/layout/AppShell', () => ({
   __esModule: true,
   default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
-jest.mock('@/lib/api/affiliations', () => ({
+jest.mock('@/features/organization/api/affiliations', () => ({
   fetchMyPagePeople: jest.fn(),
   fetchPagePeople: jest.fn(),
   removePagePerson: jest.fn(),

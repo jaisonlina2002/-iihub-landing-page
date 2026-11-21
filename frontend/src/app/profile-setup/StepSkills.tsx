@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Select from "@/components/ui/Select";
+import Select from "@/shared/ui/Select";
 import {
   LANGUAGE_LEVELS,
   LANGUAGE_SUGGESTIONS,
@@ -16,7 +16,7 @@ import {
   searchSkills,
 } from "./skillCatalog";
 import { FieldError, inputClass, labelClass, sectionCard } from "./ui";
-import { canAddSkill, MAX_LANGUAGES, MAX_SKILLS } from "@/lib/validation/profileSetup";
+import { canAddSkill, MAX_LANGUAGES, MAX_SKILLS } from "@/shared/validation/profileSetup";
 
 const LEVEL_OPTIONS = LANGUAGE_LEVELS.map((level) => ({ value: level, label: level }));
 

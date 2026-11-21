@@ -3,11 +3,11 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
-import AppShell from '@/components/app/AppShell';
-import OrgWorkspace from '@/components/org/OrgWorkspace';
-import { SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
-import { personLine } from '@/components/org/PeopleTab';
-import { fetchMyPagePeople, removePagePerson, type AdminPerson, type PageKind } from '@/lib/api/affiliations';
+import AppShell from '@/shared/layout/AppShell';
+import OrgWorkspace from '@/features/organization/components/OrgWorkspace';
+import { SkeletonLine, SkeletonRegion } from '@/shared/ui/Skeleton';
+import { personLine } from '@/features/organization/components/PeopleTab';
+import { fetchMyPagePeople, removePagePerson, type AdminPerson, type PageKind } from '@/features/organization/api/affiliations';
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
 const focus =

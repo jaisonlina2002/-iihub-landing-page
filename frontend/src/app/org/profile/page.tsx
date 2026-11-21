@@ -2,13 +2,13 @@
 
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
-import { OrgWorkspaceSkeleton } from '@/components/app/PageSkeletons';
-import { TYPE_LABELS, VerifiedBadge, initials, pagePath } from '@/components/org/OrgPage';
-import OrgShell from '@/components/org/OrgShell';
-import { OrgProfileError, getOrgProfile, type OrgProfileView } from '@/lib/api/orgProfile';
-import { displayMessage } from '@/lib/api/user-message';
-import { orgPreview } from '@/lib/org/preview';
-import { orgStatus } from '@/lib/org/status';
+import { OrgWorkspaceSkeleton } from '@/shared/layout/PageSkeletons';
+import { TYPE_LABELS, VerifiedBadge, initials, pagePath } from '@/features/organization/components/OrgPage';
+import OrgShell from '@/features/organization/components/OrgShell';
+import { OrgProfileError, getOrgProfile, type OrgProfileView } from '@/features/organization/api/orgProfile';
+import { displayMessage } from '@/shared/api-client/user-message';
+import { orgPreview } from '@/features/organization/preview';
+import { orgStatus } from '@/features/organization/status';
 
 /**
  * The organisation profile inside the workspace: everything saved through

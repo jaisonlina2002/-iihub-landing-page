@@ -2,8 +2,8 @@
 
 import { use } from 'react';
 
-import LegalPage, { legalFrom } from '@/components/auth/LegalPage';
-import { LEGAL_VERSION_LINE, grievanceContactText } from '@/lib/legal';
+import LegalPage, { legalFrom } from '@/features/identity/components/LegalPage';
+import { LEGAL_VERSION_LINE, grievanceContactText } from '@/shared/utils/legal';
 
 /**
  * Terms & Conditions destination: the Indian Innovators Hub User Agreement &

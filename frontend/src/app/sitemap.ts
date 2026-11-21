@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 
-import { INDEXABLE, SITE_URL } from '@/lib/site';
+import { INDEXABLE, SITE_URL } from '@/shared/utils/site';
 
 /** The pages anyone may visit. Signed-in screens are left out on purpose. */
 const PUBLIC_PATHS = ['/', '/signup', '/login', '/org/signup', '/org/login', '/privacy', '/terms'];

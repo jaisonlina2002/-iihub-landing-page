@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import AuthHeading, { ICONS } from '@/components/auth/AuthHeading';
-import SignupShell from '@/components/auth/SignupShell';
+import AuthHeading, { ICONS } from '@/features/identity/components/AuthHeading';
+import SignupShell from '@/features/identity/components/SignupShell';
 
 /**
  * Shown once, straight after an organisation or institute admin verifies the

@@ -1,10 +1,10 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import SignupShell from '@/components/auth/SignupShell';
-import OrgSignupForm from '@/components/auth/OrgSignupForm';
-import { registerOrganisation, type OrgTypeValue } from '@/lib/api/org';
-import type { OrgSignupValues } from '@/lib/validation/org';
+import SignupShell from '@/features/identity/components/SignupShell';
+import OrgSignupForm from '@/features/identity/components/OrgSignupForm';
+import { registerOrganisation, type OrgTypeValue } from '@/features/organization/api/org';
+import type { OrgSignupValues } from '@/shared/validation/org';
 
 /**
  * Organisation registration (M2-4-12).

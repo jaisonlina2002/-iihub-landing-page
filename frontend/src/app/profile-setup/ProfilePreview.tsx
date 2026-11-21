@@ -5,7 +5,7 @@
  * in as the person types.
  */
 
-import type { PreviewEntry } from '@/lib/profile/entries';
+import type { PreviewEntry } from '@/features/profile/entries';
 
 export interface ProfilePreviewProps {
   initials: string;

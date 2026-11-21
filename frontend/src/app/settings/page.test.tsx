@@ -6,8 +6,8 @@ jest.mock('next/navigation', () => ({
   usePathname: () => '/settings',
   useRouter: () => ({ push: jest.fn() }),
 }));
-jest.mock('@/components/app/useMe', () => ({
-  ...jest.requireActual('@/components/app/useMe'),
+jest.mock('@/shared/session/useMe', () => ({
+  ...jest.requireActual('@/shared/session/useMe'),
   useMe: () => ({
     me: {
       username: 'asha', location: 'Chennai', about: 'Builds robots.', avatarUrl: '', coverUrl: '', personas: ['Student'],
@@ -16,8 +16,8 @@ jest.mock('@/components/app/useMe', () => ({
     error: null,
   }),
 }));
-jest.mock('@/lib/posts/credits', () => ({
-  ...jest.requireActual('@/lib/posts/credits'),
+jest.mock('@/features/wallet/credits', () => ({
+  ...jest.requireActual('@/features/wallet/credits'),
   fetchCreditState: jest.fn().mockResolvedValue({
     status: 'ready',
     summary: { accountType: 'individual', balance: 2, canPublish: true },

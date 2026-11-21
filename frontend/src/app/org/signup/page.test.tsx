@@ -9,14 +9,14 @@ jest.mock('next/navigation', () => ({
 }));
 
 const registerOrganisation = jest.fn();
-jest.mock('@/lib/api/org', () => ({
+jest.mock('@/features/organization/api/org', () => ({
   registerOrganisation: (...args: unknown[]) => registerOrganisation(...args),
 }));
 
 // The form itself is covered elsewhere: here it hands the page a finished
 // submission, so only what the page does with the answer is tested.
 let submit: ((values: Record<string, unknown>) => Promise<void>) | undefined;
-jest.mock('@/components/auth/OrgSignupForm', () => ({
+jest.mock('@/features/identity/components/OrgSignupForm', () => ({
   __esModule: true,
   default: ({ onSubmit }: { onSubmit: (values: Record<string, unknown>) => Promise<void> }) => {
     submit = onSubmit;

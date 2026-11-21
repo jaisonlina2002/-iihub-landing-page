@@ -2,8 +2,8 @@
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect } from 'react';
-import GoogleConfirmForm from '@/components/auth/GoogleConfirmForm';
-import { AuthScreenSkeleton } from '@/components/app/PageSkeletons';
+import GoogleConfirmForm from '@/features/identity/components/GoogleConfirmForm';
+import { AuthScreenSkeleton } from '@/shared/layout/PageSkeletons';
 
 /**
  * First-time Google OAuth confirmation (M2-4-09).

@@ -5,14 +5,14 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Award, Ban, Briefcase, ExternalLink, GraduationCap, Languages, MapPin, ShieldCheck } from 'lucide-react';
 
-import AppShell from '@/components/app/AppShell';
-import ConnectButton from '@/components/app/ConnectButton';
-import { getErrorMessage, isApiError } from '@/lib/api/client';
-import { blockPerson, unblockPerson } from '@/lib/api/network';
-import { fetchPersonProfile, type PersonProfile } from '@/lib/api/people';
-import { personaMeta } from '@/lib/profile/persona';
-import { initialsOf } from '@/lib/text';
-import { ProfileSkeleton } from '@/components/app/PageSkeletons';
+import AppShell from '@/shared/layout/AppShell';
+import ConnectButton from '@/features/relationship/components/ConnectButton';
+import { getErrorMessage, isApiError } from '@/shared/api-client/client';
+import { blockPerson, unblockPerson } from '@/features/relationship/api/network';
+import { fetchPersonProfile, type PersonProfile } from '@/features/profile/api/people';
+import { personaMeta } from '@/features/profile/persona';
+import { initialsOf } from '@/shared/utils/text';
+import { ProfileSkeleton } from '@/shared/layout/PageSkeletons';
 
 const CARD = 'rounded-2xl border border-line-strong bg-white shadow-[0_1px_3px_rgba(30,27,75,0.08)]';
 const BUTTON =

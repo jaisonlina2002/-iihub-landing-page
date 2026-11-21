@@ -1,14 +1,14 @@
 import { render, screen, within } from '@testing-library/react';
 import OrgProfilePage from './page';
-import { getOrgProfile, OrgProfileError, type OrgProfileView } from '@/lib/api/orgProfile';
+import { getOrgProfile, OrgProfileError, type OrgProfileView } from '@/features/organization/api/orgProfile';
 
 jest.mock('next/navigation', () => ({
   usePathname: () => '/org/profile',
   useRouter: () => ({ push: jest.fn() }),
 }));
 
-jest.mock('@/lib/api/orgProfile', () => {
-  const actual = jest.requireActual('@/lib/api/orgProfile');
+jest.mock('@/features/organization/api/orgProfile', () => {
+  const actual = jest.requireActual('@/features/organization/api/orgProfile');
   return { ...actual, getOrgProfile: jest.fn(), signOutOrg: jest.fn() };
 });
 

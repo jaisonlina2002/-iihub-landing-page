@@ -4,9 +4,9 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { useMe } from '@/components/app/useMe';
-import { displayMessage } from '@/lib/api/user-message';
-import { acceptInvitation, getInvitationByToken, type Invitation } from '@/lib/org/invitations';
+import { useMe } from '@/shared/session/useMe';
+import { displayMessage } from '@/shared/api-client/user-message';
+import { acceptInvitation, getInvitationByToken, type Invitation } from '@/features/organization/invitations';
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
 const focus =

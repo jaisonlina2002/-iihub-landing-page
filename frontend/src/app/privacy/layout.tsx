@@ -1,4 +1,4 @@
-import { publicPageMetadata } from '@/lib/site';
+import { publicPageMetadata } from '@/shared/utils/site';
 
 export const metadata = publicPageMetadata(
   '/privacy',

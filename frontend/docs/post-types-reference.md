@@ -1,6 +1,6 @@
 # IIHUB Post Types — Field Reference
 
-Generated from `frontend/src/lib/posts/post-schema.ts` — the single source of truth the create form renders.
+Generated from `frontend/src/features/post/post-schema.ts` — the single source of truth the create form renders.
 For every type: each input field, its kind (text / textarea / number / date / url / select / choice),
 whether it is required, and the canonical enum options for every dropdown.
 

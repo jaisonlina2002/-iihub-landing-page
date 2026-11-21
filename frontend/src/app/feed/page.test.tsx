@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { FeedPost } from '@/lib/api/feed';
+import type { FeedPost } from '@/features/feed/api/feed';
 
 import HomePage from './page';
 
@@ -40,15 +40,15 @@ const feedState: FeedValues = {
 };
 
 // "Our posts" (organisation sessions) reads the account's own feed; a fixed answer is enough here.
-jest.mock('@/lib/posts/useMyFeed', () => ({
+jest.mock('@/features/feed/useMyFeed', () => ({
   useMyFeed: () => ({ posts: [], status: 'ready', nextCursor: null, loadingMore: false, retry: jest.fn(), loadMore: jest.fn() }),
 }));
 
-jest.mock('@/lib/posts/usePublishedFeed', () => ({
+jest.mock('@/features/feed/usePublishedFeed', () => ({
   usePublishedFeed: () => feedState,
 }));
 
-jest.mock('@/lib/posts/useDrafts', () => ({
+jest.mock('@/features/post/useDrafts', () => ({
   useDrafts: () => ({
     drafts: null,
     total: 0,
@@ -60,8 +60,8 @@ jest.mock('@/lib/posts/useDrafts', () => ({
   }),
 }));
 
-jest.mock('@/components/app/useMe', () => {
-  const actual = jest.requireActual<typeof import('@/components/app/useMe')>('@/components/app/useMe');
+jest.mock('@/shared/session/useMe', () => {
+  const actual = jest.requireActual<typeof import('@/shared/session/useMe')>('@/shared/session/useMe');
   const value = { me: null as unknown, error: null as string | null };
   return {
     ...actual,
@@ -76,12 +76,12 @@ jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), replace: mockReplace }),
 }));
 
-jest.mock('@/lib/api/client', () => ({
+jest.mock('@/shared/api-client/client', () => ({
   ApiError: class extends Error {},
   apiClient: { get: jest.fn().mockResolvedValue({ data: { accountType: 'individual', balance: 0, entries: [], total: 0 } }) },
 }));
 
-import * as useMeModule from '@/components/app/useMe';
+import * as useMeModule from '@/shared/session/useMe';
 
 /** The mock's little back door into `useMe`'s value. */
 const setMe = (useMeModule as unknown as {
@@ -179,7 +179,7 @@ describe('feed page (M2-5-PST-09)', () => {
   });
 
   it('shows the Institutes & Labs card with real pages, each linking to its own page, and no Drafts row in it', async () => {
-    const get = (jest.requireMock('@/lib/api/client') as { apiClient: { get: jest.Mock } }).apiClient.get;
+    const get = (jest.requireMock('@/shared/api-client/client') as { apiClient: { get: jest.Mock } }).apiClient.get;
     get.mockImplementation(async (url: string) =>
       String(url).startsWith('/api/pages')
         ? {
@@ -255,7 +255,7 @@ describe('feed page (M2-5-PST-09)', () => {
   });
 
   it("shows the person's own posts and connections on the profile card, and dashes when they cannot be read", async () => {
-    const get = (jest.requireMock('@/lib/api/client') as { apiClient: { get: jest.Mock } }).apiClient.get;
+    const get = (jest.requireMock('@/shared/api-client/client') as { apiClient: { get: jest.Mock } }).apiClient.get;
     get.mockImplementation(async (url: string) =>
       String(url).startsWith('/api/me/post-stats')
         ? { data: { posts: 4, likes: 12, reshares: 3, connections: 7 } }
@@ -275,7 +275,7 @@ describe('feed page (M2-5-PST-09)', () => {
   });
 
   it('shows the real number of posts on each domain pill, and no number when they cannot be read', async () => {
-    const get = (jest.requireMock('@/lib/api/client') as { apiClient: { get: jest.Mock } }).apiClient.get;
+    const get = (jest.requireMock('@/shared/api-client/client') as { apiClient: { get: jest.Mock } }).apiClient.get;
     get.mockImplementation(async (url: string) =>
       String(url).startsWith('/api/feed/counts')
         ? { data: { total: 12, domains: { academic_research: 5, ventures_innovation: 3, talent_opportunities: 4, ecosystem_enablement: 0 } } }

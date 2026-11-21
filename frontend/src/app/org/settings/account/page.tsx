@@ -2,16 +2,16 @@
 
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
-import { OrgWorkspaceSkeleton } from '@/components/app/PageSkeletons';
-import { useAccountDetails } from '@/components/account/AccountSections';
-import { TYPE_LABELS, VerifiedBadge, pagePath } from '@/components/org/OrgPage';
-import OrgShell from '@/components/org/OrgShell';
-import AccountDetailsTiles from '@/components/settings/AccountDetailsTiles';
-import LogoCard from '@/components/org/LogoCard';
-import { OrgProfileError, getOrgProfile, type OrgProfileView } from '@/lib/api/orgProfile';
-import { displayMessage } from '@/lib/api/user-message';
-import { EMAIL_LOCKED_REASON } from '@/lib/org/settings';
-import { orgStatus } from '@/lib/org/status';
+import { OrgWorkspaceSkeleton } from '@/shared/layout/PageSkeletons';
+import { useAccountDetails } from '@/features/identity/components/account/AccountSections';
+import { TYPE_LABELS, VerifiedBadge, pagePath } from '@/features/organization/components/OrgPage';
+import OrgShell from '@/features/organization/components/OrgShell';
+import AccountDetailsTiles from '@/features/identity/components/settings/AccountDetailsTiles';
+import LogoCard from '@/features/organization/components/LogoCard';
+import { OrgProfileError, getOrgProfile, type OrgProfileView } from '@/features/organization/api/orgProfile';
+import { displayMessage } from '@/shared/api-client/user-message';
+import { EMAIL_LOCKED_REASON } from '@/features/organization/settings';
+import { orgStatus } from '@/features/organization/status';
 
 /**
  * Account settings for an organisation admin: the organisation account (from

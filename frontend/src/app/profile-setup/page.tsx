@@ -1,12 +1,12 @@
 "use client";
 
-import { dateOfBirthProblem } from "@/lib/age";
+import { dateOfBirthProblem } from "@/shared/utils/age";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { LogoMark } from "@/components/auth/LoginView";
-import { MESH_BG, MeshOrbs } from "@/components/auth/MeshBackground";
-import { fitAvatar } from "@/lib/image/avatar";
+import { LogoMark } from "@/features/identity/components/LoginView";
+import { MESH_BG, MeshOrbs } from "@/features/identity/components/MeshBackground";
+import { fitAvatar } from "@/features/media/avatar";
 import {
   emptyEducation,
   emptyExperience,
@@ -16,8 +16,8 @@ import {
   previewExperience,
   validateEducation,
   validateExperience,
-} from "@/lib/profile/entries";
-import { describeFilled, mergeResume } from "@/lib/profile/resume";
+} from "@/features/profile/entries";
+import { describeFilled, mergeResume } from "@/features/profile/resume";
 import {
   checkUsername,
   getProfileSetup,
@@ -26,8 +26,8 @@ import {
   deleteStoredResume,
   type StoredResume,
   saveProfileStep,
-} from "@/lib/api/profileSetup";
-import { isValidUrl, usernameRegex } from "@/lib/validation/profileSetup";
+} from "@/features/profile/api/profileSetup";
+import { isValidUrl, usernameRegex } from "@/shared/validation/profileSetup";
 import { fromSetup } from "./fromSetup";
 import ProfilePreview from "./ProfilePreview";
 import StepAbout, { type UsernameStatus } from "./StepAbout";
@@ -35,9 +35,9 @@ import StepBackground from "./StepBackground";
 import StepSkills from "./StepSkills";
 import type { ResumeOutcome } from "./ResumeUpload";
 import type { FormErrors, ProfileForm } from "./constants";
-import BrandName from '@/components/auth/BrandName';
-import { SetupSkeleton } from '@/components/app/PageSkeletons';
-import { displayMessage } from '@/lib/api/user-message';
+import BrandName from '@/features/identity/components/BrandName';
+import { SetupSkeleton } from '@/shared/layout/PageSkeletons';
+import { displayMessage } from '@/shared/api-client/user-message';
 
 const SLIDE_CSS = `
 @keyframes ps-in-fwd { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }

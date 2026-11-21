@@ -7,26 +7,26 @@ import {
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { SecurityCard, useAccountDetailsState } from "@/components/account/AccountSections";
-import PrivacySection from "@/components/account/PrivacySection";
-import AppShell from "@/components/app/AppShell";
-import { SettingsSkeleton } from "@/components/app/PageSkeletons";
-import { SkeletonRegion } from "@/components/ui/Skeleton";
-import { openProfilePanel } from "@/components/app/profileEvents";
-import { useMe } from "@/components/app/useMe";
-import AccountDetailsTiles from "@/components/settings/AccountDetailsTiles";
-import DeleteAccountCard from "@/components/settings/DeleteAccountCard";
-import NotificationPreferencesCard from "@/components/settings/NotificationPreferencesCard";
-import SettingsOverview from "@/components/settings/SettingsOverview";
-import { formatDate, formatSize } from "@/components/settings/format";
-import PreferencesCard from "@/components/settings/PreferencesCard";
-import { securityChecks } from "@/components/settings/securityChecks";
-import { SettingsCard, SettingsRow, SoonBadge, rowButton } from "@/components/settings/SettingsCard";
-import { SessionsCard } from "@/components/settings/SessionsCard";
-import { getStoredResume, type StoredResume } from "@/lib/api/profileSetup";
-import { displayMessage } from "@/lib/api/user-message";
-import { fetchCreditState, topUpRoute, type CreditState } from "@/lib/posts/credits";
-import { usePrivacySettings } from "@/lib/profile/usePrivacySettings";
+import { SecurityCard, useAccountDetailsState } from "@/features/identity/components/account/AccountSections";
+import PrivacySection from "@/features/identity/components/account/PrivacySection";
+import AppShell from "@/shared/layout/AppShell";
+import { SettingsSkeleton } from "@/shared/layout/PageSkeletons";
+import { SkeletonRegion } from "@/shared/ui/Skeleton";
+import { openProfilePanel } from "@/features/profile/components/profileEvents";
+import { useMe } from "@/shared/session/useMe";
+import AccountDetailsTiles from "@/features/identity/components/settings/AccountDetailsTiles";
+import DeleteAccountCard from "@/features/identity/components/settings/DeleteAccountCard";
+import NotificationPreferencesCard from "@/features/notification/components/NotificationPreferencesCard";
+import SettingsOverview from "@/features/identity/components/settings/SettingsOverview";
+import { formatDate, formatSize } from "@/features/identity/components/settings/format";
+import PreferencesCard from "@/features/identity/components/settings/PreferencesCard";
+import { securityChecks } from "@/features/identity/components/settings/securityChecks";
+import { SettingsCard, SettingsRow, SoonBadge, rowButton } from "@/features/identity/components/settings/SettingsCard";
+import { SessionsCard } from "@/features/identity/components/settings/SessionsCard";
+import { getStoredResume, type StoredResume } from "@/features/profile/api/profileSetup";
+import { displayMessage } from "@/shared/api-client/user-message";
+import { fetchCreditState, topUpRoute, type CreditState } from "@/features/wallet/credits";
+import { usePrivacySettings } from "@/features/profile/usePrivacySettings";
 
 /**
  * Settings, built from the prototype's /settings screen ("Account Center"): a

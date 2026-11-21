@@ -2,8 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import InviteTeamPage from './page';
 import AcceptInvitePage from '../../../invite/[token]/page';
-import { sendInvitation } from '@/lib/org/invitations';
-import { useMe } from '@/components/app/useMe';
+import { sendInvitation } from '@/features/organization/invitations';
+import { useMe } from '@/shared/session/useMe';
 
 let token = 'none';
 jest.mock('next/navigation', () => ({
@@ -11,11 +11,11 @@ jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
   useParams: () => ({ token }),
 }));
-jest.mock('@/components/app/AppShell', () => ({
+jest.mock('@/shared/layout/AppShell', () => ({
   __esModule: true,
   default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
-jest.mock('@/components/app/useMe', () => ({ useMe: jest.fn() }));
+jest.mock('@/shared/session/useMe', () => ({ useMe: jest.fn() }));
 const meMock = useMe as jest.Mock;
 
 beforeEach(() => {

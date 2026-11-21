@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
-import OrgShell from '@/components/org/OrgShell';
-import { useOrgSession } from '@/components/org/org-session';
+import OrgShell from '@/features/organization/components/OrgShell';
+import { useOrgSession } from '@/features/organization/components/org-session';
 import {
   COURSE_DURATION_OPTIONS,
   COURSE_TYPE_LABELS,
@@ -16,8 +16,8 @@ import {
   type CourseDuration,
   type CourseRecord,
   type CourseType,
-} from '@/lib/api/academic';
-import { displayMessage } from '@/lib/api/user-message';
+} from '@/features/organization/api/academic';
+import { displayMessage } from '@/shared/api-client/user-message';
 
 /**
  * Courses & programmes for an institution admin: list, add, edit and remove.

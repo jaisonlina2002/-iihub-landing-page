@@ -4,13 +4,13 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Bell, X } from 'lucide-react';
 
-import AppShell from '@/components/app/AppShell';
-import { ListSkeleton } from '@/components/app/PageSkeletons';
-import { notificationPresentation } from '@/components/notifications/notification-config';
-import NotificationContent from '@/components/notifications/NotificationContent';
-import NotificationGroupRow from '@/components/notifications/NotificationGroupRow';
-import { groupNotifications } from '@/lib/notifications/group';
-import { useNotificationsSocket } from '@/lib/notifications/useNotificationsSocket';
+import AppShell from '@/shared/layout/AppShell';
+import { ListSkeleton } from '@/shared/layout/PageSkeletons';
+import { notificationPresentation } from '@/features/notification/components/notification-config';
+import NotificationContent from '@/features/notification/components/NotificationContent';
+import NotificationGroupRow from '@/features/notification/components/NotificationGroupRow';
+import { groupNotifications } from '@/features/notification/group';
+import { useNotificationsSocket } from '@/features/notification/useNotificationsSocket';
 import {
   clearAllNotifications,
   fetchNotifications,
@@ -19,7 +19,7 @@ import {
   removeNotification,
   type NotificationItem,
   type NotificationsResponse,
-} from '@/lib/api/notifications';
+} from '@/features/notification/api/notifications';
 
 function timeAgo(value: string) {
   const date = new Date(value);

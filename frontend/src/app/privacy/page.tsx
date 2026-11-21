@@ -2,8 +2,8 @@
 
 import { use } from 'react';
 
-import LegalPage, { legalFrom } from '@/components/auth/LegalPage';
-import { LEGAL_CONTACT, LEGAL_VERSION_LINE, grievanceContactText } from '@/lib/legal';
+import LegalPage, { legalFrom } from '@/features/identity/components/LegalPage';
+import { LEGAL_CONTACT, LEGAL_VERSION_LINE, grievanceContactText } from '@/shared/utils/legal';
 
 /**
  * The Privacy Policy and the notice the Digital Personal Data Protection Act,

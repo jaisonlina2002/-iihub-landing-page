@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import { NOINDEX } from '@/lib/site';
-import { ResetPasswordScreen } from '@/components/auth/ResetPasswordForm';
-import { AuthScreenSkeleton } from '@/components/app/PageSkeletons';
+import { NOINDEX } from '@/shared/utils/site';
+import { ResetPasswordScreen } from '@/features/identity/components/ResetPasswordForm';
+import { AuthScreenSkeleton } from '@/shared/layout/PageSkeletons';
 
 export const metadata: Metadata = {
   title: 'Reset your password',

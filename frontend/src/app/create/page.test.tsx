@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
-import { ApiError } from '@/lib/api/client';
-import { PATENT_READINESS_POINTS } from '@/lib/posts/patent-readiness';
+import { ApiError } from '@/shared/api-client/client';
+import { PATENT_READINESS_POINTS } from '@/features/post/patent-readiness';
 import CreatePostPage from './page';
 
 const push = jest.fn();
@@ -11,26 +11,26 @@ jest.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
   useSearchParams: () => new URLSearchParams(search),
 }));
-jest.mock('@/components/app/useMe', () => ({
+jest.mock('@/shared/session/useMe', () => ({
   useMe: () => ({ me: { username: 'asha', avatarUrl: '' }, error: null }),
 }));
 
-jest.mock('@/lib/posts/credits', () => ({
-  ...jest.requireActual('@/lib/posts/credits'),
+jest.mock('@/features/wallet/credits', () => ({
+  ...jest.requireActual('@/features/wallet/credits'),
   fetchCreditState: jest.fn(),
   topUpRoute: jest.fn(),
 }));
 
 // The catalog comes from PST-02, never a hardcoded list, so the tests feed
 // the page the agreed 16 types and 4 domains.
-jest.mock('@/lib/api/posts', () => ({
+jest.mock('@/features/post/api/posts', () => ({
   fetchPostCatalog: jest.fn(),
 }));
 
 // Drafts and publishing go through the real PST-05 routes; the tests answer
 // with a server-shaped post and assert what the page sent.
-jest.mock('@/lib/api/drafts', () => ({
-  ...jest.requireActual('@/lib/api/drafts'),
+jest.mock('@/features/post/api/drafts', () => ({
+  ...jest.requireActual('@/features/post/api/drafts'),
   createDraft: jest.fn(),
   updateDraft: jest.fn(),
   publishDraft: jest.fn(),
@@ -38,12 +38,12 @@ jest.mock('@/lib/api/drafts', () => ({
 
 // The resume path (?draft=<id>) reads the draft through the S5-frontend
 // client; only getPost is used by this screen.
-jest.mock('@/lib/posts/api', () => ({
+jest.mock('@/features/post/api', () => ({
   getPost: jest.fn(),
 }));
 
 // Attachment bytes never leave the test runner; only the wiring is checked.
-jest.mock('@/lib/api/post-attachments', () => ({
+jest.mock('@/features/post/api/post-attachments', () => ({
   uploadPostAttachment: jest.fn(),
   listPostAttachments: jest.fn(),
   removePostAttachment: jest.fn(),
@@ -51,23 +51,23 @@ jest.mock('@/lib/api/post-attachments', () => ({
 
 // The person fields (Team members, Faculty mentor) only ever suggest real
 // platform accounts from `GET /api/account/suggest`; this is that directory.
-jest.mock('@/lib/api/account', () => ({ suggestAccounts: jest.fn() }));
+jest.mock('@/features/identity/api/account', () => ({ suggestAccounts: jest.fn() }));
 
 // The real page fetch calls land here; tests choose the credit answer per case.
-const fetchState = jest.requireMock('@/lib/posts/credits').fetchCreditState as jest.Mock;
-const maybeRoute = jest.requireMock('@/lib/posts/credits').topUpRoute as jest.Mock;
-const fetchCatalog = jest.requireMock('@/lib/api/posts').fetchPostCatalog as jest.Mock;
-const createDraft = jest.requireMock('@/lib/api/drafts').createDraft as jest.Mock;
-const updateDraft = jest.requireMock('@/lib/api/drafts').updateDraft as jest.Mock;
-const publishDraft = jest.requireMock('@/lib/api/drafts').publishDraft as jest.Mock;
-const getPost = jest.requireMock('@/lib/posts/api').getPost as jest.Mock;
-const uploadPostAttachment = jest.requireMock('@/lib/api/post-attachments')
+const fetchState = jest.requireMock('@/features/wallet/credits').fetchCreditState as jest.Mock;
+const maybeRoute = jest.requireMock('@/features/wallet/credits').topUpRoute as jest.Mock;
+const fetchCatalog = jest.requireMock('@/features/post/api/posts').fetchPostCatalog as jest.Mock;
+const createDraft = jest.requireMock('@/features/post/api/drafts').createDraft as jest.Mock;
+const updateDraft = jest.requireMock('@/features/post/api/drafts').updateDraft as jest.Mock;
+const publishDraft = jest.requireMock('@/features/post/api/drafts').publishDraft as jest.Mock;
+const getPost = jest.requireMock('@/features/post/api').getPost as jest.Mock;
+const uploadPostAttachment = jest.requireMock('@/features/post/api/post-attachments')
   .uploadPostAttachment as jest.Mock;
-const listPostAttachments = jest.requireMock('@/lib/api/post-attachments')
+const listPostAttachments = jest.requireMock('@/features/post/api/post-attachments')
   .listPostAttachments as jest.Mock;
-const removePostAttachment = jest.requireMock('@/lib/api/post-attachments')
+const removePostAttachment = jest.requireMock('@/features/post/api/post-attachments')
   .removePostAttachment as jest.Mock;
-const suggestAccounts = jest.requireMock('@/lib/api/account').suggestAccounts as jest.Mock;
+const suggestAccounts = jest.requireMock('@/features/identity/api/account').suggestAccounts as jest.Mock;
 
 /** The platform directory the person fields search - real accounts only. */
 const DIRECTORY = [

@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState, type DragEvent } from "react";
-import { RESUME_DOWNLOAD_URL, type StoredResume } from "@/lib/api/profileSetup";
-import { displayMessage } from "@/lib/api/user-message";
+import { RESUME_DOWNLOAD_URL, type StoredResume } from "@/features/profile/api/profileSetup";
+import { displayMessage } from "@/shared/api-client/user-message";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const ACCEPTED = /\.(pdf|docx|txt)$/i;

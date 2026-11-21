@@ -4,14 +4,14 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import OrgPage from '@/components/org/OrgPage';
-import { OrgPageSkeleton } from '@/components/app/PageSkeletons';
+import OrgPage from '@/features/organization/components/OrgPage';
+import { OrgPageSkeleton } from '@/shared/layout/PageSkeletons';
 import {
   OrgProfileError,
   getOrgProfile,
   signOutOrg,
   type OrgProfileView,
-} from '@/lib/api/orgProfile';
+} from '@/features/organization/api/orgProfile';
 
 /**
  * The organisation's own home (M2-4-12).

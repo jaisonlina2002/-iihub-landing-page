@@ -1,10 +1,10 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import AuthAnimation from '@/components/auth/AuthAnimation';
-import AuthSplitShell, { Accent } from '@/components/auth/AuthSplitShell';
-import OrgLoginForm from '@/components/auth/OrgLoginForm';
-import { loginOrganisation } from '@/lib/api/org';
+import AuthAnimation from '@/features/identity/components/AuthAnimation';
+import AuthSplitShell, { Accent } from '@/features/identity/components/AuthSplitShell';
+import OrgLoginForm from '@/features/identity/components/OrgLoginForm';
+import { loginOrganisation } from '@/features/organization/api/org';
 
 /**
  * Organisation sign-in (M2-4-12).

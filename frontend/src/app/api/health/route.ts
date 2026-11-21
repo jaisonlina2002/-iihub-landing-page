@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { checkHealth } from '@/lib/api/health';
-import { createApiClient } from '@/lib/api/client';
+import { checkHealth } from '@/shared/api-client/health';
+import { createApiClient } from '@/shared/api-client/client';
 
 /**
  * Force dynamic rendering: a route handler with no dynamic input would

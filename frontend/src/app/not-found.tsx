@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 
-import { NOINDEX, SITE_NAME, copyrightLine } from '@/lib/site';
+import { NOINDEX, SITE_NAME, copyrightLine } from '@/shared/utils/site';
 
 export const metadata: Metadata = {
   title: 'Page not found',

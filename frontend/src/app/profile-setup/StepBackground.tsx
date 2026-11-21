@@ -1,6 +1,6 @@
 "use client";
 
-import Select from "@/components/ui/Select";
+import Select from "@/shared/ui/Select";
 import {
   EDUCATION_LEVELS,
   emptyEducation,
@@ -9,7 +9,7 @@ import {
   type EducationFields,
   type ExperienceFields,
   type ExperienceProject,
-} from "@/lib/profile/entries";
+} from "@/features/profile/entries";
 import {
   MAX_ENTRIES,
   type FormErrors,
@@ -17,7 +17,7 @@ import {
   type ProfileForm,
 } from "./constants";
 import MonthYearField from "./MonthYearField";
-import PagePicker from "@/components/profile/PagePicker";
+import PagePicker from "@/features/profile/components/PagePicker";
 import { FieldError, inputClass, labelClass } from "./ui";
 
 interface StepBackgroundProps {

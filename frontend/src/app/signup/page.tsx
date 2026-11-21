@@ -2,11 +2,11 @@
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
-import SignupShell from '@/components/auth/SignupShell';
-import IndividualSignupForm from '@/components/auth/IndividualSignupForm';
-import { registerUser } from '@/lib/api/auth';
-import type { SignupValues } from '@/lib/validation/signup';
-import { AuthScreenSkeleton } from '@/components/app/PageSkeletons';
+import SignupShell from '@/features/identity/components/SignupShell';
+import IndividualSignupForm from '@/features/identity/components/IndividualSignupForm';
+import { registerUser } from '@/features/identity/api/auth';
+import type { SignupValues } from '@/shared/validation/signup';
+import { AuthScreenSkeleton } from '@/shared/layout/PageSkeletons';
 
 /**
  * Individual registration only.

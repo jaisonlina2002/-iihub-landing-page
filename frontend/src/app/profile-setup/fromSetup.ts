@@ -1,5 +1,5 @@
-import type { ProfileSetupData } from "@/lib/api/profileSetup";
-import { emptyEducation, emptyExperience } from "@/lib/profile/entries";
+import type { ProfileSetupData } from "@/features/profile/api/profileSetup";
+import { emptyEducation, emptyExperience } from "@/features/profile/entries";
 import type { ProfileForm } from "./constants";
 
 /** Puts a saved setup (from the server) into the form shape. */

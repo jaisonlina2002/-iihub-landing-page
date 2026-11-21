@@ -3,10 +3,10 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import AuthAnimation from '@/components/auth/AuthAnimation';
-import AuthHeading, { ICONS } from '@/components/auth/AuthHeading';
-import SignupShell from '@/components/auth/SignupShell';
-import WelcomeHero from '@/components/auth/WelcomeHero';
+import AuthAnimation from '@/features/identity/components/AuthAnimation';
+import AuthHeading, { ICONS } from '@/features/identity/components/AuthHeading';
+import SignupShell from '@/features/identity/components/SignupShell';
+import WelcomeHero from '@/features/identity/components/WelcomeHero';
 
 /**
  * Pre-profile onboarding card (Step 3 of the flow).

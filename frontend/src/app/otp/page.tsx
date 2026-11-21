@@ -2,12 +2,12 @@
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
-import OtpView from '@/components/auth/OtpView';
-import { useOtpTimer } from '@/hooks/useOtpTimer';
-import { resendOtp, verifyOtp } from '@/lib/api/auth';
-import { resolvePostAuthPath } from '@/lib/validation/auth';
-import { AuthScreenSkeleton } from '@/components/app/PageSkeletons';
-import { displayMessage } from '@/lib/api/user-message';
+import OtpView from '@/features/identity/components/OtpView';
+import { useOtpTimer } from '@/features/identity/useOtpTimer';
+import { resendOtp, verifyOtp } from '@/features/identity/api/auth';
+import { resolvePostAuthPath } from '@/shared/validation/auth';
+import { AuthScreenSkeleton } from '@/shared/layout/PageSkeletons';
+import { displayMessage } from '@/shared/api-client/user-message';
 
 function OtpScreen() {
   const searchParams = useSearchParams();

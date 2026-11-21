@@ -1,14 +1,14 @@
 import { render, screen, within } from '@testing-library/react';
 import OrgVerificationPage from './page';
-import { getOrgVerification, OrgProfileError, type OrgVerification } from '@/lib/api/orgProfile';
+import { getOrgVerification, OrgProfileError, type OrgVerification } from '@/features/organization/api/orgProfile';
 
 jest.mock('next/navigation', () => ({
   usePathname: () => '/org/verification',
   useRouter: () => ({ push: jest.fn() }),
 }));
 
-jest.mock('@/lib/api/orgProfile', () => {
-  const actual = jest.requireActual('@/lib/api/orgProfile');
+jest.mock('@/features/organization/api/orgProfile', () => {
+  const actual = jest.requireActual('@/features/organization/api/orgProfile');
   return { ...actual, getOrgVerification: jest.fn(), signOutOrg: jest.fn() };
 });
 

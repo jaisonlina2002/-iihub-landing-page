@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 
 import OrgFeedRedirect from './page';
-import OrgOwnPosts from '@/components/org/OrgOwnPosts';
-import type { FeedPost } from '@/lib/api/feed';
+import OrgOwnPosts from '@/features/organization/components/OrgOwnPosts';
+import type { FeedPost } from '@/features/feed/api/feed';
 
 /**
  * Organisations now use the shared home feed (/feed). The old /org/feed
@@ -34,7 +34,7 @@ const ownState: OwnValues = {
   retry: jest.fn(),
   loadMore: jest.fn(),
 };
-jest.mock('@/lib/posts/useMyFeed', () => ({ useMyFeed: () => ownState }));
+jest.mock('@/features/feed/useMyFeed', () => ({ useMyFeed: () => ownState }));
 
 const ownPost: FeedPost = {
   id: 'p1',

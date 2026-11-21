@@ -2,14 +2,14 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 import DocumentRequestsPage from './page';
 
-jest.mock('@/components/app/AppShell', () => ({
+jest.mock('@/shared/layout/AppShell', () => ({
   __esModule: true,
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
 const fetchAccessInbox = jest.fn();
 const decideAccessRequest = jest.fn();
-jest.mock('@/lib/api/document-access', () => ({
+jest.mock('@/features/post/api/document-access', () => ({
   fetchAccessInbox: (...a: unknown[]) => fetchAccessInbox(...a),
   decideAccessRequest: (...a: unknown[]) => decideAccessRequest(...a),
 }));
@@ -18,7 +18,7 @@ jest.mock('@/lib/api/document-access', () => ({
 // never reaches the network and never competes for roles in these queries.
 const fetchNdaInbox = jest.fn();
 const decideNda = jest.fn();
-jest.mock('@/lib/api/nda', () => ({
+jest.mock('@/features/post/api/nda', () => ({
   fetchNdaInbox: (...a: unknown[]) => fetchNdaInbox(...a),
   decideNda: (...a: unknown[]) => decideNda(...a),
 }));

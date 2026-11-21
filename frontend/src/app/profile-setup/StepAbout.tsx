@@ -1,8 +1,8 @@
 "use client";
 
-import { latestDateOfBirth } from "@/lib/age";
+import { latestDateOfBirth } from "@/shared/utils/age";
 import type { RefObject } from "react";
-import type { StoredResume } from "@/lib/api/profileSetup";
+import type { StoredResume } from "@/features/profile/api/profileSetup";
 import ResumeUpload, { type ResumeOutcome } from "./ResumeUpload";
 import {
   PERSONAS,
