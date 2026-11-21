@@ -46,27 +46,26 @@ GitHub → Actions → **Deploy to Staging** → branch `development` → type
 
 ## Containers
 
-| Container | What it runs | Copies |
-|---|---|---|
-| `i2hub-proxy` | Caddy: HTTPS for the site, API and media hosts | 1 |
-| `i2hub-gateway` | APISIX: routes, balancing, limits (`infra/gateway`) | 1 |
-| `i2hub-web` | The website (Next.js) | 1 |
-| `i2hub-core-1`, `i2hub-core-2` | Backend, role `http`: sign-in, accounts, profiles, organisations, network, live updates | 2 |
-| `i2hub-content-1`, `i2hub-content-2` | Backend, role `http`: posts, feed, media, applications, wallet | 2 |
-| `i2hub-async` | Backend, role `worker`: email, alerts and digest, image scans, fan-out, retention sweeps | 1 |
-| `i2hub-processor` | Image decoding in a sandbox (no database, no internet) | 1 |
-| `i2hub-clamav` | Virus scanning | 1 |
-| `i2hub-postgres`, `i2hub-mongo`, `i2hub-redis` | Databases; data in `/srv/i2hub/data` | 1 each |
+| Container | What it runs |
+|---|---|
+| `i2hub-proxy` | Caddy: HTTPS for the site, API and media hosts |
+| `i2hub-gateway` | APISIX: routes, limits, health checks (`infra/gateway`) |
+| `i2hub-web` | The website (Next.js) |
+| `i2hub-core` | Backend, role `http`: the whole API (accounts, profiles, organisations, network, posts, feed, media, applications, wallet, live updates) |
+| `i2hub-async` | Backend, role `worker`: email, alerts and digest, image scans, fan-out, retention sweeps |
+| `i2hub-processor` | Image decoding in a sandbox (no database, no internet) |
+| `i2hub-clamav` | Virus scanning |
+| `i2hub-postgres`, `i2hub-mongo`, `i2hub-redis` | Databases; data in `/srv/i2hub/data` (moving out of Docker next) |
 
-The five backend containers run the same image; `APP_ROLE` decides what each
-does (`backend/src/common/app-role.ts`). Uploads waiting for the virus scan sit
-in one RAM disk (`ingest` volume) shared by all of them. Logs:
-`i2hub logs core-1`, `i2hub logs async`, `i2hub logs gateway`, and so on.
+`core` and `async` run the same image; `APP_ROLE` decides what each does
+(`backend/src/common/app-role.ts`). Uploads waiting for the virus scan sit in
+one RAM disk (`ingest` volume) shared by both. Logs: `i2hub logs core`,
+`i2hub logs async`, `i2hub logs gateway`, and so on.
 
 ## API gateway
 
 ```
-Browser → proxy (Caddy, HTTPS) → gateway (APISIX) → core-1/2, content-1/2
+Browser → proxy (Caddy, HTTPS) → gateway (APISIX) → core
 ```
 
 The proxy sends the API host to `gateway:9080` (`API_UPSTREAM` in the compose
@@ -77,5 +76,4 @@ file). Routes and limits: `infra/gateway/README.md`.
 `API_UPSTREAM: core:4000` under the proxy, and `TRUST_PROXY: "1"` under
 `x-backend-env`, then
 `docker compose --env-file .env --env-file images.env -f docker-compose.hostinger.yml up -d`.
-The proxy then reaches the core copies directly (`core` is a shared name for
-both); every path still works because all copies run the same code.
+The proxy then reaches core directly.

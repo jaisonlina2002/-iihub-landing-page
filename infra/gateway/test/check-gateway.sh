@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Starts APISIX with infra/gateway/{config,apisix}.yaml in front of four
-# stand-in backend copies (core-1, core-2, content-1, content-2) and checks what
-# the gateway must do: routing per container, balancing, sticky live updates,
+# Starts APISIX with infra/gateway/{config,apisix}.yaml in front of a stand-in
+# core (the API) and checks what the gateway must do: routing, live updates,
 # limits, headers and failover. Needs Docker. Run from the repo root:
 #   bash infra/gateway/test/check-gateway.sh
 # CI runs it on every change under infra/gateway/.
@@ -12,7 +11,7 @@ NODE_IMAGE=node:22-alpine
 CURL_IMAGE=curlimages/curl:8.11.1
 P="gwcheck-$$"
 G="http://$P-gateway:9080"
-COPIES="core-1 core-2 content-1 content-2"
+COPIES="core"
 fails=0
 
 cleanup() {
@@ -42,25 +41,18 @@ check() { # name, expected, actual
   if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: expected '$2', got '$3'"; fails=$((fails + 1)); fi
 }
 
-# Wait for the gateway and the first healthy checks of every copy.
+# Wait for the gateway and the first healthy check of core.
 for _ in $(seq 1 30); do
-  [ "$(spread /api/x 8 '')" = "core-1 core-2" ] && break
+  [ "$(node_of "$G/api/x")" = "core" ] && break
   sleep 2
 done
 
-# Routing and balancing
-check "core paths are balanced over core-1 and core-2"       "core-1 core-2"       "$(spread /api/auth/me 8 '')"
-check "content paths are balanced over content-1 and -2"     "content-1 content-2" "$(spread /api/feed 8 '')"
-check "/api/posts goes to content"                           "content"             "$(node_of "$G/api/posts/p1" | cut -d- -f1)"
-check "/api/me goes to content"                              "content"             "$(node_of "$G/api/me/post-stats" | cut -d- -f1)"
-check "/api/applications goes to content"                    "content"             "$(node_of "$G/api/applications" | cut -d- -f1)"
-check "/media goes to content"                               "content"             "$(node_of "$G/media/verify" | cut -d- -f1)"
-check "/api/profile goes to core"                            "core"                "$(node_of "$G/api/profile" | cut -d- -f1)"
-check "/health goes to core"                                 "core"                "$(node_of "$G/health" | cut -d- -f1)"
-check "live updates stay on one core copy per browser"       "1"                   "$(spread '/socket.io/?EIO=4&transport=polling' 8 '-H Cookie:i2hub_did=device-a' | wc -w | tr -d ' ')"
-check "live updates go to core"                              "core"                "$(spread '/socket.io/?EIO=4&transport=polling' 2 '-H Cookie:i2hub_did=device-a' | cut -d- -f1)"
-check "live updates: WebSocket upgrade"                      101                   "$(code --max-time 5 -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
-  -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$G/socket.io/?EIO=4&transport=websocket")"
+# Routing: every API path reaches core.
+for path in /api/auth/me /api/feed /api/posts/p1 /api/me/post-stats /api/applications /media/verify /api/profile /health; do
+  check "$path goes to core" core "$(node_of "$G$path")"
+done
+check "live updates go to core"                              "core"                "$(spread '/socket.io/?EIO=4&transport=polling' 2 '-H Cookie:i2hub_did=device-a')"
+check "live updates: WebSocket upgrade"                      101                   "$(code --max-time 5 -H 'Connection: Upgrade' -H 'Upgrade: websocket'   -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$G/socket.io/?EIO=4&transport=websocket")"
 
 # Headers and client IP
 headers="$(c -s -D - -o /dev/null "$G/api/feed")"
@@ -77,16 +69,12 @@ check "photo of 5 MB accepted"               200 "$(body 5000000 /api/media/imag
 check "resume of 5 MB accepted"              200 "$(body 5000000 /api/profile/resume)"
 check "logo of 5 MB accepted"                200 "$(body 5000000 /api/org/logo)"
 
-# Failover: one copy down, the other answers; both down, 502; back, traffic flows.
-docker stop "$P-core-1" >/dev/null
-ok=0; for _ in $(seq 1 10); do [ "$(code "$G/api/auth/me")" = 200 ] && ok=$((ok + 1)); done
-check "core-1 down: every request still answered (by core-2)" 10 "$ok"
-docker stop "$P-core-2" >/dev/null
-check "both core copies down: gateway answers 502"            502 "$(code "$G/api/auth/me")"
-check "content keeps working while core is down"              200 "$(code "$G/api/feed")"
-docker start "$P-core-1" "$P-core-2" >/dev/null
+# Failover: core down, the gateway answers 502 at once; core back, traffic flows.
+docker stop "$P-core" >/dev/null
+check "core down: gateway answers 502"        502 "$(code "$G/api/auth/me")"
+docker start "$P-core" >/dev/null
 back=000; for _ in $(seq 1 20); do back="$(code "$G/api/auth/me")"; [ "$back" = 200 ] && break; sleep 2; done
-check "core back: traffic flows again"                        200 "$back"
+check "core back: traffic flows again"        200 "$back"
 
 if [ "$fails" -gt 0 ]; then
   echo "--- APISIX log"; docker logs "$P-gateway" 2>&1 | grep -vE 'new plugins|reloaded|healthcheck' | tail -30

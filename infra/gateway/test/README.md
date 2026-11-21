@@ -6,7 +6,7 @@ A self-contained check of the gateway: starts APISIX in front of a stand-in API 
 
 | Name | What it is |
 |---|---|
-| `check-gateway.sh` | Starts APISIX with infra/gateway/{config,apisix}.yaml in front of four stand-in backend copies (core-1, core-2, content-1, content-2) and checks what the gateway must do: |
+| `check-gateway.sh` | Starts APISIX with infra/gateway/{config,apisix}.yaml in front of a stand-in core (the API) and checks what the gateway must do: routing, live updates, limits, headers an |
 | `stub-api.js` | A stand-in for one backend copy, used only by check-gateway.sh: answers every request with its own name (NAME) and what arrived (path, size, forwarded-for, request ID), a |
 
 

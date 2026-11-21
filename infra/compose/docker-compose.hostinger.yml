@@ -16,9 +16,9 @@ name: i2hub_staging
 # the VM has 4 GB of RAM. Mongo stays because GET /health returns 503 unless it
 # answers, and the deploy health check waits for 200.
 
-# One definition for every backend container (core, content, async). They run
-# the same image; APP_ROLE decides what each does (backend/src/common/app-role.ts):
-#   http    requests only - core-1/2 and content-1/2, behind the gateway
+# One definition for every backend container (core, async). They run the same
+# image; APP_ROLE decides what each does (backend/src/common/app-role.ts):
+#   http    requests only - core, behind the gateway
 #   worker  background work only (email, alerts, image scans, fan-out, sweeps)
 x-backend-env: &backend-env
   NODE_ENV: production
@@ -188,10 +188,7 @@ services:
     security_opt:
       - no-new-privileges:true
     depends_on:
-      - core-1
-      - core-2
-      - content-1
-      - content-2
+      - core
     healthcheck:
       # The image has no curl or wget: check that the gateway port answers.
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9080' || exit 1"]
@@ -257,54 +254,18 @@ services:
     networks:
       - i2hub-net
 
-  # core: sign-in, accounts, profiles, organisations, network, admin (two copies;
-  # the gateway balances them, the proxy and web reach them as "core").
-  core-1:
+  # core: the whole API (sign-in, accounts, profiles, organisations, network,
+  # posts, feed, media, applications, wallet, live updates). Requests only; the
+  # background work runs in async. Add copies (core-2, ...) here and in
+  # infra/gateway/apisix.yaml when real traffic needs them.
+  core:
     <<: *backend
-    container_name: i2hub-core-1
+    container_name: i2hub-core
     environment:
       <<: *backend-env
       APP_ROLE: http
     networks:
-      i2hub-net:
-        aliases: [core]
-      media-net: {}
-
-  # The second copy of core.
-  core-2:
-    <<: *backend
-    container_name: i2hub-core-2
-    environment:
-      <<: *backend-env
-      APP_ROLE: http
-    networks:
-      i2hub-net:
-        aliases: [core]
-      media-net: {}
-
-  # content: posts, feed, comments, likes, attachments, media, applications,
-  # wallet (two copies; the gateway sends those paths here).
-  content-1:
-    <<: *backend
-    container_name: i2hub-content-1
-    environment:
-      <<: *backend-env
-      APP_ROLE: http
-    networks:
-      i2hub-net:
-        aliases: [content]
-      media-net: {}
-
-  # The second copy of content.
-  content-2:
-    <<: *backend
-    container_name: i2hub-content-2
-    environment:
-      <<: *backend-env
-      APP_ROLE: http
-    networks:
-      i2hub-net:
-        aliases: [content]
+      i2hub-net: {}
       media-net: {}
 
   # async: the background workers (email, alerts and digest, image scans,
@@ -380,7 +341,7 @@ services:
       # (The browser-facing API URL is baked in at build time, see deploy.yml.)
       API_URL: http://core:4000
     depends_on:
-      - core-1
+      - core
     networks:
       - i2hub-net
 

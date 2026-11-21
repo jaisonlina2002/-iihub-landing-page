@@ -1,15 +1,13 @@
 # I2HUB API gateway routes (Apache APISIX, standalone file mode).
 #
-# Two backend containers answer requests, each in two copies:
-#   content  posts, feed, comments, likes, attachments, documents and NDAs,
-#            media, applications, wallet (/api/me)
-#   core     everything else: sign-in, accounts, profiles, organisations,
-#            network, notifications, admin
-# Both run the same code, so a path in the wrong group still works; the split
-# is about capacity and isolation. Public paths never change.
+# Every API path goes to core (the whole API, requests only). The background
+# work runs in async, which gets no traffic from here.
 #
-# Locally one container answers for all four names (docker-compose.yml gives it
-# the aliases), so this file is the same everywhere.
+# More copies later: start core-2 (same definition in the compose file) and add
+# "core-2:4000": 1 under nodes in BOTH upstreams below. Round robin, health
+# checks, failover and sticky live updates are already set up for it.
+# Splitting content out later: add a content upstream and point the posts,
+# feed, media and applications paths at it. Public paths never change.
 #
 # Order: specific routes first (higher priority), the catch-all last.
 # APISIX reads this file only when its last line is #END.
@@ -21,10 +19,9 @@ upstreams:
     scheme: http
     pass_host: pass
     nodes:
-      "core-1:4000": 1
-      "core-2:4000": 1
+      "core:4000": 1
     timeout: { connect: 5, send: 60, read: 60 }
-    # Only when a copy could not be reached is the request tried on the other
+    # Only when a copy could not be reached is the request tried on another
     # one. Nginx never resends a POST/PATCH/DELETE that reached a copy.
     retries: 1
     retry_timeout: 10
@@ -39,9 +36,9 @@ upstreams:
         healthy:   { successes: 3, http_statuses: [200, 201, 204, 301, 302, 304] }
         unhealthy: { http_failures: 5, tcp_failures: 2, timeouts: 3, http_statuses: [502, 503, 504] }
 
-  # Live updates: a browser keeps reaching the same core copy (hashed on its
-  # long-lived device cookie), so Socket.IO's long-polling fallback works.
-  # Pushes reach every copy through Redis.
+  # Live updates: with several core copies, a browser keeps reaching the same
+  # one (hashed on its long-lived device cookie), so Socket.IO's long-polling
+  # fallback works. Pushes reach every copy through Redis.
   - id: core-live
     name: core-live
     type: chash
@@ -50,22 +47,8 @@ upstreams:
     scheme: http
     pass_host: pass
     nodes:
-      "core-1:4000": 1
-      "core-2:4000": 1
+      "core:4000": 1
     timeout: { connect: 5, send: 3600, read: 3600 }
-    checks: *checks
-
-  - id: content
-    name: content
-    type: roundrobin
-    scheme: http
-    pass_host: pass
-    nodes:
-      "content-1:4000": 1
-      "content-2:4000": 1
-    timeout: { connect: 5, send: 60, read: 60 }
-    retries: 1
-    retry_timeout: 10
     checks: *checks
 
 # On every route: a request ID (returned to the browser and logged by APISIX),
@@ -88,19 +71,10 @@ routes:
     enable_websocket: true
 
   # Uploads: the only routes allowed up to 50 MB, with time for a slow line.
-  - id: uploads-content
+  - id: uploads
     uris:
       - /api/posts/:postId/attachments
       - /api/media/images
-    methods: [POST]
-    priority: 20
-    upstream_id: content
-    timeout: { connect: 5, send: 300, read: 300 }
-    plugins:
-      client-control: { max_body_size: 52428800 }
-
-  - id: uploads-core
-    uris:
       - /api/profile/resume
       - /api/org/logo
     methods: [POST]
@@ -115,27 +89,6 @@ routes:
     uri: /health
     priority: 10
     upstream_id: core
-
-  # The content paths (posts, feed and everything on them).
-  - id: content
-    uris:
-      - /api/posts
-      - /api/posts/*
-      - /api/feed
-      - /api/feed/*
-      - /api/me
-      - /api/me/*
-      - /api/documents/*
-      - /api/document-access/*
-      - /api/nda/*
-      - /api/media/*
-      - /media/*
-      - /api/applications
-      - /api/applications/*
-    priority: 5
-    upstream_id: content
-    plugins:
-      client-control: { max_body_size: 2097152 }
 
   # Everything else on the API host. Ordinary requests are capped at 2 MB.
   - id: core

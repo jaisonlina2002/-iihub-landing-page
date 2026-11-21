@@ -45,12 +45,13 @@ describe('every background worker respects APP_ROLE', () => {
   };
   walk(src);
 
+  // A worker: starts work at boot, on a timer or once (the resume backfill).
   const workers = files.filter((file) => {
     const text = fs.readFileSync(file, 'utf8');
-    return /onApplicationBootstrap\s*\(/.test(text) && /setInterval\s*\(/.test(text);
+    return /onApplicationBootstrap\s*\(/.test(text) && /setInterval\s*\(|void this\.run\(/.test(text);
   });
 
-  it('finds the workers', () => {
+  it('finds all 8 workers', () => {
     expect(workers.length).toBeGreaterThanOrEqual(8);
   });
 

@@ -90,12 +90,12 @@ echo "--- pulling images ($sha) ---"
 $C pull -q
 
 echo "--- running migrations ---"
-$C run --rm -T --no-deps core-1 npx prisma migrate deploy < /dev/null
+$C run --rm -T --no-deps core npx prisma migrate deploy < /dev/null
 
 echo "--- starting the stack ---"
 # One-time moves to new container names (20-21 Nov 2026): the old containers
 # hold ports 80/443 and the same networks, so they go before the new ones start.
-for old in caddy apisix identity-access media-processor core; do
+for old in caddy apisix identity-access media-processor; do
   if docker inspect "i2hub-$old" >/dev/null 2>&1; then
     echo "removing old container i2hub-$old (renamed)"; docker rm -f "i2hub-$old" >/dev/null
   fi
@@ -123,7 +123,7 @@ wait_for() {  # name, command
   done
   echo "$1 never became healthy. Last logs:"; $C logs --tail=50 "$1"; return 1
 }
-for svc in core-1 core-2 content-1 content-2 async; do wait_for "$svc" http://localhost:4000/health; done
+for svc in core async; do wait_for "$svc" http://localhost:4000/health; done
 wait_for web http://127.0.0.1:3000/
 # The whole path the proxy uses: through the gateway to the API (from the web container,
 # which has wget and sits on the same network).

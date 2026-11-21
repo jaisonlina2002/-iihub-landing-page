@@ -151,11 +151,7 @@ services:
       retries: 5
       start_period: 60s
     networks:
-      iihub-net:
-        # Staging runs core-1/2 and content-1/2; here this one container
-        # (APP_ROLE unset = all) answers for all of them, so the gateway
-        # routes in infra/gateway/apisix.yaml work unchanged.
-        aliases: [core-1, core-2, content-1, content-2]
+      - iihub-net
 
   # API gateway (Apache APISIX, standalone: routes from infra/gateway/apisix.yaml,
   # no etcd, no Admin API). The Docker web at :3100 calls the API through it,

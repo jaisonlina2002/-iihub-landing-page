@@ -36,12 +36,12 @@ logger -t i2hub -p auth.notice "user=$caller role=$role from=${SSH_CONNECTION:-l
 # Service names people type -> containers. Databases only for Sub-admin and up.
 container_for() {
   case "$1" in
-    web|core-1|core-2|content-1|content-2|async|search|proxy|gateway|processor|clamav|nats) echo "i2hub-$1" ;;
+    web|core|content|async|search|proxy|gateway|processor|clamav|nats) echo "i2hub-$1" ;;
     postgres|redis|mongo) [[ "$role" != developer ]] && echo "i2hub-$1" ;;
   esac
 }
 need() { [[ " $* " == *" $role "* ]] || { echo "i2hub: '$cmd' is not allowed for your role ($role)." >&2; exit 1; }; }
-APPS="web|core-1|core-2|content-1|content-2|async|search|proxy|gateway|processor|clamav|nats"
+APPS="web|core|content|async|search|proxy|gateway|processor|clamav|nats"
 
 case "$cmd" in
   status)
