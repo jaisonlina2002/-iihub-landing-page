@@ -48,6 +48,12 @@ written by `i2hub-deploy`) are on the server only, never in Git.
 GitHub → Actions → **Deploy to Staging** → branch `development` → type
 `deploy`. By hand on the server (same thing): `sudo i2hub-deploy <commit>`.
 
+**Do not start, update or redeploy the stack from the Hostinger panel (Docker
+Manager).** It runs `docker compose` without `images.env`, so it cannot know the
+deployed version (on 21 Nov 2026 it brought back 3-day-old images and the API
+went down for 40 minutes). Only `i2hub-deploy` deploys; `i2hub restart <service>`
+restarts one container. Image versions are only in `images.env`, never in `.env`.
+
 ## Containers
 
 | Container | What it runs |

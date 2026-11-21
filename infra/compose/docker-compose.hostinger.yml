@@ -109,6 +109,12 @@ x-backend-env: &backend-env
 x-backend: &backend
   # Tag is the commit SHA, passed in by deploy.yml.
   image: ${API_IMAGE:?API_IMAGE is set by the deploy workflow}
+  # Start the app only. Migrations run once per deploy, as their own step
+  # (i2hub-deploy), never when a container starts: the image's default
+  # (start:prod:migrated) ran them on every start, and on 21 Nov 2026 a
+  # recreate outside the deploy left core and async restarting for 40 minutes
+  # on a Prisma error in that step.
+  command: ["node", "dist/apps/platform/main"]
   restart: unless-stopped
   depends_on:
     postgres:

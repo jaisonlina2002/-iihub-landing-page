@@ -77,6 +77,14 @@ if [[ ! -t 0 ]]; then
 fi
 
 # --- images ------------------------------------------------------------------
+# Image versions live ONLY in images.env. A copy in .env (21 Nov 2026: left
+# over from the Google Cloud .env) is what a plain `docker compose up` in this
+# folder reads, and it brought back 3-day-old images. Remove any such line, so
+# a compose run outside this script fails loudly instead.
+if grep -qE '^(API|WEB)_IMAGE=' .env; then
+  sed -i -E '/^(API|WEB)_IMAGE=/d' .env
+  echo "--- removed image versions from .env (they belong in images.env) ---"
+fi
 cp -p images.env images.env.prev
 cat > images.env.new <<EOF
 API_IMAGE=$PREFIX/backend:$sha
