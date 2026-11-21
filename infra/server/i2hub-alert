@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# i2hub-alert - email alerts for the staging server. Run by a systemd timer
+# every 5 minutes (i2hub-alert.timer); by hand:
+#
+#   sudo i2hub-alert          run the checks now (sends only what is new)
+#   sudo i2hub-alert test     send a test email
+#   sudo i2hub-alert status   show the checks without sending anything
+#
+# Checks: disk use (main, media, CI area) at 70% warning / 85% critical,
+# every I2HUB container running and healthy, the site and API answering,
+# memory. A problem sends ONE email, then at most one reminder a day while it
+# lasts, and an "OK again" email when it is fixed. Container and site checks
+# must fail twice in a row (10 minutes) before they alert, so a deploy does not.
+#
+# Mail goes through the CPaaS (Zoho) email API the app already uses, with the
+# key from the staging .env; recipients and sender are in /etc/i2hub-alert.conf.
+set -uo pipefail
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+ENV_FILE=/srv/i2hub/config/staging/.env
+CONF=/etc/i2hub-alert.conf
+STATE=/var/lib/i2hub-alert
+COMPOSE="docker compose --env-file /srv/i2hub/config/staging/.env --env-file /srv/i2hub/config/staging/images.env -f /srv/i2hub/config/staging/docker-compose.hostinger.yml"
+REMIND_SECONDS=86400
+
+[[ $EUID -eq 0 ]] || { echo "Run as root (sudo)." >&2; exit 1; }
+install -d -m 700 "$STATE"
+
+envval() { grep -E "^$1=" "$ENV_FILE" 2>/dev/null | tail -1 | cut -d= -f2-; }
+ALERT_TO=iihub.admin@gmail.com
+ALERT_FROM=alert@i2hub.in
+[[ -f $CONF ]] && . "$CONF"
+HOST=$(hostname)
+
+send_mail() { # subject, text body
+  local url key
+  url=$(envval CPASS_API_URL); key=$(envval CPASS_CLIENT_SECRET)
+  [[ -n $url && -n $key ]] || { logger -t i2hub-alert "mail not configured (CPASS_API_URL / CPASS_CLIENT_SECRET)"; return 1; }
+  [[ $url =~ ^https?:// ]] || url="https://$url"
+  [[ $key == Zoho-* ]] || key="Zoho-enczapikey $key"
+  local body
+  body=$(SUBJECT="$1" TEXT="$2" TO="$ALERT_TO" FROM="$ALERT_FROM" python3 - <<'P'
+import html, json, os
+to = [{"email_address": {"address": a.strip()}} for a in os.environ["TO"].split(",") if a.strip()]
+text = os.environ["TEXT"]
+print(json.dumps({
+    "from": {"address": os.environ["FROM"], "name": "I2HUB server alerts"},
+    "to": to,
+    "subject": os.environ["SUBJECT"],
+    "textbody": text,
+    "htmlbody": "<pre style=\"font:14px/1.5 monospace\">" + html.escape(text) + "</pre>",
+}))
+P
+)
+  local code
+  code=$(curl -sS -o "$STATE/last-response" -w '%{http_code}' --max-time 20 -X POST "${url%/}/v1.1/email" \
+    -H "Authorization: $key" -H 'Content-Type: application/json' -H 'Accept: application/json' --data-binary "$body")
+  if [[ $code =~ ^2 ]]; then logger -t i2hub-alert "sent: $1"; return 0; fi
+  logger -t i2hub-alert "send failed ($code): $(head -c 200 "$STATE/last-response")"; return 1
+}
+
+# ---- checks: each prints "key|level|message" for a problem; nothing when fine
+check_disk() {
+  local m pct
+  for m in / /srv/media /srv/runner; do
+    mountpoint -q "$m" || [[ $m == / ]] || continue
+    pct=$(df --output=pcent "$m" | tail -1 | tr -dc 0-9)
+    if (( pct >= 85 )); then echo "disk:$m|critical|Disk $m is ${pct}% full (critical at 85%)."
+    elif (( pct >= 70 )); then echo "disk:$m|warning|Disk $m is ${pct}% full (warning at 70%)."; fi
+  done
+}
+check_containers() {
+  local name state health
+  while read -r name state health; do
+    [[ -z $name ]] && continue
+    if [[ $state != running ]]; then echo "container:$name|critical|Container $name is $state.";
+    elif [[ $health == unhealthy ]]; then echo "container:$name|critical|Container $name is running but unhealthy."; fi
+  done < <($COMPOSE ps -a --format '{{.Name}} {{.State}} {{.Health}}' 2>/dev/null)
+  local expected running
+  expected=$($COMPOSE config --services 2>/dev/null | wc -l)
+  running=$($COMPOSE ps --status running --services 2>/dev/null | wc -l)
+  (( running < expected )) && echo "containers:count|critical|Only $running of $expected containers are running."
+}
+check_site() {
+  local api web code
+  api=$(envval API_HOST); web=$(envval WEB_HOST)
+  [[ -n $api ]] && { code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://$api/health");
+    [[ $code == 200 ]] || echo "site:api|critical|API https://$api/health answered $code."; }
+  [[ -n $web ]] && { code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://$web/");
+    [[ $code == 200 ]] || echo "site:web|critical|Website https://$web answered $code."; }
+}
+check_memory() {
+  local total avail pct
+  total=$(awk '/MemTotal/ {print $2}' /proc/meminfo); avail=$(awk '/MemAvailable/ {print $2}' /proc/meminfo)
+  pct=$(( 100 - avail * 100 / total ))
+  (( pct >= 90 )) && echo "memory|warning|Memory is ${pct}% used."
+}
+
+run_checks() { check_disk; check_containers; check_site; check_memory; }
+
+if [[ ${1:-} == status ]]; then
+  out=$(run_checks); [[ -n $out ]] && echo "$out" | cut -d'|' -f2- | sed 's/|/: /' || echo "All checks OK."
+  exit 0
+fi
+if [[ ${1:-} == test ]]; then
+  send_mail "[I2HUB $HOST] Test alert" "This is a test from i2hub-alert on $HOST at $(date -u '+%Y-%m-%d %H:%M UTC').
+If you can read this, server alerts reach $ALERT_TO.
+
+Current state:
+$(run_checks | cut -d'|' -f2- | sed 's/|/: /' | sed 's/^/  /' || true)$( [[ -z $(run_checks) ]] && echo '  All checks OK.')" && echo "Test email sent to $ALERT_TO." || { echo "Sending failed; see: journalctl -t i2hub-alert" >&2; exit 1; }
+  exit 0
+fi
+
+now=$(date +%s)
+new=(); reminders=(); fixed=()
+declare -A seen=()
+while IFS='|' read -r key level msg; do
+  [[ -z $key ]] && continue
+  f="$STATE/$(echo "$key" | tr '/:' '__')"
+  seen[$f]=1
+  # Containers and site must fail on two runs in a row before they count.
+  if [[ $key == container:* || $key == containers:* || $key == site:* ]]; then
+    n=$(( $(cat "$f.count" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$f.count"
+    (( n < 2 )) && continue
+  fi
+  if [[ ! -f $f ]]; then
+    printf '%s|%s|%s\n' "$level" "$now" "$msg" > "$f"; new+=("[$level] $msg")
+  else
+    IFS='|' read -r oldlevel sent _ < "$f"
+    if [[ $oldlevel != "$level" ]]; then printf '%s|%s|%s\n' "$level" "$now" "$msg" > "$f"; new+=("[$level] $msg")
+    elif (( now - sent >= REMIND_SECONDS )); then printf '%s|%s|%s\n' "$level" "$now" "$msg" > "$f"; reminders+=("[$level] $msg (still)")
+    fi
+  fi
+done < <(run_checks)
+
+# Problems that are gone: "OK again", and forget the counters.
+for f in "$STATE"/*; do
+  [[ -f $f && $f != *.count && $f != */last-response ]] || continue
+  [[ -n ${seen[$f]:-} ]] && continue
+  IFS='|' read -r _ _ msg < "$f"; fixed+=("[ok] Resolved: $msg"); rm -f "$f" "$f.count"
+done
+for c in "$STATE"/*.count; do [[ -f $c && -z ${seen[${c%.count}]:-} ]] && rm -f "$c"; done
+
+items=("${new[@]}" "${reminders[@]}" "${fixed[@]}")
+(( ${#items[@]} == 0 )) && exit 0
+if (( ${#new[@]} > 0 )); then subject="[I2HUB $HOST] PROBLEM: ${new[0]#\[*\] }"
+elif (( ${#reminders[@]} > 0 )); then subject="[I2HUB $HOST] Still a problem: ${reminders[0]#\[*\] }"
+else subject="[I2HUB $HOST] OK again"; fi
+body="Server $HOST, $(date -u '+%Y-%m-%d %H:%M UTC')
+
+$(printf '%s\n' "${items[@]}")
+
+Look:   ssh to the server, then: i2hub status / i2hub disk / i2hub logs <name>
+Checks: sudo i2hub-alert status"
+send_mail "$subject" "$body" || true

@@ -14,6 +14,7 @@ IP 189.72.159.167. It replaced the Google Cloud VM on 20 November 2026.
 | `setup-access.sh` | run once as root | Role-based access: `i2hub-subadmin`, `i2hub-dev`, the `i2hub` tool. |
 | `setup-runner.sh` | run once as root | The self-hosted GitHub Actions runner (label `i2hub`). |
 | `setup-media-disk.sh` | run once as root; `grow <size>` later | The media disk at `/srv/media`: same layout, accounts (`i2hub-media`, `i2hub-web`) and mount options as on Google Cloud. A disk file of its own (Hostinger sells no second disk), so uploads cannot fill the system disk; `grow` enlarges it while in use. |
+| `i2hub-alert` (+ `.service`, `.timer`) | `/usr/local/sbin/`, `/etc/systemd/system/`; settings in `/etc/i2hub-alert.conf` | Every 5 minutes: disk 70%/85% (main, media, CI area), containers running and healthy, site and API answering, memory. Emails `iihub.admin@gmail.com` from `alert@i2hub.in` through the CPaaS email API: one email per problem, one reminder a day, and "OK again". `sudo i2hub-alert status` shows the checks; `sudo i2hub-alert test` sends a test email. |
 | `ssh_host_ed25519.pub` | — | The server's SSH host key, pinned by the deploy workflow. |
 
 Secrets (`/srv/i2hub/config/staging/.env`) and image versions (`images.env`,
