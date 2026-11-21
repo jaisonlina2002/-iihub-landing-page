@@ -3,7 +3,7 @@ import { normalizeApiError } from './api-error';
 
 /**
  * PST-03 attachment contract, as asserted by
- * backend/src/post/attachments/post-attachments.http.spec.ts:
+ * backend/apps/post-service/post/attachments/post-attachments.http.spec.ts:
  * upload is multipart with one field "file" and answers 201 with
  * { attachment }, list answers { attachments }, delete answers 204.
  * Uploads target a post or draft that already exists on the server.

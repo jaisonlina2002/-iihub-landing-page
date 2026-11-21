@@ -5,8 +5,8 @@ server-side validation, account-ownership checks and a malware-scan gate.
 Development storage is the local disk; the code is written against a storage
 interface so an S3-compatible adapter can replace it (see the last section).
 
-Code: `backend/src/post/attachments/` and
-`backend/src/storage/`.
+Code: `backend/apps/post-service/post/attachments/` and
+`backend/libs/storage/`.
 
 ## Storage
 

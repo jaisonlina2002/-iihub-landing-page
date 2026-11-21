@@ -17,7 +17,7 @@ name: i2hub_staging
 # answers, and the deploy health check waits for 200.
 
 # One definition for every backend container (core, async). They run the same
-# image; APP_ROLE decides what each does (backend/src/common/app-role.ts):
+# image; APP_ROLE decides what each does (backend/libs/common/app-role.ts):
 #   http    requests only - core, behind the gateway
 #   worker  background work only (email, alerts, image scans, fan-out, sweeps)
 x-backend-env: &backend-env
@@ -292,7 +292,7 @@ services:
     image: ${API_IMAGE:?API_IMAGE is set by the deploy workflow}
     container_name: i2hub-processor
     restart: unless-stopped
-    command: ["node", "dist/media-processor/main"]
+    command: ["node", "dist/apps/media-service/media-processor/main"]
     environment:
       NODE_ENV: production
       PORT: 4100

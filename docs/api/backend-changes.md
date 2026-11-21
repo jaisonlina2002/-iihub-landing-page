@@ -27,8 +27,8 @@ passes client validation, is sent in the `email` slot
 
 | File | Change |
 |---|---|
-| `backend/src/auth/dto/login.dto.ts` | Accept an optional `username` field, or rename `email` to `identifier` |
-| `backend/src/auth/auth.service.ts` | Resolve the account with `WHERE email = $1 OR username = $1` |
+| `backend/apps/identity-service/auth/dto/login.dto.ts` | Accept an optional `username` field, or rename `email` to `identifier` |
+| `backend/apps/identity-service/auth/auth.service.ts` | Resolve the account with `WHERE email = $1 OR username = $1` |
 | `backend/prisma/schema.prisma` | Add a `username String? @unique` column if one does not exist |
 
 **Username rules the frontend already enforces** — the backend must match

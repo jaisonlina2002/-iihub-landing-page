@@ -6,9 +6,10 @@ The backend: one NestJS application (TypeScript) with PostgreSQL (Prisma), Mongo
 
 | Name | What it is |
 |---|---|
+| `apps/` | One folder per service of the target architecture (docs/architecture/system-design.md). |
+| `libs/` | Code shared by the services. |
 | `prisma/` | The PostgreSQL schema (Prisma) and every migration that has been applied to it. |
 | `scripts/` | Developer and build scripts for the backend (dependency sync, data downloads, checks). |
-| `src/` | The backend source code. |
 | `test/` | Test set-up shared by the backend test suites: global start-up and tear-down, and helpers. |
 | `Dockerfile` | How the container image is built. |
 | `jest.config.ts` | Jest. |

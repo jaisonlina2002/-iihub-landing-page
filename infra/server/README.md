@@ -61,7 +61,7 @@ GitHub → Actions → **Deploy to Staging** → branch `development` → type
 | `i2hub-postgres`, `i2hub-mongo`, `i2hub-redis` | Databases; data in `/srv/i2hub/data` (moving out of Docker next) |
 
 `core` and `async` run the same image; `APP_ROLE` decides what each does
-(`backend/src/common/app-role.ts`). Uploads waiting for the virus scan sit in
+(`backend/libs/common/app-role.ts`). Uploads waiting for the virus scan sit in
 one RAM disk (`ingest` volume) shared by both. Logs: `i2hub logs core`,
 `i2hub logs async`, `i2hub logs gateway`, and so on.
 

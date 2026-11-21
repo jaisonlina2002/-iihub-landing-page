@@ -19,7 +19,7 @@ const SKIP = new Set([
 const RULES = [
   // Not .github itself: GitHub would show .github/README.md as the repository's home page.
   '.github/workflows',
-  'backend', 'backend/prisma', 'backend/scripts', 'backend/src', 'backend/src/*', 'backend/src/*/*', 'backend/test',
+  'backend', 'backend/prisma', 'backend/scripts', 'backend/apps', 'backend/apps/*', 'backend/apps/*/*', 'backend/libs', 'backend/libs/*', 'backend/libs/*/*', 'backend/test', 'backend/test/*',
   'database', 'database/*',
   'docs', 'docs/*',
   'frontend', 'frontend/docs', 'frontend/scripts', 'frontend/src', 'frontend/src/*',

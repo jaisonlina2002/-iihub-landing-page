@@ -17,7 +17,7 @@ import path from 'node:path';
 
 import { MongoClient } from 'mongodb';
 
-import { mongoUrl } from '../../src/mongo/mongo.client';
+import { mongoUrl } from '../../libs/database/mongo/mongo.client';
 
 /** Drops the MongoDB test databases whose names match. Never fails the run. */
 export async function dropMongoDbs(match: (name: string) => boolean): Promise<void> {

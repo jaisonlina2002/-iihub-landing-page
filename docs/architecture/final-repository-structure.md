@@ -130,7 +130,7 @@ Full evidence is in the discovery report. This is what drives the design.
 
 | Overlap | Detail |
 |---|---|
-| `backend/src/post/` and `backend/src/posts/` | Two modules for one domain. Both contain `posts.controller.ts` and `posts.service.ts`, and the post types are defined twice. |
+| `backend/apps/post-service/post/` and `backend/apps/feed-service/posts/` | Two modules for one domain. Both contain `posts.controller.ts` and `posts.service.ts`, and the post types are defined twice. |
 | Post types, three copies | `post/post-types.ts`, `posts/post-types.constants.ts`, `apps/web/docs/post-types-reference.md`, plus `web lib/posts/types.ts` |
 | Web hooks in three places | `hooks/`, `components/app/use*.ts`, `lib/use*.ts`, plus hooks inside `lib/posts`, `lib/org`, `lib/notifications`, `lib/profile` |
 | Web alerts | `lib/alerts.ts` and `lib/alerts/modal.ts` |
@@ -144,10 +144,10 @@ Full evidence is in the discovery report. This is what drives the design.
 |---|---|
 | `app/profile-setup/{ui.tsx, constants.ts, StepBackground.tsx, StepSkills.tsx, fromSetup.ts, …}` | A route folder used as a component library. `ProfileEditor`, `CertificationsEditor`, `ContactDialog`, `PrivacySection` and the org profile setup page import from it. |
 | `components/app/*` (39 non-test files) | Catch-all for the shell, posts, profile, network, search, messaging and hooks |
-| `backend/src/posts/signup-credits.ts` | A credits concern, imported by `auth` |
-| `backend/src/organisation/slug.ts` | A generic helper, imported by `auth` |
-| `backend/src/people/search.service.ts` | Search lives in a module called people |
-| `backend/src/mail/digest.service.ts` | The alert/notification digest sits in the transport module. [?] Exact responsibility not traced. |
+| `backend/apps/feed-service/posts/signup-credits.ts` | A credits concern, imported by `auth` |
+| `backend/apps/organization-service/organisation/slug.ts` | A generic helper, imported by `auth` |
+| `backend/apps/search-service/search/search.service.ts` | Search lives in a module called people |
+| `backend/libs/mail/digest.service.ts` | The alert/notification digest sits in the transport module. [?] Exact responsibility not traced. |
 | `backend/src/{org-schema,post-schema,sql-injection-audit}.spec.ts` | Repo-wide audit tests sitting in the root of `src/` |
 | `apps/web/docs/post-types-reference.md` | Documentation inside an app instead of `docs/` |
 | `scripts/grant-credits.sql` | Database ops SQL in general scripts |

@@ -204,7 +204,7 @@ jobs:
 
       - name: Code Quality (Lint)
         working-directory: backend
-        run: npx --no-install oxlint src/ test/ --deny-warnings || npm run lint --if-present
+        run: npx --no-install oxlint apps/ libs/ test/ --deny-warnings || npm run lint --if-present
 
       - name: Type Check (tsc)
         working-directory: backend
@@ -250,13 +250,14 @@ jobs:
           const p = "coverage/coverage-summary.json";
           if (!fs.existsSync(p)) { console.log("No coverage summary produced."); process.exit(1); }
           const all = JSON.parse(fs.readFileSync(p, "utf8"));
-          const auth = Object.keys(all).filter((f) => /src[\\/](auth|otp)[\\/]/.test(f));
+          const auth = Object.keys(all).filter((f) => /identity-service[\\/](auth|otp)[\\/]/.test(f));
           const pct = (k) => (all.total[k] ? all.total[k].pct : 0);
           console.log("Auth/Otp files found: " + (auth.length || "none"));
           if (!auth.length) {
-            console.log("src/auth does not exist yet - gate not applied. It starts failing builds the moment auth code lands.");
+            // Never skip silently: a moved folder must not switch the gate off.
+            console.error("COVERAGE GATE FAILED: no auth/otp files found under apps/identity-service.");
             console.log("Overall statements=" + pct("statements") + "% lines=" + pct("lines") + "%");
-            process.exit(0);
+            process.exit(1);
           }
           // Gate on the auth module as a whole, not file by file: the task says
           // "auth coverage is >= 90%". Per-file numbers still print below so a

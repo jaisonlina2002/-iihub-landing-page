@@ -56,7 +56,7 @@ These values are returned inside JSON by the feed, search (`people/search.servic
 
 ### 1.2 Files behind a storage interface
 
-`backend/src/storage/`:
+`backend/libs/storage/`:
 
 - `ObjectStorage` interface: `put`, `move`, `exists`, `read`, `remove`, `list`. Its comment states an S3-compatible adapter can replace the local one without changing the callers.
 - `LocalObjectStorage`: files on disk. The root comes from `POST_ATTACHMENTS_DIR` (staging: `/app/media`, bind-mounted from `/srv/media`, a dedicated VM disk).
