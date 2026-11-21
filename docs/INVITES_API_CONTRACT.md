@@ -1,7 +1,7 @@
 # Team invitations: frontend API contract
 
 The invite and accept screens are built and currently run on a mock
-(localStorage) in apps/web/src/lib/org/invitations.ts. When the backend is
+(localStorage) in frontend/src/lib/org/invitations.ts. When the backend is
 ready, only the functions in that file change to fetch calls.
 
 POST   /org/:orgId/invitations        body { email, role }  -> Invitation

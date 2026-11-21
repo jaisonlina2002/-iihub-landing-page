@@ -28,8 +28,8 @@
    an organisation can sign up with a throw-away address (e.g.
    `name@yopmail.com`) and read the code in its public inbox. Production
    ignores this setting.
-5. Start the API (`services/identity-access`, port 4000) and the web app
-   (`apps/web`, port 3000) with `npm run dev`. Restart the API after any `.env`
+5. Start the API (`backend`, port 4000) and the web app
+   (`frontend`, port 3000) with `npm run dev`. Restart the API after any `.env`
    change.
 6. Staging only: new individual accounts get 3 starter credits
    (`SIGNUP_CREDITS`). It is off locally unless you set `SIGNUP_CREDITS=3` in
@@ -127,8 +127,8 @@ Binding for **all** code in this repo — human or AI contributor, effective 202
 ### Gates before any commit (all must pass)
 
 ```
-npx tsc --noEmit            # 0 errors   (services/identity-access)
-npx oxlint                  # 0 warnings (services/identity-access)
+npx tsc --noEmit            # 0 errors   (backend)
+npx oxlint                  # 0 warnings (backend)
 npm run test                # 100% pass  (REDIS_HOST=localhost + REDIS_PASSWORD set)
 npm audit --audit-level=high  # no new highs vs. documented residuals
 ```

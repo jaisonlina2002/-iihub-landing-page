@@ -59,8 +59,13 @@ feature" in the pull request. In short:
 
 ## Repo conventions
 
-- Backend: `services/identity-access` (NestJS + Prisma + Redis). Web:
-  `apps/web` (Next.js).
+- Backend: `backend` (NestJS + Prisma + Redis). Web:
+  `frontend` (Next.js). Servers: `infra/` (compose, proxy, gateway, server
+  scripts). Containers: proxy, gateway, web, core (later async, content,
+  search), processor, clamav, postgres, mongo, redis.
+- Every folder people navigate into has a `README.md`: what the folder is for
+  and what is inside. Update it when you add, move or remove files; CI
+  (`scripts/check-readmes.mjs`) fails if one is missing.
 - Tests need `NODE_OPTIONS=--experimental-vm-modules` for the backend.
 - Web gates: `npx tsc --noEmit`, `npx jest`, `next lint`.
 - Money and post-visibility rules each live in **one** function — change them

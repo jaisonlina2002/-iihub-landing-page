@@ -1,10 +1,26 @@
 name: IIHub AEMS CI Pipeline
 
 # CI POLICY (2026-10-08): runs ONLY for main, development and milestone/*
-# branches - feature/* pushes get no CI (saves Actions minutes). To verify a
+# branches - feature/* pushes get no CI (saves runner time). To verify a
 # feature branch, open a PR into a milestone branch: the pull_request trigger
 # below runs the full pipeline once. Both casings are listed on purpose:
 # GitHub branch filters are case sensitive.
+#
+# RUNNER (2026-11-20): every job runs on the I2HUB self-hosted runner (label
+# `i2hub`, Hostinger server, account `runner`, its own rootless Docker, capped
+# at 2 CPU / 7 GB, no access to staging). It uses no GitHub Actions minutes.
+# To fall back to GitHub's machines, set every `runs-on` back to ubuntu-latest.
+#
+# WHAT RUNS (job `changes` decides, so nothing is started that is not needed):
+#   - The exact same code already passed CI (e.g. the commit was tested on
+#     milestone-2 and is now pushed to development): nothing runs, all green.
+#   - Only docs/markdown/deploy files changed: nothing runs, all green.
+#   - Backend files changed: backend job only. Frontend files: frontend only.
+#   - CI file, root package files or anything not listed: both jobs.
+#   - Started by hand (workflow_dispatch): both jobs, always.
+# Skipped jobs report "skipped", which GitHub counts as passed for required
+# checks, so merges are never blocked by a skip. CSS is NOT skipped: Tailwind
+# and Next.js compile it during the frontend build.
 on:
   push:
     branches: [ main, development, 'milestone-*', 'Milestone-*' ]
@@ -23,12 +39,104 @@ concurrency:
 
 jobs:
   # =================================================================
+  # JOB 0: DECIDE WHAT TO RUN
+  # =================================================================
+  changes:
+    name: Detect changes
+    runs-on: [ self-hosted, i2hub ]
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      backend: ${{ steps.decide.outputs.backend }}
+      frontend: ${{ steps.decide.outputs.frontend }}
+      gateway: ${{ steps.decide.outputs.gateway }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # Every folder people navigate into keeps a README (what it is for, what
+      # is inside). Takes about a second, so it runs on every CI run.
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Every folder has a README
+        run: node scripts/check-readmes.mjs
+
+      - name: Decide which jobs run
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          out() {
+            echo "backend=$1" >> "$GITHUB_OUTPUT"
+            echo "frontend=$2" >> "$GITHUB_OUTPUT"
+            echo "gateway=$3" >> "$GITHUB_OUTPUT"
+            echo "backend=$1 frontend=$2 gateway=$3 - $4"
+          }
+          api() { curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO/$1"; }
+
+          if [ "$EVENT" = "workflow_dispatch" ]; then out true true true "started by hand: full CI"; exit 0; fi
+
+          # 1. The same code already passed CI. Matches the commit itself, or
+          #    any recently passed commit with an identical file tree (a merge
+          #    that changed nothing). Pushes only: a pull request is tested as
+          #    its own merge result.
+          if [ "$EVENT" = "push" ]; then
+            tree="$(git rev-parse 'HEAD^{tree}')"
+            passed="$(api "actions/workflows/ci.yml/runs?status=success&per_page=30" \
+              | python3 -c 'import json,sys; print("\n".join(dict.fromkeys(r["head_sha"] for r in json.load(sys.stdin)["workflow_runs"])))' || true)"
+            for s in $passed; do
+              if [ "$s" = "$SHA" ]; then out false false false "commit ${SHA::12} already passed CI"; exit 0; fi
+              t="$(api "git/commits/$s" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tree"]["sha"])' 2>/dev/null || true)"
+              if [ "$t" = "$tree" ]; then out false false false "identical code (commit ${s::12}) already passed CI"; exit 0; fi
+            done
+            base="$BEFORE"
+          else
+            base="$PR_BASE"
+          fi
+
+          # 2. What changed since the previous push / the pull request base.
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
+             || ! git fetch -q --no-tags --depth=1 origin "$base"; then
+            out true true true "nothing to compare with: full CI"; exit 0
+          fi
+          files="$(git diff --name-only "$base" HEAD)"
+          echo "Changed files:"; echo "$files" | sed 's/^/  /'
+
+          backend=false; frontend=false; gateway=false
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            case "$f" in
+              backend/*|services/identity-access/*)            backend=true ;;   # old path: branches cut before the move
+              frontend/*|apps/web/*)                           frontend=true ;;
+              infra/gateway/*)                                 gateway=true ;;
+              docker-compose.yml)                              backend=true; frontend=true; gateway=true ;;
+              docs/*|*.md|.claude/*|infra/server/*|infra/compose/*|infra/proxy/*|database/*|deploy/*|LICENSE|.gitignore|.editorconfig|.github/workflows/deploy.yml) ;;
+              .github/workflows/ci.yml)                        backend=true; frontend=true; gateway=true ;;
+              *) backend=true; frontend=true ;;   # root package files, anything else
+            esac
+          done <<< "$files"
+          out "$backend" "$frontend" "$gateway" "based on the changed files"
+
+  # =================================================================
   # JOB 1: BACKEND CI (NestJS + PostgreSQL + Redis + Oxlint)
   # =================================================================
   backend-ci:
     name: Backend CI (NestJS)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: [ self-hosted, i2hub ]
+    timeout-minutes: 20
 
     services:
       postgres:
@@ -75,40 +183,35 @@ jobs:
         with:
           node-version: 24
           cache: 'npm'
-          cache-dependency-path: services/identity-access/package-lock.json
+          cache-dependency-path: backend/package-lock.json
 
       # M2-3-01 step 9: the container runs `npm run start:dev`, which only works
       # if `prestart:dev` regenerates the Prisma client first. Assert it stays.
       - name: Assert prestart:dev runs prisma generate
-        working-directory: services/identity-access
+        working-directory: backend
         run: |
           node -e 'const s=(require("./package.json").scripts||{});const v=s["prestart:dev"];if(!v){console.error("FAIL: scripts prestart:dev is missing");process.exit(1)}if(!/prisma\s+generate/.test(v)){console.error("FAIL: prestart:dev must run prisma generate -> got: "+v);process.exit(1)}console.log("OK: prestart:dev -> "+v)'
 
-      # M2-3-01 step 9: the container runs `npm run start:dev`, which only works
-      # if `prestart:dev` regenerates the Prisma client first. Assert it stays.
-      - name: Assert prestart:dev runs prisma generate
-        working-directory: services/identity-access
-        run: |
-          node -e 'const s=(require("./package.json").scripts||{});const v=s["prestart:dev"];if(!v){console.error("FAIL: scripts prestart:dev is missing");process.exit(1)}if(!/prisma\s+generate/.test(v)){console.error("FAIL: prestart:dev must run prisma generate -> got: "+v);process.exit(1)}console.log("OK: prestart:dev -> "+v)'
-
+      # npm ci installs exactly what package-lock.json lists: faster than
+      # npm install and the same result on every run.
       - name: Install Dependencies
-        working-directory: services/identity-access
-        run: npm install
+        working-directory: backend
+        run: npm ci --no-audit --no-fund
 
       - name: Fix Binary Permissions
-        working-directory: services/identity-access
+        working-directory: backend
         run: chmod -R +x node_modules/.bin/ || true
 
       - name: Code Quality (Lint)
-        working-directory: services/identity-access
+        working-directory: backend
         run: npx --no-install oxlint src/ test/ --deny-warnings || npm run lint --if-present
 
       - name: Type Check (tsc)
-        working-directory: services/identity-access
+        working-directory: backend
         run: npx --no-install tsc --noEmit -p tsconfig.json
 
       - name: Apply Migrations (migrate:deploy)
-        working-directory: services/identity-access
+        working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
         # Applies pending migrations to the throwaway service database. This is
@@ -119,7 +222,7 @@ jobs:
         run: npm run migrate:deploy
 
       - name: Run Test Suites
-        working-directory: services/identity-access
+        working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
           REDIS_HOST: "localhost"
@@ -139,7 +242,7 @@ jobs:
         run: npm run test:cov --if-present -- --coverageReporters=text --coverageReporters=json-summary --maxWorkers=1
 
       - name: Report Auth Module Coverage
-        working-directory: services/identity-access
+        working-directory: backend
         run: |
           node -e '
           const fs = require("fs");
@@ -193,7 +296,7 @@ jobs:
       # (GET / -> 200) was never checked. Runs after migrate:deploy so the
       # database the app boots against already has its schema.
       - name: Run E2E Suite
-        working-directory: services/identity-access
+        working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
           REDIS_HOST: "localhost"
@@ -206,7 +309,7 @@ jobs:
         run: npm run test:e2e
 
       - name: Build Service
-        working-directory: services/identity-access
+        working-directory: backend
         run: npm run build --if-present
 
   # =================================================================
@@ -214,8 +317,10 @@ jobs:
   # =================================================================
   frontend-ci:
     name: Frontend CI (Next.js)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: [ self-hosted, i2hub ]
+    timeout-minutes: 20
 
     steps:
       - name: Checkout Repository
@@ -226,26 +331,46 @@ jobs:
         with:
           node-version: 24
           cache: 'npm'
-          cache-dependency-path: apps/web/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install Dependencies
-        working-directory: apps/web
-        run: npm install
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
 
       - name: Fix Binary Permissions
-        working-directory: apps/web
+        working-directory: frontend
         run: chmod -R +x node_modules/.bin/ || true
 
       - name: Code Quality (Lint)
-        working-directory: apps/web
+        working-directory: frontend
         run: npm run lint --if-present
 
       - name: Run Component Tests
-        working-directory: apps/web
+        working-directory: frontend
         run: npm test --if-present
 
       - name: Build Next.js Application
-        working-directory: apps/web
+        working-directory: frontend
         env:
           NEXT_TELEMETRY_DISABLED: 1
         run: npm run build --if-present
+
+  # =================================================================
+  # JOB 3: API GATEWAY (APISIX config in infra/gateway)
+  # =================================================================
+  gateway-ci:
+    name: API gateway checks
+    needs: changes
+    if: needs.changes.outputs.gateway == 'true'
+    runs-on: [ self-hosted, i2hub ]
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # Starts APISIX with the repo's config in front of a stand-in API and
+      # checks routing, size limits, WebSocket, headers and failover.
+      - name: Run the gateway checks
+        run: bash infra/gateway/test/check-gateway.sh

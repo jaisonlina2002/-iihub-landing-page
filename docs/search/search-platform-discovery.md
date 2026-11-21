@@ -24,11 +24,11 @@ No metric, row count, latency or user number in this document is estimated. Wher
 
 ## 1.1 What I2HUB has today
 
-I2HUB is a **modular monolith**: one NestJS 12 API (`services/identity-access`) and one Next.js 15 web app (`apps/web`), backed by PostgreSQL 16 (34 tables, the system of record), MongoDB 7 (notifications), and Redis 7 (sessions, rate limits, socket fan-out, notification cache). It is deployed to a single staging VM behind Caddy 2. **[V]**
+I2HUB is a **modular monolith**: one NestJS 12 API (`backend`) and one Next.js 15 web app (`frontend`), backed by PostgreSQL 16 (34 tables, the system of record), MongoDB 7 (notifications), and Redis 7 (sessions, rate limits, socket fan-out, notification cache). It is deployed to a single staging VM behind Caddy 2. **[V]**
 
 Search today is **PostgreSQL only**. It is `lower(column) LIKE '%term%'` served by `pg_trgm` GIN indexes, with a deliberate two-step strategy for posts and a hand-rolled prefix-first ranking. There is **no full-text search** (no `tsvector`, no FTS GIN index), **no dedicated search engine**, **no `PostGIS`**, and **no external queue broker**. **[V]**
 
-A Typesense 28.0 container is declared in `docker-compose.yml` but **no code touches it** — the only mention in the entire codebase is a comment in `search.service.ts` saying "Typesense is the later option". It is absent from `docker-compose.staging.yml` and was never deployed. **[V]**
+A Typesense 28.0 container is declared in `docker-compose.yml` but **no code touches it** — the only mention in the entire codebase is a comment in `search.service.ts` saying "Typesense is the later option". It is absent from `infra/server/old-gcp-vm/docker-compose.staging.yml` and was never deployed. **[V]**
 
 ## 1.2 What works, and what is genuinely missing
 
@@ -102,7 +102,7 @@ Phase 1 (audit, done — this document) → Phase 2 (engine deployment) → Phas
 | Icons / animation | lucide-react, lottie-react | [V] |
 | Document handling | jspdf, mammoth (docx→html), pdfjs-dist, tesseract.js (OCR) | [V] |
 | Tests | Jest + React Testing Library; ESLint via `next lint` | [V] |
-| Location | `apps/web` | [V] |
+| Location | `frontend` | [V] |
 
 ## 2.2 Backend
 
@@ -115,7 +115,7 @@ Phase 1 (audit, done — this document) → Phase 2 (engine deployment) → Phas
 | Realtime | `@nestjs/websockets` / `platform-socket.io` 12.4, `@socket.io/redis-adapter` 8.3 | [V] |
 | Auth | `@nestjs/jwt` 12, bcryptjs 3 | [V] |
 | Runtime | Node **24** (`.nvmrc`) | [V] |
-| Location | `services/identity-access` | [V] |
+| Location | `backend` | [V] |
 
 ## 2.3 Database technologies
 
@@ -163,7 +163,7 @@ Two more `setInterval` sweepers do retention work: `device-retention.service.ts`
 
 ## 2.6 Microservices / modular services
 
-**One deployable backend.** `services/identity-access` contains feature modules: `auth` (session, google, rbac, registration, dto), `people`, `alerts`, `affiliations`, `notifications`, `account`, `rate-limit`, `redis`, `prisma`, plus `src/geo/` and other uncommitted work-in-progress. **[V]**
+**One deployable backend.** `backend` contains feature modules: `auth` (session, google, rbac, registration, dto), `people`, `alerts`, `affiliations`, `notifications`, `account`, `rate-limit`, `redis`, `prisma`, plus `src/geo/` and other uncommitted work-in-progress. **[V]**
 
 There is no service-to-service HTTP, no message bus, no service registry. Modules communicate by direct in-process injection. **[V]**
 
@@ -173,11 +173,11 @@ There is no service-to-service HTTP, no message bus, no service registry. Module
 
 **`docker-compose.yml` (development):** `postgres:16-alpine`, `mongo:7`, `redis:7-alpine`, `typesense/typesense:28.0` (**declared, unused**), `iihub-identity-access:dev`, `iihub-web:dev`. Named volumes: `postgres_data`, `mongo_data`, `redis_data`, `typesense_data`, `api_node_modules`, `web_node_modules`. **[V]**
 
-**`docker-compose.staging.yml` (staging):** `caddy:2-alpine`, `postgres:16-alpine`, `redis:7-alpine`, `mongo:7`, the API image and the web image (both pulled from GHCR). **No Typesense.** Volumes: `postgres_data`, `redis_data`, `mongo_data`, `caddy_data`, `caddy_config`. **[V]**
+**`infra/server/old-gcp-vm/docker-compose.staging.yml` (staging):** `caddy:2-alpine`, `postgres:16-alpine`, `redis:7-alpine`, `mongo:7`, the API image and the web image (both pulled from GHCR). **No Typesense.** Volumes: `postgres_data`, `redis_data`, `mongo_data`, `caddy_data`, `caddy_config`. **[V]**
 
 ## 2.8 Reverse proxy / API gateway
 
-`deploy/staging/Caddyfile` — Caddy 2: **[V]**
+`infra/proxy/Caddyfile` — Caddy 2: **[V]**
 
 - Two hostnames: the web host and the API host (from `WEB_HOST`, `API_HOST`).
 - `reverse_proxy web:3000` and `reverse_proxy identity-access:4000` respectively.
@@ -271,7 +271,7 @@ The deploy is **manual and gated**, not push-to-deploy. **[V]**
 | `GET /api/search/suggest?q=` | Typeahead. Returns `{ people[], orgs[], posts[] }`, 4 per kind (`SUGGEST_PER_KIND`). | Session required | `RATE_LIMITS.SEARCH` 120/min | [V] |
 | `GET /api/search?q=&kind=&school=&org=&city=&cursor=&limit=` | Results. `kind` ∈ `people` \| `posts` \| `orgs`. `limit` 1–30 (`SEARCH_MAX_PAGE`). | Session required | Same bucket | [V] |
 
-Both are served by `PeopleController` (`services/identity-access/src/people/people.controller.ts`) and delegate to `SearchService` (`services/identity-access/src/people/search.service.ts`) — **one class for all three kinds**, which the file's own comment describes as deliberate: "so the engine can change (Typesense is the later option) without touching the controller or the web." **[V]**
+Both are served by `PeopleController` (`backend/src/people/people.controller.ts`) and delegate to `SearchService` (`backend/src/people/search.service.ts`) — **one class for all three kinds**, which the file's own comment describes as deliberate: "so the engine can change (Typesense is the later option) without touching the controller or the web." **[V]**
 
 Input validation is `SearchQueryDto` / `SuggestQueryDto`: `q` is a string ≤200 chars; `kind` is an enum; `school`/`org`/`city` ≤80 chars; `cursor` ≤400 chars; `limit` is an integer 1–30. **[V]**
 
@@ -398,9 +398,9 @@ Step 2 — runs only if step 1 returned fewer than a page:
 
 | Component | File | Behaviour | Tag |
 | --- | --- | --- | --- |
-| Header bar | `apps/web/src/components/app/SiteSearch.tsx` | A **form**, not a live filter. Submit → `/search?q=…`. Reads `?q=` from the URL when already on the search page. Below `sm` it collapses to a single icon. | [V] |
-| Typeahead | `apps/web/src/components/app/SearchSuggestions.tsx` | 250 ms debounce. `flattenSuggestions` merges the three kinds into one list in draw order so arrow keys can walk it. Three kinds: `person`, `org`, `post`. | [V] |
-| Results page | `apps/web/src/app/search/page.tsx` | Three tabs (`People`, `Posts`, `Organisations`), one cursor per tab with "Show more", and `school` / `org` / `city` filters **on the People tab only**. | [V] |
+| Header bar | `frontend/src/components/app/SiteSearch.tsx` | A **form**, not a live filter. Submit → `/search?q=…`. Reads `?q=` from the URL when already on the search page. Below `sm` it collapses to a single icon. | [V] |
+| Typeahead | `frontend/src/components/app/SearchSuggestions.tsx` | 250 ms debounce. `flattenSuggestions` merges the three kinds into one list in draw order so arrow keys can walk it. Three kinds: `person`, `org`, `post`. | [V] |
+| Results page | `frontend/src/app/search/page.tsx` | Three tabs (`People`, `Posts`, `Organisations`), one cursor per tab with "Show more", and `school` / `org` / `city` filters **on the People tab only**. | [V] |
 
 **The typeahead calls the same `/api/search/suggest` endpoint as the results page**, so both share the 120/min bucket — deliberately, per the comment in `rate-limit.constants.ts`: "Search and the typeahead share one per-person bucket (120/min: typing fires a call per pause)." **[V]**
 
@@ -1717,7 +1717,7 @@ Complexity scale: **S** ≈ 1–3 days · **M** ≈ 1 week · **L** ≈ 2–4 we
 | **Backend** | `SearchEngine` interface with a `MeilisearchEngine` implementation and the existing Postgres implementation behind the same interface. Health check. Index bootstrap (create the five indexes with their settings). A feature flag to switch engines per request. |
 | **Frontend** | **None.** |
 | **Database** | `search_index_jobs` table + migration. `search_version` on the four indexed entities. |
-| **Infrastructure** | Add Meilisearch to `docker-compose.staging.yml` on the internal network with a named volume and a health check. **No published port.** Add the API key to the deploy workflow's secret store and to the Preflight check. Add it to `docker-compose.yml` for development (replacing the unused Typesense service). |
+| **Infrastructure** | Add Meilisearch to `infra/server/old-gcp-vm/docker-compose.staging.yml` on the internal network with a named volume and a health check. **No published port.** Add the API key to the deploy workflow's secret store and to the Preflight check. Add it to `docker-compose.yml` for development (replacing the unused Typesense service). |
 | **Dependencies** | None. This phase is deliberately independent of Phases 3–5 so the infrastructure can be proven early. |
 | **Testing** | Engine contract tests (the same query set must produce the same result sets through both implementations). A smoke test that the API works with the engine disabled (the current behaviour). |
 | **Risks** | Medium. The main risk is scope creep into "make the engine do everything". **Mitigation: this phase ships the engine but not the new capabilities.** The Postgres path stays the default until Phase 6. |

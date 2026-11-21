@@ -1,0 +1,83 @@
+# I2HUB API gateway routes (Apache APISIX, standalone file mode).
+#
+# Every path still goes to the one API container (core). When content is split
+# out (and later search), only its upstream and paths change here;
+# public paths stay the same.
+#
+# Order: specific routes first (higher priority), the catch-all last.
+# APISIX reloads this file on change; it is read only when the last line is #END.
+
+upstreams:
+  - id: api
+    name: core
+    type: roundrobin
+    scheme: http
+    pass_host: pass
+    nodes:
+      "core:4000": 1
+    timeout: { connect: 5, send: 60, read: 60 }
+    # Retry only when the API could not be reached at all; a request that
+    # reached it is never sent twice.
+    retries: 1
+    retry_timeout: 10
+    checks:
+      active:
+        type: http
+        http_path: /health
+        timeout: 3
+        healthy:   { interval: 5, successes: 2 }
+        unhealthy: { interval: 5, http_failures: 3, tcp_failures: 3, timeouts: 3 }
+      passive:
+        healthy:   { successes: 3, http_statuses: [200, 201, 204, 301, 302, 304] }
+        unhealthy: { http_failures: 5, tcp_failures: 2, timeouts: 3, http_statuses: [502, 503, 504] }
+
+# On every route: a request ID (returned to the browser and logged by APISIX),
+# and no Server / X-Powered-By headers in answers.
+global_rules:
+  - id: everywhere
+    plugins:
+      request-id: { header_name: X-Request-ID, include_in_response: true }
+      response-rewrite:
+        headers:
+          remove: [Server, X-Powered-By]
+
+routes:
+  # Live updates (notifications bell, session terminate). WebSocket upgrade,
+  # and long reads: Socket.IO pings every 25 s.
+  - id: socket-io
+    uri: /socket.io/*
+    priority: 30
+    upstream_id: api
+    enable_websocket: true
+    timeout: { connect: 5, send: 3600, read: 3600 }
+
+  # Uploads: the only routes allowed up to 50 MB, with time for a slow line.
+  - id: uploads
+    # The four upload endpoints in the API (multer FileInterceptor).
+    uris:
+      - /api/posts/:postId/attachments
+      - /api/media/images
+      - /api/profile/resume
+      - /api/org/logo
+    methods: [POST]
+    priority: 20
+    upstream_id: api
+    timeout: { connect: 5, send: 300, read: 300 }
+    plugins:
+      client-control: { max_body_size: 52428800 }
+
+  # Health of the API itself (used by uptime checks).
+  - id: health
+    uri: /health
+    priority: 10
+    upstream_id: api
+
+  # Everything else on the API host: the JSON API and the media routes.
+  # Ordinary requests are capped at 2 MB.
+  - id: api
+    uri: /*
+    priority: 0
+    upstream_id: api
+    plugins:
+      client-control: { max_body_size: 2097152 }
+#END

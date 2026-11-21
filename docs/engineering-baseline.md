@@ -73,7 +73,7 @@ staging-only; live moves to a cloud storage provider.)*
 `POST_ATTACHMENTS_DIR` (`storage/storage.module.ts:29`; `MEDIA_ROOT` was never
 read by the code, so the disk was mounted but unused until the env var was
 aligned), backed in staging by the
-dedicated media disk `/srv/media:/app/media` (`docker-compose.staging.yml`) so
+dedicated media disk `/srv/media:/app/media` (`infra/server/old-gcp-vm/docker-compose.staging.yml`) so
 uploads survive a redeploy and cannot fill the boot disk. `AWS_S3_BUCKET` /
 `AWS_ACCESS_KEY_ID` already exist in `.env.example` but nothing reads them.
 
@@ -111,7 +111,7 @@ queue.
 
 **P0-3. No connection pooler; pool is 10 per instance.**
 `prisma.service.ts` (`max: DB_POOL_SIZE ?? 10`), plain `DATABASE_URL` straight
-to `postgres:5432` (`docker-compose.staging.yml:109`), Postgres
+to `postgres:5432` (`infra/server/old-gcp-vm/docker-compose.staging.yml:109`), Postgres
 `max_connections = 100`, and no PgBouncer in either compose file.
 
 *Breaks how:* 10 API replicas × 10 connections = the whole server budget before
