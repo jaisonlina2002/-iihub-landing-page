@@ -172,7 +172,7 @@ jobs:
       # ---------------------------------------------------------------
       # BACKEND (NestJS + PostgreSQL + Redis + Mongo + Oxlint)
       # ---------------------------------------------------------------
-      - name: Backend: Assert prestart:dev runs prisma generate
+      - name: "Backend: Assert prestart:dev runs prisma generate"
         if: steps.decide.outputs.backend == 'true'
         working-directory: backend
         run: |
@@ -180,27 +180,27 @@ jobs:
 
       # npm ci installs exactly what package-lock.json lists: faster than
       # npm install and the same result on every run.
-      - name: Backend: Install Dependencies
+      - name: "Backend: Install Dependencies"
         if: steps.decide.outputs.backend == 'true'
         working-directory: backend
         run: npm ci --no-audit --no-fund
 
-      - name: Backend: Fix Binary Permissions
+      - name: "Backend: Fix Binary Permissions"
         if: steps.decide.outputs.backend == 'true'
         working-directory: backend
         run: chmod -R +x node_modules/.bin/ || true
 
-      - name: Backend: Code Quality (Lint)
+      - name: "Backend: Code Quality (Lint)"
         if: steps.decide.outputs.backend == 'true'
         working-directory: backend
         run: npx --no-install oxlint apps/ libs/ test/ --deny-warnings || npm run lint --if-present
 
-      - name: Backend: Type Check (tsc)
+      - name: "Backend: Type Check (tsc)"
         if: steps.decide.outputs.backend == 'true'
         working-directory: backend
         run: npx --no-install tsc --noEmit -p tsconfig.json
 
-      - name: Backend: Apply Migrations (migrate:deploy)
+      - name: "Backend: Apply Migrations (migrate:deploy)"
         if: steps.decide.outputs.backend == 'true'
         working-directory: backend
         env:
@@ -212,7 +212,7 @@ jobs:
         # instead, which is why this does not need --force.
         run: npm run migrate:deploy
 
-      - name: Backend: Run Test Suites
+      - name: "Backend: Run Test Suites"
         if: steps.decide.outputs.backend == 'true'
         working-directory: backend
         env:
@@ -233,7 +233,7 @@ jobs:
           JEST_WORKERS: "1"
         run: npm run test:cov --if-present -- --coverageReporters=text --coverageReporters=json-summary --maxWorkers=1
 
-      - name: Backend: Report Auth Module Coverage
+      - name: "Backend: Report Auth Module Coverage"
         if: steps.decide.outputs.backend == 'true'
         working-directory: backend
         run: |
@@ -289,7 +289,7 @@ jobs:
       # test:e2e existed but nothing invoked it, so the HTTP contract
       # (GET / -> 200) was never checked. Runs after migrate:deploy so the
       # database the app boots against already has its schema.
-      - name: Backend: Run E2E Suite
+      - name: "Backend: Run E2E Suite"
         if: steps.decide.outputs.backend == 'true'
         working-directory: backend
         env:
@@ -303,7 +303,7 @@ jobs:
           JWT_EXPIRES_IN: "30m"
         run: npm run test:e2e
 
-      - name: Backend: Build Service
+      - name: "Backend: Build Service"
         if: steps.decide.outputs.backend == 'true'
         working-directory: backend
         run: npm run build --if-present
@@ -311,27 +311,27 @@ jobs:
       # ---------------------------------------------------------------
       # FRONTEND (Next.js)
       # ---------------------------------------------------------------
-      - name: Frontend: Install Dependencies
+      - name: "Frontend: Install Dependencies"
         if: steps.decide.outputs.frontend == 'true'
         working-directory: frontend
         run: npm ci --no-audit --no-fund
 
-      - name: Frontend: Fix Binary Permissions
+      - name: "Frontend: Fix Binary Permissions"
         if: steps.decide.outputs.frontend == 'true'
         working-directory: frontend
         run: chmod -R +x node_modules/.bin/ || true
 
-      - name: Frontend: Code Quality (Lint)
+      - name: "Frontend: Code Quality (Lint)"
         if: steps.decide.outputs.frontend == 'true'
         working-directory: frontend
         run: npm run lint --if-present
 
-      - name: Frontend: Run Component Tests
+      - name: "Frontend: Run Component Tests"
         if: steps.decide.outputs.frontend == 'true'
         working-directory: frontend
         run: npm test --if-present
 
-      - name: Frontend: Build Next.js Application
+      - name: "Frontend: Build Next.js Application"
         if: steps.decide.outputs.frontend == 'true'
         working-directory: frontend
         env:
@@ -341,6 +341,6 @@ jobs:
       # ---------------------------------------------------------------
       # API GATEWAY (APISIX config in infra/gateway)
       # ---------------------------------------------------------------
-      - name: Gateway: Run the gateway checks
+      - name: "Gateway: Run the gateway checks"
         if: steps.decide.outputs.gateway == 'true'
         run: bash infra/gateway/test/check-gateway.sh
