@@ -4,7 +4,7 @@ name: i2hub_staging
 #
 # Same services and images as infra/server/old-gcp-vm/docker-compose.staging.yml (the Google Cloud VM).
 # The only difference is storage: every database, Caddy's certificates, the
-# ClamAV signatures and the media live in folders on the server under
+# the media live in folders on the server under
 # /srv/i2hub, outside the containers, instead of Docker named volumes. A
 # container can be removed or upgraded and its data stays. Secrets live in
 # /srv/i2hub/config/staging/.env (root-only, never in Git).
@@ -76,15 +76,19 @@ x-backend-env: &backend-env
   # Signs image links so they expire (openssl rand -hex 32). Changing it
   # only makes links already handed out stop early; nothing is lost.
   MEDIA_URL_SECRET: ${MEDIA_URL_SECRET:?Set MEDIA_URL_SECRET in .env (openssl rand -hex 32)}
-  # A real malware scanner (the clamav service below). Uploads wait in
-  # quarantine while it starts, and are never served unscanned.
+  # A real malware scanner: ClamAV installed on the server itself
+  # (apt clamav-daemon, infra/server/setup-clamav.sh), not a container.
+  # Uploads wait in quarantine while it starts, and are never served
+  # unscanned.
   MALWARE_SCANNER: ${MALWARE_SCANNER:-clamd}
   # Images are decoded in the isolated processor container, never in
   # the API process (a crafted image that breaks the decoder lands in a
   # box with no secrets). MEDIA_PROCESSOR_TOKEN: openssl rand -hex 32.
   MEDIA_PROCESSOR_URL: http://processor:4100
   MEDIA_PROCESSOR_TOKEN: ${MEDIA_PROCESSOR_TOKEN:?Set MEDIA_PROCESSOR_TOKEN in .env (openssl rand -hex 32)}
-  CLAMD_HOST: clamav
+  # host.docker.internal is the server, through extra_hosts below. clamd
+  # listens on 3310; the firewall lets only Docker networks reach it.
+  CLAMD_HOST: host.docker.internal
   CLAMD_PORT: 3310
   # Staging lets testers use open mailboxes such as name@yopmail.com for
   # organisation sign-up. Production must not: it sets APP_ENV=production
@@ -122,6 +126,9 @@ x-backend: &backend
     # re-encoded files reach /srv/media. When every backend container
     # stops it is emptied (uploads still waiting are reported "upload again").
     - ingest:/app/media/i2hub/system/ingest
+  # The virus scanner runs on the server (CLAMD_HOST above).
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
   # About 300 MB in use; the cap stops one copy from starving the others.
   mem_limit: 1g
   user: "10001:10001"
@@ -314,25 +321,6 @@ services:
       retries: 3
     networks:
       - media-net
-
-  # Malware scanner for uploads. The API streams each file to it over the
-  # internal network (clamd INSTREAM); it has no access to the media disk.
-  # Signatures update themselves (freshclam) inside the container.
-  clamav:
-    image: clamav/clamav:1.4
-    container_name: i2hub-clamav
-    restart: unless-stopped
-    volumes:
-      - /srv/i2hub/data/clamav:/var/lib/clamav
-    mem_limit: 2g
-    healthcheck:
-      test: ["CMD", "clamdcheck.sh"]
-      interval: 60s
-      timeout: 10s
-      retries: 3
-      start_period: 300s
-    networks:
-      - i2hub-net
 
   web:
     image: ${WEB_IMAGE:?WEB_IMAGE is set by the deploy workflow}

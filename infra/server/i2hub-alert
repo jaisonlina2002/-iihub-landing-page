@@ -8,10 +8,10 @@
 #   sudo i2hub-alert status   show the checks without sending anything
 #
 # Checks: disk use (main, media, CI area) at 70% warning / 85% critical,
-# every I2HUB container running and healthy, the site and API answering,
-# memory. A problem sends ONE email, then at most one reminder a day while it
-# lasts, and an "OK again" email when it is fixed. Container and site checks
-# must fail twice in a row (10 minutes) before they alert, so a deploy does not.
+# every I2HUB container running and healthy, the virus scanner (clamd on the
+# server) running with fresh signatures, the site and API answering, memory. A problem sends ONE email, then at most one reminder a day while it
+# lasts, and an "OK again" email when it is fixed. Container, scanner and site
+# checks must fail twice in a row (10 minutes) before they alert, so a deploy does not.
 #
 # Mail goes through the CPaaS (Zoho) email API the app already uses, with the
 # key from the staging .env; recipients and sender are in /etc/i2hub-alert.conf.
@@ -82,6 +82,20 @@ check_containers() {
   running=$($COMPOSE ps --status running --services 2>/dev/null | wc -l)
   (( running < expected )) && echo "containers:count|critical|Only $running of $expected containers are running."
 }
+# ClamAV runs on the server, not in a container (infra/server/setup-clamav.sh).
+# Uploads wait in quarantine while it is down, so this is critical.
+check_clamav() {
+  local svc newest age
+  for svc in clamav-daemon clamav-freshclam; do
+    systemctl is-active --quiet "$svc" || echo "service:$svc|critical|Virus scanner service $svc is $(systemctl is-active "$svc")."
+  done
+  newest=$(stat -c %Y /var/lib/clamav/daily.c[lv]d 2>/dev/null | sort -n | tail -1)
+  if [[ -z $newest ]]; then echo "clamav:signatures|critical|Virus signatures are missing (/var/lib/clamav)."
+  else
+    age=$(( ($(date +%s) - newest) / 86400 ))
+    (( age >= 3 )) && echo "clamav:signatures|warning|Virus signatures are $age days old (freshclam is not updating)."
+  fi
+}
 check_site() {
   local api web code
   api=$(envval API_HOST); web=$(envval WEB_HOST)
@@ -97,7 +111,7 @@ check_memory() {
   (( pct >= 90 )) && echo "memory|warning|Memory is ${pct}% used."
 }
 
-run_checks() { check_disk; check_containers; check_site; check_memory; }
+run_checks() { check_disk; check_containers; check_clamav; check_site; check_memory; }
 
 if [[ ${1:-} == status ]]; then
   out=$(run_checks); [[ -n $out ]] && echo "$out" | cut -d'|' -f2- | sed 's/|/: /' || echo "All checks OK."
@@ -130,6 +144,7 @@ if [[ ${1:-} == test-all ]]; then
     "PROBLEM: Only 9 of 10 containers are running.|[critical] Only 9 of 10 containers are running."
     "PROBLEM: API https://$(envval API_HOST)/health answered 502.|[critical] API https://$(envval API_HOST)/health answered 502."
     "PROBLEM: Website https://$(envval WEB_HOST) answered 000.|[critical] Website https://$(envval WEB_HOST) answered 000."
+    "PROBLEM: Virus scanner service clamav-daemon is inactive.|[critical] Virus scanner service clamav-daemon is inactive."
     "PROBLEM: Memory is 93% used.|[warning] Memory is 93% used."
     "Still a problem: Disk / is 72% full (warning at 70%).|[warning] Disk / is 72% full (warning at 70%). (still)"
     "OK again|[ok] Resolved: Container i2hub-core is exited."
@@ -153,7 +168,7 @@ while IFS='|' read -r key level msg; do
   f="$STATE/$(echo "$key" | tr '/:' '__')"
   seen[$f]=1
   # Containers and site must fail on two runs in a row before they count.
-  if [[ $key == container:* || $key == containers:* || $key == site:* ]]; then
+  if [[ $key == container:* || $key == containers:* || $key == service:* || $key == site:* ]]; then
     n=$(( $(cat "$f.count" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$f.count"
     (( n < 2 )) && continue
   fi

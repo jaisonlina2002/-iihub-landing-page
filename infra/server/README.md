@@ -14,7 +14,8 @@ IP 189.72.159.167. It replaced the Google Cloud VM on 20 November 2026.
 | `setup-access.sh` | run once as root | Role-based access: `i2hub-subadmin`, `i2hub-dev`, the `i2hub` tool. |
 | `setup-runner.sh` | run once as root | The self-hosted GitHub Actions runner (label `i2hub`). |
 | `setup-media-disk.sh` | run once as root; `grow <size>` later | The media disk at `/srv/media`: same layout, accounts (`i2hub-media`, `i2hub-web`) and mount options as on Google Cloud. A disk file of its own (Hostinger sells no second disk), so uploads cannot fill the system disk; `grow` enlarges it while in use. |
-| `i2hub-alert` (+ `.service`, `.timer`) | `/usr/local/sbin/`, `/etc/systemd/system/`; settings in `/etc/i2hub-alert.conf` | Every 5 minutes: disk 70%/85% (main, media, CI area), containers running and healthy, site and API answering, memory. Emails `iihub.admin@gmail.com` from `alert@i2hub.in` through the CPaaS email API: one email per problem, one reminder a day, and "OK again". `sudo i2hub-alert status` shows the checks; `sudo i2hub-alert test` sends a test email. |
+| `i2hub-alert` (+ `.service`, `.timer`) | `/usr/local/sbin/`, `/etc/systemd/system/`; settings in `/etc/i2hub-alert.conf` | Every 5 minutes: disk 70%/85% (main, media, CI area), containers running and healthy, virus scanner running with signatures under 3 days old, site and API answering, memory. Emails `iihub.admin@gmail.com` from `alert@i2hub.in` through the CPaaS email API: one email per problem, one reminder a day, and "OK again". `sudo i2hub-alert status` shows the checks; `sudo i2hub-alert test` sends a test email. |
+| `setup-clamav.sh` | run once as root | The virus scanner, installed on the server (apt `clamav-daemon` + `clamav-freshclam`), not a container. clamd listens on 3310; the firewall lets only Docker networks reach it (never the internet, never the CI runner). The backend reaches it as `host.docker.internal`. Logs: `i2hub logs clamav`. |
 | `ssh_host_ed25519.pub` | — | The server's SSH host key, pinned by the deploy workflow. |
 
 Secrets (`/srv/i2hub/config/staging/.env`) and image versions (`images.env`,
@@ -24,7 +25,7 @@ written by `i2hub-deploy`) are on the server only, never in Git.
 
 ```
 /srv/i2hub/
-  data/postgres/16  data/mongo  data/redis  data/nats  data/clamav  data/caddy
+  data/postgres/16  data/mongo  data/redis  data/nats  data/caddy
   backups/
   config/staging/   compose file, Caddyfile, .env, images.env  (root only)
 /srv/media/         the media disk (own 50 GB disk file, nodev,nosuid,noexec)
@@ -57,7 +58,6 @@ GitHub → Actions → **Deploy to Staging** → branch `development` → type
 | `i2hub-core` | Backend, role `http`: the whole API (accounts, profiles, organisations, network, posts, feed, media, applications, wallet, live updates) |
 | `i2hub-async` | Backend, role `worker`: email, alerts and digest, image scans, fan-out, retention sweeps |
 | `i2hub-processor` | Image decoding in a sandbox (no database, no internet) |
-| `i2hub-clamav` | Virus scanning |
 | `i2hub-postgres`, `i2hub-mongo`, `i2hub-redis` | Databases; data in `/srv/i2hub/data` (moving out of Docker next) |
 
 `core` and `async` run the same image; `APP_ROLE` decides what each does
