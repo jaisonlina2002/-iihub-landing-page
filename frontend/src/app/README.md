@@ -13,7 +13,6 @@ The pages. Each folder is a URL (Next.js App Router): the folder name is the pat
 | `create/` | Page /create: writing a new post. |
 | `document-requests/` | Page /document-requests: requests to see protected documents, sent and received. |
 | `feed/` | Page /feed: the home feed after sign-in. |
-| `fonts/` | Font files. |
 | `forgot-password/` | Page /forgot-password: asking for a password reset code. |
 | `google/` | Pages for Google sign-in (confirming the account after Google sends the person back). |
 | `institution/` | Page /institution/<slug>: an institution's public page. |

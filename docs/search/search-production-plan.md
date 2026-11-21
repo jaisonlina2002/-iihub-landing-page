@@ -70,7 +70,7 @@ Four public write-ups, picked because each solved one of the problems I2HUB has.
   Browser
      │  /api/search, /api/search/suggest
      ▼
-  Kong (gateway) ── per-user rate limit (signed in), per-IP (anonymous)
+  APISIX (gateway) ── per-user rate limit (signed in), per-IP (anonymous)
      │
      ▼
   search-service  (NestJS app, stateless, 2+ replicas)
@@ -141,7 +141,7 @@ Each document carries `search_version`. The indexer writes only if the event's v
 
 | Step | Budget |
 | --- | --- |
-| Kong + auth | 10 ms |
+| Gateway + auth | 10 ms |
 | Redis lookup | 2 ms |
 | Meilisearch | 40 ms |
 | Postgres re-check (one query, indexed) | 30 ms |
@@ -284,7 +284,7 @@ Steps 1–5 give typo-tolerant, fast search on the data we already have. Steps 6
 | # | Decision | Affects |
 | --- | --- | --- |
 | 1 | Under-18 search rule (11C) | Re-check rule, anonymous search |
-| 2 | Kong or APISIX as the gateway | Where rate limits are configured |
+| 2 | ~~Kong or APISIX as the gateway~~ APISIX (decided 19 Nov 2026) | Where rate limits are configured |
 | 3 | Meilisearch Enterprise (paid) for replication later, or keep two CE nodes | §6 |
 | 4 | Owner for the OSM and AISHE licence checks | Steps 6 and 7 |
 | 5 | Remove the unused Typesense container from `docker-compose.yml` | Cleanup |

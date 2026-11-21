@@ -17,7 +17,6 @@ Reusable React components, grouped by product area. Pages in app/ put them toget
 | `profile/` | Components for showing and editing a profile. |
 | `settings/` | Components of the settings screens. |
 | `ui/` | Generic UI pieces with no product logic: buttons, dialogs, menus, inputs. |
-| `health-status.tsx` | Component: shows whether the API answers (used on the health page). |
 
 
 _Keep this file current when you add, move or remove files here._

@@ -5,7 +5,7 @@
 | Date | 14 Nov 2026 |
 | Status | **Approved direction, ready for implementation.** The user decided on 14 Nov 2026 to design the full microservice architecture from the start. |
 | Baseline | AEMS IIHub Master Development Document rev 1.0, §6.2.3 (12 Node.js microservices), adjusted as in §2 below |
-| Built on | `docs/architecture/api-gateway-microservices-discovery.md` (current-system evidence), `docs/architecture/final-repository-structure.md` (naming, README rules), `docs/search/search-platform-final-architecture.md` (search), `docs/features/direct-messaging-spec.md` (messaging), `docs/engineering-baseline.md`, `docs/legal/india-privacy-baseline.md` |
+| Built on | `api-gateway-microservices-discovery.md` (research report, removed 21 Nov 2026; still in git history), `docs/architecture/final-repository-structure.md` (naming, README rules), `docs/search/search-platform-final-architecture.md` (search), `docs/features/direct-messaging-spec.md` (messaging), `docs/engineering-baseline.md`, `docs/legal/india-privacy-baseline.md` |
 | Scale target | 10 million users, 100k+ at launch (Master doc, project memory) |
 | Supersedes | `docs/engineering-baseline.md` §7: "microservice decomposition … deliberately not needed yet" no longer holds |
 
@@ -81,7 +81,7 @@ These apply to every service:
           Cloudflare: WAF / CDN / DDoS (recommended, audit finding F7)
                   │
      ┌────────────┴─────────────────────────────────────────────┐
-     │ Edge: Caddy (TLS)  →  API Gateway: Kong OSS (DB-less)     │
+     │ Edge: Caddy (TLS)  →  API Gateway: Apache APISIX (file)   │
      │ routing · JWT pre-check · per-route limits · request IDs  │
      │ WebSocket proxy · CORS · size limits                       │
      └──┬───────┬───────┬───────┬───────┬───────┬───────┬──────┘
@@ -105,7 +105,7 @@ These apply to every service:
 | Service framework | NestJS (current), Node.js 24 LTS | Already in use; Master doc says Node.js microservices |
 | Repository | **One monorepo**, Nest monorepo mode (`backend/apps/*`, `backend/libs/*`) | A small team shares libraries, versions and CI templates; each app still builds its own image |
 | Edge | Caddy | Already terminates TLS on staging; automatic certificates |
-| API gateway | **Kong** (Master doc §6.2.2; decided 14 Nov 2026, paid accepted): **the free gateway first, Kong Enterprise when outside developers or partner apps need a portal and quotas** | At average load (engineering-baseline envelope, ~200M requests/month) the options cost about the same per year: Kong free ~$23k–$33k, Kong Enterprise ~$33k–$73k, NGINX Plus ~$28k–$60k (servers + licence + the engineering we would have to build). Kong brings API keys, quotas, developer portal, analytics and team permissions; NGINX Plus would need them built. **Never use pay-per-request Konnect** (~$99k/yr at this load). Keep routes in declarative config so the move to Enterprise changes nothing. Check first that Kong's free images are still published (reports say they stopped after 3.9.1). Comparison and costs: `Downloads/I2HUB API and Restructure Plan`, page 5. |
+| API gateway | **Apache APISIX** (decided 19 Nov 2026, replacing the earlier Kong choice): standalone, routes in Git, also the load balancer. Plan and status: `apisix-gateway-plan.md` | At average load (engineering-baseline envelope, ~200M requests/month) the options cost about the same per year: Kong free ~$23k–$33k, Kong Enterprise ~$33k–$73k, NGINX Plus ~$28k–$60k (servers + licence + the engineering we would have to build). Kong brings API keys, quotas, developer portal, analytics and team permissions; NGINX Plus would need them built. **Never use pay-per-request Konnect** (~$99k/yr at this load). Keep routes in declarative config so the move to Enterprise changes nothing. Check first that Kong's free images are still published (reports say they stopped after 3.9.1). Comparison and costs: `Downloads/I2HUB API and Restructure Plan`, page 5. |
 | Sync calls | REST (JSON) inside the cluster; gRPC allowed for hot internal paths (Master doc §6.3.8) | REST first for simplicity; gRPC where latency matters (feed fan-in, permission checks) |
 | Events | **NATS JetStream** | Durable consumers, replay, light to run. The Master doc names Redis Pub/Sub, but Pub/Sub loses messages when a consumer is down, which is not acceptable for `account.deleted` or wallet events. Redis Pub/Sub stays for Socket.IO fan-out only. |
 | Relational | PostgreSQL 16 (+ PostGIS for locations), schema per service, PgBouncer | Master doc primary database; schema isolation without a server per service |
@@ -496,9 +496,9 @@ All 33 Prisma models, by owner:
 
 | Environment | Topology |
 |---|---|
-| **Local** | Docker Compose with every service, plus Postgres, Mongo, Redis, NATS, Meilisearch, MinIO (S3) and Kong. Compose **profiles** let a developer start only the services they work on. |
+| **Local** | Docker Compose with every service, plus Postgres, Mongo, Redis, NATS, Meilisearch, MinIO (S3) and APISIX. Compose **profiles** let a developer start only the services they work on. |
 | **Staging** | Compose on the VM until the cluster exists. Same images and env-var names as production. |
-| **Production** | Managed Kubernetes: one Deployment + HPA per service, separate worker Deployments, Kong as ingress, managed Postgres / Redis / Mongo where available, S3 + CloudFront. |
+| **Production** | Managed Kubernetes: one Deployment + HPA per service, separate worker Deployments, APISIX Ingress Controller as ingress, managed Postgres / Redis / Mongo where available, S3 + CloudFront. |
 
 **Every service:**
 - `/health` (liveness) and `/ready` (dependencies reachable);
@@ -560,7 +560,7 @@ I2HUB/
 │   ├── search/                       Meilisearch index settings
 │   └── ownership.md
 ├── infra/
-│   ├── gateway/kong.yml              declarative routes (§5)
+│   ├── gateway/apisix.yaml           declarative routes (§5)
 │   ├── compose/                      local + staging compose files
 │   ├── k8s/<service>/                Helm chart per service
 │   └── observability/
@@ -607,7 +607,7 @@ These steps happen **after** the current work is committed and on an approved br
 |---|---|---|
 | 1 | **Root move:** `apps/web` → `frontend`, `services/identity-access` → `backend/apps/identity-service` (whole app, still everything); `database/`, `infra/` created | Same behaviour, new layout |
 | 2 | **Libraries:** extract `libs/security, database, cache, events, contracts, audit, observability, rate-limit, common` from the current code | Every future service starts on shared code |
-| 3 | **Platform:** NATS, Kong (declarative routes all pointing at the one app), OpenTelemetry, PgBouncer, MinIO, JWKS signing | The infrastructure of §3 exists |
+| 3 | **Platform:** NATS, APISIX (declarative routes all pointing at the one app), OpenTelemetry, PgBouncer, MinIO, JWKS signing | The infrastructure of §3 exists |
 | 4 | **Schemas:** per-service Postgres schemas and roles; tables moved with `SET SCHEMA`; `users` → `profiles` split | Data ownership enforced by the database |
 | 5 | **Carve services out**, in this order: notification, media, search, wallet, payment, admin, relationship, organization, profile, feed, post, identity | One app per service; Kong routes switch one by one; old code deleted after each switch |
 | 6 | **New services:** messaging (and AI when approved) | Built as services from the start |
@@ -628,7 +628,7 @@ The user asked on 14 Nov 2026 for "the proper one". Recommendations stand unless
 2. **Relationship covers person↔person and person↔organisation.**
 3. **Search and Messaging are services 12 and 13;** AI is reserved.
 4. **Events go over NATS JetStream,** not Redis Pub/Sub (Redis Pub/Sub stays for Socket.IO).
-5. **Kong is the API gateway:** the free gateway first, Kong Enterprise when outside developer APIs need it. It sits behind Cloudflare and Caddy or the cloud load balancer. Paid is accepted; plain NGINX is not used as the gateway.
+5. **Apache APISIX is the API gateway and load balancer** (19 Nov 2026, replacing Kong). It sits behind Cloudflare and Caddy or the cloud load balancer; plain NGINX is not used as the gateway.
 6. **One Postgres cluster, one schema and one role per service.**
 
 ### Still open

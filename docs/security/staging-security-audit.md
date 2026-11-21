@@ -1,5 +1,10 @@
 # Staging security audit (10 Nov 2026)
 
+> **Applies to the old Google Cloud VM.** Staging moved to the Hostinger server on
+> 20 Nov 2026 (key-only SSH, firewall on 22/80/443, fail2ban, role-based access,
+> API gateway, isolated CI runner: `infra/server/README.md`). A fresh audit of the
+> Hostinger server is still to do.
+
 Scope: `https://staging.i2hub.in` (frontend) and `https://api-staging.i2hub.in`
 (API). Everything below was inspected, not assumed: DNS, open ports, TLS,
 response headers and CORS were checked from the public internet with

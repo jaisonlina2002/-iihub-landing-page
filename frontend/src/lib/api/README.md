@@ -20,7 +20,6 @@ One file per backend area: the functions that call the API and the types of what
 | `engagement.ts` | Exports `PostStats`, `NO_STATS`, `PostComment`, `CommentPage`, `COMMENT_MAX`... |
 | `feed.ts` | Exports `FEED_ROUTE`, `FEED_DOMAIN_IDS`, `FeedDomainId`, `FeedAccountType`, `FeedEducationEntry`... |
 | `health.ts` | Exports `HealthCheckDetail`, `HealthPayload`, `HealthCheckResult`, `CheckHealthOptions`, `summariseChecks`... |
-| `index.ts` | Index. |
 | `loginActivity.ts` | Where the signed-in person is signed in, and how they got there (M2-6-12A, M2-6-12B). |
 | `logo.ts` | The organisation/institution logo: status, upload and removal. |
 | `media.ts` | Image uploads (profile photo, cover, logos, post images). |

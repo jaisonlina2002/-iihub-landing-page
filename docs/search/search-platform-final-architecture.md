@@ -1,8 +1,8 @@
 # I2HUB Search Platform — Final Architecture
 
-**Status:** Architecture finalised from your answers to the 37 questions in `docs/search/search-engine-architecture-discovery.md` §11. **No implementation has started.**
+**Status:** Architecture finalised from your answers to the 37 questions in `search-engine-architecture-discovery.md` §11 (research report, removed 21 Nov 2026; still in git history). **No implementation has started.**
 **Date:** 12 November 2026
-**Inputs:** your answers to all 37 questions (12 Nov 2026) · `search-engine-architecture-discovery.md` (the data-ownership audit) · `search-platform-discovery.md` (the earlier assessment)
+**Inputs:** your answers to all 37 questions (12 Nov 2026) · `search-engine-architecture-discovery.md` (the data-ownership audit) and `search-platform-discovery.md` (the earlier assessment), both (research report, removed 21 Nov 2026; still in git history)
 
 **Tag legend:** **[V]** verified from the repo or a live database · **[R]** recommendation · **[P]** proposed answer to a sub-question you left open, **pending your confirmation**.
 

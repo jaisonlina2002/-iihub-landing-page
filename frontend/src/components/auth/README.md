@@ -8,11 +8,9 @@ Components for sign-in, sign-up and the screens around them.
 |---|---|
 | `AccountTypeSwitch.tsx` | Component: account type switch. |
 | `AuthAnimation.tsx` | Component: auth animation. |
-| `AuthCard.tsx` | Component: auth card. |
 | `AuthField.tsx` | Component: auth field. |
 | `AuthHeading.tsx` | Component: auth heading. |
 | `AuthSplitShell.tsx` | Component: auth split shell. |
-| `AuthVisual.tsx` | Component: auth visual. |
 | `BrandName.tsx` | "Indian Innovators Hub" in the colours of the national flag, as in the logo: saffron, then ink (the white of the flag, which needs a dark letter to be read), then green. |
 | `ForgotPasswordForm.tsx` | Component: forgot password form. |
 | `GoogleConfirmForm.tsx` | Component: google confirm form. |

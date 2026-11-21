@@ -4,8 +4,8 @@
 |---|---|
 | Date | 16 Nov 2026 |
 | Asked by | PM: "Can we implement APISIX?" |
-| Status | Plan for review. Nothing is installed or changed yet. |
-| Related | `docs/architecture/system-design.md` (services, routes, auth), `docs/architecture/api-gateway-microservices-discovery.md` (current infrastructure) |
+| Status | **Steps 1–3 done (20–21 Nov 2026):** APISIX 3.20 standalone runs on staging in front of `core` (`infra/gateway`), with CI checks. Still to do: token check with RS256/JWKS (step 4), limits and observability (step 5). |
+| Related | `docs/architecture/system-design.md` (services, routes, auth), `api-gateway-microservices-discovery.md` (research report, removed 21 Nov 2026; still in git history) |
 | Version referred to | Apache APISIX **3.19.0** (released 28 Sep 2026). APISIX Ingress Controller **2.0** (Dec 2025). |
 
 **Evidence labels**

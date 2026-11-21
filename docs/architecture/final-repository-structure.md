@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Date | 13 Nov 2026 |
-| Status | **Recommendation. Nothing has been moved yet.** |
-| Built on | `docs/architecture/repository-structure-discovery.md`. That file holds the evidence: file counts, import graph, ownership matrix, path-coupling list. |
+| Status | **Done (20–21 Nov 2026), with these changes from the plan:** `backend/` is one app (no `backend/apps/*` yet; containers are roles of it), servers live in `infra/{compose,gateway,proxy,server}`, docs in `docs/{adr,api,features,runbooks}`, and every folder has a README (checked in CI). The unused files in §1.5 were deleted. |
+| Built on | `repository-structure-discovery.md` (research report, removed 21 Nov 2026; still in git history). That file held the evidence: file counts, import graph, ownership matrix, path-coupling list. |
 | Goal | A new developer opens the repo and can tell, from folder names and one README per folder, where any piece of code lives and why |
 
 **Evidence labels**
@@ -164,12 +164,12 @@ These were checked against dynamic imports, Nest registration, Next special file
 
 | File | Note |
 |---|---|
-| `frontend` `components/auth/AuthCard.tsx`, `AuthVisual.tsx` | `AuthVisual` is only used by `AuthCard`, and nothing uses `AuthCard` |
-| `components/health-status.tsx` | No importer |
-| `components/settings/SectionVisibilityCard.tsx` | No importer. [?] It may be meant for the server-side section-visibility work. |
+| `frontend` `components/auth/AuthCard.tsx`, `AuthVisual.tsx` | `AuthVisual` is only used by `AuthCard`, and nothing uses `AuthCard` **Deleted 21 Nov 2026.** |
+| `components/health-status.tsx` | No importer **Deleted 21 Nov 2026.** |
+| `components/settings/SectionVisibilityCard.tsx` | No importer. [?] It may be meant for the server-side section-visibility work. **Deleted 21 Nov 2026.** |
 | `lib/post-auth.ts` | Only mentioned in comments |
-| `lib/api/index.ts` | Barrel imported by one test only |
-| `app/fonts/GeistVF.woff`, `GeistMonoVF.woff` | No reference. The layout loads fonts from `assets/fonts/fonts.ts`. |
+| `lib/api/index.ts` | Barrel imported by one test only **Deleted 21 Nov 2026.** |
+| `app/fonts/GeistVF.woff`, `GeistMonoVF.woff` | No reference. The layout loads fonts from `assets/fonts/fonts.ts`. **Deleted 21 Nov 2026.** |
 | `backend` `otp/templates/otp-email.html` | Not read at runtime. [?] It may be the input of the "email design script" named in `email-html.generated.ts`. **That script is not in the repo, so the generated email HTML cannot be regenerated today.** |
 
 These look unused but are used, and must be kept:
@@ -691,13 +691,13 @@ Each question gives a recommendation; the team chooses.
 1. **Root casing.** The last answer was `Frontend/` + `Backend/`, but this brief writes `frontend/` + `backend/`. **Recommend lowercase.** Which one is final?
 2. **Schema location.** Keep the Prisma schema and migrations in `backend/prisma` with `database/` for docs, seeds and ops SQL, or move the schema to `database/` and build the API from the repo root? **Recommend the first.**
 3. **Runtime names.** When the folder becomes `backend/`, should the compose service, container, image, Caddy upstream and health payload stay `identity-access`, or be renamed to `api`/`backend` in a later change? **Recommend keep now, rename later.**
-4. **Section visibility.** Is `SectionVisibilityCard` planned for the server-side section-visibility work, or can it be deleted with the other unused files?
+4. **Section visibility.** *(Answered 21 Nov 2026: deleted as unused; in git history if the work starts.)* Is `SectionVisibilityCard` planned for the server-side section-visibility work, or can it be deleted with the other unused files?
 5. **Email design script.** `email-html.generated.ts` says it is produced by an "email design script" that is not in the repo. Who has it? Should it be added to `backend/scripts/`, with `otp/templates/otp-email.html` as its input, or should the generated file become hand-edited source?
 6. **Background workers.** Should they get their own entrypoint and container (`src/worker.ts`) before the API runs more than one replica?
 7. **Spelling.** `organisation` (folders today), `Organization` (Prisma model), `org` (URLs). **Recommend `organisation` in code folders and keep the Prisma model name.** Agree?
 8. **Institutions.** Is an institution a kind of organisation, sharing the workspace, dashboard and verification, or a separate product area? This decides `organisations/institutions` vs a separate module and feature.
 9. **Messaging and admin timeline.** Will messaging or an admin UI start within the next two milestones? If so, create their empty modules and READMEs in Phase 6 so the boundaries are agreed early.
-10. **`docs/evidence/`.** Keep the screenshots and JSON in git, or move them to the ticket system or object storage? They grow the repo forever.
+10. **`docs/evidence/`.** *(Answered 21 Nov 2026: removed from the folder; in git history.)* Keep the screenshots and JSON in git, or move them to the ticket system or object storage? They grow the repo forever.
 11. **Untracked docs.** Should `docs/HANDOFF.md`, `docs/PROJECT_MEMORY.md` and `docs/features/direct-messaging-spec.md` be committed, and where? Suggested: `docs/runbooks/handoff.md` and `docs/features/messaging-spec.md`.
 12. **Ownership.** Who owns each backend module and frontend feature? It is recorded in each README and a `CODEOWNERS` file.
 13. **Timing.** When can other developers pause merges for Phase 1, and for Phases 4–5? About half a day each.

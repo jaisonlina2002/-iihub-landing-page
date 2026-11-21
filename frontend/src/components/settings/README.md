@@ -11,7 +11,6 @@ Components of the settings screens.
 | `DeleteAccountCard.tsx` | Component: delete account card. |
 | `NotificationPreferencesCard.tsx` | Component: notification preferences card. |
 | `PreferencesCard.tsx` | Component: preferences card. |
-| `SectionVisibilityCard.tsx` | Component: section visibility card. |
 | `SecureAccountFlow.tsx` | Component: secure account flow. |
 | `SessionsCard.tsx` | Component: sessions card. |
 | `SettingsCard.tsx` | Component: settings card. |
