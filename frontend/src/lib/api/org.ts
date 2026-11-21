@@ -60,7 +60,7 @@ export interface OrgRegisterPayload {
  *
  * `email` carries whatever the person typed - an official address OR a
  * username. The field is called `email` because that is what the server's
- * login DTO declares today; see docs/backend-changes.md §5.1 for the
+ * login DTO declares today; see docs/api/backend-changes.md §5.1 for the
  * rename the member track is already waiting on.
  */
 export interface OrgLoginPayload {

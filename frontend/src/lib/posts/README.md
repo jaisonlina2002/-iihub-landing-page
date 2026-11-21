@@ -6,7 +6,7 @@ Client-side logic for posts: the post types, form schema, drafts and the feed.
 
 | Name | What it is |
 |---|---|
-| `api.ts` | Client for the posts service's drafts and publish routes (`/api/posts`, see docs/post-drafts-publish.md). |
+| `api.ts` | Client for the posts service's drafts and publish routes (`/api/posts`, see docs/features/post-drafts-publish.md). |
 | `credits.ts` | Exports `POSTS_CREDIT_CHECK_ROUTE`, `AccountType`, `CreditSummary`, `CreditState`, `fetchCreditState`... |
 | `drafts.ts` | Small helpers for post drafts. |
 | `nda.ts` | The viewer's NDA record for a post, and the author's edited repository URLs, kept in this browser until the posts API can hold them. |

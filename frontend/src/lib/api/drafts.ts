@@ -2,7 +2,7 @@ import { apiClient } from './client';
 import { normalizeApiError } from './api-error';
 
 /**
- * PST-05 drafts and publish (docs/post-drafts-publish.md). The create-post
+ * PST-05 drafts and publish (docs/features/post-drafts-publish.md). The create-post
  * screen saves through HERE instead of browser storage: create, edit
  * (optimistic version check) and publish all ride the session cookie that
  * `apiClient` already sends. The account and the balance always come from the

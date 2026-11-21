@@ -47,7 +47,7 @@
 | `docker-compose.yml` | Local stack: postgres, redis, mongo, api (build `./services/identity-access`), web (build `./apps/web`) |
 | `docker-compose.staging.yml` | Staging stack: caddy, postgres 16, redis 7, mongo 7, plus `API_IMAGE` and `WEB_IMAGE` from the deploy workflow |
 | `AGENTS.md`, `README.md`, `LICENSE`, `.nvmrc`, `.env.example` | Project-level files |
-| Not tracked | `.env` and `.env.development` (git-ignored), `.mcp.json`, `.claude/`, plus three untracked docs: `docs/HANDOFF.md`, `docs/PROJECT_MEMORY.md`, `docs/direct-messaging-spec.md` |
+| Not tracked | `.env` and `.env.development` (git-ignored), `.mcp.json`, `.claude/`, plus three untracked docs: `docs/HANDOFF.md`, `docs/PROJECT_MEMORY.md`, `docs/features/direct-messaging-spec.md` |
 
 Each app has its own `package-lock.json` and `node_modules`. The root has a third one, holding 24 packages.
 
@@ -254,7 +254,7 @@ These areas were checked so that a module is not assumed because a name suggests
 - **Messaging / DMs.**
   - Web: only a `MessagesMenu` shell exists.
   - Backend: no module, no tables.
-  - Spec: `docs/direct-messaging-spec.md`, untracked.
+  - Spec: `docs/features/direct-messaging-spec.md`, untracked.
 - **Wallet / credits.**
   - Web: an `app/wallet` route exists.
   - Backend: no credits module. `CreditLedger` is written from `post`, `posts` and `organisation`, and `signup-credits.ts` lives in `posts`.
@@ -326,7 +326,7 @@ These areas were checked so that a module is not assumed because a name suggests
 
 ### 5.2 MongoDB [V]
 
-- **One collection: `notifications`.** It is written and read only through `notifications/notification.store.ts`, over the connection in `mongo/mongo.client.ts`. The reason is recorded in `docs/adr-notification-store.md`.
+- **One collection: `notifications`.** It is written and read only through `notifications/notification.store.ts`, over the connection in `mongo/mongo.client.ts`. The reason is recorded in `docs/adr/0001-notification-store.md`.
 - **`account` also reaches it** through the store, for deletion.
 - **Clean ownership.** This is the only store in the repo with a single owner.
 
@@ -540,7 +540,7 @@ The tool found no runtime importer for any of these, and the string search was r
 | `Frontend/next.config.mjs` | comments only | `outputFileTracingRoot` is computed from the file's own folder, so it keeps working |
 | `.env.example`, `Frontend/.env.example` | 8 | paths in comments and instructions |
 | Comments in source | about 12 | `loginActivity.ts`, `post-attachments.ts`, `posts/types.ts`, `check-health.mjs`, `storage.module.ts`, `profile.constants.ts`, auth DTOs |
-| Docs | about 70 | `README.md`, `AGENTS.md` (Repo conventions), `docs/deployment-rollback.md`, `docs/search/*`, `docs/backend-changes.md`, `docs/M2-5-PST-02-api-contract.md`, `docs/post-attachments.md`, others |
+| Docs | about 70 | `README.md`, `AGENTS.md` (Repo conventions), `docs/runbooks/deployment-rollback.md`, `docs/search/*`, `docs/api/backend-changes.md`, `docs/api/M2-5-PST-02-api-contract.md`, `docs/features/post-attachments.md`, others |
 
 **Outside the repo, also to update:**
 - Each developer's local `.env` files (they move with the folder; nothing to retype).
@@ -630,8 +630,8 @@ docs/
 | `lib/alerts.ts` + `lib/alerts/modal.ts` | `features/alerts/` (one place) | 4 |
 | The 6 files in 9.3 | Delete | 1 |
 | `apps/web/docs/post-types-reference.md` | `docs/features/post-types.md` | 0 |
-| `docs/adr-notification-store.md` | `docs/adr/0001-notification-store.md` | 0 |
-| `docs/deployment-rollback.md`, `docs/security/*` | `docs/runbooks/` | 0 |
+| `docs/adr/0001-notification-store.md` | `docs/adr/0001-notification-store.md` | 0 |
+| `docs/runbooks/deployment-rollback.md`, `docs/security/*` | `docs/runbooks/` | 0 |
 
 ---
 

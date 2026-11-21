@@ -28,7 +28,7 @@
 #   STAGING_SSH_PORT     optional, default 22
 # The server's host key is pinned in infra/server/ssh_host_ed25519.pub.
 #
-# Rollback procedure: docs/deployment-rollback.md
+# Rollback procedure: docs/runbooks/deployment-rollback.md
 
 on:
   workflow_dispatch:

@@ -138,7 +138,7 @@ person's notification, post, draft, attachment, alert; the privacy-leak spec
 - Credentials: only in `~/i2hub-staging/.env` on the VM; required (`:?`) in Compose.
 - **F8:** create an app role with only `SELECT/INSERT/UPDATE/DELETE` on the schema (no `CREATE`, no superuser) and keep the owner for migrations (`migrate deploy` runs as the owner in the deploy job).
 - TLS to the database: not needed while it stays on the private Docker network; required if it ever moves to Cloud SQL or another host.
-- Backups: not reviewed here; `docs/deployment-rollback.md` still lists "confirm the backup schedule" as open.
+- Backups: not reviewed here; `docs/runbooks/deployment-rollback.md` still lists "confirm the backup schedule" as open.
 
 ## 8. Secrets and environment variables
 

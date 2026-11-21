@@ -61,7 +61,7 @@ export async function revokeInvitation(id: string): Promise<void> {
 }
 
 export async function getInvitationByToken(token: string): Promise<Invitation | null> {
-  // Mock: the token is the invitation id. The real token will be a random single-use secret (see docs/INVITES_API_CONTRACT.md).
+  // Mock: the token is the invitation id. The real token will be a random single-use secret (see docs/api/invites-api-contract.md).
   return read().find((i) => i.id === token && i.status === 'pending') ?? null;
 }
 

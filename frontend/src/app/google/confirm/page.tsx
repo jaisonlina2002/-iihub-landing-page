@@ -12,7 +12,7 @@ import { AuthScreenSkeleton } from '@/components/app/PageSkeletons';
  * -----------
  * M2-4-07 is not built yet, so there is no pending-OAuth endpoint to read
  * the profile from. This screen therefore takes `?name=` and `?email=` off
- * the callback URL as a stand-in. See `docs/backend-changes.md` §2 — when
+ * the callback URL as a stand-in. See `docs/api/backend-changes.md` §2 — when
  * M2-4-07 ships, swap this for a fetch against the pending session and
  * delete the query-parameter path. The form itself needs no change.
  *

@@ -149,5 +149,5 @@ local run is required before pushing to a milestone branch.
 
 - [Engineering baseline](docs/engineering-baseline.md) — the scale envelope and the rules every change follows.
 - [India privacy baseline](docs/legal/india-privacy-baseline.md) — the legal duties for features that touch personal data.
-- [Deployment and rollback](docs/deployment-rollback.md) — how staging is deployed and rolled back.
+- [Deployment and rollback](docs/runbooks/deployment-rollback.md) — how staging is deployed and rolled back.
 - The Sprint 1 to 3 and Milestone 1 summaries were removed from the tree; they are in git history.

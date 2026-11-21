@@ -33,7 +33,7 @@ One file per backend area: the functions that call the API and the types of what
 | `people.ts` | Exports `PersonHit`, `OrgHit`, `PostHit`, `SearchKind`, `SearchSuggestions`... |
 | `post-attachments.ts` | Exports `PostAttachment`, `isNetworkFailure`, `listPostAttachments`, `uploadPostAttachment`, `removePostAttachment` |
 | `posts.ts` | Exports `fetchPostCatalog`, `fetchCreditCheck` |
-| `posts.types.ts` | Contract types (docs/M2-5-PST-02-api-contract.md). |
+| `posts.types.ts` | Contract types (docs/api/M2-5-PST-02-api-contract.md). |
 | `privacy.ts` | Client for the privacy settings (`GET` and `PUT /api/profile/privacy`). |
 | `profileSetup.ts` | Exports `ProfileStep1Payload`, `ProfileStep2Payload`, `Certification`, `ProfileStep3Payload`, `ProfileSetupData`... |
 | `public.ts` | Exports `fetchPublicCover` |

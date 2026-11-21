@@ -478,7 +478,7 @@ PDF/DOCX/PPTX/XLSX/PNG/JPG/ZIP up to 50 MB (TC_POST_007). Every upload comes
 back with `scanStatus: "pending"` and its download answers `409` until a
 malware scanner exists, so the UI should show "awaiting security scan" rather
 than a download link. Full contract, errors and open decisions:
-[post-attachments.md](post-attachments.md).
+[post-attachments.md](../features/post-attachments.md).
 
 ---
 
@@ -493,7 +493,7 @@ for the caller's own account. `GET /api/org/verification` (same access rule)
 returns the status, the team's reason, the verification method (work-email
 domain), the first domain proof and the full decision history - read-only.
 Full contracts, sources and pending decisions:
-[org-dashboard.md](org-dashboard.md).
+[org-dashboard.md](../features/org-dashboard.md).
 
 ---
 

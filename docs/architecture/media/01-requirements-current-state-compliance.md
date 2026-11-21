@@ -98,7 +98,7 @@ Validation exists in the browser only (`^https?://\S+\.\S+`). The server only ca
 - One VM on GCP running Docker Compose: Caddy, PostgreSQL, Redis, MongoDB, the API and the web app.
 - Database data in Docker named volumes on the boot disk. Media on a dedicated disk at `/srv/media`.
 - No container CPU or memory limits.
-- No configured backup schedule for databases or media: `docs/deployment-rollback.md` §3.3 says "confirm the backup schedule with Infra".
+- No configured backup schedule for databases or media: `docs/runbooks/deployment-rollback.md` §3.3 says "confirm the backup schedule with Infra".
 - Recently resized to 2 vCPU and 6 GB RAM (your action, 17 Nov). The VM disk is 30 GB (your statement).
 
 ---
@@ -140,7 +140,7 @@ Expected storage and bandwidth per category need the workload inputs (§5 F). Th
 | 6 | Organisation covers | Yes | Base64 `cover_url` | Public page | **Launch** |
 | 7 | College and institution logos | Yes | Base64 `institutions.logo_url` | Public page | **Launch** (as the institution logo) |
 | 8 | Post documents and PDFs | Yes | Post attachments; open or on-request with watermark | Signed-in readers / approved requesters | **Launch** (50 MB) |
-| 9 | Chat attachments | No | Messaging not built (`docs/direct-messaging-spec.md` exists) | n/a | Not in launch scope |
+| 9 | Chat attachments | No | Messaging not built (`docs/features/direct-messaging-spec.md` exists) | n/a | Not in launch scope |
 | 10 | Comment attachments | No | Comments are text only (`post_comments.body`, 1,000 characters) | n/a | Not in launch scope |
 | 11 | Verification documents | No | Organisation verification is by work-email domain; no document upload | n/a | Not in launch scope |
 | 12 | Resumes | Yes | `bytea` in `user_resumes` | Owner only | **Launch** |
@@ -443,5 +443,5 @@ Official:
 
 Internal:
 
-- `docs/legal/india-privacy-baseline.md`, `docs/architecture/system-design.md`, `docs/deployment-rollback.md`, `infra/server/old-gcp-vm/docker-compose.staging.yml`
+- `docs/legal/india-privacy-baseline.md`, `docs/architecture/system-design.md`, `docs/runbooks/deployment-rollback.md`, `infra/server/old-gcp-vm/docker-compose.staging.yml`
 - Code paths cited inline (`backend/src/...`, `frontend/src/...`)

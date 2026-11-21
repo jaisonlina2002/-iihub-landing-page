@@ -130,7 +130,7 @@ const AUTH_ROUTES = {
   login: '/api/auth/login',
   verifyOtp: '/api/auth/otp/verify',
   resendOtp: '/api/auth/otp/resend',
-  // M2-4-09 - see docs/backend-changes.md for the server-side contract.
+  // M2-4-09 - see docs/api/backend-changes.md for the server-side contract.
   forgotPassword: '/api/auth/forgot-password',
   resetPassword: '/api/auth/reset-password',
   googleConfirm: '/api/auth/google/confirm',

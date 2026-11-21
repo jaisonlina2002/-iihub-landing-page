@@ -54,7 +54,7 @@ export interface OrgLoginFormProps {
  * `/login` - not handed "invalid password" for a password that was never
  * wrong. The decision cannot be made in the browser: only the backend knows
  * whether a credential belongs to a member or an organisation account, so the
- * form keys off `403` (docs/backend-changes.md).
+ * form keys off `403` (docs/api/backend-changes.md).
  */
 export default function OrgLoginForm({
   onSubmit,

@@ -103,7 +103,7 @@ const CATALOG = {
   ],
 };
 
-/** What PST-05 answers back (docs/post-drafts-publish.md "post shape"). */
+/** What PST-05 answers back (docs/features/post-drafts-publish.md "post shape"). */
 const SERVER_POST = {
   id: 'post-1',
   accountType: 'individual',

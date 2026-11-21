@@ -3,7 +3,7 @@ import { normalizeApiError } from './api-error';
 import type { CreditCheckResponse, PostCatalog } from './posts.types';
 
 /**
- * PST-02 endpoints (docs/M2-5-PST-02-api-contract.md).
+ * PST-02 endpoints (docs/api/M2-5-PST-02-api-contract.md).
  * Neither endpoint takes parameters — a query string is rejected with 400 —
  * so we deliberately pass none. The session rides on httpOnly cookies that
  * `apiClient` already sends via withCredentials. Failures are re-wrapped so

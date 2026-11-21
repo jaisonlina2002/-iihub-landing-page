@@ -8,7 +8,7 @@ import { parseStats, type PostStats } from '@/lib/api/engagement';
  * published post from every account; drafts of nobody. Read-only: nothing in
  * this module changes a post.
  *
- * CONTRACT (docs/M2-5-PST-02-api-contract.md, "Feed"):
+ * CONTRACT (docs/api/M2-5-PST-02-api-contract.md, "Feed"):
  *   GET /api/feed?limit=&offset=&domain=&type=
  *   200 { "posts": [{ "id", "postType", "accountType", "title", "excerpt",
  *                     "tags", "publishedAt", "author": { "displayName",

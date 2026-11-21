@@ -580,7 +580,7 @@ export interface OrgLoginFailure {
  *   403        -> WRONG PORTAL. An individual member account was presented
  *                 on the organisation portal. The backend must be the one to
  *                 decide this - the form cannot know from the address alone -
- *                 so see docs/backend-changes.md §5 for the contract.
+ *                 so see docs/api/backend-changes.md §5 for the contract.
  *   423 / 429  -> lockout, which is safe and useful to disclose.
  *   anything   -> one identical credential failure, so the screen cannot
  *                 confirm which official addresses are registered.

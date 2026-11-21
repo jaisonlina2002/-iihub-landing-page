@@ -1,6 +1,6 @@
 /**
  * Client for the posts service's drafts and publish routes (`/api/posts`, see
- * docs/post-drafts-publish.md). The account is taken from the session on the
+ * docs/features/post-drafts-publish.md). The account is taken from the session on the
  * server, so nothing here ever sends an account id or a balance.
  */
 

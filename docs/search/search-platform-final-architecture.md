@@ -800,7 +800,7 @@ visible(viewer, target) =
 
 **Nothing is published to the internet except Caddy.** The engine, the databases and the monitoring stack are all on `i2hub-net`. **[R]**
 
-**Deployment.** The existing workflow (`workflow_dispatch` → preflight → build → GHCR → SSH → pull → migrate → restart → health) extends to a third image and the new services with no change in shape. **`docs/deployment-rollback.md` must be brought out of DRAFT** — Q25=C means the pipeline is a production pipeline now, and its status comment ("cannot run yet", "there is nothing to deploy against yet") is no longer true. **[R]**
+**Deployment.** The existing workflow (`workflow_dispatch` → preflight → build → GHCR → SSH → pull → migrate → restart → health) extends to a third image and the new services with no change in shape. **`docs/runbooks/deployment-rollback.md` must be brought out of DRAFT** — Q25=C means the pipeline is a production pipeline now, and its status comment ("cannot run yet", "there is nothing to deploy against yet") is no longer true. **[R]**
 
 ## 7.2 Backup and disaster recovery (Q27=C)
 
@@ -1052,7 +1052,7 @@ Complexity: **S** ≈ 1–3 days · **M** ≈ 1 week · **L** ≈ 2–4 weeks ·
 | **Backend** | Load tests against an extended `iihub_scale`. The indexer as a separate container. The engine-down degradation path. |
 | **Frontend** | Response caching for the typeahead and the results page. Request coalescing. Debounce tuning. |
 | **Database** | `REINDEX` scheduling for the trigram indexes at scale. A partitioning assessment for `posts` and `audit_log`. Read replicas if warranted. |
-| **Infrastructure** | A staging environment sized like production. The dashboards and alerts live. **The restore drill.** The rebuild runbook. `docs/deployment-rollback.md` out of DRAFT. |
+| **Infrastructure** | A staging environment sized like production. The dashboards and alerts live. **The restore drill.** The rebuild runbook. `docs/runbooks/deployment-rollback.md` out of DRAFT. |
 | **Dependencies** | Everything. |
 | **Testing** | A load test per kind. A spike test. A 24-hour soak. **A chaos test: kill the engine — the API must degrade to the Postgres path, not fail.** A full rebuild timing. **The restore drill.** |
 | **Risks** | **High.** (a) The engine's availability becomes search's availability — **the Postgres fallback is the mitigation and must be tested.** (b) A production engine deployment is a one-way door in practice — **the rollback must be rehearsed.** (c) The CE/EE licence boundary at 10M (§7.4). |

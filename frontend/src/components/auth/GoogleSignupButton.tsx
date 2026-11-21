@@ -24,7 +24,7 @@ export interface GoogleSignupButtonProps {
  *   - signed in            -> /welcome
  *   - first time (new)     -> /google/confirm
  *   - cancelled or failed  -> /login?error=google_cancelled | google_failed
- * (see docs/backend-changes.md, section 2).
+ * (see docs/api/backend-changes.md, section 2).
  */
 export default function GoogleSignupButton({
   navigate = (url) => window.location.assign(url),

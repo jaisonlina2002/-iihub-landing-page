@@ -3,7 +3,7 @@
 **Status:** Discovery only. Nothing was implemented. No application code, schema, dependency, container, workflow or infrastructure was changed to produce this document.
 **Date:** 12 November 2026
 **Scope:** §1–§11 of the brief, plus an executive summary and a source-of-truth matrix.
-**Method:** read from the working tree, cross-checked against `origin/development` (`1825324d`) for files another session has uncommitted changes to; inspected live PostgreSQL (`iihub_local`, `iihub_scale`) and MongoDB (`iihub`, `iihub_scale`); read `docs/engineering-baseline.md`, `docs/adr-notification-store.md` and `docs/deployment-rollback.md`; verified every third-party licence and version against the vendor's own pages on 12 Nov 2026.
+**Method:** read from the working tree, cross-checked against `origin/development` (`1825324d`) for files another session has uncommitted changes to; inspected live PostgreSQL (`iihub_local`, `iihub_scale`) and MongoDB (`iihub`, `iihub_scale`); read `docs/engineering-baseline.md`, `docs/adr/0001-notification-store.md` and `docs/runbooks/deployment-rollback.md`; verified every third-party licence and version against the vendor's own pages on 12 Nov 2026.
 
 **Companion document:** `docs/search/search-platform-discovery.md` (the earlier, broader assessment — engine comparison, external datasets, a 10-phase roadmap). This document goes deeper on **data ownership**, **MongoDB feasibility** and **the questions that need your decision**, and supersedes that report where they disagree.
 
@@ -46,7 +46,7 @@ MongoDB Search (`$search`, `$searchMeta`, `$vectorSearch`, `$rankFusion`, `$scor
 `notification_rules` + `notification_rule_anchors (facet, value, rule_id)` is an inverted index over alert keywords, maintained by the alert worker, with a `(rule_id, post_id)` unique key for replay safety. It is the closest thing to a search index I2HUB already has.
 
 **8. Deployment of a new service is a compose edit — and the deploy pipeline is gated.** **[V]**
-`infra/server/old-gcp-vm/docker-compose.staging.yml` defines one user-defined network (`i2hub-net`) and named volumes; a new service joins by adding a block. But `docs/deployment-rollback.md` is still marked **DRAFT**, the staging SSH secrets are with the Infra team, and the workflow is `workflow_dispatch` only, gated on the literal phrase `deploy`. **There is no production environment at all.**
+`infra/server/old-gcp-vm/docker-compose.staging.yml` defines one user-defined network (`i2hub-net`) and named volumes; a new service joins by adding a block. But `docs/runbooks/deployment-rollback.md` is still marked **DRAFT**, the staging SSH secrets are with the Infra team, and the workflow is `workflow_dispatch` only, gated on the literal phrase `deploy`. **There is no production environment at all.**
 
 ## 0.2 What the measured numbers say
 
@@ -173,7 +173,7 @@ Full reasoning in §6.6. The short version: Meilisearch is MIT (permissive), mem
 
 **MongoDB is queried with plain `find().sort().limit()` — there is not one aggregation pipeline in the codebase.** No `$match`, no `$facet`, no `$search`. **[V]**
 
-**Why MongoDB holds notifications** — `docs/adr-notification-store.md` (marked *proposed, needs sign-off*) argues from a 10M-user target: **"Assume 2M daily active users and ~10 notifications each: ~20M new rows/day, ~1.2B rows at the 60-day retention."** PostgreSQL would bloat on retention; MongoDB's TTL index expires rows with no job. That ADR's assumptions are **planning assumptions, explicitly "not measured"**. **[V]** for the text, **[A]** for the numbers being real.
+**Why MongoDB holds notifications** — `docs/adr/0001-notification-store.md` (marked *proposed, needs sign-off*) argues from a 10M-user target: **"Assume 2M daily active users and ~10 notifications each: ~20M new rows/day, ~1.2B rows at the 60-day retention."** PostgreSQL would bloat on retention; MongoDB's TTL index expires rows with no job. That ADR's assumptions are **planning assumptions, explicitly "not measured"**. **[V]** for the text, **[A]** for the numbers being real.
 
 **That 2M DAU figure is the only user-activity number in the repository.** It is an assumption in a proposed ADR, not a measurement — see §7.2.
 
@@ -251,11 +251,11 @@ Plus three retention sweepers on `setInterval`: `device-retention`, `notificatio
 | Preflight | Checks the phrase, checks SSH secrets, validates the key is a usable private key (catches CRLF damage), normalises the GHCR image name. |
 | Build | Buildx builds the API and web images, pushes to GHCR tagged with the **commit SHA** (not `latest` — "a SHA never moves"). |
 | Deploy | SSH in → `docker compose pull` → **`prisma migrate deploy` as an explicit one-off** → `docker compose up -d` → poll both health endpoints. |
-| Rollback | `docs/deployment-rollback.md` — a deploy of an older commit. |
+| Rollback | `docs/runbooks/deployment-rollback.md` — a deploy of an older commit. |
 
 **Two caveats about the pipeline, both verified:** **[V]**
 
-- `docs/deployment-rollback.md` is headed **"Status: DRAFT. The pipeline is written but cannot run yet. `STAGING_SSH_HOST`, `STAGING_SSH_USER` and `STAGING_SSH_KEY` are still with the Infra/PM team."**
+- `docs/runbooks/deployment-rollback.md` is headed **"Status: DRAFT. The pipeline is written but cannot run yet. `STAGING_SSH_HOST`, `STAGING_SSH_USER` and `STAGING_SSH_KEY` are still with the Infra/PM team."**
 - The workflow file itself carries the same note. **There is no production environment, no production compose file and no production workflow.**
 
 **How a new service (a search engine) would be deployed independently:** add a block to `infra/server/old-gcp-vm/docker-compose.staging.yml` with its own named volume, join `i2hub-net`, publish **no** host port, and set `depends_on` health conditions. The API reaches it by service name. The image is built in the same GHCR workflow (a third build step) and pulled by the same deploy job. **[R]**
@@ -693,7 +693,7 @@ Covered in §1.1. The reusable pieces worth naming for any future work: **[V]**
 | **Indexes** | n/a |
 | **Approximate records | **0** |
 
-**Verified:** there is no `message`, `conversation`, `thread`, `chat` or `dm` model in the Prisma schema, no collection in MongoDB, and no module in the codebase. **Direct messaging is specified but not built** — `docs/direct-messaging-spec.md` exists in the working tree as an **untracked draft** (the other session's work), not as code. **[V]**
+**Verified:** there is no `message`, `conversation`, `thread`, `chat` or `dm` model in the Prisma schema, no collection in MongoDB, and no module in the codebase. **Direct messaging is specified but not built** — `docs/features/direct-messaging-spec.md` exists in the working tree as an **untracked draft** (the other session's work), not as code. **[V]**
 
 **This matters for the plan:** if messaging is on the roadmap, its search requirements are unknown, and it may arrive in MongoDB, which would change the §6 answer. **See §11 Q30.**
 
@@ -1115,7 +1115,7 @@ Covered in §1.8. In brief: **six containers on one Compose network (`i2hub-net`
 | `mongodump` script | **None** |
 | Scheduled backup job | **None** |
 | Volume snapshot / offsite copy | **None in the repo** (the VM's own disk arrangement is unknown — **[U]**) |
-| Restore runbook | **None** (`docs/deployment-rollback.md` covers *code* rollback, not data) |
+| Restore runbook | **None** (`docs/runbooks/deployment-rollback.md` covers *code* rollback, not data) |
 | Retention | Mongo only, via the TTL index |
 
 The one relevant sentence in the repository is in `docs/engineering-baseline.md`: **"do not treat staging as a media backup."** **[V]**
@@ -1160,7 +1160,7 @@ Queues: three PostgreSQL tables polled by in-process workers, `SKIP LOCKED`, wit
 | Measure | Value | Status |
 | --- | --- | --- |
 | **Registered users** | **16** local · **19** staging · **289,140** in the *synthetic* `iihub_scale` | **No production database exists.** The 289,140 figure is seeded synthetic data, **not real users**. |
-| **Monthly active users** | **2,000,000** | **An assumption**, stated in `docs/adr-notification-store.md` for the 10M-user target ("Assume 2M daily active users"). **Not measured.** Note it says *daily*, and it is a planning assumption, explicitly "not measured". **[U]** |
+| **Monthly active users** | **2,000,000** | **An assumption**, stated in `docs/adr/0001-notification-store.md` for the 10M-user target ("Assume 2M daily active users"). **Not measured.** Note it says *daily*, and it is a planning assumption, explicitly "not measured". **[U]** |
 | **Concurrent users** | **unknown** | The socket.io adapter is present, but no connection counter is exported and there is no metric. **[U]** |
 | **Search requests per second** | **unknown** | **There is no request logging, no APM and no analytics pipeline.** The 120/min per-person rate limit *bounds* a single person's rate but says nothing about aggregate traffic. **[U]** |
 | **Posts** | **36** local · **1,000,007** scale (synthetic) | |
@@ -1494,7 +1494,7 @@ Today only `status='approved'` organisations are searchable, so an organisation 
 ## 11.F Infrastructure and operations
 
 **Q25. Is there a production environment, and when?**
-The repository contains **staging only**, and `docs/deployment-rollback.md` is still marked DRAFT pending Infra's SSH secrets. **The search engine's deployment path cannot be finalised until this is settled.** Is a production environment planned for a specific point, or is staging the only target for now?
+The repository contains **staging only**, and `docs/runbooks/deployment-rollback.md` is still marked DRAFT pending Infra's SSH secrets. **The search engine's deployment path cannot be finalised until this is settled.** Is a production environment planned for a specific point, or is staging the only target for now?
 
 **Q26. Who runs the infrastructure — is there an ops team, or is it the developer?**
 This decides how much operational complexity is acceptable. A JVM-based OpenSearch cluster that a single developer must run is a different proposition from one binary in a Compose file. **It is the strongest single input to the §6 decision.**

@@ -1,5 +1,5 @@
 /**
- * PST-02 contract types (docs/M2-5-PST-02-api-contract.md).
+ * PST-02 contract types (docs/api/M2-5-PST-02-api-contract.md).
  * Key everything on `id` — the database CHECK constraint guarantees these
  * codes; labels are display-only and may change.
  */

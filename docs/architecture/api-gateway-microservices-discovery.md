@@ -5,7 +5,7 @@
 | Date | 14 Nov 2026 |
 | Type | **Read-only discovery.** No code, configuration, container, branch or data was changed. |
 | Branch inspected | `feature/S6-notifications` @ `49cf91c3`, the same commit as `origin/development` |
-| Working tree at start | `apps/web/tsconfig.json` modified (build reformat); untracked `.claude/`, `docs/HANDOFF.md`, `docs/PROJECT_MEMORY.md`, `docs/architecture/`, `docs/direct-messaging-spec.md`. All left untouched. This file is new and overwrites nothing. |
+| Working tree at start | `apps/web/tsconfig.json` modified (build reformat); untracked `.claude/`, `docs/HANDOFF.md`, `docs/PROJECT_MEMORY.md`, `docs/architecture/`, `docs/features/direct-messaging-spec.md`. All left untouched. This file is new and overwrites nothing. |
 
 **Evidence labels**
 
@@ -214,7 +214,7 @@ The routes the brief proposes, checked against the actual routes [V]:
 | `/api/organisations/*` | **No such route.** The real routes are `/api/org/*`, `/api/pages/*`, `/api/auth/org/*`. `/api/org/people/*` belongs to affiliations, not organisation. | **High:** `/api/org/*` spans two modules |
 | `/api/notifications/*` | Matches. Also `/api/notification-rules/*` (custom alerts) and `/socket.io`. | Low |
 | `/api/search/*` | `/api/search`, `/api/search/suggest` exist, inside `people` | Low |
-| `/api/messaging/*` | **Does not exist** (spec only, untracked `docs/direct-messaging-spec.md`) | n/a |
+| `/api/messaging/*` | **Does not exist** (spec only, untracked `docs/features/direct-messaging-spec.md`) | n/a |
 | `/api/credits/*` | **Does not exist.** It is `/api/posts/credits/history`. | **Medium** |
 
 **[R] The gateway routes the paths that exist today.** New paths (`/api/network`, `/api/credits`…) are added only as aliases, and old ones are kept until the web app has moved. There is no breaking rename.
@@ -489,7 +489,7 @@ Caddy (edge + gateway; 2 instances behind a cloud LB once HA is needed)
   - Mongo 3-node replica set.
   - Broker clustered only when introduced.
   - Search index rebuilt from events.
-- **Rollback:** immutable image tags (already SHA-tagged [V: `deploy.yml`]), expand/contract migrations, and `docs/deployment-rollback.md` per service.
+- **Rollback:** immutable image tags (already SHA-tagged [V: `deploy.yml`]), expand/contract migrations, and `docs/runbooks/deployment-rollback.md` per service.
 - **Disaster recovery:** automated Postgres backups with point-in-time recovery, Mongo backups, Redis AOF (enabled [V]) for warm restarts, and object-storage versioning.
 
 **Metrics needed before any sizing:**

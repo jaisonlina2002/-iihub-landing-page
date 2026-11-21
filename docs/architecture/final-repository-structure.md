@@ -698,7 +698,7 @@ Each question gives a recommendation; the team chooses.
 8. **Institutions.** Is an institution a kind of organisation, sharing the workspace, dashboard and verification, or a separate product area? This decides `organisations/institutions` vs a separate module and feature.
 9. **Messaging and admin timeline.** Will messaging or an admin UI start within the next two milestones? If so, create their empty modules and READMEs in Phase 6 so the boundaries are agreed early.
 10. **`docs/evidence/`.** Keep the screenshots and JSON in git, or move them to the ticket system or object storage? They grow the repo forever.
-11. **Untracked docs.** Should `docs/HANDOFF.md`, `docs/PROJECT_MEMORY.md` and `docs/direct-messaging-spec.md` be committed, and where? Suggested: `docs/runbooks/handoff.md` and `docs/features/messaging-spec.md`.
+11. **Untracked docs.** Should `docs/HANDOFF.md`, `docs/PROJECT_MEMORY.md` and `docs/features/direct-messaging-spec.md` be committed, and where? Suggested: `docs/runbooks/handoff.md` and `docs/features/messaging-spec.md`.
 12. **Ownership.** Who owns each backend module and frontend feature? It is recorded in each README and a `CODEOWNERS` file.
 13. **Timing.** When can other developers pause merges for Phase 1, and for Phases 4–5? About half a day each.
 14. **Branch.** Which branch should this restructuring be done on? Repo rules forbid creating one without approval.

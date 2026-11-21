@@ -5,7 +5,7 @@
 | Date | 14 Nov 2026 |
 | Status | **Approved direction, ready for implementation.** The user decided on 14 Nov 2026 to design the full microservice architecture from the start. |
 | Baseline | AEMS IIHub Master Development Document rev 1.0, §6.2.3 (12 Node.js microservices), adjusted as in §2 below |
-| Built on | `docs/architecture/api-gateway-microservices-discovery.md` (current-system evidence), `docs/architecture/final-repository-structure.md` (naming, README rules), `docs/search/search-platform-final-architecture.md` (search), `docs/direct-messaging-spec.md` (messaging), `docs/engineering-baseline.md`, `docs/legal/india-privacy-baseline.md` |
+| Built on | `docs/architecture/api-gateway-microservices-discovery.md` (current-system evidence), `docs/architecture/final-repository-structure.md` (naming, README rules), `docs/search/search-platform-final-architecture.md` (search), `docs/features/direct-messaging-spec.md` (messaging), `docs/engineering-baseline.md`, `docs/legal/india-privacy-baseline.md` |
 | Scale target | 10 million users, 100k+ at launch (Master doc, project memory) |
 | Supersedes | `docs/engineering-baseline.md` §7: "microservice decomposition … deliberately not needed yet" no longer holds |
 
@@ -336,7 +336,7 @@ These apply to every service:
 
 ### 4.13 Messaging (`messaging-service`)
 
-- **Owns:** MongoDB `conversations`, `messages`, `participants`, plus Redis presence. Storage choice per `docs/direct-messaging-spec.md`: the spec recommends Postgres for search sync, while the Master doc says MongoDB. **Decision needed (§13).**
+- **Owns:** MongoDB `conversations`, `messages`, `participants`, plus Redis presence. Storage choice per `docs/features/direct-messaging-spec.md`: the spec recommends Postgres for search sync, while the Master doc says MongoDB. **Decision needed (§13).**
 - **Routes:** `/api/messaging/*`, socket namespace `/messaging`
 - **Calls:** relationship (who may message whom: connections only for under-18 and unknown-age users, spec D2)
 - **Emits:** `message.sent` (for notification of offline users)
