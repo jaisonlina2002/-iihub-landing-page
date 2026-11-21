@@ -8,6 +8,7 @@ import {
 import { hash } from 'bcryptjs';
 
 import { AuditService } from '../../audit/audit.service';
+import { grantSignupCredits } from '../../posts/signup-credits';
 import { Prisma } from '../../generated/prisma/client';
 import { OtpService } from '../../otp/otp.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -192,6 +193,9 @@ export class OrgRegistrationService {
               ? await this.createInstitution(tx, dto, domain, user.id)
               : await this.createOrganisation(tx, dto, domain, orgType, user.id);
             const entityType = isInstitution ? 'institution' : 'organization';
+            // Staging only (SIGNUP_CREDITS): starter credits on the organisation's
+            // own account, which is what its posts are charged to.
+            await grantSignupCredits(tx, entity.id, process.env, entityType);
 
             await this.audit.logAction(
               {
