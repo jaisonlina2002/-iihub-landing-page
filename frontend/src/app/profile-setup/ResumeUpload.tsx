@@ -229,7 +229,13 @@ export default function ResumeUpload({
             Saved: {stored.fileName}
           </span>
           {stored.scanStatus && stored.scanStatus !== "clean" ? (
-            <span className="text-slate-500">Waiting for a security scan</span>
+            <span className={stored.scanStatus === "pending" ? "text-slate-500" : "text-rose-600"}>
+              {stored.scanStatus === "infected"
+                ? "Failed the virus check. Upload another file."
+                : stored.scanStatus === "failed"
+                  ? "Could not be checked. Upload it again."
+                  : "Checking for viruses…"}
+            </span>
           ) : (
             <a
               href={RESUME_DOWNLOAD_URL}

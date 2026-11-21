@@ -401,7 +401,7 @@ export type StoredResume = {
   uploadedAt: string;
   // Whether a scanner has cleared the file. Only a 'clean' file can be
   // downloaded; a 'pending' one is refused by the server until it is.
-  scanStatus?: "clean" | "pending" | "infected";
+  scanStatus?: "clean" | "pending" | "infected" | "failed";
 };
 
 // Where the stored file is downloaded from (cookies authorise the request).

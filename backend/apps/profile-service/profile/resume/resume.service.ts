@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { Readable } from 'node:stream';
 
 import { ConflictException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 
@@ -7,11 +6,6 @@ import { safeUploadName } from '../../../media-service/media/upload-guard';
 import { MEDIA_STORE } from '../../../media-service/media-store/media-assets.service';
 import type { MediaStore } from '../../../media-service/media-store/media-store';
 import { PrismaService } from '../../../../libs/database/postgres/prisma.service';
-import {
-  MALWARE_SCANNER,
-  type MalwareScanner,
-  type ScanVerdict,
-} from '../../../../libs/storage/malware-scanner';
 import { readResumeContent, resumePath } from './resume-files';
 import { parseResumeText, type ParsedResume } from './resume-parser';
 import {
@@ -41,10 +35,11 @@ export interface StoredResume extends ResumeInfo {
  * Whether a scanner has cleared the stored file.
  *
  *  - clean      the file may be downloaded.
- *  - pending    no scanner has cleared it, so it is not served.
- *  - infected   a scanner found something; the file is never served.
+ *  - pending    waiting for the background scan (ResumeScanService), not served.
+ *  - infected   a scanner found something; the file is removed, never served.
+ *  - failed     could not be scanned; the person uploads it again.
  */
-export type ResumeScanStatus = 'clean' | 'pending' | 'infected';
+export type ResumeScanStatus = 'clean' | 'pending' | 'infected' | 'failed';
 
 /**
  * The column is CHECK-constrained to these three values; this says so in the
@@ -52,7 +47,7 @@ export type ResumeScanStatus = 'clean' | 'pending' | 'infected';
  * a file whose state is not understood is not served.
  */
 function asScanStatus(value: string): ResumeScanStatus {
-  if (value === 'clean' || value === 'infected') return value;
+  if (value === 'clean' || value === 'infected' || value === 'failed') return value;
   return 'pending';
 }
 
@@ -84,7 +79,6 @@ export class ResumeService {
 
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(MALWARE_SCANNER) private readonly scanner: MalwareScanner,
     // The media store (documents/resumes). Optional only so older unit tests
     // can build the service without it; then the file stays in the row.
     @Optional() @Inject(MEDIA_STORE) private readonly store?: MediaStore,
@@ -144,17 +138,9 @@ export class ResumeService {
       );
     }
 
-    // The file is scanned before it is stored and the verdict is kept with it.
-    // A file no scanner has cleared is stored - so the person does not lose
-    // their upload, and the fields parsed from it still reach them - but it is
-    // never served.
-    const scanStatus = await this.scan(upload.buffer, kind);
-    if (scanStatus === 'infected') {
-      this.logger.warn(
-        `resume.scan.infected kind=${kind} bytes=${bytes} ms=${Date.now() - startedAt}`,
-      );
-      throw new ConflictException(RESUME_MESSAGES.INFECTED);
-    }
+    // The file is stored as 'pending' and scanned in the background by the
+    // async container (ResumeScanService), never inside this request. The
+    // parsed fields reach the person now; the file is served only once clean.
 
     // The file goes to the media store first; the row points at it. The
     // replaced file is removed only after the row is saved, so a failure on
@@ -169,7 +155,10 @@ export class ResumeService {
       content: storageRef ? null : new Uint8Array(upload.buffer),
       storageRef,
       uploadedAt: new Date(),
-      scanStatus,
+      scanStatus: 'pending',
+      scanAttempts: 0,
+      nextScanAt: new Date(),
+      scannedAt: null,
     };
     let stored;
     try {
@@ -193,27 +182,6 @@ export class ResumeService {
       await this.store.remove(resumePath(previous.storageRef)).catch(() => undefined);
     }
     return { fields, file: { ...stored, scanStatus: asScanStatus(stored.scanStatus) } };
-  }
-
-  /**
-   * Asks the scanner for a verdict.
-   *
-   * A scanner that cannot be reached is not a scanner that says "clean": the
-   * file is left pending, and pending means not served.
-   */
-  private async scan(content: Buffer, kind: ResumeKind): Promise<ResumeScanStatus> {
-    let verdict: ScanVerdict;
-    try {
-      verdict = await this.scanner.scan(Readable.from(content));
-    } catch (error) {
-      this.logger.warn(
-        `resume.scan.unavailable kind=${kind} reason=${(error as Error).message.slice(0, 80)}`,
-      );
-      return 'pending';
-    }
-    if (verdict === 'clean') return 'clean';
-    if (verdict === 'infected') return 'infected';
-    return 'pending';
   }
 
   /** The stored resume's details, or null when none was uploaded. */
@@ -249,9 +217,9 @@ export class ResumeService {
     // Only a file a scanner has cleared is served. A resume that is still
     // waiting is refused whoever asks - the owner included.
     const scanStatus = asScanStatus(resume.scanStatus);
-    if (scanStatus !== 'clean') {
-      throw new ConflictException(RESUME_MESSAGES.PENDING_SCAN);
-    }
+    if (scanStatus === 'infected') throw new ConflictException(RESUME_MESSAGES.INFECTED);
+    if (scanStatus === 'failed') throw new ConflictException(RESUME_MESSAGES.SCAN_FAILED);
+    if (scanStatus !== 'clean') throw new ConflictException(RESUME_MESSAGES.PENDING_SCAN);
     const { storageRef: _ref, content: _old, ...info } = resume;
     return { ...info, scanStatus, content: await readResumeContent(this.store, resume) };
   }

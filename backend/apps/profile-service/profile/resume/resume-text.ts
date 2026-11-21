@@ -30,6 +30,7 @@ export const RESUME_MESSAGES = {
   UNSAFE_CONTENT: 'That file contains content this service will not accept.',
   UNSAFE_ARCHIVE: 'That archive contains files this service will not accept.',
   INFECTED: 'That file failed the security scan and was not saved.',
+  SCAN_FAILED: 'That file could not be checked. Upload it again.',
   PENDING_SCAN: 'This file is waiting for a security scan and cannot be opened yet.',
 } as const;
 

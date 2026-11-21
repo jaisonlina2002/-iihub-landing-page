@@ -7,6 +7,7 @@ Organisation and institution logos: upload, checks and serving.
 | Name | What it is |
 |---|---|
 | `logo-policy.ts` | Exports `IncomingLogoFile`, `InspectedLogo`, `inspectLogo` |
+| `logo-scan.service.ts` | `LogoScanService` and `LogoScanWorker`: the background malware scan of logos (async container); a clean logo goes live on the public page, an infected one is never shown. Audited; infected and failed go after 30 days. |
 | `logo.constants.ts` | Limits and message bodies for the org/institution logo. |
 | `logo.module.ts` | Wires this module together (NestJS): its controllers, services and imports. |
 | `org-logo.controller.ts` | HTTP endpoints under `/api/org/logo`. |

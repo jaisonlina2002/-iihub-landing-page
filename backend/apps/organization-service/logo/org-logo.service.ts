@@ -10,12 +10,10 @@ import {
   Logger,
   NotFoundException,
   ServiceUnavailableException,
-  UnprocessableEntityException,
 } from '@nestjs/common';
 
 import { AuditService } from '../../../libs/audit/audit.service';
 import { FORBIDDEN_MESSAGE } from '../../identity-service/auth/rbac/rbac.constants';
-import { MALWARE_SCANNER, type MalwareScanner, type ScanVerdict } from '../../../libs/storage/malware-scanner';
 import {
   type ObjectStorage,
   StorageObjectNotFoundError,
@@ -25,7 +23,9 @@ import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { LOGO_MESSAGES } from './logo.constants';
 import { inspectLogo, type IncomingLogoFile } from './logo-policy';
 
-export type LogoStatus = 'pending' | 'clean' | 'missing';
+/** pending: waiting for the background scan (LogoScanService); infected and failed are never shown. */
+export type LogoStatus = 'pending' | 'clean' | 'infected' | 'failed';
+const LOGO_STATUSES: readonly LogoStatus[] = ['pending', 'clean', 'infected', 'failed'];
 
 export interface LogoView {
   status: LogoStatus;
@@ -50,6 +50,7 @@ interface LogoRow {
   contentType: string;
   sizeBytes: number;
   createdAt: Date;
+  scanStatus: string;
 }
 
 const SELECT = {
@@ -59,6 +60,7 @@ const SELECT = {
   contentType: true,
   sizeBytes: true,
   createdAt: true,
+  scanStatus: true,
 } as const;
 
 export interface PublicLogoDownload {
@@ -77,10 +79,9 @@ export interface LogoRequestContext {
 
 /**
  * Organisation and institution logos. Same pipeline as post attachments:
- * validate -> quarantine -> scan -> serve only from the clean area. The
- * scanner today answers "unavailable", so every upload stays pending and the
- * page keeps showing initials - that is deliberate, and the only missing
- * piece is a real MALWARE_SCANNER binding.
+ * validate -> quarantine (status 'pending') -> the async container scans it
+ * (LogoScanService) -> served only once clean, and only then does the public
+ * page point at it. The upload never waits for the scanner.
  */
 @Injectable()
 export class OrgLogoService {
@@ -90,7 +91,6 @@ export class OrgLogoService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     @Inject(LOGO_OBJECT_STORAGE) private readonly storage: ObjectStorage,
-    @Inject(MALWARE_SCANNER) private readonly scanner: MalwareScanner,
   ) {}
 
   /* ---------------------------------------------------------------- the account */
@@ -165,12 +165,6 @@ export class OrgLogoService {
       throw new ServiceUnavailableException(LOGO_MESSAGES.STORAGE_UNAVAILABLE);
     }
 
-    const verdict = await this.scan(storageRef);
-    if (verdict === 'infected') {
-      this.logger.warn('An uploaded logo was flagged by the malware scan');
-      throw new UnprocessableEntityException(LOGO_MESSAGES.INFECTED);
-    }
-
     const previous = await this.prisma.orgLogo.findUnique({
       where: { accountType_accountId: { accountType: account.accountType, accountId: account.accountId } },
       select: { storageRef: true },
@@ -194,6 +188,11 @@ export class OrgLogoService {
           contentType: inspected.contentType,
           sizeBytes: inspected.sizeBytes,
           uploadedBy: userId,
+          scanStatus: 'pending',
+          scanAttempts: 0,
+          nextScanAt: new Date(),
+          scannedAt: null,
+          createdAt: new Date(),
         },
         select: SELECT,
       });
@@ -205,10 +204,6 @@ export class OrgLogoService {
     // Only after the new record exists, remove the old object.
     if (previous && previous.storageRef !== storageRef) {
       await this.discardObject(previous.storageRef);
-    }
-
-    if (verdict === 'clean' && account.slug) {
-      await this.writeLogoUrl(account, `/api/pages/${account.kind}/${account.slug}/logo`);
     }
 
     await this.audit.logAction({
@@ -223,7 +218,7 @@ export class OrgLogoService {
       userAgent: ctx?.userAgent,
     });
 
-    return { status: verdict === 'clean' ? 'clean' : 'pending' };
+    return { status: 'pending' };
   }
 
   /** The account's logo status for its own admin (nothing else is shown). */
@@ -290,10 +285,7 @@ export class OrgLogoService {
       where: { accountType_accountId: { accountType: kind, accountId: id } },
       select: SELECT,
     });
-    if (!row) throw new NotFoundException(LOGO_MESSAGES.NOT_SET);
-    if (!(await this.storage.exists('clean', row.storageRef))) {
-      throw new NotFoundException(LOGO_MESSAGES.NOT_SET);
-    }
+    if (!row || row.scanStatus !== 'clean') throw new NotFoundException(LOGO_MESSAGES.NOT_SET);
 
     try {
       const content = await this.storage.read('clean', row.storageRef);
@@ -307,12 +299,10 @@ export class OrgLogoService {
 
   /* ------------------------------------------------------------------ helpers */
 
-  private async viewOf(row: LogoRow): Promise<LogoView> {
-    const status: LogoStatus = (await this.storage.exists('clean', row.storageRef))
-      ? 'clean'
-      : (await this.storage.exists('quarantine', row.storageRef))
-        ? 'pending'
-        : 'missing';
+  private viewOf(row: LogoRow): LogoView {
+    const status: LogoStatus = (LOGO_STATUSES as readonly string[]).includes(row.scanStatus)
+      ? (row.scanStatus as LogoStatus)
+      : 'pending';
     return {
       status,
       fileName: row.fileName,
@@ -322,8 +312,8 @@ export class OrgLogoService {
     };
   }
 
-  /** Points the public page at the stable logo route (or clears it). */
-  private async writeLogoUrl(account: LogoAccount, logoUrl: string | null): Promise<void> {
+  /** Points the public page at the stable logo route (or clears it). Also used by LogoScanService. */
+  async writeLogoUrl(account: Pick<LogoAccount, 'kind' | 'accountId'>, logoUrl: string | null): Promise<void> {
     try {
       if (account.kind === 'organization') {
         await this.prisma.organization.updateMany({
@@ -340,27 +330,6 @@ export class OrgLogoService {
       // The page keeps its initial tile; the logo is still stored and safe.
       this.logger.error(`Setting the page logo URL failed: ${(error as Error).message}`);
     }
-  }
-
-  /** Runs the scanner over the quarantined object and moves it accordingly. */
-  private async scan(storageRef: string): Promise<ScanVerdict> {
-    let verdict: ScanVerdict;
-    try {
-      verdict = await this.scanner.scan(await this.storage.read('quarantine', storageRef));
-    } catch (error) {
-      this.logger.warn(`Malware scan could not run: ${(error as Error).message}`);
-      return 'unavailable';
-    }
-
-    try {
-      if (verdict === 'clean') await this.storage.move(storageRef, 'quarantine', 'clean');
-      if (verdict === 'infected') await this.storage.move(storageRef, 'quarantine', 'infected');
-    } catch (error) {
-      this.logger.error(`Moving a scanned object failed: ${(error as Error).message}`);
-      if (verdict === 'clean') return 'unavailable';
-      await this.storage.remove('quarantine', storageRef).catch(() => undefined);
-    }
-    return verdict;
   }
 
   private async discardObject(storageRef: string): Promise<void> {

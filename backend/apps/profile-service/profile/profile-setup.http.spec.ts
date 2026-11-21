@@ -20,6 +20,7 @@ import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { REDIS_CLIENT } from '../../../libs/cache/redis.constants';
 import { RedisModule } from '../../../libs/cache/redis.module';
 import { ProfileModule } from './profile.module';
+import { ResumeScanService } from './resume/resume-scan.service';
 
 const describeStack = describeWithDatabaseAndRedis('Profile setup');
 
@@ -264,7 +265,12 @@ describeStack('Profile setup (HTTP)', () => {
       expect(first.body.file).toMatchObject({
         fileName: 'cv.txt',
         sizeBytes: RESUME.length,
+        scanStatus: 'pending',
       });
+      // Not served until the background scan (async container) clears it.
+      await as(tokenA).get('/api/profile/resume/file').expect(409);
+      await app.get(ResumeScanService).scanDue(500);
+      expect((await as(tokenA).get('/api/profile/resume').expect(200)).body.file.scanStatus).toBe('clean');
 
       const file = await as(tokenA).get('/api/profile/resume/file').expect(200);
       expect(file.headers['content-type']).toMatch(/^text\/plain/);

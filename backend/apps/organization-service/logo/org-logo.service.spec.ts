@@ -1,11 +1,7 @@
 import { Readable } from 'node:stream';
 
 import { describe, expect, it, jest, beforeEach } from '@jest/globals';
-import {
-  ForbiddenException,
-  NotFoundException,
-  UnprocessableEntityException,
-} from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 
 import { OrgLogoService } from './org-logo.service';
 
@@ -43,8 +39,6 @@ describe('OrgLogoService', () => {
     list: fn(),
   };
 
-  const scanner = { scan: fn() };
-
   const prisma = {
     user: { findFirst: user },
     orgMember: { findFirst: orgMember },
@@ -59,7 +53,7 @@ describe('OrgLogoService', () => {
       deleteMany: fn(),
     },
   };
-  const service = new OrgLogoService(prisma as any, audit as any, storage as any, scanner as any);
+  const service = new OrgLogoService(prisma as any, audit as any, storage as any);
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -83,7 +77,6 @@ describe('OrgLogoService', () => {
       stored.delete(areaOf(area, key));
     });
 
-    scanner.scan.mockResolvedValue('unavailable');
     user.mockResolvedValue({ accountType: 'organization', accountState: 'active' });
     orgMember.mockResolvedValue({ org: ORG });
     institutionMember.mockResolvedValue(null);
@@ -104,47 +97,16 @@ describe('OrgLogoService', () => {
     prisma.orgLogo.deleteMany.mockResolvedValue({ count: 1 });
   });
 
-  it('stores the upload in quarantine and stays pending when the scanner is unavailable', async () => {
+  it('stores the upload in quarantine as pending and answers at once (the scan runs in the background)', async () => {
     const result = await service.upload(ORG_USER, pngFile());
 
     expect(result).toEqual({ status: 'pending' });
-    expect(scanner.scan).toHaveBeenCalledTimes(1);
+    expect([...stored.keys()].some((k) => k.startsWith('quarantine:'))).toBe(true);
+    // The public page points at the logo only once LogoScanService finds it clean.
     expect(organization.updateMany).not.toHaveBeenCalled();
     expect(audit.logAction).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'logo_upload', entityType: 'org_logo', actorId: ORG_USER }),
     );
-  });
-
-  it('goes live and points the public page at the logo when the scan is clean', async () => {
-    scanner.scan.mockResolvedValue('clean');
-
-    const result = await service.upload(ORG_USER, pngFile());
-
-    expect(result).toEqual({ status: 'clean' });
-    expect(organization.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { logoUrl: '/api/pages/organization/acme/logo' } }),
-    );
-  });
-
-  it('uses the institution route for an institution logo', async () => {
-    user.mockResolvedValue({ accountType: 'institution', accountState: 'active' });
-    orgMember.mockResolvedValue(null);
-    institutionMember.mockResolvedValue({ institution: INST });
-    scanner.scan.mockResolvedValue('clean');
-
-    await service.upload(INST_USER, pngFile());
-
-    expect(institution.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { logoUrl: '/api/pages/institution/city-college/logo' } }),
-    );
-  });
-
-  it('refuses an infected file, stores nothing live, and audits the refusal', async () => {
-    scanner.scan.mockResolvedValue('infected');
-
-    await expect(service.upload(ORG_USER, pngFile())).rejects.toBeInstanceOf(UnprocessableEntityException);
-    expect(prisma.orgLogo.upsert).not.toHaveBeenCalled();
-    expect(organization.updateMany).not.toHaveBeenCalled();
   });
 
   it('replaces the previous logo object once the new one is stored', async () => {
@@ -171,7 +133,7 @@ describe('OrgLogoService', () => {
     await expect(service.status(ORG_USER)).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('reports the stored logo as pending, clean, or missing', async () => {
+  it('reports the stored scan status, without asking storage', async () => {
     const row = {
       id: 'logo-1',
       storageRef: 'ref-1',
@@ -180,17 +142,11 @@ describe('OrgLogoService', () => {
       sizeBytes: 8,
       createdAt: new Date('2026-11-05T10:00:00.000Z'),
     };
-    prisma.orgLogo.findUnique.mockResolvedValue(row);
-
-    stored.set('quarantine:ref-1', new Set());
-    expect((await service.status(ORG_USER)).status).toBe('pending');
-
-    stored.delete('quarantine:ref-1');
-    stored.set('clean:ref-1', new Set());
-    expect((await service.status(ORG_USER)).status).toBe('clean');
-
-    stored.delete('clean:ref-1');
-    expect((await service.status(ORG_USER)).status).toBe('missing');
+    for (const scanStatus of ['pending', 'clean', 'infected', 'failed']) {
+      prisma.orgLogo.findUnique.mockResolvedValue({ ...row, scanStatus });
+      expect((await service.status(ORG_USER)).status).toBe(scanStatus);
+    }
+    expect(storage.exists).not.toHaveBeenCalled();
   });
 
   it('deletes the logo, its stored object, and the public URL, and audits it', async () => {
@@ -227,13 +183,14 @@ describe('OrgLogoService', () => {
       sizeBytes: 8,
       createdAt: new Date('2026-11-05T10:00:00.000Z'),
     };
-    prisma.orgLogo.findUnique.mockResolvedValue(row);
     organization.findFirst.mockResolvedValue(ORG);
 
-    stored.set('quarantine:ref-1', new Set());
+    prisma.orgLogo.findUnique.mockResolvedValue({ ...row, scanStatus: 'pending' });
+    await expect(service.publicLogo('organization', 'acme')).rejects.toBeInstanceOf(NotFoundException);
+    prisma.orgLogo.findUnique.mockResolvedValue({ ...row, scanStatus: 'infected' });
     await expect(service.publicLogo('organization', 'acme')).rejects.toBeInstanceOf(NotFoundException);
 
-    stored.delete('quarantine:ref-1');
+    prisma.orgLogo.findUnique.mockResolvedValue({ ...row, scanStatus: 'clean' });
     stored.set('clean:ref-1', new Set());
     const file = await service.publicLogo('organization', 'acme');
     expect(file).toMatchObject({ fileName: 'logo.png', contentType: 'image/png', sizeBytes: 8 });

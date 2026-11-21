@@ -13,10 +13,9 @@ import { displayMessage } from '@/shared/api-client/user-message';
 
 /**
  * The organisation or institution logo. Upload, status, remove. The bytes go
- * through the same security scan as attachments before anything is shown, and
- * the scanner does not exist yet - so a stored logo stays pending, the badge
- * on the public page stays the initials, and that is stated here once for
- * honesty. Institutions and organisations both get this card on Settings →
+ * through the same virus check as attachments (in the background, usually a
+ * few seconds) before anything is shown; until then the public page shows the
+ * initials. Institutions and organisations both get this card on Settings →
  * Account.
  */
 
@@ -113,7 +112,7 @@ export default function LogoCard() {
 
       {view.status === 'pending' ? (
         <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          Waiting for the security scan — your page keeps showing the initials until it is approved.
+          Checking for viruses… Your page shows the initials until then.
         </p>
       ) : null}
       {view.status === 'clean' ? (
@@ -121,9 +120,14 @@ export default function LogoCard() {
           Live — your logo is on the page.
         </p>
       ) : null}
-      {view.status === 'missing' ? (
+      {view.status === 'infected' ? (
         <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
-          The stored logo is missing. Upload it again.
+          Failed the virus check. Upload another file.
+        </p>
+      ) : null}
+      {view.status === 'failed' ? (
+        <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+          Could not be checked. Upload it again.
         </p>
       ) : null}
 

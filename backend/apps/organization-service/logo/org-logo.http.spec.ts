@@ -26,6 +26,7 @@ import { RedisModule } from '../../../libs/cache/redis.module';
 import { AuditModule } from '../../../libs/audit/audit.module';
 import { AuthModule } from '../../identity-service/auth/auth.module';
 import { SessionService } from '../../identity-service/auth/session/session.service';
+import { LogoScanService } from './logo-scan.service';
 
 /**
  * The logo pipeline over real HTTP (Postgres + Redis + a programmable
@@ -157,6 +158,8 @@ describeStack('Organisation and institution logos over HTTP (Phase 4)', () => {
   }, 60000);
 
   const api = () => request(app.getHttpServer());
+  /** What the async worker does every 2 seconds. */
+  const scanNow = () => app.get(LogoScanService).scanDue(500);
   const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 
   it('uploads a logo, keeps it pending while the scanner is unavailable, then goes live when the scan is clean', async () => {
@@ -181,14 +184,19 @@ describeStack('Organisation and institution logos over HTTP (Phase 4)', () => {
       .attach('file', GIF, { filename: 'logo.gif', contentType: 'image/gif' })
       .expect(400);
 
-    // When a scanner can look at it, the same upload flow goes live.
+    // The scanner is down: the background scan keeps it pending.
+    await scanNow();
+    expect((await api().get('/api/org/logo').set(bearer(orgUser.token)).expect(200)).body.status).toBe('pending');
+
+    // When the scanner can look at it, the same upload goes live.
     verdict = 'clean';
     const second = await api()
       .post('/api/org/logo')
       .set(bearer(orgUser.token))
       .attach('file', PNG, { filename: 'logo.png', contentType: 'image/png' })
       .expect(201);
-    expect(second.body).toEqual({ status: 'clean' });
+    expect(second.body).toEqual({ status: 'pending' });
+    await scanNow();
 
     const live = await api().get(`/api/pages/organization/logo-org-${suffix}/logo`)
       .set(bearer(orgUser.token))
@@ -210,6 +218,7 @@ describeStack('Organisation and institution logos over HTTP (Phase 4)', () => {
       .set(bearer(instUser.token))
       .attach('file', PNG, { filename: 'college.png', contentType: 'image/png' })
       .expect(201);
+    await scanNow();
 
     const status = await api()
       .get('/api/org/logo')
@@ -248,6 +257,19 @@ describeStack('Organisation and institution logos over HTTP (Phase 4)', () => {
       .expect(403);
   });
 
+  it('an infected logo is never shown and says so to its admin', async () => {
+    verdict = 'infected';
+    await api()
+      .post('/api/org/logo')
+      .set(bearer(orgUser.token))
+      .attach('file', PNG, { filename: 'bad.png', contentType: 'image/png' })
+      .expect(201);
+    await scanNow();
+
+    expect((await api().get('/api/org/logo').set(bearer(orgUser.token)).expect(200)).body.status).toBe('infected');
+    await api().get(`/api/pages/organization/logo-org-${suffix}/logo`).set(bearer(orgUser.token)).expect(404);
+  });
+
   it('deletes the logo: status 204, the public route then 404s', async () => {
     verdict = 'clean';
     await api()
@@ -255,6 +277,7 @@ describeStack('Organisation and institution logos over HTTP (Phase 4)', () => {
       .set(bearer(orgUser.token))
       .attach('file', PNG, { filename: 'logo2.png', contentType: 'image/png' })
       .expect(201);
+    await scanNow();
 
     await api()
       .delete('/api/org/logo')

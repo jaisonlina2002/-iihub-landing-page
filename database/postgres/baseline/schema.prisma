@@ -377,6 +377,12 @@ model OrgLogo {
   sizeBytes    Int      @map("size_bytes")
   uploadedBy   String   @map("uploaded_by") @db.Uuid
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  /// pending | clean | infected | failed (libs/storage/scan-queue.ts). CHECK
+  /// and partial indexes in the migration.
+  scanStatus   String    @default("pending") @map("scan_status") @db.VarChar(10)
+  scanAttempts Int       @default(0) @map("scan_attempts") @db.SmallInt
+  nextScanAt   DateTime  @default(now()) @map("next_scan_at") @db.Timestamptz
+  scannedAt    DateTime? @map("scanned_at") @db.Timestamptz
 
   uploader User @relation(fields: [uploadedBy], references: [id])
   @@unique([accountType, accountId])
@@ -424,6 +430,11 @@ model UserResume {
   // Whether a malware scanner has cleared the file. The same rule as a post
   // attachment: a file no scanner has cleared is never served.
   scanStatus  String   @default("pending") @map("scan_status") @db.VarChar(20)
+  /// Background scan queue (libs/storage/scan-queue.ts): pending | clean |
+  /// infected | failed; infected and failed rows go 30 days after scanned_at.
+  scanAttempts Int       @default(0) @map("scan_attempts") @db.SmallInt
+  nextScanAt   DateTime  @default(now()) @map("next_scan_at") @db.Timestamptz
+  scannedAt    DateTime? @map("scanned_at") @db.Timestamptz
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@map("user_resumes")

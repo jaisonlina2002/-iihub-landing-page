@@ -57,7 +57,7 @@ describe('LogoCard', () => {
 
     await waitFor(() => expect(mockedUpload).toHaveBeenCalledTimes(1));
     expect(mockedUpload.mock.calls[0][0].name).toBe('logo.png');
-    expect(await screen.findByText(/Waiting for the security scan/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Checking for viruses/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Replace logo' })).toBeInTheDocument();
   });
 
@@ -100,7 +100,7 @@ describe('LogoCard', () => {
     mockedDelete.mockResolvedValue(undefined);
     render(<LogoCard />);
 
-    expect(await screen.findByText(/Waiting for the security scan/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Checking for viruses/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Remove logo' }));
     expect(mockedDelete).not.toHaveBeenCalled();
 
@@ -119,11 +119,11 @@ describe('LogoCard', () => {
     expect(screen.getByRole('button', { name: 'Replace logo' })).toBeInTheDocument();
   });
 
-  it('names a missing stored file honestly', async () => {
-    mockedStatus.mockResolvedValue({ status: 'missing' });
+  it('says plainly when the logo failed the virus check', async () => {
+    mockedStatus.mockResolvedValue({ status: 'infected' });
     render(<LogoCard />);
 
-    expect(await screen.findByText(/The stored logo is missing/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Failed the virus check/i)).toBeInTheDocument();
   });
 
   it('surfaces a load failure with a retry that works', async () => {

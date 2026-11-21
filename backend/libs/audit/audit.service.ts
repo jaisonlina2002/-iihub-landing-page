@@ -102,6 +102,10 @@ export const USER_ACTIONS = [
   // file could not be scanned. The row and file are deleted 30 days later.
   'attachment_infected',
   'attachment_scan_failed',
+  'resume_infected',
+  'resume_scan_failed',
+  'logo_infected',
+  'logo_scan_failed',
   'document_access_request',
   'document_access_approve',
   'document_access_reject',

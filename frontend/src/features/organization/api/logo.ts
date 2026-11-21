@@ -10,7 +10,7 @@ import { safeServerText } from '../../../shared/api-client/user-message';
 export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
 
 export interface LogoView {
-  status: 'pending' | 'clean' | 'not_set' | 'missing';
+  status: 'pending' | 'clean' | 'not_set' | 'infected' | 'failed';
   fileName?: string;
   contentType?: string;
   sizeBytes?: number;

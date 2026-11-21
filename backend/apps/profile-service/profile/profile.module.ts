@@ -7,6 +7,7 @@ import { ProfileController } from './profile.controller';
 import { ProfileService } from './profile.service';
 import { ResumeFileBackfillService } from './resume/resume-file-backfill.service';
 import { ResumeService } from './resume/resume.service';
+import { ResumeScanService, ResumeScanWorker } from './resume/resume-scan.service';
 
 /**
  * M2-4-05. The session guard is global (AuthModule's APP_GUARD), so the
@@ -19,6 +20,6 @@ import { ResumeService } from './resume/resume.service';
 @Module({
   imports: [AffiliationsModule, StorageModule, MediaStoreModule],
   controllers: [ProfileController],
-  providers: [ProfileService, ResumeService, ResumeFileBackfillService],
+  providers: [ProfileService, ResumeService, ResumeFileBackfillService, ResumeScanService, ResumeScanWorker],
 })
 export class ProfileModule {}
