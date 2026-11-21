@@ -452,6 +452,20 @@ export class MediaAssetsService {
    * was deleted, then the rows. Also clears rejected rows after a day.
    */
   async purge(): Promise<number> {
+    // Post pictures no live post uses (never attached, taken off, or the post
+    // was deleted) are released after a day, so a half-written draft does not
+    // lose a picture the person is still placing.
+    await this.prisma.$executeRaw`
+      UPDATE media_assets m SET status = 'deleted', deleted_at = now()
+       WHERE m.id IN (
+         SELECT a.id FROM media_assets a
+          WHERE a.purpose = 'post-image' AND a.status = 'ready'
+            AND a.processed_at < now() - interval '1 day'
+            AND NOT EXISTS (
+              SELECT 1 FROM post_images pi JOIN posts p ON p.id = pi.post_id
+               WHERE pi.asset_id = a.id AND p.deleted_at IS NULL)
+          ORDER BY a.processed_at
+          LIMIT ${PURGE_BATCH})`;
     const rows = await this.prisma.$queryRaw<Array<{ id: string; purpose: string }>>`
       SELECT id, purpose FROM media_assets
        WHERE (status = 'deleted' OR owner_user_id IS NULL

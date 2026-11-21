@@ -1,3 +1,6 @@
+import { MediaStoreModule } from '../media-store/media-store.module';
+import { PostImagesController } from './images/post-images.controller';
+import { PostImagesService } from './images/post-images.service';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 
@@ -33,6 +36,7 @@ import { NdaService } from './nda/nda.service';
     AuthModule, // RbacService for account ownership
     RateLimitModule, // UploadRateLimitGuard
     StorageModule,
+    MediaStoreModule, // MEDIA_CONFIG for post picture links
     NotificationsModule,
     AlertsModule,
     RelationshipsModule,
@@ -61,7 +65,7 @@ import { NdaService } from './nda/nda.service';
       },
     }),
   ],
-  controllers: [PostsController, PostAttachmentsController, DocumentAccessController, NdaController],
+  controllers: [PostsController, PostAttachmentsController, DocumentAccessController, NdaController, PostImagesController],
   providers: [
     PostsService,
     PostAccessService,
@@ -69,9 +73,10 @@ import { NdaService } from './nda/nda.service';
     AttachmentCleanupService,
     DocumentAccessService,
     NdaService,
+    PostImagesService,
   ],
   // NdaService is exported so the feed module can gate a post's body and
   // files on the viewer's agreement (objective #5).
-  exports: [PostAttachmentsService, NdaService],
+  exports: [PostAttachmentsService, NdaService, PostImagesService],
 })
 export class PostModule {}

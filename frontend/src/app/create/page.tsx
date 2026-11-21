@@ -6,6 +6,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import AppShell from "@/shared/layout/AppShell";
 import { CreateRouteSkeleton, PostFormSkeleton, PostTypesSkeleton } from "@/shared/layout/PageSkeletons";
 import AttachmentUploader from "@/features/post/components/create/AttachmentUploader";
+import PostImagesUploader from "@/features/post/components/create/PostImagesUploader";
 import { Icon } from "@/features/landing/icons";
 import { getErrorMessage } from "@/shared/api-client/client";
 import {
@@ -1117,6 +1118,15 @@ function CreatePostForm() {
             {/* Patent readiness - the ten points of the invention disclosure
                 form, asked the moment "Ready for patent" is chosen. The live
                 score advises open source when almost nothing can be answered. */}
+            {/* The post's pictures: up to 5, in order, with captions and alt text.
+                Uploaded as pictures, so the server re-encodes them and removes
+                location data (unlike an image attached as a file). */}
+            {step === 3 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
+                <PostImagesUploader postId={draft?.id ?? null} />
+              </div>
+            ) : null}
+
             {step === 3 && selectedType && readyForPatent ? (
               <section
                 aria-labelledby="readiness-heading"

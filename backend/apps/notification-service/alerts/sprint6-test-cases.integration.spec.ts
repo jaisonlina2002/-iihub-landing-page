@@ -91,8 +91,13 @@ describeDb('Sprint 6 custom-alert test cases (real database)', () => {
     await matcher.run(p1);
     await matcher.run(p2);
 
-    expect(await prisma.alertMatch.findMany({ where: { ruleId: made.id }, select: { postId: true } })).toEqual([{ postId: p2 }]);
-    expect((await customMatches(sub)).map((n) => n.entityId)).toEqual([p2]);
+    // Only this test's two posts are judged: other suites publish job openings
+    // into the same database, and this broad alert may match those too.
+    const mine = [p1, p2];
+    expect(
+      await prisma.alertMatch.findMany({ where: { ruleId: made.id, postId: { in: mine } }, select: { postId: true } }),
+    ).toEqual([{ postId: p2 }]);
+    expect((await customMatches(sub)).map((n) => n.entityId).filter((id) => mine.includes(id as string))).toEqual([p2]);
   });
 
   it('TC_NOTIF_015: running the matcher twice gives one match row and one notification', async () => {
@@ -105,7 +110,7 @@ describeDb('Sprint 6 custom-alert test cases (real database)', () => {
     await matcher.run(postId);
 
     expect(await prisma.alertMatch.count({ where: { ruleId: made.id, postId } })).toBe(1);
-    expect(await customMatches(sub)).toHaveLength(1);
+    expect((await customMatches(sub)).filter((n) => n.entityId === postId)).toHaveLength(1);
   });
 
   it('TC_NOTIF_015: two workers at once still give one match row, one notification and one unread count', async () => {
@@ -118,7 +123,7 @@ describeDb('Sprint 6 custom-alert test cases (real database)', () => {
     await Promise.all([matcher.run(postId), matcher.run(postId)]);
 
     expect(await prisma.alertMatch.count({ where: { ruleId: made.id, postId } })).toBe(1);
-    expect(await customMatches(sub)).toHaveLength(1);
+    expect((await customMatches(sub)).filter((n) => n.entityId === postId)).toHaveLength(1);
     expect(adjustUnread.mock.calls.filter(([id]) => id === sub)).toHaveLength(1);
   });
 
@@ -146,7 +151,8 @@ describeDb('Sprint 6 custom-alert test cases (real database)', () => {
     // Worker 1 claims the job (lease set, attempt counted) and dies before finishing.
     await prisma.$executeRaw`UPDATE alert_match_jobs SET attempts = attempts + 1, next_attempt_at = now() + make_interval(mins => ${JOB_LEASE_MINUTES}) WHERE post_id = ${postId}::uuid`;
     await matcher.drain(5000);
-    expect(await prisma.alertMatch.count({ where: { ruleId: made.id } })).toBe(0);
+    // Only this test's post: drain() also finishes other suites' jobs.
+    expect(await prisma.alertMatch.count({ where: { ruleId: made.id, postId } })).toBe(0);
     expect(await prisma.alertMatchJob.findUnique({ where: { postId } })).toMatchObject({ status: 'pending', attempts: 1 });
 
     // The lease ends: another worker finishes it, and a further run does not repeat it.
@@ -155,6 +161,6 @@ describeDb('Sprint 6 custom-alert test cases (real database)', () => {
     await matcher.drain(5000);
     expect(await prisma.alertMatchJob.findUnique({ where: { postId } })).toMatchObject({ status: 'done', attempts: 2 });
     expect(await prisma.alertMatch.count({ where: { ruleId: made.id, postId } })).toBe(1);
-    expect(await customMatches(sub)).toHaveLength(1);
+    expect((await customMatches(sub)).filter((n) => n.entityId === postId)).toHaveLength(1);
   });
 });

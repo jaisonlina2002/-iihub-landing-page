@@ -65,10 +65,23 @@ function FileCount({ count }: { count: number }) {
 
 export default function PostMedia({ post }: { post: FeedPost }) {
   const list = attachmentsOf(post);
+  // Post pictures (uploaded as pictures: scanned, re-encoded, location data
+  // removed) come first, in the author's order, with captions and alt text.
+  const pictures = (post.images ?? []).map((image, index) => ({
+    id: image.assetId,
+    fileName: image.caption || `Picture ${index + 1}`,
+    src: image.url,
+    fullSrc: image.urls['1600'] ?? image.url,
+    alt: image.altText,
+    caption: image.caption,
+  }));
 
   if (list) {
     // An "on request" picture is not served to readers, so it is counted as a file.
-    const images = list.filter((a) => a.clean && isImageAttachment(a) && a.access !== "on_request");
+    const images = [
+      ...pictures,
+      ...list.filter((a) => a.clean && isImageAttachment(a) && a.access !== "on_request"),
+    ];
     const docs = list.filter((a) => !isImageAttachment(a) || a.access === "on_request");
     // Anything displayable is drawn here; nothing left (every file still
     // waiting for the scan) falls through to the cover and the count below.
@@ -81,6 +94,8 @@ export default function PostMedia({ post }: { post: FeedPost }) {
       );
     }
   }
+
+  if (pictures.length > 0) return <PostImages postId={post.id} images={pictures} title={post.title} />;
 
   // No list from an older server, or nothing displayable in it: the cover
   // picture and a file count, as before.

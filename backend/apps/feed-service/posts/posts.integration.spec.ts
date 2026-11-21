@@ -1058,6 +1058,7 @@ describeStack('Post catalog and credit check over HTTP (M2-5-PST-02)', () => {
         'excerpt',
         'gated', // the NDA gate's public state (objective #5), never the protected body/files
         'id',
+        'images', // the post's pictures: signed display links, caption, alt text - no storage path
         'mine',
         'ndaState', // this reader's NDA state: none | pending | revoked | approved | owner
         'postType',

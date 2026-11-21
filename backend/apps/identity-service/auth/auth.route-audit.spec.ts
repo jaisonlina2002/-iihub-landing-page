@@ -1,3 +1,4 @@
+import { PostImagesController } from '../../post-service/post/images/post-images.controller';
 import { MediaPublicController } from '../../media-service/media-store/media-public.controller';
 import { MediaController } from '../../media-service/media-store/media.controller';
 import fs from 'node:fs';
@@ -133,6 +134,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'org-logo.controller.ts', controller: OrgLogoController },
   { file: 'media.controller.ts', controller: MediaController },
   { file: 'media-public.controller.ts', controller: MediaPublicController },
+  { file: 'post-images.controller.ts', controller: PostImagesController },
   { file: 'applications.controller.ts', controller: ApplicationsController },
   { file: 'auth.controller.ts', controller: AuthController },
   { file: 'notifications.controller.ts', controller: NotificationsController },
@@ -252,6 +254,9 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /media/:folder/:a/:b/:id/:version/:file': 'public',
   // The media host's signature check (Caddy forward_auth); one HMAC, no data.
   'GET /media/verify': 'public',
+  // A post's pictures (order, captions): only someone who manages the post.
+  'GET /api/posts/:postId/images/': 'session',
+  'PUT /api/posts/:postId/images/': 'session',
   // M2-5-PST-05: drafts and publish. Signed-in only here; the service resolves the
   // posting account from the session and answers 404 for another account's post.
   'POST /api/posts/drafts': 'session',

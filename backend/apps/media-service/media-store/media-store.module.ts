@@ -114,6 +114,6 @@ export function imageProcessorFrom(config: ConfigService): ImageProcessor {
     MediaAssetsService,
     MediaWorkerService,
   ],
-  exports: [MEDIA_STORE, MediaAssetsService, KEY_PROVIDER, MEDIA_URL_SIGNER],
+  exports: [MEDIA_STORE, MEDIA_CONFIG, MediaAssetsService, KEY_PROVIDER, MEDIA_URL_SIGNER],
 })
 export class MediaStoreModule {}

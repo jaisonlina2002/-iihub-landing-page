@@ -11,6 +11,7 @@ Calls to post-service: posts, drafts, attachments, document access, NDAs, applic
 | `drafts.ts` | Exports `ServerPost`, `DraftInput`, `DraftUpdateInput`, `PublishResult`, `DraftCallFailure`... |
 | `nda.ts` | Exports `NdaStatus`, `NdaInboxItem`, `NdaInboxPage`, `signNda`, `fetchNdaInbox`... |
 | `post-attachments.ts` | Exports `PostAttachment`, `isNetworkFailure`, `listPostAttachments`, `uploadPostAttachment`, `removePostAttachment` |
+| `post-images.ts` | A post's pictures: read, save (order, captions, alt text); limits `POST_IMAGES_MAX`, `POST_IMAGE_CAPTION_MAX`. |
 | `posts.ts` | Exports `fetchPostCatalog`, `fetchCreditCheck` |
 | `posts.types.ts` | Contract types (docs/api/M2-5-PST-02-api-contract.md). |
 

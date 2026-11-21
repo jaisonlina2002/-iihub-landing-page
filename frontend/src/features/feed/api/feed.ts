@@ -137,6 +137,12 @@ export interface FeedPost {
    */
   attachments?: FeedAttachment[];
   /**
+   * The post's pictures in the author's order (at most 5): re-encoded display
+   * sizes on the media host, with caption and alt text. Absent on older
+   * servers; then the card draws image attachments as before.
+   */
+  images?: FeedPostImage[];
+  /**
    * True when the reader wrote this post: the server's own
    * `currentUserId === post.authorId`, decided where both ids exist (the feed
    * never carries either id). Only then does the card offer Edit Project.
@@ -428,6 +434,7 @@ export function parsePost(raw: unknown): FeedPost | null {
     attachmentCount: typeof r['attachmentCount'] === 'number' && r['attachmentCount'] > 0 ? Math.floor(r['attachmentCount']) : 0,
     coverId: typeof r['coverId'] === 'string' && r['coverId'] !== '' ? r['coverId'] : null,
     attachments: parseAttachments(r['attachments']),
+    images: parsePostImages(r['images']),
     // Absent (undefined) on an older server, so every post reads as not mine
     // and nobody but the author is ever offered Edit.
     mine: r['mine'] === undefined ? undefined : r['mine'] === true,
@@ -587,4 +594,40 @@ export async function fetchFeedCounts(): Promise<FeedCounts | null> {
   } catch {
     return null;
   }
+}
+
+/** One post picture as the feed sends it. */
+export interface FeedPostImage {
+  assetId: string;
+  url: string;
+  urls: Record<string, string>;
+  caption: string | null;
+  altText: string | null;
+  width: number | null;
+  height: number | null;
+}
+
+/** The feed's `images`, read defensively: anything malformed is dropped, an https link is required. */
+export function parsePostImages(raw: unknown): FeedPostImage[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw.flatMap((item): FeedPostImage[] => {
+    if (!item || typeof item !== 'object') return [];
+    const i = item as Record<string, unknown>;
+    if (typeof i.assetId !== 'string' || typeof i.url !== 'string' || !/^https?:\/\//.test(i.url)) return [];
+    const urls: Record<string, string> = {};
+    if (i.urls && typeof i.urls === 'object') {
+      for (const [k, v] of Object.entries(i.urls as Record<string, unknown>)) if (typeof v === 'string') urls[k] = v;
+    }
+    return [
+      {
+        assetId: i.assetId,
+        url: i.url,
+        urls,
+        caption: typeof i.caption === 'string' ? i.caption : null,
+        altText: typeof i.altText === 'string' ? i.altText : null,
+        width: typeof i.width === 'number' ? i.width : null,
+        height: typeof i.height === 'number' ? i.height : null,
+      },
+    ].slice(0, 5);
+  });
 }
