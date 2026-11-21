@@ -3,13 +3,15 @@
 # every 5 minutes (i2hub-alert.timer); by hand:
 #
 #   sudo i2hub-alert          run the checks now (sends only what is new)
-#   sudo i2hub-alert test     send a test email
+#   sudo i2hub-alert test     send a test email ("emails work")
 #   sudo i2hub-alert test-all send one sample of every alert, marked TEST
 #   sudo i2hub-alert status   show the checks without sending anything
 #
 # Checks: disk use (main, media, CI area) at 70% warning / 85% critical,
 # every I2HUB container running and healthy, the virus scanner (clamd on the
-# server) running with fresh signatures, the site and API answering, memory. A problem sends ONE email, then at most one reminder a day while it
+# server) running with fresh signatures, the site and API answering, memory.
+# Emails are in plain words (i2hub-alert-mail.py): what is wrong, what it
+# means for users, what to do. A problem sends ONE email, then at most one reminder a day while it
 # lasts, and an "OK again" email when it is fixed. Container, scanner and site
 # checks must fail twice in a row (10 minutes) before they alert, so a deploy does not.
 #
@@ -33,30 +35,30 @@ ALERT_FROM=alert@i2hub.in
 [[ -f $CONF ]] && . "$CONF"
 HOST=$(hostname)
 
-send_mail() { # subject, text body
-  local url key
+MAILER=/usr/local/sbin/i2hub-alert-mail.py
+
+# Items on stdin, one per line: kind|level|key|message (kind: new, still,
+# fixed). i2hub-alert-mail.py turns them into a plain-words email. TEST=1
+# marks a sample.
+send_items() {
+  local url key mail body code
   url=$(envval CPASS_API_URL); key=$(envval CPASS_CLIENT_SECRET)
   [[ -n $url && -n $key ]] || { logger -t i2hub-alert "mail not configured (CPASS_API_URL / CPASS_CLIENT_SECRET)"; return 1; }
   [[ $url =~ ^https?:// ]] || url="https://$url"
   [[ $key == Zoho-* ]] || key="Zoho-enczapikey $key"
-  local body
-  body=$(SUBJECT="$1" TEXT="$2" TO="$ALERT_TO" FROM="$ALERT_FROM" python3 - <<'P'
-import html, json, os
+  mail=$(SITE="$(envval WEB_HOST)" HOST="$HOST" WHEN="$(TZ=Asia/Kolkata date '+%d %b %Y, %H:%M IST')" TEST="${TEST:-}" python3 "$MAILER") || return 1
+  body=$(MAIL="$mail" TO="$ALERT_TO" FROM="$ALERT_FROM" python3 - <<'P'
+import json, os
+m = json.loads(os.environ["MAIL"])
 to = [{"email_address": {"address": a.strip()}} for a in os.environ["TO"].split(",") if a.strip()]
-text = os.environ["TEXT"]
-print(json.dumps({
-    "from": {"address": os.environ["FROM"], "name": "I2HUB server alerts"},
-    "to": to,
-    "subject": os.environ["SUBJECT"],
-    "textbody": text,
-    "htmlbody": "<pre style=\"font:14px/1.5 monospace\">" + html.escape(text) + "</pre>",
-}))
+print(json.dumps({"from": {"address": os.environ["FROM"], "name": "I2HUB server alerts"}, "to": to,
+                  "subject": m["subject"], "textbody": m["text"], "htmlbody": m["html"]}))
 P
 )
-  local code
   code=$(curl -sS -o "$STATE/last-response" -w '%{http_code}' --max-time 20 -X POST "${url%/}/v1.1/email" \
     -H "Authorization: $key" -H 'Content-Type: application/json' -H 'Accept: application/json' --data-binary "$body")
-  if [[ $code =~ ^2 ]]; then logger -t i2hub-alert "sent: $1"; return 0; fi
+  local subject; subject=$(MAIL="$mail" python3 -c 'import json,os; print(json.loads(os.environ["MAIL"])["subject"])')
+  if [[ $code =~ ^2 ]]; then logger -t i2hub-alert "sent: $subject"; return 0; fi
   logger -t i2hub-alert "send failed ($code): $(head -c 200 "$STATE/last-response")"; return 1
 }
 
@@ -118,42 +120,29 @@ if [[ ${1:-} == status ]]; then
   exit 0
 fi
 if [[ ${1:-} == test ]]; then
-  send_mail "[I2HUB $HOST] Test alert" "This is a test from i2hub-alert on $HOST at $(date -u '+%Y-%m-%d %H:%M UTC').
-If you can read this, server alerts reach $ALERT_TO.
-
-Current state:
-$(run_checks | cut -d'|' -f2- | sed 's/|/: /' | sed 's/^/  /' || true)$( [[ -z $(run_checks) ]] && echo '  All checks OK.')" && echo "Test email sent to $ALERT_TO." || { echo "Sending failed; see: journalctl -t i2hub-alert" >&2; exit 1; }
+  printf '' | send_items && echo "Test email sent to $ALERT_TO." || { echo "Sending failed; see: journalctl -t i2hub-alert" >&2; exit 1; }
   exit 0
 fi
-
-alert_body() { # lines...
-  printf 'Server %s, %s\n\n' "$HOST" "$(date -u '+%Y-%m-%d %H:%M UTC')"
-  printf '%s\n' "$@"
-  printf '\nLook:   ssh to the server, then: i2hub status / i2hub disk / i2hub logs <name>\nChecks: sudo i2hub-alert status\n'
-}
 
 # One sample of every alert, exactly as a real one looks, marked TEST. Nothing
 # on the server is changed.
 if [[ ${1:-} == test-all ]]; then
-  note="(TEST - this is a sample. Nothing is wrong on the server.)"
   samples=(
-    "PROBLEM: Disk / is 72% full (warning at 70%).|[warning] Disk / is 72% full (warning at 70%)."
-    "PROBLEM: Disk /srv/media is 88% full (critical at 85%).|[critical] Disk /srv/media is 88% full (critical at 85%)."
-    "PROBLEM: Container i2hub-core is exited.|[critical] Container i2hub-core is exited."
-    "PROBLEM: Container i2hub-async is running but unhealthy.|[critical] Container i2hub-async is running but unhealthy."
-    "PROBLEM: Only 9 of 10 containers are running.|[critical] Only 9 of 10 containers are running."
-    "PROBLEM: API https://$(envval API_HOST)/health answered 502.|[critical] API https://$(envval API_HOST)/health answered 502."
-    "PROBLEM: Website https://$(envval WEB_HOST) answered 000.|[critical] Website https://$(envval WEB_HOST) answered 000."
-    "PROBLEM: Virus scanner service clamav-daemon is inactive.|[critical] Virus scanner service clamav-daemon is inactive."
-    "PROBLEM: Memory is 93% used.|[warning] Memory is 93% used."
-    "Still a problem: Disk / is 72% full (warning at 70%).|[warning] Disk / is 72% full (warning at 70%). (still)"
-    "OK again|[ok] Resolved: Container i2hub-core is exited."
+    "new|critical|site:web|Website https://$(envval WEB_HOST) answered 000."
+    "new|critical|site:api|API https://$(envval API_HOST)/health answered 502."
+    "new|critical|container:i2hub-core|Container i2hub-core is exited."
+    "new|critical|container:i2hub-async|Container i2hub-async is running but unhealthy."
+    "new|critical|containers:count|Only 9 of 10 containers are running."
+    "new|critical|service:clamav-daemon|Virus scanner service clamav-daemon is inactive."
+    "new|warning|disk:/srv/runner|Disk /srv/runner is 72% full (warning at 70%)."
+    "new|critical|disk:/srv/media|Disk /srv/media is 88% full (critical at 85%)."
+    "new|warning|memory|Memory is 93% used."
+    "still|warning|disk:/|Disk / is 72% full (warning at 70%)."
+    "fixed|ok|container:i2hub-core|Container i2hub-core is exited."
   )
   ok=0
   for s in "${samples[@]}"; do
-    send_mail "[TEST] [I2HUB $HOST] ${s%%|*}" "$note
-
-$(alert_body "${s#*|}")" && ok=$((ok + 1))
+    printf '%s\n' "$s" | TEST=1 send_items && ok=$((ok + 1))
     sleep 2
   done
   echo "Sent $ok of ${#samples[@]} sample alerts to $ALERT_TO."
@@ -161,7 +150,7 @@ $(alert_body "${s#*|}")" && ok=$((ok + 1))
 fi
 
 now=$(date +%s)
-new=(); reminders=(); fixed=()
+items=()
 declare -A seen=()
 while IFS='|' read -r key level msg; do
   [[ -z $key ]] && continue
@@ -173,26 +162,25 @@ while IFS='|' read -r key level msg; do
     (( n < 2 )) && continue
   fi
   if [[ ! -f $f ]]; then
-    printf '%s|%s|%s\n' "$level" "$now" "$msg" > "$f"; new+=("[$level] $msg")
+    printf '%s|%s|%s|%s\n' "$level" "$now" "$key" "$msg" > "$f"; items+=("new|$level|$key|$msg")
   else
     IFS='|' read -r oldlevel sent _ < "$f"
-    if [[ $oldlevel != "$level" ]]; then printf '%s|%s|%s\n' "$level" "$now" "$msg" > "$f"; new+=("[$level] $msg")
-    elif (( now - sent >= REMIND_SECONDS )); then printf '%s|%s|%s\n' "$level" "$now" "$msg" > "$f"; reminders+=("[$level] $msg (still)")
+    if [[ $oldlevel != "$level" ]]; then printf '%s|%s|%s|%s\n' "$level" "$now" "$key" "$msg" > "$f"; items+=("new|$level|$key|$msg")
+    elif (( now - sent >= REMIND_SECONDS )); then printf '%s|%s|%s|%s\n' "$level" "$now" "$key" "$msg" > "$f"; items+=("still|$level|$key|$msg")
     fi
   fi
 done < <(run_checks)
 
-# Problems that are gone: "OK again", and forget the counters.
+# Problems that are gone: "Fixed", and forget the counters. State files from
+# before 22 Nov 2026 have no key field; their message is shown as it was.
 for f in "$STATE"/*; do
   [[ -f $f && $f != *.count && $f != */last-response ]] || continue
   [[ -n ${seen[$f]:-} ]] && continue
-  IFS='|' read -r _ _ msg < "$f"; fixed+=("[ok] Resolved: $msg"); rm -f "$f" "$f.count"
+  IFS='|' read -r _ _ k m < "$f"
+  [[ -z $m ]] && { m=$k; k=; }
+  items+=("fixed|ok|$k|$m"); rm -f "$f" "$f.count"
 done
 for c in "$STATE"/*.count; do [[ -f $c && -z ${seen[${c%.count}]:-} ]] && rm -f "$c"; done
 
-items=("${new[@]}" "${reminders[@]}" "${fixed[@]}")
 (( ${#items[@]} == 0 )) && exit 0
-if (( ${#new[@]} > 0 )); then subject="[I2HUB $HOST] PROBLEM: ${new[0]#\[*\] }"
-elif (( ${#reminders[@]} > 0 )); then subject="[I2HUB $HOST] Still a problem: ${reminders[0]#\[*\] }"
-else subject="[I2HUB $HOST] OK again"; fi
-send_mail "$subject" "$(alert_body "${items[@]}")" || true
+printf '%s\n' "${items[@]}" | send_items || true

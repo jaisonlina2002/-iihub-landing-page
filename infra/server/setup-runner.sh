@@ -14,8 +14,13 @@
 #   - account `runner`: no password, no sudo, not in the docker group.
 #   - its OWN rootless Docker (data in /srv/runner/docker): it cannot see,
 #     stop or reuse the site's containers.
-#   - /srv/runner is a fixed 40 GB file: CI can fill only that, never the disk.
-#   - CPU 2 / memory 7 GB / no swap for everything the account starts.
+#   - /srv/runner is a 40 GB file used as a LIMIT, not a reservation: it takes
+#     space only for what CI has stored and gives it back as soon as CI deletes
+#     it (mount option discard). CI can fill only that, never the disk.
+#   - CPU 2 / memory 7 GB / no swap for everything the account starts: a
+#     ceiling, not a reservation. The account's Docker engine runs only while a
+#     job runs (started by the job-start hook, stopped by the job-end hook);
+#     between jobs only the GitHub listener (~150 MB) waits for work.
 #   - firewall: the account cannot reach Docker or private networks, where the
 #     site's databases and API listen.
 #   - before and after every job, its containers, networks and volumes are
@@ -51,13 +56,19 @@ chmod 750 "/home/$RUNNER_USER"
 grep -q "^$RUNNER_USER:" /etc/subuid || usermod --add-subuids 200000-265535 --add-subgids 200000-265535 "$RUNNER_USER"
 U=$(id -u "$RUNNER_USER")
 
-echo "== fixed-size area $AREA ($AREA_SIZE)"
+echo "== CI area $AREA (at most $AREA_SIZE, uses only what is stored)"
 if [[ ! -f $AREA_IMG ]]; then
-  fallocate -l "$AREA_SIZE" "$AREA_IMG"; chmod 600 "$AREA_IMG"; mkfs.ext4 -q -F -L i2hub-runner "$AREA_IMG"
+  truncate -s "$AREA_SIZE" "$AREA_IMG"; chmod 600 "$AREA_IMG"; mkfs.ext4 -q -F -L i2hub-runner "$AREA_IMG"
 fi
 install -d -m 750 "$AREA"
-grep -q "$AREA_IMG" /etc/fstab || echo "$AREA_IMG $AREA ext4 loop,nodev,nosuid 0 2" >> /etc/fstab
-mountpoint -q "$AREA" || mount "$AREA"
+OPTS=loop,nodev,nosuid,discard
+if grep -q "^$AREA_IMG " /etc/fstab; then
+  sed -i "s#^$AREA_IMG $AREA ext4 [^ ]*#$AREA_IMG $AREA ext4 $OPTS#" /etc/fstab
+else
+  echo "$AREA_IMG $AREA ext4 $OPTS 0 2" >> /etc/fstab
+fi
+if mountpoint -q "$AREA"; then mount -o remount,discard "$AREA"; else mount "$AREA"; fi
+fstrim "$AREA" || true   # give back what earlier jobs left allocated
 chown "$RUNNER_USER:$RUNNER_USER" "$AREA"; chmod 750 "$AREA"
 install -d -o "$RUNNER_USER" -g "$RUNNER_USER" -m 700 "$AREA/docker" "$AREA/work"
 install -d -o "$RUNNER_USER" -g "$RUNNER_USER" -m 750 "$AREA/hooks" "$AREA/actions-runner"
@@ -137,7 +148,7 @@ if [[ ! -x $D/run.sh ]]; then
   echo "runner $V installed (checksum OK)"
 fi
 
-echo "== clean-up before and after every job"
+echo "== job hooks: Docker on for the job, clean-up, Docker off after"
 cat > "$AREA/hooks/clean.sh" <<EOF
 #!/usr/bin/env bash
 # Removes ONLY this account's own containers, networks and volumes.
@@ -146,21 +157,39 @@ docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1 || true
 docker network prune -f >/dev/null 2>&1 || true
 docker volume prune -af >/dev/null 2>&1 || true
 # Built app images are pushed to GHCR at once; the runner keeps only the
-# newest build of each app (its two tags; layer cache for the next build), nothing older
-# than a day. On 21 Nov 2026 a week's worth was 23 images, 14 GB of 40.
+# newest build of each app (its two tags; layer cache for the next build),
+# nothing older than a day. On 21 Nov 2026 a week's worth was 23 images, 14 GB of 40.
 for repo in \$(docker images --format '{{.Repository}}' | grep '^ghcr.io/' | sort -u); do
   docker images "\$repo" --format '{{.CreatedAt}}|{{.ID}}' | sort -r | tail -n +3 | cut -d'|' -f2 | xargs -r docker rmi -f >/dev/null 2>&1 || true
 done
 docker image prune -af --filter "until=24h" >/dev/null 2>&1 || true
 # Deploy builds leave layers behind; keep the newest 4 GB (fast rebuilds), drop the rest.
 docker builder prune -f --max-used-space 4gb >/dev/null 2>&1 || true
-echo "runner clean-up done"
 EOF
-chown "$RUNNER_USER:$RUNNER_USER" "$AREA/hooks/clean.sh"; chmod 750 "$AREA/hooks/clean.sh"
+cat > "$AREA/hooks/job-start.sh" <<EOF
+#!/usr/bin/env bash
+# Job starting: start this account's Docker engine (off between jobs), wait
+# until it answers, then clean up whatever an aborted job may have left.
+export XDG_RUNTIME_DIR=/run/user/$U DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$U/bus
+systemctl --user start docker.service
+for i in \$(seq 1 60); do DOCKER_HOST=unix:///run/user/$U/docker.sock docker info >/dev/null 2>&1 && break; sleep 1; done
+$AREA/hooks/clean.sh
+echo "runner: Docker started, clean"
+EOF
+cat > "$AREA/hooks/job-end.sh" <<EOF
+#!/usr/bin/env bash
+# Job finished: clean up, then stop the Docker engine so it holds no memory
+# until the next job.
+export XDG_RUNTIME_DIR=/run/user/$U DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$U/bus
+$AREA/hooks/clean.sh
+systemctl --user stop docker.service
+echo "runner: clean, Docker stopped"
+EOF
+chown "$RUNNER_USER:$RUNNER_USER" "$AREA/hooks/"*.sh; chmod 750 "$AREA/hooks/"*.sh
 cat > "$D/.env" <<EOF
 DOCKER_HOST=unix:///run/user/$U/docker.sock
-ACTIONS_RUNNER_HOOK_JOB_STARTED=$AREA/hooks/clean.sh
-ACTIONS_RUNNER_HOOK_JOB_COMPLETED=$AREA/hooks/clean.sh
+ACTIONS_RUNNER_HOOK_JOB_STARTED=$AREA/hooks/job-start.sh
+ACTIONS_RUNNER_HOOK_JOB_COMPLETED=$AREA/hooks/job-end.sh
 EOF
 chown "$RUNNER_USER:$RUNNER_USER" "$D/.env"
 
@@ -169,15 +198,17 @@ install -d -o "$RUNNER_USER" -g "$RUNNER_USER" "/home/$RUNNER_USER/.config/syste
 cat > "/home/$RUNNER_USER/.config/systemd/user/actions-runner.service" <<EOF
 [Unit]
 Description=GitHub Actions runner (i2hub, self-hosted)
-After=docker.service
-Wants=docker.service
+# Docker is NOT started with the runner: the job hooks start it for a job and
+# stop it afterwards.
 
 [Service]
 WorkingDirectory=$D
 ExecStart=$D/run.sh
 Restart=always
 RestartSec=10
-KillMode=process
+# The whole group: with KillMode=process a restart left the old listener
+# running beside the new one (21 Nov 2026).
+KillMode=control-group
 KillSignal=SIGTERM
 TimeoutStopSec=5min
 
@@ -186,4 +217,5 @@ WantedBy=default.target
 EOF
 chown "$RUNNER_USER:$RUNNER_USER" "/home/$RUNNER_USER/.config/systemd/user/actions-runner.service"
 $R systemctl --user daemon-reload
+$R systemctl --user disable docker.service >/dev/null 2>&1 || true
 echo "done. Register the runner (see the top of this file), then: sudo bash $0 start"

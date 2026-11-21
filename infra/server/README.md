@@ -12,9 +12,10 @@ IP 189.72.159.167. It replaced the Google Cloud VM on 20 November 2026.
 | `../../infra/gateway/*.yaml` | `/srv/i2hub/config/staging/gateway/` | The API gateway (APISIX): routes and settings. Copied by `i2hub-deploy`. |
 | `i2hub-deploy` | `/usr/local/sbin/i2hub-deploy` | The only command the `deploy` SSH key can run: pull, migrate, start, health checks. |
 | `setup-access.sh` | run once as root | Role-based access: `i2hub-subadmin`, `i2hub-dev`, the `i2hub` tool. |
-| `setup-runner.sh` | run once as root | The self-hosted GitHub Actions runner (label `i2hub`). |
+| `setup-runner.sh` | run once as root | The self-hosted GitHub Actions runner (label `i2hub`). Its 40 GB area and 2 CPU / 7 GB are limits, not reservations: disk is used only for what CI stores, and its Docker engine runs only during a job. |
 | `setup-media-disk.sh` | run once as root; `grow <size>` later | The media disk at `/srv/media`: same layout, accounts (`i2hub-media`, `i2hub-web`) and mount options as on Google Cloud. A disk file of its own (Hostinger sells no second disk), so uploads cannot fill the system disk; `grow` enlarges it while in use. |
 | `i2hub-alert` (+ `.service`, `.timer`) | `/usr/local/sbin/`, `/etc/systemd/system/`; settings in `/etc/i2hub-alert.conf` | Every 5 minutes: disk 70%/85% (main, media, CI area), containers running and healthy, virus scanner running with signatures under 3 days old, site and API answering, memory. Emails `iihub.admin@gmail.com` from `alert@i2hub.in` through the CPaaS email API: one email per problem, one reminder a day, and "OK again". `sudo i2hub-alert status` shows the checks; `sudo i2hub-alert test` sends a test email. |
+| `i2hub-alert-mail.py` | `/usr/local/sbin/` | Writes the alert emails in plain words: what is wrong, what it means for users, what to do (and "Fixed" when it is back). Subject like "I2HUB staging.i2hub.in - URGENT: The website is not answering". |
 | `setup-clamav.sh` | run once as root | The virus scanner, installed on the server (apt `clamav-daemon` + `clamav-freshclam`), not a container. clamd listens on 3310; the firewall lets only Docker networks reach it (never the internet, never the CI runner). The backend reaches it as `host.docker.internal`. Logs: `i2hub logs clamav`. |
 | `ssh_host_ed25519.pub` | — | The server's SSH host key, pinned by the deploy workflow. |
 
