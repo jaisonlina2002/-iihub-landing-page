@@ -110,14 +110,16 @@ x-backend: &backend
     mongo:
       condition: service_healthy
   volumes:
-    # Media on the server at /srv/i2hub/media (owned by uid 10001, the API's
-    # user). Same path inside the container as on the Google Cloud VM.
-    - /srv/i2hub/media:/app/media/i2hub
+    # The media disk (infra/server/setup-media-disk.sh), mounted at /srv/media
+    # nodev,nosuid,noexec, exactly as on the Google Cloud VM: a disk file of
+    # its own, so uploads can never fill the system disk, and it grows in place
+    # ("setup-media-disk.sh grow <size>"). Owner i2hub-media (uid 10001).
+    - /srv/media:/app/media
     # Uploads wait for the malware scan in MEMORY, never on the media disk:
     # ingest/ (incoming + quarantine) is one RAM disk SHARED by every backend
     # container, so the copy that received an upload and the worker that scans
     # it see the same file. An infected file is dropped there; only clean,
-    # re-encoded files reach /srv/i2hub/media. When every backend container
+    # re-encoded files reach /srv/media. When every backend container
     # stops it is emptied (uploads still waiting are reported "upload again").
     - ingest:/app/media/i2hub/system/ingest
   # About 300 MB in use; the cap stops one copy from starving the others.
@@ -157,13 +159,13 @@ services:
       # Only the display/ sub-folder of each image folder, read-only. Caddy
       # can never see originals, documents, resumes, quarantine or evidence,
       # even if misconfigured.
-      - /srv/i2hub/media/images/profile-photos/display:/srv/media-public/profile-photos:ro
-      - /srv/i2hub/media/images/profile-covers/display:/srv/media-public/profile-covers:ro
-      - /srv/i2hub/media/images/org-logos/display:/srv/media-public/org-logos:ro
-      - /srv/i2hub/media/images/org-covers/display:/srv/media-public/org-covers:ro
-      - /srv/i2hub/media/images/institution-logos/display:/srv/media-public/institution-logos:ro
-      - /srv/i2hub/media/images/institution-covers/display:/srv/media-public/institution-covers:ro
-      - /srv/i2hub/media/images/post-images/display:/srv/media-public/post-images:ro
+      - /srv/media/i2hub/images/profile-photos/display:/srv/media-public/profile-photos:ro
+      - /srv/media/i2hub/images/profile-covers/display:/srv/media-public/profile-covers:ro
+      - /srv/media/i2hub/images/org-logos/display:/srv/media-public/org-logos:ro
+      - /srv/media/i2hub/images/org-covers/display:/srv/media-public/org-covers:ro
+      - /srv/media/i2hub/images/institution-logos/display:/srv/media-public/institution-logos:ro
+      - /srv/media/i2hub/images/institution-covers/display:/srv/media-public/institution-covers:ro
+      - /srv/media/i2hub/images/post-images/display:/srv/media-public/post-images:ro
     depends_on:
       - web
       - gateway

@@ -55,7 +55,7 @@ case "$cmd" in
     (( lines > max )) && lines=$max
     docker logs --timestamps --tail "$lines" "$c" 2>&1 ;;
   disk)
-    df -h / ; echo; du -sh /srv/i2hub/data/* /srv/i2hub/media 2>/dev/null; echo; free -h; echo
+    df -h / ; echo; du -sh /srv/i2hub/data/* /srv/media/i2hub 2>/dev/null; df -h /srv/media | tail -1; echo; free -h; echo
     docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' ;;
   restart)
     need subadmin superadmin
