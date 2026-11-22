@@ -16,6 +16,7 @@ import {
   resolvePostAuthPath,
   GENERIC_LOGIN_ERROR,
   ACCOUNT_LOCKED_MESSAGE,
+  CODE_ALREADY_SENT_MESSAGE,
   NETWORK_ERROR_MESSAGE,
   RECOVERY_CONFIRMATION_MESSAGE,
   RESET_MESSAGES,
@@ -251,6 +252,18 @@ describe('sanitizeLoginError (anti-enumeration)', () => {
   test('discloses lockout, which the user already knows about', () => {
     expect(sanitizeLoginError(httpError(423))).toBe(ACCOUNT_LOCKED_MESSAGE);
     expect(sanitizeLoginError(httpError(429))).toBe(ACCOUNT_LOCKED_MESSAGE);
+  });
+
+  test('a second sign-in within the code resend wait says the code was sent, not "locked"', () => {
+    const body = { message: 'Please wait before requesting a new code', retryAfter: 55 };
+    // axios error, and the ApiError the web client wraps it in (cause).
+    expect(sanitizeLoginError({ response: { status: 429, data: body } })).toBe(CODE_ALREADY_SENT_MESSAGE);
+    expect(sanitizeLoginError({ status: 429, cause: { response: { status: 429, data: body } } })).toBe(
+      CODE_ALREADY_SENT_MESSAGE
+    );
+    // Real lockout (5 wrong passwords) keeps the lockout message.
+    const locked = { message: 'Too many failed login attempts', retryAfter: 900 };
+    expect(sanitizeLoginError({ response: { status: 429, data: locked } })).toBe(ACCOUNT_LOCKED_MESSAGE);
   });
 
   test('keeps the network message when the request never completed', () => {

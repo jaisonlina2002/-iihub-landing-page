@@ -326,13 +326,34 @@ export const RECOVERY_CONFIRMATION_MESSAGE =
   'If an account matches those details, a verification code has been sent.';
 
 /**
+ * Shown when the password was right and a code was emailed moments ago:
+ * signing in again within the resend wait (60 s) answers 429 too, but the
+ * account is not locked. Safe to say: the server only gets this far after
+ * a correct password.
+ */
+export const CODE_ALREADY_SENT_MESSAGE =
+  'We already sent you a code. Check your email, or try again in a minute.';
+
+/** The server's own `message` for a failed request, if any (not shown on screen as is). */
+function readServerMessage(error: unknown): string | undefined {
+  for (const candidate of [error, (error as { cause?: unknown } | null)?.cause]) {
+    const message = (candidate as { response?: { data?: { message?: unknown } } } | null | undefined)
+      ?.response?.data?.message;
+    if (typeof message === 'string') return message;
+  }
+  return undefined;
+}
+
+/**
  * Sign-in errors, sanitised for an anti-enumeration screen.
  *
  * Unlike `sanitizeErrorMessage` - which maps each status to a different
  * sentence and would therefore leak which addresses exist - this returns
- * ONE message for every credential outcome, with two exceptions:
+ * ONE message for every credential outcome, with these exceptions:
  *
- *   - `423` / `429` -> lockout, which is safe and useful to disclose;
+ *   - `429` "wait before requesting a new code" -> a code was already sent
+ *     (only reachable with the right password);
+ *   - `423` / other `429` -> lockout, which is safe and useful to disclose;
  *   - no status at all -> the request never completed, so blaming the
  *     password would send the user retyping it for no reason. That case
  *     keeps the network message instead.
@@ -341,6 +362,9 @@ export function sanitizeLoginError(error: unknown): string {
   const status = readStatus(error);
 
   if (status === undefined) return NETWORK_ERROR_MESSAGE;
+  if (status === 429 && /wait before requesting a new code/i.test(readServerMessage(error) ?? '')) {
+    return CODE_ALREADY_SENT_MESSAGE;
+  }
   if (status === 423 || status === 429) return ACCOUNT_LOCKED_MESSAGE;
 
   return GENERIC_LOGIN_ERROR;
