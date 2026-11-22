@@ -70,7 +70,7 @@ describe('SearchBackfillService', () => {
       await jest.advanceTimersByTimeAsync(4_000);
       await p;
 
-      expect(ensureIndex).toHaveBeenCalledTimes(3);
+      expect(ensureIndex).toHaveBeenCalledTimes(5);
       expect(redis.set).toHaveBeenCalledWith(expect.stringContaining('search:backfill:done:v'), '1');
     } finally {
       jest.useRealTimers();
