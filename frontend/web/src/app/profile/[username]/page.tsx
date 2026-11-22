@@ -170,6 +170,7 @@ function Body({
                 {profile.verified ? <ShieldCheck className="h-5 w-5 text-[#128807]" aria-label="Verified" /> : null}
               </h1>
               <p className="text-sm text-slate-500">@{profile.username}</p>
+              {profile.headline ? <p className="mt-1 text-sm font-medium text-slate-700">{profile.headline}</p> : null}
               {full && profile.location ? (
                 <p className="mt-1 flex items-center gap-1 text-sm text-slate-600">
                   <MapPin className="h-4 w-4" aria-hidden="true" />
@@ -240,7 +241,7 @@ function Body({
         <div className={`${CARD} p-6 text-center text-sm text-slate-600`}>
           {blockedByMe
             ? 'You blocked this person.'
-            : 'This person keeps the rest of their profile private. Connect with them to ask them to share more.'}
+            : 'This profile is private. Connect to see the full profile.'}
         </div>
       ) : (
         <>

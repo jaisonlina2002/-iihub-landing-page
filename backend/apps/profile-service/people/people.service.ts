@@ -52,6 +52,10 @@ export class PeopleService {
       relationship,
     };
     if (!isSelf && relationship.state === 'blocked') return { ...card, view: 'card' as const };
+    // The one line under the name: latest job title and organisation, as the
+    // profile panel shows it. Part of the card, so a private profile shows it too.
+    const latest = user.employment[0];
+    const headline = latest ? [latest.title, latest.organisationName].filter(Boolean).join(' · ') || null : null;
 
     let view: 'full' | 'card' = 'full';
     if (!isSelf) {
@@ -68,14 +72,16 @@ export class PeopleService {
           sharesCollege: shares.college,
           sharesSchool: shares.school,
           sharesWork: shares.work,
+          connected: relationship.state === 'connected',
         },
       );
     }
-    if (view === 'card') return { ...card, view };
+    if (view === 'card') return { ...card, headline, view };
 
     const links = (user.socialLinks ?? {}) as Record<string, unknown>;
     return {
       ...card,
+      headline,
       view,
       coverUrl: user.coverUrl,
       location: user.location,

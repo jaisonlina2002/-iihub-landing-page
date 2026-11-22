@@ -81,6 +81,8 @@ export interface PersonProfile {
   isSelf: boolean;
   relationship: RelationshipStatus;
   view: 'full' | 'card';
+  /** Latest job title and organisation; shown on the card too. */
+  headline?: string | null;
   coverUrl?: string | null;
   location?: string | null;
   bio?: string | null;

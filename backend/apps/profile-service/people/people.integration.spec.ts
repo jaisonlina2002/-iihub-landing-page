@@ -96,6 +96,23 @@ describeDb('People profile and search (real database)', () => {
       }
     });
 
+    it('shows a private profile as a card with a headline, and in full once connected', async () => {
+      const viewer = await person('Viewer Five');
+      const priv = await person('Private Worker', { visibility: 'private', bio: 'secret', skills: ['sql'] });
+      await prisma.userEmployment.create({
+        data: { userId: priv.id, organisationName: 'Acme Labs', title: 'Data Analyst', startYear: 2024 },
+      });
+
+      const card = (await people.profile(viewer.id, priv.username)) as unknown as Record<string, unknown>;
+      expect(card).toMatchObject({ view: 'card', headline: 'Data Analyst · Acme Labs', relationship: { state: 'none' } });
+      expect(card.bio).toBeUndefined();
+      expect(card.skills).toBeUndefined();
+
+      await prisma.userConnection.create({ data: { requesterId: viewer.id, addresseeId: priv.id, status: 'accepted' } });
+      const full = (await people.profile(viewer.id, priv.username)) as unknown as Record<string, unknown>;
+      expect(full).toMatchObject({ view: 'full', headline: 'Data Analyst · Acme Labs', bio: 'secret', skills: ['sql'] });
+    });
+
     it('hides the person who blocked you as "not found"', async () => {
       const viewer = await person('Viewer Three');
       const blocker = await person('Blocker Person');

@@ -334,7 +334,8 @@ export class RelationshipsService {
       mine.some((a) => a.kind === kind && a.placeId && theirs.some((b) => b.kind === kind && b.placeId === a.placeId));
     const view = profileView(
       { visibility: them.visibility, visibilityAudience: them.visibilityAudience, visibilityPeople: them.visibilityPeople },
-      { username: me.username ?? '', sharesCollege: shares('college'), sharesSchool: shares('school'), sharesWork: shares('work') },
+      // Asked before a connection request is sent, so the two are not connected.
+      { username: me.username ?? '', sharesCollege: shares('college'), sharesSchool: shares('school'), sharesWork: shares('work'), connected: false },
     );
     return buildHowMet(mine, view === 'full' ? theirs : null);
   }

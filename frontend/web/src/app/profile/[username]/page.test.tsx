@@ -104,10 +104,11 @@ describe('Another person\'s profile', () => {
   });
 
   it('shows only the card when the rest is private', async () => {
-    fetchPersonProfile.mockResolvedValue({ id: 'u1', username: 'asha', fullName: 'Asha Rao', avatarUrl: null, isSelf: false, relationship: { state: 'none' }, view: 'card' });
+    fetchPersonProfile.mockResolvedValue({ id: 'u1', username: 'asha', fullName: 'Asha Rao', avatarUrl: null, isSelf: false, relationship: { state: 'none' }, view: 'card', headline: 'Data Analyst · Acme Labs' });
     render(<PersonProfilePage />);
 
-    expect(await screen.findByText(/keeps the rest of their profile private/)).toBeInTheDocument();
+    expect(await screen.findByText('This profile is private. Connect to see the full profile.')).toBeInTheDocument();
+    expect(screen.getByText('Data Analyst · Acme Labs')).toBeInTheDocument();
     expect(screen.queryByText('About')).toBeNull();
   });
 

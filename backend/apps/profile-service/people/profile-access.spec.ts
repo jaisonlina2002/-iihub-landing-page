@@ -14,6 +14,7 @@ const viewer = (over: Partial<ProfileViewer> = {}): ProfileViewer => ({
   sharesCollege: false,
   sharesSchool: false,
   sharesWork: false,
+  connected: false,
   ...over,
 });
 
@@ -22,8 +23,14 @@ describe('profileView', () => {
     expect(profileView(owner(), viewer())).toBe('full');
   });
 
-  it('shows only the card of a private profile', () => {
+  it('shows only the card of a private profile, and the whole profile once connected', () => {
     expect(profileView(owner({ visibility: 'private' }), viewer())).toBe('card');
+    expect(profileView(owner({ visibility: 'private' }), viewer({ connected: true }))).toBe('full');
+  });
+
+  it('shows a custom profile to connections too', () => {
+    expect(profileView(owner({ visibility: 'custom' }), viewer())).toBe('card');
+    expect(profileView(owner({ visibility: 'custom' }), viewer({ connected: true }))).toBe('full');
   });
 
   it('shows a custom profile to a named person or to a named group, and to nobody else', () => {
