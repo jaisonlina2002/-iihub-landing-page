@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
+import { Prisma } from '../../../libs/database/generated/prisma/client';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { OpenSearchClient, type OpenSearchBulkOperation } from '../../../libs/search/opensearch.client';
 import {
@@ -153,7 +154,7 @@ export class SearchIndexService {
           select: { title: true, organisationName: true },
           orderBy: { startYear: 'desc' },
         },
-      },
+      } satisfies Prisma.UserSelect,
     });
     if (row === null) return null;
 
@@ -185,7 +186,7 @@ export class SearchIndexService {
         publishedAt: true,
         updatedAt: true,
         author: { select: { id: true, fullName: true, username: true, avatarUrl: true } },
-      },
+      } satisfies Prisma.PostSelect,
     });
     if (row === null) return null;
     return buildPostDocument(row);
@@ -205,7 +206,7 @@ export class SearchIndexService {
         status: true,
         deletedAt: true,
         updatedAt: true,
-      },
+      } satisfies Prisma.OrganizationSelect,
     });
     if (row === null) return null;
     return buildOrganisationDocument(row);
@@ -225,7 +226,7 @@ export class SearchIndexService {
         status: true,
         deletedAt: true,
         updatedAt: true,
-      },
+      } satisfies Prisma.InstitutionSelect,
     });
     if (row === null) return null;
     return buildInstitutionDocument({

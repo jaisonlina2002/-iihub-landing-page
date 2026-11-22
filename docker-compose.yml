@@ -181,6 +181,7 @@ services:
       OPENSEARCH_PASSWORD: ${OPENSEARCH_PASSWORD:-}
       OPENSEARCH_TLS_INSECURE: ${OPENSEARCH_TLS_INSECURE:-true}
       OPENSEARCH_INDEX_PREFIX: ${OPENSEARCH_INDEX_PREFIX:-i2hub}
+      OPENSEARCH_REPLICAS: ${OPENSEARCH_REPLICAS:-1}
       # The indexer is on when the engine and the bus are configured. Set off to
       # pause indexing without stopping the container.
       SEARCH_INDEXER: ${SEARCH_INDEXER:-on}

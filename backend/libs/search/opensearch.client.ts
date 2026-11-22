@@ -94,29 +94,44 @@ export class OpenSearchClient {
   }
 
   /**
-   * Creates an index when it is missing. An index that already exists is left
-   * alone: changing an existing mapping in place is a rebuild, not a start-up
-   * step.
+   * Creates an index when it is missing. Existing indexes keep their mappings
+   * (mapping changes are a rebuild), but replica count is aligned to config so
+   * single-node staging can run with 0 replicas.
    */
   async ensureIndex(name: string, definition: { settings: Record<string, unknown>; mappings: Record<string, unknown> }): Promise<void> {
+    const replicas = this.config?.replicas ?? 1;
     const path = `/${encodeURIComponent(name)}`;
     const head = await this.call('HEAD', path, undefined, this.config?.timeoutMs ?? 2_000);
-    if (head.status === 200) return;
+    if (head.status === 200) {
+      await this.ensureReplicas(name, replicas);
+      return;
+    }
     if (head.status !== 404) throw new OpenSearchUnavailableError(`OpenSearch index check returned HTTP ${head.status}.`);
 
-    const response = await this.call(
-      'PUT',
-      path,
-      JSON.stringify(definition),
-      this.config?.timeoutMs ?? 2_000,
-    );
+    const body = JSON.stringify({ ...definition, settings: { ...definition.settings, number_of_replicas: replicas } });
+    const response = await this.call('PUT', path, body, this.config?.timeoutMs ?? 2_000);
     if (response.status === 200) {
-      this.logger.log(`search.index.created ${name}`);
+      this.logger.log(`search.index.created ${name} replicas=${replicas}`);
       return;
     }
     // Two workers starting together can race; the loser sees "already exists".
-    if (response.status === 400 && response.body.includes('resource_already_exists_exception')) return;
+    if (response.status === 400 && response.body.includes('resource_already_exists_exception')) {
+      await this.ensureReplicas(name, replicas);
+      return;
+    }
     throw new OpenSearchUnavailableError(`OpenSearch index create returned HTTP ${response.status}.`);
+  }
+
+  private async ensureReplicas(name: string, replicas: number): Promise<void> {
+    const path = `/${encodeURIComponent(name)}/_settings`;
+    const get = await this.call('GET', path, undefined, this.config?.timeoutMs ?? 2_000);
+    if (get.status !== 200) throw new OpenSearchUnavailableError(`OpenSearch settings read returned HTTP ${get.status}.`);
+    const parsed = parseJson(get.body) as Record<string, any>;
+    const current = parsed?.[name]?.settings?.index?.number_of_replicas ?? parsed?.[name]?.settings?.['index.number_of_replicas'];
+    if (String(current) === String(replicas)) return;
+    const put = await this.call('PUT', path, JSON.stringify({ index: { number_of_replicas: replicas } }), this.config?.timeoutMs ?? 2_000);
+    if (put.status !== 200) throw new OpenSearchUnavailableError(`OpenSearch settings update returned HTTP ${put.status}.`);
+    this.logger.log(`search.index.replicas ${name} ${String(current)}->${replicas}`);
   }
 
   /**

@@ -103,6 +103,7 @@ model Institution {
   status          String    @default("pending_approval") @db.VarChar(20)
   city            String?   @db.VarChar(100)
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   slug            String?   @unique @db.VarChar(120)
   domain          String?   @db.VarChar(150)
   logoUrl         String?   @map("logo_url") @db.Text
@@ -188,6 +189,7 @@ model Organization {
   createdBy       String?   @map("created_by") @db.Uuid
   deletedAt       DateTime? @map("deleted_at") @db.Timestamptz
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   city            String?   @db.VarChar(100)
   tagline         String?   @db.VarChar(300)
   about           String?   @db.Text

@@ -109,6 +109,7 @@ x-backend-env: &backend-env
   OPENSEARCH_PASSWORD: ${OPENSEARCH_PASSWORD:?Set OPENSEARCH_PASSWORD in .env (must include uppercase, lowercase, a digit, and a .env-safe special character such as -)}
   OPENSEARCH_TLS_INSECURE: ${OPENSEARCH_TLS_INSECURE:-true}
   OPENSEARCH_INDEX_PREFIX: ${OPENSEARCH_INDEX_PREFIX:-i2hub}
+  OPENSEARCH_REPLICAS: ${OPENSEARCH_REPLICAS:-0}
   # The indexer is on when the engine and the bus are configured. Set off to
   # pause indexing without stopping the container.
   SEARCH_INDEXER: ${SEARCH_INDEXER:-on}
