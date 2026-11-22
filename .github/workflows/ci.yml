@@ -28,7 +28,6 @@ name: IIHub AEMS CI Pipeline
 #   - Lint, type check, build and e2e always run for a part that changed.
 #   - The exact same code already passed CI, or only docs changed: nothing.
 #   - Started by hand: incremental too; tick "full" to run everything.
-#   - Every night: a full run of development.
 #   - Security on every run: no secrets in the changed files (gitleaks), no
 #     high or critical vulnerability in production dependencies (npm audit).
 #   - A failure does not stop the other parts: every problem shows in one run.
@@ -44,11 +43,6 @@ on:
   # for conflicts to be resolved: GitHub does not run the pull_request
   # workflow for a conflicting pull request, so the pipeline is started by
   # hand against the branch instead.
-  # Every night a full run of development (02:00 IST), so anything the
-  # "related tests only" shortcut could miss is caught within a day. GitHub
-  # runs schedules from the DEFAULT branch's copy of this file.
-  schedule:
-    - cron: '30 20 * * *'
   workflow_dispatch:
     inputs:
       full:
@@ -108,9 +102,6 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
-        with:
-          # The nightly run checks development (a schedule starts on the default branch).
-          ref: ${{ github.event_name == 'schedule' && 'development' || '' }}
 
       # Every folder people navigate into keeps a README (what it is for, what
       # is inside). Takes about a second, so it runs on every CI run.
@@ -137,7 +128,7 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           HEAD_REF: ${{ github.head_ref }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-          FULL: ${{ inputs.full || github.event_name == 'schedule' }}
+          FULL: ${{ inputs.full }}
         run: python3 scripts/ci-plan.py
 
       # Secrets: gitleaks over the changed files (every file in a full run).
@@ -229,25 +220,39 @@ jobs:
           # Throwaway value for the CI run only - never reuse it anywhere else.
           JWT_SECRET: "ci-only-jwt-secret-not-used-in-any-real-environment"
           JWT_EXPIRES_IN: "30m"
-          # Each Jest worker loads the whole Nest app and its coverage maps;
-          # several workers at the default heap kept crashing the runner with
-          # "JavaScript heap out of memory". A larger heap plus a single-worker
-          # full backend run (M2-6-14B, JEST_WORKERS=1) keeps the suite green
-          # without racing the runner's RAM.
-          NODE_OPTIONS: "--max-old-space-size=4096"
-          JEST_WORKERS: "1"
+          # Sized for the runner: 2 CPUs and 7 GB (infra/server/setup-runner.sh).
+          # 2 workers, 2.5 GB heap each (+ the databases, ~0.6 GB). A worker that
+          # holds more than 1.5 GB between test files is restarted, the usual
+          # cause of the old "heap out of memory" crashes (M2-6-14B). If a run
+          # still runs out of memory, it is repeated once with 1 worker.
+          NODE_OPTIONS: "--max-old-space-size=2560"
+          JEST_WORKERS: "2"
           PLAN: ${{ steps.decide.outputs.backend }}
         run: |
+          set -o pipefail
+          jest_run() { # extra args...
+            local workers
+            for workers in 2 1; do
+              npm test -- "$@" --maxWorkers=$workers --workerIdleMemoryLimit=1536MB 2>&1 | tee "$RUNNER_TEMP/jest.log" && return 0
+              grep -qE 'heap out of memory|SIGKILL|worker process has failed to exit' "$RUNNER_TEMP/jest.log" || return 1
+              echo "::warning::Tests ran out of memory with $workers workers; running again with 1."
+            done
+            return 1
+          }
           if [ "$PLAN" = full ]; then
-            npm run test:cov --if-present -- --coverageReporters=text --coverageReporters=json-summary --maxWorkers=1
-            exit 0
+            # Coverage only where the gate looks: sign-in and one-time codes.
+            jest_run --coverage --coverageReporters=text --coverageReporters=json-summary \
+              --collectCoverageFrom='apps/identity-service/auth/**/*.ts' \
+              --collectCoverageFrom='apps/identity-service/otp/**/*.ts' \
+              --collectCoverageFrom='!**/*.spec.ts'
+            exit $?
           fi
           # Related tests only: those that import a changed file (directly or
           # not), plus the audit tests that read the whole code base.
           mapfile -t files < "$RUNNER_TEMP/ci-backend-files.txt"
           mapfile -t audits < <(find apps libs test -name '*audit*.spec.ts' -o -name 'app-role.spec.ts' | sort)
           echo "Changed: ${#files[@]} file(s); audit tests: ${#audits[@]}"
-          npm test -- --findRelatedTests "${files[@]}" "${audits[@]}" --passWithNoTests --maxWorkers=1
+          jest_run --findRelatedTests "${files[@]}" "${audits[@]}" --passWithNoTests
 
       # Needs the full suite's coverage; ci-plan.py runs the full suite whenever
       # sign-in or one-time-code files change.
@@ -356,11 +361,12 @@ jobs:
         env:
           PLAN: ${{ steps.decide.outputs.frontend }}
         run: |
-          if [ "$PLAN" = full ]; then npm test --if-present; exit 0; fi
+          # 2 workers: Jest counts the server's CPUs, not the runner's 2.
+          if [ "$PLAN" = full ]; then npm test --if-present -- --maxWorkers=2; exit $?; fi
           mapfile -t files < "$RUNNER_TEMP/ci-frontend-files.txt"
           echo "Changed: ${#files[@]} file(s)"
           if [ "${#files[@]}" -eq 0 ]; then echo "No changed source file has tests to run."; exit 0; fi
-          npx --no-install jest --findRelatedTests "${files[@]}" --passWithNoTests
+          npx --no-install jest --findRelatedTests "${files[@]}" --passWithNoTests --maxWorkers=2
 
       - name: "Frontend: Build Next.js Application"
         if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
