@@ -16,6 +16,8 @@ import type { ProfileStep3Dto } from './dto/profile-step-3.dto';
 import { PROFILE_LIMITS, PROFILE_MESSAGES } from './profile.constants';
 import { AffiliationsService } from '../../organization-service/affiliations/affiliations.service';
 import { MediaAssetsService } from '../../media-service/media-store/media-assets.service';
+import { EventOutboxService } from '../../../libs/events/event-outbox.service';
+import { SUBJECT_USER } from '../../../libs/contracts/events';
 
 interface SetupRow {
   username: string;
@@ -214,6 +216,7 @@ export class ProfileService {
     // Optional only so older unit tests can build the service without it;
     // ProfileModule always provides it.
     @Optional() private readonly media?: MediaAssetsService,
+    @Optional() private readonly events?: EventOutboxService,
   ) {}
 
   /** The whole setup state, so each step can save and reload. */
@@ -307,6 +310,7 @@ export class ProfileService {
     if (Object.keys(data).length > 0) {
       try {
         await this.prisma.user.update({ where: { id: userId }, data });
+        await this.events?.add({ subject: SUBJECT_USER, payload: { userId }, requestId: undefined }, this.prisma);
       } catch (error) {
         // Two people submitting the same new username at once: the unique
         // index decides, and the loser gets the same 409 as the pre-check.
@@ -403,6 +407,9 @@ export class ProfileService {
       if (dto.education !== undefined || dto.experience !== undefined) {
         await this.affiliations.syncUser(tx, userId);
       }
+      if (dto.education !== undefined || dto.experience !== undefined) {
+        await this.events?.add({ subject: SUBJECT_USER, payload: { userId } }, tx);
+      }
     });
 
     return this.getSetup(userId);
@@ -454,6 +461,7 @@ export class ProfileService {
 
     if (Object.keys(data).length > 0) {
       await this.prisma.user.update({ where: { id: userId }, data });
+      await this.events?.add({ subject: SUBJECT_USER, payload: { userId } }, this.prisma);
     }
 
     return this.getSetup(userId);
@@ -499,6 +507,7 @@ export class ProfileService {
 
     if (Object.keys(data).length > 0) {
       await this.prisma.user.update({ where: { id: userId }, data });
+      await this.events?.add({ subject: SUBJECT_USER, payload: { userId } }, this.prisma);
     }
     return this.getPrivacy(userId);
   }
@@ -620,6 +629,7 @@ export class ProfileService {
       data: { coverUrl: cover ?? null },
       select: { coverUrl: true },
     });
+    await this.events?.add({ subject: SUBJECT_USER, payload: { userId } }, this.prisma);
     return { coverUrl: updated.coverUrl };
   }
 

@@ -3,12 +3,15 @@ import {
   Inject,
   Injectable,
   Logger,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 
 import { AuditService } from '../../../../libs/audit/audit.service';
 import { Prisma } from '../../../../libs/database/generated/prisma/client';
 import { PrismaService } from '../../../../libs/database/postgres/prisma.service';
+import { EventOutboxService } from '../../../../libs/events/event-outbox.service';
+import { SUBJECT_USER } from '../../../../libs/contracts/events';
 import { grantSignupCredits } from '../../../feed-service/posts/signup-credits';
 import {
   ACCOUNT_STATES,
@@ -65,6 +68,7 @@ export class GoogleAuthService {
     private readonly evictions: SessionEvictionNotifier,
     private readonly store: GoogleSessionStore,
     @Inject(GOOGLE_OAUTH_CLIENT) private readonly client: GoogleOAuthClient,
+    @Optional() private readonly events?: EventOutboxService,
   ) {}
 
   get webAppUrl(): string {
@@ -150,19 +154,20 @@ export class GoogleAuthService {
       }
       const wasPending = byEmail.accountState === ACCOUNT_STATES.PENDING_VERIFICATION;
       try {
-        await this.prisma.user.update({
-          where: { id: byEmail.id },
-          data: {
-            oauthSub: profile.sub,
-            emailVerified: true,
-            accountState: ACCOUNT_STATES.ACTIVE,
-            avatarUrl: byEmail.avatarUrl ?? profile.picture ?? null,
-            // An account still waiting for its email code may have been
-            // registered by someone else with a password of their choosing.
-            // Google has now proved who owns the address, so that password is
-            // dropped rather than left able to sign in.
-            ...(wasPending ? { passwordHash: null } : {}),
-          },
+        const data = {
+          oauthSub: profile.sub,
+          emailVerified: true,
+          accountState: ACCOUNT_STATES.ACTIVE,
+          avatarUrl: byEmail.avatarUrl ?? profile.picture ?? null,
+          // An account still waiting for its email code may have been
+          // registered by someone else with a password of their choosing.
+          // Google has now proved who owns the address, so that password is
+          // dropped rather than left able to sign in.
+          ...(wasPending ? { passwordHash: null } : {}),
+        };
+        await this.prisma.$transaction(async (tx) => {
+          await tx.user.update({ where: { id: byEmail.id }, data });
+          await this.events?.add({ subject: SUBJECT_USER, payload: { userId: byEmail.id } }, tx);
         });
       } catch (error) {
         if (isUniqueViolation(error, 'oauth_sub')) {

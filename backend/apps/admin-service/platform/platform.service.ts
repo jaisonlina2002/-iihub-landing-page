@@ -18,6 +18,8 @@ import {
   type DecisionAction,
   type OrgKindParam,
 } from './platform.constants';
+import { EventOutboxService } from '../../../libs/events/event-outbox.service';
+import { SUBJECT_INSTITUTION, SUBJECT_ORG } from '../../../libs/contracts/events';
 import type {
   ListOrganisationsQueryDto,
   OrganisationDecisionDto,
@@ -52,6 +54,7 @@ export class PlatformService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     @Optional() private readonly notifications?: NotificationsService,
+    @Optional() private readonly events?: EventOutboxService,
   ) {}
 
   /** The admin when the credentials are right and the account is active, else null. */
@@ -165,8 +168,10 @@ export class PlatformService {
       const data = { status: rule.to, rejectionReason: rule.needsReason ? reason : null };
       if (kind === 'organization') {
         await tx.organization.update({ where: { id }, data });
+        await this.events?.add({ subject: SUBJECT_ORG, payload: { organizationId: id } }, tx);
       } else {
         await tx.institution.update({ where: { institutionId: id }, data });
+        await this.events?.add({ subject: SUBJECT_INSTITUTION, payload: { institutionId: id } }, tx);
       }
       await this.audit.logAction(
         {

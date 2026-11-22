@@ -6,12 +6,12 @@ People: a person's public profile by username, and searching people.
 
 | Name | What it is |
 |---|---|
-| `people.controller.ts` | HTTP endpoints under `/api`. |
+| `people.controller.ts` | HTTP endpoints under `/api`; the two search routes record metrics. |
 | `people.module.ts` | Wires this module together (NestJS): its controllers, services and imports. |
 | `people.service.ts` | Logic for people. `PeopleService`: `profile()` |
 | `profile-access.ts` | Who may see a person's whole profile. |
 
-Tests: 2 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
+Tests: 3 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 
 ## Facts
 

@@ -1,5 +1,7 @@
 # I2HUB Search Platform — Final Architecture
 
+> **Superseded on engine and cache (22 November 2026).** The engine choice below (Meilisearch) was replaced by **OpenSearch**, with PostgreSQL as the automatic fallback, and Valkey was replaced by **Redis**. REST stays the API style. The current plan is `search-production-plan.md`; the directory, index and privacy research in this file still applies.
+
 **Status:** Architecture finalised from your answers to the 37 questions in `search-engine-architecture-discovery.md` §11 (research report, removed 21 Nov 2026; still in git history). **No implementation has started.**
 **Date:** 12 November 2026
 **Inputs:** your answers to all 37 questions (12 Nov 2026) · `search-engine-architecture-discovery.md` (the data-ownership audit) and `search-platform-discovery.md` (the earlier assessment), both (research report, removed 21 Nov 2026; still in git history)

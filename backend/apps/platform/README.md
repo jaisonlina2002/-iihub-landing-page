@@ -10,7 +10,7 @@ Temporary start-up that runs every service as one program (main.ts, app.module.t
 | `app.controller.ts` | HTTP endpoints. |
 | `app.module.ts` | Wires this module together (NestJS): its controllers, services and imports. |
 | `app.service.ts` | Logic for app. `AppService`: `getHello()` |
-| `main.ts` | Main. |
+| `main.ts` | Main: starts the API and, when `METRICS_PORT` is set, the internal metrics listener. |
 
 Tests: 1 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 

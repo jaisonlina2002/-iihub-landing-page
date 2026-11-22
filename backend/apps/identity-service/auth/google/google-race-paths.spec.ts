@@ -58,7 +58,7 @@ describe('GoogleAuthService race and defensive paths (M2-4-07)', () => {
     process.env.GOOGLE_REDIRECT_URI = 'https://api.example.test/api/auth/callback';
     prisma = {
       user: { findUnique: jest.fn<Fn>(), update: jest.fn<Fn>() },
-      $transaction: jest.fn<Fn>(),
+      $transaction: jest.fn<Fn>((fn: any) => fn(prisma)),
     };
     audit = { logAction: jest.fn<Fn>().mockResolvedValue(undefined) };
     signInDevice = {
