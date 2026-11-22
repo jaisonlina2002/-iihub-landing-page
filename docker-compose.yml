@@ -181,6 +181,14 @@ services:
       OPENSEARCH_PASSWORD: ${OPENSEARCH_PASSWORD:-}
       OPENSEARCH_TLS_INSECURE: ${OPENSEARCH_TLS_INSECURE:-true}
       OPENSEARCH_INDEX_PREFIX: ${OPENSEARCH_INDEX_PREFIX:-i2hub}
+      # The indexer is on when the engine and the bus are configured. Set off to
+      # pause indexing without stopping the container.
+      SEARCH_INDEXER: ${SEARCH_INDEXER:-on}
+      # One-time copy of existing data into the index (runs once per index
+      # version; Redis marker + advisory lock). Set off to skip it.
+      SEARCH_BACKFILL: ${SEARCH_BACKFILL:-on}
+      SEARCH_BACKFILL_BATCH_DELAY_MS: ${SEARCH_BACKFILL_BATCH_DELAY_MS:-150}
+      SEARCH_BACKFILL_LOG_EVERY: ${SEARCH_BACKFILL_LOG_EVERY:-10}
       # Offline city lookup for Active sessions (the backend/geoip
       # folder is mounted with the code; `npm run geoip:fetch` fills it).
       GEOIP_DB_PATH: ${GEOIP_DB_PATH:-/app/geoip/dbip-city-lite.mmdb}

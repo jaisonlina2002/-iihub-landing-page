@@ -106,12 +106,17 @@ x-backend-env: &backend-env
   # production must mount a real CA and leave it false.
   OPENSEARCH_URL: ${OPENSEARCH_URL:-https://opensearch:9200}
   OPENSEARCH_USERNAME: ${OPENSEARCH_USERNAME:-admin}
-  OPENSEARCH_PASSWORD: ${OPENSEARCH_PASSWORD:?Set OPENSEARCH_PASSWORD in .env (openssl rand -hex 24)}
+  OPENSEARCH_PASSWORD: ${OPENSEARCH_PASSWORD:?Set OPENSEARCH_PASSWORD in .env (must include uppercase, lowercase, a digit, and a .env-safe special character such as -)}
   OPENSEARCH_TLS_INSECURE: ${OPENSEARCH_TLS_INSECURE:-true}
   OPENSEARCH_INDEX_PREFIX: ${OPENSEARCH_INDEX_PREFIX:-i2hub}
   # The indexer is on when the engine and the bus are configured. Set off to
   # pause indexing without stopping the container.
   SEARCH_INDEXER: ${SEARCH_INDEXER:-on}
+  # One-time copy of existing data into the index (runs once per index
+  # version; Redis marker + advisory lock). Set off to skip it.
+  SEARCH_BACKFILL: ${SEARCH_BACKFILL:-on}
+  SEARCH_BACKFILL_BATCH_DELAY_MS: ${SEARCH_BACKFILL_BATCH_DELAY_MS:-150}
+  SEARCH_BACKFILL_LOG_EVERY: ${SEARCH_BACKFILL_LOG_EVERY:-10}
   # Staging lets testers use open mailboxes such as name@yopmail.com for
   # organisation sign-up. Production must not: it sets APP_ENV=production
   # and no TEST_EMAIL_DOMAINS. Set TEST_EMAIL_DOMAINS= (empty) in the VM
