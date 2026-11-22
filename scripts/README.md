@@ -8,6 +8,8 @@ Repo-level developer scripts used by the root package.json (start everything for
 |---|---|
 | `check-readmes.mjs` | Fails when a folder that people navigate into has no README.md. |
 | `ci-plan.py` | Decides what one CI run checks: compares with the branch's last green run, runs only the parts whose files changed, and only the related tests unless a change affects everything. |
+| `ci_paths.py` | The files CI never checks (docs, notes, server files): a push changing only these starts no CI. Same list as `paths-ignore` in ci.yml. |
+| `deploy-gate.py` | Deploy only code that passed CI: CI green on the commit, on identical code, or on an earlier commit with only ignored files changed since. |
 | `ensure-deps.mjs` | Script / config: ensure deps. |
 | `preflight-dev.mjs` | Script / config: preflight dev. |
 

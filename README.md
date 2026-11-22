@@ -50,6 +50,7 @@ Laptops do not run the test suites. The I2HUB server does, on every push:
 - Runs of different people go first come, first served. If you push again while your
   previous run is still waiting, the waiting one is replaced by your newest push.
 - Every run also checks for secrets in your changes and for vulnerable dependencies.
+- A push that changes only docs, `*.md` files or server scripts starts no CI at all.
 - To re-run or force everything: **Actions** → **IIHub AEMS CI Pipeline** → **Run workflow**,
   pick your branch under "Use workflow from", tick "Run every check" for a full run.
 - Only commits that passed CI can be deployed to staging.

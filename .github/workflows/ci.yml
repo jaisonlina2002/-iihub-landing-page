@@ -36,6 +36,29 @@ name: IIHub AEMS CI Pipeline
 on:
   push:
     branches: [ '**' ]
+    # A push that changes only these files does not start CI at all: docs,
+    # notes and server files no CI step tests. Same list as scripts/ci_paths.py
+    # (the README step below fails when the two differ).
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - '.claude/**'
+      - 'LICENSE'
+      - '.gitignore'
+      - '.editorconfig'
+      - 'infra/server/**'
+      - 'infra/compose/**'
+      - 'infra/proxy/**'
+      - 'infra/k8s/**'
+      - 'infra/observability/**'
+      - 'database/mongodb/**'
+      - 'database/redis/**'
+      - 'database/search/**'
+      - 'database/ops/**'
+      - 'database/ownership.md'
+      - 'deploy/**'
+      - '.github/workflows/deploy.yml'
+      - '.trivyignore'
   # Started by hand (Actions -> CI -> Run workflow): any branch, optionally full.
   workflow_dispatch:
     inputs:
@@ -81,7 +104,11 @@ jobs:
             frontend/package-lock.json
 
       - name: Every folder has a README
-        run: node scripts/check-readmes.mjs
+        run: |
+          node scripts/check-readmes.mjs
+          # The ignored paths above and scripts/ci_paths.py must stay the same list.
+          python3 -c "import sys, yaml; sys.path.insert(0, 'scripts'); from ci_paths import PATHS_IGNORE; y = yaml.safe_load(open('.github/workflows/ci.yml'))[True]['push']['paths-ignore']; sys.exit(0 if y == PATHS_IGNORE else 'paths-ignore in ci.yml and scripts/ci_paths.py differ')" 2>/dev/null \
+            || python3 -c "import sys; sys.path.insert(0, 'scripts'); import ci_paths, re; t = open('.github/workflows/ci.yml').read(); y = re.findall(r\"^      - '([^']+)'\", t.split('paths-ignore:')[1].split('workflow_dispatch')[0], re.M); sys.exit(0 if y == ci_paths.PATHS_IGNORE else 'paths-ignore in ci.yml and scripts/ci_paths.py differ: ' + str(set(y) ^ set(ci_paths.PATHS_IGNORE)))"
 
       - name: Decide what runs
         id: decide

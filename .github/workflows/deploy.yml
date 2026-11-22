@@ -84,24 +84,18 @@ jobs:
             exit 1
           fi
 
-      # Only a commit that passed CI goes to staging: its own CI run is green,
-      # or a green run tested exactly the same code (a merge that changed nothing).
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # Only code that passed CI goes to staging (scripts/deploy-gate.py): CI
+      # passed on this commit, on identical code, or on an earlier commit with
+      # only docs/notes/server files changed since (those do not start CI).
       - name: Only commits that passed CI
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          api() { curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO/$1"; }
-          green="$(api "actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" | python3 -c 'import json,sys; print(json.load(sys.stdin)["total_count"])')"
-          if [ "$green" -gt 0 ]; then echo "CI passed for ${GITHUB_SHA::12}."; exit 0; fi
-          tree="$(api "git/commits/$GITHUB_SHA" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tree"]["sha"])')"
-          for s in $(api "actions/workflows/ci.yml/runs?status=success&per_page=30" | python3 -c 'import json,sys; print(" ".join(dict.fromkeys(r["head_sha"] for r in json.load(sys.stdin)["workflow_runs"])))'); do
-            t="$(api "git/commits/$s" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tree"]["sha"])' 2>/dev/null || true)"
-            if [ "$t" = "$tree" ]; then echo "Identical code passed CI (${s::12})."; exit 0; fi
-          done
-          echo "::error::Commit ${GITHUB_SHA::12} has not passed CI. Wait for CI on development to finish green (or start it: Actions -> CI -> Run workflow), then deploy."
-          exit 1
+          SHA: ${{ github.sha }}
+        run: python3 scripts/deploy-gate.py
 
       - name: Normalise the image name
         id: meta

@@ -27,6 +27,9 @@ import sys
 import urllib.error
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ci_paths import NO_CODE as IGNORED  # noqa: E402  (files that never start CI)
+
 ENV = os.environ
 REPO = ENV['REPO']
 EVENT = ENV['EVENT']
@@ -50,11 +53,9 @@ FRONTEND_FULL = [
     'frontend/tsconfig.json', 'frontend/next.config.*', 'frontend/tailwind.config.*', 'frontend/postcss.config.*',
 ]
 EVERYTHING_FULL = ['.github/workflows/ci.yml', 'scripts/ci-plan.py', 'docker-compose.yml', 'package.json', 'package-lock.json', '.nvmrc']
-NO_CODE = [
-    'docs/*', '*.md', '.claude/*', 'infra/server/*', 'infra/compose/*', 'infra/proxy/*', 'infra/k8s/*',
-    'infra/observability/*', 'database/*', 'deploy/*', 'LICENSE', '.gitignore', '.editorconfig',
-    '.github/workflows/deploy.yml', '.github/*.md', '.gitleaks.toml', '.trivyignore',
-]
+# Never checked by any part: the shared ignore list plus config files that only
+# the always-on steps (README check, secret scan) read.
+NO_CODE = IGNORED + ['database/*', '.github/*.md', '.gitleaks.toml']
 
 
 def matches(path, patterns):
