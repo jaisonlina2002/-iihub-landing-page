@@ -63,6 +63,10 @@ jobs:
     name: Preflight
     runs-on: [ self-hosted, i2hub ]
     timeout-minutes: 5
+    # Reads CI results for the deploy gate (scripts/deploy-gate.py).
+    permissions:
+      contents: read
+      actions: read
     outputs:
       image_prefix: ${{ steps.meta.outputs.image_prefix }}
       short_sha: ${{ steps.meta.outputs.short_sha }}
