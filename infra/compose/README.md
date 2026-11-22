@@ -27,6 +27,12 @@ One node is for staging, not for availability: two nodes are not HA either, so
 production needs three or a managed cluster. If the node stops, search falls
 back to PostgreSQL.
 
+The container's healthcheck does not authenticate — it only proves the node
+answers over TLS, because a credential on a command line is read as a leaked
+password by the secret scan. A wrong `OPENSEARCH_PASSWORD` therefore shows up as
+indexer failures and an open circuit (search falls back to PostgreSQL), not as
+an unhealthy container.
+
 Locally the same service sits behind the `search` profile and is off by
 default:
 
