@@ -83,6 +83,11 @@ jobs:
     permissions:
       contents: read
       actions: read
+    # Every run step goes through scripts/ci-step.sh: the same bash as GitHub's
+    # default, and its output is kept so the last step can say why a step failed.
+    defaults:
+      run:
+        shell: bash --noprofile --norc ${{ github.workspace }}/scripts/ci-step.sh {0}
 
     steps:
       - name: Checkout Repository
@@ -101,6 +106,7 @@ jobs:
             frontend/web/package-lock.json
 
       - name: Every folder has a README
+        id: readme
         run: |
           node scripts/check-readmes.mjs
           # The ignored paths above and scripts/ci_paths.py must stay the same list.
@@ -124,6 +130,7 @@ jobs:
       # now and checked just before the migrations, so they boot while
       # dependencies install. The job-end hook removes them.
       - name: "Backend: Start test databases"
+        id: be_dbs
         if: ${{ !cancelled() && steps.decide.outputs.backend != 'none' }}
         run: |
           set -euo pipefail
@@ -138,6 +145,7 @@ jobs:
       # Secrets: gitleaks over the changed files (every file in a full run).
       # Pinned release, checked against its published SHA-256.
       - name: "Security: no secrets in the code"
+        id: secrets
         if: ${{ !cancelled() && steps.decide.outcome == 'success' }}
         env:
           GITLEAKS_VERSION: 8.30.1
@@ -165,6 +173,7 @@ jobs:
       # BACKEND (NestJS + PostgreSQL + Redis + Mongo + Oxlint)
       # ---------------------------------------------------------------
       - name: "Backend: Assert prestart:dev runs prisma generate"
+        id: be_prestart
         if: ${{ !cancelled() && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: |
@@ -181,26 +190,31 @@ jobs:
       # Known vulnerabilities in what ships (production dependencies), high or
       # critical: fix by upgrading; see `npm audit` for the advisory.
       - name: "Backend: Security: dependency vulnerabilities"
+        id: be_audit
         if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: npm audit --omit=dev --audit-level=high
 
       - name: "Backend: Fix Binary Permissions"
+        id: be_perm
         if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: chmod -R +x node_modules/.bin/ || true
 
       - name: "Backend: Code Quality (Lint)"
+        id: be_lint
         if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: npx --no-install oxlint apps/ libs/ test/ --deny-warnings || npm run lint --if-present
 
       - name: "Backend: Type Check (tsc)"
+        id: be_tsc
         if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: npx --no-install tsc --noEmit -p tsconfig.json
 
       - name: "Backend: Apply Migrations (migrate:deploy)"
+        id: be_migrate
         if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         env:
@@ -221,6 +235,7 @@ jobs:
           npm run migrate:deploy
 
       - name: "Backend: Run Test Suites"
+        id: be_test
         if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         env:
@@ -271,6 +286,7 @@ jobs:
       # Needs the full suite's coverage; ci-plan.py runs the full suite whenever
       # sign-in or one-time-code files change.
       - name: "Backend: Report Auth Module Coverage"
+        id: be_cov
         if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend == 'full' }}
         working-directory: backend
         run: |
@@ -327,6 +343,7 @@ jobs:
       # (GET / -> 200) was never checked. Runs after migrate:deploy so the
       # database the app boots against already has its schema.
       - name: "Backend: Run E2E Suite"
+        id: be_e2e
         if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         env:
@@ -341,6 +358,7 @@ jobs:
         run: npm run test:e2e
 
       - name: "Backend: Build Service"
+        id: be_build
         if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: npm run build --if-present
@@ -355,21 +373,25 @@ jobs:
         run: npm ci --no-audit --no-fund
 
       - name: "Frontend: Security: dependency vulnerabilities"
+        id: fe_audit
         if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend/web
         run: npm audit --omit=dev --audit-level=high
 
       - name: "Frontend: Fix Binary Permissions"
+        id: fe_perm
         if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend/web
         run: chmod -R +x node_modules/.bin/ || true
 
       - name: "Frontend: Code Quality (Lint)"
+        id: fe_lint
         if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend/web
         run: npm run lint --if-present
 
       - name: "Frontend: Run Component Tests"
+        id: fe_test
         if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend/web
         env:
@@ -383,6 +405,7 @@ jobs:
           npx --no-install jest --findRelatedTests "${files[@]}" --passWithNoTests --maxWorkers=2
 
       - name: "Frontend: Build Next.js Application"
+        id: fe_build
         if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend/web
         env:
@@ -393,5 +416,16 @@ jobs:
       # API GATEWAY (APISIX config in infra/gateway)
       # ---------------------------------------------------------------
       - name: "Gateway: Run the gateway checks"
+        id: gateway
         if: ${{ !cancelled() && steps.decide.outputs.gateway == 'true' }}
         run: bash infra/gateway/test/check-gateway.sh
+
+      # ---------------------------------------------------------------
+      # RUN SUMMARY: pass/fail per part and, for each failed step, why
+      # ---------------------------------------------------------------
+      - name: Summary
+        if: ${{ always() }}
+        shell: bash
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: python3 scripts/ci-report.py >> "$GITHUB_STEP_SUMMARY"

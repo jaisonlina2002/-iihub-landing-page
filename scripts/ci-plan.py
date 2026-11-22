@@ -82,10 +82,11 @@ def write_plan(backend, frontend, gateway, why, backend_files=(), frontend_files
         with open(os.path.join(TEMP, f'ci-{name}-files.txt'), 'w') as f:
             f.write('\n'.join(files) + ('\n' if files else ''))
     print(f'PLAN backend={backend} frontend={frontend} gateway={str(gateway).lower()} - {why}')
-    if ENV.get('GITHUB_STEP_SUMMARY'):
+    # The plan goes under the results in the run summary (scripts/ci-report.py).
+    if TEMP:
         words = {'none': 'skipped', 'related': 'checks; tests for the changed files only', 'full': 'everything, full test suite'}
         scan = 'all files' if changed is None else f'{len(changed)} changed file(s)'
-        with open(ENV['GITHUB_STEP_SUMMARY'], 'a') as out:
+        with open(os.path.join(TEMP, 'ci-plan.md'), 'w') as out:
             out.write(f'### CI plan\n\n{why}\n\n| Part | What runs |\n|---|---|\n'
                       f'| Backend | {words[backend]} |\n| Frontend | {words[frontend]} |\n'
                       f'| Gateway | {"checks" if gateway else "skipped"} |\n| Secret scan | {scan} |\n')
