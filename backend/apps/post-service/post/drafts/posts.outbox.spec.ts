@@ -4,7 +4,7 @@ import type { PrismaService } from '../../../../libs/database/postgres/prisma.se
 import type { RbacService } from '../../../identity-service/auth/rbac/rbac.service';
 import type { PostAccessService } from '../attachments/post-access.service';
 import type { EventOutboxService } from '../../../../libs/events/event-outbox.service';
-import { SUBJECT_POST_DELETE, SUBJECT_POST_DRAFT, SUBJECT_POST_PUBLISHED } from '../../../../libs/contracts/events';
+import { SUBJECT_POST_DELETE, SUBJECT_POST_DRAFT } from '../../../../libs/contracts/events';
 import { PostsService } from './posts.service';
 
 function build() {

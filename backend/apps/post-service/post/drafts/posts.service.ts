@@ -19,7 +19,7 @@ import { AlertMatcherService } from '../../../notification-service/alerts/alert-
 import { OrgPostFanoutService } from '../../../relationship-service/relationships/org-post-fanout.service';
 import { NotificationsService } from '../../../notification-service/notifications/notifications.service';
 import { EventOutboxService } from '../../../../libs/events/event-outbox.service';
-import { SUBJECT_POST, SUBJECT_POST_DRAFT, SUBJECT_POST_PUBLISHED, SUBJECT_POST_DELETE } from '../../../../libs/contracts/events';
+import { SUBJECT_POST_DRAFT, SUBJECT_POST_PUBLISHED, SUBJECT_POST_DELETE } from '../../../../libs/contracts/events';
 
 export const POST_ERRORS = {
   NO_ACCOUNT: 'This account cannot create posts.',

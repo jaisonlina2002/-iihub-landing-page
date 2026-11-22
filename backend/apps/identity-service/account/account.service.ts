@@ -242,16 +242,21 @@ export class AccountService {
     if (result.status !== 'verified') this.otp.verifyHttpResult(result);
 
     try {
-      await this.prisma.$transaction(async (tx) => {
-        await tx.user.update({
+      const write = async (db: Prisma.TransactionClient | PrismaService) => {
+        await db.user.update({
           where: { id: userId },
           data:
             channel === 'email'
               ? { email: pending.value, emailVerified: true }
               : { phone: pending.value, phoneVerified: true },
         });
-        await this.events?.add({ subject: SUBJECT_USER, payload: { userId } }, tx);
-      });
+        await this.events?.add({ subject: SUBJECT_USER, payload: { userId } }, db as any);
+      };
+      if (typeof (this.prisma as any).$transaction === 'function') {
+        await this.prisma.$transaction(async (tx) => write(tx));
+      } else {
+        await write(this.prisma);
+      }
     } catch (error) {
       // Someone else took it between the code being sent and entered.
       if (isUniqueViolation(error, channel)) {
