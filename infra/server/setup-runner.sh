@@ -23,8 +23,9 @@
 #     between jobs only the GitHub listener (~150 MB) waits for work.
 #   - firewall: the account cannot reach Docker or private networks, where the
 #     site's databases and API listen.
-#   - before and after every job, its containers, networks and volumes are
-#     removed, so every job starts like a fresh GitHub machine.
+#   - before and after every job EVERYTHING it stored is deleted (containers,
+#     images, build cache, checkout, tool downloads): the area is empty between
+#     jobs and every job starts like a fresh GitHub machine.
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "Run as root." >&2; exit 1; }
 
@@ -151,21 +152,23 @@ fi
 echo "== job hooks: Docker on for the job, clean-up, Docker off after"
 cat > "$AREA/hooks/clean.sh" <<EOF
 #!/usr/bin/env bash
-# Removes ONLY this account's own containers, networks and volumes.
+# Deletes EVERYTHING a job stored, before and after every job, so the CI area
+# is empty between jobs (decided 23 Nov 2026: nothing kept as a cache). Only
+# this account's own Docker; the site's containers are never touched.
+#   - containers, networks, volumes, ALL images (test databases, app builds)
+#     and the whole build cache. Built app images are already in GHCR.
+#   - "clean.sh end" (after the job only): the job's checkout and the tool
+#     downloads (Node, gitleaks). Not at job start: by then the runner has
+#     already downloaded the job's actions into the work folder.
+# Cost: each job downloads its images and tools again (about 1 minute), and
+# deploy builds start without a layer cache.
 export DOCKER_HOST=unix:///run/user/$U/docker.sock
 docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1 || true
-docker network prune -f >/dev/null 2>&1 || true
-docker volume prune -af >/dev/null 2>&1 || true
-# Built app images are pushed to GHCR at once; the runner keeps only the
-# newest build of each app (its two tags; layer cache for the next build). On 21 Nov 2026 a week's worth was 23 images, 14 GB of 40.
-for repo in \$(docker images --format '{{.Repository}}' | grep '^ghcr.io/' | sort -u); do
-  docker images "\$repo" --format '{{.CreatedAt}}|{{.ID}}' | sort -r | tail -n +3 | cut -d'|' -f2 | xargs -r docker rmi -f >/dev/null 2>&1 || true
-done
-# Only images nothing uses any more. Base images (postgres, redis, mongo,
-# node) stay, so a job does not download them again.
-docker image prune -f >/dev/null 2>&1 || true
-# Deploy builds leave layers behind; keep the newest 4 GB (fast rebuilds), drop the rest.
-docker builder prune -f --max-used-space 4gb >/dev/null 2>&1 || true
+docker system prune -af --volumes >/dev/null 2>&1 || true
+docker builder prune -af >/dev/null 2>&1 || true
+if [ "\${1:-}" = end ]; then
+  cd / && find $AREA/work -mindepth 1 -maxdepth 1 ! -name '_PipelineMapping' -exec rm -rf {} + 2>/dev/null || true
+fi
 EOF
 cat > "$AREA/hooks/job-start.sh" <<EOF
 #!/usr/bin/env bash
@@ -179,10 +182,10 @@ echo "runner: Docker started, clean"
 EOF
 cat > "$AREA/hooks/job-end.sh" <<EOF
 #!/usr/bin/env bash
-# Job finished: clean up, then stop the Docker engine so it holds no memory
-# until the next job.
+# Job finished: delete everything it stored, then stop the Docker engine so
+# it holds no memory until the next job.
 export XDG_RUNTIME_DIR=/run/user/$U DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$U/bus
-$AREA/hooks/clean.sh
+$AREA/hooks/clean.sh end
 systemctl --user stop docker.service
 echo "runner: clean, Docker stopped"
 EOF
