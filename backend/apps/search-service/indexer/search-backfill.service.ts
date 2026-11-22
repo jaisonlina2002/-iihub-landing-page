@@ -1,5 +1,7 @@
-import { Injectable, Logger, OnApplicationBootstrap, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnApplicationBootstrap, Optional } from '@nestjs/common';
+import type Redis from 'ioredis';
 
+import { REDIS_CLIENT } from '../../../libs/cache/redis.constants';
 import { runsBackgroundWork } from '../../../libs/common/app-role';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { SearchMetricsService } from '../../../libs/metrics/search-metrics.service';
@@ -11,15 +13,21 @@ import {
   buildPostDocument,
   type SearchDocument,
 } from '../index/search-documents';
-import { SEARCH_INDEX_DEFINITIONS, SEARCH_INDEX_KINDS, searchIndexName } from '../index/search-indices';
+import { SEARCH_INDEX_DEFINITIONS, SEARCH_INDEX_KINDS, SEARCH_INDEX_VERSION, searchIndexName } from '../index/search-indices';
 
 export const SEARCH_BACKFILL_BATCH = 200;
+const BACKFILL_LOCK_KEY = 72101122; // fixed advisory lock key
+const DEFAULT_BATCH_DELAY_MS = 150;
+const DEFAULT_LOG_EVERY = 10;
+
+type BackfillEntity = 'people' | 'posts' | 'organisations' | 'institutions';
 
 export interface SearchBackfillResult {
   people: number;
   posts: number;
   organisations: number;
   institutions: number;
+  skipped: boolean;
 }
 
 export function searchBackfillEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -28,10 +36,18 @@ export function searchBackfillEnabled(env: NodeJS.ProcessEnv = process.env): boo
   return (env.SEARCH_BACKFILL ?? '').trim().toLowerCase() === 'on';
 }
 
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /**
  * Initial backfill: keyset-walks PostgreSQL and bulk-writes current snapshots
  * through the same document builders the indexer uses. Idempotent because
  * writes use external_gte versioning by searchVersion.
+ *
+ * Safe at launch scale: runs once per index version, one runner at a time
+ * (Postgres advisory lock), resumes from per-entity cursors, and pauses between
+ * batches so live traffic and the outbox indexer go first.
  */
 @Injectable()
 export class SearchBackfillService implements OnApplicationBootstrap {
@@ -41,6 +57,7 @@ export class SearchBackfillService implements OnApplicationBootstrap {
     private readonly prisma: PrismaService,
     private readonly client: OpenSearchClient,
     @Optional() private readonly metrics?: SearchMetricsService,
+    @Optional() @Inject(REDIS_CLIENT) private readonly redis?: Redis,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -55,15 +72,94 @@ export class SearchBackfillService implements OnApplicationBootstrap {
   }
 
   async run(): Promise<SearchBackfillResult> {
-    await this.ensureIndices();
-    const result: SearchBackfillResult = {
-      people: await this.backfillPeople(),
-      posts: await this.backfillPosts(),
-      organisations: await this.backfillOrganisations(),
-      institutions: await this.backfillInstitutions(),
-    };
-    this.logger.log(`search.backfill.done ${JSON.stringify(result)}`);
-    return result;
+    const empty: SearchBackfillResult = { people: 0, posts: 0, organisations: 0, institutions: 0, skipped: true };
+    if (await this.isDone()) {
+      this.logger.log(`search.backfill.skip version=v${SEARCH_INDEX_VERSION}`);
+      return empty;
+    }
+
+    const locked = await this.tryLock();
+    if (!locked) {
+      this.logger.log('search.backfill.skip reason=lock-held');
+      return empty;
+    }
+    try {
+      if (await this.isDone()) {
+        this.logger.log(`search.backfill.skip version=v${SEARCH_INDEX_VERSION}`);
+        return empty;
+      }
+      await this.ensureIndices();
+      const result: SearchBackfillResult = {
+        people: await this.backfillPeople(),
+        posts: await this.backfillPosts(),
+        organisations: await this.backfillOrganisations(),
+        institutions: await this.backfillInstitutions(),
+        skipped: false,
+      };
+      await this.markDone();
+      this.logger.log(`search.backfill.done ${JSON.stringify(result)}`);
+      return result;
+    } finally {
+      await this.unlock();
+    }
+  }
+
+  private batchDelayMs(): number {
+    const n = Number(process.env.SEARCH_BACKFILL_BATCH_DELAY_MS ?? DEFAULT_BATCH_DELAY_MS);
+    return Number.isFinite(n) && n >= 0 ? n : DEFAULT_BATCH_DELAY_MS;
+  }
+
+  private logEvery(): number {
+    const n = Number(process.env.SEARCH_BACKFILL_LOG_EVERY ?? DEFAULT_LOG_EVERY);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : DEFAULT_LOG_EVERY;
+  }
+
+  private doneKey(): string {
+    return `search:backfill:done:v${SEARCH_INDEX_VERSION}`;
+  }
+
+  private cursorKey(entity: BackfillEntity): string {
+    return `search:backfill:cursor:v${SEARCH_INDEX_VERSION}:${entity}`;
+  }
+
+  private async isDone(): Promise<boolean> {
+    if (!this.redis) return false;
+    try { return (await this.redis.get(this.doneKey())) === '1'; } catch { return false; }
+  }
+
+  private async markDone(): Promise<void> {
+    if (!this.redis) return;
+    try { await this.redis.set(this.doneKey(), '1'); } catch (e) { this.logger.warn(`search.backfill.marker.failed ${(e as Error).message}`); }
+  }
+
+  private async getCursor(entity: BackfillEntity): Promise<string | null> {
+    if (!this.redis) return null;
+    try { return await this.redis.get(this.cursorKey(entity)); } catch { return null; }
+  }
+
+  private async setCursor(entity: BackfillEntity, cursor: string): Promise<void> {
+    if (!this.redis) return;
+    try { await this.redis.set(this.cursorKey(entity), cursor); } catch { /* resume may restart entity */ }
+  }
+
+  private async clearCursor(entity: BackfillEntity): Promise<void> {
+    if (!this.redis) return;
+    try { await this.redis.del(this.cursorKey(entity)); } catch { /* harmless */ }
+  }
+
+  private async tryLock(): Promise<boolean> {
+    try {
+      const rows = await this.prisma.$queryRaw<Array<{ pg_try_advisory_lock: boolean }>>`
+        SELECT pg_try_advisory_lock(${BACKFILL_LOCK_KEY})`;
+      return rows[0]?.pg_try_advisory_lock === true;
+    } catch (e) {
+      this.logger.warn(`search.backfill.lock.failed ${(e as Error).message}`);
+      return false;
+    }
+  }
+
+  private async unlock(): Promise<void> {
+    try { await this.prisma.$queryRaw`SELECT pg_advisory_unlock(${BACKFILL_LOCK_KEY})`; } catch { /* best effort */ }
   }
 
   private async ensureIndices(): Promise<void> {
@@ -72,9 +168,19 @@ export class SearchBackfillService implements OnApplicationBootstrap {
     }
   }
 
+  private async afterBatch(entity: BackfillEntity, batch: number, rowsDone: number, cursor: string): Promise<void> {
+    await this.setCursor(entity, cursor);
+    if (batch % this.logEvery() === 0) {
+      this.logger.log(`search.backfill.progress entity=${entity} rows=${rowsDone} batch=${batch}`);
+    }
+    const pause = this.batchDelayMs();
+    if (pause > 0) await delay(pause);
+  }
+
   private async backfillPeople(): Promise<number> {
     let count = 0;
-    let cursor: string | undefined;
+    let batch = 0;
+    let cursor = await this.getCursor('people') ?? undefined;
     for (;;) {
       const rows = await this.prisma.user.findMany({
         where: { accountType: 'individual' },
@@ -105,16 +211,20 @@ export class SearchBackfillService implements OnApplicationBootstrap {
       }
       await this.client.bulk(ops);
       count += rows.length;
+      batch += 1;
       cursor = rows[rows.length - 1]!.id;
+      await this.afterBatch('people', batch, count, cursor);
       if (rows.length < SEARCH_BACKFILL_BATCH) break;
     }
+    await this.clearCursor('people');
     this.metrics?.recordIndex('indexed', count);
     return count;
   }
 
   private async backfillPosts(): Promise<number> {
     let count = 0;
-    let cursor: string | undefined;
+    let batch = 0;
+    let cursor = await this.getCursor('posts') ?? undefined;
     for (;;) {
       const rows = await this.prisma.post.findMany({
         where: {},
@@ -135,16 +245,20 @@ export class SearchBackfillService implements OnApplicationBootstrap {
       }
       await this.client.bulk(ops);
       count += rows.length;
+      batch += 1;
       cursor = rows[rows.length - 1]!.id;
+      await this.afterBatch('posts', batch, count, cursor);
       if (rows.length < SEARCH_BACKFILL_BATCH) break;
     }
+    await this.clearCursor('posts');
     this.metrics?.recordIndex('indexed', count);
     return count;
   }
 
   private async backfillOrganisations(): Promise<number> {
     let count = 0;
-    let cursor: string | undefined;
+    let batch = 0;
+    let cursor = await this.getCursor('organisations') ?? undefined;
     for (;;) {
       const rows = await this.prisma.organization.findMany({
         where: {},
@@ -163,16 +277,20 @@ export class SearchBackfillService implements OnApplicationBootstrap {
       });
       await this.client.bulk(ops);
       count += rows.length;
+      batch += 1;
       cursor = rows[rows.length - 1]!.id;
+      await this.afterBatch('organisations', batch, count, cursor);
       if (rows.length < SEARCH_BACKFILL_BATCH) break;
     }
+    await this.clearCursor('organisations');
     this.metrics?.recordIndex('indexed', count);
     return count;
   }
 
   private async backfillInstitutions(): Promise<number> {
     let count = 0;
-    let cursor: string | undefined;
+    let batch = 0;
+    let cursor = await this.getCursor('institutions') ?? undefined;
     for (;;) {
       const rows = await this.prisma.institution.findMany({
         where: {},
@@ -195,9 +313,12 @@ export class SearchBackfillService implements OnApplicationBootstrap {
       });
       await this.client.bulk(ops);
       count += rows.length;
+      batch += 1;
       cursor = rows[rows.length - 1]!.institutionId;
+      await this.afterBatch('institutions', batch, count, cursor);
       if (rows.length < SEARCH_BACKFILL_BATCH) break;
     }
+    await this.clearCursor('institutions');
     this.metrics?.recordIndex('indexed', count);
     return count;
   }

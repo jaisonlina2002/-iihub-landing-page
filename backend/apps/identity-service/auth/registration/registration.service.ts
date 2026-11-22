@@ -7,7 +7,7 @@ import { OtpService } from '../../otp/otp.service';
 import { PrismaService } from '../../../../libs/database/postgres/prisma.service';
 import { grantSignupCredits } from '../../../feed-service/posts/signup-credits';
 import { EventOutboxService } from '../../../../libs/events/event-outbox.service';
-import { SUBJECT_INSTITUTION, SUBJECT_ORG } from '../../../../libs/contracts/events';
+import { SUBJECT_INSTITUTION, SUBJECT_ORG, SUBJECT_USER } from '../../../../libs/contracts/events';
 import type { RegisterDto } from '../dto/register.dto';
 import {
   ACCOUNT_STATES,
@@ -251,6 +251,7 @@ export class RegistrationService {
         data: { emailVerified: true, accountState: ACCOUNT_STATES.ACTIVE },
       });
       if (moved.count === 0) return;
+      await this.events?.add({ subject: SUBJECT_USER, payload: { userId: user.id } }, tx);
       if (user.accountType === 'institution') {
         await this.approveInstitution(tx, user.id);
         return;

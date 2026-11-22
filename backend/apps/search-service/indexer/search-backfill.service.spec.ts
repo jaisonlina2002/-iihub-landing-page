@@ -16,6 +16,7 @@ function setup() {
     post: { findMany: postFindMany },
     organization: { findMany: orgFindMany },
     institution: { findMany: instFindMany },
+    $queryRaw: jest.fn<(q: unknown) => Promise<any[]>>().mockResolvedValue([{ pg_try_advisory_lock: true }]),
   } as unknown as PrismaService;
   const bulk = jest.fn<(ops: unknown) => Promise<any>>().mockResolvedValue({ indexed: 0, deleted: 0, conflicts: 0 });
   const ensureIndex = jest.fn<(name: string, def: unknown) => Promise<void>>().mockResolvedValue(undefined);
@@ -43,7 +44,7 @@ describe('SearchBackfillService', () => {
 
     const result = await service.run();
 
-    expect(result).toEqual({ people: 1, posts: 1, organisations: 0, institutions: 0 });
+    expect(result).toEqual({ people: 1, posts: 1, organisations: 0, institutions: 0, skipped: false });
     expect(bulk).toHaveBeenCalled();
     const personOp = (bulk.mock.calls[0]![0] as any[])[0];
     expect(personOp).toMatchObject({ type: 'index', index: 'i2hub-people-v1', document: expect.objectContaining({ headline: 'Eng · Acme', private: false, minor: false }) });
