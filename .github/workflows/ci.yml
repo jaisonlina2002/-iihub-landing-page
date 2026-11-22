@@ -164,7 +164,7 @@ jobs:
             while IFS= read -r f; do [ -f "$f" ] && install -D "$f" "$target/$f"; done < "$list"
           fi
           echo "Scanning: $([ "$target" = . ] && echo 'every file' || echo "$(wc -l < "$list") changed file(s)")"
-          "$dir/gitleaks" dir "$target" --config .gitleaks.toml --redact --no-banner --exit-code 1
+          "$dir/gitleaks" dir "$target" --config .gitleaks.toml --redact --verbose --no-banner --exit-code 1
 
       # ---------------------------------------------------------------
       # BACKEND (NestJS + PostgreSQL + Redis + Mongo + Oxlint)
