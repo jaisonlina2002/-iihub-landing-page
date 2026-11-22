@@ -204,6 +204,7 @@ services:
     depends_on:
       - web
       - gateway
+    mem_limit: 256m
     networks:
       - i2hub-net
 
@@ -246,6 +247,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - /srv/i2hub/data/postgres/16:/var/lib/postgresql/data
+    mem_limit: 2g
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
@@ -263,6 +265,7 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     volumes:
       - /srv/i2hub/data/redis:/data
+    mem_limit: 512m
     healthcheck:
       test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
       interval: 10s
@@ -430,6 +433,7 @@ services:
       API_URL: http://core:4000
     depends_on:
       - core
+    mem_limit: 768m
     networks:
       - i2hub-net
 

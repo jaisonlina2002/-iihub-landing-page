@@ -33,8 +33,13 @@ describe('search index definitions', () => {
     const organisations = SEARCH_INDEX_DEFINITIONS.organisations.mappings.properties as Record<string, unknown>;
 
     expect(Object.keys(people)).toEqual(
-      expect.arrayContaining(['id', 'fullName', 'username', 'location', 'schools', 'employers', 'personas', 'searchVersion']),
+      expect.arrayContaining([
+        'id', 'fullName', 'username', 'usernameSearch', 'headline', 'location',
+        'schools', 'employers', 'personas', 'private', 'minor', 'searchVersion',
+      ]),
     );
+    expect((people.username as { index?: boolean }).index).toBe(false);
+    expect((people.headline as { index?: boolean }).index).toBe(false);
     expect(Object.keys(posts)).toEqual(
       expect.arrayContaining(['id', 'postType', 'title', 'body', 'authorId', 'publishedAt', 'searchVersion']),
     );

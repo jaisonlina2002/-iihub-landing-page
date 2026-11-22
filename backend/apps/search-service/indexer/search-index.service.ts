@@ -43,7 +43,9 @@ export function indexKindFor(entity: SearchEntity): SearchIndexKind {
  *
  * It always reads the current row from PostgreSQL, so the index converges on
  * the source of truth even when events arrive twice or out of order. A row
- * that is now private, deleted, suspended or unpublished becomes a delete.
+ * that is deleted, suspended or unpublished becomes a delete. Private and
+ * under-18 profiles stay indexed as card-only documents; query-time checks
+ * enforce who can see them.
  * Writes go out as one bulk request per batch.
  */
 @Injectable()
@@ -126,7 +128,8 @@ export class SearchIndexService {
   }
 
   private async loadPerson(id: string): Promise<SearchDocument | null> {
-    // The select is the privacy boundary: private columns are never read here.
+    // The select is the privacy boundary: private columns are never indexed.
+    // dateOfBirth is read only to compute the minor flag; it is never stored in the document.
     const row = await this.prisma.user.findUnique({
       where: { id },
       select: {
@@ -143,15 +146,25 @@ export class SearchIndexService {
         visibility: true,
         allowAlertMatching: true,
         deletedAt: true,
+        dateOfBirth: true,
         updatedAt: true,
         educations: { select: { institutionName: true }, orderBy: { startYear: 'desc' } },
-        employment: { select: { organisationName: true }, orderBy: { startYear: 'desc' } },
+        employment: {
+          select: { title: true, organisationName: true },
+          orderBy: { startYear: 'desc' },
+        },
       },
     });
     if (row === null) return null;
 
+    const latest = row.employment[0];
+    const headline = latest
+      ? [latest.title, latest.organisationName].filter(Boolean).join(' · ') || null
+      : null;
+
     return buildPersonDocument({
       ...row,
+      headline,
       schools: row.educations.map((education) => education.institutionName),
       employers: row.employment.map((job) => job.organisationName),
     });

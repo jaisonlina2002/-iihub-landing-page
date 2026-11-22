@@ -16,14 +16,20 @@ export interface PersonDocument {
   kind: 'person';
   id: string;
   fullName: string;
+  /** Display handle; not searchable (minors are name-only, private are name+usernameSearch). */
   username: string;
+  /** Searchable handle for non-minors; omitted for minors. */
+  usernameSearch?: string;
   avatarUrl: string | null;
+  headline: string | null;
   location: string | null;
   personas: string[];
   schools: string[];
   employers: string[];
   skills: string[];
   verified: boolean;
+  private: boolean;
+  minor: boolean;
   /** Latest source timestamp in epoch milliseconds; used for reconciliation. */
   searchVersion: number;
   updatedAt: string;
@@ -75,9 +81,11 @@ export interface PersonRow {
   visibility: string;
   allowAlertMatching: boolean;
   deletedAt: Date | null;
+  dateOfBirth: Date | null;
   updatedAt: Date;
   schools: string[];
   employers: string[];
+  headline: string | null;
 }
 
 export interface PostRow {
@@ -141,34 +149,53 @@ export function cleanList(values: readonly string[]): string[] {
   return cleaned;
 }
 
+/** True when the person is under 18, or when age is unknown (privacy baseline). */
+export function isMinor(dateOfBirth: Date | null, now: Date = new Date()): boolean {
+  if (dateOfBirth === null) return true;
+  const eighteenth = new Date(Date.UTC(
+    dateOfBirth.getUTCFullYear() + 18,
+    dateOfBirth.getUTCMonth(),
+    dateOfBirth.getUTCDate(),
+  ));
+  return now < eighteenth;
+}
+
 /**
- * A person is searchable only when the existing search rule allows it: an
- * active individual, a public profile and alert matching switched on. A
- * suspended, deleted or private person is removed from the index, and the
- * request-time privacy check would hide a stale copy anyway.
+ * A person is searchable when the account is a live individual and not deleted.
+ * Suspended and deleted people are removed. Private profiles are indexed as
+ * card fields only (name, username, photo, headline) with private=true and are
+ * searchable by name and username only. Under-18s (or unknown age) are indexed
+ * with minor=true and findable by name only; query time hides them from
+ * signed-out viewers and never uses them in personalised ranking.
  */
-export function buildPersonDocument(row: PersonRow): PersonDocument | null {
+export function buildPersonDocument(row: PersonRow, now: Date = new Date()): PersonDocument | null {
   if (row.deletedAt !== null) return null;
   if (row.accountType !== 'individual') return null;
   if (row.accountState !== 'active') return null;
-  if (row.visibility !== 'public') return null;
-  if (!row.allowAlertMatching) return null;
 
-  return {
+  const minor = isMinor(row.dateOfBirth, now);
+  const isPrivate = row.visibility !== 'public';
+
+  const document: PersonDocument = {
     kind: 'person',
     id: row.id,
     fullName: row.fullName,
     username: row.username,
     avatarUrl: row.avatarUrl,
-    location: row.location,
-    personas: cleanList(row.accountRole),
-    schools: cleanList(row.schools),
-    employers: cleanList(row.employers),
-    skills: cleanList(row.skills),
-    verified: row.verificationBadge,
+    headline: row.headline,
+    location: isPrivate || minor ? null : row.location,
+    personas: isPrivate || minor ? [] : cleanList(row.accountRole),
+    schools: isPrivate || minor ? [] : cleanList(row.schools),
+    employers: isPrivate || minor ? [] : cleanList(row.employers),
+    skills: isPrivate || minor ? [] : cleanList(row.skills),
+    verified: isPrivate || minor ? false : row.verificationBadge,
+    private: isPrivate,
+    minor,
     searchVersion: row.updatedAt.getTime(),
     updatedAt: row.updatedAt.toISOString(),
   };
+  if (!minor) document.usernameSearch = row.username;
+  return document;
 }
 
 /** A post is searchable when the feed would show it: published and not deleted. */

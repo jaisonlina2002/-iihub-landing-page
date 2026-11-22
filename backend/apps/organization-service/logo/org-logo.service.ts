@@ -9,6 +9,7 @@ import {
   InternalServerErrorException,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 
@@ -21,6 +22,8 @@ import {
 } from '../../../libs/storage/object-storage';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { LOGO_MESSAGES } from './logo.constants';
+import { EventOutboxService } from '../../../libs/events/event-outbox.service';
+import { SUBJECT_INSTITUTION, SUBJECT_ORG } from '../../../libs/contracts/events';
 import { inspectLogo, type IncomingLogoFile } from './logo-policy';
 
 /** pending: waiting for the background scan (LogoScanService); infected and failed are never shown. */
@@ -91,6 +94,7 @@ export class OrgLogoService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     @Inject(LOGO_OBJECT_STORAGE) private readonly storage: ObjectStorage,
+    @Optional() private readonly events?: EventOutboxService,
   ) {}
 
   /* ---------------------------------------------------------------- the account */
@@ -320,11 +324,13 @@ export class OrgLogoService {
           where: { id: account.accountId, deletedAt: null },
           data: { logoUrl },
         });
+        await this.events?.add({ subject: SUBJECT_ORG, payload: { organizationId: account.accountId } }, this.prisma);
       } else {
         await this.prisma.institution.updateMany({
           where: { institutionId: account.accountId, deletedAt: null },
           data: { logoUrl },
         });
+        await this.events?.add({ subject: SUBJECT_INSTITUTION, payload: { institutionId: account.accountId } }, this.prisma);
       }
     } catch (error) {
       // The page keeps its initial tile; the logo is still stored and safe.

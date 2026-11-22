@@ -54,19 +54,29 @@ Every document carries `kind`, the entity `id`, `searchVersion` (the source
 
 | Field | Type | Rule |
 | --- | --- | --- |
-| `fullName`, `username` | keyword + `search_as_you_type` | Public name and handle |
+| `fullName` | keyword + `search_as_you_type` | Searchable for all indexed people |
+| `username` | keyword, not indexed | Display handle only |
+| `usernameSearch` | keyword + `search_as_you_type` | Searchable handle for non-minors only |
 | `avatarUrl` | keyword, not indexed | Display only |
-| `location` | text + keyword | City/region, for the city filter |
-| `personas` | keyword | `account_role` |
-| `schools`, `employers` | text + keyword arrays | Education and employment names, public profiles only |
-| `skills` | text + keyword array | Up to 30 values |
-| `verified` | boolean | `verification_badge` |
+| `headline` | keyword, not indexed | Latest job title · organisation, display only |
+| `location` | text + keyword | Public adult profiles only |
+| `personas` | keyword | Public adult profiles only |
+| `schools`, `employers` | text + keyword arrays | Public adult profiles only |
+| `skills` | text + keyword array | Public adult profiles only, up to 30 values |
+| `verified` | boolean | Public adult profiles only |
+| `private` | boolean | True when profile visibility is not public |
+| `minor` | boolean | True when under 18 or date of birth is unknown |
 
-A person is indexed only when **all** of these hold: not deleted, an
-`individual`, `account_state = active`, `visibility = public`, and
-`allow_alert_matching`. Anything else produces a delete. Email, phone, date of
-birth, visibility audience, resume content and contact settings are never read
-into a document.
+A person is indexed only when not deleted, an `individual`, and
+`account_state = active`. Suspended/deleted people are removed. Private
+profiles are indexed as card-only fields (name, username, photo, headline)
+with `private: true`; headline/photo are stored for display, not searchable.
+Location, schools, employers, skills and verification are not indexed for
+private profiles. Under-18s (and unknown date of birth) are indexed with
+`minor: true`, findable by name only; username/card fields are not searchable.
+Query-time PostgreSQL checks are the final authority for visibility, age and
+connection access. Email, phone, date of birth, visibility audience, resume
+content and contact settings are never stored in a document.
 
 ### Post
 
@@ -151,7 +161,9 @@ set; `SEARCH_INDEXER=off` pauses it. Tests never start it.
 
 | Situation | What happens |
 | --- | --- |
-| Person becomes private, suspended or deleted | The next event rebuilds the row, finds it is not indexable, and deletes the document. The request-time privacy check hides a stale copy in the meantime. |
+| Person becomes private | The next event rebuilds the row as a card-only document (`private: true`); the request-time privacy check returns card+Connect. |
+| Person becomes suspended or deleted | The next event rebuilds the row, finds it is not indexable, and deletes the document. The request-time privacy check hides a stale copy in the meantime. |
+| Person turns 18 | The `minor` flag can go stale until re-indexed. Query-time PostgreSQL check recomputes age for every result page (final say). 2d adds nightly reconciliation to re-index people who turned 18. |
 | Block between two people | Not indexed. The live PostgreSQL re-check per page removes the hit. |
 | Account deletion | PostgreSQL denies access immediately; the index removal completes in the background and closes the erasure record. |
 | OpenSearch down | The client circuit opens; search uses PostgreSQL. A metric records the fallback. |

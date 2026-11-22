@@ -17,6 +17,18 @@
 /** Allowed subject form; the event_outbox table has the same CHECK constraint. */
 export const EVENT_SUBJECT_PATTERN = /^i2hub(\.[a-z][a-z0-9_-]*){3,}\.v[0-9]+$/;
 
+/** Subject constants for outbox events (one per entity write). */
+export const SUBJECT_USER = 'i2hub.user.user.update.v1';
+export const SUBJECT_USER_DELETION = 'i2hub.user.user.deletion.v1';
+export const SUBJECT_POST = 'i2hub.post.post.update.v1';
+export const SUBJECT_POST_DRAFT = 'i2hub.post.post.draft.v1';
+export const SUBJECT_POST_PUBLISHED = 'i2hub.post.post.published.v1';
+export const SUBJECT_POST_DELETE = 'i2hub.post.post.delete.v1';
+export const SUBJECT_ORG = 'i2hub.organization.organization.update.v1';
+export const SUBJECT_INSTITUTION = 'i2hub.institution.institution.update.v1';
+export const SUBJECT_ACCOUNT = 'i2hub.account.account.update.v1';
+export const SUBJECT_ACCOUNT_DELETION = 'i2hub.account.account.deletion.v1';
+
 /** The JetStream stream that keeps every I2HUB event. */
 export const EVENT_STREAM = 'I2HUB_EVENTS';
 export const EVENT_STREAM_SUBJECTS = ['i2hub.>'];

@@ -13,6 +13,8 @@ import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { REDIS_CLIENT } from '../../../libs/cache/redis.constants';
 import { AccountService, type RequestContext } from './account.service';
 import type { DeleteAccountDto } from './dto/account.dto';
+import { EventOutboxService } from '../../../libs/events/event-outbox.service';
+import { SUBJECT_USER_DELETION, SUBJECT_POST_DELETE } from '../../../libs/contracts/events';
 
 /**
  * A person erasing their own account (DPDP Act s.12, the right to erasure).
@@ -44,6 +46,7 @@ export class AccountDeletionService {
     private readonly notifications: NotificationStore,
     // Their resume file in the media store, removed once the erasure commits.
     @Optional() @Inject(MEDIA_STORE) private readonly store?: MediaStore,
+    @Optional() private readonly events?: EventOutboxService,
   ) {}
 
   async deleteAccount(userId: string, dto: DeleteAccountDto, ctx: RequestContext) {
@@ -68,12 +71,16 @@ export class AccountDeletionService {
         await tx.$queryRaw`SELECT user_id FROM users WHERE user_id = ${userId}::uuid FOR UPDATE`;
 
         await tx.postAttachment.deleteMany({ where: { OR: [{ uploadedBy: userId }, { post: { authorId: userId } }] } });
+        const authoredPosts = await tx.post.findMany({ where: { authorId: userId }, select: { id: true } });
         await tx.post.updateMany({
           where: { authorId: userId },
           // A published post must keep a title (a database rule), so it gets a neutral
           // one; the words, details and files are gone and the post is marked removed.
           data: { deletedAt: now, title: '[deleted]', body: null, details: {} },
         });
+        for (const post of authoredPosts) {
+          await this.events?.add({ subject: SUBJECT_POST_DELETE, payload: { postId: post.id } }, tx);
+        }
         // Their requests for other people's files (requests for their own files
         // go with the attachments above, by foreign key).
         await tx.documentAccessRequest.deleteMany({ where: { requesterId: userId } });
@@ -153,6 +160,7 @@ export class AccountDeletionService {
             deletedAt: now,
           },
         });
+        await this.events?.add({ subject: SUBJECT_USER_DELETION, payload: { userId } }, tx);
 
         // The log says it happened and when; it holds no name, email or other detail.
         await this.audit.logAction(

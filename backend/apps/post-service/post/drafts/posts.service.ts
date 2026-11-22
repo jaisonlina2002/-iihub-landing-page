@@ -18,6 +18,8 @@ import type { CreateDraftDto, UpdateDraftDto } from './dto/draft.dto';
 import { AlertMatcherService } from '../../../notification-service/alerts/alert-matcher.service';
 import { OrgPostFanoutService } from '../../../relationship-service/relationships/org-post-fanout.service';
 import { NotificationsService } from '../../../notification-service/notifications/notifications.service';
+import { EventOutboxService } from '../../../../libs/events/event-outbox.service';
+import { SUBJECT_POST, SUBJECT_POST_DRAFT, SUBJECT_POST_PUBLISHED, SUBJECT_POST_DELETE } from '../../../../libs/contracts/events';
 
 export const POST_ERRORS = {
   NO_ACCOUNT: 'This account cannot create posts.',
@@ -115,21 +117,26 @@ export class PostsService {
     @Optional() private readonly notifications?: NotificationsService,
     @Optional() private readonly alerts?: AlertMatcherService,
     @Optional() private readonly followFanout?: OrgPostFanoutService,
+    @Optional() private readonly events?: EventOutboxService,
   ) {}
 
   async createDraft(userId: string, dto: CreateDraftDto): Promise<PostView> {
     const account = await this.resolveAccount(userId);
     this.checkDetails(dto.details);
-    const post = await this.prisma.post.create({
-      data: {
-        accountType: account.accountType,
-        accountId: account.accountId,
-        authorId: userId,
-        postType: dto.postType,
-        title: dto.title || null,
-        body: dto.body || null,
-        details: (dto.details ?? {}) as object,
-      },
+    const post = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.post.create({
+        data: {
+          accountType: account.accountType,
+          accountId: account.accountId,
+          authorId: userId,
+          postType: dto.postType,
+          title: dto.title || null,
+          body: dto.body || null,
+          details: (dto.details ?? {}) as object,
+        },
+      });
+      await this.events?.add({ subject: SUBJECT_POST_DRAFT, payload: { postId: created.id } }, tx);
+      return created;
     });
     return toView(post);
   }
@@ -165,24 +172,31 @@ export class PostsService {
     // One statement decides: a post at the version the editor saw may change,
     // a draft and a live post alike. A second tab, or a retry after a publish,
     // matches no row. (The post_version trigger bumps the version.)
-    const changed = await this.prisma.post.updateMany({
-      where: {
-        id: postId,
-        deletedAt: null,
-        status: { in: ['draft', 'published'] },
-        version: dto.expectedVersion,
-      },
-      data,
-    });
-    if (changed.count === 0) {
-      throw new ConflictException(
-        current.status === 'draft' || current.status === 'published'
-          ? POST_ERRORS.STALE
-          : POST_ERRORS.PUBLISHED_LOCKED,
+    const saved = await this.prisma.$transaction(async (tx) => {
+      const changed = await tx.post.updateMany({
+        where: {
+          id: postId,
+          deletedAt: null,
+          status: { in: ['draft', 'published'] },
+          version: dto.expectedVersion,
+        },
+        data,
+      });
+      if (changed.count === 0) {
+        throw new ConflictException(
+          current.status === 'draft' || current.status === 'published'
+            ? POST_ERRORS.STALE
+            : POST_ERRORS.PUBLISHED_LOCKED,
+        );
+      }
+      const row = await tx.post.findFirst({ where: { id: postId, deletedAt: null } });
+      if (!row) throw new NotFoundException(POST_NOT_FOUND);
+      await this.events?.add(
+        { subject: row.status === 'published' ? SUBJECT_POST_PUBLISHED : SUBJECT_POST_DRAFT, payload: { postId } },
+        tx,
       );
-    }
-    const saved = await this.prisma.post.findFirst({ where: { id: postId, deletedAt: null } });
-    if (!saved) throw new NotFoundException(POST_NOT_FOUND);
+      return row;
+    });
     return toView(saved);
   }
 
@@ -202,7 +216,10 @@ export class PostsService {
    */
   async deletePost(userId: string, postId: string): Promise<void> {
     await this.access.findDeletablePost(userId, postId);
-    await this.prisma.post.update({ where: { id: postId }, data: { deletedAt: new Date() } });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.post.update({ where: { id: postId }, data: { deletedAt: new Date() } });
+      await this.events?.add({ subject: SUBJECT_POST_DELETE, payload: { postId } }, tx);
+    });
   }
 
   /** The caller's own account's drafts, most recently edited first. */
@@ -315,6 +332,7 @@ export class PostsService {
       });
 
       const published = await tx.post.findUniqueOrThrow({ where: { id: postId } });
+      await this.events?.add({ subject: SUBJECT_POST_PUBLISHED, payload: { postId } }, tx);
       // Finding who wants this post is a job in the same transaction: it exists if and only if the
       // publish does, and a worker picks it up even if this process dies right after the commit.
       await tx.alertMatchJob.upsert({ where: { postId }, create: { postId }, update: {} });

@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, Optional } from '@nestjs/common';
 import { hash } from 'bcryptjs';
 
 import { AuditService } from '../../../../libs/audit/audit.service';
@@ -6,6 +6,8 @@ import { Prisma } from '../../../../libs/database/generated/prisma/client';
 import { OtpService } from '../../otp/otp.service';
 import { PrismaService } from '../../../../libs/database/postgres/prisma.service';
 import { grantSignupCredits } from '../../../feed-service/posts/signup-credits';
+import { EventOutboxService } from '../../../../libs/events/event-outbox.service';
+import { SUBJECT_INSTITUTION, SUBJECT_ORG } from '../../../../libs/contracts/events';
 import type { RegisterDto } from '../dto/register.dto';
 import {
   ACCOUNT_STATES,
@@ -93,6 +95,7 @@ export class RegistrationService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly otp: OtpService,
+    @Optional() private readonly events?: EventOutboxService,
   ) {}
 
   async register(
@@ -264,6 +267,7 @@ export class RegistrationService {
         data: { status: 'approved' },
       });
       if (approved.count === 0) return;
+      await this.events?.add({ subject: SUBJECT_ORG, payload: { organizationId: membership.orgId } }, tx);
       await this.audit.logAction(
         {
           actorId: user.id,
@@ -296,6 +300,7 @@ export class RegistrationService {
       data: { status: 'approved' },
     });
     if (approved.count === 0) return;
+    await this.events?.add({ subject: SUBJECT_INSTITUTION, payload: { institutionId: membership.institutionId } }, tx);
     await this.audit.logAction(
       {
         actorId: userId,

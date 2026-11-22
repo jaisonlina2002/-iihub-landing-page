@@ -27,6 +27,8 @@ import { NotificationType } from '../../notification-service/notifications/notif
 import { NotificationsService } from '../../notification-service/notifications/notifications.service';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { REDIS_CLIENT } from '../../../libs/cache/redis.constants';
+import { EventOutboxService } from '../../../libs/events/event-outbox.service';
+import { SUBJECT_USER } from '../../../libs/contracts/events';
 import {
   ACCOUNT_MESSAGES,
   PASSWORD_ATTEMPTS,
@@ -96,6 +98,7 @@ export class AccountService {
     private readonly audit: AuditService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @Optional() private readonly notifications?: NotificationsService,
+    @Optional() private readonly events?: EventOutboxService,
   ) {}
 
   /** The name shown on the account. Only the name changes; username and email stay. */
@@ -106,6 +109,7 @@ export class AccountService {
       where: { id: userId },
       data: { fullName, firstName: dto.firstName, lastName: dto.lastName ?? null },
     });
+    await this.events?.add({ subject: SUBJECT_USER, payload: { userId } }, this.prisma);
     await this.log(userId, 'name_change', ctx, { fullName });
     return { fullName, firstName: dto.firstName, lastName: dto.lastName ?? null, previous: before.firstName };
   }
@@ -121,6 +125,7 @@ export class AccountService {
     const next = parseDateOfBirth(dto.dateOfBirth);
     assertCanChangeDateOfBirth(current, next);
     await this.prisma.user.update({ where: { id: userId }, data: { dateOfBirth: next } });
+    await this.events?.add({ subject: SUBJECT_USER, payload: { userId } }, this.prisma);
     // The date itself is personal data, so the log records only that it was set.
     await this.log(userId, 'dob_set', ctx, { changed: current.dateOfBirth !== null });
     return { dateOfBirth: formatDateOfBirth(next) };
@@ -139,6 +144,7 @@ export class AccountService {
       where: { id: userId },
       data: { passwordHash: await bcrypt.hash(dto.newPassword, BCRYPT_COST) },
     });
+    await this.events?.add({ subject: SUBJECT_USER, payload: { userId } }, this.prisma);
 
     // Every other device is signed out; this one stays.
     for (const id of await this.sessions.listSessionIds(userId)) {
@@ -236,12 +242,15 @@ export class AccountService {
     if (result.status !== 'verified') this.otp.verifyHttpResult(result);
 
     try {
-      await this.prisma.user.update({
-        where: { id: userId },
-        data:
-          channel === 'email'
-            ? { email: pending.value, emailVerified: true }
-            : { phone: pending.value, phoneVerified: true },
+      await this.prisma.$transaction(async (tx) => {
+        await tx.user.update({
+          where: { id: userId },
+          data:
+            channel === 'email'
+              ? { email: pending.value, emailVerified: true }
+              : { phone: pending.value, phoneVerified: true },
+        });
+        await this.events?.add({ subject: SUBJECT_USER, payload: { userId } }, tx);
       });
     } catch (error) {
       // Someone else took it between the code being sent and entered.

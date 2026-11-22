@@ -7,6 +7,8 @@ import {
 
 import { MediaAssetsService } from '../../media-service/media-store/media-assets.service';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
+import { EventOutboxService } from '../../../libs/events/event-outbox.service';
+import { SUBJECT_INSTITUTION, SUBJECT_ORG } from '../../../libs/contracts/events';
 import { OrganisationProfileDto } from './dto/organisation-profile.dto';
 import {
   INSTITUTION_ONLY_FIELDS,
@@ -92,6 +94,7 @@ export class OrganisationProfileService {
     // Optional only so older unit tests can build the service without it;
     // OrganisationModule always provides it.
     @Optional() private readonly media?: MediaAssetsService,
+    @Optional() private readonly events?: EventOutboxService,
   ) {}
 
   async get(userId: string): Promise<OrganisationProfileView> {
@@ -145,6 +148,7 @@ export class OrganisationProfileService {
           businessModel: dto.businessModel,
         },
       });
+      await this.events?.add({ subject: SUBJECT_ORG, payload: { organizationId: target.id } }, this.prisma);
     } else {
       await this.prisma.institution.update({
         where: { institutionId: target.id },
@@ -156,6 +160,7 @@ export class OrganisationProfileService {
           affiliation: dto.affiliation,
         },
       });
+      await this.events?.add({ subject: SUBJECT_INSTITUTION, payload: { institutionId: target.id } }, this.prisma);
     }
     return this.view(await this.load(userId));
   }
@@ -177,11 +182,13 @@ export class OrganisationProfileService {
         where: { id: target.id },
         data: { [field]: image },
       });
+      await this.events?.add({ subject: SUBJECT_ORG, payload: { organizationId: target.id } }, this.prisma);
     } else {
       await this.prisma.institution.update({
         where: { institutionId: target.id },
         data: { [field]: image },
       });
+      await this.events?.add({ subject: SUBJECT_INSTITUTION, payload: { institutionId: target.id } }, this.prisma);
     }
     return this.view(await this.load(userId));
   }

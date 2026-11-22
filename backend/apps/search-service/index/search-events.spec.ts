@@ -7,10 +7,17 @@ describe('search event subjects', () => {
     ['i2hub.identity.user.updated.v1', 'person'],
     ['i2hub.identity.account.deleted.v1', 'person'],
     ['i2hub.profile.profile.updated.v1', 'person'],
+    ['i2hub.user.user.update.v1', 'person'],
+    ['i2hub.user.user.deletion.v1', 'person'],
+    ['i2hub.account.account.update.v1', 'person'],
     ['i2hub.post.post.published.v1', 'post'],
     ['i2hub.post.post.deleted.v1', 'post'],
+    ['i2hub.post.post.draft.v1', 'post'],
+    ['i2hub.post.post.delete.v1', 'post'],
     ['i2hub.organization.organization.updated.v1', 'organization'],
+    ['i2hub.organization.organization.update.v1', 'organization'],
     ['i2hub.organization.institution.updated.v1', 'institution'],
+    ['i2hub.institution.institution.update.v1', 'institution'],
   ])('maps %s to %s', (subject, expected) => {
     expect(searchEntityForSubject(subject)).toBe(expected);
     expect(isSearchEventSubject(subject)).toBe(true);

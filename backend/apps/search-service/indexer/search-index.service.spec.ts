@@ -53,9 +53,10 @@ function personRow(change: Record<string, unknown> = {}) {
     visibility: 'public',
     allowAlertMatching: true,
     deletedAt: null,
+    dateOfBirth: new Date('2000-01-01T00:00:00.000Z'),
     updatedAt,
     educations: [{ institutionName: 'IIT Bombay' }],
-    employment: [{ organisationName: 'Acme Labs' }],
+    employment: [{ title: 'Engineer', organisationName: 'Acme Labs' }],
     ...change,
   };
 }
@@ -94,6 +95,10 @@ describe('SearchIndexService', () => {
         document: expect.objectContaining({
           kind: 'person',
           id: personId,
+          usernameSearch: 'asha.rao',
+          headline: 'Engineer · Acme Labs',
+          private: false,
+          minor: false,
           schools: ['IIT Bombay'],
           employers: ['Acme Labs'],
         }),
@@ -101,17 +106,37 @@ describe('SearchIndexService', () => {
     ]);
   });
 
-  it('deletes a person who is no longer public or no longer exists', async () => {
+  it('indexes a private profile as card-only and deletes missing/suspended people', async () => {
     const { service, userFind, bulk } = setup();
-    userFind.mockResolvedValueOnce(personRow({ visibility: 'private' })).mockResolvedValueOnce(null);
+    userFind
+      .mockResolvedValueOnce(personRow({ visibility: 'private' }))
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(personRow({ accountState: 'suspended' }));
 
     const result = await service.applyBatch([
       { subject: 'i2hub.profile.profile.updated.v1', payload: { userId: personId } },
       { subject: 'i2hub.identity.user.deleted.v1', payload: { userId: '55555555-5555-4555-8555-555555555555' } },
+      { subject: 'i2hub.identity.user.updated.v1', payload: { userId: '66666666-6666-4666-8666-666666666666' } },
     ]);
 
-    expect(result).toMatchObject({ unique: 2, indexed: 0, deleted: 2 });
-    expect(operations(bulk).every((operation) => operation.type === 'delete')).toBe(true);
+    expect(result).toMatchObject({ unique: 3, indexed: 1, deleted: 2 });
+    const ops = operations(bulk);
+    expect(ops[0]).toMatchObject({
+      type: 'index',
+      document: expect.objectContaining({
+        private: true,
+        minor: false,
+        location: null,
+        schools: [],
+        employers: [],
+        skills: [],
+        verified: false,
+        headline: 'Engineer · Acme Labs',
+        usernameSearch: 'asha.rao',
+      }),
+    });
+    expect(ops[1].type).toBe('delete');
+    expect(ops[2].type).toBe('delete');
   });
 
   it('reads and writes one document when a batch repeats an entity', async () => {
