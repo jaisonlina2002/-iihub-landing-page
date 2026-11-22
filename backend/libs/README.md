@@ -13,6 +13,7 @@ Code shared by the services. A library never depends on a service.
 | `database/` | Database clients: PostgreSQL through Prisma (postgres/) and MongoDB (mongo/). |
 | `events/` | Events between services: the transactional outbox, the NATS JetStream dispatcher and idempotent consumers. |
 | `mail/` | Sending email: the outbox table, the worker that sends it, templates and the daily digest. |
+| `metrics/` | Search counts and timings for Prometheus, on a separate internal port. Never query text or user ids. |
 | `rate-limit/` | Request limits: per user when signed in, per IP address when not. |
 | `storage/` | Saving and reading uploaded files (local disk in development, object storage in production) and the virus scan. |
 

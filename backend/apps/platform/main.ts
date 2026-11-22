@@ -5,6 +5,8 @@ import type { NextFunction, Request, Response } from 'express';
 import { AppModule, ObserveInstrument, observeEnabled } from './app.module';
 import { appRole } from '../../libs/common/app-role';
 import { allowedOrigins } from '../../libs/common/cors-origins';
+import { SearchMetricsService } from '../../libs/metrics/search-metrics.service';
+import { metricsHost, metricsPort, startMetricsServer } from '../../libs/metrics/metrics.server';
 
 /**
  * Headers every response carries, including 4xx/5xx.
@@ -90,8 +92,21 @@ async function bootstrap() {
     app.getHttpAdapter().getInstance().set('trust proxy', proxyHops);
   }
 
+  // Metrics live on their own listener, never on the API port: the gateway has
+  // no route for them, so scraping is a network-internal operation. Off unless
+  // METRICS_PORT is set (staging sets it; development and tests do not).
+  // Started before the API so a bad port fails the container at once.
+  const port = metricsPort();
+  if (port !== null) {
+    const host = metricsHost();
+    await startMetricsServer(app.get(SearchMetricsService).registry, port, host);
+  }
+
   await app.listen(process.env.PORT ?? 4000);
   // One line per container start, so the logs say which role this copy runs.
   console.log(`backend started: role=${appRole()} port=${process.env.PORT ?? 4000}`);
+  if (port !== null) {
+    console.log(`metrics started: port=${port} path=/metrics (internal only, host=${metricsHost()})`);
+  }
 }
 bootstrap();

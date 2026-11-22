@@ -4,6 +4,7 @@ import type { Response } from 'express';
 import { CurrentSession } from '../../identity-service/auth/session/session.decorators';
 import type { SessionPrincipal } from '../../identity-service/auth/session/session.types';
 import { RateLimitService } from '../../../libs/rate-limit/rate-limit.service';
+import { SearchMetricsService } from '../../../libs/metrics/search-metrics.service';
 import { SearchQueryDto, SuggestQueryDto } from '../../search-service/search/dto/search-query.dto';
 import { PeopleService } from './people.service';
 import { SearchService } from '../../search-service/search/search.service';
@@ -14,6 +15,7 @@ export class PeopleController {
     private readonly people: PeopleService,
     private readonly search: SearchService,
     private readonly rateLimit: RateLimitService,
+    private readonly metrics: SearchMetricsService,
   ) {}
 
   /** Another person's profile page, by username. */
@@ -25,21 +27,34 @@ export class PeopleController {
   /** Typeahead: a few people, organisations and posts. */
   @Get('search/suggest')
   async suggest(@CurrentSession() session: SessionPrincipal, @Query() query: SuggestQueryDto, @Res({ passthrough: true }) res: Response) {
-    await this.throttle(session.userId, res);
-    return this.search.suggest(session.userId, query.q);
+    return this.metrics.measure(
+      'suggest',
+      async () => {
+        await this.throttle(session.userId, res);
+        return this.search.suggest(session.userId, query.q);
+      },
+      (result) => result.people.length === 0 && result.orgs.length === 0 && result.posts.length === 0,
+    );
   }
 
   /** Full results for one kind, with filters (people) and a cursor. */
   @Get('search')
   async results(@CurrentSession() session: SessionPrincipal, @Query() query: SearchQueryDto, @Res({ passthrough: true }) res: Response) {
-    await this.throttle(session.userId, res);
-    return this.search.search(
-      session.userId,
-      query.q,
-      query.kind ?? 'people',
-      { school: query.school, org: query.org, city: query.city },
-      query.cursor,
-      query.limit,
+    const kind = query.kind ?? 'people';
+    return this.metrics.measure(
+      kind,
+      async () => {
+        await this.throttle(session.userId, res);
+        return this.search.search(
+          session.userId,
+          query.q,
+          kind,
+          { school: query.school, org: query.org, city: query.city },
+          query.cursor,
+          query.limit,
+        );
+      },
+      (result) => result.items.length === 0,
     );
   }
 

@@ -5,6 +5,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuditModule } from '../../libs/audit/audit.module';
 import { PrismaModule } from '../../libs/database/postgres/prisma.module';
+import { MetricsModule } from '../../libs/metrics/metrics.module';
 import { HealthController } from './health/health.controller';
 import { HealthService } from './health/health.service';
 import { AuthModule } from '../identity-service/auth/auth.module';
@@ -58,6 +59,7 @@ const observeModule = observeEnabled
 }),
     PrismaModule,
     AuditModule,
+    MetricsModule,
     ...observeModule,
     AuthModule,
     ProfileModule,

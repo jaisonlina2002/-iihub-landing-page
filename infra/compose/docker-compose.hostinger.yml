@@ -24,6 +24,10 @@ name: i2hub_staging
 x-backend-env: &backend-env
   NODE_ENV: production
   PORT: 4000
+  # Prometheus scrape for the search baseline and alerts. Internal only: the
+  # port is not published on the host and Caddy/APISIX have no route for it.
+  # Labels never carry query text or user ids (backend/libs/metrics).
+  METRICS_PORT: 9464
   # Behind Caddy and APISIX: trust two proxy hops so request.ip is the real
   # client and the per-IP rate limits do not collapse into one shared bucket.
   TRUST_PROXY: "2"
