@@ -7,6 +7,7 @@ import { ProfileController } from './profile.controller';
 import { ProfileService } from './profile.service';
 import { ResumeFileBackfillService } from './resume/resume-file-backfill.service';
 import { ResumeService } from './resume/resume.service';
+import { RESUME_TEXT_EXTRACTOR, resumeTextExtractorFor } from './resume/resume-text-extractor';
 import { ResumeScanService, ResumeScanWorker } from './resume/resume-scan.service';
 
 /**
@@ -20,6 +21,14 @@ import { ResumeScanService, ResumeScanWorker } from './resume/resume-scan.servic
 @Module({
   imports: [AffiliationsModule, StorageModule, MediaStoreModule],
   controllers: [ProfileController],
-  providers: [ProfileService, ResumeService, ResumeFileBackfillService, ResumeScanService, ResumeScanWorker],
+  providers: [
+    ProfileService,
+    ResumeService,
+    ResumeFileBackfillService,
+    ResumeScanService,
+    ResumeScanWorker,
+    // Resumes are opened in the media processor sandbox when MEDIA_PROCESSOR_URL is set.
+    { provide: RESUME_TEXT_EXTRACTOR, useFactory: () => resumeTextExtractorFor() },
+  ],
 })
 export class ProfileModule {}

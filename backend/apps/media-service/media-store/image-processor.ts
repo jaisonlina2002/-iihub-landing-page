@@ -11,6 +11,12 @@ import {
   processImage,
 } from './image-processing';
 import { IMAGE_PURPOSES, type ImagePurpose } from './media-layout';
+import {
+  extractResumeText,
+  RESUME_UPLOAD,
+  type ResumeKind,
+  type UploadedResume,
+} from '../../profile-service/profile/resume/resume-text';
 
 /**
  * Decoding an untrusted image is the riskiest thing the media module does: a
@@ -148,6 +154,16 @@ export interface ProcessorServerOptions {
   /** Images waiting beyond this are refused with 503; the API retries later. */
   maxQueue?: number;
   process?: (raw: Buffer, purpose: ImagePurpose, crop: CropRect | null) => Promise<ProcessedImage>;
+  /** Reads a resume's text (pdf-parse, mammoth): the other untrusted-file job. */
+  resumeText?: (file: UploadedResume) => Promise<{ text: string; kind: ResumeKind }>;
+}
+
+/** A Nest HttpException's status and message, without importing Nest here. */
+function httpError(error: unknown): { status: number; message: string } | null {
+  const e = error as { getStatus?: () => number; message?: unknown };
+  if (typeof e?.getStatus !== 'function') return null;
+  const status = e.getStatus();
+  return status >= 400 && status < 500 && typeof e.message === 'string' ? { status, message: e.message } : null;
 }
 
 /**
@@ -155,12 +171,17 @@ export interface ProcessorServerOptions {
  *                 Authorization: Bearer <MEDIA_PROCESSOR_TOKEN>
  *   200 { width, height, master, variants[] }  (base64)
  *   422 { reason }   the image breaks a rule (ImageRejectedError)
+ * POST /resume-text  raw resume bytes (PDF, .docx, .txt); X-File-Name and
+ *                 X-File-Type (URI-encoded); same Authorization
+ *   200 { text, kind }
+ *   400/413 { message }   the file is refused (same messages as the API's)
  * GET /health      200
- * One image at a time: decoding is CPU- and memory-heavy, and the container
+ * One job at a time: decoding is CPU- and memory-heavy, and the container
  * has a memory cap.
  */
 export function createProcessorServer(options: ProcessorServerOptions): Server {
   const run = options.process ?? processImage;
+  const readResume = options.resumeText ?? extractResumeText;
   const maxQueue = options.maxQueue ?? 10;
   let chain: Promise<unknown> = Promise.resolve();
   let waiting = 0;
@@ -173,8 +194,36 @@ export function createProcessorServer(options: ProcessorServerOptions): Server {
     };
     void (async () => {
       if (request.method === 'GET' && request.url === '/health') return send(200, { ok: true });
-      if (request.method !== 'POST' || request.url !== '/process') return send(404, {});
+      if (request.method !== 'POST' || (request.url !== '/process' && request.url !== '/resume-text')) return send(404, {});
       if (!sameToken(request.headers.authorization, options.token)) return send(401, {});
+      if (request.url === '/resume-text') {
+        // One byte over the limit is enough to know it is too large.
+        const raw = await readBody(request, RESUME_UPLOAD.MAX_BYTES + 1);
+        const decode = (h: string | string[] | undefined) => {
+          try { return decodeURIComponent(String(h ?? '')); } catch { return ''; }
+        };
+        const file: UploadedResume = {
+          buffer: raw ?? Buffer.alloc(0),
+          originalname: decode(request.headers['x-file-name']),
+          mimetype: decode(request.headers['x-file-type']),
+          size: raw ? raw.length : RESUME_UPLOAD.MAX_BYTES + 1,
+        };
+        if (waiting >= maxQueue) return send(503, {});
+        waiting += 1;
+        const job = chain.then(() => readResume(file));
+        chain = job.catch(() => undefined);
+        try {
+          const result = await job;
+          send(200, { text: result.text, kind: result.kind });
+        } catch (error) {
+          const refused = httpError(error);
+          if (refused) send(refused.status, { message: refused.message });
+          else send(500, {});
+        } finally {
+          waiting -= 1;
+        }
+        return;
+      }
       const purpose = request.headers['x-image-purpose'] as ImagePurpose;
       if (!IMAGE_PURPOSES.includes(purpose)) return send(400, {});
       let crop: CropRect | null;

@@ -1,6 +1,6 @@
 # media-processor
 
-Entry point of the processor container: decodes and re-encodes uploaded images in a sandbox with no database and no internet.
+Entry point of the processor container: opens untrusted uploads in a sandbox with no database and no internet. It decodes and re-encodes images (POST /process) and reads the text of resumes (POST /resume-text).
 
 ## What is inside
 

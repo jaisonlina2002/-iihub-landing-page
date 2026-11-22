@@ -64,7 +64,7 @@ restarts one container. Image versions are only in `images.env`, never in `.env`
 | `i2hub-web` | The website (Next.js) |
 | `i2hub-core` | Backend, role `http`: the whole API (accounts, profiles, organisations, network, posts, feed, media, applications, wallet, live updates) |
 | `i2hub-async` | Backend, role `worker`: email, alerts and digest, image scans, fan-out, retention sweeps |
-| `i2hub-processor` | Image decoding in a sandbox (no database, no internet) |
+| `i2hub-processor` | Opens uploaded files in a sandbox (no database, no internet): decodes images, reads resume text |
 | `i2hub-postgres`, `i2hub-mongo`, `i2hub-redis` | Databases; data in `/srv/i2hub/data` (moving out of Docker next) |
 
 `core` and `async` run the same image; `APP_ROLE` decides what each does

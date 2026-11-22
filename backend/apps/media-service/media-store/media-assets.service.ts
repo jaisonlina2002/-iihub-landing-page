@@ -15,6 +15,7 @@ import {
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
 
+import { AuditService } from '../../../libs/audit/audit.service';
 import { Prisma } from '../../../libs/database/generated/prisma/client';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { MALWARE_SCANNER, type MalwareScanner } from '../../../libs/storage/malware-scanner';
@@ -151,6 +152,9 @@ export class MediaAssetsService {
     // in development (and in unit tests that do not pass one).
     @Optional() @Inject(IMAGE_PROCESSOR) private readonly processor: ImageProcessor = new LocalImageProcessor(),
     @Optional() @Inject(MEDIA_URL_SIGNER) private readonly signer?: MediaUrlSigner,
+    // Who uploaded, which upload was rejected and why, who deleted it: the
+    // trail an investigation needs. Optional only for unit tests.
+    @Optional() private readonly audit?: AuditService,
   ) {}
 
   // ---------------------------------------------------------------- upload
@@ -220,6 +224,10 @@ export class MediaAssetsService {
         },
       });
       this.logger.log(`media.upload.queued purpose=${purpose} bytes=${content.length}`);
+      await this.audit?.logAction({
+        actorId: userId, actorType: 'user', action: 'media_upload', entityType: 'media_asset', entityId: id,
+        newValue: { purpose, bytes: content.length },
+      });
       return this.view(row);
     } catch (error) {
       await this.store.remove(quarantinePath(id)).catch(() => undefined);
@@ -243,6 +251,9 @@ export class MediaAssetsService {
   async remove(userId: string, id: string): Promise<void> {
     await this.ownRow(userId, id);
     await this.prisma.mediaAsset.update({ where: { id }, data: { status: 'deleted', deletedAt: new Date() } });
+    await this.audit?.logAction({
+      actorId: userId, actorType: 'user', action: 'media_delete', entityType: 'media_asset', entityId: id,
+    });
   }
 
   /**
@@ -440,11 +451,18 @@ export class MediaAssetsService {
   private async finishRejected(id: string, reason: string): Promise<void> {
     // The raw upload is never kept, whatever the outcome.
     await this.store.remove(quarantinePath(id)).catch(() => undefined);
-    await this.prisma.mediaAsset.updateMany({
+    const { count } = await this.prisma.mediaAsset.updateMany({
       where: { id, status: 'pending' },
       data: { status: 'rejected', rejectReason: reason, processedAt: new Date(), lockedUntil: null },
     });
     this.logger.warn(`media.process.rejected reason=${reason}`);
+    if (count > 0 && this.audit) {
+      const row = await this.prisma.mediaAsset.findUnique({ where: { id }, select: { ownerUserId: true, purpose: true } });
+      await this.audit.logAction({
+        actorId: row?.ownerUserId ?? undefined, actorType: 'system', action: 'media_rejected', entityType: 'media_asset',
+        entityId: id, newValue: { reason, purpose: row?.purpose },
+      });
+    }
   }
 
   /**

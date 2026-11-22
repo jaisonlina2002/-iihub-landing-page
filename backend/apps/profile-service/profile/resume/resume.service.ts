@@ -8,9 +8,9 @@ import type { MediaStore } from '../../../media-service/media-store/media-store'
 import { PrismaService } from '../../../../libs/database/postgres/prisma.service';
 import { readResumeContent, resumePath } from './resume-files';
 import { parseResumeText, type ParsedResume } from './resume-parser';
+import { LocalResumeTextExtractor, RESUME_TEXT_EXTRACTOR, type ResumeTextExtractor } from './resume-text-extractor';
 import {
   detectKind,
-  extractResumeText,
   RESUME_CONTENT_TYPES,
   RESUME_MESSAGES,
   type ResumeKind,
@@ -82,6 +82,9 @@ export class ResumeService {
     // The media store (documents/resumes). Optional only so older unit tests
     // can build the service without it; then the file stays in the row.
     @Optional() @Inject(MEDIA_STORE) private readonly store?: MediaStore,
+    // Opens the PDF/Word file: in the media processor sandbox on staging and
+    // production, in-process in development and tests.
+    @Optional() @Inject(RESUME_TEXT_EXTRACTOR) private readonly extractor: ResumeTextExtractor = new LocalResumeTextExtractor(),
   ) {}
 
   /** Parses the file and, only if it is a readable resume, stores it (replacing any earlier one). */
@@ -99,7 +102,7 @@ export class ResumeService {
     let text: string;
     let kind: ResumeKind;
     try {
-      const extracted = await extractResumeText(file);
+      const extracted = await this.extractor.extract(file);
       text = extracted.text;
       kind = extracted.kind;
     } catch (error) {

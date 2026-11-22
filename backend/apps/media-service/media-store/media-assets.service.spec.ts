@@ -156,6 +156,30 @@ describe('MediaAssetsService', () => {
     expect(await store.exists(quarantinePath(queued.id))).toBe(false);
   });
 
+  it('writes an audit row when a picture is uploaded, rejected and deleted', async () => {
+    const actions: Array<{ action: string; actorId?: string; entityId?: string; newValue?: unknown }> = [];
+    const audit = { logAction: async (entry: (typeof actions)[number]) => void actions.push(entry) };
+    service = new MediaAssetsService(
+      prisma as never, store, { publicBaseUrl: BASE, incomingDir: root }, scanner, undefined, undefined, audit as never,
+    );
+    scanner.verdict = 'infected';
+    const bad = await upload(await photo());
+    await service.drain();
+    scanner.verdict = 'clean';
+    const good = await upload(await photo());
+    await service.drain();
+    await service.remove(USER, good.id);
+
+    expect(actions.map((a) => [a.action, a.entityId])).toEqual([
+      ['media_upload', bad.id],
+      ['media_rejected', bad.id],
+      ['media_upload', good.id],
+      ['media_delete', good.id],
+    ]);
+    expect(actions[0]).toMatchObject({ actorId: USER, newValue: { purpose: 'avatar' } });
+    expect(actions[1]).toMatchObject({ actorId: USER, newValue: { reason: 'infected' } });
+  });
+
   it('keeps the file pending while the scanner is unavailable', async () => {
     scanner.verdict = 'unavailable';
     const queued = await upload(await photo());

@@ -106,6 +106,11 @@ export const USER_ACTIONS = [
   'resume_scan_failed',
   'logo_infected',
   'logo_scan_failed',
+  // Pictures (profile photo, cover, logo, post pictures): uploaded, refused by
+  // the virus scan or the image rules, deleted by their owner.
+  'media_upload',
+  'media_rejected',
+  'media_delete',
   'document_access_request',
   'document_access_approve',
   'document_access_reject',

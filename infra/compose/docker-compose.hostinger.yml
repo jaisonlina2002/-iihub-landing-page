@@ -319,7 +319,8 @@ services:
       i2hub-net: {}
       media-net: {}
 
-  # Decodes and re-encodes uploaded images, and nothing else. Same image as the
+  # Opens untrusted uploads and nothing else: decodes and re-encodes images,
+  # reads the text of resumes (PDF, Word). Same image as the
   # API, different entry point. It gets NO database password, NO encryption
   # key, NO media disk and NO internet: only the internal media-net, which
   # only the API also joins. Read-only filesystem, no Linux capabilities,
