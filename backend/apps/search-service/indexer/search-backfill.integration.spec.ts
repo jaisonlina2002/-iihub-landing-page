@@ -1,4 +1,4 @@
-﻿import 'dotenv/config';
+import 'dotenv/config';
 
 import { expect, it, beforeAll, afterAll } from '@jest/globals';
 import { INestApplication } from '@nestjs/common';
