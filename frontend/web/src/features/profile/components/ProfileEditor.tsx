@@ -422,7 +422,7 @@ export default function ProfileEditor() {
             </nav>
           )}
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
+          <div className="relative min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
             {loadError ? (
               <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{loadError}</p>
             ) : !form ? (

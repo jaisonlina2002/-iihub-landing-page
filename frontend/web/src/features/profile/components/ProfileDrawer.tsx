@@ -37,14 +37,22 @@ export default function ProfileDrawer(
       <aside
         role="dialog"
         aria-label={user ? `${user.name}'s profile` : 'My Profile'}
-        className="app-drawer-in fixed inset-y-0 left-0 z-[70] flex w-80 max-w-[85vw] flex-col overflow-hidden bg-slate-50 shadow-2xl"
+        className="app-drawer-in fixed inset-y-0 left-0 z-[70] flex w-80 max-w-[85vw] flex-col overflow-clip bg-slate-50 shadow-2xl"
       >
         {/* The shell clips; the inner column scrolls. `min-h-0` lets this flex child
             shrink below its content's natural height so overflow-y actually has a
             smaller viewport to scroll - the same pattern every other scrolling
             dialog here uses (ProfileEditor, ExportResumeDialog). `overscroll-contain`
-            keeps wheel events from chaining to the feed behind the drawer. */}
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            keeps wheel events from chaining to the feed behind the drawer.
+
+            `relative` here and `overflow-clip` (not `-hidden`) on the shell: the
+            resume card's hidden file input is `sr-only` (absolute). Without a
+            positioned column it belonged to the shell, so it sat outside the
+            scrolling column; when the browser refocused it after a file was
+            picked, it scrolled the SHELL to reach it and the drawer showed an
+            empty white panel. Now it lives inside the column, and a clipped
+            shell can never be scrolled. */}
+        <div className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div className="flex items-center justify-between pb-1">
           <span className="flex items-center gap-1.5 text-sm font-black text-[#0F172A]">
             <svg viewBox="0 0 24 24" className="h-4 w-4 text-indigo-600" fill="currentColor" aria-hidden="true">
