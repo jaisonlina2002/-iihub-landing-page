@@ -23,7 +23,7 @@ export interface SearchBackfillResult {
 }
 
 export function searchBackfillEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  if (!runsBackgroundWork(env)) return false;
+  if (!runsBackgroundWork()) return false;
   if (env.NODE_ENV === 'test') return false;
   return (env.SEARCH_BACKFILL ?? '').trim().toLowerCase() === 'on';
 }
