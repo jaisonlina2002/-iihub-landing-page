@@ -1,8 +1,6 @@
 ﻿import 'dotenv/config';
 
-import { randomUUID } from 'node:crypto';
-
-import { describe, expect, it, beforeAll, afterAll } from '@jest/globals';
+import { expect, it, beforeAll, afterAll } from '@jest/globals';
 import { INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
