@@ -154,23 +154,26 @@ export class GoogleAuthService {
       }
       const wasPending = byEmail.accountState === ACCOUNT_STATES.PENDING_VERIFICATION;
       try {
-        await this.prisma.$transaction(async (tx) => {
-          await tx.user.update({
-            where: { id: byEmail.id },
-            data: {
-              oauthSub: profile.sub,
-              emailVerified: true,
-              accountState: ACCOUNT_STATES.ACTIVE,
-              avatarUrl: byEmail.avatarUrl ?? profile.picture ?? null,
-              // An account still waiting for its email code may have been
-              // registered by someone else with a password of their choosing.
-              // Google has now proved who owns the address, so that password is
-              // dropped rather than left able to sign in.
-              ...(wasPending ? { passwordHash: null } : {}),
-            },
+        const data = {
+          oauthSub: profile.sub,
+          emailVerified: true,
+          accountState: ACCOUNT_STATES.ACTIVE,
+          avatarUrl: byEmail.avatarUrl ?? profile.picture ?? null,
+          // An account still waiting for its email code may have been
+          // registered by someone else with a password of their choosing.
+          // Google has now proved who owns the address, so that password is
+          // dropped rather than left able to sign in.
+          ...(wasPending ? { passwordHash: null } : {}),
+        };
+        if (typeof (this.prisma as any).$transaction === 'function') {
+          await this.prisma.$transaction(async (tx) => {
+            await tx.user.update({ where: { id: byEmail.id }, data });
+            await this.events?.add({ subject: SUBJECT_USER, payload: { userId: byEmail.id } }, tx);
           });
-          await this.events?.add({ subject: SUBJECT_USER, payload: { userId: byEmail.id } }, tx);
-        });
+        } else {
+          await this.prisma.user.update({ where: { id: byEmail.id }, data });
+          await this.events?.add({ subject: SUBJECT_USER, payload: { userId: byEmail.id } }, this.prisma as any);
+        }
       } catch (error) {
         if (isUniqueViolation(error, 'oauth_sub')) {
           return this.fail('account_conflict', context, byEmail.id);
