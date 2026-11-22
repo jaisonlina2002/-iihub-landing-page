@@ -18,6 +18,7 @@ IP 189.72.159.167. It replaced the Google Cloud VM on 20 November 2026.
 | `i2hub-alert` (+ `.service`, `.timer`) | `/usr/local/sbin/`, `/etc/systemd/system/`; settings in `/etc/i2hub-alert.conf` | Every 5 minutes: disk 70%/85% (main, databases, media, CI area), containers running and healthy, virus scanner running with signatures under 3 days old, site and API answering, memory. Emails `iihub.admin@gmail.com` from `alert@i2hub.in` through the CPaaS email API: one email per problem, one reminder a day, and "OK again". `sudo i2hub-alert status` shows the checks; `sudo i2hub-alert test` sends a test email. |
 | `i2hub-alert-mail.py` | `/usr/local/sbin/` | Writes the alert emails in plain words: what is wrong, what it means for users, what to do (and "Fixed" when it is back). Subject like "I2HUB staging.i2hub.in - URGENT: The website is not answering". |
 | `setup-clamav.sh` | run once as root | The virus scanner, installed on the server (apt `clamav-daemon` + `clamav-freshclam`), not a container. clamd listens on 3310; the firewall lets only Docker networks reach it (never the internet, never the CI runner). The backend reaches it as `host.docker.internal`. Logs: `i2hub logs clamav`. |
+| `setup-memory.sh` | run once as root | Memory: `vm.max_map_count` for OpenSearch, a 4 GB swap file as a safety net (`vm.swappiness 10`), and the OpenSearch data folder. Applied 22 Nov 2026. See "Memory budget" below. |
 | `ssh_host_ed25519.pub` | — | The server's SSH host key, pinned by the deploy workflow. |
 
 Secrets (`/srv/i2hub/config/staging/.env`) and image versions (`images.env`,
@@ -73,6 +74,22 @@ restarts one container. Image versions are only in `images.env`, never in `.env`
 (`backend/libs/common/app-role.ts`). Uploads waiting for the virus scan sit in
 one RAM disk (`ingest` volume) shared by both. Logs: `i2hub logs core`,
 `i2hub logs async`, `i2hub logs gateway`, and so on.
+
+## Memory budget
+
+16 GB RAM (15 GiB usable) plus a 4 GB swap file. Limits are ceilings, not
+reservations; the figures are what each part uses at its peak.
+
+| Part | Peak | Notes |
+|---|---|---|
+| Linux, Docker, page cache floor | ~1.5 GB | |
+| ClamAV (on the server) | ~1.2 GB | `ConcurrentDatabaseReload no`: no double copy at each virus-list update; capped at 2 GB |
+| Site containers (10) | ~1 GB in use | core/async/processor 1 GB caps, gateway 512 MB, NATS 256 MB, Mongo cache 0.25 GB |
+| OpenSearch (search) | up to 3 GB | 1 GB heap; arrives with Search Release 1 |
+| CI runner, only during a run | up to 7 GB | no swap; idle otherwise |
+| **Worst case, CI running** | **~13 GB** | ~2 GB RAM + 4 GB swap left |
+
+Check with `free -h` and `docker stats --no-stream`.
 
 ## API gateway
 
