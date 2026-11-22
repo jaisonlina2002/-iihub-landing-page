@@ -47,17 +47,27 @@ export interface ClaimedScan {
   attempts: number;
 }
 
-/** Claims up to `limit` due rows and counts the attempt. */
-export async function claimDueScans(prisma: PrismaService, queue: ScanQueue, limit = SCAN_BATCH): Promise<ClaimedScan[]> {
+/**
+ * Claims up to `limit` due rows and counts the attempt. `onlyKeys` limits the
+ * claim to those rows: tests running in parallel use it so one test never
+ * scans another's uploads; the workers never pass it.
+ */
+export async function claimDueScans(
+  prisma: PrismaService,
+  queue: ScanQueue,
+  limit = SCAN_BATCH,
+  onlyKeys?: string[],
+): Promise<ClaimedScan[]> {
   const table = Prisma.raw(`"${queue}"`);
   const key = Prisma.raw(`"${QUEUES[queue]}"`);
+  const only = onlyKeys ? Prisma.sql`AND ${key} = ANY(${onlyKeys}::uuid[])` : Prisma.empty;
   return prisma.$queryRaw<ClaimedScan[]>(Prisma.sql`
     UPDATE ${table}
        SET scan_attempts = scan_attempts + 1,
            next_scan_at = now() + make_interval(secs => ${SCAN_LEASE_SECONDS})
      WHERE ${key} IN (
        SELECT ${key} FROM ${table}
-        WHERE scan_status = 'pending' AND next_scan_at <= now()
+        WHERE scan_status = 'pending' AND next_scan_at <= now() ${only}
         ORDER BY next_scan_at
         LIMIT ${limit}
         FOR UPDATE SKIP LOCKED)

@@ -37,9 +37,10 @@ export class ResumeScanService {
     @Optional() private readonly audit?: AuditService,
   ) {}
 
-  async scanDue(limit?: number): Promise<Map<string, ScanResult>> {
+  /** `onlyUserIds`: tests only (see claimDueScans). */
+  async scanDue(limit?: number, onlyUserIds?: string[]): Promise<Map<string, ScanResult>> {
     const out = new Map<string, ScanResult>();
-    for (const job of await claimDueScans(this.prisma, 'user_resumes', limit)) {
+    for (const job of await claimDueScans(this.prisma, 'user_resumes', limit, onlyUserIds)) {
       out.set(job.key, await this.scanOne(job.key, job.attempts).catch((error: unknown) => {
         this.logger.error(`resume.scan.error ${(error as Error).message.slice(0, 120)}`);
         return 'retry' as const;

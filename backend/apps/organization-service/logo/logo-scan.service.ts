@@ -36,9 +36,10 @@ export class LogoScanService {
     @Optional() private readonly audit?: AuditService,
   ) {}
 
-  async scanDue(limit?: number): Promise<Map<string, ScanResult>> {
+  /** `onlyIds`: tests only (see claimDueScans). */
+  async scanDue(limit?: number, onlyIds?: string[]): Promise<Map<string, ScanResult>> {
     const out = new Map<string, ScanResult>();
-    for (const job of await claimDueScans(this.prisma, 'org_logos', limit)) {
+    for (const job of await claimDueScans(this.prisma, 'org_logos', limit, onlyIds)) {
       out.set(job.key, await this.scanOne(job.key, job.attempts).catch((error: unknown) => {
         this.logger.error(`logo.scan.error id=${job.key} ${(error as Error).message.slice(0, 120)}`);
         return 'retry' as const;

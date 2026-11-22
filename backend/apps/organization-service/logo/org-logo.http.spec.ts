@@ -159,7 +159,11 @@ describeStack('Organisation and institution logos over HTTP (Phase 4)', () => {
 
   const api = () => request(app.getHttpServer());
   /** What the async worker does every 2 seconds. */
-  const scanNow = () => app.get(LogoScanService).scanDue(500);
+  // Only this suite's logos: other suites run in parallel on the same database.
+  const scanNow = async () => {
+    const mine = await prisma.orgLogo.findMany({ where: { accountId: { in: [orgId, instId] } }, select: { id: true } });
+    return app.get(LogoScanService).scanDue(500, mine.map((l) => l.id));
+  };
   const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 
   it('uploads a logo, keeps it pending while the scanner is unavailable, then goes live when the scan is clean', async () => {

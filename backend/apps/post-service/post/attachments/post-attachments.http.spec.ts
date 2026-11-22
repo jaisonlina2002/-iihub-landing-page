@@ -88,7 +88,8 @@ describeStack('Post attachments (HTTP)', () => {
   const filesIn = async (area: string) => readdir(path.join(root, ...(AREA_DIRS[area] ?? area).split('/')));
   const rowsFor = (postId: string) => prisma.postAttachment.count({ where: { postId } });
   /** What the async worker does every 2 seconds: scan every due file now. */
-  const scanNow = () => app.get(AttachmentScanService).scanDue(500);
+  // Only this suite's posts: other suites run in parallel on the same database.
+  const scanNow = () => app.get(AttachmentScanService).scanDue(500, postIds);
   const statusOf = async (id: string) =>
     (await prisma.postAttachment.findUniqueOrThrow({ where: { id } })).scanStatus;
 

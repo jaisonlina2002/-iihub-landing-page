@@ -47,14 +47,16 @@ export class AttachmentScanService {
   ) {}
 
   /** Scans what is due. Returns each claimed row's outcome (tests and logs). */
-  async scanDue(limit = SCAN_BATCH): Promise<Map<string, ScanOutcome>> {
+  /** `onlyPostIds`: tests only, so tests running in parallel never scan each other's files. */
+  async scanDue(limit = SCAN_BATCH, onlyPostIds?: string[]): Promise<Map<string, ScanOutcome>> {
+    const only = onlyPostIds ? Prisma.sql`AND post_id = ANY(${onlyPostIds}::uuid[])` : Prisma.empty;
     const claimed = await this.prisma.$queryRaw<Claimed[]>(Prisma.sql`
       UPDATE post_attachments
          SET scan_attempts = scan_attempts + 1,
              next_scan_at = now() + make_interval(secs => ${SCAN_LEASE_SECONDS})
        WHERE id IN (
          SELECT id FROM post_attachments
-          WHERE scan_status = 'pending' AND next_scan_at <= now()
+          WHERE scan_status = 'pending' AND next_scan_at <= now() ${only}
           ORDER BY next_scan_at
           LIMIT ${limit}
           FOR UPDATE SKIP LOCKED)

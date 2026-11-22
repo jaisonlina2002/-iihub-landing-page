@@ -269,7 +269,7 @@ describeStack('Profile setup (HTTP)', () => {
       });
       // Not served until the background scan (async container) clears it.
       await as(tokenA).get('/api/profile/resume/file').expect(409);
-      await app.get(ResumeScanService).scanDue(500);
+      await app.get(ResumeScanService).scanDue(500, [userIdA]);
       expect((await as(tokenA).get('/api/profile/resume').expect(200)).body.file.scanStatus).toBe('clean');
 
       const file = await as(tokenA).get('/api/profile/resume/file').expect(200);

@@ -246,7 +246,9 @@ jobs:
             local workers
             for workers in 2 1; do
               npm test -- "$@" --maxWorkers=$workers --workerIdleMemoryLimit=1536MB 2>&1 | tee "$RUNNER_TEMP/jest.log" && return 0
-              grep -qE 'heap out of memory|SIGKILL|worker process has failed to exit' "$RUNNER_TEMP/jest.log" || return 1
+              # Only real out-of-memory signs. "A worker process has failed to exit"
+              # is printed after ordinary test failures too and must not hide them.
+              grep -qE 'heap out of memory|was terminated by signal SIGKILL' "$RUNNER_TEMP/jest.log" || return 1
               echo "::warning::Tests ran out of memory with $workers workers; running again with 1."
             done
             return 1
