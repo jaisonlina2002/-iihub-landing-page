@@ -1,6 +1,6 @@
 # wallet
 
-Credits: balance and history. Matches backend wallet-service.
+Credits: balance and history. The backend keeps credits in feed-service today (a wallet service is planned).
 
 ## What is inside
 

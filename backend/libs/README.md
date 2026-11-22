@@ -13,9 +13,7 @@ Code shared by the services. A library never depends on a service.
 | `database/` | Database clients: PostgreSQL through Prisma (postgres/) and MongoDB (mongo/). |
 | `events/` | Events between services: the transactional outbox, the NATS JetStream dispatcher and idempotent consumers. |
 | `mail/` | Sending email: the outbox table, the worker that sends it, templates and the daily digest. |
-| `observability/` | Metrics and tracing set-up (to be filled). |
 | `rate-limit/` | Request limits: per user when signed in, per IP address when not. |
-| `security/` | Shared security (to be filled): the session guard and permission checks move here from identity-service when the gateway token check (RS256/JWKS) arrives. |
 | `storage/` | Saving and reading uploaded files (local disk in development, object storage in production) and the virus scan. |
 
 

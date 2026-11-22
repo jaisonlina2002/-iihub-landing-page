@@ -31,7 +31,6 @@ Sign-in and sign-up screens and their parts.
 | `OtpView.tsx` | Component: otp view. |
 | `ResetPasswordForm.tsx` | Component: reset password form. |
 | `SignupShell.tsx` | Component: signup shell. |
-| `ThemedIllustration.tsx` | Theme-matched alternative to the Lottie animations. |
 | `WelcomeHero.tsx` | The welcome-screen animation: a profile card inside a progress ring that fills to 100%, a check badge that pops in, and confetti and sparkles that drift around it. |
 
 Tests: 8 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
