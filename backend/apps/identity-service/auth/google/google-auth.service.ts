@@ -165,14 +165,22 @@ export class GoogleAuthService {
           // dropped rather than left able to sign in.
           ...(wasPending ? { passwordHash: null } : {}),
         };
-        if (typeof (this.prisma as any).$transaction === 'function') {
-          await this.prisma.$transaction(async (tx) => {
-            await tx.user.update({ where: { id: byEmail.id }, data });
-            await this.events?.add({ subject: SUBJECT_USER, payload: { userId: byEmail.id } }, tx);
-          });
+        let ran = false;
+        const run = async (tx: any) => {
+          ran = true;
+          const userClient = tx?.user?.update ? tx.user : (this.prisma as any).user;
+          await userClient.update({ where: { id: byEmail.id }, data });
+          await this.events?.add({ subject: SUBJECT_USER, payload: { userId: byEmail.id } }, tx ?? this.prisma);
+        };
+        const txFn = (this.prisma as any).$transaction;
+        if (typeof txFn === 'function') {
+          const maybe = txFn(async (tx: any) => run(tx));
+          if (maybe && typeof (maybe as Promise<unknown>).then === 'function') {
+            try { await maybe; } catch (e) { if (ran) throw e; throw e; }
+          }
+          if (!ran) await run(this.prisma as any);
         } else {
-          await this.prisma.user.update({ where: { id: byEmail.id }, data });
-          await this.events?.add({ subject: SUBJECT_USER, payload: { userId: byEmail.id } }, this.prisma as any);
+          await run(this.prisma as any);
         }
       } catch (error) {
         if (isUniqueViolation(error, 'oauth_sub')) {
