@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, OnApplicationBootstrap, Optional } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap, Optional } from '@nestjs/common';
 
 import { runsBackgroundWork } from '../../../libs/common/app-role';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
