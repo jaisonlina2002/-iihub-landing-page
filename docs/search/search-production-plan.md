@@ -2,300 +2,285 @@
 
 | | |
 | --- | --- |
-| Status | Plan. Nothing in this file is built yet. |
-| Builds on | `search-platform-final-architecture.md` (engine choice, indexes, directories, phases), `docs/architecture/system-design.md` (search-service, NATS JetStream, Kong), `AGENTS.md` (scale and legal rules) |
-| Scale it is built for | 100k+ users, 3k concurrent sessions, 1M posts, 5M engagement rows (AGENTS.md). Numbers marked *estimate* are not measured. |
+| Status | Decisions made; Step 1 (measurement) is in this branch. The OpenSearch path is not deployed yet. |
+| Decisions | 22 November 2026. These replace the engine and cache choices in `search-platform-final-architecture.md` (12 Nov) and in version 1.1 of the Search Module Plan (17 Nov). Version 1.1 still supplies the targets, failure behaviour and release checklist. |
+| Scale | 100k+ users, 3k concurrent sessions, 1M posts, 5M engagement rows (`AGENTS.md`). Numbers marked *estimate* are not measured. |
 
----
+## 1. Decisions
 
-## 1. What search has to do
+| Area | Decision |
+| --- | --- |
+| Engine | **OpenSearch** (Apache-2.0), with the existing PostgreSQL search as the automatic fallback. |
+| Cache | **Redis stays.** Valkey is not adopted. |
+| API | **REST only**, on the existing `/api/search` and `/api/search/suggest` paths. No GraphQL. |
+| Indexing | Outbox → NATS JetStream → **indexer running in the `async` container**. Retries, dead-letter queue and nightly reconciliation. |
+| Language | **English only** for Release 1. Tamil matching stays possible with Lucene analyzers, but is not a release gate. |
+| Query text | **Never stored.** Counts, timings and outcomes only. |
+| Source of truth | PostgreSQL always. The engine is a copy and never decides who may be seen. |
 
-| Surface | What the person does | Target |
-| --- | --- | --- |
-| Typeahead (search box) | Types; sees people, organisations, institutions, places as they type | p95 ≤ 100 ms at the API |
-| Results page | Presses Enter; sees grouped results, then "See all" per kind | p95 ≤ 300 ms |
-| Category pages | People / Posts / Organisations / Institutions with filters | p95 ≤ 300 ms |
-| Pickers | College, company, city, skill pickers in forms | p95 ≤ 100 ms |
-| Freshness | A new post, profile edit or block shows up (or disappears) in search | p95 ≤ 5 s, worst case ≤ 60 s |
-| Privacy | A private, blocked, suspended or deleted person never appears | Always, even when the index is stale |
+Release 1 Step 1 is **not** an engine selection exercise. The engine is chosen; the baseline measures today's PostgreSQL search so later changes have before/after numbers, and so the fallback's capacity is known.
 
----
+## 2. What search has to do
 
-## 2. How large platforms build search
+| Surface | What the person does | Target (p95) | Target (p99) |
+| --- | --- | --- | --- |
+| Typeahead | Types; sees people, organisations and posts | < 100 ms | < 250 ms |
+| Full search | Presses Enter; gets one kind with filters and a cursor | < 250 ms | < 600 ms |
+| Freshness | A new post, profile edit or block appears (or disappears) | < 5 s | < 30 s |
+| Errors under peak load | Failed requests | < 0.1 % | — |
+| Privacy | A private, blocked, suspended or deleted person never appears | Always | Always |
 
-Four public write-ups, picked because each solved one of the problems I2HUB has.
+Measured at the API, including the privacy check. A search that cannot reach the engine must still answer from PostgreSQL.
 
-### 2.1 Facebook — Unicorn (social graph search)
+## 3. How large platforms build search
 
-- An **in-memory inverted index over the social graph**: people, pages, groups and the edges between them (friend-of, works-at, studied-at). Paper: *Unicorn: A System for Searching the Social Graph*, VLDB 2013.
-- Typeahead runs on the same system and ranks by **static rank, text match, social proximity and geographic proximity**.
-- Multi-step queries walk edges ("people who work at X and studied at Y") and rank by closeness to the viewer.
-- **What I2HUB takes:** text match alone is not enough for people search. Mutual connections, the same college or company, and the same city are ranking signals (§6.3 of the architecture doc). These come from Postgres after the engine returns candidates.
+Four public write-ups, each solving a problem I2HUB has.
 
-### 2.2 Twitter — Earlybird (real-time search)
+- **Facebook — Unicorn (VLDB 2013).** An in-memory inverted index over the social graph; typeahead ranks by text match, static rank, social proximity and geography. *I2HUB takes:* text match alone is not enough; mutual connections, shared college or company and city are ranking signals applied after candidate retrieval.
+- **Twitter — Earlybird (ICDE 2012).** Lucene split into time slices, a writer plus read-only slices, about 10-second freshness. *I2HUB takes:* posts get relevance and recency sorts; old posts can move to read-only indexes if the index stops rebuilding quickly.
+- **Discord.** Elasticsearch fed from a queue; workers batch writes by destination index; many small clusters with a hard index cap instead of a few huge ones. *I2HUB takes:* batched writes from a queue, index caps and alerts, sharding decided by the application.
+- **GitHub — Blackbird.** General engines were expensive to host and slow to index for code search, so GitHub built a specialised one. *I2HUB takes:* keep the engine behind one interface so it can be replaced; do not let engine details reach the API or the web app.
 
-- Built on Lucene, changed so a post is searchable **within about 10 seconds**, with about **50 ms** average query time (2012 figures).
-- The index is split into **time slices**: one slice is being written, the others are complete and read-only. A front layer ("Blender") sends the query to the slices, merges the results and re-ranks them.
-- Recency is the strongest signal for posts; other signals adjust within it.
-- **What I2HUB takes:** posts get two sorts (relevance and recent). Older posts can live in separate, read-only indexes later if the posts index grows too large to rebuild quickly.
+Common pattern: the index is a copy, writes arrive through a queue, retrieval is followed by a ranking and permission step, typeahead has a short fast path, and index size has a cap with an alert.
 
-### 2.3 Discord — trillions of messages (indexing at scale)
-
-- Elasticsearch, fed from a **queue**: workers batch messages **by destination index** and send one bulk request per index, so one bad node only delays its own messages.
-- They moved from two large clusters to **many small ones** ("cells"), with a cap of about 200M documents and 50 GB per index. A Lucene index cannot hold more than about 2 billion documents.
-- Sharding and routing live in the application, not in the engine.
-- **What I2HUB takes:** the indexer is a separate worker that reads events and sends **batched writes**. Index size gets a hard cap with an alert, so a split is planned before it is forced.
-
-### 2.4 GitHub — Blackbird (cost of a general engine)
-
-- GitHub ran Solr, then Elasticsearch, for code search and found them **expensive to host and slow to index**. In 2023 it built its own engine (Blackbird, in Rust) for code.
-- **What I2HUB takes:** a general engine is the right start. The engine sits behind one `SearchEngine` interface, so it can be replaced later without changing the API or the web app.
-
-### 2.5 What all four have in common
-
-| Pattern | Facebook | Twitter | Discord | GitHub | I2HUB |
-| --- | --- | --- | --- | --- | --- |
-| The index is a **copy**, rebuilt from the main database | ✔ | ✔ | ✔ | ✔ | ✔ Postgres is the source of truth |
-| Writes reach the index **through a queue**, not inside the user's request | ✔ | ✔ | ✔ | ✔ | ✔ outbox → NATS JetStream → indexer |
-| **Retrieve, then rank**: the engine finds candidates, a second step orders them | ✔ | ✔ | — | ✔ | ✔ engine → Postgres re-check → re-score |
-| **Social signals** in ranking | ✔ | ✔ | — | — | ✔ connections, shared college/company |
-| **Typeahead** uses a small, fast path | ✔ | ✔ | — | — | ✔ suggest endpoint, short fields only |
-| Index **split** before it gets too big | ✔ | ✔ time slices | ✔ cells | ✔ | ✔ caps and alerts (§8) |
-
----
-
-## 3. Architecture
+## 4. Architecture
 
 ```
   Browser
-     │  /api/search, /api/search/suggest
+     │  GET /api/search, /api/search/suggest  (REST)
      ▼
-  APISIX (gateway) ── per-user rate limit (signed in), per-IP (anonymous)
+  APISIX ── per-user rate limit (signed in), per-IP (anonymous)
      │
      ▼
-  search-service  (NestJS app, stateless, 2+ replicas)
-     │ 1. read the viewer (JWT) and the query
-     │ 2. Redis: cached answer for (query, kind, filters, viewer-bucket)? → return
-     │ 3. Meilisearch: candidate ids (over-fetch ×3)
-     │ 4. Postgres (search schema + read replica): one batched query re-checks
-     │    visibility, blocks, account state for every candidate
-     │ 5. re-score with I2HUB signals, truncate, respond
+  core  (profile-service/people today; search-service owns the engine path later)
+     │  1. read the viewer and the query
+     │  2. Redis: cached answer for (query, kind, filters, viewer bucket)?
+     │  3. OpenSearch: candidate ids (over-fetch ×3)
+     │  4. PostgreSQL: one batched privacy check per page
+     │  5. re-score with I2HUB signals, keyset page
      ▼
-  Meilisearch A ◄──┐                    ┌──► Meilisearch B
-                   │                    │
-               search-indexer (worker, 1–2 replicas)
-                   ▲
-                   │  NATS JetStream, durable consumer "search-indexer"
-                   │
-  profile · organization · relationship · post · identity services
-     each writes its event to its own outbox in the same transaction
+  OpenSearch (2+ nodes, one replica per index)
+     ▲
+     │  bulk writes, versioned
+  search indexer in `async`  ◄── NATS JetStream ◄── outbox in each service
 ```
 
-### 3.1 The parts
+### 4.1 The parts
 
 | Part | What it is | Why |
 | --- | --- | --- |
-| `search-service` | API only: suggest, search, category pages | Stateless, scales by adding replicas |
-| `search-indexer` | Worker that reads events and writes to Meilisearch | Indexing never slows a user's request (AGENTS.md rule 4) |
-| Meilisearch A and B | Two Community Edition (MIT) nodes with the same indexes | CE has no replication (see §6) |
-| `search` Postgres schema | Directories (locations, institutions, skills, aliases), `search_index_jobs`, `search_queries_daily` | Owned by search-service only |
-| Postgres read replica | The re-check query runs here | Keeps search reads off the primary |
-| Redis | Typeahead and results cache, 30–60 s | Repeated prefixes ("ch", "che", "chen") are common |
+| `search-service` | The query, ranking and request shape; today served from `profile-service/people` | Stateless; reusable by the engine path and the fallback |
+| Indexer | Worker in `async` that consumes events and writes OpenSearch in batches | Indexing never happens inside a user's request (`AGENTS.md` rule 4) |
+| OpenSearch | One index per kind, behind an alias | Alias swap gives rebuilds without downtime |
+| PostgreSQL | People, posts, organisations, privacy rules, directories | The only authority on visibility |
+| Redis | Typeahead and results cache, 30–60 s, keyed by viewer bucket | Repeated prefixes are common; personal signals are not cached |
 
-### 3.2 Events the indexer listens to
+### 4.2 Request path
 
-From `system-design.md` §8:
+**Typeahead**
 
-| Event | Index change |
-| --- | --- |
-| `user.updated`, `profile.updated` | Rebuild the person's document |
-| `profile.visibility_changed`, `user.suspended` | Rebuild; the API re-check already hides them at once |
-| `account.deleted` | Delete from every index, then confirm back (erasure waits for this) |
-| `organization.updated` | Rebuild the organisation |
-| `post.published`, `post.updated`, `post.deleted` | Add, rebuild, delete the post |
-| `connection.accepted`, `connection.removed`, `user.blocked` | Nothing in the index. Connections and blocks are read live from Postgres at query time |
+1. Two-character minimum; the web debounces and cancels the previous request.
+2. Redis lookup keyed by normalised query, kinds and viewer bucket (signed in or anonymous). No personal ranking is cached.
+3. One OpenSearch multi-search over people, organisations and posts, short fields only.
+4. One PostgreSQL query checks every person hit against the same visibility rule the profile page uses.
+5. At most 8 rows returned. Results carry a short-lived cache header.
 
-Each document carries `search_version`. The indexer writes only if the event's version is newer than the stored one, so replays and out-of-order events are harmless.
+**Full search**
 
----
+1. Same validation: length cap, filters, cursor.
+2. OpenSearch returns up to 3× the page size, leaving room for hits the privacy check removes.
+3. One PostgreSQL re-check, then re-score: text score, mutual connections, shared college or company, verified, recent activity.
+4. Keyset cursor `(score, id)`; hard page cap; never `OFFSET`.
+5. No total count for people — a count would leak private profiles.
 
-## 4. The request path
-
-### 4.1 Typeahead
-
-1. Wait for 2 characters; the web debounces at 150 ms and cancels the previous request.
-2. Cache key: normalised query + kinds + viewer bucket (signed in or anonymous). Personal signals are not cached.
-3. One Meilisearch multi-search call across `people`, `organizations`, `institutions`, `locations`, with 5 hits each and only short fields (name, username, logo, city).
-4. Re-check the people hits in one Postgres query (`WHERE id = ANY($1)`), with the visibility and block rule from `profile-access.ts` — the one place that rule lives.
-5. Return at most 8 rows in total.
-
-### 4.2 Full search
-
-1. Same validation (max length, allowed filters).
-2. Meilisearch returns up to 3× the page size, to leave room for hits the re-check removes.
-3. Postgres re-check, then re-score: text score first, then mutual connections, same institution or organisation, verified, recently active.
-4. Keyset cursor (`score, id`) for the next page, never `OFFSET`. A hard cap of 10 pages.
-5. No total count for people (the count itself would leak private profiles).
-
-### 4.3 Time budget for one search (p95)
+### 4.3 Time budget (p95)
 
 | Step | Budget |
 | --- | --- |
-| Gateway + auth | 10 ms |
-| Redis lookup | 2 ms |
-| Meilisearch | 40 ms |
-| Postgres re-check (one query, indexed) | 30 ms |
+| Gateway and session | 10 ms |
+| Redis | 2 ms |
+| OpenSearch | 40 ms |
+| PostgreSQL privacy check (one query) | 30 ms |
 | Re-score and serialise | 10 ms |
-| **Total** | **≤ 100 ms typeahead, ≤ 300 ms full search** |
+| **Total** | **≤ 100 ms typeahead, ≤ 250 ms full search** |
 
----
+## 5. Index path
 
-## 5. The index path
+- Each owning service writes an event to its outbox **in the same transaction** as the change (`backend/libs/events`).
+- The outbox dispatcher publishes to NATS JetStream (`I2HUB_EVENTS`).
+- The indexer in `async` pulls batches (up to 500 events or 1 s), groups by index and sends one bulk request.
+- An event is acknowledged only after OpenSearch accepts the write. Failures retry with backoff; after the last try the event goes to the dead-letter stream and raises an alert.
+- Every document carries `search_version`. The indexer applies an event only if its version is newer, so replays and out-of-order delivery are harmless.
+- A nightly job compares ids and versions between PostgreSQL and the index, one index at a time, and repairs drift. Drift is a metric.
 
-### 5.1 Steady state
+### 5.1 Events
 
-- The outbox dispatcher in each service publishes to NATS JetStream.
-- `search-indexer` pulls in batches (up to 500 events or 1 s, whichever comes first), groups them **by index**, and sends one bulk request per index to **both** Meilisearch nodes.
-- An event is acked only after both nodes accept the task. Failures retry with backoff; after 5 tries the event goes to a dead-letter stream with an alert.
+| Event | Index change |
+| --- | --- |
+| `user.updated`, `profile.updated` | Rebuild the person document |
+| `profile.visibility_changed`, `user.suspended` | Rebuild; the request-time check already hides them |
+| `account.deleted` | Delete from every index; erasure completes when the index confirms |
+| `organization.updated` | Rebuild the organisation |
+| `post.published`, `post.updated`, `post.deleted` | Add, rebuild or delete the post |
+| `connection.accepted`, `connection.removed`, `user.blocked` | Nothing indexed; connections and blocks are read live |
 
 ### 5.2 Rebuild without downtime
 
-1. Build `people_new` from Postgres in pages of 1,000 (keyset).
+1. Build `<index>_new` from PostgreSQL in keyset pages of 1,000.
 2. Replay events that arrived during the build.
-3. Swap `people` and `people_new` with Meilisearch `swapIndexes`, then drop the old one.
+3. Swap the alias and drop the old index.
 
-This is used for setting changes (new filterable field, new synonyms) and for recovery.
-
-### 5.3 Nightly reconciliation
-
-A job compares id and `search_version` between Postgres and each node, one index at a time, and fixes any drift. The drift count is a metric. Above 0.1 % it raises an alert.
-
----
-
-## 6. Availability
-
-Meilisearch Community Edition runs as one node with no replication. Sharding and replication exist only in Enterprise Edition (BUSL licence, v1.37+), and even there writes go through one leader. So:
+## 6. Availability and fallback
 
 | Failure | What happens |
 | --- | --- |
-| One Meilisearch node down | search-service reads from the other (health-checked every 5 s). The indexer keeps writing to the healthy node and queues the rest in JetStream. When the node returns it catches up from the stream or is rebuilt. |
-| Both nodes down | search-service switches to the **Postgres path** (today's SQL search, kept on purpose). Slower, no typo tolerance, but correct. A banner is not needed. |
-| Indexer down | Search keeps working on slightly old data. JetStream holds the events. Lag alert at 60 s. |
-| Postgres replica down | The re-check moves to the primary, with a lower rate limit. |
-| Redis down | No cache. Every request goes to the engine. |
+| One OpenSearch node down | The replica on another node serves the query; the indexer retries the failed write. |
+| OpenSearch cluster unavailable | The client's circuit opens and the PostgreSQL search answers. A metric records the fallback. |
+| Indexer down | Search answers from slightly old data. JetStream holds the events; lag alerts at 60 s. |
+| Redis down | No cache; every request goes to OpenSearch. |
+| PostgreSQL down | Search cannot answer: it is both the privacy check and the fallback. `/health` reports degraded. |
 
-Rule: **search never returns an error because the engine is down**. The chaos test in §10 proves it.
-
----
+Rule: **search never returns an error because the search engine is down.** The PostgreSQL fallback uses the same validation, privacy rule and cursor contract, so switching does not change what a person may see.
 
 ## 7. Privacy and security (DPDP Act 2023, IT Rules 2021)
 
 | Rule | How |
 | --- | --- |
-| Only what the viewer may see | The engine is never trusted with permissions. Every hit is re-checked in Postgres with the same rule the profile page uses. |
-| Private profiles | A person with a private profile is found by name and username only (the card), never by their education, work or city. Those fields are not in their index document. |
+| Only what the viewer may see | The engine is never trusted. Every hit is re-checked in PostgreSQL with the rule from `profile-access.ts` / the search SQL. |
+| Private profiles | Found by name and username only; education, work and city are not in their document. Today's PostgreSQL search returns public profiles only; the wider rule ships with the engine path. |
 | Blocks | Both directions, checked live in the re-check query. |
-| Children (under 18) | No personalised ranking for a viewer under 18 or of unknown age. Under-18 profiles are left out of anonymous search. The open product decision 11C (whether adults can find minors at all) changes only the re-check rule. |
-| Account deletion | `account.deleted` removes every document; erasure is complete only after both nodes confirm. Covered by the deletion test. |
-| Query logs | Raw query text is not stored. `search_queries` keeps a hash, kind, result count and latency. Daily rollups are kept for 90 days, then deleted. |
-| Rate limits | Signed in: per user (60 typeahead / 30 searches a minute). Anonymous: per IP, lower, and limited to organisations, institutions and public posts. |
-| Network | Meilisearch has no public port. Master key from the secret store. Only search-service and search-indexer can reach it. |
-| Scraping | No total counts for people, a 10-page cap, and the rate limits above. |
+| Under-18 | No personalised ranking; never in signed-out search. Whether adults may find minors at all is open decision 1. |
+| Account deletion | PostgreSQL denies access immediately; index removal runs in the background and closes the deletion record. |
+| Query text | Never stored — not in PostgreSQL, logs, metric labels or traces. Metrics carry counts and timings only. |
+| Retention | Metrics live in the scrape and Prometheus retention. If daily rollups are added later, they keep counts and timings for 90 days, never query text. |
+| Network | OpenSearch has no public port, TLS on, credentials from the environment; only the API and the indexer reach it. |
+| Rate limits | Per user when signed in (`RateLimitService.checkSearch`); per IP for anonymous traffic. |
+| Scraping | No people counts, a page cap and the rate limits above. |
 
-Search is a new purpose for profile data, so the privacy notice gets one plain line: "Your name and public profile can be found in I2HUB search. A private profile shows only your name and photo."
+The privacy notice gets one plain line: "Your name and public profile can be found in I2HUB search. A private profile shows only your name and photo."
 
----
+## 8. Release 1, Step 1 — measure today's search
 
-## 8. Capacity at 100k users (*estimate, not measured*)
+Scope is deliberately small: **2–3 days**. It produces before/after numbers and the fallback's capacity, not an engine decision.
 
-| Index | Documents | Raw size | On disk (Meilisearch ≈ 3–4×) |
-| --- | --- | --- | --- |
-| people | 100k | ~150 MB | ~0.6 GB |
-| posts | 1M | ~1.5 GB | ~6 GB |
-| organizations | 10k | ~20 MB | < 0.1 GB |
-| institutions | ~60k (UDISE+/AISHE subset) | ~60 MB | ~0.2 GB |
-| locations | ~700k (pincode, LGD) | ~200 MB | ~0.8 GB |
-| skills | ~10k | < 5 MB | < 0.1 GB |
-| **Total** | | | **~8 GB per node** |
+### 8.1 Built on this branch
 
-Traffic, from 3k concurrent sessions: if 5 % are searching at once and a typeahead fires 3–4 requests per search, peak is about **150–300 requests a second**, mostly typeahead.
+- A metric for every search request: surface, outcome and duration.
+- Labels only `kind` (`suggest`, `people`, `posts`, `orgs`) and `outcome` (`ok`, `zero`, `invalid`, `rate_limited`, `error`).
+- `GET /metrics` on a **separate internal listener** (`METRICS_PORT`, 9464 on staging). Not on the API port, not published on the host, no APISIX route.
+- No query text, user id, cursor or result row in a label. A unit test fails if one appears.
+- Unit tests for classification, the scrape output and the two controller routes.
 
-Sizing per Meilisearch node: 4 vCPU, 16 GB RAM, 50 GB SSD. Two nodes. search-service: 2 replicas of 1 vCPU / 1 GB. Indexer: 1 replica of 1 vCPU / 1 GB.
+### 8.2 Baseline run (on the server)
 
-Caps with alerts: posts index > 5M documents or > 30 GB → plan a split into yearly read-only indexes (the Earlybird pattern). Re-measure with the P0 metrics before buying anything bigger.
+1. Create a **separate** database on the server (`iihub_baseline`), never staging data.
+2. Seed it to launch size: 100k people, 1M posts, 10k organisations, with the same indexes as production.
+3. Run when the CI runner is idle; it shares the server.
+4. Drive about 2 searches/s and 6 typeaheads/s, then one **short** burst (about 300 requests/s for 60 s). Read deltas from `/metrics` before and after.
+5. Record p95/p99 per surface against §2, the zero-result rate, the error rate, PostgreSQL CPU/IO/connections, and `EXPLAIN (ANALYZE, BUFFERS)` for people, organisation and post search.
+6. Write the numbers and the fallback capacity recommendation into `docs/search/release1-baseline.md`.
 
----
+The burst stays short so the shared server is not saturated for minutes. A full soak belongs on the CI-idle window later.
 
 ## 9. What we watch
 
-| Metric | Alert when |
+Metrics from the scrape:
+
+| Metric | Type | Labels |
+| --- | --- | --- |
+| `i2hub_search_requests_total` | counter | `kind`, `outcome` |
+| `i2hub_search_duration_seconds` | histogram (seconds) | `kind`, `outcome` |
+
+Useful queries:
+
+```promql
+# p95 by surface
+histogram_quantile(0.95, sum by (le, kind) (rate(i2hub_search_duration_seconds_bucket[5m])))
+
+# error rate (5xx and unexpected only)
+sum(rate(i2hub_search_requests_total{outcome="error"}[5m]))
+  / sum(rate(i2hub_search_requests_total[5m]))
+
+# zero-result and rate-limit rate by surface
+sum by (kind) (rate(i2hub_search_requests_total{outcome="zero"}[5m]))
+sum by (kind) (rate(i2hub_search_requests_total{outcome="rate_limited"}[5m]))
+```
+
+Alerts:
+
+| Signal | Alert when |
 | --- | --- |
-| Typeahead p95 / search p95 | > 150 ms / > 400 ms for 10 min |
-| Error rate | > 1 % for 5 min |
-| Zero-result rate | Doubles from its 7-day level |
-| Indexing lag (event time → indexed) | > 60 s |
-| Dead-letter count | > 0 |
-| Reconciliation drift | > 0.1 % |
-| Meilisearch node health | Any node down > 1 min |
-| Postgres fallback in use | Any |
-| Re-check removal rate (hits dropped by the re-check) | > 30 % — the index is stale or a rule is wrong |
-
-Prometheus, Grafana, Loki, per the architecture doc §7.3.
-
----
+| Typeahead / full-search p95 | Above target for 10 minutes |
+| Error rate | Above 1 % for 5 minutes |
+| Zero-result rate | Double the 7-day level |
+| Indexing lag | Above 60 seconds (when the indexer ships) |
+| Dead-letter queue | Any message (when the indexer ships) |
+| OpenSearch node health | Any node down for 1 minute |
+| PostgreSQL fallback in use | Any use (metric added with the engine client) |
+| Hits removed by the privacy check | Above 30 % — stale index or wrong rule |
 
 ## 10. Tests and release gates
 
 | Gate | Passes when |
 | --- | --- |
-| Privacy suite | A blocked, private, suspended, deleted or under-age person never appears — with the index current, stale, and returning extra hits. Not waivable. |
-| Parity | For a fixed query set, the engine path and the Postgres path return the same permitted people. |
-| Tamil | ~200 names in both scripts and ~50 queries with typos: base forms and transliterations match. If not, the engine decision is revisited (OpenSearch). |
-| Load | 300 requests a second for 30 min at p95 targets, on a copy seeded to the §8 sizes. |
-| Chaos | Stop one node, then both: search keeps answering. |
-| Rebuild | A full rebuild of every index completes and the time is recorded. |
-| Erasure | `account.deleted` leaves no document on either node within 60 s. |
-
----
+| Privacy | Blocked, private, suspended, deleted or under-age people never appear — with a current index, a stale index and an index returning extra hits. Not waivable. |
+| Parity | A fixed query set returns the same permitted people through OpenSearch and through the PostgreSQL fallback. |
+| Load | Average load plus a short burst at the §2 targets, on a separate database seeded to launch size. |
+| Chaos | Stop one node, then the cluster: search keeps answering from the fallback and recovers. |
+| Rebuild | A full rebuild completes and its time is recorded. |
+| Erasure | `account.deleted` leaves no document within 60 s. |
+| Metrics privacy | No query text, user id or cursor appears in the scrape (unit test). |
 
 ## 11. Rollout
 
-Each step ships on its own and can be turned off with a flag.
+Each step ships on its own and can be switched off with a flag.
 
 | Step | Ships | Depends on | Size |
 | --- | --- | --- | --- |
-| 1 | Metrics and the search dashboard on today's search | — | M |
-| 2 | search-service and search-indexer as their own apps; Meilisearch A and B; outbox events; Postgres path stays the default | NATS JetStream in place | M |
-| 3 | Tamil test | 2 | S |
-| 4 | People, posts, organisations through Meilisearch behind a flag for staff, then 10 %, 50 %, 100 % | 2, 3, privacy suite | M |
-| 5 | Typeahead across people, organisations and posts; Redis cache | 4 | S |
+| 1 | Search metrics and the Step 1 baseline (this branch) | — | S |
+| 2 | OpenSearch, indexer in `async`, outbox events, reconciliation; PostgreSQL stays the default | NATS JetStream in place | M |
+| 3 | Parity and load on OpenSearch; chaos and erasure tests | 2 | M |
+| 4 | Gradual switch: staff, 10 %, 50 %, all users; PostgreSQL fallback stays armed | 3 | M |
+| 5 | Typeahead cache, runbooks, release checklist | 4 | S |
 | 6 | Locations directory (PostGIS, pincode, LGD) and radius search | 4 | XL |
 | 7 | Institutions directory (UDISE+, AISHE after licence check) and the institution picker | 6 | XL |
 | 8 | Skills, organisation aliases, consolidated employment | 7 | L |
 | 9 | Custom visibility and social ranking on canonical links | 8 | L |
 | 10 | "Did you mean", synonym admin, relevance tuning from a judged query set | 9 | M |
 
-Steps 1–5 give typo-tolerant, fast search on the data we already have. Steps 6–9 are the long data work from the architecture doc (P2–P4) and depend on outside datasets and two licence checks.
+Steps 1–5 give fast, typo-tolerant search on data we already have. Steps 6–9 depend on outside datasets and two licence checks.
 
----
+## 12. Capacity at 100k users (*estimate, not measured*)
 
-## 12. Open decisions
+| Index | Documents | Raw size | On disk (Lucene ≈ 1.5–2×) |
+| --- | --- | --- | --- |
+| people | 100k | ~150 MB | ~0.3 GB |
+| posts | 1M | ~1.5 GB | ~3 GB |
+| organisations | 10k | ~20 MB | < 0.1 GB |
+| institutions | ~60k | ~60 MB | ~0.15 GB |
+| locations | ~700k | ~200 MB | ~0.4 GB |
+| skills | ~10k | < 5 MB | < 0.05 GB |
+| **Total** | | | **~4 GB per copy** |
+
+Traffic from 3k concurrent sessions: if 5 % search at once and each search fires 3–4 typeaheads, peak is about **150–300 requests/s**, mostly typeahead.
+
+Starting size, to be checked against Step 1 numbers: two OpenSearch nodes at 4 vCPU / 16 GB RAM / 50 GB SSD, one replica per index. The API keeps its current size. Caps with alerts: posts index above 5M documents or 30 GB → plan yearly read-only indexes. Heap at about half the RAM, the rest for the filesystem cache; do not size from this table alone.
+
+## 13. Open decisions
 
 | # | Decision | Affects |
 | --- | --- | --- |
-| 1 | Under-18 search rule (11C) | Re-check rule, anonymous search |
-| 2 | ~~Kong or APISIX as the gateway~~ APISIX (decided 19 Nov 2026) | Where rate limits are configured |
-| 3 | Meilisearch Enterprise (paid) for replication later, or keep two CE nodes | §6 |
-| 4 | Owner for the OSM and AISHE licence checks | Steps 6 and 7 |
-| 5 | Remove the unused Typesense container from `docker-compose.yml` | Cleanup |
-| 6 | Release date for steps 1–5 | Planning |
-
----
+| 1 | Under-18 search rule (plan 11C) | Privacy check, anonymous search |
+| 2 | Owner for the OpenStreetMap and AISHE licence checks | Steps 6 and 7 |
+| 3 | OpenSearch node count and size after Step 1 | §12 |
+| 4 | Remove the unused Typesense container from `docker-compose.yml` | Cleanup |
+| 5 | Release dates for steps 2–5 | Planning |
 
 ## Sources
 
-- Facebook — *Unicorn: A System for Searching the Social Graph*, VLDB 2013 ([paper](https://www.cs.uic.edu/~brents/cs494-cdcs/papers/unicorn.pdf)); [Under the hood: building out the infrastructure for Graph Search](https://engineering.fb.com/2013/03/06/core-infra/under-the-hood-building-out-the-infrastructure-for-graph-search/)
-- Twitter — Busch et al., *Earlybird: Real-Time Search at Twitter*, ICDE 2012 ([paper](https://cs.uwaterloo.ca/~jimmylin/publications/Busch_etal_ICDE2012.pdf)); [The engineering behind Twitter's new search experience](https://blog.twitter.com/engineering/en_us/a/2011/the-engineering-behind-twitter-s-new-search-experience); [Realtime Search at Twitter, Berlin Buzzwords 2012](https://2012.berlinbuzzwords.de/sites/2012.berlinbuzzwords.de/files/slides/Realtime%20Search%20at%20Twitter-mbusch-bbuzz12.pdf)
+- Facebook — *Unicorn: A System for Searching the Social Graph*, VLDB 2013 ([paper](https://www.cs.uic.edu/~brents/cs494-cdcs/papers/unicorn.pdf)); [Graph Search infrastructure](https://engineering.fb.com/2013/03/06/core-infra/under-the-hood-building-out-the-infrastructure-for-graph-search/)
+- Twitter — Busch et al., *Earlybird: Real-Time Search at Twitter*, ICDE 2012 ([paper](https://cs.uwaterloo.ca/~jimmylin/publications/Busch_etal_ICDE2012.pdf))
 - Discord — [How Discord indexes trillions of messages](https://discord.com/blog/how-discord-indexes-trillions-of-messages); [How Discord indexes billions of messages](https://discord.com/blog/how-discord-indexes-billions-of-messages)
 - GitHub — [The technology behind GitHub's new code search](https://github.blog/engineering/architecture-optimization/the-technology-behind-githubs-new-code-search/)
-- Meilisearch — [Sharding and replication](https://www.meilisearch.com/docs/capabilities/platform/infrastructure/sharding_and_replication); [Configure replication](https://www.meilisearch.com/docs/resources/self_hosting/sharding/configure_replication)
+- OpenSearch — [Documentation](https://docs.opensearch.org/); [Index aliases](https://docs.opensearch.org/latest/im-plugin/index-alias/)
+- Metrics — [prom-client](https://github.com/siimon/prom-client)
