@@ -3,7 +3,7 @@
 
 The rule, per branch:
   - Compare with the LAST GREEN CI run of this branch, not with the previous
-    push. Green last time: only what changed since then is checked. Red last
+    push (a new branch: the last green run of development it grew from). Green last time: only what changed since then is checked. Red last
     time: everything since the last green run is checked again, so the broken
     part is re-tested on every run until it passes.
   - Each part (backend, frontend, gateway) runs only when its files changed.
@@ -135,20 +135,32 @@ if EVENT != 'pull_request':
             pass
 
 # 2. The base: this branch's last green run that is an ancestor of this commit.
-base, files = None, None
-for s in passed_runs(BRANCH):
-    if s == SHA:
+#    A new branch has none yet: then the last green run of development (or
+#    main) that this branch grew from, so its first push is not a full run.
+def first_green_ancestor(branch):
+    for s in passed_runs(branch)[:15]:
+        if s == SHA:
+            continue
+        found = changed_since(s)
+        if found is not None:
+            return s, found
+    return None, None
+
+
+base, files, base_of = None, None, BRANCH
+for candidate in dict.fromkeys([BRANCH, 'development', 'main']):
+    if not candidate:
         continue
-    files = changed_since(s)
-    if files is not None:
-        base = s
+    base, files = first_green_ancestor(candidate)
+    if base:
+        base_of = candidate
         break
 if base is None and EVENT == 'pull_request' and PR_BASE:
-    base, files = PR_BASE, changed_since(PR_BASE)
+    base, files, base_of = PR_BASE, changed_since(PR_BASE), 'the pull request base'
 if base is None or files is None:
-    write_plan('full', 'full', True, f'no green run of {BRANCH or "this branch"} to compare with: full CI')
+    write_plan('full', 'full', True, f'no green run of {BRANCH or "this branch"} or development to compare with: full CI')
 
-print(f'Compared with {base[:12]} (last green run of {BRANCH}); {len(files)} file(s) changed:')
+print(f'Compared with {base[:12]} (last green run of {base_of}); {len(files)} file(s) changed:')
 paths = set()
 for name, status, previous in files:
     print(f'  {status:9} {name}')
@@ -190,7 +202,7 @@ if frontend == 'related' and len(frontend_src) > MAX_RELATED_FILES:
 # Only files that still exist can lead to tests; a deleted one is caught by tsc.
 exists = lambda root, p: os.path.exists(os.path.join(root, p))
 write_plan(
-    backend, frontend, gateway, f'changes since the last green run ({base[:12]})',
+    backend, frontend, gateway, f'changes since the last green run of {base_of} ({base[:12]})',
     [p for p in backend_src if exists('backend', p)],
     [p for p in frontend_src if exists('frontend', p)],
     sorted(p for p in paths if os.path.isfile(p)),

@@ -157,12 +157,13 @@ docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1 || true
 docker network prune -f >/dev/null 2>&1 || true
 docker volume prune -af >/dev/null 2>&1 || true
 # Built app images are pushed to GHCR at once; the runner keeps only the
-# newest build of each app (its two tags; layer cache for the next build),
-# nothing older than a day. On 21 Nov 2026 a week's worth was 23 images, 14 GB of 40.
+# newest build of each app (its two tags; layer cache for the next build). On 21 Nov 2026 a week's worth was 23 images, 14 GB of 40.
 for repo in \$(docker images --format '{{.Repository}}' | grep '^ghcr.io/' | sort -u); do
   docker images "\$repo" --format '{{.CreatedAt}}|{{.ID}}' | sort -r | tail -n +3 | cut -d'|' -f2 | xargs -r docker rmi -f >/dev/null 2>&1 || true
 done
-docker image prune -af --filter "until=24h" >/dev/null 2>&1 || true
+# Only images nothing uses any more. Base images (postgres, redis, mongo,
+# node) stay, so a job does not download them again.
+docker image prune -f >/dev/null 2>&1 || true
 # Deploy builds leave layers behind; keep the newest 4 GB (fast rebuilds), drop the rest.
 docker builder prune -f --max-used-space 4gb >/dev/null 2>&1 || true
 EOF

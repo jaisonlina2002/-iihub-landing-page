@@ -1,10 +1,10 @@
 name: IIHub AEMS CI Pipeline
 
-# CI POLICY (2026-10-08): runs ONLY for main, development and milestone/*
-# branches - feature/* pushes get no CI (saves runner time). To verify a
-# feature branch, open a PR into a milestone branch: the pull_request trigger
-# below runs the full pipeline once. Both casings are listed on purpose:
-# GitHub branch filters are case sensitive.
+# CI POLICY (2026-11-22): every push to every branch runs CI on the server.
+# Developers' laptops cannot run the suites, so the flow is: write code ->
+# push to your branch -> CI runs here -> read the result -> fix and push
+# again, or move on. Pull requests reuse the result of the push (no second
+# run of the same code).
 #
 # RUNNER (2026-11-20): every job runs on the I2HUB self-hosted runner (label
 # `i2hub`, Hostinger server, account `runner`, its own rootless Docker, capped
@@ -35,20 +35,23 @@ name: IIHub AEMS CI Pipeline
 # compile it during the frontend build.
 on:
   push:
-    branches: [ main, development, 'milestone-*', 'Milestone-*' ]
-  pull_request:
-    branches: [ main, development, 'milestone-*', 'Milestone-*' ]
-  # A branch can also be checked on its own, without a pull request. This is
-  # how a feature branch is verified while its pull request is still waiting
-  # for conflicts to be resolved: GitHub does not run the pull_request
-  # workflow for a conflicting pull request, so the pipeline is started by
-  # hand against the branch instead.
+    branches: [ '**' ]
+  # Started by hand (Actions -> CI -> Run workflow): any branch, optionally full.
   workflow_dispatch:
     inputs:
       full:
         description: Run every check and the full test suites (ignore what changed)
         type: boolean
         default: false
+
+# Per branch: the run in progress always finishes, and only the NEWEST push
+# waits behind it. A push made while an older run of the same branch is still
+# waiting replaces that waiting run (it would test code that is already out
+# of date). Other branches are never touched; runs of different branches go
+# first come, first served on the one runner.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   ci:
@@ -60,44 +63,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-
-    # Databases for the backend tests. Started for every run (about 20 s);
-    # simpler and more reliable than starting them only when needed.
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: aems_user
-          POSTGRES_PASSWORD: aems_password
-          POSTGRES_DB: iihub_aems_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-      # Notifications are stored in MongoDB; the suites use a throwaway database on it.
-      mongo:
-        image: mongo:7
-        ports:
-          - 27017:27017
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1}).ok'"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
 
     steps:
       - name: Checkout Repository
@@ -130,6 +95,21 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           FULL: ${{ inputs.full }}
         run: python3 scripts/ci-plan.py
+
+      # Test databases for the backend: only when backend checks run. Started
+      # now and checked just before the migrations, so they boot while
+      # dependencies install. The job-end hook removes them.
+      - name: "Backend: Start test databases"
+        if: ${{ !cancelled() && steps.decide.outputs.backend != 'none' }}
+        run: |
+          set -euo pipefail
+          docker rm -f ci-postgres ci-redis ci-mongo >/dev/null 2>&1 || true
+          docker run -d --name ci-postgres -p 5432:5432 \
+            -e POSTGRES_USER=aems_user -e POSTGRES_PASSWORD=aems_password -e POSTGRES_DB=iihub_aems_test \
+            postgres:16-alpine >/dev/null
+          docker run -d --name ci-redis -p 6379:6379 redis:7-alpine >/dev/null
+          docker run -d --name ci-mongo -p 27017:27017 mongo:7 >/dev/null
+          echo "Postgres, Redis and Mongo starting."
 
       # Secrets: gitleaks over the changed files (every file in a full run).
       # Pinned release, checked against its published SHA-256.
@@ -206,7 +186,15 @@ jobs:
         # what catches a broken migration before it reaches a developer's DB.
         # migrate:deploy never prompts and never drops data - it fails loudly
         # instead, which is why this does not need --force.
-        run: npm run migrate:deploy
+        run: |
+          for i in $(seq 1 60); do
+            docker exec ci-postgres pg_isready -q -U aems_user && docker exec ci-redis redis-cli ping >/dev/null \
+              && docker exec ci-mongo mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' >/dev/null 2>&1 && break
+            [ "$i" = 60 ] && { echo "::error::Test databases did not start in 60 s"; docker ps -a; exit 1; }
+            sleep 1
+          done
+          echo "Test databases ready."
+          npm run migrate:deploy
 
       - name: "Backend: Run Test Suites"
         if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
