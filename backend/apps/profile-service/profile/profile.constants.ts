@@ -1,6 +1,6 @@
 /**
  * M2-4-05 profile-setup constraints. The limits mirror the sprint plan and
- * frontend/src/shared/validation/profileSetup.ts so both sides refuse the same
+ * frontend/shared/validation/profileSetup.ts so both sides refuse the same
  * values.
  */
 

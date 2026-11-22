@@ -7,7 +7,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 
 const apps = [
   ['api', join(root, 'backend')],
-  ['web', join(root, 'frontend')],
+  ['web', join(root, 'frontend', 'web')],
 ];
 
 let needsInstall = false;

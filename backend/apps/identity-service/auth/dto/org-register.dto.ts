@@ -30,7 +30,7 @@ const trimToUndefined = ({ value }: { value: unknown }) => {
 
 /**
  * M2-4-06: organisation sign-up (POST /api/auth/org/register). Field names
- * match the web client (frontend/src/features/organization/api/org.ts). The email is the
+ * match the web client (frontend/web/src/features/organization/api/org.ts). The email is the
  * organisation's work address: its domain becomes the organisation's domain,
  * and free-mail domains are refused by the service. Unknown properties are
  * rejected by the global ValidationPipe.

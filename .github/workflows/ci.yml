@@ -98,7 +98,7 @@ jobs:
           cache: 'npm'
           cache-dependency-path: |
             backend/package-lock.json
-            frontend/package-lock.json
+            frontend/web/package-lock.json
 
       - name: Every folder has a README
         run: |
@@ -349,27 +349,27 @@ jobs:
       - name: "Frontend: Install Dependencies"
         id: fe_install
         if: ${{ !cancelled() && steps.decide.outputs.frontend != 'none' }}
-        working-directory: frontend
+        working-directory: frontend/web
         run: npm ci --no-audit --no-fund
 
       - name: "Frontend: Security: dependency vulnerabilities"
         if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
-        working-directory: frontend
+        working-directory: frontend/web
         run: npm audit --omit=dev --audit-level=high
 
       - name: "Frontend: Fix Binary Permissions"
         if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
-        working-directory: frontend
+        working-directory: frontend/web
         run: chmod -R +x node_modules/.bin/ || true
 
       - name: "Frontend: Code Quality (Lint)"
         if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
-        working-directory: frontend
+        working-directory: frontend/web
         run: npm run lint --if-present
 
       - name: "Frontend: Run Component Tests"
         if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
-        working-directory: frontend
+        working-directory: frontend/web
         env:
           PLAN: ${{ steps.decide.outputs.frontend }}
         run: |
@@ -382,7 +382,7 @@ jobs:
 
       - name: "Frontend: Build Next.js Application"
         if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
-        working-directory: frontend
+        working-directory: frontend/web
         env:
           NEXT_TELEMETRY_DISABLED: 1
         run: npm run build --if-present

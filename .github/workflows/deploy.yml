@@ -1,4 +1,4 @@
-﻿name: Deploy to Staging
+name: Deploy to Staging
 
 # Runs only when started by hand (workflow_dispatch), only from development.
 #
@@ -159,6 +159,7 @@ jobs:
           fi
 
       - name: Build and push the web image (skipped if its source is unchanged)
+        # Context frontend/: the image needs web/ and shared/ (Dockerfile in web/).
         working-directory: frontend
         env:
           # Next inlines NEXT_PUBLIC_* into the client bundle at BUILD time, so
@@ -181,7 +182,7 @@ jobs:
           else
             # PST-04B: build the real credit check switch into the client bundle.
             # A comment must NOT sit inside the backslash chain below.
-            docker build --target production \
+            docker build -f web/Dockerfile --target production \
               --build-arg NEXT_PUBLIC_API_URL="$API_URL" \
               --build-arg NEXT_PUBLIC_APP_ENV=staging \
               --build-arg NEXT_PUBLIC_TEST_EMAIL_DOMAINS="$TEST_EMAIL_DOMAINS" \

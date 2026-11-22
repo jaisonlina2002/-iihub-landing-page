@@ -16,7 +16,7 @@ The rule, per branch:
 
 Writes to $GITHUB_OUTPUT: backend=none|related|full, frontend=none|related|full,
 gateway=true|false. Writes the changed source files (paths inside backend/ and
-frontend/) to $RUNNER_TEMP/ci-backend-files.txt and ci-frontend-files.txt.
+frontend/web/, as the tests see them) to $RUNNER_TEMP/ci-backend-files.txt and ci-frontend-files.txt.
 Standard library only.
 """
 import fnmatch
@@ -49,8 +49,9 @@ BACKEND_FULL = [
     'backend/apps/identity-service/auth/*', 'backend/apps/identity-service/otp/*',
 ]
 FRONTEND_FULL = [
-    'frontend/package.json', 'frontend/package-lock.json', 'frontend/jest.config.*', 'frontend/jest.setup.*',
-    'frontend/tsconfig.json', 'frontend/next.config.*', 'frontend/tailwind.config.*', 'frontend/postcss.config.*',
+    'frontend/web/package.json', 'frontend/web/package-lock.json', 'frontend/web/jest.config.*', 'frontend/web/jest.setup.*',
+    'frontend/web/tsconfig.json', 'frontend/web/next.config.*', 'frontend/web/tailwind.config.*', 'frontend/web/postcss.config.*',
+    'frontend/web/Dockerfile',
 ]
 EVERYTHING_FULL = ['.github/workflows/ci.yml', 'scripts/ci-plan.py', 'docker-compose.yml', 'package.json', 'package-lock.json', '.nvmrc']
 # Never checked by any part: the shared ignore list plus config files that only
@@ -183,10 +184,16 @@ for f in sorted(paths):
         backend = 'full' if matches(f, BACKEND_FULL) or f.startswith('services/') else max(backend, 'related', key=('none', 'related', 'full').index)
         if f.startswith('backend/') and f.endswith('.ts'):
             backend_src.append(f[len('backend/'):])
+    elif f.startswith('frontend/mobile/'):
+        pass  # the phone app (later) gets its own checks when it has code
     elif f.startswith(('frontend/', 'apps/web/')):
+        # The website's checks also cover frontend/shared (code for web and mobile).
         frontend = 'full' if matches(f, FRONTEND_FULL) or f.startswith('apps/') else max(frontend, 'related', key=('none', 'related', 'full').index)
-        if f.startswith('frontend/') and f.endswith(('.ts', '.tsx')):
-            frontend_src.append(f[len('frontend/'):])
+        if f.endswith(('.ts', '.tsx')):
+            if f.startswith('frontend/web/'):
+                frontend_src.append(f[len('frontend/web/'):])
+            elif f.startswith('frontend/shared/'):
+                frontend_src.append('../shared/' + f[len('frontend/shared/'):])
     elif f.startswith('infra/gateway/'):
         gateway = True
     elif matches(f, NO_CODE):
@@ -205,6 +212,6 @@ exists = lambda root, p: os.path.exists(os.path.join(root, p))
 write_plan(
     backend, frontend, gateway, f'changes since the last green run of {base_of} ({base[:12]})',
     [p for p in backend_src if exists('backend', p)],
-    [p for p in frontend_src if exists('frontend', p)],
+    [p for p in frontend_src if exists('frontend/web', p)],
     sorted(p for p in paths if os.path.isfile(p)),
 )

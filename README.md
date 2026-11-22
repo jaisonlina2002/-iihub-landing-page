@@ -29,7 +29,7 @@
    `name@yopmail.com`) and read the code in its public inbox. Production
    ignores this setting.
 5. Start the API (`backend`, port 4000) and the web app
-   (`frontend`, port 3000) with `npm run dev`. Restart the API after any `.env`
+   (`frontend/web`, port 3000) with `npm run dev`. Restart the API after any `.env`
    change.
 6. Staging only: new individual accounts get 3 starter credits
    (`SIGNUP_CREDITS`). It is off locally unless you set `SIGNUP_CREDITS=3` in

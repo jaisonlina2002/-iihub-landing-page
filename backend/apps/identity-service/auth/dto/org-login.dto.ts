@@ -7,7 +7,7 @@ const trimLower = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
 
 /**
- * M2-4-06: organisation sign-in. The web client (frontend/src/features/organization/api/org.ts)
+ * M2-4-06: organisation sign-in. The web client (frontend/web/src/features/organization/api/org.ts)
  * posts whatever the person typed - an official email OR a username - in a
  * field called `email`, so unlike LoginDto this `email` is not required to be
  * an email. One final value (email or username, checked by

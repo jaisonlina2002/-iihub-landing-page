@@ -612,7 +612,7 @@ docs/
 
 - **Required:**
   - The root and every top-level folder.
-  - `frontend/src/{app,features,shared}`.
+  - `frontend/web/src/{app,features,shared}`.
   - **Every** `features/<name>/` and `backend/src/modules/<name>/`.
   - `backend/src/{core,security,config}`.
   - `database/{postgres,mongo,redis}`.

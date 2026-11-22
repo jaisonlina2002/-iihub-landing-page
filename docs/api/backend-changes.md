@@ -13,7 +13,7 @@ Status legend: ✅ already works · ⏳ planned · ❌ will not work until done
 
 **Frontend (done):** `/login` now has one field labelled
 **"Email or Username"**, validated by `validateIdentifier()` in
-`frontend/src/shared/validation/auth.ts`.
+`frontend/shared/validation/auth.ts`.
 
 **Backend today:** `POST /api/auth/login` takes `{ email, password }` and
 looks the user up by email only.
@@ -449,7 +449,7 @@ domains through so a tester can read the code in an open inbox:
 |---|---|---|
 | `TEST_EMAIL_DOMAINS` (API) | local `.env`, staging compose | `yopmail.com` (comma separated, exact domains) |
 | `APP_ENV` (API) | local `development`, staging compose `staging` | production must be `production` |
-| `NEXT_PUBLIC_TEST_EMAIL_DOMAINS`, `NEXT_PUBLIC_APP_ENV` (web) | `frontend/.env.local`; the staging web image build args | baked in at build |
+| `NEXT_PUBLIC_TEST_EMAIL_DOMAINS`, `NEXT_PUBLIC_APP_ENV` (web) | `frontend/web/.env.local`; the staging web image build args | baked in at build |
 
 **Off by default and never in production:** with nothing set the list is empty,
 and the API ignores the setting whenever `APP_ENV=production`, so copying the

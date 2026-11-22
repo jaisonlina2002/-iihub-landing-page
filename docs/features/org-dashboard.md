@@ -22,7 +22,7 @@ reason, never as working pages.
 
 ## Layout
 
-`frontend/src/features/organization/components/OrgWorkspace.tsx` renders the grouped sidebar
+`frontend/web/src/features/organization/components/OrgWorkspace.tsx` renders the grouped sidebar
 (Overview, Organisation, Team management, Posts & activities, Applications,
 Communication, Settings) **inside** `<AppShell variant="org">`, so
 the top bar and every individual user's screen are unchanged. Groups collapse;

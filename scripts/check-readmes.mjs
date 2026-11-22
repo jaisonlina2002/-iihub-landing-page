@@ -22,8 +22,9 @@ const RULES = [
   'backend', 'backend/scripts', 'backend/apps', 'backend/apps/*', 'backend/apps/*/*', 'backend/libs', 'backend/libs/*', 'backend/libs/*/*', 'backend/test', 'backend/test/*',
   'database', 'database/*', 'database/*/*',
   'docs', 'docs/*',
-  'frontend', 'frontend/docs', 'frontend/scripts', 'frontend/src', 'frontend/src/*',
-  'frontend/src/app/*', 'frontend/src/features/*', 'frontend/src/features/*/*', 'frontend/src/shared/*',
+  'frontend', 'frontend/*', 'frontend/shared/*',
+  'frontend/web/docs', 'frontend/web/scripts', 'frontend/web/src', 'frontend/web/src/*',
+  'frontend/web/src/app/*', 'frontend/web/src/features/*', 'frontend/web/src/features/*/*', 'frontend/web/src/shared/*',
   'infra', 'infra/*', 'infra/*/*',
   'scripts',
 ];
