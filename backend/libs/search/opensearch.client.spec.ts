@@ -12,6 +12,7 @@ const config: OpenSearchConfig = {
   tlsInsecure: false,
   ca: null,
   indexPrefix: 'i2hub',
+  replicas: 1,
 };
 
 function requesterReturning(...responses: Awaited<ReturnType<OpenSearchRequester>>[]) {
@@ -35,7 +36,7 @@ describe('OpenSearchClient', () => {
     ).rejects.toThrow(/not configured/);
   });
 
-  it('creates a missing index and leaves an existing one alone', async () => {
+  it('creates a missing index and aligns replicas on an existing one', async () => {
     const first = requesterReturning(
       { status: 404, body: '' },
       { status: 200, body: '{"acknowledged":true}' },
@@ -46,29 +47,33 @@ describe('OpenSearchClient', () => {
     expect(first.calls.map((call) => call.method)).toEqual(['HEAD', 'PUT']);
     expect(first.calls[1]!.path).toBe('/i2hub-people-v1');
     expect(JSON.parse(first.calls[1]!.body!)).toEqual({
-      settings: { number_of_shards: 1 },
+      settings: { number_of_shards: 1, number_of_replicas: 1 },
       mappings: { dynamic: 'strict' },
     });
 
-    const second = requesterReturning({ status: 200, body: '' });
+    const second = requesterReturning(
+      { status: 200, body: '' },
+      { status: 200, body: JSON.stringify({ 'i2hub-people-v1': { settings: { index: { number_of_replicas: '1' } } } }) },
+    );
     await new OpenSearchClient(config, second.requester).ensureIndex('i2hub-people-v1', {
       settings: {},
       mappings: {},
     });
-    expect(second.calls).toHaveLength(1);
+    expect(second.calls.map((c) => c.method + ' ' + c.path)).toEqual(['HEAD /i2hub-people-v1', 'GET /i2hub-people-v1/_settings']);
   });
 
   it('accepts an index created by a worker that started at the same time', async () => {
     const fake = requesterReturning(
       { status: 404, body: '' },
       { status: 400, body: '{"error":{"type":"resource_already_exists_exception"}}' },
+      { status: 200, body: JSON.stringify({ 'i2hub-people-v1': { settings: { index: { number_of_replicas: '1' } } } }) },
     );
 
     await new OpenSearchClient(config, fake.requester).ensureIndex('i2hub-people-v1', {
       settings: {},
       mappings: {},
     });
-    expect(fake.calls).toHaveLength(2);
+    expect(fake.calls.map((c) => c.method + ' ' + c.path)).toEqual(['HEAD /i2hub-people-v1', 'PUT /i2hub-people-v1', 'GET /i2hub-people-v1/_settings']);
   });
 
   it('sends one NDJSON bulk with external versioning', async () => {

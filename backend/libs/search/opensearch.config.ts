@@ -6,6 +6,7 @@ export const OPENSEARCH_DEFAULT_BULK_TIMEOUT_MS = 10_000;
 export const OPENSEARCH_DEFAULT_FAILURE_THRESHOLD = 5;
 export const OPENSEARCH_DEFAULT_COOLDOWN_MS = 30_000;
 export const OPENSEARCH_DEFAULT_INDEX_PREFIX = 'i2hub';
+export const OPENSEARCH_DEFAULT_REPLICAS = 1;
 
 const PREFIX = /^[a-z][a-z0-9-]{1,30}$/;
 
@@ -38,6 +39,8 @@ export interface OpenSearchConfig {
   ca: string | null;
   /** First part of every index and alias name, e.g. `i2hub-people-v1`. */
   indexPrefix: string;
+  /** Replica count for each search index. Single-node staging uses 0. */
+  replicas: number;
 }
 
 function wholeNumber(raw: string | undefined, name: string, fallback: number, min: number, max: number): number {
@@ -133,10 +136,11 @@ export function openSearchConfig(env: NodeJS.ProcessEnv = process.env): OpenSear
     tlsInsecure: flag(env.OPENSEARCH_TLS_INSECURE, 'OPENSEARCH_TLS_INSECURE'),
     ca,
     indexPrefix: prefix,
+    replicas: wholeNumber(env.OPENSEARCH_REPLICAS, 'OPENSEARCH_REPLICAS', OPENSEARCH_DEFAULT_REPLICAS, 0, 5),
   };
 }
 
 /** A log-safe description: the URL and user, never the password. */
 export function describeOpenSearchConfig(config: OpenSearchConfig): string {
-  return `${config.url} (user=${config.username ?? 'none'}, prefix=${config.indexPrefix}, tlsInsecure=${config.tlsInsecure})`;
+  return `${config.url} (user=${config.username ?? 'none'}, prefix=${config.indexPrefix}, tlsInsecure=${config.tlsInsecure}, replicas=${config.replicas})`;
 }

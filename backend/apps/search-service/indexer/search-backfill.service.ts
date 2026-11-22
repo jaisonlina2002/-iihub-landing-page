@@ -2,10 +2,11 @@ import { Inject, Injectable, Logger, OnApplicationBootstrap, Optional } from '@n
 import type Redis from 'ioredis';
 
 import { REDIS_CLIENT } from '../../../libs/cache/redis.constants';
+import { Prisma } from '../../../libs/database/generated/prisma/client';
 import { runsBackgroundWork } from '../../../libs/common/app-role';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { SearchMetricsService } from '../../../libs/metrics/search-metrics.service';
-import { OpenSearchClient, type OpenSearchBulkOperation } from '../../../libs/search/opensearch.client';
+import { OpenSearchClient, OpenSearchUnavailableError, type OpenSearchBulkOperation } from '../../../libs/search/opensearch.client';
 import {
   buildInstitutionDocument,
   buildOrganisationDocument,
@@ -66,9 +67,26 @@ export class SearchBackfillService implements OnApplicationBootstrap {
       this.logger.warn('search.backfill.off OpenSearch is not configured.');
       return;
     }
-    void this.run().catch((error: unknown) =>
-      this.logger.error(`search.backfill.failed ${error instanceof Error ? error.message.slice(0, 200) : 'unknown'}`),
-    );
+    void this.runWithRetry();
+  }
+
+  private async runWithRetry(): Promise<void> {
+    let waitMs = 2_000;
+    for (;;) {
+      try {
+        await this.run();
+        return;
+      } catch (error) {
+        if (error instanceof OpenSearchUnavailableError) {
+          this.logger.warn(`search.backfill.retry waitMs=${waitMs} reason=${error.message.slice(0, 200)}`);
+          await delay(waitMs);
+          waitMs = Math.min(waitMs * 2, 60_000);
+          continue;
+        }
+        this.logger.error(`search.backfill.failed ${error instanceof Error ? error.message.slice(0, 200) : 'unknown'}`);
+        return;
+      }
+    }
   }
 
   async run(): Promise<SearchBackfillResult> {
@@ -194,7 +212,7 @@ export class SearchBackfillService implements OnApplicationBootstrap {
           dateOfBirth: true, updatedAt: true,
           educations: { select: { institutionName: true }, orderBy: { startYear: 'desc' } },
           employment: { select: { title: true, organisationName: true }, orderBy: { startYear: 'desc' } },
-        },
+        } satisfies Prisma.UserSelect,
       });
       if (rows.length === 0) break;
       const ops: OpenSearchBulkOperation[] = [];
@@ -235,7 +253,7 @@ export class SearchBackfillService implements OnApplicationBootstrap {
           id: true, postType: true, title: true, body: true, accountType: true, accountId: true,
           status: true, deletedAt: true, publishedAt: true, updatedAt: true,
           author: { select: { id: true, fullName: true, username: true, avatarUrl: true } },
-        },
+        } satisfies Prisma.PostSelect,
       });
       if (rows.length === 0) break;
       const ops: OpenSearchBulkOperation[] = [];
@@ -268,7 +286,7 @@ export class SearchBackfillService implements OnApplicationBootstrap {
         select: {
           id: true, legalName: true, slug: true, logoUrl: true, city: true, verified: true,
           industry: true, status: true, deletedAt: true, updatedAt: true,
-        },
+        } satisfies Prisma.OrganizationSelect,
       });
       if (rows.length === 0) break;
       const ops: OpenSearchBulkOperation[] = rows.map((row) => {
@@ -300,7 +318,7 @@ export class SearchBackfillService implements OnApplicationBootstrap {
         select: {
           institutionId: true, name: true, slug: true, logoUrl: true, city: true, verified: true,
           type: true, status: true, deletedAt: true, updatedAt: true,
-        },
+        } satisfies Prisma.InstitutionSelect,
       });
       if (rows.length === 0) break;
       const ops: OpenSearchBulkOperation[] = rows.map((row) => {

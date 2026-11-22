@@ -1,6 +1,7 @@
 import {
   OPENSEARCH_DEFAULT_COOLDOWN_MS,
   OPENSEARCH_DEFAULT_INDEX_PREFIX,
+  OPENSEARCH_DEFAULT_REPLICAS,
   OPENSEARCH_DEFAULT_TIMEOUT_MS,
   describeOpenSearchConfig,
   openSearchConfig,
@@ -26,6 +27,7 @@ describe('openSearchConfig', () => {
       tlsInsecure: false,
       ca: null,
       indexPrefix: OPENSEARCH_DEFAULT_INDEX_PREFIX,
+      replicas: OPENSEARCH_DEFAULT_REPLICAS,
     });
   });
 

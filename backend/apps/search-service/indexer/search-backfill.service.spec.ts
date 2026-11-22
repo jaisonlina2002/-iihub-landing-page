@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals';
 
 import type { PrismaService } from '../../../libs/database/postgres/prisma.service';
-import type { OpenSearchClient } from '../../../libs/search/opensearch.client';
+import { OpenSearchUnavailableError, type OpenSearchClient } from '../../../libs/search/opensearch.client';
 import { SearchBackfillService } from './search-backfill.service';
 
 const updatedAt = new Date('2026-11-22T10:00:00.000Z');
@@ -48,5 +48,32 @@ describe('SearchBackfillService', () => {
     expect(bulk).toHaveBeenCalled();
     const personOp = (bulk.mock.calls[0]![0] as any[])[0];
     expect(personOp).toMatchObject({ type: 'index', index: 'i2hub-people-v1', document: expect.objectContaining({ headline: 'Eng · Acme', private: false, minor: false }) });
+  });
+
+  it('retries when the engine is unavailable, then finishes and sets the marker', async () => {
+    jest.useFakeTimers();
+    try {
+      const { service, ensureIndex, userFindMany, postFindMany, orgFindMany, instFindMany } = setup();
+      const redis = { get: jest.fn<() => Promise<any>>().mockResolvedValue(null), set: jest.fn<() => Promise<any>>().mockResolvedValue('OK'), del: jest.fn<() => Promise<any>>().mockResolvedValue(1) };
+      (service as any).redis = redis;
+      ensureIndex
+        .mockRejectedValueOnce(new OpenSearchUnavailableError('ECONNREFUSED'))
+        .mockRejectedValueOnce(new OpenSearchUnavailableError('ECONNREFUSED'))
+        .mockResolvedValue(undefined);
+      userFindMany.mockResolvedValue([]);
+      postFindMany.mockResolvedValue([]);
+      orgFindMany.mockResolvedValue([]);
+      instFindMany.mockResolvedValue([]);
+
+      const p = (service as any).runWithRetry();
+      await jest.advanceTimersByTimeAsync(2_000);
+      await jest.advanceTimersByTimeAsync(4_000);
+      await p;
+
+      expect(ensureIndex).toHaveBeenCalledTimes(3);
+      expect(redis.set).toHaveBeenCalledWith(expect.stringContaining('search:backfill:done:v'), '1');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
