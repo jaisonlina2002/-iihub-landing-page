@@ -168,16 +168,13 @@ export class GoogleAuthService {
         let ran = false;
         const run = async (tx: any) => {
           ran = true;
-          const userClient = tx?.user?.update ? tx.user : (this.prisma as any).user;
-          await userClient.update({ where: { id: byEmail.id }, data });
-          await this.events?.add({ subject: SUBJECT_USER, payload: { userId: byEmail.id } }, tx ?? this.prisma);
+          await tx.user.update({ where: { id: byEmail.id }, data });
+          await this.events?.add({ subject: SUBJECT_USER, payload: { userId: byEmail.id } }, tx);
         };
         const txFn = (this.prisma as any).$transaction;
         if (typeof txFn === 'function') {
           const maybe = txFn.call(this.prisma, async (tx: any) => run(tx));
-          if (maybe && typeof (maybe as Promise<unknown>).then === 'function') {
-            try { await maybe; } catch (e) { if (ran) throw e; throw e; }
-          }
+          if (maybe && typeof (maybe as Promise<unknown>).then === 'function') await maybe;
           if (!ran) await run(this.prisma as any);
         } else {
           await run(this.prisma as any);
