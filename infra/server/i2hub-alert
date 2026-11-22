@@ -7,7 +7,7 @@
 #   sudo i2hub-alert test-all send one sample of every alert, marked TEST
 #   sudo i2hub-alert status   show the checks without sending anything
 #
-# Checks: disk use (main, media, CI area) at 70% warning / 85% critical,
+# Checks: disk use (main, databases, media, CI area) at 70% warning / 85% critical,
 # every I2HUB container running and healthy, the virus scanner (clamd on the
 # server) running with fresh signatures, the site and API answering, memory.
 # Emails are in plain words (i2hub-alert-mail.py): what is wrong, what it
@@ -65,7 +65,7 @@ P
 # ---- checks: each prints "key|level|message" for a problem; nothing when fine
 check_disk() {
   local m pct
-  for m in / /srv/media /srv/runner; do
+  for m in / /srv/i2hub/data /srv/media /srv/runner; do
     mountpoint -q "$m" || [[ $m == / ]] || continue
     pct=$(df --output=pcent "$m" | tail -1 | tr -dc 0-9)
     if (( pct >= 85 )); then echo "disk:$m|critical|Disk $m is ${pct}% full (critical at 85%)."

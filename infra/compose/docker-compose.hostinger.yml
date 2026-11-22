@@ -5,7 +5,8 @@ name: i2hub_staging
 # Same services and images as infra/server/old-gcp-vm/docker-compose.staging.yml (the Google Cloud VM).
 # The only difference is storage: every database, Caddy's certificates, the
 # the media live in folders on the server under
-# /srv/i2hub, outside the containers, instead of Docker named volumes. A
+# /srv/i2hub, outside the containers (databases on the growable data disk,
+# /srv/i2hub/data: infra/server/setup-data-disk.sh), instead of Docker named volumes. A
 # container can be removed or upgraded and its data stays. Secrets live in
 # /srv/i2hub/config/staging/.env (root-only, never in Git).
 #
@@ -285,6 +286,9 @@ services:
       MONGO_INITDB_DATABASE: ${MONGO_DB:-iihub}
     volumes:
       - /srv/i2hub/data/mongo:/data/db
+      # Mongo's small config folder: on the data disk too, not in an
+      # anonymous Docker volume that a clean-up could remove.
+      - /srv/i2hub/data/mongo-config:/data/configdb
     healthcheck:
       test: ["CMD-SHELL", "mongosh --quiet --eval \"db.adminCommand('ping')\" | grep -q ok"]
       interval: 10s

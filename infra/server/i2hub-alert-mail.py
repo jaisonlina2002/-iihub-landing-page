@@ -34,6 +34,7 @@ PARTS = {
 }
 DISKS = {
     '/': ('Server disk', 'If it fills up, the databases and the site stop.', 'Run "i2hub disk" to see what grew; old Docker images and logs are the usual cause.'),
+    '/srv/i2hub/data': ('Database disk', 'When full, the databases stop and the whole site goes down.', 'Grow it while the site runs: sudo i2hub-data-disk grow <size>, e.g. 80G.'),
     '/srv/media': ('Uploads disk', 'When full, new uploads (photos, documents) fail. Existing files are safe.', 'Grow it: sudo i2hub-media-disk grow <size>, e.g. 80G.'),
     '/srv/runner': ('CI build area', 'When full, CI runs and deploys fail. The live site is not affected.', 'Usually clears itself after the next CI run; otherwise ask the developers to check the runner clean-up.'),
 }

@@ -60,7 +60,7 @@ case "$cmd" in
     [[ -n "$c" ]] || { echo "i2hub: logs <${APPS}$([[ $role != developer ]] && echo '|postgres|redis|mongo')> [lines]" >&2; exit 1; }
     docker logs --timestamps --tail "$lines" "$c" 2>&1 ;;
   disk)
-    df -h / ; echo; du -sh /srv/i2hub/data/* /srv/media/i2hub 2>/dev/null; df -h /srv/media | tail -1; echo; free -h; echo
+    df -h / /srv/i2hub/data /srv/media ; echo; du -sh /srv/i2hub/data/* /srv/media/i2hub 2>/dev/null; echo; free -h; echo
     docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' ;;
   restart)
     need subadmin superadmin
