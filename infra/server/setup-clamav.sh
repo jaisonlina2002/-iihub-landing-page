@@ -44,6 +44,10 @@ set_opt TCPAddr 0.0.0.0
 set_opt StreamMaxLength 100M
 set_opt MaxFileSize 100M
 set_opt MaxScanSize 400M
+# Reload a new virus list in place instead of holding two copies in memory
+# (~1.2 GB instead of ~2.4 GB at each update). Scans pause for about a minute
+# during the reload; uploads are scanned in the background with retries.
+set_opt ConcurrentDatabaseReload no
 
 install -d /etc/systemd/system/clamav-daemon.service.d
 printf '[Service]\nMemoryMax=2G\n' > /etc/systemd/system/clamav-daemon.service.d/50-i2hub.conf
