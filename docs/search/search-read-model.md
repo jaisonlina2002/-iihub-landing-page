@@ -208,11 +208,11 @@ steps (`vm.max_map_count`, folder ownership, `OPENSEARCH_PASSWORD`) are in
 
 - The OpenSearch query path and the PostgreSQL privacy re-check. Search still
   answers from PostgreSQL.
-- The emitters for user, post and organisation events. Until they are added,
-  the indexer has nothing to consume.
-- Full rebuild, nightly reconciliation, the DLQ stream and lag alerts.
+- Full rebuild alias swap, nightly reconciliation, the DLQ stream and lag alerts (2d).
 - Load and chaos tests. There is no synthetic launch-size data and no baseline
   database; those are deferred until real data exists and the budget allows.
+
+Phase 2a emitters and the 2b initial backfill service (`SEARCH_BACKFILL=on`, worker role) are now in place; they are validated by CI, not by a live staging deploy yet.
 
 ## 10. Tests
 

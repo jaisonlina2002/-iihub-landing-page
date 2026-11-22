@@ -6,11 +6,12 @@ The worker that keeps the OpenSearch read model in step with PostgreSQL.
 
 | Name | What it is |
 |---|---|
-| `search-index.service.ts` | `SearchIndexService`: turns "this entity changed" events into index writes. It loads the current row from PostgreSQL, builds the document, and sends one bulk request per batch. A row that is now private, deleted, suspended or unpublished becomes a delete. |
+| `search-index.service.ts` | `SearchIndexService`: turns "this entity changed" events into index writes. It loads the current row from PostgreSQL, builds the document, and sends one bulk request per batch. Deleted/suspended/unpublished rows become deletes; private/minor profiles are indexed as card-only documents. |
+| `search-backfill.service.ts` | `SearchBackfillService`: initial keyset backfill from PostgreSQL through the same document builders. Runs in worker role when `SEARCH_BACKFILL=on`; idempotent via external_gte versioning. |
 | `search-indexer.worker.ts` | `SearchIndexerWorker`: a durable JetStream consumer in the `async` container. Batches up to 100 events, acknowledges only after the bulk write succeeds, retries with `nak`, and terminates an event after five failed deliveries. |
-| `search-index.module.ts` | Registers the service and the worker. |
+| `search-index.module.ts` | Registers the service, backfill, and the worker. |
 
-Tests: `search-index.service.spec.ts` and `search-indexer.worker.spec.ts`.
+Tests: `search-index.service.spec.ts`, `search-backfill.service.spec.ts`, and `search-indexer.worker.spec.ts`.
 
 ## When it runs
 
@@ -25,8 +26,8 @@ The consumer is `search-indexer` on the `I2HUB_EVENTS` stream with filter `i2hub
 - After the last delivery the event is terminated and logged with its subject (never a user id).
 - The index can lag; search keeps answering from OpenSearch or PostgreSQL. Lag and failures are metrics on the internal port.
 
-## Rebuild
+## Backfill / Rebuild
 
-The state-based design makes a rebuild simple: walk PostgreSQL in keyset pages and call the same document builders, then replay events that arrived during the walk and swap the alias. A full rebuild job is the next step, not part of this skeleton.
+Set `SEARCH_BACKFILL=on` in the worker role to run the initial keyset backfill at startup. It walks PostgreSQL in batches through the same document builders and bulk-writes idempotently. Rebuild/reconciliation jobs (2d) build on the same path.
 
 _Keep this file current when you add, move or remove files here._
