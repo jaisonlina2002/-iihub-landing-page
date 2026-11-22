@@ -165,20 +165,10 @@ export class GoogleAuthService {
           // dropped rather than left able to sign in.
           ...(wasPending ? { passwordHash: null } : {}),
         };
-        let ran = false;
-        const run = async (tx: any) => {
-          ran = true;
+        await this.prisma.$transaction(async (tx) => {
           await tx.user.update({ where: { id: byEmail.id }, data });
           await this.events?.add({ subject: SUBJECT_USER, payload: { userId: byEmail.id } }, tx);
-        };
-        const txFn = (this.prisma as any).$transaction;
-        if (typeof txFn === 'function') {
-          const maybe = txFn.call(this.prisma, async (tx: any) => run(tx));
-          if (maybe && typeof (maybe as Promise<unknown>).then === 'function') await maybe;
-          if (!ran) await run(this.prisma as any);
-        } else {
-          await run(this.prisma as any);
-        }
+        });
       } catch (error) {
         if (isUniqueViolation(error, 'oauth_sub')) {
           return this.fail('account_conflict', context, byEmail.id);
