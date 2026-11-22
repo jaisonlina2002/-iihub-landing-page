@@ -37,6 +37,24 @@
 
 ## Git Workflow
 
+### Testing your work: CI on the server, not your laptop
+
+Laptops do not run the test suites. The I2HUB server does, on every push:
+
+1. Write the code, commit, and push to your branch (`git push origin <your-branch>`).
+2. CI starts by itself: GitHub → **Actions** → **IIHub AEMS CI Pipeline** shows your run.
+3. Read the result. Red: open the failed step, fix, push again. Green: go to the next task.
+
+- It checks only what changed since your branch's last green run (a new branch: since the
+  `development` it was cut from), so most runs take 1–3 minutes; a full run about 4–5.
+- Runs of different people go first come, first served. If you push again while your
+  previous run is still waiting, the waiting one is replaced by your newest push.
+- Every run also checks for secrets in your changes and for vulnerable dependencies.
+- To re-run or force everything: **Actions** → **IIHub AEMS CI Pipeline** → **Run workflow**,
+  pick your branch under "Use workflow from", tick "Run every check" for a full run.
+- Only commits that passed CI can be deployed to staging.
+
+
 ### Branching Strategy
 - `main` — Production-ready code
 - `development` — Integration branch
