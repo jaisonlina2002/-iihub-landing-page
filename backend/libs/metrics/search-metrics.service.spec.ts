@@ -54,6 +54,27 @@ describe('SearchMetricsService', () => {
     expect(text).toContain(`i2hub_search_requests_total{kind="orgs",outcome="${expected}"} 1`);
   });
 
+  it('records indexer work in counts, with a lag and no entity id', async () => {
+    metrics.recordIndex('indexed', 3, 12.5);
+    metrics.recordIndex('deleted', 1);
+    metrics.recordIndex('failed', 2);
+
+    const text = await metrics.registry.metrics();
+    expect(text).toContain('i2hub_search_index_events_total{outcome="indexed"} 3');
+    expect(text).toContain('i2hub_search_index_events_total{outcome="deleted"} 1');
+    expect(text).toContain('i2hub_search_index_events_total{outcome="failed"} 2');
+    expect(text).toContain('i2hub_search_index_lag_seconds 12.5');
+    expect(text).not.toContain('11111111-1111');
+  });
+
+  it('ignores a zero or negative indexer count', async () => {
+    metrics.recordIndex('indexed', 0);
+    metrics.recordIndex('indexed', -1);
+
+    const text = await metrics.registry.metrics();
+    expect(text).not.toContain('i2hub_search_index_events_total{outcome="indexed"}');
+  });
+
   it('never puts the query or a result row into a label', async () => {
     const query = 'priya-secret-query';
     await metrics.measure(

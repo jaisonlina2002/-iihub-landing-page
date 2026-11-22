@@ -18,10 +18,13 @@ Tests: 2 files next to the code they test (`*.spec.ts`).
 |---|---|---|
 | `i2hub_search_requests_total` | counter | `kind`, `outcome` |
 | `i2hub_search_duration_seconds` | histogram | `kind`, `outcome` |
+| `i2hub_search_index_events_total` | counter | `outcome` (`indexed`, `deleted`, `ignored`, `failed`) |
+| `i2hub_search_index_lag_seconds` | gauge | none; age of the newest event in the last indexed batch |
 
 - `kind`: `suggest`, `people`, `posts`, `orgs`.
 - `outcome`: `ok`, `zero`, `invalid`, `rate_limited`, `error`. Only `error` belongs in the error-rate alert.
 - Duration buckets sit around the targets: typeahead 100 ms, full search 250 ms.
+- Indexer labels come from a fixed list too. No entity id, event payload or document is recorded.
 
 Labels come from fixed lists. A query string, user id, cursor or row value in a label is a privacy bug and a cardinality bug; the unit tests fail if one appears.
 

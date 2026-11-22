@@ -1,5 +1,5 @@
 import { HttpException, Injectable } from '@nestjs/common';
-import { Counter, Histogram, Registry } from 'prom-client';
+import { Counter, Gauge, Histogram, Registry } from 'prom-client';
 
 /**
  * The search surfaces measured separately. `suggest` is typeahead; the other
@@ -22,6 +22,16 @@ export type SearchMetricKind = (typeof SEARCH_METRIC_KINDS)[number];
  */
 export const SEARCH_OUTCOMES = ['ok', 'zero', 'invalid', 'rate_limited', 'error'] as const;
 export type SearchOutcome = (typeof SEARCH_OUTCOMES)[number];
+
+/**
+ * How the indexer handled a batch (or one invalid message):
+ *  - `indexed`  documents were written
+ *  - `deleted`  documents were removed because the row is no longer public
+ *  - `ignored`  events search does not index, or events with no usable id
+ *  - `failed`   the batch could not be written and will be redelivered
+ */
+export const SEARCH_INDEX_OUTCOMES = ['indexed', 'deleted', 'ignored', 'failed'] as const;
+export type SearchIndexOutcome = (typeof SEARCH_INDEX_OUTCOMES)[number];
 
 /**
  * Buckets are chosen around the release targets so p95 and p99 stay readable:
@@ -60,11 +70,37 @@ export class SearchMetricsService {
     registers: [this.registry],
   });
 
+  private readonly indexEvents = new Counter({
+    name: 'i2hub_search_index_events_total',
+    help: 'Search indexer work by outcome.',
+    labelNames: ['outcome'] as const,
+    registers: [this.registry],
+  });
+
+  private readonly indexLag = new Gauge({
+    name: 'i2hub_search_index_lag_seconds',
+    help: 'Age of the newest event in the last indexed batch.',
+    registers: [this.registry],
+  });
+
   /** Records one finished request. Duration is in seconds. */
   observe(kind: SearchMetricKind, outcome: SearchOutcome, seconds: number): void {
     const labels = { kind, outcome };
     this.requests.inc(labels);
     this.duration.observe(labels, seconds);
+  }
+
+  /**
+   * Records indexer work. `count` is how many documents or events the outcome
+   * covers, so one batch is one increment. Lag is the newest event age in the
+   * batch; no entity id or event payload is ever a label or a value.
+   */
+  recordIndex(outcome: SearchIndexOutcome, count = 1, lagSeconds?: number): void {
+    if (!Number.isInteger(count) || count < 1) return;
+    this.indexEvents.inc({ outcome }, count);
+    if (lagSeconds !== undefined && Number.isFinite(lagSeconds)) {
+      this.indexLag.set(Math.max(0, lagSeconds));
+    }
   }
 
   /**

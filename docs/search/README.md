@@ -7,6 +7,7 @@ Search plans and the measurement of today's search. Current decisions: OpenSearc
 | Name | What it is |
 |---|---|
 | `search-production-plan.md` | The current plan: decisions, architecture, privacy, release steps, metrics and the Step 1 baseline. |
+| `search-read-model.md` | Phase 1: document shapes, strict mappings, event subjects, the indexer in `async`, privacy and failure rules. |
 | `search-platform-final-architecture.md` | The 12 Nov engine study. Superseded on engine and cache (banner at the top); its directory, index and privacy research still applies. |
 
 

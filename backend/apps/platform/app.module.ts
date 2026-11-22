@@ -27,6 +27,8 @@ import { RelationshipsModule } from '../relationship-service/relationships/relat
 import { RedisModule } from '../../libs/cache/redis.module';
 import { RateLimitModule } from '../../libs/rate-limit/rate-limit.module';
 import { EventsModule } from '../../libs/events/events.module';
+import { SearchModule } from '../../libs/search/search.module';
+import { SearchIndexModule } from '../search-service/indexer/search-index.module';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -80,6 +82,8 @@ const observeModule = observeEnabled
     RedisModule,
     RateLimitModule,
     EventsModule,
+    SearchModule,
+    SearchIndexModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService, HealthService],

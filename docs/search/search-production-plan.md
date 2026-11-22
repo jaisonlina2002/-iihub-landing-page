@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Decisions made; Step 1 (measurement) is in this branch. The OpenSearch path is not deployed yet. |
+| Status | Decisions made; Step 1 (measurement) and the Phase 1 read-model skeleton are in this branch. The OpenSearch query path is not deployed yet. |
 | Decisions | 22 November 2026. These replace the engine and cache choices in `search-platform-final-architecture.md` (12 Nov) and in version 1.1 of the Search Module Plan (17 Nov). Version 1.1 still supplies the targets, failure behaviour and release checklist. |
 | Scale | 100k+ users, 3k concurrent sessions, 1M posts, 5M engagement rows (`AGENTS.md`). Numbers marked *estimate* are not measured. |
 
@@ -59,7 +59,7 @@ Common pattern: the index is a copy, writes arrive through a queue, retrieval is
      │  4. PostgreSQL: one batched privacy check per page
      │  5. re-score with I2HUB signals, keyset page
      ▼
-  OpenSearch (2+ nodes, one replica per index)
+  OpenSearch (3 nodes or managed, one replica per index)
      ▲
      │  bulk writes, versioned
   search indexer in `async`  ◄── NATS JetStream ◄── outbox in each service
@@ -171,16 +171,28 @@ Scope is deliberately small: **2–3 days**. It produces before/after numbers an
 - No query text, user id, cursor or result row in a label. A unit test fails if one appears.
 - Unit tests for classification, the scrape output and the two controller routes.
 
-### 8.2 Baseline run (on the server)
+### 8.2 No synthetic baseline
 
-1. Create a **separate** database on the server (`iihub_baseline`), never staging data.
-2. Seed it to launch size: 100k people, 1M posts, 10k organisations, with the same indexes as production.
-3. Run when the CI runner is idle; it shares the server.
-4. Drive about 2 searches/s and 6 typeaheads/s, then one **short** burst (about 300 requests/s for 60 s). Read deltas from `/metrics` before and after.
-5. Record p95/p99 per surface against §2, the zero-result rate, the error rate, PostgreSQL CPU/IO/connections, and `EXPLAIN (ANALYZE, BUFFERS)` for people, organisation and post search.
-6. Write the numbers and the fallback capacity recommendation into `docs/search/release1-baseline.md`.
+The budget does not include a launch-size synthetic data set. There is no
+`iihub_baseline` database, no seeded 100k people / 1M posts and no load test in
+this release. Those numbers would have measured a database that does not exist
+with traffic that is not real.
 
-The burst stays short so the shared server is not saturated for minutes. A full soak belongs on the CI-idle window later.
+Measurement therefore starts when real traffic and real launch data exist. The
+same metrics give before/after numbers then, and `EXPLAIN (ANALYZE, BUFFERS)`
+on real queries is more useful than on generated rows. The fallback capacity
+recommendation waits for that data; it is not guessed here.
+
+When a separate budget exists, the run is: a **separate** database (never
+staging data), seeded to launch size with the same indexes, driven during a
+CI-idle window, recording p95/p99 per surface, the zero-result rate, the error
+rate, PostgreSQL CPU/IO/connections, and plans for people, organisation and
+post search. The burst stays short so the shared server is not saturated.
+
+A full soak belongs on the CI-idle window later.
+
+The read-model container and indexer built in Phase 1 are in
+`docs/search/search-read-model.md`.
 
 ## 9. What we watch
 
@@ -225,7 +237,7 @@ Alerts:
 | --- | --- |
 | Privacy | Blocked, private, suspended, deleted or under-age people never appear — with a current index, a stale index and an index returning extra hits. Not waivable. |
 | Parity | A fixed query set returns the same permitted people through OpenSearch and through the PostgreSQL fallback. |
-| Load | Average load plus a short burst at the §2 targets, on a separate database seeded to launch size. |
+| Load | Deferred: no synthetic launch-size data and no baseline database in this release. Run on real data when a separate budget exists. |
 | Chaos | Stop one node, then the cluster: search keeps answering from the fallback and recovers. |
 | Rebuild | A full rebuild completes and its time is recorded. |
 | Erasure | `account.deleted` leaves no document within 60 s. |
@@ -264,7 +276,7 @@ Steps 1–5 give fast, typo-tolerant search on data we already have. Steps 6–9
 
 Traffic from 3k concurrent sessions: if 5 % search at once and each search fires 3–4 typeaheads, peak is about **150–300 requests/s**, mostly typeahead.
 
-Starting size, to be checked against Step 1 numbers: two OpenSearch nodes at 4 vCPU / 16 GB RAM / 50 GB SSD, one replica per index. The API keeps its current size. Caps with alerts: posts index above 5M documents or 30 GB → plan yearly read-only indexes. Heap at about half the RAM, the rest for the filesystem cache; do not size from this table alone.
+Starting size, to be checked against Step 1 numbers: three OpenSearch nodes at 4 vCPU / 16 GB RAM / 50 GB SSD, one replica per index (two nodes is not highly available). The API keeps its current size. Caps with alerts: posts index above 5M documents or 30 GB → plan yearly read-only indexes. Heap at about half the RAM, the rest for the filesystem cache; do not size from this table alone.
 
 ## 13. Open decisions
 

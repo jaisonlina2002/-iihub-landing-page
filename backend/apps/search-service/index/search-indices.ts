@@ -1,0 +1,144 @@
+/**
+ * Index names, aliases and mappings for the OpenSearch read model.
+ *
+ * One index per kind and one alias pointing at it. A rebuild builds
+ * `<prefix>-<kind>-v<N>` next to the old index and swaps the alias, so no
+ * request ever sees a half-built index. Mappings are strict: an unexpected
+ * field fails the write instead of silently growing the index.
+ */
+
+export const SEARCH_INDEX_KINDS = ['people', 'posts', 'organisations'] as const;
+export type SearchIndexKind = (typeof SEARCH_INDEX_KINDS)[number];
+
+/** Bump when a mapping changes; the new index is built and the alias swapped. */
+export const SEARCH_INDEX_VERSION = 1;
+
+export interface SearchIndexDefinition {
+  settings: Record<string, unknown>;
+  mappings: Record<string, unknown>;
+}
+
+export function searchIndexName(kind: SearchIndexKind, prefix: string): string {
+  return `${prefix}-${kind}-v${SEARCH_INDEX_VERSION}`;
+}
+
+export function searchAlias(kind: SearchIndexKind, prefix: string): string {
+  return `${prefix}-${kind}`;
+}
+
+const COMMON_SETTINGS = {
+  number_of_replicas: 1,
+  refresh_interval: '1s',
+  max_result_window: 10_000,
+  analysis: {
+    analyzer: {
+      i2hub_text: {
+        type: 'custom',
+        tokenizer: 'standard',
+        filter: ['lowercase', 'asciifolding'],
+      },
+    },
+    normalizer: {
+      i2hub_keyword: {
+        type: 'custom',
+        filter: ['lowercase', 'asciifolding'],
+      },
+    },
+  },
+};
+
+const KEYWORD = { type: 'keyword', normalizer: 'i2hub_keyword', ignore_above: 256 } as const;
+const SEARCHABLE_TEXT = {
+  type: 'text',
+  analyzer: 'i2hub_text',
+  fields: { keyword: KEYWORD },
+} as const;
+const TYPEAHEAD = {
+  type: 'search_as_you_type',
+  analyzer: 'i2hub_text',
+  max_shingle_size: 3,
+} as const;
+
+const people: SearchIndexDefinition = {
+  settings: { ...COMMON_SETTINGS, number_of_shards: 1 },
+  mappings: {
+    dynamic: 'strict',
+    properties: {
+      kind: { type: 'keyword' },
+      id: { type: 'keyword' },
+      fullName: {
+        type: 'keyword',
+        normalizer: 'i2hub_keyword',
+        fields: { text: TYPEAHEAD },
+      },
+      username: {
+        type: 'keyword',
+        normalizer: 'i2hub_keyword',
+        fields: { text: TYPEAHEAD },
+      },
+      avatarUrl: { type: 'keyword', index: false },
+      location: SEARCHABLE_TEXT,
+      personas: { type: 'keyword' },
+      schools: SEARCHABLE_TEXT,
+      employers: SEARCHABLE_TEXT,
+      skills: SEARCHABLE_TEXT,
+      verified: { type: 'boolean' },
+      searchVersion: { type: 'long' },
+      updatedAt: { type: 'date' },
+    },
+  },
+};
+
+const posts: SearchIndexDefinition = {
+  // Posts are the only index expected to reach millions of documents; two
+  // shards keep a single shard below a comfortable size at that count.
+  settings: { ...COMMON_SETTINGS, number_of_shards: 2 },
+  mappings: {
+    dynamic: 'strict',
+    properties: {
+      kind: { type: 'keyword' },
+      id: { type: 'keyword' },
+      postType: { type: 'keyword' },
+      title: SEARCHABLE_TEXT,
+      body: { type: 'text', analyzer: 'i2hub_text' },
+      accountType: { type: 'keyword' },
+      accountId: { type: 'keyword' },
+      authorId: { type: 'keyword' },
+      authorName: SEARCHABLE_TEXT,
+      authorUsername: { type: 'keyword', normalizer: 'i2hub_keyword' },
+      authorAvatarUrl: { type: 'keyword', index: false },
+      publishedAt: { type: 'date' },
+      searchVersion: { type: 'long' },
+      updatedAt: { type: 'date' },
+    },
+  },
+};
+
+const organisations: SearchIndexDefinition = {
+  settings: { ...COMMON_SETTINGS, number_of_shards: 1 },
+  mappings: {
+    dynamic: 'strict',
+    properties: {
+      kind: { type: 'keyword' },
+      id: { type: 'keyword' },
+      name: {
+        type: 'keyword',
+        normalizer: 'i2hub_keyword',
+        fields: { text: TYPEAHEAD },
+      },
+      slug: { type: 'keyword' },
+      logoUrl: { type: 'keyword', index: false },
+      city: SEARCHABLE_TEXT,
+      verified: { type: 'boolean' },
+      industry: { type: 'keyword', normalizer: 'i2hub_keyword' },
+      searchVersion: { type: 'long' },
+      updatedAt: { type: 'date' },
+    },
+  },
+};
+
+export const SEARCH_INDEX_DEFINITIONS: Record<SearchIndexKind, SearchIndexDefinition> = {
+  people,
+  posts,
+  organisations,
+};
