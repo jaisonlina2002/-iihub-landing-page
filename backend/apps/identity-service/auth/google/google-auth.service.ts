@@ -174,7 +174,7 @@ export class GoogleAuthService {
         };
         const txFn = (this.prisma as any).$transaction;
         if (typeof txFn === 'function') {
-          const maybe = txFn(async (tx: any) => run(tx));
+          const maybe = txFn.call(this.prisma, async (tx: any) => run(tx));
           if (maybe && typeof (maybe as Promise<unknown>).then === 'function') {
             try { await maybe; } catch (e) { if (ran) throw e; throw e; }
           }
