@@ -4,6 +4,7 @@ import { Prisma } from '../../../libs/database/generated/prisma/client';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { OpenSearchClient, OpenSearchUnavailableError } from '../../../libs/search/opensearch.client';
 import { searchAlias } from '../index/search-indices';
+import { SearchPrivacyService } from './search-privacy.service';
 
 export const SEARCH_MIN_CHARS = 2;
 /** Post titles are matched with pg_trgm, which has nothing to look up below three characters. */
@@ -84,40 +85,60 @@ export class SearchService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly os: OpenSearchClient,
+    private readonly privacy: SearchPrivacyService,
   ) {}
 
   async suggest(viewerId: string | null, q: string) {
     const p = likePattern(q);
+    let result: { people: Record<string, unknown>[]; orgs: Record<string, unknown>[]; posts: Record<string, unknown>[] };
     if (this.os.isEnabled()) {
       try {
-        return await this.suggestOpenSearch(viewerId, p);
+        result = await this.suggestOpenSearch(viewerId, p);
       } catch (error) {
         if (error instanceof OpenSearchUnavailableError) {
           this.logger.warn('search.fallback suggest');
+          result = await this.suggestPostgres(viewerId, p);
         } else {
           throw error;
         }
       }
+    } else {
+      result = await this.suggestPostgres(viewerId, p);
     }
-    return this.suggestPostgres(viewerId, p);
+    const [people, orgs, posts] = await Promise.all([
+      this.privacy.recheckPeople(viewerId, result.people),
+      this.privacy.recheckOrgs(result.orgs),
+      this.privacy.recheckPosts(viewerId, result.posts),
+    ]);
+    return { people, orgs, posts };
   }
 
   async search(viewerId: string | null, q: string, kind: SearchKind, filters: SearchFilters, cursor: string | undefined, limit = 15) {
     const p = likePattern(q);
     const take = Math.min(Math.max(limit, 1), SEARCH_MAX_PAGE);
+    let page: Page<Record<string, unknown>>;
     if (this.os.isEnabled()) {
       try {
-        if (kind === 'people') return await this.peopleOpenSearch(viewerId, p, filters, cursor, take);
-        if (kind === 'orgs') return await this.orgsOpenSearch(p, cursor, take);
-        return await this.postsOpenSearch(viewerId, p, cursor, take);
+        if (kind === 'people') page = await this.peopleOpenSearch(viewerId, p, filters, cursor, take);
+        else if (kind === 'orgs') page = await this.orgsOpenSearch(p, cursor, take);
+        else page = await this.postsOpenSearch(viewerId, p, cursor, take);
       } catch (error) {
         if (error instanceof OpenSearchUnavailableError) {
           this.logger.warn(`search.fallback ${kind}`);
+          page = await this.searchPostgres(viewerId, p, kind, filters, cursor, take);
         } else {
           throw error;
         }
       }
+    } else {
+      page = await this.searchPostgres(viewerId, p, kind, filters, cursor, take);
     }
+    if (kind === 'people') return { ...page, items: await this.privacy.recheckPeople(viewerId, page.items) };
+    if (kind === 'orgs') return { ...page, items: await this.privacy.recheckOrgs(page.items) };
+    return { ...page, items: await this.privacy.recheckPosts(viewerId, page.items) };
+  }
+
+  private searchPostgres(viewerId: string | null, p: Pattern, kind: SearchKind, filters: SearchFilters, cursor: string | undefined, take: number) {
     if (kind === 'people') return this.peoplePostgres(viewerId, p, filters, cursor, take);
     if (kind === 'orgs') return this.orgsPostgres(p, cursor, take);
     return this.postsPostgres(viewerId, p, cursor, take);

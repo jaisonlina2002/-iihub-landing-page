@@ -18,8 +18,13 @@ describe('SearchService (OpenSearch query rules)', () => {
       indexPrefix: 'i2hub',
       search: jest.fn(),
     } as any;
-    const service = new SearchService(prisma, os);
-    return { service, prisma, os };
+    const privacy = {
+      recheckPeople: jest.fn(async (_v: string | null, items: unknown[]) => items),
+      recheckOrgs: jest.fn(async (items: unknown[]) => items),
+      recheckPosts: jest.fn(async (_v: string | null, items: unknown[]) => items),
+    } as any;
+    const service = new SearchService(prisma, os, privacy);
+    return { service, prisma, os, privacy };
   }
 
   it('enforces min 2 chars and max 20 results', async () => {

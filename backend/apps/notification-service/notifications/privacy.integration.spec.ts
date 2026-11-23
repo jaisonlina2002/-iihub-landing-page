@@ -15,6 +15,7 @@ import { DigestService } from '../../../libs/mail/digest.service';
 import { EmailOutboxService } from '../../../libs/mail/email-outbox.service';
 import { MailService } from '../../../libs/mail/mail.service';
 import { OpenSearchClient } from '../../../libs/search/opensearch.client';
+import { SearchPrivacyService } from '../../search-service/search/search-privacy.service';
 import { SearchService } from '../../search-service/search/search.service';
 import { PrismaModule } from '../../../libs/database/postgres/prisma.module';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
@@ -116,6 +117,14 @@ describeDb('Notification privacy (real database)', () => {
         RelationshipsService,
         SearchService,
         { provide: OpenSearchClient, useValue: { isEnabled: () => false } },
+        {
+          provide: SearchPrivacyService,
+          useValue: {
+            recheckPeople: async (_v: string | null, items: unknown[]) => items,
+            recheckOrgs: async (items: unknown[]) => items,
+            recheckPosts: async (_v: string | null, items: unknown[]) => items,
+          },
+        },
         AlertsService,
         AlertMatcherService,
         NotificationsService,
