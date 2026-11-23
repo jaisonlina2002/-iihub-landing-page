@@ -17,6 +17,7 @@ import {
   type DirectoryYear,
   type StudentCard,
 } from '@/lib/api/associations';
+import { errorStatus } from '@/lib/api/client';
 
 const focus =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600';
@@ -36,7 +37,7 @@ type Load =
   | { status: 'ready'; students: StudentCard[]; nextCursor: string | null; more: boolean };
 
 function loadMessage(e: unknown): string {
-  const status = (e as { response?: { status?: number } })?.response?.status;
+  const status = errorStatus(e);
   return status === 401 || status === 403
     ? 'Please sign in to your institution account.'
     : 'The student directory could not be loaded. Please try again.';

@@ -7,6 +7,7 @@ import {
   fetchMyAssociations,
   withdrawAssociation,
 } from '@/lib/api/associations';
+import { ApiError } from '@/lib/api/client';
 
 jest.mock('next/navigation', () => ({
   usePathname: () => '/institutions',
@@ -116,9 +117,22 @@ describe('My institutions', () => {
     expect(mine).toHaveBeenLastCalledWith('c1');
   });
 
+  // apiClient rejects with an ApiError whose status is at the top level.
   it('says when a non-personal account opens it', async () => {
-    mine.mockRejectedValue({ response: { status: 403 } });
+    mine.mockRejectedValue(new ApiError('Forbidden', { status: 403 }));
     render(<MyInstitutionsPage />);
     expect(await screen.findByRole('alert')).toHaveTextContent('This page is for personal accounts.');
+  });
+
+  it('asks to sign in again when the session has ended', async () => {
+    mine.mockRejectedValue(new ApiError('Session Expired', { status: 401 }));
+    render(<MyInstitutionsPage />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Please sign in again.');
+  });
+
+  it('keeps the general message for other failures', async () => {
+    mine.mockRejectedValue(new ApiError('Server error', { status: 500 }));
+    render(<MyInstitutionsPage />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your institutions could not be loaded.');
   });
 });

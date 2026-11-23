@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { listAcademic } from '@/lib/api/academic';
 import { fetchStudentDirectory, studyYearLabel, updateStudentDetails, type StudentCard } from '@/lib/api/associations';
 import StudentDirectory, { SEARCH_DEBOUNCE_MS } from './StudentDirectory';
+import { ApiError } from '@/lib/api/client';
 
 jest.mock('@/lib/api/academic', () => ({ ...jest.requireActual('@/lib/api/academic'), listAcademic: jest.fn() }));
 jest.mock('@/lib/api/associations', () => ({
@@ -115,7 +116,7 @@ describe('Student Directory', () => {
   });
 
   it('shows an error with Try again', async () => {
-    fetchPage.mockRejectedValueOnce({ response: { status: 500 } });
+    fetchPage.mockRejectedValueOnce(new ApiError('Request failed', { status: 500 }));
     fetchPage.mockResolvedValueOnce({ students: [student('a', 'Asha Raman')], nextCursor: null });
     render(<StudentDirectory onNotice={jest.fn()} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded');
@@ -124,7 +125,7 @@ describe('Student Directory', () => {
   });
 
   it('asks a signed-out admin to sign in', async () => {
-    fetchPage.mockRejectedValue({ response: { status: 403 } });
+    fetchPage.mockRejectedValue(new ApiError('Request failed', { status: 403 }));
     render(<StudentDirectory onNotice={jest.fn()} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('Please sign in to your institution account.');
     expect(screen.getByRole('link', { name: 'Institution sign in' })).toHaveAttribute('href', '/org/login');

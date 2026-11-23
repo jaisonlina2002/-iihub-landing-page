@@ -8,6 +8,7 @@ import OrgWorkspace from '@/components/org/OrgWorkspace';
 import { SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
 import { personLine } from '@/components/org/PeopleTab';
 import { fetchMyPagePeople, removePagePerson, type AdminPerson, type PageKind } from '@/lib/api/affiliations';
+import { errorStatus } from '@/lib/api/client';
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
 const focus =
@@ -43,9 +44,9 @@ export default function OrgPeoplePage() {
         setPeople((current) => (after ? [...current, ...data.people] : data.people));
         setCursor(data.nextCursor);
       })
-      .catch((e: { response?: { status?: number } }) =>
+      .catch((e: unknown) =>
         setError(
-          e?.response?.status === 401 || e?.response?.status === 403
+          errorStatus(e) === 401 || errorStatus(e) === 403
             ? 'Please sign in to your organisation account.'
             : 'People could not be loaded. Please try again.',
         ),

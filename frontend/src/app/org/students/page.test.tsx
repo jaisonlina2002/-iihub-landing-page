@@ -10,6 +10,7 @@ import {
   rejectAssociation,
   removeAssociation,
 } from '@/lib/api/associations';
+import { ApiError } from '@/lib/api/client';
 
 jest.mock('next/navigation', () => ({
   usePathname: () => '/org/students',
@@ -137,7 +138,7 @@ describe('Students: All confirmed', () => {
   });
 
   it('asks a signed-out admin to sign in', async () => {
-    directory.mockRejectedValue({ response: { status: 401 } });
+    directory.mockRejectedValue(new ApiError('Request failed', { status: 401 }));
     render(<OrgStudentsPage />);
     openConfirmed();
     expect(await screen.findByRole('alert')).toHaveTextContent('Please sign in to your institution account.');

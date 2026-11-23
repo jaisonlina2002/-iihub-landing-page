@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { fetchPagePeople, type PageKind, type PersonOnPage } from '@/lib/api/affiliations';
 import { SkeletonAvatar, SkeletonLine, SkeletonRegion } from '@/components/ui/Skeleton';
+import { errorStatus } from '@/lib/api/client';
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
 const focus =
@@ -65,8 +66,8 @@ export default function PeopleTab({ kind, slug, name }: { kind: PageKind; slug: 
           setPeople((current) => (after ? [...current, ...data.people] : data.people));
           setCursor(data.nextCursor);
         })
-        .catch((e: { response?: { status?: number } }) =>
-          setError(e?.response?.status === 401 ? 'Sign in to see the people here.' : 'People could not be loaded. Please try again.'),
+        .catch((e: unknown) =>
+          setError(errorStatus(e) === 401 ? 'Sign in to see the people here.' : 'People could not be loaded. Please try again.'),
         )
         .finally(() => setLoading(false));
     },

@@ -24,6 +24,7 @@ import {
   type RelationshipType,
 } from '@/lib/api/associations';
 import { formatDate } from '@/lib/org/status';
+import { errorStatus } from '@/lib/api/client';
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
 const focus =
@@ -152,7 +153,7 @@ interface PanelProps {
 }
 
 function loadError(e: unknown): string {
-  const status = (e as { response?: { status?: number } })?.response?.status;
+  const status = errorStatus(e);
   return status === 401 || status === 403
     ? 'Please sign in to your institution account.'
     : 'This list could not be loaded. Please try again.';

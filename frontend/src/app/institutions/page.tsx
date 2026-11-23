@@ -16,6 +16,7 @@ import {
   type MyAssociation,
 } from '@/lib/api/associations';
 import { formatDate } from '@/lib/org/status';
+import { errorStatus } from '@/lib/api/client';
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
 const focus =
@@ -63,11 +64,11 @@ export default function MyInstitutionsPage() {
         setRows((current) => (after ? [...current, ...data.associations] : data.associations));
         setCursor(data.nextCursor);
       })
-      .catch((e: { response?: { status?: number } }) =>
+      .catch((e: unknown) =>
         setError(
-          e?.response?.status === 401
+          errorStatus(e) === 401
             ? 'Please sign in again.'
-            : e?.response?.status === 403
+            : errorStatus(e) === 403
               ? 'This page is for personal accounts.'
               : 'Your institutions could not be loaded. Please try again.',
         ),
