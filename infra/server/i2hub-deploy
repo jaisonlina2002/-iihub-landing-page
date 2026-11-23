@@ -109,6 +109,16 @@ for old in caddy apisix identity-access media-processor; do
     echo "removing old container i2hub-$old (renamed)"; docker rm -f "i2hub-$old" >/dev/null
   fi
 done
+
+# A file mounted into a container keeps pointing at the old copy once it is
+# replaced, so APISIX is restarted to read new gateway files (about 2 s).
+# BEFORE the proxy changes: new gateway routes still serve what the old proxy
+# sends, but a new proxy may need routes the old gateway does not have.
+if $gateway_changed && $C ps --status running --services | grep -qx gateway; then
+  echo "--- gateway config changed: restarting APISIX ---"
+  $C restart gateway
+fi
+
 $C up -d --remove-orphans
 
 if $caddy_changed; then
@@ -118,16 +128,9 @@ else
   echo "--- proxy config unchanged: Caddy left running ---"
 fi
 
-# A file mounted into a container keeps pointing at the old copy once it is
-# replaced, so APISIX is restarted to read new gateway files (about 2 s).
-if $gateway_changed && $C ps --status running --services | grep -qx gateway; then
-  echo "--- gateway config changed: restarting APISIX ---"
-  $C restart gateway
-fi
-
-wait_for() {  # name, command
+wait_for() {  # name, then wget arguments (URL last)
   for i in $(seq 1 30); do
-    if $C exec -T "$1" wget -q -O /dev/null "$2" < /dev/null; then echo "$1 healthy after $i attempt(s)."; return 0; fi
+    if $C exec -T "$1" wget -q -O /dev/null "${@:2}" < /dev/null; then echo "$1 healthy after $i attempt(s)."; return 0; fi
     sleep 10
   done
   echo "$1 never became healthy. Last logs:"; $C logs --tail=50 "$1"; return 1
@@ -148,6 +151,8 @@ wait_for web http://127.0.0.1:3000/
 # The whole path the proxy uses: through the gateway to the API (from the web container,
 # which has wget and sits on the same network).
 wait_for web http://gateway:9080/health
+# The website the way the proxy reaches it: through the gateway, marked as the site.
+wait_for web --header "X-I2HUB-Site: web" http://gateway:9080/
 
 $C images
 

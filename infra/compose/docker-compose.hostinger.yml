@@ -190,9 +190,11 @@ services:
       API_HOST: ${API_HOST:?Set API_HOST in .env}
       ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
       MEDIA_HOST: ${MEDIA_HOST:-media.staging.i2hub.in}
-      # The API host goes through the gateway. To bypass it (rollback), set
-      # core:4000 here and run: docker compose up -d proxy
+      # Both hosts go through the gateway. To bypass it (rollback), set
+      # API_UPSTREAM to core:4000 and WEB_UPSTREAM to web:3000 here and run:
+      # docker compose up -d proxy
       API_UPSTREAM: gateway:9080
+      WEB_UPSTREAM: gateway:9080
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - /srv/i2hub/data/caddy/data:/data
@@ -434,9 +436,10 @@ services:
     container_name: i2hub-web
     restart: unless-stopped
     environment:
-      # Server-side calls from route handlers use the Compose service name.
-      # (The browser-facing API URL is baked in at build time, see deploy.yml.)
-      API_URL: http://core:4000
+      # Server-side calls from route handlers go through the gateway too, like
+      # the browser's. (The browser-facing API URL is baked in at build time,
+      # see deploy.yml.)
+      API_URL: http://gateway:9080
     depends_on:
       - core
     mem_limit: 768m

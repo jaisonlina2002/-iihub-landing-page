@@ -16,6 +16,7 @@ const server = http.createServer((req, res) => {
       bytes,
       xff: req.headers['x-forwarded-for'] || null,
       requestId: req.headers['x-request-id'] || null,
+      site: req.headers['x-i2hub-site'] || null,
     }));
   });
 });
@@ -24,4 +25,5 @@ server.on('upgrade', (req, socket) => {
   socket.end('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n');
 });
 
-server.listen(4000);
+// core listens on 4000, the website on 3000 (PORT).
+server.listen(Number(process.env.PORT) || 4000);

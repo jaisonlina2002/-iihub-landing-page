@@ -113,15 +113,15 @@ Check with `free -h` and `docker stats --no-stream`.
 ## API gateway
 
 ```
-Browser → proxy (Caddy, HTTPS) → gateway (APISIX) → core
+Browser → proxy (Caddy, HTTPS) → gateway (APISIX) → web (website host) or core (API host)
 ```
 
-The proxy sends the API host to `gateway:9080` (`API_UPSTREAM` in the compose
-file). Routes and limits: `infra/gateway/README.md`.
+The proxy sends both hosts to `gateway:9080` (`WEB_UPSTREAM` and `API_UPSTREAM`
+in the compose file). Routes and limits: `infra/gateway/README.md`.
 
 **Bypass the gateway** (if it ever misbehaves): in
 `/srv/i2hub/config/staging/docker-compose.hostinger.yml` set
-`API_UPSTREAM: core:4000` under the proxy, and `TRUST_PROXY: "1"` under
+`API_UPSTREAM: core:4000` and `WEB_UPSTREAM: web:3000` under the proxy, and `TRUST_PROXY: "1"` under
 `x-backend-env`, then
 `docker compose --env-file .env --env-file images.env -f docker-compose.hostinger.yml up -d`.
-The proxy then reaches core directly.
+The proxy then reaches core and web directly.

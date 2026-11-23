@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Starts APISIX with infra/gateway/{config,apisix}.yaml in front of a stand-in
-# core (the API) and checks what the gateway must do: routing, live updates,
-# limits, headers and failover. Needs Docker. Run from the repo root:
+# core (the API) and a stand-in web (the website) and checks what the gateway
+# must do: routing of both sites, live updates, limits, headers and failover. Needs Docker. Run from the repo root:
 #   bash infra/gateway/test/check-gateway.sh
 # CI runs it on every change under infra/gateway/.
 set -euo pipefail
@@ -11,7 +11,7 @@ NODE_IMAGE=node:22-alpine
 CURL_IMAGE=curlimages/curl:8.11.1
 P="gwcheck-$$"
 G="http://$P-gateway:9080"
-COPIES="core"
+COPIES="core web"
 fails=0
 
 cleanup() {
@@ -23,7 +23,8 @@ trap cleanup EXIT
 
 docker network create "$P" >/dev/null
 for n in $COPIES; do
-  docker run -d --name "$P-$n" --network "$P" --network-alias "$n" -e NAME="$n" \
+  port=4000; [ "$n" = web ] && port=3000
+  docker run -d --name "$P-$n" --network "$P" --network-alias "$n" -e NAME="$n" -e PORT="$port" \
     -v "$PWD/infra/gateway/test/stub-api.js:/stub.js:ro" "$NODE_IMAGE" node /stub.js >/dev/null
 done
 docker run -d --name "$P-gateway" --network "$P" \
@@ -41,9 +42,10 @@ check() { # name, expected, actual
   if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: expected '$2', got '$3'"; fails=$((fails + 1)); fi
 }
 
-# Wait for the gateway and the first healthy check of core.
+# Wait for the gateway and the first healthy check of core and web.
+W="X-I2HUB-Site: web"
 for _ in $(seq 1 30); do
-  [ "$(node_of "$G/api/x")" = "core" ] && break
+  [ "$(node_of "$G/api/x")" = "core" ] && [ "$(node_of -H "$W" "$G/")" = "web" ] && break
   sleep 2
 done
 
@@ -51,6 +53,15 @@ done
 for path in /api/auth/me /api/feed /api/posts/p1 /api/me/post-stats /api/applications /media/verify /api/profile /health; do
   check "$path goes to core" core "$(node_of "$G$path")"
 done
+# The website host (the proxy marks it X-I2HUB-Site: web): every path to web,
+# even paths the API also has. The API host (marked "api") and calls from
+# inside the server (no mark) never reach web.
+for path in / /feed /profile/someone /api/health /health /socket.io/ /_next/static/x.js; do
+  check "website $path goes to web" web "$(node_of -H "$W" "$G$path")"
+done
+check "API host goes to core"                core "$(node_of -H 'X-I2HUB-Site: api' "$G/api/feed")"
+check "website: request over 2 MB refused"   413  "$(docker run --rm --network "$P" --entrypoint sh "$CURL_IMAGE" -c "head -c 3000000 /dev/zero > /tmp/b && curl -s -o /dev/null -w '%{http_code}' -H '$W' -X POST --data-binary @/tmp/b $G/feed")"
+
 check "live updates go to core"                              "core"                "$(spread '/socket.io/?EIO=4&transport=polling' 2 '-H Cookie:i2hub_did=device-a')"
 check "live updates: WebSocket upgrade"                      101                   "$(code --max-time 5 -H 'Connection: Upgrade' -H 'Upgrade: websocket'   -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$G/socket.io/?EIO=4&transport=websocket")"
 
@@ -79,6 +90,16 @@ check "core down: gateway answers 502/503"    502-or-503 "$down"
 docker start "$P-core" >/dev/null
 back=000; for _ in $(seq 1 20); do back="$(code "$G/api/auth/me")"; [ "$back" = 200 ] && break; sleep 2; done
 check "core back: traffic flows again"        200 "$back"
+
+# Website down: the API keeps working, the website answers 502/503; back, it flows.
+docker stop "$P-web" >/dev/null
+wdown="$(code -H "$W" "$G/")"
+case "$wdown" in 502|503) wdown=502-or-503 ;; esac
+check "web down: website answers 502/503"     502-or-503 "$wdown"
+check "web down: API still answers"            200 "$(code "$G/api/auth/me")"
+docker start "$P-web" >/dev/null
+wback=000; for _ in $(seq 1 20); do wback="$(code -H "$W" "$G/")"; [ "$wback" = 200 ] && break; sleep 2; done
+check "web back: website flows again"          200 "$wback"
 
 if [ "$fails" -gt 0 ]; then
   echo "--- APISIX log"; docker logs "$P-gateway" 2>&1 | grep -vE 'new plugins|reloaded|healthcheck' | tail -30

@@ -29,6 +29,11 @@ const securityHeaders = [
     key: 'Content-Security-Policy',
     value: "object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
   },
+  // The site is served through the gateway (APISIX, which is nginx). nginx
+  // holds a response back in its buffers by default, which would stop a page
+  // from streaming (loading states, Suspense). This tells it to pass each
+  // chunk on at once; nginx removes the header before the browser sees it.
+  { key: 'X-Accel-Buffering', value: 'no' },
 ];
 
 if (process.env.NODE_ENV === 'production') {
