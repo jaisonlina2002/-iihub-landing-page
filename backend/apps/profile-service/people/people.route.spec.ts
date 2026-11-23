@@ -21,15 +21,15 @@ class AllowGuard implements CanActivate {
 
 describe('People routes', () => {
   let app: INestApplication<App>;
-  const people = { profile: jest.fn() };
+  const people = { profile: jest.fn() } as any;
   const search = {
     suggest: jest.fn().mockResolvedValue({ people: [], orgs: [], posts: [] }),
     search: jest.fn().mockResolvedValue({ items: [], nextCursor: null }),
-  };
+  } as any;
   const rateLimit = {
     checkSearchSuggest: jest.fn().mockResolvedValue({ allowed: true, retryAfter: 0, count: 1 }),
     checkSearchResults: jest.fn().mockResolvedValue({ allowed: true, retryAfter: 0, count: 1 }),
-  };
+  } as any;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({

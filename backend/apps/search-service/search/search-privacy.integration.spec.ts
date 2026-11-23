@@ -29,8 +29,11 @@ describeStack('SearchPrivacyService (real database)', () => {
     const u = await prisma.user.create({
       data: {
         fullName: `SP ${n}`,
+        firstName: 'SP',
+        lastName: n,
         username: `sp${tag}${n}`.slice(0, 30),
         email: email(n),
+        consentAt: new Date(),
         accountType: 'individual',
         accountState: 'active',
         visibility: 'public',
