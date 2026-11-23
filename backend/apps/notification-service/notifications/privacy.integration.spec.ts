@@ -14,6 +14,7 @@ import { AuditService } from '../../../libs/audit/audit.service';
 import { DigestService } from '../../../libs/mail/digest.service';
 import { EmailOutboxService } from '../../../libs/mail/email-outbox.service';
 import { MailService } from '../../../libs/mail/mail.service';
+import { SearchMetricsService } from '../../../libs/metrics/search-metrics.service';
 import { OpenSearchClient } from '../../../libs/search/opensearch.client';
 import { SearchPrivacyService } from '../../search-service/search/search-privacy.service';
 import { SearchService } from '../../search-service/search/search.service';
@@ -117,6 +118,7 @@ describeDb('Notification privacy (real database)', () => {
         RelationshipsService,
         SearchService,
         { provide: OpenSearchClient, useValue: { isEnabled: () => false } },
+        { provide: SearchMetricsService, useValue: { recordFallback: jest.fn(), measure: jest.fn((_k: unknown, w: () => unknown) => w()) } },
         {
           provide: SearchPrivacyService,
           useValue: {

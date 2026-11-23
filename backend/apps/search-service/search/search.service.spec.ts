@@ -11,20 +11,28 @@ function osHit(source: Record<string, unknown>, sort: unknown[] = [1, 'a', 'id']
 describe('SearchService (OpenSearch query rules)', () => {
   function setup() {
     const prisma = {
-      $queryRaw: jest.fn(),
+      $queryRaw: (jest.fn() as any),
+      user: { findUnique: (jest.fn() as any).mockResolvedValue({ dateOfBirth: new Date('1995-01-01T00:00:00.000Z') }) },
     } as any;
     const os = {
-      isEnabled: jest.fn().mockReturnValue(true),
+      isEnabled: (jest.fn() as any).mockReturnValue(true),
       indexPrefix: 'i2hub',
-      search: jest.fn(),
+      search: (jest.fn() as any),
     } as any;
     const privacy = {
-      recheckPeople: jest.fn(async (_v: string | null, items: unknown[]) => items),
-      recheckOrgs: jest.fn(async (items: unknown[]) => items),
-      recheckPosts: jest.fn(async (_v: string | null, items: unknown[]) => items),
+      recheckPeople: (jest.fn() as any).mockImplementation(async (_v: string | null, items: unknown[]) => items),
+      recheckOrgs: (jest.fn() as any).mockImplementation(async (items: unknown[]) => items),
+      recheckPosts: (jest.fn() as any).mockImplementation(async (_v: string | null, items: unknown[]) => items),
     } as any;
-    const service = new SearchService(prisma, os, privacy);
-    return { service, prisma, os, privacy };
+    const redis = {
+      get: (jest.fn() as any).mockResolvedValue(null),
+      set: (jest.fn() as any).mockResolvedValue('OK'),
+    } as any;
+    const metrics = {
+      recordFallback: jest.fn(),
+    } as any;
+    const service = new SearchService(prisma, os, privacy, redis, metrics);
+    return { service, prisma, os, privacy, redis, metrics };
   }
 
   it('enforces min 2 chars and max 20 results', async () => {
@@ -95,13 +103,14 @@ describe('SearchService (OpenSearch query rules)', () => {
   });
 
   it('falls back to Postgres when OpenSearch is unavailable', async () => {
-    const { service, os, prisma } = setup();
+    const { service, os, prisma, metrics } = setup();
     os.search.mockRejectedValue(new OpenSearchUnavailableError('down'));
     prisma.$queryRaw.mockResolvedValue([]);
 
     const result = await service.suggest('viewer', 'asha');
     expect(result).toEqual({ people: [], orgs: [], posts: [] });
     expect(prisma.$queryRaw).toHaveBeenCalled();
+    expect(metrics.recordFallback).toHaveBeenCalledWith('suggest');
   });
 
   it('uses stable search_after cursor and returns nextCursor', async () => {
@@ -123,5 +132,31 @@ describe('SearchService (OpenSearch query rules)', () => {
     os.search.mockResolvedValue({ hits: { hits: [] } });
     await service.search('viewer', 'ab', 'people', {}, page1.nextCursor!, 1);
     expect(os.search.mock.calls[0][1].search_after).toEqual([1, 'a', 'p1']);
+  });
+
+  it('serves cached pre-privacy results and still runs privacy re-check', async () => {
+    const { service, os, redis, privacy } = setup();
+    os.search.mockResolvedValue({
+      hits: {
+        hits: [
+          osHit({ id: 'p1', fullName: 'A', username: 'a', avatarUrl: null, location: null, personas: [] }, [1, 'a', 'p1']),
+        ],
+      },
+    });
+    privacy.recheckPeople.mockResolvedValueOnce([{ id: 'p1', fullName: 'A' }]);
+
+    const first = await service.search('viewer-1', 'asha', 'people', {}, undefined, 10);
+    expect(first.items).toEqual([{ id: 'p1', fullName: 'A' }]);
+    expect(os.search).toHaveBeenCalledTimes(1);
+    expect(redis.set).toHaveBeenCalledTimes(1);
+
+    const cachedPayload = JSON.parse(redis.set.mock.calls[0][1] as string);
+    redis.get.mockResolvedValueOnce(JSON.stringify(cachedPayload));
+    privacy.recheckPeople.mockResolvedValueOnce([]);
+
+    const second = await service.search('viewer-1', 'asha', 'people', {}, undefined, 10);
+    expect(os.search).toHaveBeenCalledTimes(1);
+    expect(second.items).toEqual([]);
+    expect(privacy.recheckPeople).toHaveBeenCalledTimes(2);
   });
 });

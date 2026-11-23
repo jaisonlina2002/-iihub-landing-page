@@ -1,8 +1,14 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+
+import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
+import type Redis from 'ioredis';
 
 import { Prisma } from '../../../libs/database/generated/prisma/client';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
+import { REDIS_CLIENT } from '../../../libs/cache/redis.constants';
+import { SearchMetricsService, type SearchMetricKind } from '../../../libs/metrics/search-metrics.service';
 import { OpenSearchClient, OpenSearchUnavailableError } from '../../../libs/search/opensearch.client';
+import { isMinor } from '../index/search-documents';
 import { searchAlias } from '../index/search-indices';
 import { SearchPrivacyService } from './search-privacy.service';
 
@@ -17,6 +23,10 @@ export const SEARCH_MAX_CHARS = 80;
 export const SEARCH_MAX_PAGE = 20;
 export const SUGGEST_PER_KIND = 3;
 export const SUGGEST_TOTAL = 8;
+const OS_SEARCH_TIMEOUT_MS = 300;
+const SEARCH_CACHE_TTL_SECONDS = 45;
+
+type ViewerBucket = 'signed-out' | 'adult' | 'minor-safe';
 
 export type SearchKind = 'people' | 'posts' | 'orgs';
 
@@ -86,24 +96,68 @@ export class SearchService {
     private readonly prisma: PrismaService,
     private readonly os: OpenSearchClient,
     private readonly privacy: SearchPrivacyService,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly metrics: SearchMetricsService,
   ) {}
+
+  private async viewerBucket(viewerId: string | null): Promise<ViewerBucket> {
+    if (!viewerId) return 'signed-out';
+    const user = await this.prisma.user.findUnique({ where: { id: viewerId }, select: { dateOfBirth: true } });
+    if (!user) return 'minor-safe';
+    return isMinor(user.dateOfBirth) ? 'minor-safe' : 'adult';
+  }
+
+  private cacheKey(parts: Record<string, unknown>): string {
+    const hash = createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+    return `search:cache:v1:${hash}`;
+  }
+
+  private async cacheGet<T>(key: string): Promise<T | null> {
+    try {
+      const raw = await this.redis.get(key);
+      if (!raw) return null;
+      return JSON.parse(raw) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  private async cacheSet(key: string, value: unknown): Promise<void> {
+    try {
+      await this.redis.set(key, JSON.stringify(value), 'EX', SEARCH_CACHE_TTL_SECONDS);
+    } catch {
+      // Cache is best-effort; search must still answer.
+    }
+  }
+
+  private recordFallback(kind: SearchMetricKind): void {
+    this.metrics.recordFallback(kind);
+    this.logger.warn(`search.fallback ${kind}`);
+  }
 
   async suggest(viewerId: string | null, q: string) {
     const p = likePattern(q);
+    const bucket = await this.viewerBucket(viewerId);
+    const key = this.cacheKey({ kind: 'suggest', bucket, q: p.text });
+    const cached = await this.cacheGet<{ people: Record<string, unknown>[]; orgs: Record<string, unknown>[]; posts: Record<string, unknown>[] }>(key);
     let result: { people: Record<string, unknown>[]; orgs: Record<string, unknown>[]; posts: Record<string, unknown>[] };
-    if (this.os.isEnabled()) {
+    if (cached) {
+      result = cached;
+    } else if (this.os.isEnabled()) {
       try {
         result = await this.suggestOpenSearch(viewerId, p);
       } catch (error) {
         if (error instanceof OpenSearchUnavailableError) {
-          this.logger.warn('search.fallback suggest');
+          this.recordFallback('suggest');
           result = await this.suggestPostgres(viewerId, p);
         } else {
           throw error;
         }
       }
+      await this.cacheSet(key, result);
     } else {
       result = await this.suggestPostgres(viewerId, p);
+      await this.cacheSet(key, result);
     }
     const [people, orgs, posts] = await Promise.all([
       this.privacy.recheckPeople(viewerId, result.people),
@@ -116,22 +170,38 @@ export class SearchService {
   async search(viewerId: string | null, q: string, kind: SearchKind, filters: SearchFilters, cursor: string | undefined, limit = 15) {
     const p = likePattern(q);
     const take = Math.min(Math.max(limit, 1), SEARCH_MAX_PAGE);
+    const bucket = await this.viewerBucket(viewerId);
+    const key = this.cacheKey({
+      kind,
+      bucket,
+      q: p.text,
+      school: filters.school?.trim().toLowerCase().slice(0, SEARCH_MAX_CHARS) ?? '',
+      org: filters.org?.trim().toLowerCase().slice(0, SEARCH_MAX_CHARS) ?? '',
+      city: filters.city?.trim().toLowerCase().slice(0, SEARCH_MAX_CHARS) ?? '',
+      cursor: cursor ?? '',
+      limit: take,
+    });
+    const cached = await this.cacheGet<Page<Record<string, unknown>>>(key);
     let page: Page<Record<string, unknown>>;
-    if (this.os.isEnabled()) {
+    if (cached) {
+      page = cached;
+    } else if (this.os.isEnabled()) {
       try {
         if (kind === 'people') page = await this.peopleOpenSearch(viewerId, p, filters, cursor, take);
         else if (kind === 'orgs') page = await this.orgsOpenSearch(p, cursor, take);
         else page = await this.postsOpenSearch(viewerId, p, cursor, take);
       } catch (error) {
         if (error instanceof OpenSearchUnavailableError) {
-          this.logger.warn(`search.fallback ${kind}`);
+          this.recordFallback(kind);
           page = await this.searchPostgres(viewerId, p, kind, filters, cursor, take);
         } else {
           throw error;
         }
       }
+      await this.cacheSet(key, page);
     } else {
       page = await this.searchPostgres(viewerId, p, kind, filters, cursor, take);
+      await this.cacheSet(key, page);
     }
     if (kind === 'people') return { ...page, items: await this.privacy.recheckPeople(viewerId, page.items) };
     if (kind === 'orgs') return { ...page, items: await this.privacy.recheckOrgs(page.items) };
@@ -166,7 +236,7 @@ export class SearchService {
   }
 
   private async osSearch(index: string, body: Record<string, unknown>) {
-    const response = await this.os.search(index, body);
+    const response = await this.os.search(index, body, OS_SEARCH_TIMEOUT_MS);
     const hits = (((response.hits as Record<string, unknown>)?.hits ?? []) as OsHit[]);
     return hits;
   }

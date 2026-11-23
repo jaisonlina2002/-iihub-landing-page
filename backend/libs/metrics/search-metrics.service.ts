@@ -83,11 +83,23 @@ export class SearchMetricsService {
     registers: [this.registry],
   });
 
+  private readonly fallbacks = new Counter({
+    name: 'i2hub_search_fallback_total',
+    help: 'Search requests that fell back from OpenSearch to PostgreSQL.',
+    labelNames: ['kind'] as const,
+    registers: [this.registry],
+  });
+
   /** Records one finished request. Duration is in seconds. */
   observe(kind: SearchMetricKind, outcome: SearchOutcome, seconds: number): void {
     const labels = { kind, outcome };
     this.requests.inc(labels);
     this.duration.observe(labels, seconds);
+  }
+
+  /** Records one fallback from OpenSearch to PostgreSQL. */
+  recordFallback(kind: SearchMetricKind): void {
+    this.fallbacks.inc({ kind });
   }
 
   /**

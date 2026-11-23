@@ -18,6 +18,7 @@ Tests: 2 files next to the code they test (`*.spec.ts`).
 |---|---|---|
 | `i2hub_search_requests_total` | counter | `kind`, `outcome` |
 | `i2hub_search_duration_seconds` | histogram | `kind`, `outcome` |
+| `i2hub_search_fallback_total` | counter | `kind` (`suggest`, `people`, `posts`, `orgs`) |
 | `i2hub_search_index_events_total` | counter | `outcome` (`indexed`, `deleted`, `ignored`, `failed`) |
 | `i2hub_search_index_lag_seconds` | gauge | none; age of the newest event in the last indexed batch |
 
