@@ -11,7 +11,7 @@ export const SEARCH_INDEX_KINDS = ['people', 'posts', 'organisations'] as const;
 export type SearchIndexKind = (typeof SEARCH_INDEX_KINDS)[number];
 
 /** Bump when a mapping changes; the new index is built and the alias swapped. */
-export const SEARCH_INDEX_VERSION = 1;
+export const SEARCH_INDEX_VERSION = 2;
 
 export interface SearchIndexDefinition {
   settings: Record<string, unknown>;

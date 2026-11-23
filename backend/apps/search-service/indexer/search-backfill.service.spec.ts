@@ -48,7 +48,7 @@ describe('SearchBackfillService', () => {
     expect(result).toEqual({ people: 1, posts: 1, organisations: 0, institutions: 0, skipped: false });
     expect(bulk).toHaveBeenCalled();
     const personOp = (bulk.mock.calls[0]![0] as any[])[0];
-    expect(personOp).toMatchObject({ type: 'index', index: 'i2hub-people-v1', document: expect.objectContaining({ headline: 'Eng · Acme', private: false, minor: false }) });
+    expect(personOp).toMatchObject({ type: 'index', index: 'i2hub-people-v2', document: expect.objectContaining({ headline: 'Eng · Acme', private: false, minor: false }) });
   });
 
   it('retries when the engine is unavailable, then finishes and sets the marker', async () => {
