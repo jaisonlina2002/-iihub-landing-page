@@ -6,7 +6,7 @@ People: a person's public profile by username, and searching people.
 
 | Name | What it is |
 |---|---|
-| `people.controller.ts` | HTTP endpoints under `/api`; the two search routes record metrics. |
+| `people.controller.ts` | HTTP endpoints under `/api` and search aliases (`/api/search`, `/api/people/search`, `/people/search` + suggest). Search allows optional auth, applies per-user/per-IP rate limits (typeahead looser), and records metrics. |
 | `people.module.ts` | Wires this module together (NestJS): its controllers, services and imports. |
 | `people.service.ts` | Logic for people. `PeopleService`: `profile()` |
 | `profile-access.ts` | Who may see a person's whole profile. |

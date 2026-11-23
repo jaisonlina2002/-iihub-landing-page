@@ -16,7 +16,7 @@ Sign-in sessions: cookies, access tokens, the session guard on every request, si
 | `session-eviction.notifier.ts` | `SessionEvictionNotifier`: `notify()` |
 | `session-expired.exception.ts` | An error type. |
 | `session.constants.ts` | Constants this module shares. Exports `SESSION_IDLE_TIMEOUT_SECONDS`, `SESSION_ACTIVITY_MIN_INTERVAL_MS`, `SESSION_ABSOLUTE_LIFETIME_SECONDS`, `TRUSTED_DEVICE_LIFETIME_SECONDS`, `MAX_SESSIONS_PER_USER`... |
-| `session.decorators.ts` | Decorators used on controllers. |
+| `session.decorators.ts` | Decorators used on controllers: `@Public()`, `@OptionalAuth()`, `@BackgroundRequest()`, `@CurrentSession()`, `@OptionalSession()`. |
 | `session.guard.ts` | Checks each request before it reaches the handler. |
 | `session.module.ts` | Wires this module together (NestJS): its controllers, services and imports. |
 | `session.scripts.ts` | Lua scripts for the session hash. |

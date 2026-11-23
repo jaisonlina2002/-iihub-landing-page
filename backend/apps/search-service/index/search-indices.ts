@@ -32,8 +32,29 @@ function commonSettings(replicas: number): Record<string, unknown> {
     refresh_interval: '1s',
     max_result_window: 10_000,
     analysis: {
+      filter: {
+        i2hub_edge_ngram: {
+          type: 'edge_ngram',
+          min_gram: 2,
+          max_gram: 15,
+        },
+        i2hub_english_stem: {
+          type: 'stemmer',
+          language: 'english',
+        },
+      },
       analyzer: {
         i2hub_text: {
+          type: 'custom',
+          tokenizer: 'standard',
+          filter: ['lowercase', 'asciifolding', 'i2hub_english_stem'],
+        },
+        i2hub_prefix: {
+          type: 'custom',
+          tokenizer: 'standard',
+          filter: ['lowercase', 'asciifolding', 'i2hub_edge_ngram'],
+        },
+        i2hub_prefix_search: {
           type: 'custom',
           tokenizer: 'standard',
           filter: ['lowercase', 'asciifolding'],
@@ -72,14 +93,20 @@ export function buildSearchIndexDefinitions(replicas: number): Record<SearchInde
         fullName: {
           type: 'keyword',
           normalizer: 'i2hub_keyword',
-          fields: { text: TYPEAHEAD },
+          fields: {
+            text: TYPEAHEAD,
+            prefix: { type: 'text', analyzer: 'i2hub_prefix', search_analyzer: 'i2hub_prefix_search' },
+          },
         },
         // Display handle only. Searchable handle goes in usernameSearch for non-minors.
         username: { type: 'keyword', index: false },
         usernameSearch: {
           type: 'keyword',
           normalizer: 'i2hub_keyword',
-          fields: { text: TYPEAHEAD },
+          fields: {
+            text: TYPEAHEAD,
+            prefix: { type: 'text', analyzer: 'i2hub_prefix', search_analyzer: 'i2hub_prefix_search' },
+          },
         },
         avatarUrl: { type: 'keyword', index: false },
         headline: { type: 'keyword', index: false },
@@ -107,7 +134,14 @@ export function buildSearchIndexDefinitions(replicas: number): Record<SearchInde
         kind: { type: 'keyword' },
         id: { type: 'keyword' },
         postType: { type: 'keyword' },
-        title: SEARCHABLE_TEXT,
+        title: {
+          type: 'text',
+          analyzer: 'i2hub_text',
+          fields: {
+            keyword: KEYWORD,
+            prefix: { type: 'text', analyzer: 'i2hub_prefix', search_analyzer: 'i2hub_prefix_search' },
+          },
+        },
         body: { type: 'text', analyzer: 'i2hub_text' },
         accountType: { type: 'keyword' },
         accountId: { type: 'keyword' },
@@ -132,7 +166,10 @@ export function buildSearchIndexDefinitions(replicas: number): Record<SearchInde
         name: {
           type: 'keyword',
           normalizer: 'i2hub_keyword',
-          fields: { text: TYPEAHEAD },
+          fields: {
+            text: TYPEAHEAD,
+            prefix: { type: 'text', analyzer: 'i2hub_prefix', search_analyzer: 'i2hub_prefix_search' },
+          },
         },
         slug: { type: 'keyword' },
         logoUrl: { type: 'keyword', index: false },

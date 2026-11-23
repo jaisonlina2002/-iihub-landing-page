@@ -64,6 +64,24 @@ export const RATE_LIMITS = {
     maxAttempts: 120,
     windowSeconds: 60,
   },
+  // Full search results: tighter than typeahead. Per person when signed in, per IP when signed out.
+  SEARCH_RESULTS: {
+    maxAttempts: 60,
+    windowSeconds: 60,
+  },
+  SEARCH_RESULTS_IP: {
+    maxAttempts: 120,
+    windowSeconds: 60,
+  },
+  // Typeahead: looser than full search. Per person when signed in, per IP when signed out.
+  SEARCH_SUGGEST: {
+    maxAttempts: 120,
+    windowSeconds: 60,
+  },
+  SEARCH_SUGGEST_IP: {
+    maxAttempts: 240,
+    windowSeconds: 60,
+  },
   // GET /api/notifications (Sprint 6 baseline: list 30/min). Per user; the
   // bell badge uses the separate, cached unread-count route.
   NOTIFICATION_LIST: {

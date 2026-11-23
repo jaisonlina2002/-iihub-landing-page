@@ -7,7 +7,7 @@ The OpenSearch client and its settings. The engine holds a copy of the public se
 | Name | What it is |
 |---|---|
 | `opensearch.config.ts` | `openSearchConfig()`: reads `OPENSEARCH_*` once at start-up and returns `null` when the engine is off. Validates URLs, credentials, timeouts, the circuit settings and the index prefix. |
-| `opensearch.client.ts` | `OpenSearchClient`: a small HTTP client for health, cluster/index settings, index creation and bulk writes, with `external_gte` versioning and a circuit breaker. It never logs a document, a password or a query. |
+| `opensearch.client.ts` | `OpenSearchClient`: a small HTTP client for health, cluster/index settings, index creation, additive mapping updates, search, and bulk writes, with `external_gte` versioning and a circuit breaker. It never logs a document, a password or a query. |
 | `search.module.ts` | Global Nest module that provides the one client per process. |
 
 Tests: `opensearch.config.spec.ts` and `opensearch.client.spec.ts`.

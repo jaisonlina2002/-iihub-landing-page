@@ -96,7 +96,8 @@ export class OpenSearchClient {
   /**
    * Creates an index when it is missing. Existing indexes keep their mappings
    * (mapping changes are a rebuild), but replica count is aligned to config so
-   * single-node staging can run with 0 replicas.
+   * single-node staging can run with 0 replicas. Additive mapping fields are
+   * applied on start so new query fields become available on existing indexes.
    */
   async ensureIndex(name: string, definition: { settings: Record<string, unknown>; mappings: Record<string, unknown> }): Promise<void> {
     const replicas = this.config?.replicas ?? 1;
@@ -104,6 +105,7 @@ export class OpenSearchClient {
     const head = await this.call('HEAD', path, undefined, this.config?.timeoutMs ?? 2_000);
     if (head.status === 200) {
       await this.ensureReplicas(name, replicas);
+      await this.ensureMappings(name, definition.mappings);
       return;
     }
     if (head.status !== 404) throw new OpenSearchUnavailableError(`OpenSearch index check returned HTTP ${head.status}.`);
@@ -117,9 +119,24 @@ export class OpenSearchClient {
     // Two workers starting together can race; the loser sees "already exists".
     if (response.status === 400 && response.body.includes('resource_already_exists_exception')) {
       await this.ensureReplicas(name, replicas);
+      await this.ensureMappings(name, definition.mappings);
       return;
     }
     throw new OpenSearchUnavailableError(`OpenSearch index create returned HTTP ${response.status}.`);
+  }
+
+  private async ensureMappings(name: string, mappings: unknown): Promise<void> {
+    const properties = (mappings as { properties?: unknown })?.properties;
+    if (!properties || typeof properties !== 'object') return;
+    const response = await this.call(
+      'PUT',
+      `/${encodeURIComponent(name)}/_mapping`,
+      JSON.stringify({ properties }),
+      this.config?.timeoutMs ?? 2_000,
+    );
+    if (response.status === 200) return;
+    // Additive mapping updates can fail on incompatible existing fields; log and continue so startup stays up.
+    this.logger.warn(`search.index.mapping_skipped ${name} status=${response.status}`);
   }
 
   private async ensureReplicas(name: string, replicas: number): Promise<void> {
@@ -168,6 +185,20 @@ export class OpenSearchClient {
     if (response.status !== 200) {
       throw new OpenSearchUnavailableError(`OpenSearch index template returned HTTP ${response.status}.`);
     }
+  }
+
+  /** Runs a search query against an index or alias. */
+  async search(index: string, body: Record<string, unknown>, timeoutMs = this.config?.timeoutMs ?? 2_000): Promise<Record<string, unknown>> {
+    const response = await this.call(
+      'POST',
+      `/${encodeURIComponent(index)}/_search`,
+      JSON.stringify(body),
+      timeoutMs,
+    );
+    if (response.status !== 200) {
+      throw new OpenSearchUnavailableError(`OpenSearch search returned HTTP ${response.status}.`);
+    }
+    return parseJson(response.body);
   }
 
   /**

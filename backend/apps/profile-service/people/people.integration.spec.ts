@@ -14,6 +14,7 @@ import { PrismaModule } from '../../../libs/database/postgres/prisma.module';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { REDIS_CLIENT } from '../../../libs/cache/redis.constants';
 import { RelationshipsService } from '../../relationship-service/relationships/relationships.service';
+import { OpenSearchClient } from '../../../libs/search/opensearch.client';
 import { PeopleService } from './people.service';
 import { SearchService } from '../../search-service/search/search.service';
 
@@ -61,6 +62,7 @@ describeDb('People profile and search (real database)', () => {
         RelationshipsService,
         AuditService,
         { provide: REDIS_CLIENT, useValue: redis },
+        { provide: OpenSearchClient, useValue: { isEnabled: () => false } },
         { provide: NotificationsService, useValue: { write: jest.fn(), eventIdFor: (...p: string[]) => p.join('|') } },
       ],
     }).compile();
