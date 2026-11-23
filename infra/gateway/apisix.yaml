@@ -87,9 +87,11 @@ global_rules:
           remove: [Server, X-Powered-By]
 
 routes:
-  # The website: every path on the website host, ahead of every API route
-  # (so /socket.io or /health on the website host never reach core). Page
-  # requests and the site's own route handlers are capped at 2 MB.
+  # The website: every path on the website host. APISIX matches the most
+  # specific path first (/health beats /*) before it looks at priority, so the
+  # API routes below also refuse web-marked requests ("not_web"): /socket.io
+  # or /health on the website host can never reach core. Page requests and the
+  # site's own route handlers are capped at 2 MB.
   - id: web
     uri: /*
     vars:
@@ -103,6 +105,8 @@ routes:
   # and long reads: Socket.IO pings every 25 s.
   - id: socket-io
     uri: /socket.io/*
+    vars: &not_web
+      - ["http_x_i2hub_site", "!=", "web"]
     priority: 30
     upstream_id: core-live
     enable_websocket: true
@@ -115,6 +119,7 @@ routes:
       - /api/profile/resume
       - /api/org/logo
     methods: [POST]
+    vars: *not_web
     priority: 20
     upstream_id: core
     timeout: { connect: 5, send: 300, read: 300 }
@@ -124,12 +129,14 @@ routes:
   # Health of the API itself (used by uptime checks).
   - id: health
     uri: /health
+    vars: *not_web
     priority: 10
     upstream_id: core
 
   # Everything else on the API host. Ordinary requests are capped at 2 MB.
   - id: core
     uri: /*
+    vars: *not_web
     priority: 0
     upstream_id: core
     plugins:
