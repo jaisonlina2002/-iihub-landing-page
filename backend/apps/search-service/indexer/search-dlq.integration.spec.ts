@@ -44,6 +44,11 @@ describeStack('SearchDlqService integration', () => {
       attempts: 5,
     });
 
+    await prisma.searchIndexDlq.updateMany({
+      where: { subject: 'i2hub.test.dlq.user.updated.v1' },
+      data: { nextRetryAt: new Date(Date.now() - 1000) },
+    });
+
     const pending = await service.listPending(10);
     expect(pending.some((r) => r.subject === 'i2hub.test.dlq.user.updated.v1')).toBe(true);
 

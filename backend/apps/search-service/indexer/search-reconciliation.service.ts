@@ -48,6 +48,7 @@ export class SearchReconciliationService implements OnApplicationBootstrap, OnMo
   ) {}
 
   onApplicationBootstrap(): void {
+    if (!runsBackgroundWork()) return;
     if (!searchReconciliationEnabled()) return;
     this.timer = setTimeout(() => {
       void this.runSafely('startup');
