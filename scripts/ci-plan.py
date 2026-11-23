@@ -82,14 +82,14 @@ def write_plan(backend, frontend, gateway, why, backend_files=(), frontend_files
         with open(os.path.join(TEMP, f'ci-{name}-files.txt'), 'w') as f:
             f.write('\n'.join(files) + ('\n' if files else ''))
     print(f'PLAN backend={backend} frontend={frontend} gateway={str(gateway).lower()} - {why}')
-    # The plan goes under the results in the run summary (scripts/ci-report.py).
+    # What was decided and why, for the run summary (scripts/ci-report.py).
     if TEMP:
-        words = {'none': 'skipped', 'related': 'checks; tests for the changed files only', 'full': 'everything, full test suite'}
-        scan = 'all files' if changed is None else f'{len(changed)} changed file(s)'
-        with open(os.path.join(TEMP, 'ci-plan.md'), 'w') as out:
-            out.write(f'### CI plan\n\n{why}\n\n| Part | What runs |\n|---|---|\n'
-                      f'| Backend | {words[backend]} |\n| Frontend | {words[frontend]} |\n'
-                      f'| Gateway | {"checks" if gateway else "skipped"} |\n| Secret scan | {scan} |\n')
+        with open(os.path.join(TEMP, 'ci-plan.json'), 'w') as out:
+            json.dump({
+                'backend': backend, 'frontend': frontend, 'gateway': bool(gateway), 'why': why,
+                'backend_files': len(backend_files), 'frontend_files': len(frontend_files),
+                'scanned': None if changed is None else len(changed),
+            }, out)
     sys.exit(0)
 
 
