@@ -59,10 +59,11 @@ Aliases: `i2hub-people`, `i2hub-posts`, `i2hub-organisations`. Each points to a 
 ### Build/swap procedure for v2
 
 1. Bump `SEARCH_INDEX_VERSION` in `backend/apps/search-service/index/search-indices.ts`.
-2. Deploy worker with new code. `ensureIndices()` creates `*-v2` indexes and keeps existing aliases on v1 until swap.
+2. Deploy worker with new code. `ensureIndices()` creates `*-v2` indexes. On every worker start it also points the alias at the current versioned index: if the alias still lists older indexes (or was left with two write indexes by a failed swap), it removes it from all of them and adds it to the current index as the write index in one atomic request.
 3. Run backfill against v2 by setting `SEARCH_BACKFILL=on` for the new version (backfill marker is versioned: `search:backfill:done:v2`).
 4. Verify v2 doc counts/sample queries and privacy re-check behavior.
-5. Atomically swap alias with OpenSearch `_aliases`:
+
+5. The swap is automatic; the call below is the manual fallback if the worker cannot reach the engine (for example after a failed swap that left two write indexes):
 
 ```json
 POST /_aliases

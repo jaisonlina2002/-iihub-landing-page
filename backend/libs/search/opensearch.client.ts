@@ -126,30 +126,37 @@ export class OpenSearchClient {
   }
 
   /**
-   * Points the alias at the current versioned index: creates the alias when it
-   * is missing, moves it when it still points at an older version (a rebuild
-   * builds the new versioned index next to the old one, backfills it, and swaps
-   * the alias - see docs/search/search-ops.md), and leaves it untouched when it
-   * already points at the requested index.
+   * Points the alias at the current versioned index. Creates it when missing.
+   * When it exists, removes it from every index currently carrying it and adds
+   * it to `index` as the write index in one atomic request: a rebuild builds the
+   * new versioned index next to the old one, backfills it, then moves the alias
+   * (see docs/search/search-ops.md). Removing every old target also repairs an
+   * alias left with two write indexes by a failed swap.
    */
   async ensureAlias(alias: string, index: string): Promise<void> {
-    const head = await this.call('HEAD', `/_alias/${encodeURIComponent(alias)}`, undefined, this.config?.timeoutMs ?? 2_000);
-    if (head.status === 200) {
-      const current = await this.aliasTarget(alias);
-      if (current === index) return;
-      await this.swapAlias(alias, current ?? index, index);
-      return;
+    const path = `/_alias/${encodeURIComponent(alias)}`;
+    const existing = await this.call('GET', path, undefined, this.config?.timeoutMs ?? 2_000);
+    if (existing.status === 404) {
+      const body = JSON.stringify({ actions: [{ add: { index, alias, is_write_index: true } }] });
+      const created = await this.call('POST', '/_aliases', body, this.config?.timeoutMs ?? 2_000);
+      if (created.status === 200) {
+        this.logger.log(`search.alias.created ${alias}->${index}`);
+        return;
+      }
+      // Race: another worker created it.
+      if (created.status === 400 && created.body.includes('resource_already_exists_exception')) return;
+      throw new OpenSearchUnavailableError(`OpenSearch alias create returned HTTP ${created.status}.`);
     }
-    if (head.status !== 404) throw new OpenSearchUnavailableError(`OpenSearch alias check returned HTTP ${head.status}.`);
-    const body = JSON.stringify({ actions: [{ add: { index, alias, is_write_index: true } }] });
-    const response = await this.call('POST', '/_aliases', body, this.config?.timeoutMs ?? 2_000);
-    if (response.status === 200) {
-      this.logger.log(`search.alias.created ${alias}->${index}`);
-      return;
-    }
-    // Race: another worker created it.
-    if (response.status === 400 && response.body.includes('resource_already_exists_exception')) return;
-    throw new OpenSearchUnavailableError(`OpenSearch alias create returned HTTP ${response.status}.`);
+    if (existing.status !== 200) throw new OpenSearchUnavailableError(`OpenSearch alias check returned HTTP ${existing.status}.`);
+
+    const targets = this.aliasTargets(existing.body, alias);
+    if (targets.length === 1 && targets[0] === index) return;
+
+    const actions: Array<Record<string, unknown>> = targets.map((target) => ({ remove: { index: target, alias } }));
+    actions.push({ add: { index, alias, is_write_index: true } });
+    const moved = await this.call('POST', '/_aliases', JSON.stringify({ actions }), this.config?.timeoutMs ?? 2_000);
+    if (moved.status !== 200) throw new OpenSearchUnavailableError(`OpenSearch alias swap returned HTTP ${moved.status}.`);
+    this.logger.log(`search.alias.moved ${alias} [${targets.join(',')}]->${index}`);
   }
 
   /** Atomically swaps an alias from old index to new index. */
@@ -167,15 +174,15 @@ export class OpenSearchClient {
     this.logger.log(`search.alias.swapped ${alias} ${fromIndex}->${toIndex}`);
   }
 
-  /** The versioned index an existing alias points at, or null when it does not. */
-  private async aliasTarget(alias: string): Promise<string | null> {
-    const response = await this.call('GET', `/_alias/${encodeURIComponent(alias)}`, undefined, this.config?.timeoutMs ?? 2_000);
-    if (response.status !== 200) throw new OpenSearchUnavailableError(`OpenSearch alias read returned HTTP ${response.status}.`);
-    const parsed = parseJson(response.body) as Record<string, Record<string, unknown>>;
-    const indexes = parsed[alias];
-    if (!indexes) return null;
-    const first = Object.keys(indexes)[0];
-    return first ?? null;
+  /**
+   * Index names currently carrying `alias`. GET /_alias/<name> is keyed by
+   * index name, with the alias inside each index's `aliases` object.
+   */
+  private aliasTargets(body: string, alias: string): string[] {
+    const parsed = parseJson(body) as Record<string, { aliases?: Record<string, unknown> }>;
+    return Object.entries(parsed)
+      .filter(([, info]) => info?.aliases !== undefined && Object.prototype.hasOwnProperty.call(info.aliases, alias))
+      .map(([indexName]) => indexName);
   }
 
   private async ensureMappings(name: string, mappings: unknown): Promise<void> {
