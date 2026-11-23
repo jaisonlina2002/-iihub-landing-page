@@ -17,7 +17,7 @@ paths = [
   '''\.spec\.ts$''',
   '''\.test\.tsx?$''',
   '''(^|/)test/support/''',
-  '''^infra/gateway/test/''',   # WebSocket handshake key in the gateway checks: a public example nonce
+  '''(^|/)infra/gateway/test/''',   # WebSocket handshake key in the gateway checks: a public example nonce (CI scans copies under a temp folder, so not anchored at ^)
   '''\.env\.example$''',
   '''staging\.env\.example$''',
   '''(^|/)package-lock\.json$''',

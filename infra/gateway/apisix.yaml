@@ -87,13 +87,22 @@ global_rules:
           remove: [Server, X-Powered-By]
 
 routes:
-  # The website: every path on the website host. APISIX matches the most
-  # specific path first (/health beats /*) before it looks at priority, so the
-  # API routes below also refuse web-marked requests ("not_web"): /socket.io
-  # or /health on the website host can never reach core. Page requests and the
-  # site's own route handlers are capped at 2 MB.
+  # The website: every path on the website host (marked X-I2HUB-Site: web by
+  # the proxy). APISIX matches the most specific path first (/health beats /*)
+  # and only then uses priority among routes on the SAME path. So this route
+  # also lists every specific path the API routes below use: on each of them
+  # it wins by priority for web-marked requests, and a request without the
+  # mark (the API host, calls from inside the server) falls through to the API
+  # route. Page requests and the site's own route handlers are capped at 2 MB.
   - id: web
-    uri: /*
+    uris:
+      - /*
+      - /socket.io/*
+      - /health
+      - /api/posts/:postId/attachments
+      - /api/media/images
+      - /api/profile/resume
+      - /api/org/logo
     vars:
       - ["http_x_i2hub_site", "==", "web"]
     priority: 100
@@ -105,13 +114,12 @@ routes:
   # and long reads: Socket.IO pings every 25 s.
   - id: socket-io
     uri: /socket.io/*
-    vars: &not_web
-      - ["http_x_i2hub_site", "!=", "web"]
     priority: 30
     upstream_id: core-live
     enable_websocket: true
 
   # Uploads: the only routes allowed up to 50 MB, with time for a slow line.
+  # (A new upload path must be added to the web route's list too.)
   - id: uploads
     uris:
       - /api/posts/:postId/attachments
@@ -119,7 +127,6 @@ routes:
       - /api/profile/resume
       - /api/org/logo
     methods: [POST]
-    vars: *not_web
     priority: 20
     upstream_id: core
     timeout: { connect: 5, send: 300, read: 300 }
@@ -129,14 +136,12 @@ routes:
   # Health of the API itself (used by uptime checks).
   - id: health
     uri: /health
-    vars: *not_web
     priority: 10
     upstream_id: core
 
   # Everything else on the API host. Ordinary requests are capped at 2 MB.
   - id: core
     uri: /*
-    vars: *not_web
     priority: 0
     upstream_id: core
     plugins:
