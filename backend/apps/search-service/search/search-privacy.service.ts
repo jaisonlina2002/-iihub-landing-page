@@ -10,11 +10,6 @@ type PersonHit = Record<string, unknown>;
 type PostHit = Record<string, unknown>;
 type OrgHit = Record<string, unknown>;
 
-interface ViewerRow {
-  id: string;
-  username: string;
-}
-
 @Injectable()
 export class SearchPrivacyService {
   constructor(private readonly prisma: PrismaService) {}
