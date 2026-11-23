@@ -1,0 +1,31 @@
+# Secret scanning (gitleaks), run by CI on every changed file and on the whole
+# tree in a full run. A finding fails CI: remove the secret, rotate it (it is
+# in Git history now), and push again.
+#
+# Allowed on purpose (never real secrets):
+#   - test files and fixtures: throwaway values the tests need (incl. the
+#     gateway checks, which send a fixed public WebSocket handshake key);
+#   - the CI-only database password and JWT secret written in ci.yml;
+#   - example env files, which hold empty placeholders.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Tests, fixtures and example files hold throwaway values only"
+paths = [
+  '''(^|/)__fixtures__/''',
+  '''\.spec\.ts$''',
+  '''\.test\.tsx?$''',
+  '''(^|/)test/support/''',
+  '''(^|/)infra/gateway/test/''',   # WebSocket handshake key in the gateway checks: a public example nonce (CI scans copies under a temp folder, so not anchored at ^)
+  '''\.env\.example$''',
+  '''staging\.env\.example$''',
+  '''(^|/)package-lock\.json$''',
+]
+
+[[allowlists]]
+description = "Values that only exist in CI's throwaway services"
+regexes = [
+  '''ci-only-jwt-secret-not-used-in-any-real-environment''',
+  '''aems_password''',
+]

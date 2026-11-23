@@ -60,10 +60,11 @@ feature" in the pull request. In short:
 ## Repo conventions
 
 - Backend: `backend` (NestJS + Prisma + Redis). Web:
-  `frontend` (Next.js). Servers: `infra/` (compose, proxy, gateway, server
+  `frontend/web` (Next.js); `frontend/shared` (code for web and the phone app);
+  `frontend/mobile` (phone app, later). Servers: `infra/` (compose, proxy, gateway, server
   scripts). Containers: proxy, gateway, web, core (role `http`), async (role
   `worker`), processor, clamav, postgres, mongo, redis; content and search later.
-  One backend image; `APP_ROLE` (`backend/src/common/app-role.ts`) picks the
+  One backend image; `APP_ROLE` (`backend/libs/common/app-role.ts`) picks the
   role, and every background worker must check `runsBackgroundWork()`.
 - Every folder people navigate into has a `README.md`: what the folder is for
   and what is inside. Update it when you add, move or remove files; CI

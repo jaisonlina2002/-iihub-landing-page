@@ -16,15 +16,9 @@
     "strict": true,
     "forceConsistentCasingInFileNames": false,
     "noFallthroughCasesInSwitch": false,
-    "types": ["node", "jest"],
-    "paths": {
-      "@/*": ["src/*"],
-      "@modules/*": ["src/modules/*"],
-      "@utils/*": ["src/utils/*"],
-      "@config/*": ["src/config/*"]
-    }
+    "types": ["node", "jest"]
   },
-  "include": ["src/**/*", "test/**/*"],
+  "include": ["apps/**/*", "libs/**/*", "test/**/*"],
   "watchOptions": {
     "watchFile": "fixedpollinginterval",
     "watchDirectory": "fixedpollinginterval",

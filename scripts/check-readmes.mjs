@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Fails when a folder that people navigate into has no README.md.
 // Every such README says what the folder is for and what is inside it.
-// CI runs this in "Detect changes"; run it locally with: node scripts/check-readmes.mjs
+// CI runs this as its first step ("Every folder has a README"); run it locally with: node scripts/check-readmes.mjs
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -19,11 +19,12 @@ const SKIP = new Set([
 const RULES = [
   // Not .github itself: GitHub would show .github/README.md as the repository's home page.
   '.github/workflows',
-  'backend', 'backend/prisma', 'backend/scripts', 'backend/src', 'backend/src/*', 'backend/src/*/*', 'backend/test',
-  'database', 'database/*',
+  'backend', 'backend/scripts', 'backend/apps', 'backend/apps/*', 'backend/apps/*/*', 'backend/libs', 'backend/libs/*', 'backend/libs/*/*', 'backend/test', 'backend/test/*',
+  'database', 'database/*', 'database/*/*',
   'docs', 'docs/*',
-  'frontend', 'frontend/docs', 'frontend/scripts', 'frontend/src', 'frontend/src/*',
-  'frontend/src/app/*', 'frontend/src/components/*', 'frontend/src/components/*/*', 'frontend/src/lib/*',
+  'frontend', 'frontend/*', 'frontend/shared/*',
+  'frontend/web/docs', 'frontend/web/scripts', 'frontend/web/src', 'frontend/web/src/*',
+  'frontend/web/src/app/*', 'frontend/web/src/features/*', 'frontend/web/src/features/*/*', 'frontend/web/src/shared/*',
   'infra', 'infra/*', 'infra/*/*',
   'scripts',
 ];

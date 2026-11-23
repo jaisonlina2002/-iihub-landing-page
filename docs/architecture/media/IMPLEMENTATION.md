@@ -6,7 +6,7 @@ Started 18 Nov 2026, after you approved Documents 1 and 2 and chose to drop the 
 
 | Piece | Where | What it does |
 |---|---|---|
-| Object layout | `backend/src/media-store/media-layout.ts` | The documented paths (`ingest/`, `private/`, `public/v/…`, `evidence/`). Every path is checked against one strict pattern before the disk is touched |
+| Object layout | `backend/apps/media-service/media-store/media-layout.ts` | The documented paths (`ingest/`, `private/`, `public/v/…`, `evidence/`). Every path is checked against one strict pattern before the disk is touched |
 | Envelope encryption | `media-store/envelope-crypto.ts` | Each private file gets its own AES-256-GCM key. The file is encrypted in 64 KiB chunks, each checked before release; changed, cut-short or extended files are refused |
 | Keys | `media-store/key-provider.ts` | **Cloud KMS** over its REST API, using the VM's service account (no key file on disk). `MEDIA_KEK` as a stop-gap outside production, which production refuses. A fixed key in dev/test only. With no key, uploads fail closed |
 | Store | `media-store/media-store.ts` | Disk backend: modes 0700/0600 private, 2750/0640 public; atomic writes; symlinks refused; uploads refused at 90% full. Encrypts `ingest/`, `private/` and `evidence/` automatically |

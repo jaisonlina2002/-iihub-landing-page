@@ -4,8 +4,9 @@ name: i2hub_staging
 #
 # Same services and images as infra/server/old-gcp-vm/docker-compose.staging.yml (the Google Cloud VM).
 # The only difference is storage: every database, Caddy's certificates, the
-# ClamAV signatures and the media live in folders on the server under
-# /srv/i2hub, outside the containers, instead of Docker named volumes. A
+# the media live in folders on the server under
+# /srv/i2hub, outside the containers (databases on the growable data disk,
+# /srv/i2hub/data: infra/server/setup-data-disk.sh), instead of Docker named volumes. A
 # container can be removed or upgraded and its data stays. Secrets live in
 # /srv/i2hub/config/staging/.env (root-only, never in Git).
 #
@@ -17,12 +18,16 @@ name: i2hub_staging
 # answers, and the deploy health check waits for 200.
 
 # One definition for every backend container (core, async). They run the same
-# image; APP_ROLE decides what each does (backend/src/common/app-role.ts):
+# image; APP_ROLE decides what each does (backend/libs/common/app-role.ts):
 #   http    requests only - core, behind the gateway
 #   worker  background work only (email, alerts, image scans, fan-out, sweeps)
 x-backend-env: &backend-env
   NODE_ENV: production
   PORT: 4000
+  # Prometheus scrape for the search baseline and alerts. Internal only: the
+  # port is not published on the host and Caddy/APISIX have no route for it.
+  # Labels never carry query text or user ids (backend/libs/metrics).
+  METRICS_PORT: 9464
   # Behind Caddy and APISIX: trust two proxy hops so request.ip is the real
   # client and the per-IP rate limits do not collapse into one shared bucket.
   TRUST_PROXY: "2"
@@ -76,16 +81,43 @@ x-backend-env: &backend-env
   # Signs image links so they expire (openssl rand -hex 32). Changing it
   # only makes links already handed out stop early; nothing is lost.
   MEDIA_URL_SECRET: ${MEDIA_URL_SECRET:?Set MEDIA_URL_SECRET in .env (openssl rand -hex 32)}
-  # A real malware scanner (the clamav service below). Uploads wait in
-  # quarantine while it starts, and are never served unscanned.
+  # A real malware scanner: ClamAV installed on the server itself
+  # (apt clamav-daemon, infra/server/setup-clamav.sh), not a container.
+  # Uploads wait in quarantine while it starts, and are never served
+  # unscanned.
   MALWARE_SCANNER: ${MALWARE_SCANNER:-clamd}
   # Images are decoded in the isolated processor container, never in
   # the API process (a crafted image that breaks the decoder lands in a
   # box with no secrets). MEDIA_PROCESSOR_TOKEN: openssl rand -hex 32.
   MEDIA_PROCESSOR_URL: http://processor:4100
   MEDIA_PROCESSOR_TOKEN: ${MEDIA_PROCESSOR_TOKEN:?Set MEDIA_PROCESSOR_TOKEN in .env (openssl rand -hex 32)}
-  CLAMD_HOST: clamav
+  # host.docker.internal is the server, through extra_hosts below. clamd
+  # listens on 3310; the firewall lets only Docker networks reach it.
+  CLAMD_HOST: host.docker.internal
   CLAMD_PORT: 3310
+  # Events between services (backend/libs/events): the async container
+  # publishes the outbox to NATS JetStream. Token: openssl rand -hex 32.
+  NATS_URL: nats://nats:4222
+  NATS_TOKEN: ${NATS_TOKEN:?Set NATS_TOKEN in .env (openssl rand -hex 32)}
+  # Search engine (OpenSearch), private on search-net. The engine is off when
+  # OPENSEARCH_URL is empty; search then uses PostgreSQL. The same password is
+  # the container's initial admin password, so set it before the first start.
+  # TLS_INSECURE is for the image's demo certificate on this single node only:
+  # production must mount a real CA and leave it false.
+  OPENSEARCH_URL: ${OPENSEARCH_URL:-https://opensearch:9200}
+  OPENSEARCH_USERNAME: ${OPENSEARCH_USERNAME:-admin}
+  OPENSEARCH_PASSWORD: ${OPENSEARCH_PASSWORD:?Set OPENSEARCH_PASSWORD in .env (must include uppercase, lowercase, a digit, and a .env-safe special character such as -)}
+  OPENSEARCH_TLS_INSECURE: ${OPENSEARCH_TLS_INSECURE:-true}
+  OPENSEARCH_INDEX_PREFIX: ${OPENSEARCH_INDEX_PREFIX:-i2hub}
+  OPENSEARCH_REPLICAS: ${OPENSEARCH_REPLICAS:-0}
+  # The indexer is on when the engine and the bus are configured. Set off to
+  # pause indexing without stopping the container.
+  SEARCH_INDEXER: ${SEARCH_INDEXER:-on}
+  # One-time copy of existing data into the index (runs once per index
+  # version; Redis marker + advisory lock). Set off to skip it.
+  SEARCH_BACKFILL: ${SEARCH_BACKFILL:-on}
+  SEARCH_BACKFILL_BATCH_DELAY_MS: ${SEARCH_BACKFILL_BATCH_DELAY_MS:-150}
+  SEARCH_BACKFILL_LOG_EVERY: ${SEARCH_BACKFILL_LOG_EVERY:-10}
   # Staging lets testers use open mailboxes such as name@yopmail.com for
   # organisation sign-up. Production must not: it sets APP_ENV=production
   # and no TEST_EMAIL_DOMAINS. Set TEST_EMAIL_DOMAINS= (empty) in the VM
@@ -101,6 +133,12 @@ x-backend-env: &backend-env
 x-backend: &backend
   # Tag is the commit SHA, passed in by deploy.yml.
   image: ${API_IMAGE:?API_IMAGE is set by the deploy workflow}
+  # Start the app only. Migrations run once per deploy, as their own step
+  # (i2hub-deploy), never when a container starts: the image's default
+  # (start:prod:migrated) ran them on every start, and on 21 Nov 2026 a
+  # recreate outside the deploy left core and async restarting for 40 minutes
+  # on a Prisma error in that step.
+  command: ["node", "dist/apps/platform/main"]
   restart: unless-stopped
   depends_on:
     postgres:
@@ -122,6 +160,9 @@ x-backend: &backend
     # re-encoded files reach /srv/media. When every backend container
     # stops it is emptied (uploads still waiting are reported "upload again").
     - ingest:/app/media/i2hub/system/ingest
+  # The virus scanner runs on the server (CLAMD_HOST above).
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
   # About 300 MB in use; the cap stops one copy from starving the others.
   mem_limit: 1g
   user: "10001:10001"
@@ -149,9 +190,11 @@ services:
       API_HOST: ${API_HOST:?Set API_HOST in .env}
       ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
       MEDIA_HOST: ${MEDIA_HOST:-media.staging.i2hub.in}
-      # The API host goes through the gateway. To bypass it (rollback), set
-      # core:4000 here and run: docker compose up -d proxy
+      # Both hosts go through the gateway. To bypass it (rollback), set
+      # API_UPSTREAM to core:4000 and WEB_UPSTREAM to web:3000 here and run:
+      # docker compose up -d proxy
       API_UPSTREAM: gateway:9080
+      WEB_UPSTREAM: gateway:9080
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - /srv/i2hub/data/caddy/data:/data
@@ -169,6 +212,7 @@ services:
     depends_on:
       - web
       - gateway
+    mem_limit: 256m
     networks:
       - i2hub-net
 
@@ -211,6 +255,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - /srv/i2hub/data/postgres/16:/var/lib/postgresql/data
+    mem_limit: 2g
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
@@ -228,6 +273,7 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     volumes:
       - /srv/i2hub/data/redis:/data
+    mem_limit: 512m
     healthcheck:
       test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
       interval: 10s
@@ -235,6 +281,70 @@ services:
       retries: 5
     networks:
       - i2hub-net
+
+  # The event bus (NATS JetStream): events between services, from each
+  # service's outbox. Internal only: no published port; clients need the
+  # token. Stream data in /srv/i2hub/data/nats, outside the container. The
+  # stream keeps 7 days and at most 2 GB (set by the backend on connect).
+  nats:
+    image: nats:2.10-alpine
+    container_name: i2hub-nats
+    restart: unless-stopped
+    command: ["--jetstream", "--store_dir", "/data", "--auth", "${NATS_TOKEN:?Set NATS_TOKEN in .env}", "--http_port", "8222"]
+    volumes:
+      - /srv/i2hub/data/nats:/data
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - i2hub-net
+
+  # Search engine for the read model. One node, 1 GB heap, 1 vCPU: enough for
+  # staging, NOT highly available (two nodes would not be HA either; production
+  # needs three or a managed cluster). It is internal on search-net, joins no
+  # other network, publishes no port and has no gateway route. Data lives on
+  # the database disk at /srv/i2hub/data/opensearch.
+  #
+  # Before the first start, as root:
+  #   sudo install -d -o 1000 -g 1000 /srv/i2hub/data/opensearch
+  #   echo 'vm.max_map_count=262144' | sudo tee /etc/sysctl.d/99-opensearch.conf
+  #   sudo sysctl --system
+  # The security plugin uses the image's demo certificate on 9200. The backend
+  # reaches it with OPENSEARCH_TLS_INSECURE=true; production replaces that with
+  # a real CA (OPENSEARCH_CA_PATH).
+  opensearch:
+    image: opensearchproject/opensearch:2.19.1
+    container_name: i2hub-opensearch
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      OPENSEARCH_JAVA_OPTS: "-Xms1g -Xmx1g"
+      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${OPENSEARCH_PASSWORD:?Set OPENSEARCH_PASSWORD in .env}
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - /srv/i2hub/data/opensearch:/usr/share/opensearch/data
+    mem_limit: 3g
+    cpus: "1.0"
+    healthcheck:
+      # No credentials on this command line: the secret scan reads curl -u as a
+      # hardcoded password. An unauthenticated probe answering 200 or 401 over
+      # TLS already proves the node is serving; cluster status is in the docs.
+      test: ["CMD-SHELL", "curl -sk -o /dev/null -w '%{http_code}' https://127.0.0.1:9200/_cluster/health | grep -qxE '200|401'"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 90s
+    networks:
+      - search-net
 
   mongo:
     image: mongo:7
@@ -248,6 +358,9 @@ services:
       MONGO_INITDB_DATABASE: ${MONGO_DB:-iihub}
     volumes:
       - /srv/i2hub/data/mongo:/data/db
+      # Mongo's small config folder: on the data disk too, not in an
+      # anonymous Docker volume that a clean-up could remove.
+      - /srv/i2hub/data/mongo-config:/data/configdb
     healthcheck:
       test: ["CMD-SHELL", "mongosh --quiet --eval \"db.adminCommand('ping')\" | grep -q ok"]
       interval: 10s
@@ -269,6 +382,7 @@ services:
     networks:
       i2hub-net: {}
       media-net: {}
+      search-net: {}
 
   # async: the background workers (email, alerts and digest, image scans,
   # organisation fan-out, retention sweeps). One copy; no traffic from the gateway.
@@ -281,8 +395,10 @@ services:
     networks:
       i2hub-net: {}
       media-net: {}
+      search-net: {}
 
-  # Decodes and re-encodes uploaded images, and nothing else. Same image as the
+  # Opens untrusted uploads and nothing else: decodes and re-encodes images,
+  # reads the text of resumes (PDF, Word). Same image as the
   # API, different entry point. It gets NO database password, NO encryption
   # key, NO media disk and NO internet: only the internal media-net, which
   # only the API also joins. Read-only filesystem, no Linux capabilities,
@@ -292,7 +408,7 @@ services:
     image: ${API_IMAGE:?API_IMAGE is set by the deploy workflow}
     container_name: i2hub-processor
     restart: unless-stopped
-    command: ["node", "dist/media-processor/main"]
+    command: ["node", "dist/apps/media-service/media-processor/main"]
     environment:
       NODE_ENV: production
       PORT: 4100
@@ -315,35 +431,18 @@ services:
     networks:
       - media-net
 
-  # Malware scanner for uploads. The API streams each file to it over the
-  # internal network (clamd INSTREAM); it has no access to the media disk.
-  # Signatures update themselves (freshclam) inside the container.
-  clamav:
-    image: clamav/clamav:1.4
-    container_name: i2hub-clamav
-    restart: unless-stopped
-    volumes:
-      - /srv/i2hub/data/clamav:/var/lib/clamav
-    mem_limit: 2g
-    healthcheck:
-      test: ["CMD", "clamdcheck.sh"]
-      interval: 60s
-      timeout: 10s
-      retries: 3
-      start_period: 300s
-    networks:
-      - i2hub-net
-
   web:
     image: ${WEB_IMAGE:?WEB_IMAGE is set by the deploy workflow}
     container_name: i2hub-web
     restart: unless-stopped
     environment:
-      # Server-side calls from route handlers use the Compose service name.
-      # (The browser-facing API URL is baked in at build time, see deploy.yml.)
-      API_URL: http://core:4000
+      # Server-side calls from route handlers go through the gateway too, like
+      # the browser's. (The browser-facing API URL is baked in at build time,
+      # see deploy.yml.)
+      API_URL: http://gateway:9080
     depends_on:
       - core
+    mem_limit: 768m
     networks:
       - i2hub-net
 
@@ -351,6 +450,10 @@ networks:
   # The API <-> processor link only. `internal`: no route to the
   # internet, so a compromised processor cannot send anything out.
   media-net:
+    internal: true
+  # The API <-> search engine link only. Same rule: no route to the internet
+  # and no published port, so OpenSearch can never be reached from outside.
+  search-net:
     internal: true
   i2hub-net:
 

@@ -9,6 +9,11 @@ apisix:
   node_listen: 9080
   enable_ipv6: false
   enable_server_tokens: false
+  # Upstreams are Docker service names (core:4000). Docker's DNS answers with
+  # a 600 s TTL, and a recreated container can get a NEW address (21 Nov 2026:
+  # a new nats container took core's old one; the gateway kept sending to it
+  # for minutes, API 502). Re-resolve every 5 seconds instead.
+  dns_resolver_valid: 5
   router:
     # Lets routes use path parameters such as /api/posts/:postId/attachments.
     http: radixtree_uri_with_parameter

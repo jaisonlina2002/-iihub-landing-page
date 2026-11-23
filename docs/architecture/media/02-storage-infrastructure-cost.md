@@ -428,5 +428,5 @@ Internal:
 
 - `docs/architecture/media/01-requirements-current-state-compliance.md`
 - `AGENTS.md`, `docs/engineering-baseline.md`
-- `infra/server/old-gcp-vm/docker-compose.staging.yml`, `backend/Dockerfile`, `frontend/Dockerfile`
+- `infra/server/old-gcp-vm/docker-compose.staging.yml`, `backend/Dockerfile`, `frontend/web/Dockerfile`
 - `docs/architecture/database-access-roles-plan.md`

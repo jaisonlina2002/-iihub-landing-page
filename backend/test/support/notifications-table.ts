@@ -4,7 +4,7 @@
 // their meaning. Rows come back in the API's camelCase shape.
 import type { Filter } from 'mongodb';
 
-import { type NewNotification, type NotificationDoc, type NotificationStore, toDoc, toView } from '../../src/notifications/notification.store';
+import { type NewNotification, type NotificationDoc, type NotificationStore, toDoc, toView } from '../../apps/notification-service/notifications/notification.store';
 
 type Scalar = string | boolean | null;
 type Cond = Scalar | { in: string[] };

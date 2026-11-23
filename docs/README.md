@@ -6,21 +6,15 @@ Project documentation: architecture, legal and privacy, security, search, featur
 
 | Name | What it is |
 |---|---|
+| `adr/` | Architecture decision records: one numbered file per decision (what was decided, the options, why). |
+| `api/` | API contracts between the backend and the frontend: request and response shapes, errors, and what each screen needs. |
 | `architecture/` | How the system is built and why: system design, gateway, repository structure, database roles. |
-| `evidence/` | Screenshots and outputs that prove a test case passed. |
+| `features/` | One document per product feature: rules, flows, data and status (posts, attachments, applications, organisation dashboard, messaging). |
 | `legal/` | Indian privacy law (DPDP Act 2023 and Rules 2025, IT Act, IT Rules) as it applies to I2HUB: duties, status and gaps. |
-| `search/` | The search engine plan: PostgreSQL full-text search first, a separate engine only after measurement. |
+| `runbooks/` | Step-by-step operations for the servers: deploying, rolling back, and what to do when something breaks. |
+| `search/` | The search plan: OpenSearch with PostgreSQL fallback, and the measurement that comes first. |
 | `security/` | Security notes and reviews. |
-| `INVITES_API_CONTRACT.md` | Team invitations: frontend API contract |
-| `M2-5-PST-02-api-contract.md` | — Post catalog & credit check API 1. |
-| `adr-notification-store.md` | ADR (proposed): where notifications are stored at 10 million users Context |
-| `backend-changes.md` | Backend changes the new auth UI needs |
-| `deployment-rollback.md` | Deployment & Rollback — Staging 1. |
 | `engineering-baseline.md` | Engineering baseline — building for 100,000+ users |
-| `org-dashboard.md` | Organisation dashboard Status by phase |
-| `post-applications.md` | In-app applications Rules |
-| `post-attachments.md` | Post attachments - M2-5-PST-03 |
-| `post-drafts-publish.md` | Post drafts and publish API (M2-5-PST-05) |
 
 
 _Keep this file current when you add, move or remove files here._

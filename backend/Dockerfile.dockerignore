@@ -1,0 +1,15 @@
+# Used when building from the repo root with -f backend/Dockerfile.
+# Only the backend and the database schema go into the build context.
+*
+!backend
+!database/postgres
+backend/node_modules
+backend/dist
+backend/coverage
+backend/libs/database/generated
+backend/var
+backend/geoip
+backend/**/*.log
+backend/.env
+backend/.env.*
+!backend/.env.example

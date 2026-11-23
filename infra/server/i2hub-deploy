@@ -77,6 +77,14 @@ if [[ ! -t 0 ]]; then
 fi
 
 # --- images ------------------------------------------------------------------
+# Image versions live ONLY in images.env. A copy in .env (21 Nov 2026: left
+# over from the Google Cloud .env) is what a plain `docker compose up` in this
+# folder reads, and it brought back 3-day-old images. Remove any such line, so
+# a compose run outside this script fails loudly instead.
+if grep -qE '^(API|WEB)_IMAGE=' .env; then
+  sed -i -E '/^(API|WEB)_IMAGE=/d' .env
+  echo "--- removed image versions from .env (they belong in images.env) ---"
+fi
 cp -p images.env images.env.prev
 cat > images.env.new <<EOF
 API_IMAGE=$PREFIX/backend:$sha
@@ -90,7 +98,8 @@ echo "--- pulling images ($sha) ---"
 $C pull -q
 
 echo "--- running migrations ---"
-$C run --rm -T --no-deps core npx prisma migrate deploy < /dev/null
+# Prisma's own command: the production image has no npm/npx (Dockerfile).
+$C run --rm -T --no-deps core ./node_modules/.bin/prisma migrate deploy < /dev/null
 
 echo "--- starting the stack ---"
 # One-time moves to new container names (20-21 Nov 2026): the old containers
@@ -100,6 +109,16 @@ for old in caddy apisix identity-access media-processor; do
     echo "removing old container i2hub-$old (renamed)"; docker rm -f "i2hub-$old" >/dev/null
   fi
 done
+
+# A file mounted into a container keeps pointing at the old copy once it is
+# replaced, so APISIX is restarted to read new gateway files (about 2 s).
+# BEFORE the proxy changes: new gateway routes still serve what the old proxy
+# sends, but a new proxy may need routes the old gateway does not have.
+if $gateway_changed && $C ps --status running --services | grep -qx gateway; then
+  echo "--- gateway config changed: restarting APISIX ---"
+  $C restart gateway
+fi
+
 $C up -d --remove-orphans
 
 if $caddy_changed; then
@@ -109,33 +128,45 @@ else
   echo "--- proxy config unchanged: Caddy left running ---"
 fi
 
-# A file mounted into a container keeps pointing at the old copy once it is
-# replaced, so APISIX is restarted to read new gateway files (about 2 s).
-if $gateway_changed && $C ps --status running --services | grep -qx gateway; then
-  echo "--- gateway config changed: restarting APISIX ---"
-  $C restart gateway
-fi
-
-wait_for() {  # name, command
+wait_for() {  # name, then wget arguments (URL last)
   for i in $(seq 1 30); do
-    if $C exec -T "$1" wget -q -O /dev/null "$2" < /dev/null; then echo "$1 healthy after $i attempt(s)."; return 0; fi
+    if $C exec -T "$1" wget -q -O /dev/null "${@:2}" < /dev/null; then echo "$1 healthy after $i attempt(s)."; return 0; fi
     sleep 10
   done
   echo "$1 never became healthy. Last logs:"; $C logs --tail=50 "$1"; return 1
 }
 for svc in core async; do wait_for "$svc" http://localhost:4000/health; done
+# Containers without a web server of their own (nats, databases): Docker's
+# health check must say healthy, and nothing may be restarting.
+wait_docker_healthy() {
+  for i in $(seq 1 30); do
+    bad=$(docker ps -a --filter name=i2hub- --format '{{.Names}} {{.Status}}' | grep -E 'Restarting|unhealthy|Exited|health: starting' || true)
+    [[ -z $bad ]] && { echo "all containers healthy after $i check(s)."; return 0; }
+    sleep 5
+  done
+  echo "containers not healthy:"; echo "$bad"; return 1
+}
+wait_docker_healthy
 wait_for web http://127.0.0.1:3000/
 # The whole path the proxy uses: through the gateway to the API (from the web container,
 # which has wget and sits on the same network).
 wait_for web http://gateway:9080/health
+# The website the way the proxy reaches it: through the gateway, marked as the site.
+wait_for web --header "X-I2HUB-Site: web" http://gateway:9080/
 
 $C images
 
-# Keep the backend/frontend images of this version and the previous one
-# (images.env.prev, for a quick rollback); remove every older one.
-keep=" $(cut -d= -f2 images.env | tr '\n' ' ') $(cut -d= -f2 images.env.prev 2>/dev/null | tr '\n' ' ') "
-for img in $(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E "^$PREFIX/(backend|frontend):"); do
-  [[ "$keep" == *" $img "* ]] || { docker rmi "$img" >/dev/null 2>&1 && echo "removed old image $img"; }
+# Keep the 5 newest backend images and the 5 newest frontend images (this
+# version included, for quick rollbacks); remove every older one. The versions
+# in images.env and images.env.prev are never removed, whatever their age.
+KEEP_IMAGES=5
+pinned=" $(cut -d= -f2 images.env | tr '\n' ' ') $(cut -d= -f2 images.env.prev 2>/dev/null | tr '\n' ' ') "
+for repo in backend frontend; do
+  docker images "$PREFIX/$repo" --format '{{.CreatedAt}}|{{.Repository}}:{{.Tag}}' | sort -r | cut -d'|' -f2 \
+    | tail -n +$((KEEP_IMAGES + 1)) | while read -r img; do
+      [[ "$pinned" == *" $img "* ]] && continue
+      docker rmi "$img" >/dev/null 2>&1 && echo "removed old image $img"
+    done
 done
 docker image prune -f >/dev/null 2>&1 || true
 

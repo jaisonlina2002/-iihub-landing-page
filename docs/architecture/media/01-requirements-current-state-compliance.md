@@ -47,7 +47,7 @@ There are **two unrelated media systems**.
 
 | Media | Column | How it is made | Size cap (server) |
 |---|---|---|---|
-| Profile photo | `users.avatar_url` (text) | Browser resizes to 256×256 JPEG, sends a `data:image/...` string in JSON (`frontend/src/lib/image/avatar.ts`) | 60,000 characters (`profile.constants.ts` `AVATAR_MAX_CHARS`) |
+| Profile photo | `users.avatar_url` (text) | Browser resizes to 256×256 JPEG, sends a `data:image/...` string in JSON (`frontend/web/src/features/media/avatar.ts`) | 60,000 characters (`profile.constants.ts` `AVATAR_MAX_CHARS`) |
 | Profile cover | `users.cover_url` | Browser resizes to 1200×300, or a built-in preset id (`lib/profile/cover.ts`) | 250,000 characters |
 | Organisation and institution logo and cover | `organizations.logo_url`, `cover_url`; `institutions.logo_url`, `cover_url` | Same pattern; `PUT /api/org/profile/logo`, `PUT /api/org/profile/cover` | 60,000 / 250,000 characters (`organisation.constants.ts`) |
 | Google sign-in photo | `users.avatar_url` | Google's photo URL is stored (`google-auth.service.ts`), so it loads from Google | n/a |
@@ -56,7 +56,7 @@ These values are returned inside JSON by the feed, search (`people/search.servic
 
 ### 1.2 Files behind a storage interface
 
-`backend/src/storage/`:
+`backend/libs/storage/`:
 
 - `ObjectStorage` interface: `put`, `move`, `exists`, `read`, `remove`, `list`. Its comment states an S3-compatible adapter can replace the local one without changing the callers.
 - `LocalObjectStorage`: files on disk. The root comes from `POST_ATTACHMENTS_DIR` (staging: `/app/media`, bind-mounted from `/srv/media`, a dedicated VM disk).
@@ -89,7 +89,7 @@ The code comments cite ClamAV as the intended scanner. None is integrated.
 Links are strings inside `posts.details` (JSONB):
 
 - The four hub fields: `documentPdfUrl`, `githubRepoUrl`, `googleDriveUrl`, `demoVideoUrl`.
-- Type-specific action links: `applyLink`, `registerLink`, plus `repo`, `results`, `archive`, `doi`, `deck`, `briefs` defined in `frontend/src/lib/posts/post-schema.ts`.
+- Type-specific action links: `applyLink`, `registerLink`, plus `repo`, `results`, `archive`, `doi`, `deck`, `briefs` defined in `frontend/web/src/features/post/post-schema.ts`.
 
 Validation exists in the browser only (`^https?://\S+\.\S+`). The server only caps `details` at 50 KB. The author's "Save Repo URLs" edit (`lib/posts/nda.ts`) is written to **browser localStorage only** and never reaches the server. Videos are embedded in the browser (`videoEmbed()` in `CodeDocumentHub.tsx`), including Google Drive, which the confirmed requirements now exclude.
 
@@ -98,7 +98,7 @@ Validation exists in the browser only (`^https?://\S+\.\S+`). The server only ca
 - One VM on GCP running Docker Compose: Caddy, PostgreSQL, Redis, MongoDB, the API and the web app.
 - Database data in Docker named volumes on the boot disk. Media on a dedicated disk at `/srv/media`.
 - No container CPU or memory limits.
-- No configured backup schedule for databases or media: `docs/deployment-rollback.md` §3.3 says "confirm the backup schedule with Infra".
+- No configured backup schedule for databases or media: `docs/runbooks/deployment-rollback.md` §3.3 says "confirm the backup schedule with Infra".
 - Recently resized to 2 vCPU and 6 GB RAM (your action, 17 Nov). The VM disk is 30 GB (your statement).
 
 ---
@@ -140,7 +140,7 @@ Expected storage and bandwidth per category need the workload inputs (§5 F). Th
 | 6 | Organisation covers | Yes | Base64 `cover_url` | Public page | **Launch** |
 | 7 | College and institution logos | Yes | Base64 `institutions.logo_url` | Public page | **Launch** (as the institution logo) |
 | 8 | Post documents and PDFs | Yes | Post attachments; open or on-request with watermark | Signed-in readers / approved requesters | **Launch** (50 MB) |
-| 9 | Chat attachments | No | Messaging not built (`docs/direct-messaging-spec.md` exists) | n/a | Not in launch scope |
+| 9 | Chat attachments | No | Messaging not built (`docs/features/direct-messaging-spec.md` exists) | n/a | Not in launch scope |
 | 10 | Comment attachments | No | Comments are text only (`post_comments.body`, 1,000 characters) | n/a | Not in launch scope |
 | 11 | Verification documents | No | Organisation verification is by work-email domain; no document upload | n/a | Not in launch scope |
 | 12 | Resumes | Yes | `bytea` in `user_resumes` | Owner only | **Launch** |
@@ -443,5 +443,5 @@ Official:
 
 Internal:
 
-- `docs/legal/india-privacy-baseline.md`, `docs/architecture/system-design.md`, `docs/deployment-rollback.md`, `infra/server/old-gcp-vm/docker-compose.staging.yml`
-- Code paths cited inline (`backend/src/...`, `frontend/src/...`)
+- `docs/legal/india-privacy-baseline.md`, `docs/architecture/system-design.md`, `docs/runbooks/deployment-rollback.md`, `infra/server/old-gcp-vm/docker-compose.staging.yml`
+- Code paths cited inline (`backend/src/...`, `frontend/web/src/...`)
