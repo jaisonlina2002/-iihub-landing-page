@@ -159,7 +159,10 @@ cat > "$AREA/hooks/clean.sh" <<EOF
 #     and the whole build cache. Built app images are already in GHCR.
 #   - "clean.sh end" (after the job only): the job's checkout and the tool
 #     downloads (Node, gitleaks). Not at job start: by then the runner has
-#     already downloaded the job's actions into the work folder.
+#     already downloaded the job's actions into the work folder. _temp stays:
+#     it holds the step summaries (GITHUB_STEP_SUMMARY), which the runner
+#     uploads only after this hook, and the runner empties it itself at the
+#     start of every job.
 # Cost: each job downloads its images and tools again (about 1 minute), and
 # deploy builds start without a layer cache.
 export DOCKER_HOST=unix:///run/user/$U/docker.sock
@@ -167,7 +170,7 @@ docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1 || true
 docker system prune -af --volumes >/dev/null 2>&1 || true
 docker builder prune -af >/dev/null 2>&1 || true
 if [ "\${1:-}" = end ]; then
-  cd / && find $AREA/work -mindepth 1 -maxdepth 1 ! -name '_PipelineMapping' -exec rm -rf {} + 2>/dev/null || true
+  cd / && find $AREA/work -mindepth 1 -maxdepth 1 ! -name '_PipelineMapping' ! -name '_temp' -exec rm -rf {} + 2>/dev/null || true
 fi
 EOF
 cat > "$AREA/hooks/job-start.sh" <<EOF
