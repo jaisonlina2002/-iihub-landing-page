@@ -1,0 +1,4 @@
+SKILL CERTIFICATIONS AND TOOLS
+• Azure Databricks, Microsoft Fabric Exposure, Snowflake,
+Cloud Data Pipelines
+• Advanced SQL Querying, DAX Measure Creation

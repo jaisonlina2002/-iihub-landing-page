@@ -1,0 +1,6 @@
+TECHNICAL SKILLS
+Programming: Rust, Go, Python
+Tools: Docker, Kubernetes, Git
+
+EDUCATION
+B.Tech in Computer Science | Example Institute | 2013 - 2017

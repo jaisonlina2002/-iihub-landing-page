@@ -1,0 +1,5 @@
+TECHNICAL SKILLS
+AWS (EC2, S3, IAM), Docker, CI/CD Pipelines (GitHub Actions)
+
+EDUCATION
+B.Tech in Computer Science | Example Institute | 2013 - 2017

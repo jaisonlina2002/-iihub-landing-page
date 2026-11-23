@@ -1,0 +1,21 @@
+Priya Raghavan
+Chennai, Tamil Nadu | priya.r@example.com | +91 99000 11223
+linkedin.com/in/testpriya
+
+SUMMARY
+Backend engineer with 4 years of experience in Node.js and PostgreSQL.
+Mentors junior developers on code quality.
+
+EDUCATION
+B.Tech in Computer Science - PSG College of Technology
+2018 - 2022
+CGPA: 8.9/10
+
+WORK EXPERIENCE
+Backend Engineer at Example Corp
+Jun 2021 - Present
+• Built internal APIs serving 200+ services
+• Led migration to an event-driven architecture
+
+TECHNICAL SKILLS
+Node.js, PostgreSQL, Redis, Docker, TypeScript

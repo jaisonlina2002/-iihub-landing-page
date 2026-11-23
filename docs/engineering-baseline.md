@@ -73,7 +73,7 @@ staging-only; live moves to a cloud storage provider.)*
 `POST_ATTACHMENTS_DIR` (`storage/storage.module.ts:29`; `MEDIA_ROOT` was never
 read by the code, so the disk was mounted but unused until the env var was
 aligned), backed in staging by the
-dedicated media disk `/srv/media:/app/media` (`docker-compose.staging.yml`) so
+dedicated media disk `/srv/media:/app/media` (`infra/server/old-gcp-vm/docker-compose.staging.yml`) so
 uploads survive a redeploy and cannot fill the boot disk. `AWS_S3_BUCKET` /
 `AWS_ACCESS_KEY_ID` already exist in `.env.example` but nothing reads them.
 
@@ -111,7 +111,7 @@ queue.
 
 **P0-3. No connection pooler; pool is 10 per instance.**
 `prisma.service.ts` (`max: DB_POOL_SIZE ?? 10`), plain `DATABASE_URL` straight
-to `postgres:5432` (`docker-compose.staging.yml:109`), Postgres
+to `postgres:5432` (`infra/server/old-gcp-vm/docker-compose.staging.yml:109`), Postgres
 `max_connections = 100`, and no PgBouncer in either compose file.
 
 *Breaks how:* 10 API replicas × 10 connections = the whole server budget before
@@ -479,6 +479,11 @@ What it does **not** prove:
 | `alert_match_jobs` | done/failed jobs 7 days | deleted for the user's posts | none |
 | `org_fanout_jobs` | done/failed jobs 7 days | deleted where user is author | none |
 | `email_outbox` | sent/failed 30 days (`OUTBOX_RETENTION_DAYS`); pending: until sent or given up, **no age limit found** | hard-deleted | none for send; preference changes audited as above |
+| `event_outbox` | published/failed 7 days (`OUTBOX_RETENTION_DAYS`, libs/events); pending: until published or given up after 8 tries | hard-deleted by age (payloads hold ids, not profiles) | none |
+| `processed_events` | 30 days (`PROCESSED_RETENTION_DAYS`) | holds only event ids | none |
+| `post_attachments` | clean: with the post; infected and failed: 30 days after the scan, row and file (`SCANNED_RETENTION_DAYS`) | rows deleted; the orphan sweep removes the files, infected area included | `attachment_access_change`, `attachment_infected`, `attachment_scan_failed` |
+| `user_resumes` | until replaced or deleted; infected and failed: 30 days after the scan (file removed at once when infected) | deleted | `resume_infected`, `resume_scan_failed` |
+| `org_logos` | until replaced or deleted; infected and failed: 30 days after the scan | with the organisation | `logo_upload`, `logo_delete`, `logo_infected`, `logo_scan_failed` |
 | `org_follows` | until unfollow | deleted | `org_follow`, `org_unfollow` |
 | `user_connections` (incl. blocks) | until withdrawn or removed | deleted both directions | `connection_request`, `connection_withdraw`, `connection_block`, `connection_unblock` |
 | `audit_log` | append-only; retention period **unknown**; baseline law doc asks for at least one year | not deleted; holds `account_delete` with no name or email | `account_delete` |

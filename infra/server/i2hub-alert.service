@@ -1,0 +1,7 @@
+[Unit]
+Description=I2HUB server checks and email alerts (infra/server/i2hub-alert)
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/i2hub-alert

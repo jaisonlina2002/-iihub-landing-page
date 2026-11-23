@@ -1,0 +1,149 @@
+# I2HUB gateway routes (Apache APISIX, standalone file mode).
+#
+# Both public hosts come through here. The proxy (Caddy) marks each request
+# with the host it came for, in the X-I2HUB-Site header, and overwrites
+# whatever a client sent in it:
+#   - website (WEB_HOST, X-I2HUB-Site: web): every path goes to web (Next.js).
+#   - API (API_HOST, X-I2HUB-Site: api) and calls from inside the server (no
+#     header): every API path goes to core (the whole API, requests only).
+# The background work runs in async, which gets no traffic from here.
+#
+# More copies later: start core-2 (same definition in the compose file) and add
+# "core-2:4000": 1 under nodes in BOTH upstreams below. Round robin, health
+# checks, failover and sticky live updates are already set up for it.
+# Splitting content out later: add a content upstream and point the posts,
+# feed, media and applications paths at it. Public paths never change.
+#
+# Order: specific routes first (higher priority), the catch-all last.
+# APISIX reads this file only when its last line is #END.
+
+upstreams:
+  - id: core
+    name: core
+    type: roundrobin
+    scheme: http
+    pass_host: pass
+    nodes:
+      "core:4000": 1
+    timeout: { connect: 5, send: 60, read: 60 }
+    # Only when a copy could not be reached is the request tried on another
+    # one. Nginx never resends a POST/PATCH/DELETE that reached a copy.
+    retries: 1
+    retry_timeout: 10
+    checks: &checks
+      active:
+        type: http
+        http_path: /health
+        timeout: 3
+        healthy:   { interval: 5, successes: 2 }
+        unhealthy: { interval: 5, http_failures: 3, tcp_failures: 3, timeouts: 3 }
+      passive:
+        healthy:   { successes: 3, http_statuses: [200, 201, 204, 301, 302, 304] }
+        unhealthy: { http_failures: 5, tcp_failures: 2, timeouts: 3, http_statuses: [502, 503, 504] }
+
+  # Live updates: with several core copies, a browser keeps reaching the same
+  # one (hashed on its long-lived device cookie), so Socket.IO's long-polling
+  # fallback works. Pushes reach every copy through Redis.
+  - id: core-live
+    name: core-live
+    type: chash
+    hash_on: cookie
+    key: i2hub_did
+    scheme: http
+    pass_host: pass
+    nodes:
+      "core:4000": 1
+    timeout: { connect: 5, send: 3600, read: 3600 }
+    checks: *checks
+
+  # The website (Next.js). Checked by TCP every 5 s, not by loading a page:
+  # its own /api/health asks core, and a page is not taken out because the API
+  # is down. More copies later: add "web-2:3000": 1 under nodes.
+  - id: web
+    name: web
+    type: roundrobin
+    scheme: http
+    pass_host: pass
+    nodes:
+      "web:3000": 1
+    timeout: { connect: 5, send: 60, read: 60 }
+    retries: 1
+    retry_timeout: 10
+    checks:
+      active:
+        type: tcp
+        timeout: 3
+        healthy:   { interval: 5, successes: 2 }
+        unhealthy: { interval: 5, tcp_failures: 3, timeouts: 3 }
+
+# On every route: a request ID (returned to the browser and logged by APISIX),
+# and no Server / X-Powered-By headers in answers.
+global_rules:
+  - id: everywhere
+    plugins:
+      request-id: { header_name: X-Request-ID, include_in_response: true }
+      response-rewrite:
+        headers:
+          remove: [Server, X-Powered-By]
+
+routes:
+  # The website: every path on the website host (marked X-I2HUB-Site: web by
+  # the proxy). APISIX matches the most specific path first (/health beats /*)
+  # and only then uses priority among routes on the SAME path. So this route
+  # also lists every specific path the API routes below use: on each of them
+  # it wins by priority for web-marked requests, and a request without the
+  # mark (the API host, calls from inside the server) falls through to the API
+  # route. Page requests and the site's own route handlers are capped at 2 MB.
+  - id: web
+    uris:
+      - /*
+      - /socket.io/*
+      - /health
+      - /api/posts/:postId/attachments
+      - /api/media/images
+      - /api/profile/resume
+      - /api/org/logo
+    vars:
+      - ["http_x_i2hub_site", "==", "web"]
+    priority: 100
+    upstream_id: web
+    plugins:
+      client-control: { max_body_size: 2097152 }
+
+  # Live updates (notifications bell, session terminate). WebSocket upgrade,
+  # and long reads: Socket.IO pings every 25 s.
+  - id: socket-io
+    uri: /socket.io/*
+    priority: 30
+    upstream_id: core-live
+    enable_websocket: true
+
+  # Uploads: the only routes allowed up to 50 MB, with time for a slow line.
+  # (A new upload path must be added to the web route's list too.)
+  - id: uploads
+    uris:
+      - /api/posts/:postId/attachments
+      - /api/media/images
+      - /api/profile/resume
+      - /api/org/logo
+    methods: [POST]
+    priority: 20
+    upstream_id: core
+    timeout: { connect: 5, send: 300, read: 300 }
+    plugins:
+      client-control: { max_body_size: 52428800 }
+
+  # Health of the API itself (used by uptime checks).
+  - id: health
+    uri: /health
+    priority: 10
+    upstream_id: core
+
+  # Everything else on the API host. Ordinary requests are capped at 2 MB.
+  - id: core
+    uri: /*
+    priority: 0
+    upstream_id: core
+    plugins:
+      client-control: { max_body_size: 2097152 }
+#END

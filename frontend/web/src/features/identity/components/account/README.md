@@ -1,0 +1,16 @@
+# account
+
+The account page: details, contact and privacy sections.
+
+## What is inside
+
+| Name | What it is |
+|---|---|
+| `AccountSections.tsx` | Component: account sections. |
+| `ContactDialog.tsx` | Component: contact dialog. |
+| `PrivacySection.tsx` | Component: privacy section. |
+
+Tests: 3 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
+
+
+_Keep this file current when you add, move or remove files here._

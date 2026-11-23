@@ -1,0 +1,16 @@
+# feed
+
+Page /feed: the home feed after sign-in.
+
+## What is inside
+
+| Name | What it is |
+|---|---|
+| `layout.tsx` | The layout around the pages in this folder. |
+| `loading.tsx` | Shown while the page loads. |
+| `page.tsx` | The page itself. |
+
+Tests: 2 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
+
+
+_Keep this file current when you add, move or remove files here._

@@ -1,24 +1,42 @@
-﻿name: Deploy to Staging
+name: Deploy to Staging
 
-# CI POLICY: this workflow NEVER runs on its own - workflow_dispatch only.
-# The staging credentials (STAGING_SSH_HOST, STAGING_SSH_USER, STAGING_SSH_KEY)
-# are still with the Infra team, so there is nothing to deploy against yet.
-# Shipping the file now means the day the secrets land, the pipeline is already
-# reviewed and someone only has to press "Run workflow".
+# Runs only when started by hand (workflow_dispatch), only from development.
 #
 # Flow:
-#   1. preflight - aborts early if the confirmation phrase is wrong or any
-#                  required secret is missing. Cheap, so a bad run costs ~10s.
-#   2. build     - builds the API and web images and pushes both to GHCR,
-#                  tagged with the commit SHA.
-#   3. deploy    - SSH into the box, pull, run Prisma migrations as a one-off,
-#                  compose up -d, then poll both health endpoints.
+#   1. preflight - aborts early if the confirmation phrase is wrong, the run
+#                  is not from development, or this commit has not passed CI
+#                  (only green commits are deployed). Cheap: a bad run costs seconds.
+#   2. build     - makes the API and web images for this commit and pushes
+#                  them to GHCR, tagged with the commit SHA. An image whose
+#                  source did not change is NOT rebuilt: the image already
+#                  built from identical source is tagged with the new SHA.
+#   3. deploy    - sends the compose file, Caddyfile and gateway files
+#                  (infra/gateway) to the Hostinger
+#                  server over SSH. The deploy key can run ONE thing there,
+#                  /usr/local/sbin/i2hub-deploy <sha> (infra/server/
+#                  i2hub-deploy): pull, migrate in a one-off container (a
+#                  failure stops the deploy), up -d, restart Caddy only if its
+#                  file changed, then wait for the API and web health checks.
+#                  The server keeps the 5 newest backend and frontend images.
+#      The images are scanned first (Trivy): a high or critical vulnerability
+#      that has a fix stops the deploy before anything reaches the server.
+#   4. smoke     - from outside, like a visitor: the website, the API, a page
+#                  and the media host answer, over HTTPS, in time.
+#   5. registry-cleanup - keeps the 5 newest backend and frontend images in
+#                  GHCR and deletes older ones.
 #
-# Migrations run explicitly rather than relying on the container's own
-# start:prod:migrated. A failure inside a restarting container is easy to miss;
-# a failure in this step turns the whole run red where you can see it.
+# RUNNER (2026-11-20): every job runs on the I2HUB self-hosted runner (label
+# `i2hub`), so a deploy uses no GitHub Actions minutes. The deploy key lives
+# only in this job's temporary folder and is deleted when the job ends.
 #
-# Rollback procedure: docs/deployment-rollback.md
+# Secrets in the protected `staging` environment:
+#   STAGING_SSH_HOST     189.72.159.167
+#   STAGING_SSH_USER     deploy
+#   STAGING_SSH_KEY_B64  the deploy private key, base64, one line
+#   STAGING_SSH_PORT     optional, default 22
+# The server's host key is pinned in infra/server/ssh_host_ed25519.pub.
+#
+# Rollback procedure: docs/runbooks/deployment-rollback.md
 
 on:
   workflow_dispatch:
@@ -43,29 +61,45 @@ jobs:
   # =================================================================
   preflight:
     name: Preflight
-    runs-on: ubuntu-latest
+    runs-on: [ self-hosted, i2hub ]
     timeout-minutes: 5
+    # Reads CI results for the deploy gate (scripts/deploy-gate.py).
+    permissions:
+      contents: read
+      actions: read
     outputs:
       image_prefix: ${{ steps.meta.outputs.image_prefix }}
       short_sha: ${{ steps.meta.outputs.short_sha }}
     steps:
       - name: Check the confirmation phrase
+        env:
+          CONFIRM: ${{ github.event.inputs.confirm }}
         run: |
-          if [ "${{ github.event.inputs.confirm }}" != "deploy" ]; then
-            echo "::error::Confirmation was '${{ github.event.inputs.confirm }}'. Type deploy exactly."
+          if [ "$CONFIRM" != "deploy" ]; then
+            echo "::error::Confirmation was '$CONFIRM'. Type deploy exactly."
             exit 1
           fi
 
       # Staging holds people's data, so a deploy runs only from development.
-      # (The SSH secrets live in the protected `staging` environment, not in
-      # repository secrets: only the deploy job, after approval, can read them.
-      # A missing secret is reported there, at "Configure SSH".)
       - name: Only from development
         run: |
           if [ "${{ github.ref }}" != "refs/heads/development" ]; then
             echo "::error::Deploys run only from development (this run is from ${{ github.ref }})."
             exit 1
           fi
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # Only code that passed CI goes to staging (scripts/deploy-gate.py): CI
+      # passed on this commit, on identical code, or on an earlier commit with
+      # only docs/notes/server files changed since (those do not start CI).
+      - name: Only commits that passed CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: python3 scripts/deploy-gate.py
 
       - name: Normalise the image name
         id: meta
@@ -75,7 +109,7 @@ jobs:
           prefix="${REGISTRY}/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
           echo "image_prefix=$prefix" >> "$GITHUB_OUTPUT"
           echo "short_sha=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
-          echo "Images will be tagged: $prefix/identity-access:${GITHUB_SHA::12}"
+          echo "Images will be tagged: $prefix/backend:${GITHUB_SHA::12} and $prefix/frontend:${GITHUB_SHA::12}"
 
   # =================================================================
   # JOB 2: BUILD - both images, tagged with the commit SHA
@@ -83,17 +117,17 @@ jobs:
   build:
     name: Build and push images
     needs: preflight
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: [ self-hosted, i2hub ]
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
+    env:
+      PREFIX: ${{ needs.preflight.outputs.image_prefix }}
+      SHA: ${{ needs.preflight.outputs.short_sha }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
 
       - name: Log in to GHCR
         uses: docker/login-action@v3
@@ -103,19 +137,31 @@ jobs:
           # GITHUB_TOKEN already scopes to this repo's packages - no PAT needed.
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push the API image
-        working-directory: services/identity-access
-        env:
-          IMAGE: ${{ needs.preflight.outputs.image_prefix }}/identity-access:${{ needs.preflight.outputs.short_sha }}
+      # Each image also carries a `src-<key>` tag: the key is the git tree hash
+      # of its source folder (plus, for the web, the build arguments baked into
+      # the bundle). Same key = byte-for-byte the same input, so the existing
+      # image is reused under the new SHA instead of being built again.
+      # Built from the repo root: the image needs backend/ and the schema in
+      # database/postgres/, so both trees make up the reuse key.
+      - name: Build and push the API image (skipped if its source is unchanged)
         run: |
-          docker build --target production -t "$IMAGE" .
-          docker push "$IMAGE"
-          echo "Pushed $IMAGE"
+          set -euo pipefail
+          key="$(printf '%s|%s' "$(git rev-parse HEAD:backend)" "$(git rev-parse HEAD:database/postgres)" | sha256sum | cut -c1-16)"
+          image="$PREFIX/backend"
+          if docker buildx imagetools inspect "$image:src-$key" >/dev/null 2>&1; then
+            docker buildx imagetools create -t "$image:$SHA" "$image:src-$key"
+            echo "API source unchanged: reused $image:src-$key as $image:$SHA"
+          else
+            docker build -f backend/Dockerfile --target production -t "$image:$SHA" -t "$image:src-$key" .
+            docker push "$image:$SHA"
+            docker push "$image:src-$key"
+            echo "Built and pushed $image:$SHA"
+          fi
 
-      - name: Build and push the web image
-        working-directory: apps/web
+      - name: Build and push the web image (skipped if its source is unchanged)
+        # Context frontend/: the image needs web/ and shared/ (Dockerfile in web/).
+        working-directory: frontend
         env:
-          IMAGE: ${{ needs.preflight.outputs.image_prefix }}/web:${{ needs.preflight.outputs.short_sha }}
           # Next inlines NEXT_PUBLIC_* into the client bundle at BUILD time, so
           # this has to be a build arg - setting it on the running container
           # does nothing.
@@ -123,28 +169,66 @@ jobs:
           # Staging only: the sign-up form lets these test mailbox domains through.
           TEST_EMAIL_DOMAINS: ${{ vars.STAGING_TEST_EMAIL_DOMAINS || 'yopmail.com' }}
         run: |
-          # PST-04B: build the real credit check switch into the client bundle.
-          # A comment must NOT sit inside the backslash chain below - it would
-          # eat the rest of the command and break the build.
+          set -euo pipefail
           if [ -z "$API_URL" ]; then
             echo "::warning::Actions variable STAGING_API_URL is unset. The client bundle will carry an empty API URL."
           fi
-          docker build --target production \
-            --build-arg NEXT_PUBLIC_API_URL="$API_URL" \
-            --build-arg NEXT_PUBLIC_APP_ENV=staging \
-            --build-arg NEXT_PUBLIC_TEST_EMAIL_DOMAINS="$TEST_EMAIL_DOMAINS" \
-            --build-arg NEXT_PUBLIC_USE_REAL_CREDIT_CHECK=1 \
-            -t "$IMAGE" .
-          docker push "$IMAGE"
-          echo "Pushed $IMAGE"
+          tree="$(git rev-parse HEAD:frontend)"
+          key="$(printf '%s|%s|staging|%s|1' "$tree" "$API_URL" "$TEST_EMAIL_DOMAINS" | sha256sum | cut -c1-16)"
+          image="$PREFIX/frontend"
+          if docker buildx imagetools inspect "$image:src-$key" >/dev/null 2>&1; then
+            docker buildx imagetools create -t "$image:$SHA" "$image:src-$key"
+            echo "Web source unchanged: reused $image:src-$key as $image:$SHA"
+          else
+            # PST-04B: build the real credit check switch into the client bundle.
+            # A comment must NOT sit inside the backslash chain below.
+            docker build -f web/Dockerfile --target production \
+              --build-arg NEXT_PUBLIC_API_URL="$API_URL" \
+              --build-arg NEXT_PUBLIC_APP_ENV=staging \
+              --build-arg NEXT_PUBLIC_TEST_EMAIL_DOMAINS="$TEST_EMAIL_DOMAINS" \
+              --build-arg NEXT_PUBLIC_USE_REAL_CREDIT_CHECK=1 \
+              -t "$image:$SHA" -t "$image:src-$key" .
+            docker push "$image:$SHA"
+            docker push "$image:src-$key"
+            echo "Built and pushed $image:$SHA"
+          fi
+
+      # Trivy (pinned release, SHA-256 checked) scans both images for known
+      # vulnerabilities. High or critical ones that have a fix stop the
+      # deploy; accepted risks go in .trivyignore with a reason and a date.
+      - name: Scan the images for vulnerabilities
+        env:
+          TRIVY_VERSION: 0.76.2
+          TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TOOL_CACHE/trivy/$TRIVY_VERSION"
+          if [ ! -x "$dir/trivy" ]; then
+            mkdir -p "$dir"
+            curl -fsSL -o "$RUNNER_TEMP/trivy.tgz" "https://github.com/aquasecurity/trivy/releases/download/v$TRIVY_VERSION/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+            echo "$TRIVY_SHA256  $RUNNER_TEMP/trivy.tgz" | sha256sum -c -
+            tar -xzf "$RUNNER_TEMP/trivy.tgz" -C "$dir" trivy
+          fi
+          ignore=(); [ -f .trivyignore ] && ignore=(--ignorefile .trivyignore)
+          fail=0
+          for app in backend frontend; do
+            echo "== $app"
+            "$dir/trivy" image --quiet --cache-dir "$RUNNER_TOOL_CACHE/trivy-cache" --scanners vuln \
+              --severity HIGH,CRITICAL --ignore-unfixed "${ignore[@]}" --exit-code 1 "$PREFIX/$app:$SHA" || fail=1
+          done
+          [ "$fail" = 0 ] || { echo "::error::A built image has a high or critical vulnerability with a fix available (list above). Upgrade the package or base image, or record an accepted risk in .trivyignore."; exit 1; }
+
+      - name: Remove local build images
+        if: always()
+        run: docker image prune -f >/dev/null 2>&1 || true
 
   # =================================================================
-  # JOB 3: DEPLOY - pull, migrate, up, health check
+  # JOB 3: DEPLOY - one locked SSH call to i2hub-deploy on the server
   # =================================================================
   deploy:
     name: Deploy to staging
     needs: [preflight, build]
-    runs-on: ubuntu-latest
+    runs-on: [ self-hosted, i2hub ]
     timeout-minutes: 15
     # The `staging` environment holds the SSH secrets and requires the Super
     # Admin's approval, from the development branch only. Nothing outside this
@@ -154,192 +238,108 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Configure SSH
+      - name: Deploy over SSH
         env:
-          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
           SSH_KEY_B64: ${{ secrets.STAGING_SSH_KEY_B64 }}
           SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
           SSH_USER: ${{ secrets.STAGING_SSH_USER }}
           SSH_PORT: ${{ secrets.STAGING_SSH_PORT }}
+          SHA: ${{ needs.preflight.outputs.short_sha }}
         run: |
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          # A multi-line secret pasted from Windows can be stored damaged (CRLF
-          # line endings, lost newlines), and OpenSSH then fails with "error in
-          # libcrypto". STAGING_SSH_KEY_B64 holds the key file as ONE line of
-          # base64, which no form can damage; it wins when present. The plain
-          # multi-line secret still works, with CRs stripped.
-          if [ -n "$SSH_KEY_B64" ]; then
-            printf '%s' "$SSH_KEY_B64" | tr -d ' \r\n' | base64 -d > ~/.ssh/id_deploy
-          else
-            printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_deploy
-          fi
-          chmod 600 ~/.ssh/id_deploy
-          # Fail HERE, with a reason, instead of two steps later behind a bare
-          # 255. Catches the paste accidents: the .pub half in the secret, a
-          # truncated key, or a passphrase-protected key (unusable unattended).
-          # A redirect creates the target even when the command fails, so the
-          # check is on the OUTPUT being non-empty. The public half is kept for
-          # the diagnostic in "Verify SSH reachability".
-          ssh-keygen -y -f ~/.ssh/id_deploy > ~/.ssh/id_deploy.pub 2>/dev/null
-          if [ ! -s ~/.ssh/id_deploy.pub ]; then
-            echo "::error::The staging SSH key secret is not a valid private key. Re-create STAGING_SSH_KEY_B64 (base64 of the key file, one line) or re-paste the PRIVATE half of STAGING_SSH_KEY, not the .pub."
+          set -euo pipefail
+          for v in SSH_KEY_B64 SSH_HOST SSH_USER; do
+            if [ -z "${!v}" ]; then echo "::error::Secret STAGING_${v#SSH_} is missing in the staging environment."; exit 1; fi
+          done
+
+          # Key and known_hosts live in this job's temporary folder only; the
+          # self-hosted runner is reused, so nothing may stay in ~/.ssh.
+          d="$RUNNER_TEMP/deploy-ssh"
+          install -d -m 700 "$d"
+          trap 'rm -rf "$d"' EXIT
+          printf '%s' "$SSH_KEY_B64" | tr -d ' \r\n' | base64 -d > "$d/key"
+          chmod 600 "$d/key"
+          if ! ssh-keygen -y -f "$d/key" > /dev/null 2>&1; then
+            echo "::error::STAGING_SSH_KEY_B64 is not a valid private key (base64 of the key file, one line, private half)."
             exit 1
           fi
+          # Pinned host key: a different server answering on this address is refused.
+          port="${SSH_PORT:-22}"
+          if [ "$port" = "22" ]; then hostpat="$SSH_HOST"; else hostpat="[$SSH_HOST]:$port"; fi
+          echo "$hostpat $(cat infra/server/ssh_host_ed25519.pub)" > "$d/known_hosts"
 
-          # Port 22 unless Infra says otherwise.
-          PORT="${SSH_PORT:-22}"
+          # The compose file, Caddyfile and gateway files travel on stdin;
+          # i2hub-deploy accepts only these names and validates them.
+          tar -czf - -C infra/compose docker-compose.hostinger.yml -C ../proxy Caddyfile \
+                     -C .. gateway/config.yaml gateway/apisix.yaml \
+            | ssh -i "$d/key" -p "$port" \
+                -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
+                -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" \
+                "$SSH_USER@$SSH_HOST" "$SHA"
 
-          # accept-new trusts the key on FIRST use only and refuses a changed
-          # one afterwards. Pinning the real fingerprint here is better and
-          # should replace this once Infra supplies it - see the rollback doc.
+  # =================================================================
+  # JOB 4: SMOKE TEST - the live site, from outside, like a visitor
+  # =================================================================
+  smoke:
+    name: Smoke test the live site
+    needs: [deploy]
+    runs-on: [ self-hosted, i2hub ]
+    timeout-minutes: 5
+    env:
+      WEB_URL: ${{ vars.STAGING_WEB_URL || 'https://staging.i2hub.in' }}
+      API_URL: ${{ vars.STAGING_API_URL }}
+    steps:
+      - name: Website, API, a page and the media host answer
+        run: |
+          set -uo pipefail
+          api="${API_URL:-https://api-staging.i2hub.in}"; api="${api%/}"; api="${api%/api}"
+          fail=0
+          check() { # name, url, expected status, text that must appear (optional)
+            local out code t
+            for i in 1 2 3; do
+              out="$(curl -sS -o "$RUNNER_TEMP/smoke" -w '%{http_code} %{time_total}' --max-time 15 "$2" || echo "000 0")"
+              code="${out% *}"; t="${out#* }"
+              [ "$code" = "$3" ] && break; sleep 10
+            done
+            if [ "$code" != "$3" ]; then echo "::error::$1: $2 answered $code (expected $3)"; fail=1; return; fi
+            if [ -n "${4:-}" ] && ! grep -q "$4" "$RUNNER_TEMP/smoke"; then echo "::error::$1: $2 answered but without \"$4\""; fail=1; return; fi
+            echo "OK  $1  $code  ${t}s  $2"
+          }
+          check "Website home"  "$WEB_URL/"          200 "<html"
+          check "Sign-in page"  "$WEB_URL/login"     200 "<html"
+          check "API health"    "$api/health"         200
+          check "API refuses anonymous access" "$api/api/auth/me" 401
           {
-            echo "Host staging"
-            echo "  HostName $SSH_HOST"
-            echo "  User $SSH_USER"
-            echo "  Port $PORT"
-            echo "  IdentityFile ~/.ssh/id_deploy"
-            # Offer ONLY this identity. Without it ssh also tries the agent and
-            # any ~/.ssh defaults, so a rejection no longer says which key the
-            # server refused.
-            echo "  IdentitiesOnly yes"
-            echo "  StrictHostKeyChecking accept-new"
-            echo "  BatchMode yes"
-            echo "  ConnectTimeout 15"
-          } > ~/.ssh/config
-          chmod 600 ~/.ssh/config
+            echo "### Smoke test"; echo
+            [ "$fail" = 0 ] && echo "The live site answers: website, sign-in page, API health, API access control." || echo "**Failed** - see the errors in the job log. Roll back: docs/runbooks/deployment-rollback.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$fail"
 
-      - name: Verify SSH reachability
-        env:
-          SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
-          SSH_USER: ${{ secrets.STAGING_SSH_USER }}
-        run: |
-          if ssh staging 'echo "Connected to $(hostname) as $(whoami)"; docker compose version'; then
-            exit 0
-          fi
+  # =================================================================
+  # JOB 5: REGISTRY CLEAN-UP - keep the 5 newest builds in GHCR
+  # =================================================================
+  # Every build adds a backend and a frontend image to GHCR; nothing removed
+  # them. After a successful deploy, keep the 5 newest versions of each (the
+  # one just deployed included) and delete the rest. A failure here never
+  # fails the deploy.
+  registry-cleanup:
+    name: Keep the 5 newest images in GHCR
+    needs: [deploy, smoke]
+    runs-on: [ self-hosted, i2hub ]
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      packages: write
+    steps:
+      - name: Backend images
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: iihub_project/backend
+          package-type: container
+          min-versions-to-keep: 5
 
-          # A bare 255 says only that publickey failed - not whether the runner
-          # offered a key the box has actually been given. Print the half that
-          # has to be on the box, so the fix is one paste. (On the Google Cloud
-          # VM keys are managed through the instance's SSH keys metadata, not by
-          # editing authorized_keys by hand - the agent rewrites that file.)
-          echo ""
-          echo "::error::SSH auth failed. Add this public key to the VM's SSH keys for ${SSH_USER} on ${SSH_HOST}, then re-run."
-          echo ""
-          echo "================= PUBLIC KEY ================="
-          cat ~/.ssh/id_deploy.pub
-          echo "=============================================="
-          echo "fingerprint: $(ssh-keygen -lf ~/.ssh/id_deploy.pub)"
-          exit 1
-
-      - name: Copy the staging compose file and proxy config
-        id: proxy_config
-        run: |
-          # The secrets file (~/i2hub-staging/.env) is created by hand on the
-          # VM and is never copied or overwritten here.
-          ssh staging 'mkdir -p ~/i2hub-staging'
-
-          # Caddy reads its config once, at startup, and `compose up` only
-          # recreates a container when the SERVICE definition changes - a
-          # changed bind-mounted file does not. So a Caddyfile edit used to be
-          # copied to the box and then silently ignored until someone restarted
-          # the container by hand (an Alt-Svc/HTTP-3 fix sat unloaded like
-          # that). Compare before copying and let the stack step reload Caddy
-          # only when the file really differs, so an ordinary deploy does not
-          # drop TLS connections for nothing. `head -c 64` takes just the hash
-          # and leaves the remote command free of nested quotes, which Windows
-          # ssh silently strips.
-          remote="$(ssh staging 'sha256sum ~/i2hub-staging/Caddyfile 2>/dev/null | head -c 64 || true')"
-          local="$(sha256sum deploy/staging/Caddyfile | head -c 64)"
-          if [ "$remote" = "$local" ]; then changed=false; else changed=true; fi
-          echo "Proxy config changed on the VM: $changed"
-          echo "caddy_changed=$changed" >> "$GITHUB_OUTPUT"
-
-          scp docker-compose.staging.yml deploy/staging/Caddyfile staging:~/i2hub-staging/
-
-      - name: Pull images, migrate, and restart
-        env:
-          API_IMAGE: ${{ needs.preflight.outputs.image_prefix }}/identity-access:${{ needs.preflight.outputs.short_sha }}
-          WEB_IMAGE: ${{ needs.preflight.outputs.image_prefix }}/web:${{ needs.preflight.outputs.short_sha }}
-          CADDY_CHANGED: ${{ steps.proxy_config.outputs.caddy_changed }}
-        run: |
-          # Quoted heredoc: the script text is NOT expanded locally, so the
-          # image tags travel literally. They are injected as remote command
-          # prefix variables instead.
-          ssh staging "API_IMAGE='$API_IMAGE' WEB_IMAGE='$WEB_IMAGE' CADDY_CHANGED='$CADDY_CHANGED' bash -s" <<'REMOTE'
-          set -euo pipefail
-          cd ~/i2hub-staging
-
-          echo "--- pulling images ---"
-          docker compose -f docker-compose.staging.yml pull
-
-          echo "--- running migrations ---"
-          # One-off container, so a migration failure stops the deploy here
-          # instead of hiding inside a restart loop.
-          #
-          # -T and </dev/null are required: this script arrives on ssh's stdin
-          # (bash -s), and without them `docker compose run` reads the REST of
-          # the script as its own input - the migration succeeds, then the
-          # "up -d" below silently never runs.
-          docker compose -f docker-compose.staging.yml run --rm -T \
-            identity-access npx prisma migrate deploy < /dev/null
-
-          echo "--- starting the stack ---"
-          docker compose -f docker-compose.staging.yml up -d --remove-orphans
-
-          # `up -d` leaves a container alone when only the CONTENT of a
-          # bind-mounted file changed, so Caddy would keep serving the config
-          # it read at startup. Restart it when - and only when - the file
-          # differs; the health check below catches a config Caddy rejects.
-          if [ "$CADDY_CHANGED" = "true" ]; then
-            echo "--- proxy config changed: reloading Caddy ---"
-            docker compose -f docker-compose.staging.yml restart caddy
-          else
-            echo "--- proxy config unchanged: Caddy left running ---"
-          fi
-
-          echo "--- current images ---"
-          docker compose -f docker-compose.staging.yml images
-          REMOTE
-
-      - name: Wait for the health endpoints
-        env:
-          API_IMAGE: ${{ needs.preflight.outputs.image_prefix }}/identity-access:${{ needs.preflight.outputs.short_sha }}
-          WEB_IMAGE: ${{ needs.preflight.outputs.image_prefix }}/web:${{ needs.preflight.outputs.short_sha }}
-        run: |
-          ssh staging "API_IMAGE='$API_IMAGE' WEB_IMAGE='$WEB_IMAGE' bash -s" <<'REMOTE'
-          set -euo pipefail
-          cd ~/i2hub-staging
-
-          echo "Waiting for the API /health endpoint ..."
-          for i in $(seq 1 30); do
-            if docker compose -f docker-compose.staging.yml exec -T identity-access \
-                 wget -q -O /dev/null http://localhost:4000/health < /dev/null; then
-              echo "API healthy after $i attempt(s)."
-              break
-            fi
-            if [ "$i" -eq 30 ]; then
-              echo "API never became healthy. Last logs:"
-              docker compose -f docker-compose.staging.yml logs --tail=50 identity-access
-              exit 1
-            fi
-            sleep 10
-          done
-
-          echo "Waiting for the web ..."
-          for i in $(seq 1 30); do
-            if docker compose -f docker-compose.staging.yml exec -T web \
-                 wget -q -O /dev/null http://127.0.0.1:3000/ < /dev/null; then
-              echo "Web healthy after $i attempt(s)."
-              break
-            fi
-            if [ "$i" -eq 30 ]; then
-              echo "Web never became healthy. Last logs:"
-              docker compose -f docker-compose.staging.yml logs --tail=50 web
-              exit 1
-            fi
-            sleep 10
-          done
-
-          echo "Deployed: $WEB_IMAGE"
-          REMOTE
+      - name: Frontend images
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: iihub_project/frontend
+          package-type: container
+          min-versions-to-keep: 5

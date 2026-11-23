@@ -23,10 +23,10 @@ playwright-report/
 *_data/
 
 # Post attachments stored on disk in development (M2-5-PST-03)
-services/identity-access/var/
+backend/var/
 
 # Prisma generated client
-services/identity-access/src/generated/
+backend/libs/database/generated/
 
 # OS
 .DS_Store

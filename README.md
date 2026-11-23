@@ -28,14 +28,33 @@
    an organisation can sign up with a throw-away address (e.g.
    `name@yopmail.com`) and read the code in its public inbox. Production
    ignores this setting.
-5. Start the API (`services/identity-access`, port 4000) and the web app
-   (`apps/web`, port 3000) with `npm run dev`. Restart the API after any `.env`
+5. Start the API (`backend`, port 4000) and the web app
+   (`frontend/web`, port 3000) with `npm run dev`. Restart the API after any `.env`
    change.
 6. Staging only: new individual accounts get 3 starter credits
    (`SIGNUP_CREDITS`). It is off locally unless you set `SIGNUP_CREDITS=3` in
    your `.env`.
 
 ## Git Workflow
+
+### Testing your work: CI on the server, not your laptop
+
+Laptops do not run the test suites. The I2HUB server does, on every push:
+
+1. Write the code, commit, and push to your branch (`git push origin <your-branch>`).
+2. CI starts by itself: GitHub → **Actions** → **IIHub AEMS CI Pipeline** shows your run.
+3. Read the result. Red: open the failed step, fix, push again. Green: go to the next task.
+
+- It checks only what changed since your branch's last green run (a new branch: since the
+  `development` it was cut from), so most runs take 1–3 minutes; a full run about 4–5.
+- Runs of different people go first come, first served. If you push again while your
+  previous run is still waiting, the waiting one is replaced by your newest push.
+- Every run also checks for secrets in your changes and for vulnerable dependencies.
+- A push that changes only docs, `*.md` files or server scripts starts no CI at all.
+- To re-run or force everything: **Actions** → **IIHub AEMS CI Pipeline** → **Run workflow**,
+  pick your branch under "Use workflow from", tick "Run every check" for a full run.
+- Only commits that passed CI can be deployed to staging.
+
 
 ### Branching Strategy
 - `main` — Production-ready code
@@ -127,8 +146,8 @@ Binding for **all** code in this repo — human or AI contributor, effective 202
 ### Gates before any commit (all must pass)
 
 ```
-npx tsc --noEmit            # 0 errors   (services/identity-access)
-npx oxlint                  # 0 warnings (services/identity-access)
+npx tsc --noEmit            # 0 errors   (backend)
+npx oxlint                  # 0 warnings (backend)
 npm run test                # 100% pass  (REDIS_HOST=localhost + REDIS_PASSWORD set)
 npm audit --audit-level=high  # no new highs vs. documented residuals
 ```
@@ -149,5 +168,5 @@ local run is required before pushing to a milestone branch.
 
 - [Engineering baseline](docs/engineering-baseline.md) — the scale envelope and the rules every change follows.
 - [India privacy baseline](docs/legal/india-privacy-baseline.md) — the legal duties for features that touch personal data.
-- [Deployment and rollback](docs/deployment-rollback.md) — how staging is deployed and rolled back.
+- [Deployment and rollback](docs/runbooks/deployment-rollback.md) — how staging is deployed and rolled back.
 - The Sprint 1 to 3 and Milestone 1 summaries were removed from the tree; they are in git history.

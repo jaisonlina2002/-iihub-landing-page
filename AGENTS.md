@@ -59,8 +59,16 @@ feature" in the pull request. In short:
 
 ## Repo conventions
 
-- Backend: `services/identity-access` (NestJS + Prisma + Redis). Web:
-  `apps/web` (Next.js).
+- Backend: `backend` (NestJS + Prisma + Redis). Web:
+  `frontend/web` (Next.js); `frontend/shared` (code for web and the phone app);
+  `frontend/mobile` (phone app, later). Servers: `infra/` (compose, proxy, gateway, server
+  scripts). Containers: proxy, gateway, web, core (role `http`), async (role
+  `worker`), processor, clamav, postgres, mongo, redis; content and search later.
+  One backend image; `APP_ROLE` (`backend/libs/common/app-role.ts`) picks the
+  role, and every background worker must check `runsBackgroundWork()`.
+- Every folder people navigate into has a `README.md`: what the folder is for
+  and what is inside. Update it when you add, move or remove files; CI
+  (`scripts/check-readmes.mjs`) fails if one is missing.
 - Tests need `NODE_OPTIONS=--experimental-vm-modules` for the backend.
 - Web gates: `npx tsc --noEmit`, `npx jest`, `next lint`.
 - Money and post-visibility rules each live in **one** function — change them

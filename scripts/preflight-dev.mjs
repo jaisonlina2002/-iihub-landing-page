@@ -27,7 +27,7 @@ if (dep.status !== 0) process.exit(dep.status ?? 1);
 // 2. Docker app containers run on their own host ports (:3100/:4100), so they
 //    can coexist with host mode. Only inform the user - never stop them.
 // ---------------------------------------------------------------------------
-const APP_SERVICES = ['identity-access', 'web'];
+const APP_SERVICES = ['core', 'web'];
 const dockerVer = run('docker', ['version', '--format', '{{.Server.Version}}']);
 if (dockerVer.status === 0) {
   const ps = run('docker', ['compose', 'ps', '--format', '{{.Service}} {{.State}}']);
@@ -101,8 +101,8 @@ if (!allFree) {
 // ---------------------------------------------------------------------------
 if (!existsSync(join(root, '.env')))
   warn('no root .env found - copy .env.example if you want docker-compose defaults.');
-if (!existsSync(join(root, 'services', 'identity-access', '.env')))
-  warn('no services/identity-access/.env found - the API may fail to connect to postgres/redis.');
+if (!existsSync(join(root, 'backend', '.env')))
+  warn('no backend/.env found - the API may fail to connect to postgres/redis.');
 
 log(`ready - starting web on :3000 and api on :4000`);
 console.log('');
