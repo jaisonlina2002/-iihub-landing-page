@@ -87,6 +87,49 @@ describe('OpenSearchClient', () => {
     ]);
   });
 
+  it('moves an existing alias onto the current versioned index when it points elsewhere', async () => {
+    const fake = requesterReturning(
+      { status: 200, body: JSON.stringify({ 'i2hub-people': { 'i2hub-people-v1': { is_write_index: true } } }) },
+      { status: 200, body: JSON.stringify({ 'i2hub-people': { 'i2hub-people-v1': { is_write_index: true } } }) },
+      { status: 200, body: JSON.stringify({ acknowledged: true }) },
+    );
+    const client = new OpenSearchClient(config, fake.requester);
+
+    await client.ensureAlias('i2hub-people', 'i2hub-people-v2');
+
+    expect(fake.calls.map((c) => c.method + ' ' + c.path)).toEqual(['HEAD /_alias/i2hub-people', 'GET /_alias/i2hub-people', 'POST /_aliases']);
+    expect(JSON.parse(fake.calls[2]!.body!)).toEqual({
+      actions: [
+        { remove: { index: 'i2hub-people-v1', alias: 'i2hub-people' } },
+        { add: { index: 'i2hub-people-v2', alias: 'i2hub-people', is_write_index: true } },
+      ],
+    });
+  });
+
+  it('keeps an alias that already points at the current versioned index', async () => {
+    const fake = requesterReturning(
+      { status: 200, body: JSON.stringify({ 'i2hub-people': { 'i2hub-people-v2': { is_write_index: true } } }) },
+      { status: 200, body: JSON.stringify({ 'i2hub-people': { 'i2hub-people-v2': { is_write_index: true } } }) },
+    );
+    const client = new OpenSearchClient(config, fake.requester);
+
+    await client.ensureAlias('i2hub-people', 'i2hub-people-v2');
+
+    expect(fake.calls.map((c) => c.method + ' ' + c.path)).toEqual(['HEAD /_alias/i2hub-people', 'GET /_alias/i2hub-people']);
+  });
+
+  it('creates a missing alias', async () => {
+    const fake = requesterReturning(
+      { status: 404, body: '' },
+      { status: 200, body: '{"acknowledged":true}' },
+    );
+    const client = new OpenSearchClient(config, fake.requester);
+
+    await client.ensureAlias('i2hub-people', 'i2hub-people-v2');
+
+    expect(fake.calls.map((c) => c.method + ' ' + c.path)).toEqual(['HEAD /_alias/i2hub-people', 'POST /_aliases']);
+  });
+
   it('sends one NDJSON bulk with external versioning', async () => {
     const fake = requesterReturning({
       status: 200,
