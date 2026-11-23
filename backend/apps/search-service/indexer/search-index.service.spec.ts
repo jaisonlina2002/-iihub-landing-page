@@ -25,6 +25,8 @@ function setup() {
   bulk.mockResolvedValue({ indexed: 0, deleted: 0, conflicts: 0 });
   const ensureIndex = jest.fn<(name: string, definition: unknown) => Promise<unknown>>();
   ensureIndex.mockResolvedValue(undefined);
+  const ensureAlias = jest.fn<(alias: string, index: string) => Promise<unknown>>();
+  ensureAlias.mockResolvedValue(undefined);
   const ensureClusterSettings = jest.fn<() => Promise<void>>();
   ensureClusterSettings.mockResolvedValue(undefined);
   const ensureIndexTemplates = jest.fn<() => Promise<void>>();
@@ -33,6 +35,7 @@ function setup() {
     indexPrefix: 'iihub',
     bulk,
     ensureIndex,
+    ensureAlias,
     ensureClusterSettings,
     ensureIndexTemplates,
   } as unknown as OpenSearchClient;
@@ -45,6 +48,7 @@ function setup() {
     institutionFind,
     bulk,
     ensureIndex,
+    ensureAlias,
     ensureClusterSettings,
     ensureIndexTemplates,
   };
@@ -78,8 +82,8 @@ function operations(bulk: jest.Mock): OpenSearchBulkOperation[] {
 }
 
 describe('SearchIndexService', () => {
-  it('applies cluster settings, templates, and creates the three versioned indices', async () => {
-    const { service, ensureIndex, ensureClusterSettings, ensureIndexTemplates } = setup();
+  it('applies cluster settings, templates, and creates the three versioned indices and aliases', async () => {
+    const { service, ensureIndex, ensureAlias, ensureClusterSettings, ensureIndexTemplates } = setup();
 
     await service.ensureIndices();
 
@@ -90,6 +94,9 @@ describe('SearchIndexService', () => {
       'iihub-posts-v1',
       'iihub-organisations-v1',
     ]);
+    expect(ensureAlias).toHaveBeenCalledWith('iihub-people', 'iihub-people-v1');
+    expect(ensureAlias).toHaveBeenCalledWith('iihub-posts', 'iihub-posts-v1');
+    expect(ensureAlias).toHaveBeenCalledWith('iihub-organisations', 'iihub-organisations-v1');
   });
 
   it('indexes a public person from the current row', async () => {

@@ -11,7 +11,7 @@ const baseEnv = {
   NATS_URL: 'nats://nats:4222',
 };
 
-function setup() {
+function setup(dlq?: any) {
   const applyBatch = jest.fn<(events: unknown) => Promise<unknown>>();
   applyBatch.mockResolvedValue({ events: 1, unique: 1, indexed: 1, deleted: 0, ignored: 0 });
   const index = { applyBatch } as unknown as SearchIndexService;
@@ -19,7 +19,7 @@ function setup() {
   const metrics = { recordIndex } as unknown as SearchMetricsService;
   const client = { isEnabled: () => true } as unknown as OpenSearchClient;
 
-  return { worker: new SearchIndexerWorker(index, metrics, client), applyBatch, recordIndex };
+  return { worker: new SearchIndexerWorker(index, metrics, client, dlq), applyBatch, recordIndex };
 }
 
 function message(value: unknown, deliveryCount = 1) {
@@ -96,5 +96,23 @@ describe('SearchIndexerWorker.handleMessages', () => {
     expect(retry.nak).toHaveBeenCalledWith(5_000);
     expect(last.term).toHaveBeenCalledWith('search-index-failed');
     expect(recordIndex).toHaveBeenCalledWith('failed', 2);
+  });
+
+  it('enqueues to DLQ and acks on final delivery failure when DLQ is configured', async () => {
+    const dlq = { enqueue: jest.fn<(input: unknown) => Promise<void>>().mockResolvedValue(undefined) };
+    const { worker, applyBatch, recordIndex } = setup(dlq);
+    applyBatch.mockRejectedValueOnce(new Error('engine down'));
+    const last = message({ subject: 'i2hub.profile.profile.updated.v1', payload: { userId: 'x' } }, SEARCH_INDEXER_MAX_DELIVER);
+
+    await worker.handleMessages([last]);
+
+    expect(dlq.enqueue).toHaveBeenCalledWith(expect.objectContaining({
+      subject: 'i2hub.profile.profile.updated.v1',
+      attempts: SEARCH_INDEXER_MAX_DELIVER,
+      error: 'engine down',
+    }));
+    expect(last.ack).toHaveBeenCalled();
+    expect(last.term).not.toHaveBeenCalled();
+    expect(recordIndex).toHaveBeenCalledWith('failed', 1);
   });
 });

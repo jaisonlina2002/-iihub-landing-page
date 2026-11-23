@@ -125,6 +125,37 @@ export class OpenSearchClient {
     throw new OpenSearchUnavailableError(`OpenSearch index create returned HTTP ${response.status}.`);
   }
 
+  /** Ensures an alias points at the current index. Does not move an alias that already points elsewhere. */
+  async ensureAlias(alias: string, index: string): Promise<void> {
+    const head = await this.call('HEAD', `/_alias/${encodeURIComponent(alias)}`, undefined, this.config?.timeoutMs ?? 2_000);
+    if (head.status === 200) return;
+    if (head.status !== 404) throw new OpenSearchUnavailableError(`OpenSearch alias check returned HTTP ${head.status}.`);
+    const body = JSON.stringify({ actions: [{ add: { index, alias, is_write_index: true } }] });
+    const response = await this.call('POST', '/_aliases', body, this.config?.timeoutMs ?? 2_000);
+    if (response.status === 200) {
+      this.logger.log(`search.alias.created ${alias}->${index}`);
+      return;
+    }
+    // Race: another worker created it.
+    if (response.status === 400 && response.body.includes('resource_already_exists_exception')) return;
+    throw new OpenSearchUnavailableError(`OpenSearch alias create returned HTTP ${response.status}.`);
+  }
+
+  /** Atomically swaps an alias from old index to new index. */
+  async swapAlias(alias: string, fromIndex: string, toIndex: string): Promise<void> {
+    const body = JSON.stringify({
+      actions: [
+        { remove: { index: fromIndex, alias } },
+        { add: { index: toIndex, alias, is_write_index: true } },
+      ],
+    });
+    const response = await this.call('POST', '/_aliases', body, this.config?.timeoutMs ?? 2_000);
+    if (response.status !== 200) {
+      throw new OpenSearchUnavailableError(`OpenSearch alias swap returned HTTP ${response.status}.`);
+    }
+    this.logger.log(`search.alias.swapped ${alias} ${fromIndex}->${toIndex}`);
+  }
+
   private async ensureMappings(name: string, mappings: unknown): Promise<void> {
     const properties = (mappings as { properties?: unknown })?.properties;
     if (!properties || typeof properties !== 'object') return;
@@ -199,6 +230,26 @@ export class OpenSearchClient {
       throw new OpenSearchUnavailableError(`OpenSearch search returned HTTP ${response.status}.`);
     }
     return parseJson(response.body);
+  }
+
+  /** Fetches documents by id from one index. Missing docs are omitted. */
+  async mget(index: string, ids: string[], timeoutMs = this.config?.timeoutMs ?? 2_000): Promise<Map<string, Record<string, unknown>>> {
+    if (ids.length === 0) return new Map();
+    const response = await this.call(
+      'POST',
+      `/${encodeURIComponent(index)}/_mget`,
+      JSON.stringify({ ids }),
+      timeoutMs,
+    );
+    if (response.status !== 200) {
+      throw new OpenSearchUnavailableError(`OpenSearch mget returned HTTP ${response.status}.`);
+    }
+    const body = parseJson(response.body) as { docs?: Array<{ _id?: string; found?: boolean; _source?: Record<string, unknown> }> };
+    const out = new Map<string, Record<string, unknown>>();
+    for (const doc of body.docs ?? []) {
+      if (doc.found && doc._id && doc._source) out.set(doc._id, doc._source);
+    }
+    return out;
   }
 
   /**

@@ -20,9 +20,10 @@ function setup() {
   } as unknown as PrismaService;
   const bulk = jest.fn<(ops: unknown) => Promise<any>>().mockResolvedValue({ indexed: 0, deleted: 0, conflicts: 0 });
   const ensureIndex = jest.fn<(name: string, def: unknown) => Promise<void>>().mockResolvedValue(undefined);
-  const client = { indexPrefix: 'i2hub', bulk, ensureIndex, isEnabled: () => true } as unknown as OpenSearchClient;
+  const ensureAlias = jest.fn<(alias: string, index: string) => Promise<void>>().mockResolvedValue(undefined);
+  const client = { indexPrefix: 'i2hub', bulk, ensureIndex, ensureAlias, isEnabled: () => true } as unknown as OpenSearchClient;
   const service = new SearchBackfillService(prisma, client);
-  return { service, userFindMany, postFindMany, orgFindMany, instFindMany, bulk, ensureIndex };
+  return { service, userFindMany, postFindMany, orgFindMany, instFindMany, bulk, ensureIndex, ensureAlias };
 }
 
 describe('SearchBackfillService', () => {
