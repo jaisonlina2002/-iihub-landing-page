@@ -125,10 +125,21 @@ export class OpenSearchClient {
     throw new OpenSearchUnavailableError(`OpenSearch index create returned HTTP ${response.status}.`);
   }
 
-  /** Ensures an alias points at the current index. Does not move an alias that already points elsewhere. */
+  /**
+   * Points the alias at the current versioned index: creates the alias when it
+   * is missing, moves it when it still points at an older version (a rebuild
+   * builds the new versioned index next to the old one, backfills it, and swaps
+   * the alias - see docs/search/search-ops.md), and leaves it untouched when it
+   * already points at the requested index.
+   */
   async ensureAlias(alias: string, index: string): Promise<void> {
     const head = await this.call('HEAD', `/_alias/${encodeURIComponent(alias)}`, undefined, this.config?.timeoutMs ?? 2_000);
-    if (head.status === 200) return;
+    if (head.status === 200) {
+      const current = await this.aliasTarget(alias);
+      if (current === index) return;
+      await this.swapAlias(alias, current ?? index, index);
+      return;
+    }
     if (head.status !== 404) throw new OpenSearchUnavailableError(`OpenSearch alias check returned HTTP ${head.status}.`);
     const body = JSON.stringify({ actions: [{ add: { index, alias, is_write_index: true } }] });
     const response = await this.call('POST', '/_aliases', body, this.config?.timeoutMs ?? 2_000);
@@ -154,6 +165,17 @@ export class OpenSearchClient {
       throw new OpenSearchUnavailableError(`OpenSearch alias swap returned HTTP ${response.status}.`);
     }
     this.logger.log(`search.alias.swapped ${alias} ${fromIndex}->${toIndex}`);
+  }
+
+  /** The versioned index an existing alias points at, or null when it does not. */
+  private async aliasTarget(alias: string): Promise<string | null> {
+    const response = await this.call('GET', `/_alias/${encodeURIComponent(alias)}`, undefined, this.config?.timeoutMs ?? 2_000);
+    if (response.status !== 200) throw new OpenSearchUnavailableError(`OpenSearch alias read returned HTTP ${response.status}.`);
+    const parsed = parseJson(response.body) as Record<string, Record<string, unknown>>;
+    const indexes = parsed[alias];
+    if (!indexes) return null;
+    const first = Object.keys(indexes)[0];
+    return first ?? null;
   }
 
   private async ensureMappings(name: string, mappings: unknown): Promise<void> {
