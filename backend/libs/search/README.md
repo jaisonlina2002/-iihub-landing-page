@@ -7,7 +7,7 @@ The OpenSearch client and its settings. The engine holds a copy of the public se
 | Name | What it is |
 |---|---|
 | `opensearch.config.ts` | `openSearchConfig()`: reads `OPENSEARCH_*` once at start-up and returns `null` when the engine is off. Validates URLs, credentials, timeouts, the circuit settings and the index prefix. |
-| `opensearch.client.ts` | `OpenSearchClient`: a small HTTP client for health, index creation and bulk writes, with `external_gte` versioning and a circuit breaker. It never logs a document, a password or a query. |
+| `opensearch.client.ts` | `OpenSearchClient`: a small HTTP client for health, cluster/index settings, index creation and bulk writes, with `external_gte` versioning and a circuit breaker. It never logs a document, a password or a query. |
 | `search.module.ts` | Global Nest module that provides the one client per process. |
 
 Tests: `opensearch.config.spec.ts` and `opensearch.client.spec.ts`.
@@ -25,6 +25,7 @@ Tests: `opensearch.config.spec.ts` and `opensearch.client.spec.ts`.
 | `OPENSEARCH_COOLDOWN_MS` | `30000` | How long an open circuit refuses calls. |
 | `OPENSEARCH_TLS_INSECURE` | `false` | Skip certificate verification. Staging's demo certificate needs this; production must not. |
 | `OPENSEARCH_CA_PATH` | unset | PEM file for a private CA. |
+| `OPENSEARCH_REPLICAS` | `1` | Replica count for each search index and internal/plugin index templates. Single-node staging uses `0`. |
 
 The client is private: OpenSearch has no published port on staging and no gateway route. Only `core` and `async` join `search-net`.
 

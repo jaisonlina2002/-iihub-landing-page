@@ -25,7 +25,17 @@ function setup() {
   bulk.mockResolvedValue({ indexed: 0, deleted: 0, conflicts: 0 });
   const ensureIndex = jest.fn<(name: string, definition: unknown) => Promise<unknown>>();
   ensureIndex.mockResolvedValue(undefined);
-  const client = { indexPrefix: 'iihub', bulk, ensureIndex } as unknown as OpenSearchClient;
+  const ensureClusterSettings = jest.fn<() => Promise<void>>();
+  ensureClusterSettings.mockResolvedValue(undefined);
+  const ensureIndexTemplates = jest.fn<() => Promise<void>>();
+  ensureIndexTemplates.mockResolvedValue(undefined);
+  const client = {
+    indexPrefix: 'iihub',
+    bulk,
+    ensureIndex,
+    ensureClusterSettings,
+    ensureIndexTemplates,
+  } as unknown as OpenSearchClient;
 
   return {
     service: new SearchIndexService(prisma, client),
@@ -35,6 +45,8 @@ function setup() {
     institutionFind,
     bulk,
     ensureIndex,
+    ensureClusterSettings,
+    ensureIndexTemplates,
   };
 }
 
@@ -66,11 +78,13 @@ function operations(bulk: jest.Mock): OpenSearchBulkOperation[] {
 }
 
 describe('SearchIndexService', () => {
-  it('creates the three versioned indices', async () => {
-    const { service, ensureIndex } = setup();
+  it('applies cluster settings, templates, and creates the three versioned indices', async () => {
+    const { service, ensureIndex, ensureClusterSettings, ensureIndexTemplates } = setup();
 
     await service.ensureIndices();
 
+    expect(ensureClusterSettings).toHaveBeenCalledTimes(1);
+    expect(ensureIndexTemplates).toHaveBeenCalledTimes(1);
     expect(ensureIndex.mock.calls.map((call) => call[0])).toEqual([
       'iihub-people-v1',
       'iihub-posts-v1',

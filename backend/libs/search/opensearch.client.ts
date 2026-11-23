@@ -135,6 +135,42 @@ export class OpenSearchClient {
   }
 
   /**
+   * Disables query insights. It stores query text, which must never be stored.
+   * Applied on start so a fresh cluster gets the same safe setting.
+   */
+  async ensureClusterSettings(): Promise<void> {
+    const body = JSON.stringify({
+      persistent: {
+        'search.insights.top_queries.latency.enabled': false,
+        'search.insights.top_queries.cpu.enabled': false,
+        'search.insights.top_queries.memory.enabled': false,
+      },
+    });
+    const response = await this.call('PUT', '/_cluster/settings', body, this.config?.timeoutMs ?? 2_000);
+    if (response.status !== 200) {
+      throw new OpenSearchUnavailableError(`OpenSearch cluster settings returned HTTP ${response.status}.`);
+    }
+  }
+
+  /**
+   * Internal/plugin indexes (audit logs, top queries) must follow the same
+   * replica setting as the search indexes so a single-node staging cluster
+   * stays green.
+   */
+  async ensureIndexTemplates(): Promise<void> {
+    const replicas = this.config?.replicas ?? 1;
+    const body = JSON.stringify({
+      index_patterns: ['security-auditlog-*', 'top_queries-*', '.opendistro-*', '.opensearch-*', '.plugins-*'],
+      priority: 10,
+      template: { settings: { number_of_replicas: replicas } },
+    });
+    const response = await this.call('PUT', '/_index_template/i2hub-internal-replicas', body, this.config?.timeoutMs ?? 2_000);
+    if (response.status !== 200) {
+      throw new OpenSearchUnavailableError(`OpenSearch index template returned HTTP ${response.status}.`);
+    }
+  }
+
+  /**
    * Applies a batch as one bulk request. `external_gte` makes a repeated or
    * out-of-order write harmless: an older document never replaces a newer one.
    */

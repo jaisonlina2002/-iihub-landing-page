@@ -142,4 +142,36 @@ describe('OpenSearchClient', () => {
     const fake = requesterReturning({ status: 200, body: '{"status":"yellow"}' });
     await expect(new OpenSearchClient(config, fake.requester).health()).resolves.toEqual({ status: 'yellow' });
   });
+
+  it('disables query insights cluster settings on start', async () => {
+    const fake = requesterReturning({ status: 200, body: '{"acknowledged":true}' });
+    const client = new OpenSearchClient(config, fake.requester);
+
+    await client.ensureClusterSettings();
+
+    expect(fake.calls).toHaveLength(1);
+    expect(fake.calls[0]).toMatchObject({ method: 'PUT', path: '/_cluster/settings' });
+    expect(JSON.parse(fake.calls[0]!.body!)).toEqual({
+      persistent: {
+        'search.insights.top_queries.latency.enabled': false,
+        'search.insights.top_queries.cpu.enabled': false,
+        'search.insights.top_queries.memory.enabled': false,
+      },
+    });
+  });
+
+  it('creates an internal index template with the configured replica count', async () => {
+    const fake = requesterReturning({ status: 200, body: '{"acknowledged":true}' });
+    const client = new OpenSearchClient({ ...config, replicas: 0 }, fake.requester);
+
+    await client.ensureIndexTemplates();
+
+    expect(fake.calls).toHaveLength(1);
+    expect(fake.calls[0]).toMatchObject({ method: 'PUT', path: '/_index_template/i2hub-internal-replicas' });
+    expect(JSON.parse(fake.calls[0]!.body!)).toEqual({
+      index_patterns: ['security-auditlog-*', 'top_queries-*', '.opendistro-*', '.opensearch-*', '.plugins-*'],
+      priority: 10,
+      template: { settings: { number_of_replicas: 0 } },
+    });
+  });
 });

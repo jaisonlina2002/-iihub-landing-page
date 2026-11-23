@@ -56,8 +56,13 @@ export class SearchIndexService {
     private readonly client: OpenSearchClient,
   ) {}
 
-  /** Creates the three indices when they are missing. Safe on every start. */
+  /**
+   * Creates the search indices when missing and applies safe cluster/index
+   * settings. Safe on every start.
+   */
   async ensureIndices(): Promise<void> {
+    await this.client.ensureClusterSettings();
+    await this.client.ensureIndexTemplates();
     for (const kind of SEARCH_INDEX_KINDS) {
       await this.client.ensureIndex(
         searchIndexName(kind, this.client.indexPrefix),
