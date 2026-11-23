@@ -11,7 +11,7 @@ People: a person's public profile by username, and searching people.
 | `people.service.ts` | Logic for people. `PeopleService`: `profile()` |
 | `profile-access.ts` | Who may see a person's whole profile. |
 
-Tests: 3 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
+Tests: 4 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 
 ## Facts
 

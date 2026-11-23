@@ -18,12 +18,6 @@ export class PeopleController {
     private readonly metrics: SearchMetricsService,
   ) {}
 
-  /** Another person's profile page, by username. */
-  @Get('people/:username')
-  profile(@CurrentSession() session: SessionPrincipal, @Param('username') username: string) {
-    return this.people.profile(session.userId, username);
-  }
-
   /** Typeahead: a few people, organisations and posts. */
   @OptionalAuth()
   @Get(['search/suggest', 'people/search/suggest'])
@@ -68,6 +62,12 @@ export class PeopleController {
       },
       (result) => result.items.length === 0,
     );
+  }
+
+  /** Another person's profile page, by username. */
+  @Get('people/:username')
+  profile(@CurrentSession() session: SessionPrincipal, @Param('username') username: string) {
+    return this.people.profile(session.userId, username);
   }
 
   private async throttle(userId: string | null, ip: string, res: Response, kind: 'suggest' | 'results') {

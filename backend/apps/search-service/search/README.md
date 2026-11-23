@@ -11,4 +11,8 @@ People search: the query, ranking and the request shape.
 | `search.service.spec.ts` | Unit tests for query rules, limits, cursor, and fallback behavior. |
 
 
+## Auth note
+
+Search endpoints use optional auth. A missing token is treated as signed out. An expired or invalid token returns `401` (not anonymous results); the web client should refresh the session and retry.
+
 _Keep this file current when you add, move or remove files here._
