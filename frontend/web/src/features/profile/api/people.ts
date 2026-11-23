@@ -9,6 +9,7 @@ export interface PersonHit {
   avatarUrl: string | null;
   location: string | null;
   personas: string[];
+  headline?: string | null;
 }
 
 /** An organisation or institution in search results. */

@@ -73,6 +73,7 @@ function PersonRow({ person }: { person: PersonHit }) {
           {person.personas.length > 0 ? (
             <span className="block text-[13px] text-ink">{person.personas.map((role) => personaMeta(role).label).join(' · ')}</span>
           ) : null}
+          {person.headline ? <span className="block break-words text-[13px] text-muted">{person.headline}</span> : null}
           <span className="block break-words text-[13px] text-muted">
             {[`@${person.username}`, person.location].filter(Boolean).join(' · ')}
           </span>
