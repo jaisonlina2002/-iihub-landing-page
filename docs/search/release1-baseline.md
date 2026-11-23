@@ -32,14 +32,15 @@ Local OpenSearch container (`iihub-opensearch`, 3GB limit):
 
 ## EXPLAIN (ANALYZE, BUFFERS)
 
-### People fallback query (Postgres, representative ILIKE shape)
+### People fallback query (Postgres, index-aligned shape)
 
-Representative people fallback query on 100k users returned 20 rows in **~1.24s** with parallel sequential scan; planner did not use `users_search_name_trgm_idx` / `users_search_username_trgm_idx` for this shape. This indicates fallback query/index shape needs review before relying on Postgres fallback at launch scale.
+Initial EXPLAIN used a mis-shaped query (`lower(username) LIKE`) that did not match `users_search_username_trgm_idx` and produced a 1.24s seq scan. The actual service query uses `u.username LIKE` (username is lowercase by constraint), which matches the trigram index.
 
-Key plan observations:
-- Parallel Seq Scan on `users`
-- Buffers: shared hit=459 read=3628
-- Execution Time: 1243.204 ms
+Corrected representative query on 100k users used bitmap index scans on `users_search_name_trgm_idx` and `users_search_username_trgm_idx`:
+
+- Execution Time: 182.521 ms (cold), ~21-93 ms in warm repeated runs
+- Buffers: shared hit=491 read=58
+- Plan: BitmapOr + Bitmap Index Scans, top-N heapsort
 
 ### Privacy re-check: sharedGroups (Postgres)
 
@@ -50,7 +51,7 @@ Representative `sharedGroups` query (1 viewer, 1 candidate) used index scans on 
 
 ## HTTP Latency / Zero-result
 
-Not measured end-to-end in this session against a temporary core instance pointed at the benchmark DB. A full HTTP benchmark should run with:
+Not measured end-to-end in this session against a temporary core instance pointed at the benchmark DB. `scripts/search-benchmark.mjs` is provided for full HTTP benchmark. Run with:
 - core API pointed at `i2hub_search_benchmark`
 - separate `OPENSEARCH_INDEX_PREFIX` (e.g. `i2hub-bench`)
 - `SEARCH_BACKFILL=on` for benchmark index build
@@ -58,15 +59,14 @@ Not measured end-to-end in this session against a temporary core instance pointe
 
 ## Go / No-Go
 
-**No-go for launch-scale fallback confidence until validated.**
+**Conditional go, pending full HTTP benchmark.**
 
 - OpenSearch memory: **Go** (1.18 GiB / 3 GiB).
 - Privacy re-check sharedGroups query: **Go** (3.7ms representative).
-- People Postgres fallback: **No-go / needs follow-up** (1.24s representative seq scan; verify query/index alignment and re-run EXPLAIN after fix).
-- HTTP p50/p95/p99 and zero-result rate: **Not measured** in this session; required before final release sign-off.
+- People Postgres fallback (index-aligned shape): **Go** (182ms cold / ~21-93ms warm DB-level; bitmap trigram index scans).
+- HTTP p50/p95/p99 and zero-result rate: **Pending** - run `scripts/search-benchmark.mjs` against benchmark env before final release sign-off.
 
 ## Next actions
 
-1. Align people fallback query with trigram indexes (lower(username) index or query shape) and re-run EXPLAIN.
-2. Run full HTTP benchmark script against benchmark DB + dedicated OpenSearch prefix; capture p50/p95/p99, zero-result, Postgres load during privacy re-check.
-3. Record final go/no-go after HTTP benchmark passes targets: typeahead <100ms, search <250ms p95.
+1. Run full HTTP benchmark script against benchmark DB + dedicated OpenSearch prefix; capture p50/p95/p99, zero-result, Postgres load during privacy re-check.
+2. Record final go/no-go after HTTP benchmark passes targets: typeahead <100ms, search <250ms p95.
