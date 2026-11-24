@@ -1,9 +1,0 @@
-WORK EXPERIENCE
-EXAMPLE SERVICES PVT LTD. | Bangalore, India    NOV 2020 – OCT 2023
-Junior Platform Engineer
-• Built release pipelines for lab equipment
-• Maintained test rigs for networking gear
-• Disabled flaky tests from the regression suite
-
-EDUCATION
-B.Sc in Information Technology | Example College | 2017 - 2020

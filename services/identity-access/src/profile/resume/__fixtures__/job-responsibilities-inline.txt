@@ -1,9 +1,0 @@
-PROFESSIONAL EXPERIENCE
-1. Worked at Example Systems as an Application Engineer.
- (Sep-2021 to
-Dec-2023)
-
-   Job Responsibilities:
-
-• Spent time monitoring production systems and escalating incidents.
-• Handled patching of servers during maintenance windows.
