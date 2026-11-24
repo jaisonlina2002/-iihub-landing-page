@@ -7,12 +7,13 @@ import { PlatformController } from './platform.controller';
 import { PlatformService } from './platform.service';
 
 /**
- * Platform-admin sign-in and organisation review. Prisma and the audit
- * service are global; AuthModule exports the platform token issuer.
+ * The platform super admin's own module: sign-in, organisation/institution
+ * review and the audit trail. Distinct from organisation membership admins,
+ * with its own audience and cookie (i2hub_pa).
  */
 @Module({
   imports: [AuthModule, NotificationsModule, RateLimitModule],
   controllers: [PlatformController],
   providers: [PlatformService],
 })
-export class PlatformModule {}
+export class PlatformAdminModule {}
