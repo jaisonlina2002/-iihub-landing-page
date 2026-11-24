@@ -28,7 +28,7 @@ test('signed-in notification paths', async ({ page }) => {
   await page.getByRole('button', { name: 'Sign In' }).click();
   await expect(page).toHaveURL(/\/feed/);
 
-  await expect(page.locator('button[title="Notifications"]')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Notifications' })).toBeVisible();
 
   for (const path of ['/notifications', '/network', '/search?q=ar', '/settings']) {
     const response = await page.goto(path);
