@@ -107,7 +107,7 @@ export class ResumeService {
       kind = extracted.kind;
     } catch (error) {
       this.logger.warn(
-        `resume.parse.unreadable reason=${(error as Error).message.slice(0, 80)} kind=${kindLog} bytes=${bytes} ms=${Date.now() - startedAt}`,
+        `resume.parse.unreadable kind=${kindLog} bytes=${bytes} ms=${Date.now() - startedAt}`,
       );
       throw error;
     }
@@ -116,7 +116,7 @@ export class ResumeService {
       fields = parseResumeText(text);
     } catch (error) {
       this.logger.error(
-        `resume.parse.error kind=${kind} bytes=${bytes} ms=${Date.now() - startedAt} message=${(error as Error).message.slice(0, 200)}`,
+        `resume.parse.error kind=${kind} bytes=${bytes} ms=${Date.now() - startedAt}`,
       );
       throw error;
     }

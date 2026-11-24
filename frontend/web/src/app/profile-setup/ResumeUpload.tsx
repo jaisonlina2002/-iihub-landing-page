@@ -3,9 +3,7 @@
 import { useRef, useState, type DragEvent } from "react";
 import { RESUME_DOWNLOAD_URL, type StoredResume } from "@/features/profile/api/profileSetup";
 import { displayMessage } from "@shared/api/user-message";
-
-const MAX_BYTES = 5 * 1024 * 1024;
-const ACCEPTED = /\.(pdf|docx|txt)$/i;
+import { RESUME_ACCEPT, validateResumeFile } from "@/features/profile/resume";
 
 export interface ResumeOutcome {
   /** What was filled, as a sentence fragment ("2 jobs, 8 skills"). */
@@ -27,6 +25,7 @@ interface ResumeUploadProps {
 
 type State =
   | { kind: "idle" }
+  | { kind: "validating"; name: string }
   | { kind: "reading"; name: string }
   | { kind: "done"; name: string; outcome: ResumeOutcome }
   | { kind: "error"; message: string };
@@ -43,30 +42,22 @@ export default function ResumeUpload({
   onRemove,
 }: ResumeUploadProps) {
   const input = useRef<HTMLInputElement>(null);
+  const readingRef = useRef(false);
   const [state, setState] = useState<State>({ kind: "idle" });
   const [dragging, setDragging] = useState(false);
 
   async function handle(file: File | undefined) {
-    if (!file) return;
+    if (!file || readingRef.current) return;
 
-    if (!ACCEPTED.test(file.name)) {
-      setState({
-        kind: "error",
-        message:
-          "Upload a PDF, Word (.docx) or text file. For an older .doc, save it as PDF or .docx first.",
-      });
-      return;
-    }
-    if (file.size > MAX_BYTES) {
-      setState({
-        kind: "error",
-        message: "That file is too large. Choose one under 5 MB.",
-      });
-      return;
-    }
-
-    setState({ kind: "reading", name: file.name });
+    readingRef.current = true;
+    setState({ kind: "validating", name: file.name });
     try {
+      const problem = await validateResumeFile(file);
+      if (problem) {
+        setState({ kind: "error", message: problem });
+        return;
+      }
+      setState({ kind: "reading", name: file.name });
       const outcome = await onFile(file);
       setState({ kind: "done", name: file.name, outcome });
     } catch (error) {
@@ -76,6 +67,7 @@ export default function ResumeUpload({
           displayMessage(error, "We could not read that file. Please try again."),
       });
     } finally {
+      readingRef.current = false;
       // Lets the same file be chosen again.
       if (input.current) input.current.value = "";
     }
@@ -100,7 +92,7 @@ export default function ResumeUpload({
     }
   }
 
-  const reading = state.kind === "reading";
+  const reading = state.kind === "reading" || state.kind === "validating";
 
   return (
     <section
@@ -132,8 +124,8 @@ export default function ResumeUpload({
             Fill your profile from your resume
           </p>
           <p className="text-xs text-slate-600">
-            Upload a PDF or Word file and we will add your education, work,
-            skills and more. Drop it here or choose a file.
+            Upload a Word file to suggest education, work, skills and
+            more. PDF uploads are temporarily unavailable.
           </p>
         </div>
 
@@ -165,7 +157,7 @@ export default function ResumeUpload({
                   d="M4 12a8 8 0 018-8v8H4z"
                 />
               </svg>
-              Reading…
+              {state.kind === "validating" ? "Validating…" : "Reading…"}
             </>
           ) : state.kind === "done" || stored ? (
             "Replace resume"
@@ -177,18 +169,19 @@ export default function ResumeUpload({
         <input
           ref={input}
           type="file"
-          accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+          accept={RESUME_ACCEPT}
           className="sr-only"
           tabIndex={-1}
           aria-label="Upload your resume"
+          disabled={reading}
           onChange={(event) => void handle(event.target.files?.[0])}
         />
       </div>
 
       <div aria-live="polite">
-        {state.kind === "reading" ? (
+        {state.kind === "reading" || state.kind === "validating" ? (
           <p className="mt-3 text-xs font-medium text-slate-600">
-            Reading {state.name}…
+            {state.kind === "validating" ? "Checking" : "Uploading and reading"} {state.name}…
           </p>
         ) : null}
 
@@ -208,8 +201,8 @@ export default function ResumeUpload({
             className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800"
           >
             We could not read any profile details from {state.name}, so
-            your resume-based details are empty. Review each step before
-            continuing.
+            your existing profile details were not changed. Review each step
+            before continuing.
           </p>
         ) : null}
 
@@ -247,6 +240,7 @@ export default function ResumeUpload({
           <button
             type="button"
             onClick={() => void remove()}
+            disabled={reading}
             className="font-semibold text-rose-600 underline-offset-2 hover:underline"
           >
             Remove

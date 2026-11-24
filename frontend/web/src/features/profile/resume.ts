@@ -2,7 +2,12 @@ import type { ParsedResume } from './api/profileSetup';
 import {
   emptyEducation,
   emptyExperience,
+  EDUCATION_LEVELS,
+  isEducationBlank,
+  isExperienceBlank,
   levelFromApi,
+  validateEducation,
+  validateExperience,
   type EducationFields,
   type ExperienceFields,
   type MonthYear,
@@ -11,14 +16,8 @@ import {
 /**
  * Putting what a resume contains into the form.
  *
- * Applying a resume REPLACES the sections a resume can fill, always:
- * education, experience, skills and languages become exactly what this resume
- * says, so a re-upload never leaves the old entries behind and uploading the
- * same resume twice is idempotent. Single fields the resume carries
- * (location, about, links) are replaced by the parsed value when present and
- * otherwise left alone; everything else the person typed (personas, username,
- * certifications, …) is not touched at all. De-duplication is the safety net
- * for a resume that lists the same thing twice.
+ * Suggestions fill empty fields and append new entries without replacing
+ * existing profile data. Duplicate suggestions are ignored.
  */
 
 export interface ProfileDraft {
@@ -54,18 +53,50 @@ export const LIMITS = {
   LANGUAGES: 15,
 } as const;
 
+export const RESUME_MAX_BYTES = 5 * 1024 * 1024;
+export const RESUME_ACCEPT = '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+/** Client-side feedback only; the server repeats and extends these checks. */
+export async function validateResumeFile(file: File): Promise<string | null> {
+  const extension = file.name.toLowerCase().match(/\.(pdf|docx)$/)?.[1];
+  if (!extension) return 'Upload a PDF or Word (.docx) file.';
+  if (!file.size) return 'That file is empty.';
+  if (file.size > RESUME_MAX_BYTES) return 'That file is larger than 5 MB.';
+
+  const mime = file.type.split(';')[0].trim().toLowerCase();
+  const accepted = extension === 'pdf'
+    ? ['application/pdf', 'application/x-pdf', 'application/force-download', 'application/octet-stream']
+    : ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/octet-stream'];
+  if (mime && !accepted.includes(mime)) return 'The file type does not match its extension.';
+
+  const bytes = await new Promise<Uint8Array>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (reader.result instanceof ArrayBuffer) resolve(new Uint8Array(reader.result));
+      else reject(new Error('Could not read the file. Please try again.'));
+    };
+    reader.onerror = () => reject(new Error('Could not read the file. Please try again.'));
+    reader.onabort = () => reject(new Error('File reading was cancelled. Please try again.'));
+    reader.readAsArrayBuffer(file.slice(0, 5));
+  });
+  const signature = extension === 'pdf' ? [0x25, 0x50, 0x44, 0x46, 0x2d] : [0x50, 0x4b, 0x03, 0x04];
+  return signature.every((value, index) => bytes[index] === value)
+    ? null
+    : 'The file content does not match its extension.';
+}
+
 const monthYear = (year?: number, month?: number): MonthYear => ({
   year: year ? String(year) : '',
   month: year && month ? String(month) : '',
 });
 
-/** First occurrence wins, keyed on a trimmed, case-insensitive key. */
-function uniqueBy<T>(items: T[], keyOf: (item: T) => string, cap: number): T[] {
-  const seen = new Set<string>();
-  const out: T[] = [];
+function appendUnique<T>(existing: T[], items: T[], keyOf: (item: T) => string, cap: number): T[] {
+  const normalize = (item: T) => keyOf(item).trim().toLowerCase().replace(/\s+/g, ' ');
+  const seen = new Set(existing.map(normalize));
+  const out = [...existing];
   for (const item of items) {
     if (out.length >= cap) break;
-    const key = keyOf(item).trim().toLowerCase().replace(/\s+/g, ' ');
+    const key = normalize(item);
     if (!key || seen.has(key)) continue;
     seen.add(key);
     out.push(item);
@@ -75,8 +106,8 @@ function uniqueBy<T>(items: T[], keyOf: (item: T) => string, cap: number): T[] {
 
 /**
  * Applies a parsed resume to the form. One code path for the setup screen and
- * the profile editor: the resume-derived lists are replaced by what this
- * resume says, so a repeat upload is idempotent.
+ * the profile editor. Existing entries are retained, and repeat uploads are
+ * idempotent.
  */
 export function mergeResume(
   start: ProfileDraft,
@@ -91,46 +122,41 @@ export function mergeResume(
     details: 0,
   };
 
-  const next: ProfileDraft = {
-    ...current,
-    skills: [],
-    languages: [],
-    education: [],
-    experience: [],
-  };
+  const next: ProfileDraft = { ...current };
 
-  // Single fields: replaced by the parsed value when the resume carries one,
-  // otherwise kept. Nothing here appends, so a repeat upload is idempotent.
-  const replaceText = (key: 'location' | 'about' | 'linkedin' | 'portfolio') => {
+  const fillText = (key: 'location' | 'about' | 'linkedin' | 'portfolio') => {
     const value = parsed[key]?.trim();
-    if (value && value !== next[key]) {
+    if (value && !next[key].trim()) {
       next[key] = value;
       filled.details += 1;
     }
   };
-  replaceText('location');
-  replaceText('about');
-  replaceText('linkedin');
-  replaceText('portfolio');
+  fillText('location');
+  fillText('about');
+  fillText('linkedin');
+  fillText('portfolio');
 
-  // Lists: the parsed value is the whole list.
-  const skills = uniqueBy(
+  next.skills = appendUnique(
+    current.skills,
     parsed.skills.map((s) => s.trim().replace(/\s+/g, ' ')).filter(Boolean),
     (skill) => skill,
     LIMITS.SKILLS,
   );
-  next.skills = skills;
-  filled.skills = skills.length;
+  filled.skills = next.skills.length - current.skills.length;
 
-  const languages = uniqueBy(
+  const existingLanguages = current.languages.filter((language) => language.name.trim());
+  const languages = appendUnique(
+    existingLanguages,
     parsed.languages.filter((l) => l.name.trim()),
     (l) => l.name,
     LIMITS.LANGUAGES,
   );
-  next.languages = languages;
-  filled.languages = languages.length;
+  filled.languages = languages.length - existingLanguages.length;
+  next.languages = filled.languages ? languages : current.languages;
 
-  next.education = uniqueBy(
+  const existingEducation = current.education.filter((entry) => !isEducationBlank(entry) || entry.page);
+  const education = appendUnique(
+    existingEducation,
     parsed.education
       .filter((item) => item.institution.trim())
       .map((item) => ({
@@ -142,14 +168,23 @@ export function mergeResume(
         start: monthYear(item.startYear, item.startMonth),
         end: monthYear(item.endYear, item.endMonth),
         current: Boolean(item.startYear) && !item.endYear,
-      })),
+      }))
+      .filter((entry) =>
+        EDUCATION_LEVELS.some((level) => level === entry.level) &&
+        Object.keys(validateEducation(entry)).length === 0,
+      ),
     // De-duplicate on place + start year, the same key pair the form uses.
     (entry) => `${entry.institution}|${entry.start.year}`,
     LIMITS.ENTRIES,
   );
-  filled.education = next.education.length;
+  filled.education = education.length - existingEducation.length;
+  next.education = filled.education ? education : current.education;
 
-  next.experience = uniqueBy(
+  const existingExperience = current.experience.filter(
+    (entry) => !isExperienceBlank(entry) || entry.page || entry.projects?.length,
+  );
+  const experience = appendUnique(
+    existingExperience,
     parsed.experience
       .filter((item) => item.organisation.trim() || item.title.trim())
       .map((item) => ({
@@ -159,11 +194,13 @@ export function mergeResume(
         start: monthYear(item.startYear, item.startMonth),
         end: monthYear(item.endYear, item.endMonth),
         current: Boolean(item.startYear) && !item.endYear,
-      })),
+      }))
+      .filter((entry) => Object.keys(validateExperience(entry)).length === 0),
     (entry) => `${entry.organisation}|${entry.jobTitle}|${entry.start.year}`,
     LIMITS.ENTRIES,
   );
-  filled.experience = next.experience.length;
+  filled.experience = experience.length - existingExperience.length;
+  next.experience = filled.experience ? experience : current.experience;
 
   const total =
     filled.education +

@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -38,6 +39,10 @@ const MONTH_MAX = 12;
 
 /** One education row (users.education / user_education). */
 export class EducationEntryDto {
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
   @Transform(trim)
   @IsString()
   @IsNotEmpty()
@@ -135,6 +140,10 @@ export class ExperienceProjectDto {
 }
 
 export class ExperienceEntryDto {
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
   @Transform(trim)
   @IsString()
   @IsNotEmpty()
@@ -192,12 +201,21 @@ export class ExperienceEntryDto {
 }
 
 /**
- * M2-4-05 step 2 (Background). Each block is optional and replaced wholesale
- * when present: the UI sends the full list it is showing (any number of
- * entries, up to the caps in PROFILE_LIMITS). A block that is absent keeps
- * its rows.
+ * Step 2 (Background): legacy requests replace present blocks. preserveIds
+ * keeps matching owned rows; appendOnly adds new rows without replacing
+ * existing entries. An absent block is left untouched.
  */
 export class ProfileStep2Dto {
+  /** Opt in to preserving the identifiers of entries included in the request. */
+  @IsOptional()
+  @IsBoolean()
+  preserveIds?: boolean;
+
+  /** Add new entries without replacing or editing existing rows. */
+  @IsOptional()
+  @IsBoolean()
+  appendOnly?: boolean;
+
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(PROFILE_LIMITS.EDUCATION_ENTRIES_MAX)

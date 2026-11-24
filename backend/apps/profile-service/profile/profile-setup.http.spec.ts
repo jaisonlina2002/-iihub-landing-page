@@ -8,6 +8,7 @@ import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import * as bcrypt from 'bcryptjs';
 import Redis from 'ioredis';
+import JSZip from 'jszip';
 import request from 'supertest';
 import { App } from 'supertest/types';
 
@@ -222,18 +223,32 @@ describeStack('Profile setup (HTTP)', () => {
       'Java, SQL, AWS',
     ].join('\n');
 
+    async function docx(text: string): Promise<Buffer> {
+      const zip = new JSZip();
+      zip.file('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+      zip.file('_rels/.rels', '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+      zip.file('word/document.xml', `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${text.split('\n').map((line) => `<w:p><w:r><w:t>${line}</w:t></w:r></w:p>`).join('')}</w:body></w:document>`);
+      return zip.generateAsync({ type: 'nodebuffer' });
+    }
+
     it('needs a session', async () => {
       await request(app.getHttpServer())
         .post('/api/profile/resume')
-        .attach('resume', Buffer.from(RESUME), 'cv.txt')
+        .attach('resume', await docx(RESUME), 'cv.docx')
         .expect(401);
+    });
+
+    it('rejects a text resume', async () => {
+      await as(tokenA)
+        .upload('/api/profile/resume', Buffer.from(RESUME), 'cv.txt')
+        .expect(400);
     });
 
     it('returns the fields found in the resume, and does not fill the profile', async () => {
       const before = await as(tokenA).get('/api/profile/setup').expect(200);
 
       const res = await as(tokenA)
-        .upload('/api/profile/resume', Buffer.from(RESUME), 'cv.txt')
+        .upload('/api/profile/resume', await docx(RESUME), 'cv.docx')
         .expect(200);
 
       expect(res.body.education[0]).toMatchObject({
@@ -259,12 +274,13 @@ describeStack('Profile setup (HTTP)', () => {
       ).toEqual({ file: null });
       await as(tokenA).get('/api/profile/resume/file').expect(404);
 
+      const original = await docx(RESUME);
       const first = await as(tokenA)
-        .upload('/api/profile/resume', Buffer.from(RESUME), 'cv.txt')
+        .upload('/api/profile/resume', original, 'cv.docx')
         .expect(200);
       expect(first.body.file).toMatchObject({
-        fileName: 'cv.txt',
-        sizeBytes: RESUME.length,
+        fileName: 'cv.docx',
+        sizeBytes: original.length,
         scanStatus: 'pending',
       });
       // Not served until the background scan (async container) clears it.
@@ -273,10 +289,10 @@ describeStack('Profile setup (HTTP)', () => {
       expect((await as(tokenA).get('/api/profile/resume').expect(200)).body.file.scanStatus).toBe('clean');
 
       const file = await as(tokenA).get('/api/profile/resume/file').expect(200);
-      expect(file.headers['content-type']).toMatch(/^text\/plain/);
+      expect(file.headers['content-type']).toMatch(/^application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document/);
       expect(file.headers['content-disposition']).toMatch(/attachment/);
       expect(file.headers['x-content-type-options']).toBe('nosniff');
-      expect(file.text).toBe(RESUME);
+      expect(file.body).toEqual(original);
 
       // someone else sees none of it
       expect(
@@ -288,13 +304,12 @@ describeStack('Profile setup (HTTP)', () => {
       await as(tokenA)
         .upload(
           '/api/profile/resume',
-          Buffer.from(`${RESUME}
-Python`),
-          'cv-2.txt',
+          await docx(`${RESUME}\nPython`),
+          'cv-2.docx',
         )
         .expect(200);
       const info = await as(tokenA).get('/api/profile/resume').expect(200);
-      expect(info.body.file.fileName).toBe('cv-2.txt');
+      expect(info.body.file.fileName).toBe('cv-2.docx');
 
       await as(tokenA).delete('/api/profile/resume').expect(204);
       await as(tokenA).get('/api/profile/resume/file').expect(404);

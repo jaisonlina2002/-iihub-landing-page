@@ -1,8 +1,9 @@
 import { describe, expect, it } from '@jest/globals';
 import JSZip from 'jszip';
+import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
 
 import { parseResumeText } from './resume-parser';
-import { extractResumeText, RESUME_MESSAGES, RESUME_UPLOAD, type UploadedResume } from './resume-text';
+import { extractResumeText, inspectResume, RESUME_MESSAGES, RESUME_UPLOAD, type UploadedResume } from './resume-text';
 
 /** A tiny but valid one-page PDF with one line of text per entry. */
 function buildPdf(lines: string[]): Buffer {
@@ -73,11 +74,11 @@ const RESUME_LINES = [
 ];
 
 describe('extractResumeText', () => {
-  it('reads a PDF', async () => {
-    const { text, kind } = await extractResumeText(file(buildPdf(RESUME_LINES), 'cv.pdf'));
-    expect(text).toContain('PSG College of Technology');
-    expect(text).toContain('Java, SQL, AWS');
-    expect(kind).toBe('pdf');
+  it('temporarily refuses a PDF that passes the existing checks', async () => {
+    await expect(extractResumeText(file(buildPdf(RESUME_LINES), 'cv.pdf'))).rejects.toMatchObject({
+      status: 400,
+      message: RESUME_MESSAGES.PDF_UNAVAILABLE,
+    });
   });
 
   it('reads a .docx', async () => {
@@ -87,36 +88,52 @@ describe('extractResumeText', () => {
     expect(kind).toBe('docx');
   });
 
-  it('reads plain text', async () => {
-    const { text, kind } = await extractResumeText(
+  it('extracts paragraphs and text inside DOCX table cells in order', async () => {
+    const doc = await JSZip.loadAsync(await buildDocx(['SUMMARY', 'Synthetic summary']));
+    doc.file('word/document.xml', '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>SKILLS</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Python</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>SQL</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>');
+    const result = await extractResumeText(file(await doc.generateAsync({ type: 'nodebuffer' }), 'cv.docx'));
+    expect(result.text).toMatch(/SKILLS[\s\S]*Python[\s\S]*SQL/);
+  });
+
+  it('rejects plain text', async () => {
+    await expect(extractResumeText(
       file(Buffer.from(RESUME_LINES.join('\n')), 'cv.txt'),
-    );
-    expect(text).toContain('Java, SQL, AWS');
-    expect(kind).toBe('txt');
+    )).rejects.toMatchObject({ status: 400, message: RESUME_MESSAGES.UNSUPPORTED });
   });
 
-  it('feeds the parser end to end, from a PDF and from a .docx', async () => {
-    for (const upload of [
-      file(buildPdf(RESUME_LINES), 'cv.pdf'),
-      file(await buildDocx(RESUME_LINES), 'cv.docx'),
-    ]) {
-      const parsed = parseResumeText((await extractResumeText(upload)).text);
-      expect(parsed.education[0]).toMatchObject({ level: 'bachelor', startYear: 2017, endYear: 2021 });
-      expect(parsed.experience[0]).toMatchObject({
-        title: 'Software Engineer',
-        organisation: 'Infosys',
-        startMonth: 7,
-        endMonth: 12,
-      });
-      expect(parsed.skills).toEqual(['Java', 'SQL', 'AWS']);
-    }
+  it('feeds the parser end to end from a .docx', async () => {
+    const upload = file(await buildDocx(RESUME_LINES), 'cv.docx');
+    const parsed = parseResumeText((await extractResumeText(upload)).text);
+    expect(parsed.education[0]).toMatchObject({ level: 'bachelor', startYear: 2017, endYear: 2021 });
+    expect(parsed.experience[0]).toMatchObject({
+      title: 'Software Engineer',
+      organisation: 'Infosys',
+      startMonth: 7,
+      endMonth: 12,
+    });
+    expect(parsed.skills).toEqual(['Java', 'SQL', 'AWS']);
   });
 
-  it('decides by the file contents, not by its name', async () => {
-    // A PDF renamed .txt is still read as a PDF.
-    const { text, kind } = await extractResumeText(file(buildPdf(RESUME_LINES), 'renamed.txt'));
-    expect(text).toContain('PSG College of Technology');
-    expect(kind).toBe('pdf');
+  it('rejects a PDF with the wrong extension', async () => {
+    await expect(extractResumeText(file(buildPdf(RESUME_LINES), 'renamed.txt'))).rejects.toMatchObject({
+      status: 400,
+      message: RESUME_MESSAGES.UNSUPPORTED,
+    });
+  });
+
+  it('rejects a mismatched declared MIME type', async () => {
+    const upload = file(await buildDocx(RESUME_LINES), 'cv.docx');
+    upload.mimetype = 'image/png';
+    await expect(extractResumeText(upload)).rejects.toMatchObject({
+      status: 400, message: RESUME_MESSAGES.UNSUPPORTED,
+    });
+  });
+
+  it('rejects a disguised image and an unsafe filename', async () => {
+    await expect(extractResumeText(file(Buffer.from([0x89, 0x50, 0x4e, 0x47]), 'cv.docx')))
+      .rejects.toMatchObject({ status: 400, message: RESUME_MESSAGES.UNSUPPORTED });
+    await expect(extractResumeText(file(await buildDocx(RESUME_LINES), '../cv.docx')))
+      .rejects.toMatchObject({ status: 400, message: RESUME_MESSAGES.UNSUPPORTED });
   });
 
   it.each([
@@ -141,18 +158,97 @@ describe('extractResumeText', () => {
     });
   });
 
+  it.each([
+    ['<?php', 'php'],
+    ['<script', 'script-tag'],
+    ['/JavaScript', 'javascript'],
+    ['/JS', 'js'],
+    ['/Launch', 'launch'],
+    ['/OpenAction', 'open-action'],
+    ['/AcroForm', 'acroform'],
+  ])('identifies the rejecting raw PDF marker %s without exposing file contents', async (marker, label) => {
+    const bytes = Buffer.concat([buildPdf(RESUME_LINES), Buffer.from(marker)]);
+    await expect(inspectResume(file(bytes, 'cv.pdf'))).rejects.toMatchObject({
+      message: RESUME_MESSAGES.UNSAFE_CONTENT,
+      pdfMarker: label,
+    });
+  });
+
+  it('rejects compressed malicious actions before text extraction', async () => {
+    const document = await PDFDocument.create();
+    document.addPage().drawText('A normal resume');
+    document.catalog.set(PDFName.of('OpenAction'), document.context.obj({
+      S: 'Launch', F: PDFString.of('untrusted'),
+    }));
+    const bytes = Buffer.from(await document.save({ useObjectStreams: true }));
+    expect(bytes.includes(Buffer.from('/Launch'))).toBe(false);
+    expect(bytes.includes(Buffer.from('/OpenAction'))).toBe(false);
+    await expect(extractResumeText(file(bytes, 'cv.pdf'))).rejects.toMatchObject({
+      status: 400, message: RESUME_MESSAGES.UNSAFE_CONTENT,
+    });
+  });
+
+  it('rejects a compressed JavaScript action before text extraction', async () => {
+    const document = await PDFDocument.create();
+    document.addPage().drawText('Synthetic resume');
+    document.catalog.set(PDFName.of('OpenAction'), document.context.obj({
+      S: 'JavaScript', JS: PDFString.of('app.alert(1)'),
+    }));
+    const bytes = Buffer.from(await document.save({ useObjectStreams: true }));
+    expect(bytes.includes(Buffer.from('/JavaScript'))).toBe(false);
+    expect(bytes.includes(Buffer.from('/JS'))).toBe(false);
+    await expect(extractResumeText(file(bytes, 'cv.pdf'))).rejects.toMatchObject({
+      status: 400, message: RESUME_MESSAGES.UNSAFE_CONTENT,
+    });
+  });
+
+  it.each(['form', 'destination'] as const)(
+    'documents the raw-guard false positive for a benign uncompressed %s',
+    async (feature) => {
+      const document = await PDFDocument.create();
+      const page = document.addPage();
+      page.drawText('Synthetic resume');
+      if (feature === 'form') document.getForm().createTextField('field').addToPage(page);
+      else document.catalog.set(PDFName.of('OpenAction'), PDFString.of('Introduction'));
+      const bytes = Buffer.from(await document.save({ useObjectStreams: false }));
+      await expect(inspectResume(file(bytes, 'cv.pdf'))).rejects.toMatchObject({
+        message: RESUME_MESSAGES.UNSAFE_CONTENT,
+        pdfMarker: feature === 'form' ? 'acroform' : 'open-action',
+      });
+    },
+  );
+
+  it('temporarily refuses a benign form with a named destination in an object stream', async () => {
+    const document = await PDFDocument.create();
+    const page = document.addPage();
+    page.drawText('Resume: JavaScript developer');
+    document.getForm().createTextField('name').addToPage(page);
+    document.catalog.set(PDFName.of('OpenAction'), PDFString.of('Introduction'));
+    const bytes = Buffer.from(await document.save({ useObjectStreams: true }));
+    expect(bytes.includes(Buffer.from('/AcroForm'))).toBe(false);
+    expect(bytes.includes(Buffer.from('/OpenAction'))).toBe(false);
+    await expect(extractResumeText(file(bytes, 'cv.pdf'))).rejects.toMatchObject({
+      status: 400,
+      message: RESUME_MESSAGES.PDF_UNAVAILABLE,
+    });
+  });
+
+  it('clearly refuses a PDF that cannot be structurally inspected', async () => {
+    await expect(extractResumeText(file(Buffer.from('%PDF-1.7\nnot a real PDF'), 'cv.pdf')))
+      .rejects.toMatchObject({ status: 400, message: RESUME_MESSAGES.PDF_UNVERIFIABLE });
+  });
+
   it('refuses a file larger than the allowance', async () => {
     const big = Buffer.alloc(RESUME_UPLOAD.MAX_BYTES + 1, 0x41);
     await expect(extractResumeText(file(big, 'cv.txt'))).rejects.toMatchObject({ status: 413 });
+    const dishonest = file(big, 'cv.docx');
+    dishonest.size = 1;
+    await expect(extractResumeText(dishonest)).rejects.toMatchObject({ status: 413 });
   });
 
   it('says so when a PDF is corrupt or has no text', async () => {
     await expect(
       extractResumeText(file(Buffer.from('%PDF-1.4\nthis is not really a pdf'), 'cv.pdf')),
     ).rejects.toMatchObject({ status: 400 });
-    await expect(extractResumeText(file(Buffer.from('   \n  \n'), 'cv.txt'))).rejects.toMatchObject({
-      status: 400,
-      message: RESUME_MESSAGES.NO_TEXT,
-    });
   });
 });

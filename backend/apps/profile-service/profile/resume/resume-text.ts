@@ -1,6 +1,7 @@
 import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
 
-import { RESUME_GUARD_RULES, UploadGuard, safeUploadName } from '../../../media-service/media/upload-guard';
+import { RESUME_GUARD_RULES, UploadGuard, type PdfGuardMarker } from '../../../media-service/media/upload-guard';
+import { inspectPdfStructure, PdfInspectionError } from './pdf-inspection';
 
 /** A file as multer hands it over (kept in memory, never written to disk). */
 export interface UploadedResume {
@@ -19,7 +20,7 @@ export const RESUME_UPLOAD = {
 
 export const RESUME_MESSAGES = {
   UNSUPPORTED:
-    'Upload a PDF, Word (.docx) or text file. If your resume is an older .doc, save it as PDF or .docx first.',
+    'Upload a PDF or Word (.docx) file. If your resume is an older .doc, save it as PDF or .docx first.',
   EMPTY: 'That file is empty.',
   TOO_LARGE: 'That file is larger than 5 MB.',
   NO_TEXT:
@@ -28,19 +29,26 @@ export const RESUME_MESSAGES = {
     'We could not open that file. Try saving it again and re-uploading.',
   MISSING: 'Choose a resume file to upload.',
   UNSAFE_CONTENT: 'That file contains content this service will not accept.',
+  PDF_UNVERIFIABLE: 'We could not safely check that PDF. Try saving it again or upload a DOCX file.',
+  PDF_UNAVAILABLE: 'PDF resume uploads are temporarily unavailable. Upload a DOCX file instead.',
   UNSAFE_ARCHIVE: 'That archive contains files this service will not accept.',
   INFECTED: 'That file failed the security scan and was not saved.',
   SCAN_FAILED: 'That file could not be checked. Upload it again.',
   PENDING_SCAN: 'This file is waiting for a security scan and cannot be opened yet.',
 } as const;
 
-export type ResumeKind = 'pdf' | 'docx' | 'txt';
+export type ResumeKind = 'pdf' | 'docx';
+
+export class ResumeGuardError extends BadRequestException {
+  constructor(readonly pdfMarker: PdfGuardMarker) {
+    super(RESUME_MESSAGES.UNSAFE_CONTENT);
+  }
+}
 
 /** The content type each kind is stored and served with. */
 export const RESUME_CONTENT_TYPES: Record<ResumeKind, string> = {
   pdf: 'application/pdf',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  txt: 'text/plain; charset=utf-8',
 };
 
 /**
@@ -71,10 +79,6 @@ export function detectKind(file: UploadedResume): ResumeKind | null {
     return name.endsWith('.docx') ? 'docx' : null;
   }
 
-  // Plain text: a .txt name, and no NUL bytes in the first chunk.
-  if (name.endsWith('.txt') && !buffer.subarray(0, 4096).includes(0))
-    return 'txt';
-
   return null;
 }
 
@@ -92,15 +96,15 @@ export function detectKind(file: UploadedResume): ResumeKind | null {
  */
 export async function inspectResume(file: UploadedResume): Promise<ResumeKind> {
   const declared = file.mimetype.split(';')[0].trim().toLowerCase();
-  const display = safeUploadName(file.originalname);
   const result = await new UploadGuard(RESUME_GUARD_RULES).guard({
-    filename: display ?? 'resume',
+    filename: file.originalname,
     declaredMime: declared,
     buffer: file.buffer,
   });
 
   if (!result.ok) {
     if (result.code === 'hostile-payload') {
+      if (result.pdfMarker) throw new ResumeGuardError(result.pdfMarker);
       throw new BadRequestException(RESUME_MESSAGES.UNSAFE_CONTENT);
     }
     if (result.code === 'unsafe-archive') {
@@ -121,17 +125,6 @@ export async function inspectResume(file: UploadedResume): Promise<ResumeKind> {
 const unwrap = <T>(loaded: unknown): T =>
   ((loaded as { default?: unknown }).default ?? loaded) as T;
 
-async function readPdf(buffer: Buffer): Promise<string> {
-  // The inner file avoids the package index, which tries to open a sample
-  // PDF from disk when it is loaded.
-  const loaded = await import('pdf-parse/lib/pdf-parse.js');
-  const pdfParse =
-    unwrap<(data: Uint8Array) => Promise<{ text: string }>>(loaded);
-  // A plain Uint8Array, not the Buffer subclass: the PDF engine type-checks
-  // its input and rejects a Buffer created in another JavaScript realm.
-  return (await pdfParse(new Uint8Array(buffer))).text;
-}
-
 async function readDocx(buffer: Buffer): Promise<string> {
   const loaded = await import('mammoth');
   const mammoth = unwrap<{
@@ -141,7 +134,7 @@ async function readDocx(buffer: Buffer): Promise<string> {
 }
 
 /**
- * The plain text of a PDF, .docx or .txt resume, and the kind it really is.
+ * The plain text of a PDF or .docx resume, and the kind it really is.
  *
  * The upload guard decides the kind in the same pass that decides whether the
  * file is acceptable, so a caller never has to classify the file twice or
@@ -154,21 +147,28 @@ export async function extractResumeText(
   if (file.size === 0 || file.buffer.length === 0) {
     throw new BadRequestException(RESUME_MESSAGES.EMPTY);
   }
-  if (file.size > RESUME_UPLOAD.MAX_BYTES) {
+  if (file.size > RESUME_UPLOAD.MAX_BYTES || file.buffer.length > RESUME_UPLOAD.MAX_BYTES) {
     throw new PayloadTooLargeException(RESUME_MESSAGES.TOO_LARGE);
   }
 
   // The guard decides what the file is; only a file it accepted is read.
   const kind = await inspectResume(file);
+  if (kind === 'pdf') {
+    try {
+      await inspectPdfStructure(file.buffer);
+    } catch (error) {
+      if (!(error instanceof PdfInspectionError)) throw error;
+      throw new BadRequestException(
+        error.reason === 'unsafe' ? RESUME_MESSAGES.UNSAFE_CONTENT : RESUME_MESSAGES.PDF_UNVERIFIABLE,
+      );
+    }
+    // Neither the raw guard nor pdf-lib can reliably detect duplicate keys.
+    throw new BadRequestException(RESUME_MESSAGES.PDF_UNAVAILABLE);
+  }
 
   let text: string;
   try {
-    text =
-      kind === 'pdf'
-        ? await readPdf(file.buffer)
-        : kind === 'docx'
-          ? await readDocx(file.buffer)
-          : file.buffer.toString('utf8');
+    text = await readDocx(file.buffer);
   } catch {
     throw new BadRequestException(RESUME_MESSAGES.UNREADABLE);
   }

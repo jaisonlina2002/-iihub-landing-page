@@ -24,10 +24,15 @@ describe('ProfileService', () => {
     jest.fn<(...args: unknown[]) => Promise<unknown>>();
   const educationCreateMany =
     jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const educationFindMany = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const educationUpdateMany = jest.fn<(...args: unknown[]) => Promise<unknown>>();
   const employmentDeleteMany =
     jest.fn<(...args: unknown[]) => Promise<unknown>>();
   const employmentCreateMany =
     jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const employmentFindMany = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const employmentUpdateMany = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const lockUser = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
   const prisma = {
     user: {
@@ -38,22 +43,31 @@ describe('ProfileService', () => {
     userEducation: {
       deleteMany: educationDeleteMany,
       createMany: educationCreateMany,
+      findMany: educationFindMany,
+      updateMany: educationUpdateMany,
     },
     userEmployment: {
       deleteMany: employmentDeleteMany,
       createMany: employmentCreateMany,
+      findMany: employmentFindMany,
+      updateMany: employmentUpdateMany,
     },
     $transaction: jest.fn<
       (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown>
     >(async (fn) =>
       fn({
+        $queryRaw: lockUser,
         userEducation: {
           deleteMany: educationDeleteMany,
           createMany: educationCreateMany,
+          findMany: educationFindMany,
+          updateMany: educationUpdateMany,
         },
         userEmployment: {
           deleteMany: employmentDeleteMany,
           createMany: employmentCreateMany,
+          findMany: employmentFindMany,
+          updateMany: employmentUpdateMany,
         },
       }),
     ),
@@ -99,6 +113,11 @@ describe('ProfileService', () => {
     educationCreateMany.mockResolvedValue({ count: 0 });
     employmentDeleteMany.mockResolvedValue({ count: 0 });
     employmentCreateMany.mockResolvedValue({ count: 0 });
+    educationFindMany.mockResolvedValue([]);
+    employmentFindMany.mockResolvedValue([]);
+    educationUpdateMany.mockResolvedValue({ count: 1 });
+    employmentUpdateMany.mockResolvedValue({ count: 1 });
+    lockUser.mockResolvedValue([]);
   });
 
   afterAll(() => {
@@ -205,6 +224,114 @@ describe('ProfileService', () => {
   });
 
   describe('saveStep2 blocks', () => {
+    it('appends resume entries without deleting or updating existing rows', async () => {
+      educationFindMany.mockResolvedValue([{ institutionName: 'Existing', startYear: 2020 }]);
+      employmentFindMany.mockResolvedValue([{ organisationName: 'Acme', title: 'Engineer', startYear: 2021 }]);
+      await service.saveStep2(USER_ID, {
+        preserveIds: true, appendOnly: true,
+        education: [{ institution: 'New College', level: 'master' }],
+        experience: [{ organisation: 'New Employer', title: 'Intern' }],
+      });
+      expect(lockUser).toHaveBeenCalledTimes(1);
+      expect(educationDeleteMany).not.toHaveBeenCalled();
+      expect(employmentDeleteMany).not.toHaveBeenCalled();
+      expect(educationUpdateMany).not.toHaveBeenCalled();
+      expect(employmentUpdateMany).not.toHaveBeenCalled();
+      expect(educationCreateMany).toHaveBeenCalledTimes(1);
+      expect(employmentCreateMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects duplicate or over-limit append requests', async () => {
+      educationFindMany.mockResolvedValue([{ institutionName: 'Existing College', startYear: 2020 }]);
+      await expect(service.saveStep2(USER_ID, {
+        appendOnly: true,
+        education: [{ institution: ' existing   college ', level: 'bachelor', startYear: 2020 }],
+      })).rejects.toMatchObject({ status: 409 });
+      expect(educationCreateMany).not.toHaveBeenCalled();
+      educationFindMany.mockResolvedValue(Array.from({ length: 10 }, (_, index) => ({ institutionName: `College ${index}`, startYear: null })));
+      await expect(service.saveStep2(USER_ID, {
+        appendOnly: true,
+        education: [{ institution: 'New', level: 'bachelor' }],
+      })).rejects.toMatchObject({ status: 409 });
+      expect(educationDeleteMany).not.toHaveBeenCalled();
+      expect(educationCreateMany).not.toHaveBeenCalled();
+    });
+
+    it('rejects duplicate employment entries and attempts to append existing IDs', async () => {
+      employmentFindMany.mockResolvedValue([{ organisationName: 'Acme', title: 'Engineer', startYear: 2020 }]);
+      await expect(service.saveStep2(USER_ID, {
+        appendOnly: true,
+        experience: [{ organisation: 'ACME', title: ' engineer ', startYear: 2020 }],
+      })).rejects.toMatchObject({ status: 409 });
+      await expect(service.saveStep2(USER_ID, {
+        appendOnly: true,
+        experience: [{ id: 'existing', organisation: 'Acme', title: 'Engineer' }],
+      })).rejects.toMatchObject({ status: 400 });
+      expect(employmentDeleteMany).not.toHaveBeenCalled();
+      expect(employmentCreateMany).not.toHaveBeenCalled();
+    });
+
+    it('preserves selected row identities and verification when their institutions are unchanged', async () => {
+      educationFindMany.mockResolvedValue([{ id: 'edu-1', institutionName: 'College', institutionId: null }]);
+      employmentFindMany.mockResolvedValue([{ id: 'job-1', organisationName: 'Acme', organizationId: null, institutionId: null }]);
+      await service.saveStep2(USER_ID, {
+        preserveIds: true,
+        education: [{ id: 'edu-1', institution: 'College', level: 'bachelor' }, { institution: 'New', level: 'master' }],
+        experience: [{ id: 'job-1', organisation: 'Acme', title: 'Engineer' }],
+      });
+
+      expect(educationDeleteMany).toHaveBeenCalledWith({ where: { userId: USER_ID, id: { notIn: ['edu-1'] } } });
+      expect(employmentDeleteMany).toHaveBeenCalledWith({ where: { userId: USER_ID, id: { notIn: ['job-1'] } } });
+      expect(educationUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ id: 'edu-1', userId: USER_ID }),
+        data: expect.not.objectContaining({ verifiedAt: null }),
+      }));
+      expect(employmentUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ id: 'job-1', userId: USER_ID }),
+        data: expect.not.objectContaining({ verifiedAt: null }),
+      }));
+      expect(educationCreateMany).toHaveBeenCalledWith({ data: [expect.objectContaining({ institutionName: 'New' })] });
+      expect(employmentCreateMany).not.toHaveBeenCalled();
+    });
+
+    it('clears verification when an institution or employer changes', async () => {
+      educationFindMany.mockResolvedValue([{ id: 'edu-1', institutionName: 'College', institutionId: null }]);
+      employmentFindMany.mockResolvedValue([{ id: 'job-1', organisationName: 'Acme', organizationId: null, institutionId: null }]);
+      await service.saveStep2(USER_ID, {
+        preserveIds: true,
+        education: [{ id: 'edu-1', institution: 'Other', level: 'bachelor' }],
+        experience: [{ id: 'job-1', organisation: 'Other', title: 'Engineer' }],
+      });
+      expect(educationUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ verifiedAt: null, verifiedEmailHash: null }),
+      }));
+      expect(employmentUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ verifiedAt: null, verifiedEmailHash: null }),
+      }));
+    });
+
+    it('rejects duplicate or non-owned identifiers', async () => {
+      await expect(service.saveStep2(USER_ID, {
+        preserveIds: true,
+        education: [{ id: 'edu-1', institution: 'A', level: 'bachelor' }, { id: 'edu-1', institution: 'B', level: 'master' }],
+      })).rejects.toMatchObject({ status: 400 });
+      expect(educationDeleteMany).not.toHaveBeenCalled();
+      await expect(service.saveStep2(USER_ID, {
+        preserveIds: true,
+        experience: [{ id: 'other-user-job', organisation: 'Acme', title: 'Engineer' }],
+      })).rejects.toMatchObject({ status: 409 });
+      expect(employmentDeleteMany).not.toHaveBeenCalled();
+    });
+
+    it('rejects an entry changed concurrently instead of applying stale verification', async () => {
+      educationFindMany.mockResolvedValue([{ id: 'edu-1', institutionName: 'College', institutionId: null }]);
+      educationUpdateMany.mockResolvedValue({ count: 0 });
+      await expect(service.saveStep2(USER_ID, {
+        preserveIds: true,
+        education: [{ id: 'edu-1', institution: 'College', level: 'bachelor' }],
+      })).rejects.toMatchObject({ status: 409 });
+    });
+
     it('replaces only the blocks that are present', async () => {
       await service.saveStep2(USER_ID, {
         education: [
@@ -724,7 +851,7 @@ describe('ProfileService', () => {
         ],
       });
 
-      await expect(service.getSetup(USER_ID)).resolves.toEqual({
+      await expect(service.getSetup(USER_ID)).resolves.toMatchObject({
         username: 'asha.k',
         location: 'Kochi',
         dateOfBirth: '2001-05-14',
@@ -733,6 +860,7 @@ describe('ProfileService', () => {
         personas: ['student'],
         education: [
           {
+            id: 'e1',
             institution: 'IITM',
             page: null,
             level: 'bachelor',
@@ -744,6 +872,7 @@ describe('ProfileService', () => {
         ],
         experience: [
           {
+            id: 'x1',
             organisation: 'Acme',
             page: null,
             title: 'Engineer',

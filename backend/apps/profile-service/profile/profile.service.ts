@@ -123,6 +123,9 @@ const socialLinksLinkedin = (socialLinks: unknown): string | null => {
   return null;
 };
 
+const resumeEntryKey = (...parts: (string | number | null | undefined)[]) =>
+  parts.map((part) => String(part ?? '').trim().toLowerCase().replace(/\s+/g, ' ')).join('|');
+
 const asLanguageList = (
   languages: unknown,
 ): { name: string; level: string }[] => {
@@ -329,9 +332,9 @@ export class ProfileService {
   }
 
   /**
-   * Step 2: education and experience. A block that is present is replaced
-   * wholesale; a block that is absent (persona unticked, hidden in the UI)
-   * keeps its rows - "unticking a persona hides its block but keeps the data".
+   * Step 2: legacy requests replace present blocks. Identifier-aware requests
+   * retain included rows; append-only requests only add new rows. An absent
+   * block keeps its rows.
    */
   /**
    * M2-4-05: the profile-setup save API. Every route runs behind the global
@@ -361,11 +364,80 @@ export class ProfileService {
       id && !blocked.has(`${kind}:${id}`) ? id : null;
 
     await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT user_id FROM users WHERE user_id = ${userId}::uuid FOR UPDATE`;
       if (dto.education !== undefined) {
-        await tx.userEducation.deleteMany({ where: { userId } });
-        if (dto.education.length > 0) {
+        const ids = dto.education.flatMap((entry) => entry.id ? [entry.id] : []);
+        if (dto.appendOnly) {
+          if (ids.length) throw new HttpException('Cannot append an existing education entry', HttpStatus.BAD_REQUEST);
+          const current = await tx.userEducation.findMany({
+            where: { userId },
+            take: PROFILE_LIMITS.EDUCATION_ENTRIES_MAX + 1,
+            select: { institutionName: true, startYear: true },
+          });
+          if (current.length + dto.education.length > PROFILE_LIMITS.EDUCATION_ENTRIES_MAX) {
+            throw new HttpException('Too many education entries; refresh your profile', HttpStatus.CONFLICT);
+          }
+          const keys = new Set(current.map((row) => resumeEntryKey(row.institutionName, row.startYear)));
+          for (const entry of dto.education) {
+            const key = resumeEntryKey(entry.institution, entry.startYear);
+            if (keys.has(key)) throw new HttpException('Education entry already exists; refresh your profile', HttpStatus.CONFLICT);
+            keys.add(key);
+          }
+        }
+        if (dto.preserveIds && new Set(ids).size !== ids.length) {
+          throw new HttpException('Duplicate education entry', HttpStatus.BAD_REQUEST);
+        }
+        const existing = dto.preserveIds && ids.length
+          ? await tx.userEducation.findMany({
+              where: { userId, id: { in: ids } },
+              select: { id: true, institutionName: true, institutionId: true },
+            })
+          : [];
+        if (dto.preserveIds && existing.length !== ids.length) {
+          throw new HttpException('Education entry no longer exists', HttpStatus.CONFLICT);
+        }
+        if (!dto.appendOnly) {
+          await tx.userEducation.deleteMany({
+            where: dto.preserveIds ? { userId, id: { notIn: ids } } : { userId },
+          });
+        }
+        if (dto.preserveIds && !dto.appendOnly) {
+          for (const entry of dto.education) {
+            if (!entry.id) continue;
+            const previous = existing.find((row) => row.id === entry.id);
+            if (!previous) throw new HttpException('Education entry no longer exists', HttpStatus.CONFLICT);
+            const institutionId = linkTo('institution', entry.institutionId);
+            const changedInstitution =
+              previous.institutionName !== entry.institution || previous.institutionId !== institutionId;
+            const updated = await tx.userEducation.updateMany({
+              where: {
+                id: entry.id, userId,
+                institutionName: previous.institutionName, institutionId: previous.institutionId,
+              },
+              data: {
+                institutionName: entry.institution,
+                institutionId,
+                qualificationLevel: entry.level,
+                degreeField: entry.degree ?? null,
+                startYear: entry.startYear ?? null,
+                startMonth: entry.startMonth ?? null,
+                endYear: entry.endYear ?? null,
+                endMonth: entry.endMonth ?? null,
+                grade: entry.grade ?? null,
+                ...(changedInstitution ? { verifiedAt: null, verifiedEmailHash: null } : {}),
+              },
+            });
+            if (updated.count !== 1) {
+              throw new HttpException('Education entry changed; reload your profile', HttpStatus.CONFLICT);
+            }
+          }
+        }
+        const newEducation = dto.preserveIds
+          ? dto.education.filter((entry) => !entry.id)
+          : dto.education;
+        if (newEducation.length > 0) {
           await tx.userEducation.createMany({
-            data: dto.education.map((entry) => ({
+            data: newEducation.map((entry) => ({
               userId,
               institutionName: entry.institution,
               institutionId: linkTo('institution', entry.institutionId),
@@ -382,10 +454,83 @@ export class ProfileService {
       }
 
       if (dto.experience !== undefined) {
-        await tx.userEmployment.deleteMany({ where: { userId } });
-        if (dto.experience.length > 0) {
+        const ids = dto.experience.flatMap((entry) => entry.id ? [entry.id] : []);
+        if (dto.appendOnly) {
+          if (ids.length) throw new HttpException('Cannot append an existing experience entry', HttpStatus.BAD_REQUEST);
+          const current = await tx.userEmployment.findMany({
+            where: { userId },
+            take: PROFILE_LIMITS.EXPERIENCE_ENTRIES_MAX + 1,
+            select: { organisationName: true, title: true, startYear: true },
+          });
+          if (current.length + dto.experience.length > PROFILE_LIMITS.EXPERIENCE_ENTRIES_MAX) {
+            throw new HttpException('Too many experience entries; refresh your profile', HttpStatus.CONFLICT);
+          }
+          const keys = new Set(current.map((row) => resumeEntryKey(row.organisationName, row.title, row.startYear)));
+          for (const entry of dto.experience) {
+            const key = resumeEntryKey(entry.organisation, entry.title, entry.startYear);
+            if (keys.has(key)) throw new HttpException('Experience entry already exists; refresh your profile', HttpStatus.CONFLICT);
+            keys.add(key);
+          }
+        }
+        if (dto.preserveIds && new Set(ids).size !== ids.length) {
+          throw new HttpException('Duplicate experience entry', HttpStatus.BAD_REQUEST);
+        }
+        const existing = dto.preserveIds && ids.length
+          ? await tx.userEmployment.findMany({
+              where: { userId, id: { in: ids } },
+              select: { id: true, organisationName: true, organizationId: true, institutionId: true },
+            })
+          : [];
+        if (dto.preserveIds && existing.length !== ids.length) {
+          throw new HttpException('Experience entry no longer exists', HttpStatus.CONFLICT);
+        }
+        if (!dto.appendOnly) {
+          await tx.userEmployment.deleteMany({
+            where: dto.preserveIds ? { userId, id: { notIn: ids } } : { userId },
+          });
+        }
+        if (dto.preserveIds && !dto.appendOnly) {
+          for (const entry of dto.experience) {
+            if (!entry.id) continue;
+            const previous = existing.find((row) => row.id === entry.id);
+            if (!previous) throw new HttpException('Experience entry no longer exists', HttpStatus.CONFLICT);
+            const organizationId = linkTo('organization', entry.organizationId);
+            const institutionId = linkTo('institution', entry.institutionId);
+            const changedOrganisation =
+              previous.organisationName !== entry.organisation ||
+              previous.organizationId !== organizationId || previous.institutionId !== institutionId;
+            const updated = await tx.userEmployment.updateMany({
+              where: {
+                id: entry.id, userId,
+                organisationName: previous.organisationName,
+                organizationId: previous.organizationId, institutionId: previous.institutionId,
+              },
+              data: {
+                organisationName: entry.organisation,
+                organizationId,
+                institutionId,
+                projects: entry.projects
+                  ? (entry.projects as unknown as Prisma.InputJsonValue)
+                  : undefined,
+                title: entry.title,
+                startYear: entry.startYear ?? null,
+                startMonth: entry.startMonth ?? null,
+                endYear: entry.endYear ?? null,
+                endMonth: entry.endMonth ?? null,
+                ...(changedOrganisation ? { verifiedAt: null, verifiedEmailHash: null } : {}),
+              },
+            });
+            if (updated.count !== 1) {
+              throw new HttpException('Experience entry changed; reload your profile', HttpStatus.CONFLICT);
+            }
+          }
+        }
+        const newExperience = dto.preserveIds
+          ? dto.experience.filter((entry) => !entry.id)
+          : dto.experience;
+        if (newExperience.length > 0) {
           await tx.userEmployment.createMany({
-            data: dto.experience.map((entry) => ({
+            data: newExperience.map((entry) => ({
               userId,
               organisationName: entry.organisation,
               organizationId: linkTo('organization', entry.organizationId),
@@ -657,6 +802,7 @@ export class ProfileService {
       coverUrl: row.coverUrl,
       personas: row.accountRole,
       education: row.educations.map((entry) => ({
+        id: entry.id,
         institution: entry.institutionName,
         institutionId: entry.institutionId,
         page: entry.institution
@@ -671,6 +817,7 @@ export class ProfileService {
         grade: entry.grade,
       })),
       experience: row.employment.map((entry) => ({
+        id: entry.id,
         organisation: entry.organisationName,
         organizationId: entry.organizationId,
         institutionId: entry.institutionId,

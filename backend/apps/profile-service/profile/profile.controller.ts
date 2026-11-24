@@ -89,7 +89,7 @@ export class ProfileController {
   }
 
   /**
-   * Reads a resume (PDF, .docx or .txt, up to 5 MB), keeps it for its owner
+   * Reads a resume (PDF or .docx, up to 5 MB), keeps it for its owner
    * (replacing any earlier one), and returns the fields it contains to
    * pre-fill the profile setup. The fields are only suggestions: the person
    * reviews them and saves through the normal steps.

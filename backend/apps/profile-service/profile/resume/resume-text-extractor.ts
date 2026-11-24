@@ -5,7 +5,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 
-import { extractResumeText, RESUME_MESSAGES, RESUME_UPLOAD, type ResumeKind, type UploadedResume } from './resume-text';
+import { extractResumeText, RESUME_MESSAGES, RESUME_UPLOAD, ResumeGuardError, type ResumeKind, type UploadedResume } from './resume-text';
 
 /**
  * Reading a resume means opening an untrusted PDF or Word file (pdf-parse,
@@ -25,14 +25,27 @@ export const RESUME_TEXT_EXTRACTOR = 'RESUME_TEXT_EXTRACTOR';
 export const RESUME_READ_UNAVAILABLE = 'Reading resumes is unavailable right now. Try again in a minute.';
 
 export class LocalResumeTextExtractor implements ResumeTextExtractor {
-  extract(file: UploadedResume | undefined) {
-    return extractResumeText(file);
+  async extract(file: UploadedResume | undefined) {
+    try {
+      return await extractResumeText(file);
+    } catch (error) {
+      if (error instanceof ResumeGuardError) {
+        new Logger('LocalResumeTextExtractor').warn(`resume.guard.reject marker=${error.pdfMarker}`);
+      }
+      throw error;
+    }
+  }
+}
+
+class UnavailableResumeTextExtractor implements ResumeTextExtractor {
+  async extract(): Promise<never> {
+    throw new ServiceUnavailableException(RESUME_READ_UNAVAILABLE);
   }
 }
 
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 const KNOWN_MESSAGES = new Set<string>(Object.values(RESUME_MESSAGES));
-const KINDS: readonly ResumeKind[] = ['pdf', 'docx', 'txt'];
+const KINDS: readonly ResumeKind[] = ['pdf', 'docx'];
 
 /** The API's side: the cheap checks here, the file itself opened in the processor. */
 export class RemoteResumeTextExtractor implements ResumeTextExtractor {
@@ -48,7 +61,7 @@ export class RemoteResumeTextExtractor implements ResumeTextExtractor {
   async extract(file: UploadedResume | undefined): Promise<{ text: string; kind: ResumeKind }> {
     if (!file) throw new BadRequestException(RESUME_MESSAGES.MISSING);
     if (file.size === 0 || file.buffer.length === 0) throw new BadRequestException(RESUME_MESSAGES.EMPTY);
-    if (file.size > RESUME_UPLOAD.MAX_BYTES) throw new PayloadTooLargeException(RESUME_MESSAGES.TOO_LARGE);
+    if (file.size > RESUME_UPLOAD.MAX_BYTES || file.buffer.length > RESUME_UPLOAD.MAX_BYTES) throw new PayloadTooLargeException(RESUME_MESSAGES.TOO_LARGE);
 
     let response: Response;
     try {
@@ -85,5 +98,23 @@ export class RemoteResumeTextExtractor implements ResumeTextExtractor {
 export function resumeTextExtractorFor(env: NodeJS.ProcessEnv = process.env): ResumeTextExtractor {
   const url = (env.MEDIA_PROCESSOR_URL ?? '').trim();
   const token = (env.MEDIA_PROCESSOR_TOKEN ?? '').trim();
-  return url && token ? new RemoteResumeTextExtractor(url, token) : new LocalResumeTextExtractor();
+  const appEnv = (env.APP_ENV ?? '').trim().toLowerCase();
+  const nodeEnv = (env.NODE_ENV ?? '').trim().toLowerCase();
+  if (!url && !token && !['production', 'staging'].includes(appEnv) && nodeEnv !== 'production') {
+    return new LocalResumeTextExtractor();
+  }
+  try {
+    const parsed = new URL(url);
+    if (
+      ['http:', 'https:'].includes(parsed.protocol) &&
+      !parsed.username && !parsed.password && !parsed.search && !parsed.hash &&
+      token.length >= 32
+    ) {
+      return new RemoteResumeTextExtractor(url, token);
+    }
+  } catch {
+    // Missing or malformed configuration must not fall back to local parsing.
+  }
+  new Logger('ResumeTextExtractor').error('Resume processing unavailable: invalid media processor configuration.');
+  return new UnavailableResumeTextExtractor();
 }

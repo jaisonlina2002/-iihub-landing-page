@@ -158,6 +158,8 @@ export default function ProfileSetupPage() {
   const previewMode = useRef(false);
   // False until the saved answers have been read, so the form never shows empty and then fills in.
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   // The latest form, for handlers that run after an await.
   const formRef = useRef(form);
   formRef.current = form;
@@ -205,7 +207,7 @@ export default function ProfileSetupPage() {
 
     async function loadSaved() {
       try {
-        const data = await getProfileSetup();
+        const data = await getProfileSetup({ timeoutMs: 15_000, requireComplete: true });
         if (cancelled) return;
         setForm(fromSetup(data));
         setSavedUsername(data.username);
@@ -215,10 +217,13 @@ export default function ProfileSetupPage() {
         } catch {
           // Storage blocked: stay on step 1.
         }
-      } catch {
-        // First visit or not signed in yet: start with an empty form.
+      } catch (error) {
+        if (cancelled) return;
+        setLoadError(displayMessage(error, "Could not load your profile. Please try again."));
+        setLoaded(true);
+        return;
       }
-      // The saved answers are in (or there are none): the form replaces its skeleton.
+      // The saved answers are in: the form replaces its skeleton.
       if (!cancelled) setLoaded(true);
       try {
         const stored = await getStoredResume();
@@ -232,7 +237,7 @@ export default function ProfileSetupPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadAttempt]);
 
   // Live username availability check (waits 500ms after typing stops).
   useEffect(() => {
@@ -290,9 +295,7 @@ export default function ProfileSetupPage() {
     setAvatarError(null);
   }
 
-  // Reads the resume and fills the form from it. Whatever the resume says is
-  // written over the resume-derived sections (education, experience, skills,
-  // languages and its about/contact fields), so re-uploading is idempotent.
+  // Adds suggestions to the draft without replacing existing details.
   // Nothing is saved until they continue.
   async function handleResume(file: File): Promise<ResumeOutcome> {
     const parsed = await uploadResume(file);
@@ -612,6 +615,17 @@ export default function ProfileSetupPage() {
 
       {!loaded ? (
         <SetupSkeleton />
+      ) : loadError ? (
+        <section className="relative mt-6 rounded-xl bg-white p-5 text-sm text-rose-700">
+          <p role="alert">{loadError} Your saved profile was not changed.</p>
+          <button type="button" className="mt-3 font-bold text-indigo-700" onClick={() => {
+            setLoadError(null);
+            setLoaded(false);
+            setLoadAttempt((attempt) => attempt + 1);
+          }}>
+            Try again
+          </button>
+        </section>
       ) : (
       <div className="relative mt-0 grid min-w-0 flex-1 grid-cols-1 max-sm:grid-rows-1 gap-4 sm:mt-4 sm:gap-6 lg:min-h-0 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)]">
         <ProfilePreview

@@ -14,7 +14,9 @@ import { changePassword, getAccountDetails, type AccountDetails } from "@/featur
 import { displayMessage } from "@shared/api/user-message";
 import { forgotPassword } from "@/features/identity/api/auth";
 import { validateNewPassword } from "@shared/validation/auth";
-import { applyResumeToProfile } from "@/features/profile/applyResume";
+import { applyResumeToProfile, reviewResume, type ResumeReview } from "@/features/profile/applyResume";
+import { EDUCATION_LEVELS, formatMonthYear, type MonthYear } from "@/features/profile/entries";
+import { RESUME_ACCEPT, validateResumeFile } from "@/features/profile/resume";
 import {
   RESUME_DOWNLOAD_URL,
   deleteStoredResume,
@@ -22,6 +24,7 @@ import {
   getStoredResume,
   uploadResume,
   type ProfileSetupData,
+  type ParsedResume,
   type StoredResume,
 } from "@/features/profile/api/profileSetup";
 
@@ -321,18 +324,18 @@ export function SecurityCard({ email, checks, hasPassword = true }: { email: str
   );
 }
 
-const RESUME_MAX_BYTES = 5 * 1024 * 1024;
-const RESUME_TYPES = /\.(pdf|docx|txt)$/i;
-
-/** The resume card. In the profile panel an upload also fills the profile's gaps from the file. */
+/** The resume card keeps suggestions separate until the person approves them. */
 export function ResumeCard({ compact = false, fullName = "" }: { compact?: boolean; fullName?: string }) {
   const [file, setFile] = useState<StoredResume | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [suggestions, setSuggestions] = useState<{ parsed: ParsedResume; review: ResumeReview | null; edited?: ResumeReview } | null>(null);
+  const [deselected, setDeselected] = useState<Set<string>>(() => new Set());
   // A file is being dragged over the drop area.
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const uploading = useRef(false);
   // The Copilot card can be closed; a slim row brings it back.
   const [closed, setClosed] = useState(false);
   // The template picker (Export CV / PDF) and the profile data it needs.
@@ -348,7 +351,12 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
     let cancelled = false;
     getStoredResume()
       .then((f) => !cancelled && setFile(f))
-      .catch(() => !cancelled && setFile(null));
+      .catch(() => {
+        if (!cancelled) {
+          setFile(null);
+          setError("Could not load your saved resume. Refresh the page to try again.");
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -360,6 +368,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
     try {
       await deleteStoredResume();
       setFile(null);
+      setSuggestions(null);
     } catch {
       setError("Could not remove the resume. Try again.");
     }
@@ -410,42 +419,117 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
   }
 
   async function upload(chosen: File | undefined) {
-    if (!chosen) return;
+    if (!chosen || busy || uploading.current) return;
     setError(null);
     setNotice(null);
     setTool(null);
-    if (!RESUME_TYPES.test(chosen.name)) {
-      setError("Upload a PDF, Word (.docx) or text (.txt) file.");
-    } else if (chosen.size > RESUME_MAX_BYTES) {
-      setError("That file is larger than 5 MB.");
-    } else {
-      setBusy(true);
-      try {
+    uploading.current = true;
+    setBusy(true);
+    try {
+      const problem = await validateResumeFile(chosen);
+      if (problem) {
+        setError(problem);
+      } else {
         const result = await uploadResume(chosen);
         setFile(result.file);
-        // The file is saved. Now put what it says into the profile, replacing what an older resume filled.
+        setDeselected(new Set());
+        setSuggestions({ parsed: result, review: null });
         try {
-          const applied = await applyResumeToProfile(result);
-          if (applied.added) announceProfileUpdated();
-          setNotice(
-            applied.added
-              ? `Profile updated from your resume: ${applied.added}.`
-              : "Resume saved. Your profile now matches what it lists.",
-          );
-          if (applied.failed.length > 0) {
-            setError(`Resume saved, but ${applied.failed.join(" and ")} could not be added. Use Edit to add them.`);
+          const review = await reviewResume(result);
+          if (review.details.length || review.education.length || review.experience.length || review.skills.length || review.languages.length) {
+            setSuggestions({ parsed: result, review });
+            setNotice("Resume saved. Review the suggested changes before saving them to your profile.");
+          } else {
+            setSuggestions(null);
+            setNotice("Resume saved. No complete new profile details were found.");
           }
         } catch {
           setNotice("Resume saved.");
-          setError("We could not read your profile to add details from it. Use Edit to add them.");
+          setError("We could not read your profile to review the suggestions. Refresh suggestions to try again.");
         }
-      } catch (e) {
-        setError(displayMessage(e, "Could not upload the resume. Try again."));
-      } finally {
-        setBusy(false);
       }
+    } catch (e) {
+      setError(displayMessage(e, "Could not upload the resume. Try again."));
+    } finally {
+      uploading.current = false;
+      setBusy(false);
     }
     if (picker.current) picker.current.value = "";
+  }
+
+  async function refreshSuggestions() {
+    if (!suggestions) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const review = await reviewResume(suggestions.parsed);
+      setDeselected(new Set());
+      if (review.details.length || review.education.length || review.experience.length || review.skills.length || review.languages.length) {
+        setSuggestions({ parsed: suggestions.parsed, review });
+        setNotice("Suggestions refreshed. Please review them before saving.");
+      } else {
+        setSuggestions(null);
+        setNotice("Resume saved. No complete new profile details were found.");
+      }
+    } catch (e) {
+      setError(displayMessage(e, "Could not refresh the suggestions. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveSuggestions() {
+    if (!suggestions?.review) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const applied = await applyResumeToProfile(suggestions.parsed, suggestions.review, deselected, suggestions.edited);
+      if (applied.added || applied.failed.length) {
+        setSetup(null);
+        setMatch(null);
+        announceProfileUpdated();
+      }
+      if (applied.failed.length) {
+        setNotice(applied.added ? `Profile updated from your resume: ${applied.added}.` : null);
+        setSuggestions({ ...suggestions, review: null });
+        setError(`${applied.failed.join(" and ")} could not be confirmed. Refresh suggestions before trying again.`);
+      } else {
+        setNotice(applied.added ? `Profile updated from your resume: ${applied.added}.` : "No new profile details were added.");
+        setSuggestions(null);
+      }
+    } catch (e) {
+      setError(displayMessage(e, "Could not save the suggestions. Refresh them and try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function toggleSuggestion(key: string) {
+    setDeselected((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  function editSuggestions(edit: (review: ResumeReview) => ResumeReview) {
+    setSuggestions((current) => current?.review
+      ? { ...current, edited: edit(current.edited ?? current.review) }
+      : current);
+  }
+
+  function dateInputs(
+    label: string,
+    value: MonthYear,
+    onChange: (value: MonthYear) => void,
+  ) {
+    return (
+      <span className="flex flex-wrap gap-2">
+        <label>{label} month <input className="w-16 border p-1" type="number" min="1" max="12" value={value.month} disabled={busy} onChange={(e) => onChange({ ...value, month: e.target.value })} /></label>
+        <label>{label} year <input className="w-20 border p-1" type="number" min="1950" max="2100" value={value.year} disabled={busy} onChange={(e) => onChange({ ...value, year: e.target.value })} /></label>
+      </span>
+    );
   }
 
   if (file === undefined) return null;
@@ -453,7 +537,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
     <input
       ref={picker}
       type="file"
-      accept=".pdf,.docx,.txt"
+      accept={RESUME_ACCEPT}
       id="resume-file"
       aria-label={file ? "Replace resume" : "Upload resume"}
       disabled={busy}
@@ -546,6 +630,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
             <button
               type="button"
               onClick={remove}
+              disabled={busy}
               className="cursor-pointer text-xs font-bold text-rose-600 hover:text-rose-800"
             >
               Remove
@@ -559,7 +644,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
         <li>
           <label
             htmlFor="resume-file"
-            title="Empty parts of your profile are filled from the file"
+            title="Review suggestions before adding them to your profile"
             onDragOver={(e) => {
               e.preventDefault();
               setDragging(true);
@@ -581,7 +666,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
               <span className="block text-sm font-bold text-[#0F172A]">
                 {busy ? "Reading your resume…" : dragging ? "Drop it here" : file ? "Upload New Resume" : "Upload resume"}
               </span>
-              <span className="block text-xs text-slate-500">PDF, DOCX up to 5MB</span>
+              <span className="block text-xs text-slate-500">DOCX up to 5MB. PDF uploads are temporarily unavailable.</span>
             </span>
           </label>
         </li>
@@ -643,6 +728,63 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
           </button>
         </li>
       </ul>
+
+      {suggestions?.review ? (
+        <div aria-label="Resume suggestions" className="space-y-2 rounded-xl border border-slate-200 p-3 text-xs text-slate-700">
+          <h3 className="font-bold text-slate-900">Review suggested profile changes</h3>
+          <p>These details are not saved to your profile until you choose Save. Incomplete suggestions are omitted.</p>
+          <ul className="space-y-1">
+            {(suggestions.edited ?? suggestions.review).details.map((item, index) => (
+              <li key={item.label}>
+                <label><input type="checkbox" checked={!deselected.has(`details:${index}`)} disabled={busy} onChange={() => toggleSuggestion(`details:${index}`)} /> <strong>{item.label}:</strong> {item.value}</label>
+                <details><summary>Edit {item.label}</summary><label>{item.label} value <input className="w-full border p-1" value={item.value} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, details: review.details.map((detail, i) => i === index ? { ...detail, value: e.target.value } : detail) }))} /></label></details>
+              </li>
+            ))}
+            {(suggestions.edited ?? suggestions.review).education.map((item, index) => (
+              <li key={`education-${index}`}>
+                <label><input type="checkbox" checked={!deselected.has(`education:${index}`)} disabled={busy} onChange={() => toggleSuggestion(`education:${index}`)} /> <strong>Education:</strong> {[item.institution, item.level, item.degree, item.grade, formatMonthYear(item.start), item.current ? "Present" : formatMonthYear(item.end)].filter(Boolean).join(" · ")}</label>
+                <details><summary>Edit education {index + 1}</summary>
+                  <label>Institution <input className="w-full border p-1" value={item.institution} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, education: review.education.map((entry, i) => i === index ? { ...entry, institution: e.target.value, page: null } : entry) }))} /></label>
+                  <label>Education level <select value={item.level} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, education: review.education.map((entry, i) => i === index ? { ...entry, level: e.target.value } : entry) }))}>{EDUCATION_LEVELS.map((level) => <option key={level}>{level}</option>)}</select></label>
+                  <label>Degree <input className="w-full border p-1" value={item.degree} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, education: review.education.map((entry, i) => i === index ? { ...entry, degree: e.target.value } : entry) }))} /></label>
+                  <label>Grade <input className="w-full border p-1" value={item.grade} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, education: review.education.map((entry, i) => i === index ? { ...entry, grade: e.target.value } : entry) }))} /></label>
+                  {dateInputs("Education start", item.start, (start) => editSuggestions((review) => ({ ...review, education: review.education.map((entry, i) => i === index ? { ...entry, start } : entry) })))}
+                  <label><input type="checkbox" checked={item.current} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, education: review.education.map((entry, i) => i === index ? { ...entry, current: e.target.checked } : entry) }))} /> Currently studying</label>
+                  {!item.current && dateInputs("Education end", item.end, (end) => editSuggestions((review) => ({ ...review, education: review.education.map((entry, i) => i === index ? { ...entry, end } : entry) })))}
+                </details>
+              </li>
+            ))}
+            {(suggestions.edited ?? suggestions.review).experience.map((item, index) => (
+              <li key={`experience-${index}`}>
+                <label><input type="checkbox" checked={!deselected.has(`experience:${index}`)} disabled={busy} onChange={() => toggleSuggestion(`experience:${index}`)} /> <strong>Work:</strong> {[item.organisation, item.jobTitle, formatMonthYear(item.start), item.current ? "Present" : formatMonthYear(item.end)].filter(Boolean).join(" · ")}</label>
+                <details><summary>Edit work {index + 1}</summary>
+                  <label>Organisation <input className="w-full border p-1" value={item.organisation} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, experience: review.experience.map((entry, i) => i === index ? { ...entry, organisation: e.target.value, page: null } : entry) }))} /></label>
+                  <label>Job title <input className="w-full border p-1" value={item.jobTitle} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, experience: review.experience.map((entry, i) => i === index ? { ...entry, jobTitle: e.target.value } : entry) }))} /></label>
+                  {dateInputs("Work start", item.start, (start) => editSuggestions((review) => ({ ...review, experience: review.experience.map((entry, i) => i === index ? { ...entry, start } : entry) })))}
+                  <label><input type="checkbox" checked={item.current} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, experience: review.experience.map((entry, i) => i === index ? { ...entry, current: e.target.checked } : entry) }))} /> Currently working</label>
+                  {!item.current && dateInputs("Work end", item.end, (end) => editSuggestions((review) => ({ ...review, experience: review.experience.map((entry, i) => i === index ? { ...entry, end } : entry) })))}
+                </details>
+              </li>
+            ))}
+            {suggestions.review.skills.length ? <li><strong>Skills:</strong> {(suggestions.edited ?? suggestions.review).skills.map((skill, index) => <span key={index} className="mr-2"><label><input type="checkbox" checked={!deselected.has(`skills:${index}`)} disabled={busy} onChange={() => toggleSuggestion(`skills:${index}`)} /> {skill}</label><details><summary>Edit skill {index + 1}</summary><label>Skill {index + 1} <input className="border p-1" value={skill} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, skills: review.skills.map((value, i) => i === index ? e.target.value : value) }))} /></label></details></span>)}</li> : null}
+            {suggestions.review.languages.length ? <li><strong>Languages:</strong> {suggestions.review.languages.map((item, index) => <label key={index} className="mr-2"><input type="checkbox" checked={!deselected.has(`languages:${index}`)} disabled={busy} onChange={() => toggleSuggestion(`languages:${index}`)} /> {item.name} ({item.level})</label>)}</li> : null}
+          </ul>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" disabled={busy} onClick={() => void saveSuggestions()} className="font-bold text-indigo-700 disabled:opacity-60">Save suggestions</button>
+            <button type="button" disabled={busy} onClick={() => void refreshSuggestions()} className="font-bold text-indigo-700 disabled:opacity-60">Refresh suggestions</button>
+            <button type="button" disabled={busy} onClick={() => { setSuggestions(null); setNotice("Resume saved. Profile suggestions discarded."); }} className="font-bold text-slate-600 disabled:opacity-60">Discard suggestions</button>
+          </div>
+        </div>
+      ) : null}
+      {suggestions && !suggestions.review ? (
+        <div aria-label="Resume suggestions" className="space-y-2 rounded-xl border border-slate-200 p-3 text-xs text-slate-700">
+          <p>Refresh to review suggestions before saving.</p>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" disabled={busy} onClick={() => void refreshSuggestions()} className="font-bold text-indigo-700 disabled:opacity-60">Refresh suggestions</button>
+            <button type="button" disabled={busy} onClick={() => { setSuggestions(null); setNotice("Resume saved. Profile suggestions discarded."); }} className="font-bold text-slate-600 disabled:opacity-60">Discard suggestions</button>
+          </div>
+        </div>
+      ) : null}
 
       {tool ? <p role="status" className="text-xs font-medium text-slate-600">{tool}</p> : null}
       {notice ? (
