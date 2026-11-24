@@ -1,8 +1,7 @@
 'use client';
 
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import BackButton from '@/shared/ui/BackButton';
 
 const link =
   'rounded font-semibold text-orange-700 underline-offset-4 hover:text-orange-800 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange focus-visible:ring-offset-2';
@@ -21,41 +20,31 @@ export default function LegalBack({
 }: {
   fallbackHref?: string;
 }) {
-  const router = useRouter();
-  const [mode, setMode] = useState<'close' | 'history' | 'link'>('link');
+  const [hasOpener, setHasOpener] = useState(false);
 
   useEffect(() => {
-    if (window.opener) setMode('close');
-    else if (
-      window.history.length > 1 &&
-      document.referrer.startsWith(window.location.origin)
-    )
-      setMode('history');
+    if (typeof window !== 'undefined' && window.opener) setHasOpener(true);
   }, []);
 
-  if (mode === 'link') {
+  if (hasOpener) {
     return (
-      <Link href={fallbackHref} className={link}>
-        &larr; Go to sign up
-      </Link>
+      <button
+        type="button"
+        onClick={() => {
+          try {
+            window.opener?.focus();
+          } catch {
+            // the opener is gone or cross-origin; closing still works
+          }
+          window.close();
+        }}
+        className={`cursor-pointer ${link}`}
+      >
+        &larr; Back
+      </button>
     );
   }
 
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        if (mode === 'history') return router.back();
-        try {
-          window.opener?.focus();
-        } catch {
-          // the opener is gone or cross-origin; closing still works
-        }
-        window.close();
-      }}
-      className={`cursor-pointer ${link}`}
-    >
-      &larr; Back
-    </button>
-  );
+  return <BackButton fallback={fallbackHref} />;
 }
+

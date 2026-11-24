@@ -2,9 +2,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import OrgLandingPage from './page';
 
 const push = jest.fn();
+const replace = jest.fn();
 let search = '';
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push, replace }),
   useSearchParams: () => new URLSearchParams(search),
 }));
 
@@ -35,6 +36,7 @@ describe('Organisation landing page', () => {
   beforeEach(() => {
     fetchMock.mockReset();
     push.mockReset();
+    replace.mockReset();
     search = '';
     global.fetch = fetchMock as unknown as typeof fetch;
   });
@@ -147,7 +149,8 @@ describe('Organisation landing page', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(fetchMock.mock.calls[1][0]).toMatch(/\/api\/auth\/logout$/);
     expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'POST', credentials: 'include' });
-    expect(push).toHaveBeenCalledWith('/org/login');
+    // replace, not push: Back after signing out must not reopen the workspace.
+    expect(replace).toHaveBeenCalledWith('/org/login');
   });
 
   it('asks someone with no session to sign in, and does not claim anything is verified', async () => {

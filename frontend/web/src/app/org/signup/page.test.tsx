@@ -13,6 +13,10 @@ jest.mock('@/features/organization/api/org', () => ({
   registerOrganisation: (...args: unknown[]) => registerOrganisation(...args),
 }));
 
+jest.mock('@/shared/session/useMe', () => ({
+  useMe: () => ({ me: null, error: 'signed out' }),
+}));
+
 // The form itself is covered elsewhere: here it hands the page a finished
 // submission, so only what the page does with the answer is tested.
 let submit: ((values: Record<string, unknown>) => Promise<void>) | undefined;

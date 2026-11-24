@@ -7,6 +7,7 @@ import IndividualSignupForm from '@/features/identity/components/IndividualSignu
 import { registerUser } from '@/features/identity/api/auth';
 import type { SignupValues } from '@shared/validation/signup';
 import { AuthScreenSkeleton } from '@/shared/layout/PageSkeletons';
+import { useSignedInRedirect } from '@/shared/session/useSignedInRedirect';
 
 /**
  * Individual registration only.
@@ -29,11 +30,16 @@ function otpHref(identifier: string, verification: unknown): string {
 }
 
 function SignupScreen() {
+  const { checking } = useSignedInRedirect();
   const router = useRouter();
   // /signup shows the account-type screen first (the home page's Sign up
   // button); /signup?type=individual ("Create an account" on the sign-in
   // page) skips straight to the details.
   const startAtDetails = useSearchParams().get('type') === 'individual';
+
+  if (checking) {
+    return <AuthScreenSkeleton />;
+  }
 
   async function handleIndividualSubmit(values: SignupValues) {
     const lastName = values.lastName.trim();

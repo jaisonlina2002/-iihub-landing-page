@@ -8,6 +8,7 @@ import type {
 import { useState } from 'react';
 import AuthAnimation from './AuthAnimation';
 import SignupShell from './SignupShell';
+import BackButton from '@/shared/ui/BackButton';
 
 export interface OtpViewProps {
   title?: string;
@@ -109,6 +110,9 @@ export default function OtpView({
       footerLinkLabel="Start over"
       footerLinkHref="/signup"
     >
+      <div className="mb-2">
+        <BackButton fallback="/login" />
+      </div>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="flex flex-col items-center text-center">
           {/* The animation shrinks on short screens so the card never scrolls. */}

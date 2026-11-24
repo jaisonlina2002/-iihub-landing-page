@@ -523,7 +523,7 @@ export default function OrgProfileSetupPage() {
   async function finish() {
     if (!(await save())) return;
     rememberStep(null);
-    if (!previewMode.current) router.push('/feed');
+    if (!previewMode.current) router.replace('/feed');
     else setSaved(true);
   }
 

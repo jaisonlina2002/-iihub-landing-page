@@ -5,6 +5,8 @@ import AuthAnimation from '@/features/identity/components/AuthAnimation';
 import AuthSplitShell, { Accent } from '@/features/identity/components/AuthSplitShell';
 import OrgLoginForm from '@/features/identity/components/OrgLoginForm';
 import { loginOrganisation } from '@/features/organization/api/org';
+import { AuthScreenSkeleton } from '@/shared/layout/PageSkeletons';
+import { useSignedInRedirect } from '@/shared/session/useSignedInRedirect';
 
 /**
  * Organisation sign-in (M2-4-12).
@@ -18,13 +20,18 @@ import { loginOrganisation } from '@/features/organization/api/org';
 const SUBTITLE = 'Sign in to manage your organisation or institute and verify your team.';
 
 export default function OrgLoginPage() {
+  const { checking } = useSignedInRedirect();
   const router = useRouter();
+
+  if (checking) {
+    return <AuthScreenSkeleton />;
+  }
 
   async function handleSubmit(identifier: string, password: string) {
     await loginOrganisation({ email: identifier, password });
 
     // The feed is home for everyone; the dashboard is one click away in its left column.
-    router.push('/feed');
+    router.replace('/feed');
   }
 
   return (
