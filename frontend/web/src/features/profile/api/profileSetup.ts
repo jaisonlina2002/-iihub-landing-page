@@ -479,6 +479,8 @@ export type ResumeApplied = {
   details: number;
   removed: number;
   corrected: number;
+  adopted: number;
+  preserved: { education: number; experience: number };
   skipped: { skills: number; education: number; experience: number; certifications: number };
 };
 
@@ -499,6 +501,76 @@ export type StoredResume = {
   // downloaded; a 'pending' one is refused by the server until it is.
   scanStatus?: "clean" | "pending" | "infected" | "failed";
 };
+
+export type ResumeReviewField = "about" | "location" | "linkedin" | "portfolio" | "skills" | "languages" | "certifications";
+
+export type ResumeReviewItem = {
+  id: string;
+  source: string;
+  resumeImportId: string | null;
+};
+
+export type ResumeReviewEducation = ResumeReviewItem & {
+  institution: string;
+  level: string;
+  degree: string | null;
+  startYear: number | null;
+  startMonth: number | null;
+  endYear: number | null;
+  endMonth: number | null;
+  grade: string | null;
+};
+
+export type ResumeReviewExperience = ResumeReviewItem & {
+  organisation: string;
+  title: string;
+  startYear: number | null;
+  startMonth: number | null;
+  endYear: number | null;
+  endMonth: number | null;
+};
+
+export type ResumeReviewValue = {
+  field: ResumeReviewField;
+  label: string;
+  value: unknown;
+  reason: "legacy" | "earlier_resume";
+  importId: string | null;
+};
+
+export type ResumeReviewData = {
+  education: ResumeReviewEducation[];
+  experience: ResumeReviewExperience[];
+  fields: ResumeReviewValue[];
+  skipped: { kind: string; values: unknown[]; total: number; truncated: boolean }[];
+  truncated: { education: boolean; experience: boolean; fields: boolean };
+};
+
+export type ResumeReviewDecision = {
+  action: "keep" | "discard";
+  educationIds?: string[];
+  experienceIds?: string[];
+  fields?: ResumeReviewField[];
+};
+
+export type ResumeReviewResult = {
+  review: ResumeReviewData;
+  profile: ProfileSetupData;
+  changed: { education: number; experience: number; fields: number };
+};
+
+export async function getResumeReview(): Promise<ResumeReviewData> {
+  return request<ResumeReviewData>("GET", "/api/profile/resume/review");
+}
+
+export async function applyResumeReview(decision: ResumeReviewDecision): Promise<ResumeReviewResult> {
+  const response = await request<{ review: ResumeReviewData; profile: unknown; changed: ResumeReviewResult["changed"] }>(
+    "POST",
+    "/api/profile/resume/review",
+    decision.action === "discard" ? { ...decision, confirm: true } : decision,
+  );
+  return { ...response, profile: fromApi(response.profile) };
+}
 
 // Where the stored file is downloaded from (cookies authorise the request).
 export const RESUME_DOWNLOAD_URL = `${API_BASE}/api/profile/resume/file`;

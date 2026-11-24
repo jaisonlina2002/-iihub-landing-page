@@ -26,6 +26,7 @@ import { ProfileStep1Dto } from './dto/profile-step-1.dto';
 import { ProfileStep2Dto } from './dto/profile-step-2.dto';
 import { ProfileStep3Dto } from './dto/profile-step-3.dto';
 import { UsernameAvailableQueryDto } from './dto/username-available.query.dto';
+import { ProfileResumeReviewDto } from './dto/profile-resume-review.dto';
 import { ProfileService } from './profile.service';
 import { ResumeService } from './resume/resume.service';
 import { RESUME_UPLOAD, type UploadedResume } from './resume/resume-text';
@@ -106,11 +107,11 @@ export class ProfileController {
     @CurrentSession() session: SessionPrincipal,
     @UploadedFile() file: UploadedResume | undefined,
   ) {
-    const { fields, file: info, previous } = await this.resumeService.save(session.userId, file);
+    const { fields, file: info, previous, importMeta } = await this.resumeService.save(session.userId, file);
     // The profile is updated in the same request; a failure here is an error
     // response, so the page never reports success for an unsaved profile.
     // The stored file stays, and uploading again is safe (the sync is idempotent).
-    const { profile, applied } = await this.profileService.applyResume(session.userId, fields, previous);
+    const { profile, applied } = await this.profileService.applyResume(session.userId, fields, previous, importMeta);
     return { ...fields, file: info, profile, applied };
   }
 
@@ -118,6 +119,22 @@ export class ProfileController {
   @Get('resume')
   async resumeInfo(@CurrentSession() session: SessionPrincipal) {
     return { file: await this.resumeService.info(session.userId) };
+  }
+
+  /** Hidden legacy and older-resume values, for the signed-in owner only. */
+  @Get('resume/review')
+  resumeReview(@CurrentSession() session: SessionPrincipal) {
+    return this.profileService.getResumeReview(session.userId);
+  }
+
+  /** Keeps or discards selected review items. */
+  @Post('resume/review')
+  @HttpCode(HttpStatus.OK)
+  applyResumeReview(
+    @CurrentSession() session: SessionPrincipal,
+    @Body() dto: ProfileResumeReviewDto,
+  ) {
+    return this.profileService.applyResumeReview(session.userId, dto);
   }
 
   /** The stored resume file, as a download. */

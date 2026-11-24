@@ -8,6 +8,11 @@ jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn(), repla
 jest.mock('@/features/profile/api/profileSetup', () => ({
   getProfileSetup: jest.fn(),
   getStoredResume: jest.fn(),
+  getResumeReview: jest.fn().mockResolvedValue({
+    education: [], experience: [], fields: [], skipped: [],
+    truncated: { education: false, experience: false, fields: false },
+  }),
+  applyResumeReview: jest.fn(),
   checkUsername: jest.fn(),
   uploadResume: jest.fn(),
   deleteStoredResume: jest.fn(),

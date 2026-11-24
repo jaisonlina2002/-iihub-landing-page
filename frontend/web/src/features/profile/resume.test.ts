@@ -22,7 +22,7 @@ describe('resume file validation', () => {
 });
 
 describe('what an upload changed', () => {
-  const none = { education: 0, experience: 0, skills: 0, languages: 0, certifications: 0, details: 0, removed: 0, corrected: 0, skipped: { skills: 0, education: 0, experience: 0, certifications: 0 } };
+  const none = { education: 0, experience: 0, skills: 0, languages: 0, certifications: 0, details: 0, removed: 0, corrected: 0, adopted: 0, preserved: { education: 0, experience: 0 }, skipped: { skills: 0, education: 0, experience: 0, certifications: 0 } };
 
   it('lists what was added, in plain words', () => {
     expect(describeApplied({ ...none, experience: 3, education: 1, skills: 30, details: 1 }))
@@ -31,7 +31,12 @@ describe('what an upload changed', () => {
 
   it('says when earlier entries were corrected and when something did not fit', () => {
     expect(describeApplied({ ...none, corrected: 2, skipped: { ...none.skipped, skills: 6 } }))
-      .toBe('Corrected 2 entries from an earlier upload. 6 skills did not fit the 30-skill limit.');
+      .toBe('Corrected 2 entries from an earlier upload. 6 resume skills were not added because the 30-skill limit is full.');
+  });
+
+  it('says what was kept and what was removed from an earlier upload', () => {
+    expect(describeApplied({ ...none, adopted: 2, removed: 3, preserved: { education: 1, experience: 1 } }))
+      .toBe('Recognised 2 entries from an earlier upload. Removed 3 old values from an earlier upload. Kept 2 existing entries this resume does not list.');
   });
 
   it('says when nothing was new', () => {

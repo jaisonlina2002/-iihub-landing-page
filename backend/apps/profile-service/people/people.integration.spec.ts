@@ -95,6 +95,32 @@ describeDb('People profile and search (real database)', () => {
       expect(JSON.stringify(profile)).not.toMatch(/email|phone|dateOfBirth|sr-.*@iihub/);
     });
 
+    it('shows current resume fields when an older value is still in the private review', async () => {
+      const [viewer, owner] = [await person('Viewer Four'), await person('Owner Four')];
+      const resume = await prisma.resumeImport.create({
+        data: {
+          userId: owner.id,
+          checksum: randomUUID(),
+          parserVersion: 'test',
+          parsed: {},
+        },
+      });
+      await prisma.user.update({
+        where: { id: owner.id },
+        data: {
+          bio: 'New resume summary',
+          skills: ['Power BI'],
+          resumeFieldSources: { bio: resume.id, skills: resume.id },
+          legacyReview: {
+            bio: { value: 'Old wrong summary', reason: 'legacy', importId: null },
+            skills: { value: ['TypeScript'], reason: 'legacy', importId: null },
+          },
+        },
+      });
+      const profile = (await people.profile(viewer.id, owner.username)) as unknown as Record<string, unknown>;
+      expect(profile).toMatchObject({ bio: 'New resume summary', skills: ['Power BI'] });
+    });
+
     it('gives only the card of a private profile, and the whole of a public one whatever the age', async () => {
       const viewer = await person('Viewer Two');
       const priv = await person('Private Person', { visibility: 'private', bio: 'secret' });

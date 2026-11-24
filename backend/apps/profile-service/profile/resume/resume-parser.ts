@@ -58,6 +58,11 @@ export interface ParsedResume {
   certifications?: ParsedCertification[];
 }
 
+export interface ResumeLinks {
+  linkedin?: string;
+  portfolio?: string;
+}
+
 export interface ParsedProject {
   name: string;
   /** The line under the name ("Healthcare Technology Platform"). */
@@ -1463,6 +1468,55 @@ function cleanUrl(url: string): string {
   return url.replace(/[.,;)]+$/, '');
 }
 
+const LINKEDIN_HOST = /(?:^|\.)linkedin\.com$/i;
+const LINKEDIN_PROFILE_PATH = /^\/in\/[a-z0-9\-._%]+\/?$/i;
+const LINK_MAX_LENGTH = 2048;
+
+export const RESUME_LINK_LIMITS = { MAX_URLS: 20 } as const;
+
+export function normaliseAnnotationLink(value: unknown): { kind: keyof ResumeLinks; url: string } | null {
+  if (typeof value !== 'string') return null;
+  const raw = value.trim();
+  if (!raw || raw.length > LINK_MAX_LENGTH) return null;
+  for (let index = 0; index < raw.length; index += 1) {
+    const code = raw.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f || /\s/.test(raw[index])) return null;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) return null;
+  const host = parsed.hostname.toLowerCase();
+  parsed.hash = '';
+  if (LINKEDIN_HOST.test(host)) {
+    return LINKEDIN_PROFILE_PATH.test(parsed.pathname)
+      ? { kind: 'linkedin', url: parsed.href }
+      : null;
+  }
+  return { kind: 'portfolio', url: parsed.href };
+}
+
+export function normaliseResumeLinks(value: unknown): ResumeLinks {
+  const links: ResumeLinks = {};
+  if (!value || typeof value !== 'object') return links;
+  const entries: [string | null, unknown][] = Array.isArray(value)
+    ? value.map((item): [null, unknown] => [null, item])
+    : Object.entries(value as Record<string, unknown>);
+  let accepted = 0;
+  for (const [key, raw] of entries) {
+    if (accepted >= RESUME_LINK_LIMITS.MAX_URLS) break;
+    if (key !== null && key !== 'linkedin' && key !== 'portfolio') continue;
+    const link = normaliseAnnotationLink(raw);
+    if (!link || (key !== null && link.kind !== key) || links[link.kind]) continue;
+    links[link.kind] = link.url;
+    accepted += 1;
+  }
+  return links;
+}
+
 function parseLinks(text: string): { linkedin?: string; portfolio?: string } {
   const links: { linkedin?: string; portfolio?: string } = {};
 
@@ -1895,7 +1949,7 @@ function parseCertifications(lines: string[]): ParsedCertification[] {
   return out;
 }
 
-export function parseResumeText(input: string): ParsedResume {
+export function parseResumeText(input: string, links?: ResumeLinks): ParsedResume {
   const text = input.replace(/\r\n?/g, '\n').replace(/ /g, ' ');
   const lines = text.split('\n');
   const sections = splitSections(lines);
@@ -1936,6 +1990,11 @@ export function parseResumeText(input: string): ParsedResume {
   const about = parseAbout(sections.about);
   if (about) result.about = about;
 
-  Object.assign(result, parseLinks(text));
+  const annotationLinks = normaliseResumeLinks(links);
+  const textLinks = parseLinks(text);
+  const linkedin = textLinks.linkedin ?? annotationLinks.linkedin;
+  if (linkedin) result.linkedin = linkedin;
+  const portfolio = textLinks.portfolio ?? annotationLinks.portfolio;
+  if (portfolio) result.portfolio = portfolio;
   return result;
 }

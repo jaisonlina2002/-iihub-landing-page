@@ -15,7 +15,7 @@ import { IMAGE_PURPOSES, type ImagePurpose } from './media-layout';
 import {
   RESUME_MESSAGES,
   RESUME_UPLOAD,
-  type ResumeKind,
+  type ExtractedResumeText,
   type UploadedResume,
 } from '../../profile-service/profile/resume/resume-text';
 import { processResumeInChild } from '../media-processor/resume-process';
@@ -198,7 +198,7 @@ export interface ProcessorServerOptions {
   maxQueue?: number;
   process?: (raw: Buffer, purpose: ImagePurpose, crop: CropRect | null) => Promise<ProcessedImage>;
   /** Reads a resume's text (pdf-parse, mammoth): the other untrusted-file job. */
-  resumeText?: (file: UploadedResume) => Promise<{ text: string; kind: ResumeKind }>;
+  resumeText?: (file: UploadedResume) => Promise<ExtractedResumeText>;
   resumeReadTimeoutMs?: number;
 }
 
@@ -279,7 +279,7 @@ export function createProcessorServer(options: ProcessorServerOptions): Server {
           });
           chain = job.catch(() => undefined);
           const result = await job;
-          if (!response.destroyed) send(200, { text: result.text, kind: result.kind });
+          if (!response.destroyed) send(200, { text: result.text, kind: result.kind, ...(result.links ? { links: result.links } : {}) });
         } catch (error) {
           if (response.destroyed) return;
           const refused = httpError(error);

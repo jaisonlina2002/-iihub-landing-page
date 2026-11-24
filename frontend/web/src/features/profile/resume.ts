@@ -55,9 +55,18 @@ export function describeApplied(applied: ResumeApplied): string {
   const parts: string[] = [];
   if (added.length) parts.push(`Added ${list(added)}.`);
   if (applied.corrected) parts.push(`Corrected ${plural(applied.corrected, 'entry', 'entries')} from an earlier upload.`);
-  if (!added.length && !applied.corrected) parts.push('Everything in this resume was already on your profile.');
+  if (applied.adopted) parts.push(`Recognised ${plural(applied.adopted, 'entry', 'entries')} from an earlier upload.`);
+  if (applied.removed) parts.push(`Removed ${plural(applied.removed, 'old value', 'old values')} from an earlier upload.`);
+  const preserved = applied.preserved.education + applied.preserved.experience;
+  if (preserved) parts.push(`Kept ${plural(preserved, 'existing entry', 'existing entries')} this resume does not list.`);
+  if (!added.length && !applied.corrected && !applied.adopted && !applied.removed && !preserved) {
+    parts.push('Everything in this resume was already on your profile.');
+  }
   const skipped = applied.skipped;
-  if (skipped.skills) parts.push(`${plural(skipped.skills, 'skill', 'skills')} did not fit the 30-skill limit.`);
-  if (skipped.experience || skipped.education) parts.push('Some entries did not fit the 10-entry limit.');
+  if (skipped.skills) {
+    const verb = skipped.skills === 1 ? 'was' : 'were';
+    parts.push(`${plural(skipped.skills, 'resume skill', 'resume skills')} ${verb} not added because the 30-skill limit is full.`);
+  }
+  if (skipped.experience || skipped.education) parts.push('Some resume entries were not added because the 10-entry limit is full.');
   return parts.join(' ');
 }

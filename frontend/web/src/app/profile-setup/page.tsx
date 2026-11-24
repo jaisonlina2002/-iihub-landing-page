@@ -32,6 +32,7 @@ import { fromSetup } from "./fromSetup";
 import { announceProfileUpdated } from "@/features/profile/components/profileEvents";
 import ProfilePreview from "./ProfilePreview";
 import StepAbout, { type UsernameStatus } from "./StepAbout";
+import ResumeReview from "./ResumeReview";
 import StepBackground from "./StepBackground";
 import StepSkills from "./StepSkills";
 import type { ResumeOutcome } from "./ResumeUpload";
@@ -152,6 +153,7 @@ export default function ProfileSetupPage() {
   const [avatarTouched, setAvatarTouched] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [storedResume, setStoredResume] = useState<StoredResume | null>(null);
+  const [reviewReloadKey, setReviewReloadKey] = useState(0);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const avatarInput = useRef<HTMLInputElement>(null);
 
@@ -175,6 +177,21 @@ export default function ProfileSetupPage() {
       const next = { ...current };
       delete next[key];
       return next;
+    });
+  }
+
+  function applyProfile(data: Parameters<typeof fromSetup>[0]) {
+    const saved = fromSetup(data);
+    patch({
+      location: saved.location,
+      about: saved.about,
+      linkedin: saved.linkedin,
+      portfolio: saved.portfolio,
+      skills: saved.skills,
+      languages: saved.languages,
+      certifications: saved.certifications,
+      education: saved.education,
+      experience: saved.experience,
     });
   }
 
@@ -304,18 +321,8 @@ export default function ProfileSetupPage() {
   async function handleResume(file: File, options: { onUploaded: () => void }): Promise<ResumeOutcome> {
     const result = await uploadResume(file, options);
     setStoredResume(result.file);
-    const saved = fromSetup(result.profile);
-    patch({
-      location: saved.location,
-      about: saved.about,
-      linkedin: saved.linkedin,
-      portfolio: saved.portfolio,
-      skills: saved.skills,
-      languages: saved.languages,
-      certifications: saved.certifications,
-      education: saved.education,
-      experience: saved.experience,
-    });
+    applyProfile(result.profile);
+    setReviewReloadKey((current) => current + 1);
     setErrors({});
     announceProfileUpdated();
     return { summary: describeApplied(result.applied) };
@@ -701,6 +708,7 @@ export default function ProfileSetupPage() {
           <div className="min-w-0 pb-2 max-sm:flex-1 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overflow-x-hidden lg:pr-3">
             <div key={step} className={direction === "fwd" ? "ps-fwd" : "ps-back"}>
               {step === 1 && (
+                <>
                 <StepAbout
                   form={form}
                   patch={patch}
@@ -719,6 +727,11 @@ export default function ProfileSetupPage() {
                   storedResume={storedResume}
                   onRemoveResume={removeResume}
                 />
+                <ResumeReview
+                  reloadKey={reviewReloadKey}
+                  onProfileChanged={(profile) => applyProfile(profile)}
+                />
+                </>
               )}
               {step === 2 && (
                 <StepBackground

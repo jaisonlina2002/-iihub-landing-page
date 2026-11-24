@@ -5,7 +5,16 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 
-import { extractResumeText, RESUME_MESSAGES, RESUME_UPLOAD, ResumeGuardError, type ResumeKind, type UploadedResume } from './resume-text';
+import { normaliseResumeLinks } from './resume-parser';
+import {
+  extractResumeText,
+  RESUME_MESSAGES,
+  RESUME_UPLOAD,
+  ResumeGuardError,
+  type ExtractedResumeText,
+  type ResumeKind,
+  type UploadedResume,
+} from './resume-text';
 
 /**
  * Reading a resume means opening an untrusted PDF or Word file (pdf-parse,
@@ -18,14 +27,14 @@ import { extractResumeText, RESUME_MESSAGES, RESUME_UPLOAD, ResumeGuardError, ty
  * in-process (LocalResumeTextExtractor).
  */
 export interface ResumeTextExtractor {
-  extract(file: UploadedResume | undefined): Promise<{ text: string; kind: ResumeKind }>;
+  extract(file: UploadedResume | undefined): Promise<ExtractedResumeText>;
 }
 
 export const RESUME_TEXT_EXTRACTOR = 'RESUME_TEXT_EXTRACTOR';
 export const RESUME_READ_UNAVAILABLE = 'Reading resumes is unavailable right now. Try again in a minute.';
 
 export class LocalResumeTextExtractor implements ResumeTextExtractor {
-  async extract(file: UploadedResume | undefined) {
+  async extract(file: UploadedResume | undefined): Promise<ExtractedResumeText> {
     try {
       return await extractResumeText(file);
     } catch (error) {
@@ -58,7 +67,7 @@ export class RemoteResumeTextExtractor implements ResumeTextExtractor {
     private readonly timeoutMs = 30_000,
   ) {}
 
-  async extract(file: UploadedResume | undefined): Promise<{ text: string; kind: ResumeKind }> {
+  async extract(file: UploadedResume | undefined): Promise<ExtractedResumeText> {
     if (!file) throw new BadRequestException(RESUME_MESSAGES.MISSING);
     if (file.size === 0 || file.buffer.length === 0) throw new BadRequestException(RESUME_MESSAGES.EMPTY);
     if (file.size > RESUME_UPLOAD.MAX_BYTES || file.buffer.length > RESUME_UPLOAD.MAX_BYTES) throw new PayloadTooLargeException(RESUME_MESSAGES.TOO_LARGE);
@@ -80,9 +89,10 @@ export class RemoteResumeTextExtractor implements ResumeTextExtractor {
       this.logger.warn(`resume.read.unavailable ${(error as Error).message.slice(0, 80)}`);
       throw new ServiceUnavailableException(RESUME_READ_UNAVAILABLE);
     }
-    const body = (await response.json().catch(() => ({}))) as { text?: unknown; kind?: unknown; message?: unknown };
+    const body = (await response.json().catch(() => ({}))) as { text?: unknown; kind?: unknown; links?: unknown; message?: unknown };
     if (response.ok && typeof body.text === 'string' && KINDS.includes(body.kind as ResumeKind)) {
-      return { text: body.text, kind: body.kind as ResumeKind };
+      const links = normaliseResumeLinks(body.links);
+      return { text: body.text, kind: body.kind as ResumeKind, ...(Object.keys(links).length ? { links } : {}) };
     }
     // The processor's own refusal (unsupported, unreadable, no text...): pass on
     // only the messages this service itself would say.

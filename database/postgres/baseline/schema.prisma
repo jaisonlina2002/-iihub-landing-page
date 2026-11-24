@@ -70,6 +70,8 @@ model User {
   // Whether custom alerts built by others may use this person's public profile
   // (school, organisation, city, skills). Alerts on what a post says never need it.
   allowAlertMatching Boolean  @default(true) @map("allow_alert_matching")
+  resumeFieldSources Json @default("{}") @map("resume_field_sources")
+  legacyReview       Json @default("{}") @map("legacy_review")
   institution Institution? @relation(fields: [institutionId], references: [institutionId])
   orgMemberships OrgMember[]
   institutionMemberships InstitutionMember[]
@@ -77,6 +79,7 @@ model User {
   institutionsCreated Institution[] @relation("InstitutionCreatedBy")
   educations UserEducation[]
   resume     UserResume?
+  resumeImports ResumeImport[]
   employment UserEmployment[]
   posts           Post[]
   postAttachments PostAttachment[]
@@ -312,11 +315,18 @@ model UserEducation {
   grade             String?   @db.VarChar(50)
   verifiedAt        DateTime? @map("verified_at") @db.Timestamptz
   verifiedEmailHash String?   @map("verified_email_hash") @db.VarChar(128)
+  source            String    @default("manual") @db.VarChar(10)
+  resumeImportId    String?   @map("resume_import_id") @db.Uuid
+  reviewState       String    @default("active") @map("review_state") @db.VarChar(10)
 
-  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  institution Institution? @relation(fields: [institutionId], references: [institutionId], onDelete: SetNull)
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  institution   Institution?  @relation(fields: [institutionId], references: [institutionId], onDelete: SetNull)
+  resumeImport  ResumeImport? @relation(fields: [resumeImportId], references: [id], onDelete: SetNull)
   @@index([userId])
+  @@index([userId, source])
+  @@index([userId, reviewState])
   @@index([institutionId])
+  @@index([resumeImportId])
   @@map("user_education")
 }
 
@@ -340,13 +350,20 @@ model UserEmployment {
   endMonth          Int?      @map("end_month") @db.SmallInt     // 1-12, optional
   verifiedAt        DateTime? @map("verified_at") @db.Timestamptz
   verifiedEmailHash String?   @map("verified_email_hash") @db.VarChar(128)
+  source            String    @default("manual") @db.VarChar(10)
+  resumeImportId    String?   @map("resume_import_id") @db.Uuid
+  reviewState       String    @default("active") @map("review_state") @db.VarChar(10)
 
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   institution  Institution?  @relation(fields: [institutionId], references: [institutionId], onDelete: SetNull)
+  resumeImport ResumeImport? @relation(fields: [resumeImportId], references: [id], onDelete: SetNull)
   @@index([userId])
+  @@index([userId, source])
+  @@index([userId, reviewState])
   @@index([organizationId])
   @@index([institutionId])
+  @@index([resumeImportId])
   @@map("user_employment")
 }
 
@@ -440,6 +457,31 @@ model UserResume {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@map("user_resumes")
+}
+
+model ResumeImport {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  checksum      String   @db.VarChar(64)
+  fileName      String?  @map("file_name") @db.VarChar(255)
+  fileKind      String?  @map("file_kind") @db.VarChar(10)
+  extractor     String   @default("pdfjs") @db.VarChar(40)
+  reader        String   @default("rules") @db.VarChar(40)
+  parserVersion String   @map("parser_version") @db.VarChar(20)
+  textLength    Int?     @map("text_length") @db.Integer
+  parsed        Json
+  evidence      Json?
+  applied       Json     @default("{}")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  education  UserEducation[]
+  employment UserEmployment[]
+
+  @@unique([userId, checksum])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("resume_imports")
 }
 
 // ---------------------------------------------------------------------------

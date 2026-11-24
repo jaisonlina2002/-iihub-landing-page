@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 
 import { jest } from '@jest/globals';
 import { BadRequestException, Logger, PayloadTooLargeException, ServiceUnavailableException } from '@nestjs/common';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
 import JSZip from 'jszip';
 
 import { createProcessorServer } from '../../../media-service/media-store/image-processor';
@@ -80,6 +80,20 @@ describe('resume text extraction in the media processor sandbox', () => {
     const result = await new RemoteResumeTextExtractor(url, TOKEN).extract(file(bytes, 'cv.pdf', 'application/pdf'));
     expect(result.kind).toBe('pdf');
     expect(result.text).toContain('Synthetic resume');
+  });
+
+  it('passes PDF annotation links through the HTTP processor and child', async () => {
+    const document = await PDFDocument.create();
+    const page = document.addPage();
+    page.drawText('LinkedIn');
+    const annotation = document.context.obj({
+      Type: 'Annot', Subtype: 'Link', Rect: [50, 690, 100, 710],
+      A: { S: 'URI', URI: PDFString.of('https://www.linkedin.com/in/jaison-abishek-19215b220/') },
+    });
+    page.node.set(PDFName.of('Annots'), document.context.obj([document.context.register(annotation)]));
+    const bytes = Buffer.from(await document.save());
+    const result = await new RemoteResumeTextExtractor(url, TOKEN).extract(file(bytes, 'cv.pdf', 'application/pdf'));
+    expect(result.links).toEqual({ linkedin: 'https://www.linkedin.com/in/jaison-abishek-19215b220/' });
   });
 
   it('passes a PDF refusal through the isolated processor with the API message', async () => {

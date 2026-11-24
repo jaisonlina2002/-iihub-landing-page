@@ -134,6 +134,27 @@ describe('extractResumeText', () => {
     });
   });
 
+  it('captures safe PDF link annotations', async () => {
+    const document = await PDFDocument.create();
+    const page = document.addPage();
+    page.drawText('LinkedIn  GitHub', { x: 50, y: 700 });
+    const linkedin = document.context.obj({
+      Type: 'Annot', Subtype: 'Link', Rect: [50, 690, 100, 710],
+      A: { S: 'URI', URI: PDFString.of('https://www.linkedin.com/in/jaison-abishek-19215b220/') },
+    });
+    const github = document.context.obj({
+      Type: 'Annot', Subtype: 'Link', Rect: [120, 690, 160, 710],
+      A: { S: 'URI', URI: PDFString.of('https://github.com/jaisonabishek') },
+    });
+    page.node.set(PDFName.of('Annots'), document.context.obj([linkedin, github].map((a) => document.context.register(a))));
+    const bytes = Buffer.from(await document.save());
+    const result = await extractResumeText(file(bytes, 'cv.pdf'));
+    expect(result.links).toEqual({
+      linkedin: 'https://www.linkedin.com/in/jaison-abishek-19215b220/',
+      portfolio: 'https://github.com/jaisonabishek',
+    });
+  });
+
   it('turns PDF.js text runs into lines', () => {
     expect(pdfItemsToText([
       { str: 'SKILLS', transform: [1, 0, 0, 1, 72, 700], hasEOL: false },

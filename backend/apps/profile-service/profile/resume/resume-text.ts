@@ -3,6 +3,7 @@ import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
 import { RESUME_GUARD_RULES, UploadGuard, type PdfGuardMarker } from '../../../media-service/media/upload-guard';
 import { inspectPdfSyntax, PdfSyntaxError } from '../../../media-service/media/pdf-syntax';
 import { inspectPdfStructure, PdfInspectionError } from './pdf-inspection';
+import { normaliseAnnotationLink, type ResumeLinks } from './resume-parser';
 
 /** A file as multer hands it over (kept in memory, never written to disk). */
 export interface UploadedResume {
@@ -41,6 +42,12 @@ export const RESUME_MESSAGES = {
 } as const;
 
 export type ResumeKind = 'pdf' | 'docx';
+
+export interface ExtractedResumeText {
+  text: string;
+  kind: ResumeKind;
+  links?: ResumeLinks;
+}
 
 export class ResumeGuardError extends BadRequestException {
   constructor(readonly pdfMarker: PdfGuardMarker) {
@@ -172,6 +179,8 @@ export const PDF_READ_LIMITS = {
   MAX_PAGES: 20,
   /** Stops a file that keeps PDF.js busy; the processor child is also killable. */
   TIMEOUT_MS: 20_000,
+  MAX_ANNOTATIONS_PER_PAGE: 20,
+  MAX_LINK_URLS: 40,
 } as const;
 
 interface PdfTextItem {
@@ -180,12 +189,18 @@ interface PdfTextItem {
   transform?: number[];
 }
 
+interface PdfJsAnnotation {
+  subtype?: string;
+  url?: unknown;
+}
+
 interface PdfJsModule {
   getDocument(options: Record<string, unknown>): {
     promise: Promise<{
       numPages: number;
       getPage(index: number): Promise<{
         getTextContent(): Promise<{ items: PdfTextItem[] }>;
+        getAnnotations(): Promise<PdfJsAnnotation[]>;
         cleanup(): void;
       }>;
     }>;
@@ -215,7 +230,7 @@ export function pdfItemsToText(items: readonly PdfTextItem[]): string {
  * loaded, no network). The loading task is always destroyed, so a failed or
  * slow read never leaves a document or worker behind.
  */
-async function readPdf(buffer: Buffer): Promise<string> {
+async function readPdf(buffer: Buffer): Promise<{ text: string; links?: ResumeLinks }> {
   const pdfjs = unwrap<PdfJsModule>(await import('pdfjs-dist/legacy/build/pdf.mjs'));
   // PDF.js takes ownership of (and may detach) the array it is given.
   const loadingTask = pdfjs.getDocument({
@@ -242,13 +257,41 @@ async function readPdf(buffer: Buffer): Promise<string> {
           throw new BadRequestException(RESUME_MESSAGES.PDF_TOO_MANY_PAGES);
         }
         const pages: string[] = [];
+        const annotationUrls: string[] = [];
         for (let index = 1; index <= document.numPages; index += 1) {
           const page = await document.getPage(index);
           const content = await page.getTextContent();
           pages.push(pdfItemsToText(content.items));
+          if (annotationUrls.length < PDF_READ_LIMITS.MAX_LINK_URLS) {
+            let annotations: readonly PdfJsAnnotation[] = [];
+            try {
+              annotations = await page.getAnnotations();
+            } catch {
+              annotations = [];
+            }
+            const limit = Math.min(
+              annotations.length,
+              PDF_READ_LIMITS.MAX_ANNOTATIONS_PER_PAGE,
+              PDF_READ_LIMITS.MAX_LINK_URLS - annotationUrls.length,
+            );
+            for (let position = 0; position < limit; position += 1) {
+              const annotation = annotations[position];
+              if (annotation?.subtype !== 'Link' || typeof annotation.url !== 'string') continue;
+              if (annotation.url.trim()) annotationUrls.push(annotation.url);
+            }
+          }
           page.cleanup();
         }
-        return pages.join('\n\n');
+        const links: ResumeLinks = {};
+        for (const url of annotationUrls) {
+          const link = normaliseAnnotationLink(url);
+          if (!link || links[link.kind]) continue;
+          links[link.kind] = link.url;
+        }
+        return {
+          text: pages.join('\n\n'),
+          ...(Object.keys(links).length ? { links } : {}),
+        };
       })(),
       timeout,
     ]);
@@ -272,7 +315,7 @@ async function readPdf(buffer: Buffer): Promise<string> {
  */
 export async function extractResumeText(
   file: UploadedResume | undefined,
-): Promise<{ text: string; kind: ResumeKind }> {
+): Promise<ExtractedResumeText> {
   if (!file) throw new BadRequestException(RESUME_MESSAGES.MISSING);
   if (file.size === 0 || file.buffer.length === 0) {
     throw new BadRequestException(RESUME_MESSAGES.EMPTY);
@@ -285,9 +328,9 @@ export async function extractResumeText(
   const kind = await inspectResume(file);
   if (kind === 'pdf') {
     await inspectResumePdf(file.buffer);
-    const text = await readPdf(file.buffer);
+    const { text, links } = await readPdf(file.buffer);
     if (!text.trim()) throw new BadRequestException(RESUME_MESSAGES.NO_TEXT);
-    return { text, kind };
+    return { text, kind, ...(links ? { links } : {}) };
   }
 
   let text: string;
