@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node scripts/preflight-dev.mjs && concurrently -k -n api,web -c blue,green \"npm --prefix backend run start:migrated\" \"npm --prefix frontend/web run dev\"",
     "dev:infra": "docker compose up -d postgres redis mongo typesense",
-    "dev:docker": "docker compose up -d core gateway web",
+    "dev:docker": "docker compose up -d core async gateway web",
     "stop": "docker compose stop",
     "reset": "docker compose down",
     "rebuild": "docker compose up -d --build"
