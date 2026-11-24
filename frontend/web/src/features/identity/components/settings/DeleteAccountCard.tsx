@@ -5,6 +5,7 @@ import { useState } from "react";
 import { deleteAccount } from "@/features/identity/api/account";
 import { displayMessage } from "@shared/api/user-message";
 import { navigateTo } from "@/shared/layout/navigation";
+import { setSignedInHint } from "@/shared/session/signedInHint";
 
 /**
  * Erase the account for good (the right to erasure). Nothing happens until the
@@ -24,6 +25,7 @@ export default function DeleteAccountCard() {
     try {
       await deleteAccount(password || undefined);
       // The sessions are gone on the server; leave the signed-in pages.
+      setSignedInHint(false);
       navigateTo("/login?deleted=1");
     } catch (e) {
       setError(displayMessage(e, "Something went wrong. Your account was not deleted."));

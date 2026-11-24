@@ -8,6 +8,7 @@ import type {
 import { useState } from 'react';
 import AuthAnimation from './AuthAnimation';
 import SignupShell from './SignupShell';
+import BackButton from '@/shared/ui/BackButton';
 
 export interface OtpViewProps {
   title?: string;
@@ -42,6 +43,8 @@ export interface OtpViewProps {
   loading?: boolean;
   /** Blocks submit, e.g. while the account is locked. */
   disabled?: boolean;
+  /** Where Back goes when there is no earlier page in this visit: the sign-in or sign-up screen this code belongs to. */
+  backHref?: string;
   /** Banner text, rendered with `role="alert"`. */
   error?: string | null;
   /**
@@ -72,6 +75,7 @@ export default function OtpView({
   onResend,
   loading = false,
   disabled = false,
+  backHref = '/login',
   error,
   attemptsLeft,
 }: OtpViewProps) {
@@ -109,6 +113,9 @@ export default function OtpView({
       footerLinkLabel="Start over"
       footerLinkHref="/signup"
     >
+      <div className="mb-2">
+        <BackButton fallback={backHref} />
+      </div>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="flex flex-col items-center text-center">
           {/* The animation shrinks on short screens so the card never scrolls. */}

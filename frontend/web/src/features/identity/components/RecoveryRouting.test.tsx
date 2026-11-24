@@ -6,8 +6,10 @@ import OrgLoginForm from './OrgLoginForm';
 
 let search = '';
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
   useSearchParams: () => new URLSearchParams(search),
+  // The screens carry the shared Back button, which reads the path.
+  usePathname: () => '/forgot-password',
 }));
 
 describe('password recovery keeps each person on their own sign-in', () => {

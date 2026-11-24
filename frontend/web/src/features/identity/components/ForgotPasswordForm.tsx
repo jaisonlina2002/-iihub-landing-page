@@ -6,6 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { Field } from './AuthField';
 import OtpInput from './OtpInput';
 import SignupShell from './SignupShell';
+import BackButton from '@/shared/ui/BackButton';
 import { forgotPassword } from '@/features/identity/api/auth';
 import {
   OTP_LENGTH,
@@ -170,6 +171,9 @@ export default function ForgotPasswordForm({
       footerLinkLabel="Sign in"
       footerLinkHref={loginHref}
     >
+      <div className="mb-2">
+        <BackButton fallback={loginHref || "/login"} />
+      </div>
       <div className="mb-4 flex flex-col items-center text-center">
         {/* Animated artwork; shrinks on short screens so the card never scrolls. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -3,10 +3,16 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import OtpPage from './page';
 
 const push = jest.fn();
+const replace = jest.fn();
 let search = '';
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push, replace }),
   useSearchParams: () => new URLSearchParams(search),
+  usePathname: () => '/otp',
+}));
+
+jest.mock('@/shared/session/useMe', () => ({
+  useMe: () => ({ me: null, error: 'signed out' }),
 }));
 
 const verifyOtp = jest.fn();
@@ -30,6 +36,7 @@ describe('Code verification screen (/otp)', () => {
     // The page's animation loads its file with fetch, which tests do not have.
     global.fetch = jest.fn(() => new Promise(() => undefined)) as unknown as typeof fetch;
     push.mockReset();
+    replace.mockReset();
     verifyOtp.mockReset();
     resendOtp.mockReset();
     search = '';
@@ -41,7 +48,7 @@ describe('Code verification screen (/otp)', () => {
     render(<OtpPage />);
 
     enterCode('123456');
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/org/welcome'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/org/welcome'));
     expect(verifyOtp).toHaveBeenCalledWith({ identifier: 'asha@acme.in', otp: '123456' });
   });
 
@@ -51,7 +58,7 @@ describe('Code verification screen (/otp)', () => {
     render(<OtpPage />);
 
     enterCode('123456');
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/org/login'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/org/login'));
   });
 
   it('keeps individuals on the welcome screen', async () => {
@@ -60,7 +67,7 @@ describe('Code verification screen (/otp)', () => {
     render(<OtpPage />);
 
     enterCode('123456');
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/welcome'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/welcome'));
   });
 
   it('sends "remember this device" with the code only when the sign-in box was ticked', async () => {
@@ -69,7 +76,7 @@ describe('Code verification screen (/otp)', () => {
     render(<OtpPage />);
 
     enterCode('123456');
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/feed'));
     expect(verifyOtp).toHaveBeenCalledWith({
       identifier: 'priya@example.in',
       otp: '123456',
@@ -82,7 +89,7 @@ describe('Code verification screen (/otp)', () => {
     verifyOtp.mockResolvedValueOnce({ accountState: 'active' });
     const { unmount } = render(<OtpPage />);
     enterCode('123456');
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/feed'));
     expect(verifyOtp).toHaveBeenLastCalledWith({ identifier: 'priya@example.in', otp: '123456' });
     unmount();
 
@@ -91,7 +98,7 @@ describe('Code verification screen (/otp)', () => {
     verifyOtp.mockResolvedValueOnce({ accountState: 'active' });
     render(<OtpPage />);
     enterCode('654321');
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/welcome'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/welcome'));
     expect(verifyOtp).toHaveBeenLastCalledWith({ identifier: 'priya@example.in', otp: '654321' });
   });
 

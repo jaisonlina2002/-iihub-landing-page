@@ -1,9 +1,0 @@
-SUMMARY
-Engineer with 3 years experience.
-
-WORK EXPERIENCE
-Software Engineer | Example Labs | Pune, India | Jan 2022 - Present
-Built ETL pipelines for datasets.
-
-EDUCATION
-B.Tech in Information Technology | Example College | 2015 - 2019

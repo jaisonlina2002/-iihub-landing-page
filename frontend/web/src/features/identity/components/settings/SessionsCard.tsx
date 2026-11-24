@@ -99,7 +99,7 @@ export function SessionsCard() {
   /** This device: an ordinary sign-out, then the sign-in page. */
   const signOutHere = async () => {
     await signOutOrg();
-    router.push('/login');
+    router.replace('/login');
   };
 
   const endOne = async (session: SessionView) => {

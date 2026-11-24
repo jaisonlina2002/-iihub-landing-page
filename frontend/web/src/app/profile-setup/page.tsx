@@ -509,7 +509,7 @@ export default function ProfileSetupPage() {
     const saved = await saveStep(step);
     if (!saved || previewMode.current) return;
     rememberStep(null);
-    router.push("/feed");
+    router.replace("/feed");
   }
 
   async function finishSetup() {
@@ -518,7 +518,7 @@ export default function ProfileSetupPage() {
     const saved = await saveStep(3);
     if (!saved || previewMode.current) return;
     rememberStep(null);
-    router.push("/feed");
+    router.replace("/feed");
   }
 
   /* ---------------------------------------------------------- preview */

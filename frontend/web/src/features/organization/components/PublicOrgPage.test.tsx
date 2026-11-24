@@ -1,6 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import PublicOrgPage from './PublicOrgPage';
 
+// The page has the shared Back button, which needs the app router.
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn() }),
+  usePathname: () => '/company/acme-labs',
+}));
+
 const page = (overrides: Record<string, unknown> = {}) => ({
   kind: 'organization',
   id: 'org-1',

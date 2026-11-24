@@ -6,6 +6,7 @@ import { useState, type ReactNode } from 'react';
 
 import Glyph from '@/shared/ui/Glyph';
 import { ICON } from '@/shared/ui/icons';
+import BackButton from '@/shared/ui/BackButton';
 import { orgNavFor, type OrgNavGroup } from '@/features/organization/nav';
 
 import { useOrgKind } from './org-session';
@@ -121,6 +122,11 @@ export default function OrgWorkspace({ children }: { children: ReactNode }) {
       </nav>
 
       <div className="min-w-0 flex-1 space-y-6">
+        {pathname !== '/org/dashboard' && (
+          <div>
+            <BackButton fallback="/org/dashboard" />
+          </div>
+        )}
         <div className="lg:hidden">
           <button
             type="button"

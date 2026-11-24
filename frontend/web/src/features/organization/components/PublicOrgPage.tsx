@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 
 import FollowButton from '@/features/relationship/components/FollowButton';
 import { OrgPageSkeleton } from '@/shared/layout/PageSkeletons';
+import BackButton from '@/shared/ui/BackButton';
 
 import OrgPage from './OrgPage';
 import { displayMessage } from '@shared/api/user-message';
@@ -50,7 +51,10 @@ export default function PublicOrgPage({ kind, slug }: { kind: OrgKind; slug: str
     const signedOut = error.status === 401;
     return (
       <main className="min-h-screen w-full bg-slate-50">
-        <div className="mx-auto flex min-h-screen max-w-md items-center justify-center px-4">
+        <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
+          <BackButton fallback="/feed" />
+        </div>
+        <div className="mx-auto flex min-h-[calc(100vh-80px)] max-w-md items-center justify-center px-4">
           <section className="w-full space-y-4 rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
             <h1 className="font-heading text-xl font-extrabold text-slate-900">
               {signedOut ? 'Sign in to view this page' : error.status === 404 ? 'Page not found' : 'Something went wrong'}
@@ -87,7 +91,11 @@ export default function PublicOrgPage({ kind, slug }: { kind: OrgKind; slug: str
   if (!page) return <OrgPageSkeleton />;
 
   return (
-    <OrgPage
+    <div>
+      <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
+        <BackButton fallback="/feed" />
+      </div>
+      <OrgPage
       page={page}
       banner={
         page.canManage ? (
@@ -108,5 +116,6 @@ export default function PublicOrgPage({ kind, slug }: { kind: OrgKind; slug: str
         ) : null
       }
     />
+    </div>
   );
 }
