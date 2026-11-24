@@ -73,13 +73,22 @@ describe('resume text extraction in the media processor sandbox', () => {
     await expect(refusal).rejects.toThrow(RESUME_MESSAGES.UNSUPPORTED);
   });
 
-  it('passes the temporary PDF unavailability message through the isolated processor', async () => {
+  it('extracts a PDF through the HTTP processor and isolated child', async () => {
     const document = await PDFDocument.create();
     document.addPage().drawText('Synthetic resume');
     const bytes = Buffer.from(await document.save());
+    const result = await new RemoteResumeTextExtractor(url, TOKEN).extract(file(bytes, 'cv.pdf', 'application/pdf'));
+    expect(result.kind).toBe('pdf');
+    expect(result.text).toContain('Synthetic resume');
+  });
+
+  it('passes a PDF refusal through the isolated processor with the API message', async () => {
+    const document = await PDFDocument.create();
+    document.addPage();
+    const bytes = Buffer.from(await document.save());
     await expect(new RemoteResumeTextExtractor(url, TOKEN).extract(
       file(bytes, 'cv.pdf', 'application/pdf'),
-    )).rejects.toMatchObject({ status: 400, message: RESUME_MESSAGES.PDF_UNAVAILABLE });
+    )).rejects.toMatchObject({ status: 400, message: RESUME_MESSAGES.NO_TEXT });
   });
 
   it('logs only the fixed marker label for a rejected PDF', async () => {

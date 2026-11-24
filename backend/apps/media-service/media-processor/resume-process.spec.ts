@@ -21,14 +21,16 @@ describe('isolated resume child', () => {
     })).rejects.toMatchObject({ status: 400, message: RESUME_MESSAGES.UNSUPPORTED });
   });
 
-  it('refuses a synthetic PDF in a separate process while validation is unavailable', async () => {
+  it('reads a synthetic PDF in a separate process', async () => {
     const pdf = await PDFDocument.create();
     pdf.addPage().drawText('Synthetic resume text');
     const buffer = Buffer.from(await pdf.save());
-    await expect(processResumeInChild(
+    const result = await processResumeInChild(
       { buffer, originalname: 'cv.pdf', mimetype: 'application/pdf', size: buffer.length },
       { script: child, execArgv: ['--require', preload] },
-    )).rejects.toMatchObject({ status: 400, message: RESUME_MESSAGES.PDF_UNAVAILABLE });
+    );
+    expect(result.kind).toBe('pdf');
+    expect(result.text).toContain('Synthetic resume text');
   });
 
   it('reads a synthetic DOCX in a separate process', async () => {

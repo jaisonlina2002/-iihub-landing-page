@@ -425,9 +425,11 @@ describe('PDF structural inspection', () => {
     expect(action).toBeInstanceOf(PDFDict);
     if (!(action instanceof PDFDict)) throw new Error('Expected an action dictionary');
     expect(action.get(PDFName.of('S'))).toEqual(PDFName.of('GoTo'));
+    // The byte-level syntax check refuses the duplicate /S before any parser
+    // picks one of the two.
     await expect(extractResumeText(upload(bytes))).rejects.toMatchObject({
       status: 400,
-      message: RESUME_MESSAGES.PDF_UNAVAILABLE,
+      message: RESUME_MESSAGES.PDF_UNVERIFIABLE,
     });
   });
 

@@ -2,31 +2,38 @@
 
 Reading an uploaded resume (PDF or Word) to fill the profile, and storing the file.
 
-PDF resume extraction is temporarily disabled: existing checks cannot reliably
-rule out dangerous content. Upload a DOCX resume instead. Re-enable PDF
-extraction only after a stricter, approved validation approach is in place.
-New resume uploads must have a PDF or DOCX extension, matching content and a
-compatible declared MIME type. Existing stored text resumes remain downloadable.
+PDF and DOCX resumes are read. New resume uploads must have a PDF or DOCX
+extension, matching content and a compatible declared MIME type. Existing
+stored text resumes remain downloadable.
 
-The raw upload guard still rejects its PDF markers anywhere in the file. This
-can reject harmless forms, destinations, or text. For a rejection, the
-processor logs only the fixed marker label, never the filename or PDF content.
-Structural inspection adds checks for active content, but `pdf-lib` cannot
-reliably identify every duplicate key or malformed structure. It is not a
-replacement for the raw guard.
-The inspector accepts named destinations and local GoTo actions only when
-explicit page destinations have a recognized shape and reference a document
-page. OpenAction URI, remote, chained and other active actions are refused.
-Mailto actions are accepted only on link annotations attached to a document
-page, with one plain ASCII address and no URI parameters, escapes, fragments
-or multiple recipients. Mailto is not allowed as an automatic open action or
-on other objects. HTTP(S) action handling is unchanged.
-The parser can discard duplicate dictionary keys and recover malformed syntax;
-incremental revisions and parser differences can hide ambiguous content. No
-available checker establishes complete safety, so the raw guard remains active
-and still rejects otherwise safe uncompressed OpenAction entries. The raw guard
-also cannot detect every dangerous action hidden by duplicate keys or object
-streams; together these checks do not reliably validate arbitrary PDFs.
+A PDF passes four layers, each failing closed, before its text is used:
+
+1. **Raw-byte guard** (`media-service/media/upload-guard.ts`): PHP, script
+   tags, `/JavaScript`, `/JS`, `/Launch` and `/AcroForm` anywhere in the file
+   are refused. `/OpenAction` is refused unless `pdf-syntax.ts` proves that
+   every raw occurrence is a name it read and that each one opens a page of
+   this document (a destination, or a bare `/S /GoTo /D` with no other keys).
+   Word and LaTeX (hyperref) add such an OpenAction. Post attachments still
+   refuse every OpenAction.
+2. **Byte-level syntax check** (`media-service/media/pdf-syntax.ts`): our own
+   reader of every object in every revision and in decoded object streams.
+   Duplicate dictionary keys, cross-reference entries that do not point at an
+   object it read, encryption, external streams, unknown filters, escaped
+   names that spell active features, refused actions and keys, non-web links
+   and non-local OpenActions are refused. This covers what forgiving parsers
+   (pdf-lib, PDF.js) normalise away.
+3. **pdf-lib structure check** (`pdf-inspection.ts`): the document as a reader
+   sees it (page tree, link annotations, mailto rules).
+4. **PDF.js text extraction** (`resume-text.ts`, `pdfjs-dist/legacy`): no
+   script evaluation, no font loading, at most 20 pages, a 20-second limit,
+   and the loading task is always destroyed. Encrypted, empty, malformed and
+   image-only PDFs get a message the person can act on.
+
+Tagged PDFs (Word, LibreOffice exports) give structure elements an `/A` of
+attribute objects (`<< /O /Layout ... >>`). An object with an owner `/O` and no
+`/S` is read as an attribute, not an action; anything with `/S` is still judged
+as an action. For a raw-guard rejection the processor logs only the fixed
+marker label, never the filename or PDF content.
 
 An isolated evaluation of native qpdf 12.3.2 found that `--check` warned on
 synthetic duplicate keys, including in an object stream, and rejected a
@@ -34,8 +41,8 @@ malformed fixture. It returned success for a Launch action, an incremental
 revision hiding an earlier action, and an encrypted file with an empty user
 password. qpdf JSON exposed `/Prev` on that incremental fixture, and
 `--is-encrypted` identified the encrypted fixture. These examples do not prove
-that qpdf detects every ambiguity. qpdf is not yet a production dependency and
-PDF uploads must remain disabled until a complete fail-closed policy is tested.
+that qpdf detects every ambiguity. qpdf is not a production dependency; the byte-level syntax
+check above covers duplicate keys, revisions and encryption instead.
 
 Docling, OCR and an AI reader are not integrated. A future layout reader or
 OCR worker must run with bounded pages, memory, output and execution time in
@@ -62,7 +69,7 @@ alone cannot distinguish active content from a benign feature.
 |---|---|
 | `__fixtures__/` | Sample files the tests read. |
 | `pdf-inspection.ts` | Conservative structural PDF inspection before text extraction. `pdf-lib` is a permissive parser, not a complete security validator; duplicate keys, malformed recovery and parser differences remain limitations. The existing raw-byte guard remains necessary. |
-| `pdf-parse.d.ts` | Types for the PDF parser's inner entry point, retained for future PDF extraction. |
+| `pdf-parse.d.ts` | Types for the older pdf-parse entry point (unused; PDF text is read with PDF.js). |
 | `resume-file-backfill.service.ts` | Logic for resume file backfill. `ResumeFileBackfillService`: `onApplicationBootstrap()`, `run()` |
 | `resume-files.ts` | Exports `resumePath`, `readResumeContent` |
 | `resume-parser.ts` | Turns the plain text of a resume into the fields the profile setup asks for. |

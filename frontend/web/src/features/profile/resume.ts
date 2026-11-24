@@ -1,57 +1,10 @@
-import type { ParsedResume } from './api/profileSetup';
-import {
-  emptyEducation,
-  emptyExperience,
-  EDUCATION_LEVELS,
-  isEducationBlank,
-  isExperienceBlank,
-  levelFromApi,
-  validateEducation,
-  validateExperience,
-  type EducationFields,
-  type ExperienceFields,
-  type MonthYear,
-} from './entries';
+import type { ResumeApplied } from './api/profileSetup';
 
 /**
- * Putting what a resume contains into the form.
- *
- * Suggestions fill empty fields and append new entries without replacing
- * existing profile data. Duplicate suggestions are ignored.
+ * The resume upload's client-side helpers: the file check before upload, and
+ * the sentence that says what an upload changed. Reading the resume and saving
+ * it to the profile happen on the server (no review step).
  */
-
-export interface ProfileDraft {
-  location: string;
-  about: string;
-  linkedin: string;
-  portfolio: string;
-  skills: string[];
-  languages: { name: string; level: string }[];
-  education: EducationFields[];
-  experience: ExperienceFields[];
-}
-
-export interface ResumeFilled {
-  education: number;
-  experience: number;
-  skills: number;
-  languages: number;
-  /** location, about, LinkedIn, portfolio: how many single fields were filled. */
-  details: number;
-}
-
-export interface ResumeMergeResult {
-  next: ProfileDraft;
-  filled: ResumeFilled;
-  /** Everything that was filled; 0 means the resume added nothing new. */
-  total: number;
-}
-
-export const LIMITS = {
-  ENTRIES: 10,
-  SKILLS: 30,
-  LANGUAGES: 15,
-} as const;
 
 export const RESUME_MAX_BYTES = 5 * 1024 * 1024;
 export const RESUME_ACCEPT = '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -85,147 +38,26 @@ export async function validateResumeFile(file: File): Promise<string | null> {
     : 'The file content does not match its extension.';
 }
 
-const monthYear = (year?: number, month?: number): MonthYear => ({
-  year: year ? String(year) : '',
-  month: year && month ? String(month) : '',
-});
-
-function appendUnique<T>(existing: T[], items: T[], keyOf: (item: T) => string, cap: number): T[] {
-  const normalize = (item: T) => keyOf(item).trim().toLowerCase().replace(/\s+/g, ' ');
-  const seen = new Set(existing.map(normalize));
-  const out = [...existing];
-  for (const item of items) {
-    if (out.length >= cap) break;
-    const key = normalize(item);
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    out.push(item);
-  }
-  return out;
-}
-
 /**
- * Applies a parsed resume to the form. One code path for the setup screen and
- * the profile editor. Existing entries are retained, and repeat uploads are
- * idempotent.
+ * "Added 3 jobs, 1 education entry and 30 skills." - what an upload changed,
+ * plus anything that did not fit a profile limit. Empty when nothing changed.
  */
-export function mergeResume(
-  start: ProfileDraft,
-  parsed: ParsedResume,
-): ResumeMergeResult {
-  const current = start;
-  const filled: ResumeFilled = {
-    education: 0,
-    experience: 0,
-    skills: 0,
-    languages: 0,
-    details: 0,
-  };
-
-  const next: ProfileDraft = { ...current };
-
-  const fillText = (key: 'location' | 'about' | 'linkedin' | 'portfolio') => {
-    const value = parsed[key]?.trim();
-    if (value && !next[key].trim()) {
-      next[key] = value;
-      filled.details += 1;
-    }
-  };
-  fillText('location');
-  fillText('about');
-  fillText('linkedin');
-  fillText('portfolio');
-
-  next.skills = appendUnique(
-    current.skills,
-    parsed.skills.map((s) => s.trim().replace(/\s+/g, ' ')).filter(Boolean),
-    (skill) => skill,
-    LIMITS.SKILLS,
-  );
-  filled.skills = next.skills.length - current.skills.length;
-
-  const existingLanguages = current.languages.filter((language) => language.name.trim());
-  const languages = appendUnique(
-    existingLanguages,
-    parsed.languages.filter((l) => l.name.trim()),
-    (l) => l.name,
-    LIMITS.LANGUAGES,
-  );
-  filled.languages = languages.length - existingLanguages.length;
-  next.languages = filled.languages ? languages : current.languages;
-
-  const existingEducation = current.education.filter((entry) => !isEducationBlank(entry) || entry.page);
-  const education = appendUnique(
-    existingEducation,
-    parsed.education
-      .filter((item) => item.institution.trim())
-      .map((item) => ({
-        ...emptyEducation(),
-        institution: item.institution,
-        level: levelFromApi(item.level),
-        degree: item.degree ?? '',
-        grade: item.grade ?? '',
-        start: monthYear(item.startYear, item.startMonth),
-        end: monthYear(item.endYear, item.endMonth),
-        current: Boolean(item.startYear) && !item.endYear,
-      }))
-      .filter((entry) =>
-        EDUCATION_LEVELS.some((level) => level === entry.level) &&
-        Object.keys(validateEducation(entry)).length === 0,
-      ),
-    // De-duplicate on place + start year, the same key pair the form uses.
-    (entry) => `${entry.institution}|${entry.start.year}`,
-    LIMITS.ENTRIES,
-  );
-  filled.education = education.length - existingEducation.length;
-  next.education = filled.education ? education : current.education;
-
-  const existingExperience = current.experience.filter(
-    (entry) => !isExperienceBlank(entry) || entry.page || entry.projects?.length,
-  );
-  const experience = appendUnique(
-    existingExperience,
-    parsed.experience
-      .filter((item) => item.organisation.trim() || item.title.trim())
-      .map((item) => ({
-        ...emptyExperience(),
-        organisation: item.organisation,
-        jobTitle: item.title,
-        start: monthYear(item.startYear, item.startMonth),
-        end: monthYear(item.endYear, item.endMonth),
-        current: Boolean(item.startYear) && !item.endYear,
-      }))
-      .filter((entry) => Object.keys(validateExperience(entry)).length === 0),
-    (entry) => `${entry.organisation}|${entry.jobTitle}|${entry.start.year}`,
-    LIMITS.ENTRIES,
-  );
-  filled.experience = experience.length - existingExperience.length;
-  next.experience = filled.experience ? experience : current.experience;
-
-  const total =
-    filled.education +
-    filled.experience +
-    filled.skills +
-    filled.languages +
-    filled.details;
-  return { next, filled, total };
-}
-
-/** "2 education entries, 1 job, 8 skills" - for the banner after an upload. */
-export function describeFilled(filled: ResumeFilled): string {
+export function describeApplied(applied: ResumeApplied): string {
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const added: string[] = [];
+  if (applied.experience) added.push(plural(applied.experience, 'job', 'jobs'));
+  if (applied.education) added.push(plural(applied.education, 'education entry', 'education entries'));
+  if (applied.skills) added.push(plural(applied.skills, 'skill', 'skills'));
+  if (applied.certifications) added.push(plural(applied.certifications, 'certification', 'certifications'));
+  if (applied.languages) added.push(plural(applied.languages, 'language', 'languages'));
+  if (applied.details) added.push(plural(applied.details, 'profile detail', 'profile details'));
+  const list = (items: string[]) => items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0];
   const parts: string[] = [];
-  const plural = (n: number, one: string, many: string) =>
-    `${n} ${n === 1 ? one : many}`;
-  if (filled.education) {
-    parts.push(plural(filled.education, 'education entry', 'education entries'));
-  }
-  if (filled.experience) parts.push(plural(filled.experience, 'job', 'jobs'));
-  if (filled.skills) parts.push(plural(filled.skills, 'skill', 'skills'));
-  if (filled.languages) {
-    parts.push(plural(filled.languages, 'language', 'languages'));
-  }
-  if (filled.details) {
-    parts.push(plural(filled.details, 'profile detail', 'profile details'));
-  }
-  return parts.join(', ');
+  if (added.length) parts.push(`Added ${list(added)}.`);
+  if (applied.corrected) parts.push(`Corrected ${plural(applied.corrected, 'entry', 'entries')} from an earlier upload.`);
+  if (!added.length && !applied.corrected) parts.push('Everything in this resume was already on your profile.');
+  const skipped = applied.skipped;
+  if (skipped.skills) parts.push(`${plural(skipped.skills, 'skill', 'skills')} did not fit the 30-skill limit.`);
+  if (skipped.experience || skipped.education) parts.push('Some entries did not fit the 10-entry limit.');
+  return parts.join(' ');
 }

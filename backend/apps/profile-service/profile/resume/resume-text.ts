@@ -1,6 +1,7 @@
 import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
 
 import { RESUME_GUARD_RULES, UploadGuard, type PdfGuardMarker } from '../../../media-service/media/upload-guard';
+import { inspectPdfSyntax, PdfSyntaxError } from '../../../media-service/media/pdf-syntax';
 import { inspectPdfStructure, PdfInspectionError } from './pdf-inspection';
 
 /** A file as multer hands it over (kept in memory, never written to disk). */
@@ -31,6 +32,8 @@ export const RESUME_MESSAGES = {
   UNSAFE_CONTENT: 'That file contains content this service will not accept.',
   PDF_UNVERIFIABLE: 'We could not safely check that PDF. Try saving it again or upload a DOCX file.',
   PDF_UNAVAILABLE: 'PDF resume uploads are temporarily unavailable. Upload a DOCX file instead.',
+  PDF_ENCRYPTED: 'That PDF is password-protected. Save a copy without a password and upload it again.',
+  PDF_TOO_MANY_PAGES: 'That PDF has more than 20 pages. Upload a shorter resume.',
   UNSAFE_ARCHIVE: 'That archive contains files this service will not accept.',
   INFECTED: 'That file failed the security scan and was not saved.',
   SCAN_FAILED: 'That file could not be checked. Upload it again.',
@@ -134,6 +137,133 @@ async function readDocx(buffer: Buffer): Promise<string> {
 }
 
 /**
+ * The two structural checks a PDF passes before any parser reads its text:
+ *
+ *  1. inspectPdfSyntax - our own strict byte-level reading of every object in
+ *     every revision and object stream: duplicate keys, hidden objects,
+ *     encryption, refused actions and keys, unsafe URIs and non-local
+ *     OpenActions are refused. This covers what forgiving parsers hide.
+ *  2. inspectPdfStructure - pdf-lib's view of the document as a reader sees it
+ *     (page tree, link annotations, mailto rules).
+ *
+ * The raw-byte guard (inspectResume) has already run. Every layer fails closed.
+ */
+export async function inspectResumePdf(buffer: Buffer): Promise<void> {
+  try {
+    inspectPdfSyntax(buffer);
+  } catch (error) {
+    if (!(error instanceof PdfSyntaxError)) throw error;
+    if (error.reason === 'encrypted') throw new BadRequestException(RESUME_MESSAGES.PDF_ENCRYPTED);
+    if (error.reason === 'unsafe') throw new BadRequestException(RESUME_MESSAGES.UNSAFE_CONTENT);
+    throw new BadRequestException(RESUME_MESSAGES.PDF_UNVERIFIABLE);
+  }
+  try {
+    await inspectPdfStructure(buffer);
+  } catch (error) {
+    if (!(error instanceof PdfInspectionError)) throw error;
+    throw new BadRequestException(
+      error.reason === 'unsafe' ? RESUME_MESSAGES.UNSAFE_CONTENT : RESUME_MESSAGES.PDF_UNVERIFIABLE,
+    );
+  }
+}
+
+export const PDF_READ_LIMITS = {
+  /** A resume longer than this is refused rather than read. */
+  MAX_PAGES: 20,
+  /** Stops a file that keeps PDF.js busy; the processor child is also killable. */
+  TIMEOUT_MS: 20_000,
+} as const;
+
+interface PdfTextItem {
+  str?: string;
+  hasEOL?: boolean;
+  transform?: number[];
+}
+
+interface PdfJsModule {
+  getDocument(options: Record<string, unknown>): {
+    promise: Promise<{
+      numPages: number;
+      getPage(index: number): Promise<{
+        getTextContent(): Promise<{ items: PdfTextItem[] }>;
+        cleanup(): void;
+      }>;
+    }>;
+    destroy(): Promise<void>;
+  };
+}
+
+/** One line per visual line: PDF.js gives runs, with a y position and an end-of-line flag. */
+export function pdfItemsToText(items: readonly PdfTextItem[]): string {
+  let text = '';
+  let lastY: number | undefined;
+  for (const item of items) {
+    if (typeof item.str !== 'string') continue;
+    const y = item.transform?.[5];
+    if (lastY !== undefined && y !== undefined && Math.abs(y - lastY) > 2 && !text.endsWith('\n')) {
+      text += '\n';
+    }
+    text += item.str;
+    if (item.hasEOL && !text.endsWith('\n')) text += '\n';
+    if (y !== undefined) lastY = y;
+  }
+  return text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+}
+
+/**
+ * The text of every page, read with PDF.js (no script evaluation, no fonts
+ * loaded, no network). The loading task is always destroyed, so a failed or
+ * slow read never leaves a document or worker behind.
+ */
+async function readPdf(buffer: Buffer): Promise<string> {
+  const pdfjs = unwrap<PdfJsModule>(await import('pdfjs-dist/legacy/build/pdf.mjs'));
+  // PDF.js takes ownership of (and may detach) the array it is given.
+  const loadingTask = pdfjs.getDocument({
+    data: new Uint8Array(buffer),
+    isEvalSupported: false,
+    disableFontFace: true,
+    useSystemFonts: false,
+    enableXfa: false,
+    disableAutoFetch: true,
+    disableStream: true,
+    stopAtErrors: true,
+    verbosity: 0,
+  });
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('timeout')), PDF_READ_LIMITS.TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([
+      (async () => {
+        const document = await loadingTask.promise;
+        if (document.numPages < 1) throw new BadRequestException(RESUME_MESSAGES.NO_TEXT);
+        if (document.numPages > PDF_READ_LIMITS.MAX_PAGES) {
+          throw new BadRequestException(RESUME_MESSAGES.PDF_TOO_MANY_PAGES);
+        }
+        const pages: string[] = [];
+        for (let index = 1; index <= document.numPages; index += 1) {
+          const page = await document.getPage(index);
+          const content = await page.getTextContent();
+          pages.push(pdfItemsToText(content.items));
+          page.cleanup();
+        }
+        return pages.join('\n\n');
+      })(),
+      timeout,
+    ]);
+  } catch (error) {
+    if (error instanceof BadRequestException) throw error;
+    const name = (error as { name?: string } | null)?.name;
+    if (name === 'PasswordException') throw new BadRequestException(RESUME_MESSAGES.PDF_ENCRYPTED);
+    throw new BadRequestException(RESUME_MESSAGES.UNREADABLE);
+  } finally {
+    clearTimeout(timer);
+    await loadingTask.destroy().catch(() => undefined);
+  }
+}
+
+/**
  * The plain text of a PDF or .docx resume, and the kind it really is.
  *
  * The upload guard decides the kind in the same pass that decides whether the
@@ -154,16 +284,10 @@ export async function extractResumeText(
   // The guard decides what the file is; only a file it accepted is read.
   const kind = await inspectResume(file);
   if (kind === 'pdf') {
-    try {
-      await inspectPdfStructure(file.buffer);
-    } catch (error) {
-      if (!(error instanceof PdfInspectionError)) throw error;
-      throw new BadRequestException(
-        error.reason === 'unsafe' ? RESUME_MESSAGES.UNSAFE_CONTENT : RESUME_MESSAGES.PDF_UNVERIFIABLE,
-      );
-    }
-    // Neither the raw guard nor pdf-lib can reliably detect duplicate keys.
-    throw new BadRequestException(RESUME_MESSAGES.PDF_UNAVAILABLE);
+    await inspectResumePdf(file.buffer);
+    const text = await readPdf(file.buffer);
+    if (!text.trim()) throw new BadRequestException(RESUME_MESSAGES.NO_TEXT);
+    return { text, kind };
   }
 
   let text: string;

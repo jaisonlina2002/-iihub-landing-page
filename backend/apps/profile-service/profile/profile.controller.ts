@@ -90,9 +90,9 @@ export class ProfileController {
 
   /**
    * Reads a resume (PDF or .docx, up to 5 MB), keeps it for its owner
-   * (replacing any earlier one), and returns the fields it contains to
-   * pre-fill the profile setup. The fields are only suggestions: the person
-   * reviews them and saves through the normal steps.
+   * (replacing any earlier one) and saves what it contains to the person's
+   * own profile (ProfileService.applyResume). Returns the parsed fields, the
+   * saved profile and counts of what changed.
    */
   @Post('resume')
   @HttpCode(HttpStatus.OK)
@@ -106,8 +106,12 @@ export class ProfileController {
     @CurrentSession() session: SessionPrincipal,
     @UploadedFile() file: UploadedResume | undefined,
   ) {
-    const { fields, file: info } = await this.resumeService.save(session.userId, file);
-    return { ...fields, file: info };
+    const { fields, file: info, previous } = await this.resumeService.save(session.userId, file);
+    // The profile is updated in the same request; a failure here is an error
+    // response, so the page never reports success for an unsaved profile.
+    // The stored file stays, and uploading again is safe (the sync is idempotent).
+    const { profile, applied } = await this.profileService.applyResume(session.userId, fields, previous);
+    return { ...fields, file: info, profile, applied };
   }
 
   /** Details of the stored resume, or `{ file: null }`. */

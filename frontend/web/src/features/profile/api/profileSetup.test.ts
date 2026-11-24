@@ -1,5 +1,4 @@
 import { getProfileSetup, saveProfileStep, uploadResume } from './profileSetup';
-import { applyResumeToProfile, reviewResume } from '../applyResume';
 
 describe('resume upload request', () => {
   const originalFetch = global.fetch;
@@ -29,68 +28,89 @@ describe('resume upload request', () => {
     });
   });
 
-  it('aborts a stalled upload and explains that it may have completed', async () => {
-    jest.useFakeTimers();
-    global.fetch = jest.fn((_url, init) => new Promise((_resolve, reject) => {
-      init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
-    }));
-    const request = uploadResume(new File(['resume'], 'cv.txt'));
-    const result = expect(request).rejects.toThrow('Check your saved resume before trying again');
-    await jest.advanceTimersByTimeAsync(45_000);
-    await result;
+  /** A stand-in XMLHttpRequest the test drives by hand. */
+  class FakeXhr {
+    static last: FakeXhr;
+    method = ''; url = ''; withCredentials = false; timeout = 0; body: FormData | null = null;
+    status = 0; responseText = '';
+    headers: Record<string, string> = {};
+    upload: { onload: null | (() => void) } = { onload: null };
+    onload: null | (() => void) = null;
+    onerror: null | (() => void) = null;
+    ontimeout: null | (() => void) = null;
+    onabort: null | (() => void) = null;
+    constructor() { FakeXhr.last = this; }
+    open(method: string, url: string) { this.method = method; this.url = url; }
+    setRequestHeader(name: string, value: string) { this.headers[name] = value; }
+    send(body: FormData) { this.body = body; }
+    respond(status: number, body: unknown) {
+      this.status = status;
+      this.responseText = typeof body === 'string' ? body : JSON.stringify(body);
+      this.upload.onload?.();
+      this.onload?.();
+    }
+  }
+  const originalXhr = global.XMLHttpRequest;
+  beforeEach(() => { global.XMLHttpRequest = FakeXhr as unknown as typeof XMLHttpRequest; });
+  afterEach(() => { global.XMLHttpRequest = originalXhr; });
+
+  const savedProfile = {
+    username: 'asha', personas: [], certifications: [], dateOfBirth: null, avatarUrl: null, coverUrl: null,
+    location: 'Trichy', about: 'Analyst', linkedin: null, portfolio: null,
+    education: [{ id: 'e1', institution: 'Thiagarajar College of Engineering', level: 'bachelor', degree: 'Bachelor of Technology', startYear: 2021, endYear: 2025 }],
+    experience: [{ id: 'x1', organisation: 'VDart', title: 'Associate Data Analyst Intern', startYear: 2025, startMonth: 12, endYear: 2026, endMonth: 5 }],
+    skills: ['SQL'], languages: [],
+  };
+
+  it.each(['cv.pdf', 'cv.docx'])('posts %s as a multipart resume with cookies and returns the saved profile', async (name) => {
+    const file = new File(['synthetic resume'], name);
+    const onUploaded = jest.fn();
+    const request = uploadResume(file, { onUploaded });
+    const xhr = FakeXhr.last;
+    expect(xhr.method).toBe('POST');
+    expect(xhr.url).toBe('/api/profile/resume');
+    expect(xhr.withCredentials).toBe(true);
+    expect(xhr.body?.get('resume')).toBe(file);
+    expect(xhr.headers).not.toHaveProperty('Content-Type');
+    xhr.respond(200, { education: [], experience: [], skills: [], languages: [], file: { fileName: name }, profile: savedProfile, applied: { experience: 1 } });
+    const result = await request;
+    expect(onUploaded).toHaveBeenCalledTimes(1);
+    expect(result.profile.experience[0]).toMatchObject({ id: 'x1', organisation: 'VDart', jobTitle: 'Associate Data Analyst Intern' });
+    expect(result.profile.education[0]).toMatchObject({ institution: 'Thiagarajar College of Engineering', level: 'Bachelor' });
   });
 
-  it('preserves server error messages and clears its timer', async () => {
-    jest.useFakeTimers();
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: false,
-      status: 400,
-      json: async () => ({ message: 'That file contains content this service will not accept.' }),
-    } as Response);
-    await expect(uploadResume(new File(['resume'], 'cv.pdf'))).rejects.toThrow(
-      'That file contains content this service will not accept.',
-    );
-    expect(jest.getTimerCount()).toBe(0);
+  it('preserves the server message for a refused file', async () => {
+    const request = uploadResume(new File(['resume'], 'cv.pdf'));
+    FakeXhr.last.respond(400, { message: 'That file contains content this service will not accept.' });
+    await expect(request).rejects.toThrow('That file contains content this service will not accept.');
   });
 
-  it('also times out while waiting for the response body', async () => {
-    jest.useFakeTimers();
-    global.fetch = jest.fn(async (_url, init) => ({
-      ok: true,
-      json: () => new Promise((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
-      }),
-    } as Response));
-    const request = uploadResume(new File(['resume'], 'cv.txt'));
-    const result = expect(request).rejects.toThrow('Check your saved resume before trying again');
-    await jest.advanceTimersByTimeAsync(45_000);
-    await result;
+  it('never reports success without a saved profile', async () => {
+    const request = uploadResume(new File(['resume'], 'cv.pdf'));
+    FakeXhr.last.respond(200, { education: [], experience: [], skills: [], languages: [], file: {} });
+    await expect(request).rejects.toThrow('profile could not be confirmed');
+  });
+
+  it('says the profile could not be saved on a server error, without its detail', async () => {
+    const request = uploadResume(new File(['resume'], 'cv.pdf'));
+    FakeXhr.last.respond(500, { message: 'database detail' });
+    await expect(request).rejects.toThrow('could not be saved to your profile');
   });
 
   it('reports processor unavailability without exposing the server error', async () => {
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: false,
-      status: 503,
-      json: async () => ({ message: 'internal processor detail' }),
-    } as Response);
-    await expect(uploadResume(new File(['resume'], 'cv.txt'))).rejects.toThrow(
-      'Resume processing is temporarily unavailable. Please try again later.',
-    );
+    const request = uploadResume(new File(['resume'], 'cv.txt'));
+    FakeXhr.last.respond(503, { message: 'internal processor detail' });
+    await expect(request).rejects.toThrow('Resume processing is temporarily unavailable. Please try again later.');
   });
 
-  it.each(['cv.docx', 'cv.txt'])('posts %s as a multipart resume', async (name) => {
-    const fetchMock = jest.fn().mockResolvedValue({
-      ok: true, json: async () => ({ education: [], experience: [], skills: [], languages: [], file: {} }),
-    });
-    global.fetch = fetchMock;
-    const file = new File(['synthetic resume'], name);
-    await uploadResume(file);
-    const [url, options] = fetchMock.mock.calls[0];
-    expect(url).toBe('/api/profile/resume');
-    expect(options.method).toBe('POST');
-    expect(options.credentials).toBe('include');
-    expect(options.body.get('resume')).toBe(file);
-    expect(options.headers).not.toHaveProperty('Content-Type');
+  it('ends with a clear message on a timeout or a dropped connection', async () => {
+    const slow = uploadResume(new File(['resume'], 'cv.pdf'));
+    expect(FakeXhr.last.timeout).toBe(60_000);
+    FakeXhr.last.ontimeout?.();
+    await expect(slow).rejects.toThrow('took too long');
+    const dropped = uploadResume(new File(['resume'], 'cv.pdf'));
+    FakeXhr.last.onerror?.();
+    await expect(dropped).rejects.toThrow('could not reach the server');
   });
 
   const completeProfile = {
@@ -104,9 +124,9 @@ describe('resume upload request', () => {
     { ...completeProfile, skills: undefined },
     { ...completeProfile, languages: [null] },
     { ...completeProfile, education: [{ institution: 'College', level: 'bachelor' }] },
-  ])('refuses incomplete profile data before reviewing suggestions', async (response) => {
+  ])('refuses incomplete profile data when a complete profile is required', async (response) => {
     global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => response });
-    await expect(reviewResume({ education: [], experience: [], skills: ['Go'], languages: [] }))
+    await expect(getProfileSetup({ requireComplete: true }))
       .rejects.toThrow('Could not read');
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
@@ -117,7 +137,7 @@ describe('resume upload request', () => {
       .rejects.toThrow('Could not read your profile');
   });
 
-  it('bounds profile review and approved-save requests', async () => {
+  it('bounds profile read and save requests', async () => {
     jest.useFakeTimers();
     global.fetch = jest.fn((_url, init) => new Promise((_resolve, reject) => {
       init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
@@ -128,54 +148,10 @@ describe('resume upload request', () => {
     await readResult;
 
     const save = saveProfileStep(1, { location: 'Chennai' }, { timeoutMs: 30_000, requireComplete: true });
-    const saveResult = expect(save).rejects.toThrow('Refresh suggestions before trying again');
+    const saveResult = expect(save).rejects.toThrow('Reload your profile before trying again');
     await jest.advanceTimersByTimeAsync(30_000);
     await saveResult;
     expect(jest.getTimerCount()).toBe(0);
   });
 
-  it('preserves existing education and job IDs after an approved append and mocked reload', async () => {
-    const initial = {
-      ...completeProfile,
-      skills: ['Python'], languages: [],
-      education: [{ id: 'existing-edu', institution: 'Old College', level: 'bachelor', startYear: 2018 }],
-      experience: [{
-        id: 'existing-job', organisation: 'Old Employer', title: 'Engineer',
-        startYear: 2020, projects: [{ projectName: 'Existing project' }],
-      }],
-    };
-    const after = {
-      ...initial,
-      education: [...initial.education, { id: 'new-edu', institution: 'New College', level: 'master', startYear: 2022 }],
-      experience: [...initial.experience, { id: 'new-job', organisation: 'New Employer', title: 'Analyst', startYear: 2023, projects: [] }],
-    };
-    const response = (data: unknown) => ({ ok: true, json: async () => data });
-    const fetchMock = jest.fn()
-      .mockResolvedValueOnce(response(initial))
-      .mockResolvedValueOnce(response(initial))
-      .mockResolvedValueOnce(response(initial))
-      .mockResolvedValueOnce(response(after))
-      .mockResolvedValueOnce(response(after));
-    global.fetch = fetchMock;
-    const before = await getProfileSetup();
-    const parsed = {
-      education: [{ institution: 'New College', level: 'master', startYear: 2022 }],
-      experience: [{ organisation: 'New Employer', title: 'Analyst', startYear: 2023 }],
-      skills: [], languages: [],
-    };
-    const review = await reviewResume(parsed);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    await applyResumeToProfile(parsed, review);
-    const body = JSON.parse(fetchMock.mock.calls[3][1].body);
-    expect(body).toMatchObject({ preserveIds: true, appendOnly: true });
-    expect(body.education).toHaveLength(1);
-    expect(body.experience).toHaveLength(1);
-    expect(body.education[0]).not.toHaveProperty('id');
-    expect(body.experience[0]).not.toHaveProperty('id');
-    const reloaded = await getProfileSetup();
-    expect(reloaded.education[0]).toEqual(before.education[0]);
-    expect(reloaded.experience[0]).toEqual(before.experience[0]);
-    expect(reloaded.education.map((entry) => entry.id)).toEqual(['existing-edu', 'new-edu']);
-    expect(reloaded.experience.map((entry) => entry.id)).toEqual(['existing-job', 'new-job']);
-  });
 });

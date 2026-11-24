@@ -124,7 +124,22 @@ export function buildResumeData(me: ProfileSetupData, fullName: string, i2hub: r
   };
 }
 
-export const resumeFileName = (username: string, template: ResumeTemplateId): string =>
+/**
+ * Whether the profile holds enough to make a CV worth downloading: at least one
+ * of experience, education, skills or an About text. The one rule for the
+ * Export button; pending resume suggestions never block it. Returns the reason
+ * when it does not.
+ */
+export function exportBlocker(me: ProfileSetupData): string | null {
+  const has =
+    me.experience.some((e) => e.jobTitle.trim() || e.organisation.trim()) ||
+    me.education.some((e) => e.institution.trim() || e.degree.trim()) ||
+    me.skills.some((s) => s.trim()) ||
+    me.about.trim().length > 0;
+  return has ? null : 'Add experience, education, skills or an About text to export a CV.';
+}
+
+export const resumeFileName =(username: string, template: ResumeTemplateId): string =>
   `${username || 'my'}-resume-${template}.pdf`;
 
 /** The built-in PDF fonts only know Latin letters; anything else is shown as "?" instead of garbage. */

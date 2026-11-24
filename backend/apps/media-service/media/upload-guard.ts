@@ -1,5 +1,6 @@
 import * as crypto from 'node:crypto';
 
+import { assertOpenActionsAreLocalNavigation, parsePdfSyntax } from './pdf-syntax';
 import {
   type ByteSource,
   bufferSource,
@@ -105,8 +106,22 @@ export interface AllowedType {
   tailContains?: readonly string[];
   /** Signatures that appearing ANYWHERE in the file are an instant refusal. */
   hostileSignatures?: readonly Uint8Array[];
+  /**
+   * Signatures refused like `hostileSignatures` UNLESS `verify` proves, from
+   * the whole file, that every occurrence is harmless. The proof must fail
+   * closed: any error or doubt is a refusal.
+   */
+  verifiedSignatures?: readonly VerifiedSignature[];
   /** Whether the file is an archive whose contents must be judged too. */
   archive?: boolean;
+}
+
+export interface VerifiedSignature {
+  bytes: Uint8Array;
+  /** The PDF marker reported when the proof fails. */
+  pdfMarker?: PdfGuardMarker;
+  /** Resolves true only when every occurrence is proven harmless. */
+  verify(file: Buffer): Promise<boolean>;
 }
 
 export interface GuardInput {
@@ -153,6 +168,31 @@ const PDF_MARKERS = [
   { name: 'open-action', bytes: Buffer.from(asc('/OpenAction')) },
   { name: 'acroform', bytes: Buffer.from(asc('/AcroForm')) },
 ] as const;
+
+/**
+ * A resume PDF: every raw marker is still refused outright except
+ * /OpenAction, which word processors and LaTeX (hyperref) add to open the
+ * first page. It is refused like the others unless a strict byte-level read
+ * of the WHOLE file (every revision, every object stream, no duplicate keys,
+ * no hidden objects) shows every OpenAction is a local page destination or a
+ * bare local GoTo. Post attachments and the base rules are unchanged.
+ */
+const RESUME_PDF_MARKERS = PDF_MARKERS.filter(
+  (marker) => marker.name !== 'open-action',
+);
+
+const RESUME_PDF_OPEN_ACTION: VerifiedSignature = {
+  bytes: Buffer.from(asc('/OpenAction')),
+  pdfMarker: 'open-action',
+  async verify(file) {
+    try {
+      assertOpenActionsAreLocalNavigation(parsePdfSyntax(file), file);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+};
 
 export type PdfGuardMarker = (typeof PDF_MARKERS)[number]['name'];
 
@@ -364,7 +404,8 @@ export const RESUME_TYPES: AllowedType[] = [
     requiredExtensions: ['pdf'],
     declaredTypes: ['application/pdf', 'application/x-pdf', 'application/force-download', 'application/octet-stream'],
     signature: [{ offset: 0, bytes: Buffer.from(asc('%PDF-')) }],
-    hostileSignatures: PDF_MARKERS.map((marker) => marker.bytes),
+    hostileSignatures: RESUME_PDF_MARKERS.map((marker) => marker.bytes),
+    verifiedSignatures: [RESUME_PDF_OPEN_ACTION],
   },
   {
     mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -444,6 +485,18 @@ export class UploadGuard {
         return {
           ...fail('The uploaded file contains executable instructions and was refused.', 'hostile-payload'),
           ...(pdfMarker ? { pdfMarker } : {}),
+        };
+      }
+    }
+
+    for (const guarded of type.verifiedSignatures ?? []) {
+      if (!(await sourceContains(source, guarded.bytes))) continue;
+      // Bounded by maxBytes, checked above.
+      const whole = await source.read(0, size);
+      if (whole.length !== size || !(await guarded.verify(whole))) {
+        return {
+          ...fail('The uploaded file contains executable instructions and was refused.', 'hostile-payload'),
+          ...(guarded.pdfMarker ? { pdfMarker: guarded.pdfMarker } : {}),
         };
       }
     }

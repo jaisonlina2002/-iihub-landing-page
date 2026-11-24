@@ -258,6 +258,7 @@ services:
     build:
       context: ./frontend
       dockerfile: web/Dockerfile
+      target: dev
     image: iihub-frontend:dev
     container_name: iihub-web
     restart: unless-stopped

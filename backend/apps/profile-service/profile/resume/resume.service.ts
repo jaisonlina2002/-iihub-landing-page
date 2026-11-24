@@ -91,7 +91,7 @@ export class ResumeService {
   async save(
     userId: string,
     file: UploadedResume | undefined,
-  ): Promise<{ fields: ParsedResume; file: ResumeInfo }> {
+  ): Promise<{ fields: ParsedResume; file: ResumeInfo; previous: ParsedResume | null }> {
     // Throws a 400 for a missing, empty, unsupported or unreadable file, so
     // nothing unreadable is ever stored.
     const startedAt = Date.now();
@@ -148,7 +148,14 @@ export class ResumeService {
     // The file goes to the media store first; the row points at it. The
     // replaced file is removed only after the row is saved, so a failure on
     // either side never leaves the person without a resume.
-    const previous = await this.prisma.userResume.findUnique({ where: { userId }, select: { storageRef: true } });
+    const previous = await this.prisma.userResume.findUnique({
+      where: { userId },
+      select: { storageRef: true, content: true, scanStatus: true, fileName: true, contentType: true },
+    });
+    // What the replaced resume yields, so the profile sync can tell rows it
+    // imported from rows the person wrote. Best effort: without it the sync
+    // only adds and corrects, never removes.
+    const previousFields = previous ? await this.readPrevious(previous) : null;
     const storageRef = this.store ? randomUUID() : null;
     if (this.store && storageRef) await this.store.put(resumePath(storageRef), upload.buffer);
     const data = {
@@ -184,7 +191,35 @@ export class ResumeService {
     if (this.store && previous?.storageRef) {
       await this.store.remove(resumePath(previous.storageRef)).catch(() => undefined);
     }
-    return { fields, file: { ...stored, scanStatus: asScanStatus(stored.scanStatus) } };
+    return { fields, file: { ...stored, scanStatus: asScanStatus(stored.scanStatus) }, previous: previousFields };
+  }
+
+  private async readPrevious(row: {
+    storageRef: string | null;
+    content: Uint8Array | null;
+    scanStatus: string;
+    fileName: string;
+    contentType: string;
+  }): Promise<ParsedResume | null> {
+    if (row.scanStatus === 'infected') return null;
+    try {
+      const content = Buffer.from(await readResumeContent(this.store, row));
+      const kind: ResumeKind | undefined = row.contentType === RESUME_CONTENT_TYPES.pdf
+        ? 'pdf'
+        : row.contentType === RESUME_CONTENT_TYPES.docx ? 'docx' : undefined;
+      if (!kind) return null;
+      // Read through the same checks and the same (isolated) extractor.
+      const { text } = await this.extractor.extract({
+        buffer: content,
+        originalname: `previous.${kind}`,
+        mimetype: row.contentType,
+        size: content.length,
+      });
+      return parseResumeText(text);
+    } catch {
+      this.logger.warn('resume.previous.unreadable');
+      return null;
+    }
   }
 
   /** The stored resume's details, or null when none was uploaded. */

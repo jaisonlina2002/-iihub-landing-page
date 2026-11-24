@@ -260,6 +260,23 @@ export async function inspectPdfStructure(bytes: Uint8Array): Promise<void> {
     throw new PdfInspectionError('unsafe');
   };
 
+  // Tagged PDFs give structure elements an /A of attribute objects
+  // (`<< /O /Layout ... >>`, or an array of them with revision numbers). One
+  // names its owner (/O) and has no /S, so no reader runs it as an action.
+  // Everything else under /A is still judged as an action.
+  const isStructureAttributes = (target: PDFObject): boolean => {
+    const isAttribute = (item: PDFObject) =>
+      item instanceof PDFDict && item.has(PDFName.of('O')) && !item.has(PDFName.of('S'));
+    if (target instanceof PDFDict) return isAttribute(target);
+    if (!(target instanceof PDFArray) || target.size() === 0) return false;
+    for (let index = 0; index < target.size(); index += 1) {
+      const item = resolve(target.get(index));
+      if (item instanceof PDFNumber && Number.isInteger(item.asNumber())) continue;
+      if (!isAttribute(item)) return false;
+    }
+    return true;
+  };
+
   const seen = new Set<PDFObject>();
   const pending: { object: PDFObject; depth: number }[] = objects.map(
     ([, object]) => ({ object, depth: 0 }),
@@ -294,14 +311,33 @@ export async function inspectPdfStructure(bytes: Uint8Array): Promise<void> {
     const dictionary = object instanceof PDFStream ? object.dict : object;
     if (!(dictionary instanceof PDFDict)) continue;
 
-    const type = dictionary.get(PDFName.of('Type'));
-    const subtype = dictionary.get(PDFName.of('Subtype'));
-    const actionType = dictionary.get(PDFName.of('S'));
-    if (type && REFUSED_TYPES.has(nameOf(type))) throw new PdfInspectionError('unsafe');
-    if (subtype && REFUSED_TYPES.has(nameOf(subtype))) throw new PdfInspectionError('unsafe');
-    if (actionType && REFUSED_ACTIONS.has(nameOf(actionType))) throw new PdfInspectionError('unsafe');
-    if (type && nameOf(type) === 'Action') inspectAction(dictionary, 'standalone');
+   const type = dictionary.get(PDFName.of('Type'));
+const subtype = dictionary.get(PDFName.of('Subtype'));
+const actionType = dictionary.get(PDFName.of('S'));
 
+if (type && REFUSED_TYPES.has(nameOf(type))) {
+  throw new PdfInspectionError('unsafe');
+}
+
+if (subtype && REFUSED_TYPES.has(nameOf(subtype))) {
+  throw new PdfInspectionError('unsafe');
+}
+
+if (actionType) {
+  const resolvedActionType = resolve(actionType);
+
+  if (!(resolvedActionType instanceof PDFName)) {
+    if (!(object instanceof PDFStream)) {
+      throw new PdfInspectionError('ambiguous');
+    }
+  } else if (REFUSED_ACTIONS.has(nameOf(resolvedActionType))) {
+    throw new PdfInspectionError('unsafe');
+  }
+}
+
+if (type && nameOf(type) === 'Action') {
+  inspectAction(dictionary, 'standalone');
+}
     for (const [key, value] of dictionary.entries()) {
       const name = nameOf(key);
       if (REFUSED_KEYS.has(name)) throw new PdfInspectionError('unsafe');
@@ -311,7 +347,7 @@ export async function inspectPdfStructure(bytes: Uint8Array): Promise<void> {
         else inspectDestination(target);
       } else if (name === 'A') {
         const target = resolve(value);
-        inspectAction(target, 'attached', dictionary);
+        if (!isStructureAttributes(target)) inspectAction(target, 'attached', dictionary);
       }
       enqueue(value, item.depth + 1);
     }

@@ -18,6 +18,14 @@ import { AffiliationsService } from '../../organization-service/affiliations/aff
 import { MediaAssetsService } from '../../media-service/media-store/media-assets.service';
 import { EventOutboxService } from '../../../libs/events/event-outbox.service';
 import { SUBJECT_USER } from '../../../libs/contracts/events';
+import { AuditService } from '../../../libs/audit/audit.service';
+import type { ParsedResume } from './resume/resume-parser';
+import {
+  planChangesProfile,
+  planResumeSync,
+  type ProfileCertification,
+  type ResumeSyncSummary,
+} from './resume/resume-profile-sync';
 
 interface SetupRow {
   username: string;
@@ -220,7 +228,118 @@ export class ProfileService {
     // ProfileModule always provides it.
     @Optional() private readonly media?: MediaAssetsService,
     @Optional() private readonly events?: EventOutboxService,
+    @Optional() private readonly audit?: AuditService,
   ) {}
+
+  /**
+   * Saves what an uploaded resume contains to the person's own profile, in one
+   * transaction, by the rules in resume-profile-sync.ts: no duplicates, never
+   * clearing a value, never touching rows the person wrote, replacing what the
+   * previous resume imported. Returns the saved profile and what changed.
+   */
+  async applyResume(
+    userId: string,
+    next: ParsedResume,
+    previous: ParsedResume | null,
+  ): Promise<{ profile: Awaited<ReturnType<ProfileService['getSetup']>>; applied: ResumeSyncSummary }> {
+    await this.assertOwnAccount(userId);
+    const applied = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT user_id FROM users WHERE user_id = ${userId}::uuid FOR UPDATE`;
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        select: { bio: true, location: true, skills: true, languages: true, certifications: true },
+      });
+      if (!user) throw new HttpException('Account not found', HttpStatus.NOT_FOUND);
+      const [education, experience] = await Promise.all([
+        tx.userEducation.findMany({
+          where: { userId },
+          take: PROFILE_LIMITS.EDUCATION_ENTRIES_MAX + 10,
+          orderBy: { id: 'asc' },
+          select: {
+            id: true, institutionName: true, qualificationLevel: true, degreeField: true,
+            startYear: true, startMonth: true, endYear: true, endMonth: true, grade: true,
+          },
+        }),
+        tx.userEmployment.findMany({
+          where: { userId },
+          take: PROFILE_LIMITS.EXPERIENCE_ENTRIES_MAX + 10,
+          orderBy: { id: 'asc' },
+          select: {
+            id: true, organisationName: true, title: true,
+            startYear: true, startMonth: true, endYear: true, endMonth: true,
+          },
+        }),
+      ]);
+      const languages = Array.isArray(user.languages)
+        ? (user.languages as { language?: unknown; name?: unknown; level?: unknown }[]).map((entry) => ({
+            language: String(entry.language ?? entry.name ?? ''),
+            level: String(entry.level ?? ''),
+          })).filter((entry) => entry.language)
+        : [];
+      const certifications = Array.isArray(user.certifications)
+        ? (user.certifications as Partial<ProfileCertification>[]).map((entry) => ({
+            name: String(entry.name ?? ''),
+            issuer: String(entry.issuer ?? ''),
+            year: typeof entry.year === 'number' ? entry.year : null,
+            credential_url: typeof entry.credential_url === 'string' ? entry.credential_url : null,
+          }))
+        : [];
+
+      const plan = planResumeSync(
+        { bio: user.bio, location: user.location, skills: user.skills, languages, certifications, education, experience },
+        next,
+        previous,
+      );
+      if (!planChangesProfile(plan)) return plan.summary;
+
+      const data: Prisma.UserUpdateInput = {};
+      if (plan.bio !== undefined) data.bio = plan.bio;
+      if (plan.location !== undefined) data.location = plan.location;
+      if (plan.skills !== undefined) data.skills = plan.skills;
+      if (plan.languages !== undefined) data.languages = plan.languages as Prisma.InputJsonValue;
+      if (plan.certifications !== undefined) data.certifications = plan.certifications as unknown as Prisma.InputJsonValue;
+      if (Object.keys(data).length) await tx.user.update({ where: { id: userId }, data });
+
+      if (plan.education.remove.length) {
+        await tx.userEducation.deleteMany({ where: { userId, id: { in: plan.education.remove } } });
+      }
+      for (const { id, data: row } of plan.education.update) {
+        // A corrected name is no longer the name someone verified.
+        await tx.userEducation.updateMany({ where: { id, userId }, data: { ...row, verifiedAt: null, verifiedEmailHash: null } });
+      }
+      if (plan.education.create.length) {
+        await tx.userEducation.createMany({ data: plan.education.create.map((row) => ({ userId, ...row })) });
+      }
+      if (plan.experience.remove.length) {
+        await tx.userEmployment.deleteMany({ where: { userId, id: { in: plan.experience.remove } } });
+      }
+      for (const { id, data: row } of plan.experience.update) {
+        await tx.userEmployment.updateMany({ where: { id, userId }, data: { ...row, verifiedAt: null, verifiedEmailHash: null } });
+      }
+      if (plan.experience.create.length) {
+        await tx.userEmployment.createMany({ data: plan.experience.create.map((row) => ({ userId, ...row })) });
+      }
+
+      const entriesChanged =
+        plan.education.remove.length + plan.education.update.length + plan.education.create.length +
+        plan.experience.remove.length + plan.experience.update.length + plan.experience.create.length > 0;
+      if (entriesChanged) await this.affiliations.syncUser(tx, userId);
+      await this.events?.add({ subject: SUBJECT_USER, payload: { userId } }, tx);
+      await this.audit?.logAction(
+        {
+          actorId: userId,
+          actorType: 'user',
+          action: 'profile_resume_import',
+          entityType: 'user',
+          entityId: userId,
+          newValue: { ...plan.summary },
+        },
+        tx,
+      );
+      return plan.summary;
+    });
+    return { profile: await this.getSetup(userId), applied };
+  }
 
   /** The whole setup state, so each step can save and reload. */
   async getSetup(userId: string) {

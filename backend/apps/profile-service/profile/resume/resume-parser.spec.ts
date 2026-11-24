@@ -360,7 +360,8 @@ describe('parseResumeText: what it must not do', () => {
   it('never returns more than the profile allows', () => {
     const skills = Array.from({ length: 60 }, (_, i) => `Skill${i}`).join(', ');
     const parsed = parseResumeText(`SKILLS\n${skills}`);
-    expect(parsed.skills).toHaveLength(RESUME_LIMITS.SKILLS_MAX);
+    // The parser reports what the resume lists, up to a bound; the profile sync keeps SKILLS_MAX.
+    expect(parsed.skills).toHaveLength(RESUME_LIMITS.SKILLS_PARSED_MAX);
 
     const jobs = Array.from(
       { length: 15 },

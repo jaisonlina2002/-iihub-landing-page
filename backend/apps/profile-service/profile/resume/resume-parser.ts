@@ -13,7 +13,12 @@ export interface ParsedEducation {
   institution: string;
   level:
     'school' | 'higher_secondary' | 'diploma' | 'bachelor' | 'master' | 'phd';
+  /** The degree as written, with its field when the resume gives one ("Bachelor of Technology – Information Technology"). */
   degree?: string;
+  /** The field of study alone, when the degree line separates it. */
+  field?: string;
+  /** Where the institution is, when written on the entry ("Madurai, India"). */
+  location?: string;
   startYear?: number;
   startMonth?: number;
   endYear?: number;
@@ -24,6 +29,10 @@ export interface ParsedEducation {
 export interface ParsedExperience {
   organisation: string;
   title: string;
+  /** Where the job was, when written on the entry ("Trichy, India", "Remote"). */
+  location?: string;
+  /** The entry's bullet points, as written. */
+  highlights?: string[];
   startYear?: number;
   startMonth?: number;
   endYear?: number;
@@ -41,12 +50,38 @@ export interface ParsedResume {
   languages: { name: string; level: string }[];
   linkedin?: string;
   portfolio?: string;
+  /** Projects listed in their own section; the profile has no field for them. */
+  projects?: ParsedProject[];
+  /** Achievements, awards and leadership lines; the profile has no field for them. */
+  achievements?: string[];
+  /** Certifications listed in their own section. */
+  certifications?: ParsedCertification[];
+}
+
+export interface ParsedProject {
+  name: string;
+  /** The line under the name ("Healthcare Technology Platform"). */
+  subtitle?: string;
+  /** The date or status as written ("2024", "In Progress"). */
+  date?: string;
+  description?: string;
+}
+
+export interface ParsedCertification {
+  name: string;
+  issuer?: string;
+  year?: number;
 }
 
 /** Caps that mirror PROFILE_LIMITS, so a parsed resume is always saveable. */
 export const RESUME_LIMITS = {
   ENTRIES_MAX: 10,
   SKILLS_MAX: 30,
+  /** A resume may list more skills than a profile keeps; the profile sync applies SKILLS_MAX. */
+  SKILLS_PARSED_MAX: 60,
+  PROJECTS_MAX: 20,
+  ACHIEVEMENTS_MAX: 20,
+  CERTIFICATIONS_MAX: 20,
   SKILL_LENGTH_MAX: 50,
   LANGUAGES_MAX: 15,
   ABOUT_MAX: 3000,
@@ -837,10 +872,10 @@ function parseSkills(lines: string[]): string[] {
     ) {
       continue;
     }
-    for (const part of parts) {
+    for (const part of parts.flatMap(splitCombinedSkill)) {
       // A list ends its last item with a full stop; that punctuation is not
       // part of the skill ("SQLAlchemy." -> "SQLAlchemy").
-      const skill = collapse(stripBullet(part)).replace(/\.$/, '');
+      const skill = normaliseSkillName(collapse(stripBullet(part)).replace(/\.$/, ''));
       if (!skill || skill.length > RESUME_LIMITS.SKILL_LENGTH_MAX) continue;
       if (skill.split(' ').length > 5) continue;
       if (/^[\d\W]+$/.test(skill)) continue;
@@ -848,10 +883,42 @@ function parseSkills(lines: string[]): string[] {
       if (seen.has(key)) continue;
       seen.add(key);
       skills.push(skill);
-      if (skills.length >= RESUME_LIMITS.SKILLS_MAX) return skills;
+      if (skills.length >= RESUME_LIMITS.SKILLS_PARSED_MAX) return skills;
     }
   }
   return skills;
+}
+
+/**
+ * "Bootstrap/Tailwind CSS" and "MySQL and Mongo DB" are two skills each. Only
+ * names split: both sides start with a capital and are short, and a slash is
+ * split only between words of three letters or more, so "CI/CD", "TCP/IP"
+ * and "PL/SQL" stay whole.
+ */
+function splitCombinedSkill(part: string): string[] {
+  const text = collapse(stripBullet(part));
+  const isName = (side: string) => /^[A-Z]/.test(side) && side.split(' ').length <= 3;
+  const slash = text.split('/');
+  if (slash.length === 2 && slash.every((side) => side.trim().length >= 3 && isName(side.trim()))) {
+    return slash.map((side) => side.trim());
+  }
+  const and = text.split(/\s+(?:and|&)\s+/);
+  if (and.length === 2 && and.every((side) => isName(side.trim()) && side.trim().split(' ').length <= 2)) {
+    return and.map((side) => side.trim());
+  }
+  return [part];
+}
+
+/** Spacing variants of well-known product names, written as the product writes them. */
+const SKILL_SPELLINGS: Readonly<Record<string, string>> = {
+  'mongo db': 'MongoDB',
+  'my sql': 'MySQL',
+  'postgre sql': 'PostgreSQL',
+  'git hub': 'GitHub',
+};
+
+function normaliseSkillName(skill: string): string {
+  return SKILL_SPELLINGS[skill.toLowerCase()] ?? skill;
 }
 
 function parseLanguages(lines: string[]): { name: string; level: string }[] {
@@ -1465,17 +1532,283 @@ function parseLocation(lines: string[]): string | undefined {
 
 /* --------------------------------- entry --------------------------------- */
 
+/* ------------------------- two-column entry headers ---------------------- */
+
+const MONTH_WORD = String.raw`(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?`;
+const ONE_DATE = String.raw`(?:${MONTH_WORD}\s*)?(?:19|20)\d{2}`;
+/** A date, a date range or a status at the END of a line ("VDart  Dec 2025 – May 2026"). */
+const DATE_TAIL = new RegExp(
+  String.raw`\s+(${ONE_DATE}\s*(?:-|\u2013|\u2014|to|until)\s*(?:${PRESENT}|${ONE_DATE})|${ONE_DATE}|in\s+progress|ongoing|present)\s*$`,
+  'i',
+);
+const SINGLE_DATE = new RegExp(String.raw`^(?:(${MONTH_WORD})\s*)?((?:19|20)\d{2})$`, 'i');
+const WORK_MODE_TAIL = /\s+(remote|hybrid|on-?site|work\s+from\s+home|wfh)$/i;
+
+interface DateTail {
+  head: string;
+  /** The tail as written. */
+  raw: string;
+  range: DateRange;
+}
+
+/**
+ * Splits "Organisation  Dec 2025 – May 2026" into the text and its dates. A
+ * single month ("Jul 2024") is a one-month entry: it starts and ends then, so
+ * it is never shown as still going on, and no other end date is made up.
+ */
+function splitDateTail(line: string): DateTail | null {
+  const match = DATE_TAIL.exec(line);
+  if (!match) return null;
+  const head = collapse(line.slice(0, match.index));
+  if (!head || !/[A-Za-z]{2}/.test(head)) return null;
+  const raw = collapse(match[1]);
+  let range = findRange(raw);
+  if (range.startYear === undefined) {
+    const single = SINGLE_DATE.exec(raw);
+    const year = single ? validYear(Number(single[2])) : undefined;
+    range = {};
+    if (year !== undefined) {
+      const month = monthNumber(single?.[1]);
+      range = { startYear: year, endYear: year };
+      if (month) {
+        range.startMonth = month;
+        range.endMonth = month;
+      }
+    }
+  }
+  return { head, raw, range };
+}
+
+/** "Associate Data Analyst Intern  Trichy, India" -> the title and the place. */
+function splitLocationTail(line: string): { head: string; location?: string } {
+  const text = collapse(line);
+  const mode = WORK_MODE_TAIL.exec(text);
+  if (mode) {
+    const head = collapse(text.slice(0, mode.index));
+    if (head) return { head, location: mode[1] };
+  }
+  const comma = text.lastIndexOf(',');
+  if (comma > 0) {
+    const after = text.slice(comma + 1).trim();
+    const before = text.slice(0, comma).trim();
+    const known =
+      COUNTRY_TAIL.has(after.toLowerCase()) ||
+      INDIAN_STATES.some((state) => state.toLowerCase() === after.toLowerCase());
+    const words = before.split(' ');
+    const city = words[words.length - 1] ?? '';
+    if (known && words.length >= 2 && /^[A-Z][A-Za-z.]+$/.test(city) && !NOT_A_CITY.has(city.toLowerCase())) {
+      return { head: words.slice(0, -1).join(' '), location: `${city}, ${after}` };
+    }
+  }
+  return { head: text };
+}
+
+interface TwoColumnEntry {
+  first: string;
+  dates: DateTail;
+  second?: string;
+  location?: string;
+  bullets: string[];
+}
+
+/**
+ * The layout most resume templates (LaTeX, Word, Canva) use for an entry:
+ *
+ *   Organisation ................ Dec 2025 – May 2026
+ *   Role ........................ Trichy, India
+ *   – what was done
+ *
+ * PDF text comes out one visual line at a time, so the right-hand column is
+ * glued to the end of each line. Only lines that END in a date open an entry.
+ */
+function readTwoColumnEntries(lines: string[]): TwoColumnEntry[] {
+  const entries: TwoColumnEntry[] = [];
+  let current: TwoColumnEntry | null = null;
+  let expectSecond = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (hasBullet(line)) {
+      if (current) current.bullets.push(collapse(stripBullet(line)));
+      expectSecond = false;
+      continue;
+    }
+    const dates = splitDateTail(line);
+    if (dates) {
+      current = { first: dates.head, dates, bullets: [] };
+      entries.push(current);
+      expectSecond = true;
+      continue;
+    }
+    if (!current) continue;
+    if (expectSecond) {
+      const { head, location } = splitLocationTail(line);
+      current.second = head;
+      if (location) current.location = location;
+      expectSecond = false;
+    } else if (current.bullets.length) {
+      // A wrapped bullet continues on the next line.
+      current.bullets[current.bullets.length - 1] += ` ${collapse(line)}`;
+    }
+  }
+  return entries;
+}
+
+function twoColumnExperience(lines: string[]): ParsedExperience[] {
+  const entries: ParsedExperience[] = [];
+  for (const entry of readTwoColumnEntries(lines)) {
+    if (!entry.second || entry.dates.range.startYear === undefined) continue;
+    // Most layouts put the employer first; some put the role first.
+    const roleFirst = JOB_WORDS.test(entry.first) && !JOB_WORDS.test(entry.second);
+    const organisation = roleFirst ? entry.second : entry.first;
+    const title = roleFirst ? entry.first : entry.second;
+    const parsed: ParsedExperience = {
+      organisation: (stripEmployerLocation(organisation) || organisation).slice(0, 200),
+      title: stripRoleParen(title).slice(0, 150),
+      ...entry.dates.range,
+    };
+    if (entry.location) parsed.location = entry.location;
+    if (entry.bullets.length) parsed.highlights = entry.bullets;
+    entries.push(parsed);
+    if (entries.length >= RESUME_LIMITS.ENTRIES_MAX) break;
+  }
+  return entries;
+}
+
+function twoColumnEducation(lines: string[]): ParsedEducation[] {
+  const entries: ParsedEducation[] = [];
+  for (const entry of readTwoColumnEntries(lines)) {
+    if (!entry.second) continue;
+    const level = degreeLevel(entry.second) ?? degreeLevel(entry.first);
+    if (!level) continue;
+    const degreeFirst = degreeLevel(entry.first) !== undefined && degreeLevel(entry.second) === undefined;
+    const institution = degreeFirst ? entry.second : entry.first;
+    const degree = (degreeFirst ? entry.first : entry.second).slice(0, RESUME_LIMITS.DEGREE_MAX);
+    const parsed: ParsedEducation = { institution: institution.slice(0, 200), level, degree, ...entry.dates.range };
+    // "Bachelor of Technology – Information Technology": the field after the dash.
+    const field = /\s[\u2013\u2014-]\s+(.+)$/.exec(degree)?.[1] ?? /\b(?:in|of)\s+([A-Z][\w &]+)$/.exec(degree.replace(/^\w+\s+of\s+\w+\s*/, ''))?.[1];
+    if (field) parsed.field = collapse(field);
+    if (entry.location) parsed.location = entry.location;
+    const grade = parseGrade(entry.bullets.join(' '));
+    if (grade) parsed.grade = grade;
+    // A single-year "date" on an education line is when it ended, not a one-month course.
+    if (parsed.startYear !== undefined && parsed.endYear === parsed.startYear && !/[a-z]/i.test(entry.dates.raw)) {
+      delete parsed.startYear;
+      delete parsed.startMonth;
+      delete parsed.endMonth;
+    }
+    entries.push(parsed);
+    if (entries.length >= RESUME_LIMITS.ENTRIES_MAX) break;
+  }
+  return entries;
+}
+
+/**
+ * The richer of two readings of the same section. More entries wins; on a tie
+ * the two-column reading wins only when it found the same entries (same
+ * names), because it then also carries the field, place and bullets.
+ */
+function preferRicher<T>(established: T[], twoColumn: T[], nameOf: (entry: T) => string): T[] {
+  if (twoColumn.length > established.length) return twoColumn;
+  const key = (entry: T) => collapse(nameOf(entry)).toLowerCase();
+  if (
+    twoColumn.length > 0 &&
+    twoColumn.length === established.length &&
+    twoColumn.every((entry, index) => key(entry) === key(established[index]))
+  ) {
+    return twoColumn;
+  }
+  return established;
+}
+
+/* ------------------------- projects, achievements ------------------------ */
+
+type OtherKind = 'projects' | 'achievements' | 'certifications';
+
+/** The project, achievement and certification sections (all "other" to the profile setup). */
+function splitOtherSections(lines: string[]): Record<OtherKind, string[]> {
+  const out: Record<OtherKind, string[]> = { projects: [], achievements: [], certifications: [] };
+  let current: OtherKind | null = null;
+  for (const raw of lines) {
+    const line = raw.trim();
+    // "ACHIEVEMENTS & LEADERSHIP" is a heading even where the profile setup's
+    // own heading list does not know the combination.
+    const otherHeading = /^[A-Z][A-Z &/,'-]{3,60}$/.test(line) &&
+      /PROJECT|CERTIF|ACHIEVEMENT|AWARD|HONOU?R|LEADERSHIP|ACTIVIT|EXTRA/.test(line);
+    if (line && (headingKey(line) !== null || otherHeading)) {
+      current = /project/i.test(line)
+        ? 'projects'
+        : /certif|licen[cs]e/i.test(line)
+          ? 'certifications'
+          : /achievement|award|honou?r|leadership|extra[\s-]?curricular|activit|position/i.test(line)
+            ? 'achievements'
+            : null;
+      continue;
+    }
+    if (current) out[current].push(raw);
+  }
+  return out;
+}
+
+function parseProjects(lines: string[]): ParsedProject[] {
+  const projects: ParsedProject[] = [];
+  for (const entry of readTwoColumnEntries(lines)) {
+    const project: ParsedProject = { name: entry.first.slice(0, 200), date: entry.dates.raw };
+    if (entry.second) project.subtitle = entry.second;
+    if (entry.bullets.length) project.description = entry.bullets.join('\n').slice(0, 3000);
+    projects.push(project);
+    if (projects.length >= RESUME_LIMITS.PROJECTS_MAX) break;
+  }
+  return projects;
+}
+
+/** One line per bullet; a wrapped bullet is joined back together. */
+function parseBulletLines(lines: string[], max: number): string[] {
+  const items: string[] = [];
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (hasBullet(line) || items.length === 0) items.push(collapse(stripBullet(line)));
+    else items[items.length - 1] += ` ${collapse(line)}`;
+    if (items.length > max) break;
+  }
+  return items.filter(Boolean).slice(0, max);
+}
+
+function parseCertifications(lines: string[]): ParsedCertification[] {
+  const out: ParsedCertification[] = [];
+  for (const item of parseBulletLines(lines, RESUME_LIMITS.CERTIFICATIONS_MAX)) {
+    const dates = splitDateTail(item);
+    const text = dates?.head ?? item;
+    const [name, issuer] = text.split(/\s+[|\u2013\u2014]\s+|\s+-\s+/).map((part) => collapse(part));
+    if (!name || name.split(' ').length > 15) continue;
+    const certification: ParsedCertification = { name: name.slice(0, 150) };
+    if (issuer) certification.issuer = issuer.slice(0, 150);
+    if (dates?.range.startYear) certification.year = dates.range.endYear ?? dates.range.startYear;
+    out.push(certification);
+  }
+  return out;
+}
+
 export function parseResumeText(input: string): ParsedResume {
   const text = input.replace(/\r\n?/g, '\n').replace(/ /g, ' ');
   const lines = text.split('\n');
   const sections = splitSections(lines);
 
   const result: ParsedResume = {
-    education: parseEducation(sections.education),
-    experience: parseExperience(sections.experience),
+    education: preferRicher(parseEducation(sections.education), twoColumnEducation(sections.education), (entry) => entry.institution),
+    experience: preferRicher(parseExperience(sections.experience), twoColumnExperience(sections.experience), (entry) => `${entry.organisation}|${entry.title}`),
     skills: parseSkills(sections.skills),
     languages: parseLanguages(sections.languages),
   };
+
+  const other = splitOtherSections(lines);
+  const projects = parseProjects(other.projects);
+  if (projects.length) result.projects = projects;
+  const achievements = parseBulletLines(other.achievements, RESUME_LIMITS.ACHIEVEMENTS_MAX);
+  if (achievements.length) result.achievements = achievements;
+  const certifications = parseCertifications(other.certifications);
+  if (certifications.length) result.certifications = certifications;
 
   const firstLine = lines.map((line) => line.trim()).find(Boolean);
   if (

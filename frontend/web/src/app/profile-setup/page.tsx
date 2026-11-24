@@ -17,7 +17,7 @@ import {
   validateEducation,
   validateExperience,
 } from "@/features/profile/entries";
-import { describeFilled, mergeResume } from "@/features/profile/resume";
+import { describeApplied } from "@/features/profile/resume";
 import {
   checkUsername,
   getProfileSetup,
@@ -29,6 +29,7 @@ import {
 } from "@/features/profile/api/profileSetup";
 import { isValidUrl, usernameRegex } from "@shared/validation/profileSetup";
 import { fromSetup } from "./fromSetup";
+import { announceProfileUpdated } from "@/features/profile/components/profileEvents";
 import ProfilePreview from "./ProfilePreview";
 import StepAbout, { type UsernameStatus } from "./StepAbout";
 import StepBackground from "./StepBackground";
@@ -295,33 +296,29 @@ export default function ProfileSetupPage() {
     setAvatarError(null);
   }
 
-  // Adds suggestions to the draft without replacing existing details.
-  // Nothing is saved until they continue.
-  async function handleResume(file: File): Promise<ResumeOutcome> {
-    const parsed = await uploadResume(file);
-    setStoredResume(parsed.file);
-    const result = mergeResume(formRef.current, parsed);
+  // The server saves what the resume contains to the profile and answers with
+  // the saved profile; the sections it fills are reloaded from it, so the next
+  // step save keeps the saved rows (by id) instead of adding them twice. Fields
+  // a resume never fills (username, photo, personas, date of birth) keep what
+  // is typed here.
+  async function handleResume(file: File, options: { onUploaded: () => void }): Promise<ResumeOutcome> {
+    const result = await uploadResume(file, options);
+    setStoredResume(result.file);
+    const saved = fromSetup(result.profile);
     patch({
-      location: result.next.location,
-      about: result.next.about,
-      linkedin: result.next.linkedin,
-      portfolio: result.next.portfolio,
-      skills: result.next.skills,
-      languages:
-        result.next.languages.length > 0
-          ? result.next.languages
-          : [{ name: "", level: "Conversational" }],
-      education:
-        result.next.education.length > 0
-          ? result.next.education
-          : [emptyEducation()],
-      experience:
-        result.next.experience.length > 0
-          ? result.next.experience
-          : [emptyExperience()],
+      location: saved.location,
+      about: saved.about,
+      linkedin: saved.linkedin,
+      portfolio: saved.portfolio,
+      skills: saved.skills,
+      languages: saved.languages,
+      certifications: saved.certifications,
+      education: saved.education,
+      experience: saved.experience,
     });
     setErrors({});
-    return { summary: describeFilled(result.filled), total: result.total };
+    announceProfileUpdated();
+    return { summary: describeApplied(result.applied) };
   }
 
   async function removeResume() {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { PROFILE_UPDATED_EVENT } from '@/features/profile/components/profileEvents';
 import { getProfileSetup, getStoredResume, saveProfileStep, uploadResume } from '@/features/profile/api/profileSetup';
@@ -19,170 +19,114 @@ const profile = {
   education: [], experience: [], skills: ['ROS2'], languages: [], linkedin: '', portfolio: '',
 };
 const stored = { fileName: 'cv.docx', contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', sizeBytes: 2048, uploadedAt: '2026-11-02T00:00:00Z' };
-const parsed = {
-  location: 'Chennai',
-  education: [{ institution: 'IIT Madras', level: 'bachelor', degree: 'B.Tech', startYear: 2022, endYear: 2026 }],
-  experience: [{ organisation: 'Acme Labs', title: 'Intern', startYear: 2025 }],
-  skills: ['ROS2', 'Python'],
-  languages: [],
+const savedProfile = {
+  ...profile,
+  about: 'Results-driven Data Analyst.',
+  skills: ['ROS2', 'Power BI', 'SQL'],
+  experience: [{ organisation: 'VDart', jobTitle: 'Associate Data Analyst Intern', start: { month: '12', year: '2025' }, end: { month: '5', year: '2026' }, current: false }],
 };
+const applied = {
+  education: 1, experience: 3, skills: 2, languages: 0, certifications: 0, details: 1, removed: 0, corrected: 0,
+  skipped: { skills: 0, education: 0, experience: 0, certifications: 0 },
+};
+const result = { education: [], experience: [], skills: [], languages: [], file: stored, profile: savedProfile, applied };
 const docx = (name = 'cv.docx') => new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04])], name);
+const pdf = (name = 'cv.pdf') => new File([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d])], name, { type: 'application/pdf' });
+
+/** An upload the test finishes by hand, with access to the "bytes sent" moment. */
+function pendingUpload() {
+  const control: { uploaded: () => void; finish: (value: typeof result) => void; fail: (error: Error) => void } = {
+    uploaded: () => undefined, finish: () => undefined, fail: () => undefined,
+  };
+  (uploadResume as jest.Mock).mockImplementation((_file: File, options?: { onUploaded?: () => void }) =>
+    new Promise((resolve, reject) => {
+      control.uploaded = () => options?.onUploaded?.();
+      control.finish = resolve;
+      control.fail = reject;
+    }));
+  return control;
+}
 
 describe('Resume card', () => {
   beforeEach(() => {
     (getStoredResume as jest.Mock).mockReset().mockResolvedValue(null);
-    (uploadResume as jest.Mock).mockReset().mockResolvedValue({ ...parsed, file: stored });
+    (uploadResume as jest.Mock).mockReset().mockResolvedValue(result);
     (getProfileSetup as jest.Mock).mockReset().mockResolvedValue(profile);
     (saveProfileStep as jest.Mock).mockReset().mockResolvedValue(profile);
   });
 
-  it('reviews a DOCX before adding profile details', async () => {
-    const name = 'cv.docx';
+  it('shows uploading, then reading, then success after the profile is saved - with no review step', async () => {
+    const upload = pendingUpload();
     const updated = jest.fn();
     window.addEventListener(PROFILE_UPDATED_EVENT, updated);
-    (uploadResume as jest.Mock).mockResolvedValue({ ...parsed, file: { ...stored, fileName: name } });
     render(<ResumeCard compact />);
-    const input = await screen.findByLabelText('Upload resume');
+    fireEvent.change(await screen.findByLabelText('Upload resume'), { target: { files: [pdf()] } });
 
-    fireEvent.change(input, { target: { files: [docx(name)] } });
+    expect(await screen.findByRole('status')).toHaveTextContent('Uploading your resume...');
+    await waitFor(() => expect(uploadResume).toHaveBeenCalledTimes(1));
+    act(() => upload.uploaded());
+    expect(screen.getByRole('status')).toHaveTextContent('Reading your resume...');
+    expect(screen.getByRole('status')).toHaveTextContent('Extracting education, experience, projects and skills.');
+    expect(screen.queryByText(/%/)).not.toBeInTheDocument();
 
-    expect(await screen.findByText('Review suggested profile changes')).toBeInTheDocument();
-    expect(screen.getByText(/IIT Madras.*Bachelor.*B.Tech/)).toBeInTheDocument();
-    expect(screen.getByText(/Acme Labs.*Intern/)).toBeInTheDocument();
-    expect(screen.getByText('Skills:').parentElement).toHaveTextContent('Python');
-    expect(saveProfileStep).not.toHaveBeenCalled();
-    expect(await screen.findByText(name)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Save suggestions' }));
-    await waitFor(() => expect(saveProfileStep).toHaveBeenCalledTimes(3));
-    expect(await screen.findByRole('status')).toHaveTextContent('1 education entry, 1 job, 1 skill, 1 profile detail');
-    const steps = (saveProfileStep as jest.Mock).mock.calls.map(([step]) => step);
-    expect(steps).toEqual([1, 2, 3]);
-    // The skills are exactly what the resume lists, with no repeats.
-    expect((saveProfileStep as jest.Mock).mock.calls[2][1].skills).toEqual(['ROS2', 'Python']);
+    await act(async () => upload.finish(result));
+    const done = await screen.findByRole('status');
+    expect(done).toHaveTextContent('Resume uploaded successfully!');
+    expect(done).toHaveTextContent('Your profile has been updated.');
+    expect(done).toHaveTextContent('Added 3 jobs, 1 education entry, 2 skills and 1 profile detail.');
+    expect(screen.getByText('cv.docx')).toBeInTheDocument();
     expect(updated).toHaveBeenCalled();
+    // The profile was saved by the server in the upload request: no review UI, no client writes.
+    expect(saveProfileStep).not.toHaveBeenCalled();
+    expect(screen.queryByText(/suggest/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     window.removeEventListener(PROFILE_UPDATED_EVENT, updated);
   });
 
-  it('does not save profile fields when the new resume lists nothing', async () => {
-    (uploadResume as jest.Mock).mockResolvedValue({ education: [], experience: [], skills: [], languages: [], file: stored });
-    render(<ResumeCard compact />);
-    const input = await screen.findByLabelText('Upload resume');
-    fireEvent.change(input, { target: { files: [docx()] } });
-
-    expect(await screen.findByRole('status')).toHaveTextContent('Resume saved. No complete new profile details were found.');
-    expect(saveProfileStep).not.toHaveBeenCalled();
-  });
-
-  it('keeps the saved file and tells the person which part could not be added', async () => {
-    (saveProfileStep as jest.Mock).mockImplementation((step: number) => (step === 2 ? Promise.reject(new Error('no')) : Promise.resolve(profile)));
-    render(<ResumeCard compact />);
-    const input = await screen.findByLabelText('Upload resume');
-    fireEvent.change(input, { target: { files: [docx()] } });
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Save suggestions' }));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('education and work could not be confirmed'));
-    expect(screen.queryByRole('button', { name: 'Save suggestions' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Refresh suggestions' })).toBeInTheDocument();
-    expect(screen.getByText('cv.docx')).toBeInTheDocument();
-  });
-
-  it('refreshes after an uncertain save without repeating already applied changes', async () => {
-    (saveProfileStep as jest.Mock).mockImplementation((step: number) => (
-      step === 2 ? Promise.reject(new Error('timed out')) : Promise.resolve(profile)
-    ));
+  it('accepts a DOCX the same way', async () => {
     render(<ResumeCard compact />);
     fireEvent.change(await screen.findByLabelText('Upload resume'), { target: { files: [docx()] } });
-    fireEvent.click(await screen.findByRole('button', { name: 'Save suggestions' }));
-    await screen.findByText(/could not be confirmed/);
-    (getProfileSetup as jest.Mock).mockResolvedValue({
-      ...profile, location: 'Chennai', skills: ['ROS2', 'Python'],
-      education: [{
-        institution: 'IIT Madras', level: 'Bachelor', degree: 'B.Tech', grade: '',
-        start: { year: '2022', month: '' }, end: { year: '2026', month: '' }, current: false,
-      }],
-      experience: [{
-        organisation: 'Acme Labs', jobTitle: 'Intern',
-        start: { year: '2025', month: '' }, end: { year: '', month: '' }, current: true,
-      }],
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh suggestions' }));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('No complete new profile details were found'));
-    expect(saveProfileStep).toHaveBeenCalledTimes(3);
-    expect(screen.queryByRole('button', { name: 'Save suggestions' })).not.toBeInTheDocument();
+    expect(await screen.findByText('Resume uploaded successfully!')).toBeInTheDocument();
+    expect(uploadResume).toHaveBeenCalledTimes(1);
   });
 
-  it('discards suggestions without saving profile changes', async () => {
+  it('never shows success when the profile could not be saved, and retries the same file', async () => {
+    (uploadResume as jest.Mock)
+      .mockRejectedValueOnce(new Error('Your resume could not be saved to your profile. Please try again.'))
+      .mockResolvedValueOnce(result);
     render(<ResumeCard compact />);
-    const input = await screen.findByLabelText('Upload resume');
-    fireEvent.change(input, { target: { files: [docx()] } });
-    fireEvent.click(await screen.findByRole('button', { name: 'Discard suggestions' }));
-    expect(saveProfileStep).not.toHaveBeenCalled();
-    expect(screen.queryByText('Review suggested profile changes')).not.toBeInTheDocument();
-    expect(screen.getByText('cv.docx')).toBeInTheDocument();
+    const file = pdf();
+    fireEvent.change(await screen.findByLabelText('Upload resume'), { target: { files: [file] } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be saved to your profile');
+    expect(screen.queryByText('Resume uploaded successfully!')).not.toBeInTheDocument();
+    // The stored file is read again: it may have been kept.
+    await waitFor(() => expect(getStoredResume).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Resume uploaded successfully!')).toBeInTheDocument();
+    expect((uploadResume as jest.Mock).mock.calls[1][0]).toBe(file);
   });
 
-  it('saves only checked suggestions', async () => {
+  it('does not start a second upload while one is in progress', async () => {
+    const upload = pendingUpload();
     render(<ResumeCard compact />);
     fireEvent.change(await screen.findByLabelText('Upload resume'), { target: { files: [docx()] } });
-    await screen.findByText('Review suggested profile changes');
-    fireEvent.click(screen.getByRole('checkbox', { name: /Education:.*IIT Madras/ }));
-    fireEvent.click(screen.getByRole('checkbox', { name: /Python/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save suggestions' }));
-    await waitFor(() => expect(saveProfileStep).toHaveBeenCalled());
-    const calls = (saveProfileStep as jest.Mock).mock.calls;
-    expect(calls.find(([step]) => step === 2)?.[1].education).toEqual([]);
-    expect(calls.some(([step]) => step === 3)).toBe(false);
+    const dropTarget = (await screen.findByText('Uploading your resume...', { selector: 'span' })).closest('label');
+    if (!dropTarget) throw new Error('Missing upload drop target');
+    await waitFor(() => expect(uploadResume).toHaveBeenCalledTimes(1));
+    fireEvent.drop(dropTarget, { dataTransfer: { files: [docx('new.docx')] } });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(uploadResume).toHaveBeenCalledTimes(1);
+    await act(async () => upload.finish(result));
+    expect(await screen.findByText('Resume uploaded successfully!')).toBeInTheDocument();
   });
 
-  it('lets the person edit suggested education, work and skills before saving', async () => {
+  it('can dismiss the success message', async () => {
     render(<ResumeCard compact />);
     fireEvent.change(await screen.findByLabelText('Upload resume'), { target: { files: [docx()] } });
-    await screen.findByText('Review suggested profile changes');
-    fireEvent.click(screen.getByText('Edit education 1'));
-    fireEvent.change(screen.getByLabelText('Institution'), { target: { value: 'Corrected university' } });
-    fireEvent.click(screen.getByText('Edit work 1'));
-    fireEvent.change(screen.getByLabelText('Job title'), { target: { value: 'Research intern' } });
-    fireEvent.click(screen.getByText('Edit skill 1'));
-    fireEvent.change(screen.getByLabelText('Skill 1'), { target: { value: 'Rust' } });
-    expect(screen.getByText(/Corrected university.*Bachelor/)).toBeInTheDocument();
-    expect(screen.getByText(/Acme Labs.*Research intern/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Save suggestions' }));
-    await waitFor(() => expect(saveProfileStep).toHaveBeenCalledTimes(3));
-    const calls = (saveProfileStep as jest.Mock).mock.calls;
-    expect(calls.find(([step]) => step === 2)?.[1]).toMatchObject({
-      education: [{ institution: 'Corrected university' }],
-      experience: [{ jobTitle: 'Research intern' }],
-    });
-    expect(calls.find(([step]) => step === 3)?.[1].skills).toEqual(['ROS2', 'Rust']);
-  });
-
-  it('keeps the review open and makes no writes for an invalid edit', async () => {
-    render(<ResumeCard compact />);
-    fireEvent.change(await screen.findByLabelText('Upload resume'), { target: { files: [docx()] } });
-    await screen.findByText('Review suggested profile changes');
-    fireEvent.click(screen.getByText('Edit education 1'));
-    fireEvent.change(screen.getByLabelText('Institution'), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save suggestions' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Please check the selected education details.');
-    expect(screen.getByRole('button', { name: 'Save suggestions' })).toBeEnabled();
-    expect(saveProfileStep).not.toHaveBeenCalled();
-  });
-
-  it('requires a new review if the profile changed before saving', async () => {
-    render(<ResumeCard compact />);
-    const input = await screen.findByLabelText('Upload resume');
-    fireEvent.change(input, { target: { files: [docx()] } });
-    const save = await screen.findByRole('button', { name: 'Save suggestions' });
-    (getProfileSetup as jest.Mock).mockResolvedValue({ ...profile, location: 'Kochi' });
-    fireEvent.click(save);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Review the suggestions again');
-    expect(saveProfileStep).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh suggestions' }));
-    await waitFor(() => expect(screen.queryByText('Chennai')).not.toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'Save suggestions' }));
-    await waitFor(() => expect(saveProfileStep).toHaveBeenCalled());
-    expect((saveProfileStep as jest.Mock).mock.calls.some(([step]) => step === 1)).toBe(false);
+    await screen.findByText('Resume uploaded successfully!');
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText('Resume uploaded successfully!')).not.toBeInTheDocument();
   });
 
   it('shows the active file with Replace and Remove, and opens the template picker from Export CV / PDF', async () => {
@@ -190,52 +134,57 @@ describe('Resume card', () => {
     render(<ResumeCard compact fullName="Asha K" />);
 
     expect(await screen.findByText('cv.docx')).toBeInTheDocument();
-    expect(screen.getByText(/328 B • Active Profile|2.0 KB • Active Profile|Active Profile/)).toBeInTheDocument();
+    expect(screen.getByText(/Active Profile/)).toBeInTheDocument();
 
     const exportButton = screen.getByRole('button', { name: /Export CV \/ PDF/ });
-    expect(exportButton).toBeEnabled();
+    await waitFor(() => expect(exportButton).toBeEnabled());
     fireEvent.click(exportButton);
     expect(await screen.findByRole('dialog', { name: 'Export profile as PDF' })).toBeInTheDocument();
   });
 
-  it('keeps extracted suggestions for retry when profile review initially fails', async () => {
-    (getProfileSetup as jest.Mock).mockRejectedValueOnce(new Error('unavailable')).mockResolvedValue(profile);
-    render(<ResumeCard compact />);
-    fireEvent.change(await screen.findByLabelText('Upload resume'), { target: { files: [docx()] } });
-    expect(await screen.findByRole('alert')).toHaveTextContent('Refresh suggestions');
-    expect(screen.queryByRole('button', { name: 'Save suggestions' })).not.toBeInTheDocument();
-    expect(saveProfileStep).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh suggestions' }));
-    expect(await screen.findByText('Review suggested profile changes')).toBeInTheDocument();
-    expect(uploadResume).toHaveBeenCalledTimes(1);
-    expect(saveProfileStep).not.toHaveBeenCalled();
+  it('enables Export CV / PDF without a stored resume when the profile has content', async () => {
+    render(<ResumeCard compact fullName="Asha K" />);
+    const exportButton = await screen.findByRole('button', { name: /Export CV \/ PDF/ });
+    await waitFor(() => expect(exportButton).toBeEnabled());
+    fireEvent.click(exportButton);
+    expect(await screen.findByRole('dialog', { name: 'Export profile as PDF' })).toBeInTheDocument();
   });
 
-  it('retains pending suggestions when a replacement upload fails', async () => {
+  it('enables Export CV / PDF right after an upload fills an empty profile', async () => {
+    (getProfileSetup as jest.Mock).mockResolvedValue({ ...profile, skills: [] });
     render(<ResumeCard compact />);
-    const input = await screen.findByLabelText('Upload resume');
-    fireEvent.change(input, { target: { files: [docx()] } });
-    await screen.findByText('Review suggested profile changes');
-    (uploadResume as jest.Mock).mockRejectedValueOnce(new Error('Resume processing is temporarily unavailable. Please try again later.'));
-    fireEvent.change(screen.getByLabelText('Replace resume'), { target: { files: [docx('new.docx')] } });
-    expect(await screen.findByRole('alert')).toHaveTextContent('temporarily unavailable');
-    expect(screen.getByText('Review suggested profile changes')).toBeInTheDocument();
-    expect(screen.getByText('cv.docx')).toBeInTheDocument();
-    expect(saveProfileStep).not.toHaveBeenCalled();
+    const exportButton = await screen.findByRole('button', { name: /Export CV \/ PDF/ });
+    await waitFor(() => expect(exportButton).toBeDisabled());
+    (getProfileSetup as jest.Mock).mockResolvedValue(savedProfile);
+    fireEvent.change(screen.getByLabelText('Upload resume'), { target: { files: [docx()] } });
+    await screen.findByText('Resume uploaded successfully!');
+    await waitFor(() => expect(exportButton).toBeEnabled());
   });
 
-  it('does not start a second upload while one is in progress', async () => {
-    let finish!: (value: typeof parsed & { file: typeof stored }) => void;
-    (uploadResume as jest.Mock).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+  it('explains why Export CV / PDF is unavailable for an empty profile', async () => {
+    (getProfileSetup as jest.Mock).mockResolvedValue({ ...profile, skills: [] });
     render(<ResumeCard compact />);
-    fireEvent.change(await screen.findByLabelText('Upload resume'), { target: { files: [docx()] } });
-    const dropTarget = (await screen.findByText('Reading your resume…')).closest('label');
-    expect(dropTarget).not.toBeNull();
-    if (!dropTarget) throw new Error('Missing upload drop target');
-    fireEvent.drop(dropTarget, { dataTransfer: { files: [docx('new.docx')] } });
-    expect(uploadResume).toHaveBeenCalledTimes(1);
-    finish({ ...parsed, file: stored });
-    expect(await screen.findByText('Review suggested profile changes')).toBeInTheDocument();
+    const exportButton = await screen.findByRole('button', { name: /Export CV \/ PDF/ });
+    await waitFor(() => expect(exportButton).toBeDisabled());
+    expect(exportButton).toHaveTextContent('Add experience, education, skills or About first');
+  });
+
+  it('says so when the profile cannot be read for export, and retries on click', async () => {
+    (getProfileSetup as jest.Mock).mockRejectedValueOnce(new Error('unavailable')).mockRejectedValueOnce(new Error('unavailable'));
+    render(<ResumeCard compact />);
+    const exportButton = await screen.findByRole('button', { name: /Export CV \/ PDF/ });
+    await waitFor(() => expect(exportButton).toBeEnabled());
+    fireEvent.click(exportButton);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load your profile to export it');
+    fireEvent.click(exportButton);
+    expect(await screen.findByRole('dialog', { name: 'Export profile as PDF' })).toBeInTheDocument();
+  });
+
+  it('reads the profile again after it is updated elsewhere', async () => {
+    render(<ResumeCard compact />);
+    await waitFor(() => expect(getProfileSetup).toHaveBeenCalledTimes(1));
+    window.dispatchEvent(new Event(PROFILE_UPDATED_EVENT));
+    await waitFor(() => expect(getProfileSetup).toHaveBeenCalledTimes(2));
   });
 
   it('shows a saved-resume load failure instead of silently reporting no resume', async () => {
@@ -244,10 +193,19 @@ describe('Resume card', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load your saved resume');
   });
 
-  it.each(['cv.txt', 'cv.png', 'cv.jpg', 'cv.jpeg'])('rejects %s without uploading', async (name) => {
+  it.each(['cv.txt', 'cv.png', 'cv.jpg', 'cv.jpeg'])('rejects %s without uploading, and offers no retry', async (name) => {
     render(<ResumeCard compact />);
     fireEvent.change(await screen.findByLabelText('Upload resume'), { target: { files: [new File(['content'], name)] } });
     expect(await screen.findByRole('alert')).toHaveTextContent('Upload a PDF or Word');
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    expect(uploadResume).not.toHaveBeenCalled();
+  });
+
+  it('rejects a file over 5 MB without uploading', async () => {
+    render(<ResumeCard compact />);
+    const big = new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'cv.pdf', { type: 'application/pdf' });
+    fireEvent.change(await screen.findByLabelText('Upload resume'), { target: { files: [big] } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('larger than 5 MB');
     expect(uploadResume).not.toHaveBeenCalled();
   });
 

@@ -1,9 +1,9 @@
 import { describe, expect, it } from '@jest/globals';
 import JSZip from 'jszip';
-import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFString, StandardFonts } from 'pdf-lib';
 
 import { parseResumeText } from './resume-parser';
-import { extractResumeText, inspectResume, RESUME_MESSAGES, RESUME_UPLOAD, type UploadedResume } from './resume-text';
+import { extractResumeText, inspectResume, PDF_READ_LIMITS, pdfItemsToText, RESUME_MESSAGES, RESUME_UPLOAD, type UploadedResume } from './resume-text';
 
 /** A tiny but valid one-page PDF with one line of text per entry. */
 function buildPdf(lines: string[]): Buffer {
@@ -74,11 +74,74 @@ const RESUME_LINES = [
 ];
 
 describe('extractResumeText', () => {
-  it('temporarily refuses a PDF that passes the existing checks', async () => {
-    await expect(extractResumeText(file(buildPdf(RESUME_LINES), 'cv.pdf'))).rejects.toMatchObject({
-      status: 400,
-      message: RESUME_MESSAGES.PDF_UNAVAILABLE,
+  it('reads a text PDF that passes every check', async () => {
+    const { text, kind } = await extractResumeText(file(buildPdf(RESUME_LINES), 'cv.pdf'));
+    expect(kind).toBe('pdf');
+    expect(text).toContain('PSG College of Technology');
+    expect(text).toContain('Software Engineer, Infosys');
+    // One line per visual line, so the parser sees the same shape as a DOCX.
+    expect(text.split('\n').map((line) => line.trim())).toContain('SKILLS');
+  });
+
+  it('reads the text of every page of a PDF', async () => {
+    const document = await PDFDocument.create();
+    const font = await document.embedFont(StandardFonts.Helvetica);
+    document.addPage().drawText('Page one: EDUCATION', { x: 50, y: 700, font });
+    document.addPage().drawText('Page two: SKILLS Rust', { x: 50, y: 700, font });
+    const bytes = Buffer.from(await document.save());
+    const { text } = await extractResumeText(file(bytes, 'cv.pdf'));
+    expect(text).toContain('Page one: EDUCATION');
+    expect(text).toContain('Page two: SKILLS Rust');
+  });
+
+  it('reads a PDF whose OpenAction only opens its first page (LaTeX / Word style)', async () => {
+    const document = await PDFDocument.create();
+    const page = document.addPage();
+    page.drawText('Opening page resume text', { x: 50, y: 700 });
+    document.catalog.set(PDFName.of('OpenAction'), document.context.register(document.context.obj({
+      S: 'GoTo', D: [page.ref, PDFName.of('Fit')],
+    })));
+    for (const useObjectStreams of [true, false]) {
+      const bytes = Buffer.from(await document.save({ useObjectStreams }));
+      const { text } = await extractResumeText(file(bytes, 'cv.pdf'));
+      expect(text).toContain('Opening page resume text');
+    }
+  });
+
+  it('says a PDF without text has none, instead of filling nothing silently', async () => {
+    const document = await PDFDocument.create();
+    document.addPage();
+    const bytes = Buffer.from(await document.save());
+    await expect(extractResumeText(file(bytes, 'cv.pdf'))).rejects.toMatchObject({
+      status: 400, message: RESUME_MESSAGES.NO_TEXT,
     });
+  });
+
+  it('refuses a PDF longer than the page limit before reading it', async () => {
+    const document = await PDFDocument.create();
+    for (let index = 0; index <= PDF_READ_LIMITS.MAX_PAGES; index += 1) document.addPage().drawText(`Page ${index}`);
+    const bytes = Buffer.from(await document.save());
+    await expect(extractResumeText(file(bytes, 'cv.pdf'))).rejects.toMatchObject({
+      status: 400, message: RESUME_MESSAGES.PDF_TOO_MANY_PAGES,
+    });
+  });
+
+  it('refuses a password-protected PDF with a message the person can act on', async () => {
+    const base = buildPdf(RESUME_LINES).toString('latin1');
+    const encrypted = Buffer.from(base.replace('/Root 1 0 R >>', '/Root 1 0 R /Encrypt << /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >> >>'), 'latin1');
+    await expect(extractResumeText(file(encrypted, 'cv.pdf'))).rejects.toMatchObject({
+      status: 400, message: RESUME_MESSAGES.PDF_ENCRYPTED,
+    });
+  });
+
+  it('turns PDF.js text runs into lines', () => {
+    expect(pdfItemsToText([
+      { str: 'SKILLS', transform: [1, 0, 0, 1, 72, 700], hasEOL: false },
+      { str: 'Java,', transform: [1, 0, 0, 1, 72, 684] },
+      { str: ' ', transform: [1, 0, 0, 1, 100, 684] },
+      { str: 'SQL', transform: [1, 0, 0, 1, 104, 684], hasEOL: true },
+      { str: 'AWS', transform: [1, 0, 0, 1, 72, 668] },
+    ])).toBe('SKILLS\nJava, SQL\nAWS');
   });
 
   it('reads a .docx', async () => {
@@ -211,14 +274,20 @@ describe('extractResumeText', () => {
       if (feature === 'form') document.getForm().createTextField('field').addToPage(page);
       else document.catalog.set(PDFName.of('OpenAction'), PDFString.of('Introduction'));
       const bytes = Buffer.from(await document.save({ useObjectStreams: false }));
-      await expect(inspectResume(file(bytes, 'cv.pdf'))).rejects.toMatchObject({
-        message: RESUME_MESSAGES.UNSAFE_CONTENT,
-        pdfMarker: feature === 'form' ? 'acroform' : 'open-action',
-      });
+      if (feature === 'form') {
+        await expect(inspectResume(file(bytes, 'cv.pdf'))).rejects.toMatchObject({
+          message: RESUME_MESSAGES.UNSAFE_CONTENT,
+          pdfMarker: 'acroform',
+        });
+      } else {
+        // A named destination is proven local by the byte-level syntax check,
+        // so the raw /OpenAction marker no longer refuses it.
+        await expect(inspectResume(file(bytes, 'cv.pdf'))).resolves.toBe('pdf');
+      }
     },
   );
 
-  it('temporarily refuses a benign form with a named destination in an object stream', async () => {
+  it('refuses a form hidden in an object stream, which the raw guard cannot see', async () => {
     const document = await PDFDocument.create();
     const page = document.addPage();
     page.drawText('Resume: JavaScript developer');
@@ -229,7 +298,7 @@ describe('extractResumeText', () => {
     expect(bytes.includes(Buffer.from('/OpenAction'))).toBe(false);
     await expect(extractResumeText(file(bytes, 'cv.pdf'))).rejects.toMatchObject({
       status: 400,
-      message: RESUME_MESSAGES.PDF_UNAVAILABLE,
+      message: RESUME_MESSAGES.UNSAFE_CONTENT,
     });
   });
 

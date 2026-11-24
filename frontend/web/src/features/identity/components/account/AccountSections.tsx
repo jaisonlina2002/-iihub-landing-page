@@ -9,14 +9,14 @@ import { useEffect, useRef, useState } from "react";
 import ExportResumeDialog from "@/features/profile/components/ExportResumeDialog";
 import Glyph from "@/shared/ui/Glyph";
 import { ICON } from "@/shared/ui/icons";
-import { ACCOUNT_UPDATED_EVENT, announceProfileUpdated } from "@/features/profile/components/profileEvents";
+import { ACCOUNT_UPDATED_EVENT, PROFILE_UPDATED_EVENT, announceProfileUpdated } from "@/features/profile/components/profileEvents";
+import { exportBlocker } from "@/features/profile/resumePdf";
 import { changePassword, getAccountDetails, type AccountDetails } from "@/features/identity/api/account";
 import { displayMessage } from "@shared/api/user-message";
 import { forgotPassword } from "@/features/identity/api/auth";
 import { validateNewPassword } from "@shared/validation/auth";
-import { applyResumeToProfile, reviewResume, type ResumeReview } from "@/features/profile/applyResume";
-import { EDUCATION_LEVELS, formatMonthYear, type MonthYear } from "@/features/profile/entries";
-import { RESUME_ACCEPT, validateResumeFile } from "@/features/profile/resume";
+import { RESUME_ACCEPT, describeApplied, validateResumeFile } from "@/features/profile/resume";
+import ResumeUploadStatus, { isUploadBusy, type ResumeUploadStage } from "@/features/profile/components/ResumeUploadStatus";
 import {
   RESUME_DOWNLOAD_URL,
   deleteStoredResume,
@@ -24,7 +24,6 @@ import {
   getStoredResume,
   uploadResume,
   type ProfileSetupData,
-  type ParsedResume,
   type StoredResume,
 } from "@/features/profile/api/profileSetup";
 
@@ -324,14 +323,18 @@ export function SecurityCard({ email, checks, hasPassword = true }: { email: str
   );
 }
 
-/** The resume card keeps suggestions separate until the person approves them. */
+/**
+ * The resume card. An upload is read and saved to the profile in one step (no
+ * review screen); the card shows uploading, reading, then success or an error
+ * with Retry, and the profile sections refresh in place.
+ */
 export function ResumeCard({ compact = false, fullName = "" }: { compact?: boolean; fullName?: string }) {
   const [file, setFile] = useState<StoredResume | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [suggestions, setSuggestions] = useState<{ parsed: ParsedResume; review: ResumeReview | null; edited?: ResumeReview } | null>(null);
-  const [deselected, setDeselected] = useState<Set<string>>(() => new Set());
+  const [stage, setStage] = useState<ResumeUploadStage>({ kind: "idle" });
+  // The file to send again when Retry is pressed after a failure.
+  const lastFile = useRef<File | null>(null);
+  const busy = isUploadBusy(stage);
   // A file is being dragged over the drop area.
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
@@ -341,6 +344,10 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
   // The template picker (Export CV / PDF) and the profile data it needs.
   const [exportOpen, setExportOpen] = useState(false);
   const [setup, setSetup] = useState<ProfileSetupData | null>(null);
+  // The profile the Export button is judged on: read on open and after every
+  // profile save, so the button never waits for a click that it disables.
+  const [setupState, setSetupState] = useState<"loading" | "ready" | "error">("loading");
+  const [preparingExport, setPreparingExport] = useState(false);
   // The AI readiness score: null until the person asks for it, then computed
   // from the parsed resume and profile — never a hardcoded number.
   const [match, setMatch] = useState<number | null>(null);
@@ -362,34 +369,66 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
     };
   }, []);
 
+  useEffect(() => {
+    void reloadSetup();
+    const onUpdated = () => void reloadSetup();
+    window.addEventListener(PROFILE_UPDATED_EVENT, onUpdated);
+    return () => window.removeEventListener(PROFILE_UPDATED_EVENT, onUpdated);
+    // reloadSetup only uses state setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function remove() {
     setError(null);
-    setNotice(null);
     try {
       await deleteStoredResume();
       setFile(null);
-      setSuggestions(null);
+      setStage({ kind: "idle" });
     } catch {
       setError("Could not remove the resume. Try again.");
     }
   }
 
-  async function ensureSetup(): Promise<ProfileSetupData | null> {
-    if (setup) return setup;
+  /** Always reads the saved profile again; null when it could not be read. */
+  async function reloadSetup(): Promise<ProfileSetupData | null> {
     try {
       const loaded = await getProfileSetup();
       setSetup(loaded);
+      setSetupState("ready");
       return loaded;
     } catch {
-      // The picker still opens / the score reads the resume alone.
+      setSetupState((current) => (current === "ready" ? current : "error"));
       return null;
     }
   }
 
+  async function ensureSetup(): Promise<ProfileSetupData | null> {
+    if (setup) return setup;
+    // The score reads the resume alone when the profile cannot be read.
+    return reloadSetup();
+  }
+
+  /** Opens the template picker on the freshly saved profile, or says why it cannot. */
   async function openTemplates() {
+    if (preparingExport) return;
     setTool(null);
-    setExportOpen(true);
-    await ensureSetup();
+    setError(null);
+    setPreparingExport(true);
+    try {
+      const loaded = await reloadSetup();
+      if (!loaded) {
+        setError("Could not load your profile to export it. Try again.");
+        return;
+      }
+      const blocker = exportBlocker(loaded);
+      if (blocker) {
+        setError(blocker);
+        return;
+      }
+      setExportOpen(true);
+    } finally {
+      setPreparingExport(false);
+    }
   }
 
   /**
@@ -419,117 +458,38 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
   }
 
   async function upload(chosen: File | undefined) {
-    if (!chosen || busy || uploading.current) return;
+    if (!chosen || uploading.current) return;
     setError(null);
-    setNotice(null);
     setTool(null);
     uploading.current = true;
-    setBusy(true);
+    lastFile.current = chosen;
+    setStage({ kind: "uploading", name: chosen.name });
     try {
       const problem = await validateResumeFile(chosen);
       if (problem) {
-        setError(problem);
-      } else {
-        const result = await uploadResume(chosen);
-        setFile(result.file);
-        setDeselected(new Set());
-        setSuggestions({ parsed: result, review: null });
-        try {
-          const review = await reviewResume(result);
-          if (review.details.length || review.education.length || review.experience.length || review.skills.length || review.languages.length) {
-            setSuggestions({ parsed: result, review });
-            setNotice("Resume saved. Review the suggested changes before saving them to your profile.");
-          } else {
-            setSuggestions(null);
-            setNotice("Resume saved. No complete new profile details were found.");
-          }
-        } catch {
-          setNotice("Resume saved.");
-          setError("We could not read your profile to review the suggestions. Refresh suggestions to try again.");
-        }
+        // A file that can never pass is not offered for retry.
+        setStage({ kind: "error", message: problem, canRetry: false });
+        return;
       }
+      const result = await uploadResume(chosen, {
+        onUploaded: () => setStage({ kind: "reading", name: chosen.name }),
+      });
+      setFile(result.file);
+      // The saved profile comes back with the upload: no second request, and
+      // every other view (the six profile sections) reloads in place.
+      setSetup(result.profile);
+      setSetupState("ready");
+      setMatch(null);
+      announceProfileUpdated();
+      setStage({ kind: "success", name: chosen.name, summary: describeApplied(result.applied) });
     } catch (e) {
-      setError(displayMessage(e, "Could not upload the resume. Try again."));
+      setStage({ kind: "error", message: displayMessage(e, "Could not upload the resume. Try again."), canRetry: true });
+      // The file may have been kept even when the profile could not be saved.
+      void getStoredResume().then((stored) => setFile(stored)).catch(() => undefined);
     } finally {
       uploading.current = false;
-      setBusy(false);
+      if (picker.current) picker.current.value = "";
     }
-    if (picker.current) picker.current.value = "";
-  }
-
-  async function refreshSuggestions() {
-    if (!suggestions) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const review = await reviewResume(suggestions.parsed);
-      setDeselected(new Set());
-      if (review.details.length || review.education.length || review.experience.length || review.skills.length || review.languages.length) {
-        setSuggestions({ parsed: suggestions.parsed, review });
-        setNotice("Suggestions refreshed. Please review them before saving.");
-      } else {
-        setSuggestions(null);
-        setNotice("Resume saved. No complete new profile details were found.");
-      }
-    } catch (e) {
-      setError(displayMessage(e, "Could not refresh the suggestions. Try again."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function saveSuggestions() {
-    if (!suggestions?.review) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const applied = await applyResumeToProfile(suggestions.parsed, suggestions.review, deselected, suggestions.edited);
-      if (applied.added || applied.failed.length) {
-        setSetup(null);
-        setMatch(null);
-        announceProfileUpdated();
-      }
-      if (applied.failed.length) {
-        setNotice(applied.added ? `Profile updated from your resume: ${applied.added}.` : null);
-        setSuggestions({ ...suggestions, review: null });
-        setError(`${applied.failed.join(" and ")} could not be confirmed. Refresh suggestions before trying again.`);
-      } else {
-        setNotice(applied.added ? `Profile updated from your resume: ${applied.added}.` : "No new profile details were added.");
-        setSuggestions(null);
-      }
-    } catch (e) {
-      setError(displayMessage(e, "Could not save the suggestions. Refresh them and try again."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function toggleSuggestion(key: string) {
-    setDeselected((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }
-
-  function editSuggestions(edit: (review: ResumeReview) => ResumeReview) {
-    setSuggestions((current) => current?.review
-      ? { ...current, edited: edit(current.edited ?? current.review) }
-      : current);
-  }
-
-  function dateInputs(
-    label: string,
-    value: MonthYear,
-    onChange: (value: MonthYear) => void,
-  ) {
-    return (
-      <span className="flex flex-wrap gap-2">
-        <label>{label} month <input className="w-16 border p-1" type="number" min="1" max="12" value={value.month} disabled={busy} onChange={(e) => onChange({ ...value, month: e.target.value })} /></label>
-        <label>{label} year <input className="w-20 border p-1" type="number" min="1950" max="2100" value={value.year} disabled={busy} onChange={(e) => onChange({ ...value, year: e.target.value })} /></label>
-      </span>
-    );
   }
 
   if (file === undefined) return null;
@@ -644,7 +604,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
         <li>
           <label
             htmlFor="resume-file"
-            title="Review suggestions before adding them to your profile"
+            title="Upload a PDF or DOCX resume (up to 5 MB). What it contains is added to your profile."
             onDragOver={(e) => {
               e.preventDefault();
               setDragging(true);
@@ -664,16 +624,18 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
             </span>
             <span className="min-w-0">
               <span className="block text-sm font-bold text-[#0F172A]">
-                {busy ? "Reading your resume…" : dragging ? "Drop it here" : file ? "Upload New Resume" : "Upload resume"}
+                {stage.kind === "uploading" ? "Uploading your resume..." : stage.kind === "reading" ? "Reading your resume..." : dragging ? "Drop it here" : file ? "Upload New Resume" : "Upload resume"}
               </span>
-              <span className="block text-xs text-slate-500">DOCX up to 5MB. PDF uploads are temporarily unavailable.</span>
+              <span className="block text-xs text-slate-500">PDF or DOCX up to 5MB</span>
             </span>
           </label>
         </li>
         <li>
           <button
             type="button"
-            disabled={!file && !setup}
+            disabled={preparingExport || setupState === "loading" || (setup !== null && exportBlocker(setup) !== null)}
+            aria-busy={preparingExport || setupState === "loading"}
+            title={setup ? exportBlocker(setup) ?? undefined : undefined}
             onClick={() => void openTemplates()}
             className="flex w-full cursor-pointer items-center gap-3 rounded-xl bg-[#0F172A] px-3 py-3 text-left shadow-sm transition-colors hover:bg-[#1E293B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60"
           >
@@ -682,7 +644,13 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-bold text-white">Export CV / PDF</span>
-              <span className="block text-xs text-slate-300">Choose 3 smart templates</span>
+              <span className="block text-xs text-slate-300">
+                {preparingExport || setupState === "loading"
+                  ? "Loading your profile…"
+                  : setup && exportBlocker(setup)
+                    ? "Add experience, education, skills or About first"
+                    : "Choose 3 smart templates"}
+              </span>
             </span>
           </button>
         </li>
@@ -729,69 +697,12 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
         </li>
       </ul>
 
-      {suggestions?.review ? (
-        <div aria-label="Resume suggestions" className="space-y-2 rounded-xl border border-slate-200 p-3 text-xs text-slate-700">
-          <h3 className="font-bold text-slate-900">Review suggested profile changes</h3>
-          <p>These details are not saved to your profile until you choose Save. Incomplete suggestions are omitted.</p>
-          <ul className="space-y-1">
-            {(suggestions.edited ?? suggestions.review).details.map((item, index) => (
-              <li key={item.label}>
-                <label><input type="checkbox" checked={!deselected.has(`details:${index}`)} disabled={busy} onChange={() => toggleSuggestion(`details:${index}`)} /> <strong>{item.label}:</strong> {item.value}</label>
-                <details><summary>Edit {item.label}</summary><label>{item.label} value <input className="w-full border p-1" value={item.value} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, details: review.details.map((detail, i) => i === index ? { ...detail, value: e.target.value } : detail) }))} /></label></details>
-              </li>
-            ))}
-            {(suggestions.edited ?? suggestions.review).education.map((item, index) => (
-              <li key={`education-${index}`}>
-                <label><input type="checkbox" checked={!deselected.has(`education:${index}`)} disabled={busy} onChange={() => toggleSuggestion(`education:${index}`)} /> <strong>Education:</strong> {[item.institution, item.level, item.degree, item.grade, formatMonthYear(item.start), item.current ? "Present" : formatMonthYear(item.end)].filter(Boolean).join(" · ")}</label>
-                <details><summary>Edit education {index + 1}</summary>
-                  <label>Institution <input className="w-full border p-1" value={item.institution} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, education: review.education.map((entry, i) => i === index ? { ...entry, institution: e.target.value, page: null } : entry) }))} /></label>
-                  <label>Education level <select value={item.level} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, education: review.education.map((entry, i) => i === index ? { ...entry, level: e.target.value } : entry) }))}>{EDUCATION_LEVELS.map((level) => <option key={level}>{level}</option>)}</select></label>
-                  <label>Degree <input className="w-full border p-1" value={item.degree} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, education: review.education.map((entry, i) => i === index ? { ...entry, degree: e.target.value } : entry) }))} /></label>
-                  <label>Grade <input className="w-full border p-1" value={item.grade} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, education: review.education.map((entry, i) => i === index ? { ...entry, grade: e.target.value } : entry) }))} /></label>
-                  {dateInputs("Education start", item.start, (start) => editSuggestions((review) => ({ ...review, education: review.education.map((entry, i) => i === index ? { ...entry, start } : entry) })))}
-                  <label><input type="checkbox" checked={item.current} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, education: review.education.map((entry, i) => i === index ? { ...entry, current: e.target.checked } : entry) }))} /> Currently studying</label>
-                  {!item.current && dateInputs("Education end", item.end, (end) => editSuggestions((review) => ({ ...review, education: review.education.map((entry, i) => i === index ? { ...entry, end } : entry) })))}
-                </details>
-              </li>
-            ))}
-            {(suggestions.edited ?? suggestions.review).experience.map((item, index) => (
-              <li key={`experience-${index}`}>
-                <label><input type="checkbox" checked={!deselected.has(`experience:${index}`)} disabled={busy} onChange={() => toggleSuggestion(`experience:${index}`)} /> <strong>Work:</strong> {[item.organisation, item.jobTitle, formatMonthYear(item.start), item.current ? "Present" : formatMonthYear(item.end)].filter(Boolean).join(" · ")}</label>
-                <details><summary>Edit work {index + 1}</summary>
-                  <label>Organisation <input className="w-full border p-1" value={item.organisation} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, experience: review.experience.map((entry, i) => i === index ? { ...entry, organisation: e.target.value, page: null } : entry) }))} /></label>
-                  <label>Job title <input className="w-full border p-1" value={item.jobTitle} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, experience: review.experience.map((entry, i) => i === index ? { ...entry, jobTitle: e.target.value } : entry) }))} /></label>
-                  {dateInputs("Work start", item.start, (start) => editSuggestions((review) => ({ ...review, experience: review.experience.map((entry, i) => i === index ? { ...entry, start } : entry) })))}
-                  <label><input type="checkbox" checked={item.current} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, experience: review.experience.map((entry, i) => i === index ? { ...entry, current: e.target.checked } : entry) }))} /> Currently working</label>
-                  {!item.current && dateInputs("Work end", item.end, (end) => editSuggestions((review) => ({ ...review, experience: review.experience.map((entry, i) => i === index ? { ...entry, end } : entry) })))}
-                </details>
-              </li>
-            ))}
-            {suggestions.review.skills.length ? <li><strong>Skills:</strong> {(suggestions.edited ?? suggestions.review).skills.map((skill, index) => <span key={index} className="mr-2"><label><input type="checkbox" checked={!deselected.has(`skills:${index}`)} disabled={busy} onChange={() => toggleSuggestion(`skills:${index}`)} /> {skill}</label><details><summary>Edit skill {index + 1}</summary><label>Skill {index + 1} <input className="border p-1" value={skill} disabled={busy} onChange={(e) => editSuggestions((review) => ({ ...review, skills: review.skills.map((value, i) => i === index ? e.target.value : value) }))} /></label></details></span>)}</li> : null}
-            {suggestions.review.languages.length ? <li><strong>Languages:</strong> {suggestions.review.languages.map((item, index) => <label key={index} className="mr-2"><input type="checkbox" checked={!deselected.has(`languages:${index}`)} disabled={busy} onChange={() => toggleSuggestion(`languages:${index}`)} /> {item.name} ({item.level})</label>)}</li> : null}
-          </ul>
-          <div className="flex flex-wrap gap-3">
-            <button type="button" disabled={busy} onClick={() => void saveSuggestions()} className="font-bold text-indigo-700 disabled:opacity-60">Save suggestions</button>
-            <button type="button" disabled={busy} onClick={() => void refreshSuggestions()} className="font-bold text-indigo-700 disabled:opacity-60">Refresh suggestions</button>
-            <button type="button" disabled={busy} onClick={() => { setSuggestions(null); setNotice("Resume saved. Profile suggestions discarded."); }} className="font-bold text-slate-600 disabled:opacity-60">Discard suggestions</button>
-          </div>
-        </div>
-      ) : null}
-      {suggestions && !suggestions.review ? (
-        <div aria-label="Resume suggestions" className="space-y-2 rounded-xl border border-slate-200 p-3 text-xs text-slate-700">
-          <p>Refresh to review suggestions before saving.</p>
-          <div className="flex flex-wrap gap-3">
-            <button type="button" disabled={busy} onClick={() => void refreshSuggestions()} className="font-bold text-indigo-700 disabled:opacity-60">Refresh suggestions</button>
-            <button type="button" disabled={busy} onClick={() => { setSuggestions(null); setNotice("Resume saved. Profile suggestions discarded."); }} className="font-bold text-slate-600 disabled:opacity-60">Discard suggestions</button>
-          </div>
-        </div>
-      ) : null}
+      <ResumeUploadStatus
+        stage={stage}
+        onRetry={() => void upload(lastFile.current ?? undefined)}
+        onDismiss={() => setStage({ kind: "idle" })}
+      />
 
-      {tool ? <p role="status" className="text-xs font-medium text-slate-600">{tool}</p> : null}
-      {notice ? (
-        <p role="status" className="flex items-start gap-1.5 text-xs font-medium text-emerald-700">
-          <Glyph d={ICON.check} className="mt-px h-3.5 w-3.5 shrink-0" /> {notice}
-        </p>
-      ) : null}
       {error ? <p role="alert" className="text-xs font-medium text-rose-600">{error}</p> : null}
 
       {exportOpen && setup ? (

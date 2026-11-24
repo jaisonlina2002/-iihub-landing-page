@@ -114,7 +114,7 @@ async function request<T>(
   const timeoutMessage = isForm
     ? "The upload took too long. Check your saved resume before trying again."
     : method === "PUT"
-      ? "Saving took too long. Refresh suggestions before trying again."
+      ? "Saving took too long. Reload your profile before trying again."
       : "Reading your profile took too long. Please try again.";
   try {
     let res: Response;
@@ -463,6 +463,30 @@ export type ParsedResume = {
   languages: { name: string; level: string }[];
   linkedin?: string;
   portfolio?: string;
+  /** Read from the resume but not saved: the profile has no section for them. */
+  projects?: { name: string; subtitle?: string; date?: string; description?: string }[];
+  achievements?: string[];
+  certifications?: { name: string; issuer?: string; year?: number }[];
+};
+
+/** What one resume upload changed on the profile (counts only). */
+export type ResumeApplied = {
+  education: number;
+  experience: number;
+  skills: number;
+  languages: number;
+  certifications: number;
+  details: number;
+  removed: number;
+  corrected: number;
+  skipped: { skills: number; education: number; experience: number; certifications: number };
+};
+
+export type ResumeUploadResult = ParsedResume & {
+  file: StoredResume;
+  /** The profile as saved after the upload. */
+  profile: ProfileSetupData;
+  applied: ResumeApplied;
 };
 
 // The resume file the server is keeping for this person.
@@ -479,19 +503,68 @@ export type StoredResume = {
 // Where the stored file is downloaded from (cookies authorise the request).
 export const RESUME_DOWNLOAD_URL = `${API_BASE}/api/profile/resume/file`;
 
-// Uploads a PDF or .docx resume. The server keeps the file (replacing
-// any earlier one) and returns what it contains.
-export async function uploadResume(
-  file: File
-): Promise<ParsedResume & { file: StoredResume }> {
+const RESUME_UPLOAD_TIMEOUT_MS = 60_000;
+
+/**
+ * Uploads a PDF or .docx resume. The server keeps the file (replacing any
+ * earlier one), reads it and saves what it contains to the person's profile,
+ * then answers with the saved profile. `onUploaded` fires when the last byte
+ * has been sent, which is when the server starts reading: the page switches
+ * from "Uploading" to "Reading" at that moment, not on a timer.
+ *
+ * XMLHttpRequest, not fetch, because only it reports when the upload ends.
+ */
+export function uploadResume(
+  file: File,
+  options: { onUploaded?: () => void } = {},
+): Promise<ResumeUploadResult> {
   const form = new FormData();
   form.append("resume", file);
-  return request<ParsedResume & { file: StoredResume }>(
-    "POST",
-    "/api/profile/resume",
-    form,
-    45_000,
-  );
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    let uploaded = false;
+    const markUploaded = () => {
+      if (uploaded) return;
+      uploaded = true;
+      options.onUploaded?.();
+    };
+    xhr.open("POST", `${API_BASE}/api/profile/resume`);
+    xhr.withCredentials = true;
+    xhr.timeout = RESUME_UPLOAD_TIMEOUT_MS;
+    for (const [name, value] of Object.entries(authHeaders())) xhr.setRequestHeader(name, value);
+    xhr.upload.onload = markUploaded;
+    xhr.onerror = () => reject(new Error("We could not reach the server. Check your connection and try again."));
+    xhr.ontimeout = () => reject(new Error("The upload took too long. Check your profile before trying again."));
+    xhr.onabort = () => reject(new Error("The upload was cancelled. Please try again."));
+    xhr.onload = () => {
+      markUploaded();
+      let data: any = null;
+      try {
+        data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        data = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && data?.file && data?.profile) {
+        resolve({ ...data, profile: fromApi(data.profile) } as ResumeUploadResult);
+        return;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        reject(new Error("Your resume was read, but the profile could not be confirmed. Please try again."));
+        return;
+      }
+      if (xhr.status === 503) {
+        reject(new Error("Resume processing is temporarily unavailable. Please try again later."));
+        return;
+      }
+      if (xhr.status >= 500) {
+        reject(new Error("Your resume could not be saved to your profile. Please try again."));
+        return;
+      }
+      const message = safeServerText(xhr.status, data?.message ?? data?.error);
+      reject(new Error(message ?? fallbackMessage(xhr.status)));
+    };
+    xhr.send(form);
+  });
 }
 
 export async function getStoredResume(): Promise<StoredResume | null> {
