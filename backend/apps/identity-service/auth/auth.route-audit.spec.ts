@@ -28,7 +28,7 @@ import { PostAttachmentsController } from '../../post-service/post/attachments/p
 import { DocumentAccessController } from '../../post-service/post/document-access/document-access.controller';
 import { NdaController } from '../../post-service/post/nda/nda.controller';
 import { PostsController as DraftPostsController } from '../../post-service/post/drafts/posts.controller';
-import { PlatformController } from '../../admin-service/platform/platform.controller';
+import { PlatformController } from '../../admin-service/platform-admin/platform.controller';
 import { PostsController as CatalogPostsController } from '../../feed-service/posts/posts.controller';
 import { ProfileController } from '../../profile-service/profile/profile.controller';
 import { AlertsController } from '../../notification-service/alerts/alerts.controller';
