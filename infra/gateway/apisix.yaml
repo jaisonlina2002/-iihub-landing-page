@@ -1,7 +1,12 @@
-# I2HUB API gateway routes (Apache APISIX, standalone file mode).
+# I2HUB gateway routes (Apache APISIX, standalone file mode).
 #
-# Every API path goes to core (the whole API, requests only). The background
-# work runs in async, which gets no traffic from here.
+# Both public hosts come through here. The proxy (Caddy) marks each request
+# with the host it came for, in the X-I2HUB-Site header, and overwrites
+# whatever a client sent in it:
+#   - website (WEB_HOST, X-I2HUB-Site: web): every path goes to web (Next.js).
+#   - API (API_HOST, X-I2HUB-Site: api) and calls from inside the server (no
+#     header): every API path goes to core (the whole API, requests only).
+# The background work runs in async, which gets no traffic from here.
 #
 # More copies later: start core-2 (same definition in the compose file) and add
 # "core-2:4000": 1 under nodes in BOTH upstreams below. Round robin, health
@@ -51,6 +56,26 @@ upstreams:
     timeout: { connect: 5, send: 3600, read: 3600 }
     checks: *checks
 
+  # The website (Next.js). Checked by TCP every 5 s, not by loading a page:
+  # its own /api/health asks core, and a page is not taken out because the API
+  # is down. More copies later: add "web-2:3000": 1 under nodes.
+  - id: web
+    name: web
+    type: roundrobin
+    scheme: http
+    pass_host: pass
+    nodes:
+      "web:3000": 1
+    timeout: { connect: 5, send: 60, read: 60 }
+    retries: 1
+    retry_timeout: 10
+    checks:
+      active:
+        type: tcp
+        timeout: 3
+        healthy:   { interval: 5, successes: 2 }
+        unhealthy: { interval: 5, tcp_failures: 3, timeouts: 3 }
+
 # On every route: a request ID (returned to the browser and logged by APISIX),
 # and no Server / X-Powered-By headers in answers.
 global_rules:
@@ -62,6 +87,29 @@ global_rules:
           remove: [Server, X-Powered-By]
 
 routes:
+  # The website: every path on the website host (marked X-I2HUB-Site: web by
+  # the proxy). APISIX matches the most specific path first (/health beats /*)
+  # and only then uses priority among routes on the SAME path. So this route
+  # also lists every specific path the API routes below use: on each of them
+  # it wins by priority for web-marked requests, and a request without the
+  # mark (the API host, calls from inside the server) falls through to the API
+  # route. Page requests and the site's own route handlers are capped at 2 MB.
+  - id: web
+    uris:
+      - /*
+      - /socket.io/*
+      - /health
+      - /api/posts/:postId/attachments
+      - /api/media/images
+      - /api/profile/resume
+      - /api/org/logo
+    vars:
+      - ["http_x_i2hub_site", "==", "web"]
+    priority: 100
+    upstream_id: web
+    plugins:
+      client-control: { max_body_size: 2097152 }
+
   # Live updates (notifications bell, session terminate). WebSocket upgrade,
   # and long reads: Socket.IO pings every 25 s.
   - id: socket-io
@@ -71,6 +119,7 @@ routes:
     enable_websocket: true
 
   # Uploads: the only routes allowed up to 50 MB, with time for a slow line.
+  # (A new upload path must be added to the web route's list too.)
   - id: uploads
     uris:
       - /api/posts/:postId/attachments

@@ -1,4 +1,4 @@
-﻿-- grant-credits.sql - MANUAL credit grant for STAGING / DEVELOPMENT ONLY
+-- grant-credits.sql - MANUAL credit grant for STAGING / DEVELOPMENT ONLY
 --
 -- Rule (agreed 30 Oct 2026): manual grants never reach production, and they
 -- are always written with reason = 'dev_seed'. The real wallet integration

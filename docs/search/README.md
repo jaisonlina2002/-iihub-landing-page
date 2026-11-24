@@ -1,14 +1,14 @@
 # search
 
-The search engine plan: PostgreSQL full-text search first, a separate engine only after measurement.
+Search plans and the measurement of today's search. Current decisions: OpenSearch with PostgreSQL as the fallback, Redis for the cache, REST endpoints, indexing through the outbox → NATS → `async`.
 
 ## What is inside
 
 | Name | What it is |
 |---|---|
-| `search-engine-architecture-discovery.md` | I2HUB Search Engine — Existing System Architecture Discovery How to read this document |
-| `search-platform-discovery.md` | I2HUB — Unified Search Platform: Architecture Discovery & Assessment How to read this document |
-| `search-platform-final-architecture.md` | I2HUB Search Platform — Final Architecture |
+| `search-production-plan.md` | The current plan: decisions, architecture, privacy, release steps, metrics and the Step 1 baseline. |
+| `search-read-model.md` | Phase 1: document shapes, strict mappings, event subjects, the indexer in `async`, privacy and failure rules. |
+| `search-platform-final-architecture.md` | The 12 Nov engine study. Superseded on engine and cache (banner at the top); its directory, index and privacy research still applies. |
 
 
 _Keep this file current when you add, move or remove files here._

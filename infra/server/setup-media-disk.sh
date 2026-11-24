@@ -6,6 +6,8 @@
 # Hostinger sells no second disk for a VPS, so the media disk is a disk FILE on
 # the main disk (/var/lib/i2hub-media.img, ext4), mounted at /srv/media with
 # nodev,nosuid,noexec. Uploads can fill only that file, never the system disk.
+# Its full size is reserved on the main disk (fallocate), so the space is
+# always there for uploads.
 #
 #   sudo bash setup-media-disk.sh            create (default 50G) and lay out; safe to re-run
 #   sudo bash setup-media-disk.sh 80G        same, with another size for a NEW disk
@@ -46,7 +48,10 @@ if [[ ! -f $IMG ]]; then
   mkfs.ext4 -q -F -L i2hub-media -m 0 "$IMG"
 fi
 install -d -m 0711 "$MEDIA_ROOT"
-grep -q "^$IMG " /etc/fstab || echo "$IMG $MEDIA_ROOT ext4 loop,nodev,nosuid,noexec 0 2" >> /etc/fstab
+# X-fstrim.notrim: the weekly fstrim must not hand the reserved space back, so
+# the full size stays guaranteed for uploads.
+grep -q "^$IMG " /etc/fstab || echo "$IMG $MEDIA_ROOT ext4 loop,nodev,nosuid,noexec,X-fstrim.notrim 0 2" >> /etc/fstab
+grep -q "^$IMG .*X-fstrim.notrim" /etc/fstab || sed -i "s#^$IMG $MEDIA_ROOT ext4 loop,nodev,nosuid,noexec #$IMG $MEDIA_ROOT ext4 loop,nodev,nosuid,noexec,X-fstrim.notrim #" /etc/fstab
 mountpoint -q "$MEDIA_ROOT" || mount "$MEDIA_ROOT"
 
 echo "== 1. service accounts"

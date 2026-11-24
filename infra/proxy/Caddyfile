@@ -29,7 +29,13 @@
 		X-Robots-Tag "noindex, nofollow"
 		-Via
 	}
-	reverse_proxy web:3000
+	# WEB_UPSTREAM: gateway:9080 on Hostinger, so the website goes through the
+	# gateway like the API; unset = the website directly, as before.
+	# X-I2HUB-Site tells the gateway which site this is (it routes "web" to the
+	# website). It is set here, replacing anything a client sent.
+	reverse_proxy {$WEB_UPSTREAM:web:3000} {
+		header_up X-I2HUB-Site web
+	}
 }
 
 {$API_HOST} {
@@ -41,7 +47,11 @@
 	}
 	# API_UPSTREAM: gateway:9080 on Hostinger (the gateway); unset = the API
 	# directly, as before. Switching back is one line in the compose file.
-	reverse_proxy {$API_UPSTREAM:core:4000}
+	# X-I2HUB-Site api: replaces a client's "web", so an API request can never
+	# be routed to the website.
+	reverse_proxy {$API_UPSTREAM:core:4000} {
+		header_up X-I2HUB-Site api
+	}
 }
 
 # Public display sizes of images (docs/architecture/media/02-storage-infrastructure-cost.md §3.4).

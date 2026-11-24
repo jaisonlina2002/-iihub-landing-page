@@ -1,0 +1,29 @@
+# components
+
+The post card and its parts, post detail, attachments, drafts, apply buttons.
+
+## What is inside
+
+| Name | What it is |
+|---|---|
+| `create/` | Writing a post: type fields, uploads, file access. |
+| `AnnouncementBanner.tsx` | Component: announcement banner. |
+| `ApplyButton.tsx` | Component: apply button. |
+| `AttachmentList.tsx` | Component: attachment list. |
+| `CodeDocumentHub.tsx` | Component: code document hub. |
+| `DocumentAccessButton.tsx` | Component: document access button. |
+| `DraftList.tsx` | Component: draft list. |
+| `OpeningApplyButton.tsx` | Component: opening apply button. |
+| `PostAuthorsDrawer.tsx` | The author's "Show to other users" switches (Settings → Profile section visibility). |
+| `PostButton.tsx` | Component: post button. |
+| `PostCard.tsx` | Component: post card. |
+| `PostCardTabs.tsx` | Component: post card tabs. |
+| `PostDetailPanel.tsx` | Component: post detail panel. |
+| `PostImages.tsx` | Component: post images. |
+| `PostMedia.tsx` | Component: post media. |
+| `PostOptionsMenu.tsx` | Component: post options menu. |
+
+Tests: 12 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
+
+
+_Keep this file current when you add, move or remove files here._

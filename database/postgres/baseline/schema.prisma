@@ -1,0 +1,1222 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../../../backend/libs/database/generated/prisma"
+  moduleFormat        = "cjs"
+  importFileExtension = ""
+  previewFeatures     = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  notificationRules   NotificationRule[] @relation("AlertOwner")
+  emailOutbox         EmailOutbox[]
+  alertMatches        AlertMatch[]
+  connectionsSent     UserConnection[] @relation("ConnectionRequester")
+  connectionsReceived UserConnection[] @relation("ConnectionAddressee")
+  orgFollows          OrgFollow[]      @relation("OrgFollower")
+  devices             UserDevice[]     @relation("UserDevices")
+  id                String   @id @default(uuid()) @map("user_id") @db.Uuid
+  fullName          String   @map("full_name") @db.VarChar(150)
+  firstName         String   @map("first_name") @db.VarChar(75)   // first token of full_name; the OTP email greets with this
+  lastName          String?  @map("last_name") @db.VarChar(75)    // remainder of full_name; null for single-word names
+  email             String   @unique @db.VarChar(150)
+  authProvider      String   @default("email") @map("auth_provider") @db.VarChar(20)
+  passwordHash      String?  @map("password_hash") @db.VarChar(255)   // null for OAuth-only
+  institutionId     String?  @map("institution_id") @db.Uuid
+  // Personas the user picked in profile setup (step 2). Empty until then.
+  // The DB CHECK allows only the five individual personas; permissions come
+  // from account_type, never from here (M2-4-02).
+  accountRole       String[] @default([]) @map("account_role")
+  verificationBadge Boolean  @default(false) @map("verification_badge")
+  accountState      String   @default("pending_verification") @map("account_state") @db.VarChar(20)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  phone             String?  @unique @db.VarChar(15)
+  emailVerified     Boolean  @default(false) @map("email_verified")
+  accountType       String   @default("individual") @map("account_type") @db.VarChar(20) // individual | organization | institution
+  oauthSub          String?  @unique @map("oauth_sub") @db.VarChar(191)
+  // When the user accepted the Terms & Conditions (DPDP consent, TC_AUTH_001).
+  consentAt         DateTime @map("consent_at") @db.Timestamptz
+  // Lower-case handle, NOT NULL and unique (M2-4-01): generated from the
+  // name at sign-up by generateUsername() in registration.service (M2-4-03
+  // refines it), changeable once per 30 days (M2-4-05).
+  // DB CHECK: ^[a-z][a-z0-9._]{2,29}$
+  username          String   @unique @db.VarChar(30)
+  usernameChangedAt DateTime? @map("username_changed_at") @db.Timestamptz
+  avatarUrl         String?  @map("avatar_url") @db.Text
+  coverUrl          String?  @map("cover_url") @db.Text
+  bio               String?  @db.Text                                // About me; there is deliberately no headline column
+  location          String?  @db.VarChar(150)
+  skills            String[]                                          // text[]; up to 30, validated in the DTO
+  interests         String[]
+  portfolioUrl      String?  @map("portfolio_url") @db.Text
+  socialLinks       Json?    @map("social_links")                    // { linkedin, ... } https URLs only (enforced in the app) - Step 3 of profile setup
+  languages         Json     @default("[]")     // [{"language","level"}] up to 15 - shape validated in the app
+  certifications    Json     @default("[]")     // [{"name","issuer","year","credential_url"}] - validated in the app
+  visibility        String   @default("public") @db.VarChar(15)      // public | private | custom (CHECK in the migration)
+  visibilityAudience String[] @default([]) @map("visibility_audience") // custom only: college | work | school
+  visibilityPeople  String[] @default([]) @map("visibility_people")   // custom only: usernames, up to 25
+  hideContactInfo   Boolean  @default(true) @map("hide_contact_info") // keep email and mobile number off the profile
+  phoneVerified     Boolean  @default(false) @map("phone_verified")
+  termsVersion      String?  @map("terms_version") @db.VarChar(20)   // which T&C text was accepted at sign-up
+  lastLoginAt       DateTime? @map("last_login_at") @db.Timestamptz
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz
+  // Private: never shown to other people or in any list. Used to know whether the
+  // person is under 18 (DPDP Act s.9). Null for accounts that have not added it yet.
+  dateOfBirth       DateTime? @map("date_of_birth") @db.Date
+  // Whether custom alerts built by others may use this person's public profile
+  // (school, organisation, city, skills). Alerts on what a post says never need it.
+  allowAlertMatching Boolean  @default(true) @map("allow_alert_matching")
+  institution Institution? @relation(fields: [institutionId], references: [institutionId])
+  orgMemberships OrgMember[]
+  institutionMemberships InstitutionMember[]
+  organizationsCreated Organization[] @relation("OrganizationCreatedBy")
+  institutionsCreated Institution[] @relation("InstitutionCreatedBy")
+  educations UserEducation[]
+  resume     UserResume?
+  employment UserEmployment[]
+  posts           Post[]
+  postAttachments PostAttachment[]
+  orgLogos        OrgLogo[]
+  mediaAssets     MediaAsset[]
+  postLikes       PostLike[]
+  postReshares    PostReshare[]
+  postComments    PostComment[]
+  documentAccessRequests DocumentAccessRequest[] @relation("DocumentAccessRequester")
+  ndaAgreements   NdaAgreement[] @relation("NdaAgreementSigner")
+  notificationPreference NotificationPreference?
+  @@index([institutionId])
+  affiliations        OrgAffiliation[]     @relation("UserAffiliations")
+  affiliationRemovals AffiliationRemoval[] @relation("UserAffiliationRemovals")
+  postApplications   PostApplication[]
+  institutionAssociations InstitutionAssociation[] @relation("UserInstitutionAssociations")
+  @@map("users")
+}
+
+model Institution {
+  institutionId   String    @id @default(uuid()) @map("institution_id") @db.Uuid
+  name            String    @db.VarChar(200)
+  type            String    @db.VarChar(30)
+  // pending_approval | approved | rejected | suspended (CHECK in the migration)
+  status          String    @default("pending_approval") @db.VarChar(20)
+  city            String?   @db.VarChar(100)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  slug            String?   @unique @db.VarChar(120)
+  domain          String?   @db.VarChar(150)
+  logoUrl         String?   @map("logo_url") @db.Text
+  coverUrl        String?   @map("cover_url") @db.Text
+  mission         String?   @db.VarChar(500)
+  offerings       String?   @db.VarChar(1000)
+  pincode         String?   @db.VarChar(6)
+  contactPhone    String?   @map("contact_phone") @db.VarChar(10)
+  twitterUrl      String?   @map("twitter_url") @db.VarChar(255)
+  instagramUrl    String?   @map("instagram_url") @db.VarChar(255)
+  youtubeUrl      String?   @map("youtube_url") @db.VarChar(255)
+  applyUrl        String?   @map("apply_url") @db.VarChar(255)
+  affiliation     String?   @db.VarChar(150)
+  about           String?   @db.Text
+  website         String?   @db.VarChar(255)
+  rejectionReason String?   @map("rejection_reason") @db.Text
+  verified        Boolean   @default(false)
+  recognisedId    String?   @map("recognised_id") @db.Uuid
+  // Patent statistics as reported by the institution (CHECK >= 0 in the migration).
+  patentsFiled     Int       @default(0) @map("patents_filed")
+  patentsPublished Int       @default(0) @map("patents_published")
+  patentsGranted   Int       @default(0) @map("patents_granted")
+  patentsUpdatedAt DateTime? @map("patents_updated_at") @db.Timestamptz
+  createdBy       String?   @map("created_by") @db.Uuid
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz
+  state           String?   @db.VarChar(100)
+  establishedYear Int?      @map("established_year") @db.SmallInt
+  accreditation   String?   @db.VarChar(100)
+  linkedinUrl     String?   @map("linkedin_url") @db.VarChar(255)
+  contactEmail    String?   @map("contact_email") @db.VarChar(150)
+
+  users      User[]
+  members    InstitutionMember[]
+  departments InstitutionDepartment[]
+  courses     InstitutionCourse[]
+  userEducation UserEducation[]
+  userEmployment UserEmployment[]
+  associations InstitutionAssociation[] @relation("InstitutionAssociations")
+  recognised RecognisedInstitution? @relation("InstitutionRecognised", fields: [recognisedId], references: [id])
+  claimedBy  RecognisedInstitution? @relation("InstitutionClaimedBy")
+  creator    User? @relation("InstitutionCreatedBy", fields: [createdBy], references: [id])
+  @@map("institutions")
+}
+
+// Claim list: a recognised college an institute can claim at sign-up.
+model RecognisedInstitution {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                 String   @db.VarChar(200)
+  normalisedName       String   @unique @map("normalised_name") @db.VarChar(200)
+  domain               String?  @db.VarChar(150)
+  city                 String?  @db.VarChar(100)
+  type                 String?  @db.VarChar(30)
+  source               String?  @db.VarChar(100)
+  claimedInstitutionId String?  @unique @map("claimed_institution_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  claimedInstitution Institution?  @relation("InstitutionClaimedBy", fields: [claimedInstitutionId], references: [institutionId])
+  institutions       Institution[] @relation("InstitutionRecognised")
+  @@map("recognised_institutions")
+}
+
+model InstitutionMember {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  institutionId String   @map("institution_id") @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  role          String   @db.VarChar(10)   // admin only - exactly one active row per institution (CHECK + partial unique index in the migration)
+  status        String   @default("active") @db.VarChar(10)   // invited | active | removed
+  designation   String?  @db.VarChar(100)
+  joinedAt      DateTime @default(now()) @map("joined_at") @db.Timestamptz
+
+  institution Institution @relation(fields: [institutionId], references: [institutionId])
+  user        User        @relation(fields: [userId], references: [id])
+  @@unique([institutionId, userId])
+  @@index([userId])
+  @@map("institution_members")
+}
+
+// Companies, startups and NGOs. Colleges are Institution, not this.
+model Organization {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  legalName       String    @map("legal_name") @db.VarChar(200)
+  domain          String    @db.VarChar(150)   // unique per lower(domain) while not deleted (partial index in the migration)
+  address         String?   @db.Text
+  website         String?   @db.VarChar(255)
+  orgType         String    @map("org_type") @db.VarChar(20)   // startup | sme | enterprise | government | ngo | incubator | industry_body | other  ('company' = legacy rows only, not offered on new sign-ups; CHECK in migration 20261019090000)
+  status          String    @default("pending_approval") @db.VarChar(20)
+  rejectionReason String?   @map("rejection_reason") @db.Text
+  verified        Boolean   @default(false)
+  createdBy       String?   @map("created_by") @db.Uuid
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  city            String?   @db.VarChar(100)
+  tagline         String?   @db.VarChar(300)
+  about           String?   @db.Text
+  industry        String?   @db.VarChar(100)
+  sizeBand        String?   @map("size_band") @db.VarChar(30)
+  foundedYear     Int?      @map("founded_year") @db.SmallInt
+  linkedinUrl     String?   @map("linkedin_url") @db.VarChar(255)
+  contactEmail    String?   @map("contact_email") @db.VarChar(150)
+  slug            String?   @unique @db.VarChar(120)
+  logoUrl         String?   @map("logo_url") @db.Text
+  coverUrl        String?   @map("cover_url") @db.Text
+  mission         String?   @db.VarChar(500)
+  offerings       String?   @db.VarChar(1000)
+  pincode         String?   @db.VarChar(6)
+  contactPhone    String?   @map("contact_phone") @db.VarChar(10)
+  twitterUrl      String?   @map("twitter_url") @db.VarChar(255)
+  instagramUrl    String?   @map("instagram_url") @db.VarChar(255)
+  youtubeUrl      String?   @map("youtube_url") @db.VarChar(255)
+  applyUrl        String?   @map("apply_url") @db.VarChar(255)
+  fundingStage    String?   @map("funding_stage") @db.VarChar(30)
+  businessModel   String?   @map("business_model") @db.VarChar(30)
+
+  members OrgMember[]
+  followers OrgFollow[]
+  userEmployment UserEmployment[]
+  creator User? @relation("OrganizationCreatedBy", fields: [createdBy], references: [id])
+  @@map("organizations")
+}
+
+model OrgMember {
+  id       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orgId    String   @map("org_id") @db.Uuid
+  userId   String   @map("user_id") @db.Uuid
+  role     String   @db.VarChar(10)   // admin only - exactly one active row per organisation (CHECK + partial unique index in the migration)
+  status   String   @default("active") @db.VarChar(10)   // invited | active | removed
+  designation String? @db.VarChar(100)
+  joinedAt DateTime @default(now()) @map("joined_at") @db.Timestamptz
+
+  org  Organization @relation(fields: [orgId], references: [id])
+  user User         @relation(fields: [userId], references: [id])
+  @@unique([orgId, userId])
+  @@index([userId])
+  @@map("org_members")
+}
+
+// Append-only audit trail.
+// Reference document: IIHub_Database_Schema.xlsx -> PostgreSQL -> 7.3.16.8.
+// Column names, types and nullability mirror that spec exactly - do not add,
+// rename or drop columns without changing the reference document first.
+// There is deliberately no `updatedAt`: a row is written once and never
+// mutated again; a DB trigger (see the migration) raises on UPDATE/DELETE so
+// the invariant holds even if Prisma's generated update/delete methods are
+// ever called.
+model AuditLog {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventId    String   @default(uuid()) @map("event_id") @db.Uuid
+  timestamp  DateTime @default(now()) @db.Timestamptz
+  actorId    String?  @map("actor_id") @db.Uuid
+  actorType  String   @map("actor_type") @db.VarChar(20)   // user | admin | system
+  action     String   @db.VarChar(100)
+  entityType String?  @map("entity_type") @db.VarChar(50)
+  entityId   String?  @map("entity_id") @db.Uuid
+  oldValue   Json?    @map("old_value")
+  newValue   Json?    @map("new_value")
+  ipAddress  String?  @map("ip_address") @db.VarChar(45)   // 45 = longest IPv6 literal
+  userAgent  String?  @map("user_agent") @db.Text
+  // success | failure (Master doc 9.4.1 "Result"); CHECK in the migration.
+  result     String   @default("success") @db.VarChar(10)
+  // Stable id of the login session that produced the row (null for system actions and failed logins).
+  sessionId  String?  @map("session_id") @db.Uuid
+  // Deliberately NOT a relation: the FK to users was dropped in the
+  // sprint4_foundation_schema migration (M2-4-01). Admin actors live in
+  // platform_admins, which has no users row; actor_type disambiguates.
+
+  @@index([entityId, timestamp])
+  @@index([sessionId, timestamp])
+  // The recent-sign-ins list reads one person's sign-in events newest first
+  // (M2-6-12B). Master doc AC-04 requires the audit log to be "searchable by
+  // date/actor/action". The index itself was created by migration
+  // 20261102130000 and then dropped by 20261106185523, because the schema
+  // did not declare it; declaring it here stops it being dropped again, and
+  // the migration that needs it re-creates it under this name.
+  @@index([actorId, timestamp(sort: Desc)], map: "audit_log_actor_idx")
+  @@map("audit_log")
+}
+
+// Seeded only - the platform super admins. They are NOT users rows: they
+// sign in separately with their own audience and cookies (M2-4-02).
+model PlatformAdmin {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email       String    @unique @db.VarChar(150)
+  fullName    String    @map("full_name") @db.VarChar(150)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  role        String    @default("super_admin") @db.VarChar(20)   // CHECK: super_admin
+  status      String    @default("active") @db.VarChar(20)        // active | suspended
+  lastLoginAt DateTime? @map("last_login_at") @db.Timestamptz
+  createdBy   String?   @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("platform_admins")
+}
+
+// Education block of profile setup (Individual flow). institution_name is
+// free text; institution_id is filled later when the college is matched to
+// a verified institution. verified_at / verified_email_hash record an
+// institution-domain confirmation; a partial unique index (migration) keeps
+// one hashed email on one row only.
+model UserEducation {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  institutionName   String    @map("institution_name") @db.VarChar(200)
+  institutionId     String?   @map("institution_id") @db.Uuid
+  qualificationLevel String   @map("qualification_level") @db.VarChar(30) // school | higher_secondary | diploma | bachelor | master | phd
+  degreeField       String?   @map("degree_field") @db.Text
+  startYear         Int?      @map("start_year") @db.Integer
+  startMonth        Int?      @map("start_month") @db.SmallInt   // 1-12, optional (CHECK in the migration)
+  endYear           Int?      @map("end_year") @db.Integer
+  endMonth          Int?      @map("end_month") @db.SmallInt     // 1-12, optional
+  grade             String?   @db.VarChar(50)
+  verifiedAt        DateTime? @map("verified_at") @db.Timestamptz
+  verifiedEmailHash String?   @map("verified_email_hash") @db.VarChar(128)
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  institution Institution? @relation(fields: [institutionId], references: [institutionId], onDelete: SetNull)
+  @@index([userId])
+  @@index([institutionId])
+  @@map("user_education")
+}
+
+// Experience block. The "Verified employee" badge comes from a work-domain
+// email OTP: verified_at + verified_email_hash are set when the OTP matches
+// the organisation's verified domain (Organisation flow, user_employment).
+// A partial unique index (migration) keeps one hashed email on one row only.
+model UserEmployment {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  organisationName  String    @map("organisation_name") @db.VarChar(200)
+  organizationId    String?   @map("organization_id") @db.Uuid
+  institutionId     String?   @map("institution_id") @db.Uuid
+  title             String    @db.VarChar(150)
+  projects          Json?
+  description       String?   @db.Text
+  employmentType    String?   @map("employment_type") @db.VarChar(30)
+  startYear         Int?      @map("start_year") @db.Integer
+  startMonth        Int?      @map("start_month") @db.SmallInt   // 1-12, optional (CHECK in the migration)
+  endYear           Int?      @map("end_year") @db.Integer
+  endMonth          Int?      @map("end_month") @db.SmallInt     // 1-12, optional
+  verifiedAt        DateTime? @map("verified_at") @db.Timestamptz
+  verifiedEmailHash String?   @map("verified_email_hash") @db.VarChar(128)
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  institution  Institution?  @relation(fields: [institutionId], references: [institutionId], onDelete: SetNull)
+  @@index([userId])
+  @@index([organizationId])
+  @@index([institutionId])
+  @@map("user_employment")
+}
+
+// Departments the institution sets up in its profile; students and staff
+// link themselves against them later (Organisation flow).
+model InstitutionDepartment {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  institutionId  String   @map("institution_id") @db.Uuid
+  code           String   @db.VarChar(20)
+  name           String   @db.VarChar(100)
+
+  institution  Institution              @relation(fields: [institutionId], references: [institutionId], onDelete: Cascade)
+  courses      InstitutionCourse[]
+  associations InstitutionAssociation[]
+  @@unique([institutionId, code])
+  @@index([institutionId])
+  @@map("institution_departments")
+}
+
+// One current logo per organisation or institution account. Stored in object
+// storage; the org page keeps showing initials until a malware scan moves the
+// file to the clean area (the area IS the scan state, like the attachments) -
+// today's scanner answers "unavailable", so nothing ever goes live yet.
+model OrgLogo {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountType  String   @map("account_type") @db.VarChar(20)
+  accountId    String   @map("account_id") @db.Uuid
+  storageRef   String   @map("storage_ref") @db.VarChar(500) @unique
+  fileName     String   @map("file_name") @db.VarChar(255)
+  contentType  String   @map("content_type") @db.VarChar(100)
+  sizeBytes    Int      @map("size_bytes")
+  uploadedBy   String   @map("uploaded_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  /// pending | clean | infected | failed (libs/storage/scan-queue.ts). CHECK
+  /// and partial indexes in the migration.
+  scanStatus   String    @default("pending") @map("scan_status") @db.VarChar(10)
+  scanAttempts Int       @default(0) @map("scan_attempts") @db.SmallInt
+  nextScanAt   DateTime  @default(now()) @map("next_scan_at") @db.Timestamptz
+  scannedAt    DateTime? @map("scanned_at") @db.Timestamptz
+
+  uploader User @relation(fields: [uploadedBy], references: [id])
+  @@unique([accountType, accountId])
+  @@map("org_logos")
+}
+
+// Courses and programmes the institution offers; publicly listed on its
+// page with only the product-approved fields (name, type, duration).
+// department_id is optional; deleting a department unlinks its courses
+// (ON DELETE SET NULL) rather than deleting them.
+model InstitutionCourse {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  institutionId  String   @map("institution_id") @db.Uuid
+  departmentId   String?  @map("department_id") @db.Uuid
+  name           String   @db.VarChar(120)
+  // CHECK in the 20261105120000 migration:
+  // degree | diploma | certificate | doctoral | fellowship
+  type           String   @db.VarChar(20)
+  // CHECK in the 20261105120000 migration:
+  // '6 months' | '1 year' | '2 years' | '3 years' | '4 years' | '5 years'
+  duration       String   @db.VarChar(20)
+  // ug | pg | doctorate (CHECK in the 20261119100000 migration); null = not set yet.
+  level          String?  @db.VarChar(10)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  institution Institution            @relation(fields: [institutionId], references: [institutionId], onDelete: Cascade)
+  department   InstitutionDepartment?   @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  associations InstitutionAssociation[]
+  @@index([institutionId])
+  @@index([departmentId])
+  @@map("institution_courses")
+}
+
+// The one resume a person has uploaded on profile setup (5 MB cap, PDF /
+// .docx / .txt); only its owner, and the organisations they apply to, can read
+// it. A new upload replaces the old one. The file lives in the media store
+// (documents/resumes/<ab>/<cd>/<storage_ref>); `content` only holds resumes
+// uploaded before the move, until the startup backfill moves them out.
+// Migration 20261119200000_resume_files.
+model UserResume {
+  userId      String   @id @map("user_id") @db.Uuid
+  fileName    String   @map("file_name") @db.VarChar(255)
+  contentType String   @map("content_type") @db.VarChar(100)
+  sizeBytes   Int      @map("size_bytes") @db.Integer
+  content     Bytes?
+  storageRef  String?  @unique @map("storage_ref") @db.Uuid
+  uploadedAt  DateTime @default(now()) @map("uploaded_at") @db.Timestamptz
+  // Whether a malware scanner has cleared the file. The same rule as a post
+  // attachment: a file no scanner has cleared is never served.
+  scanStatus  String   @default("pending") @map("scan_status") @db.VarChar(20)
+  /// Background scan queue (libs/storage/scan-queue.ts): pending | clean |
+  /// infected | failed; infected and failed rows go 30 days after scanned_at.
+  scanAttempts Int       @default(0) @map("scan_attempts") @db.SmallInt
+  nextScanAt   DateTime  @default(now()) @map("next_scan_at") @db.Timestamptz
+  scannedAt    DateTime? @map("scanned_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@map("user_resumes")
+}
+
+// ---------------------------------------------------------------------------
+// Post module (Sprint 5, M2-5-PST-01). Migration 20261026100000_post_module.
+// ---------------------------------------------------------------------------
+
+// One table for all 16 post types. Type-specific fields live in `details`
+// (jsonb) and are described by the post-type catalog (PST-02), so a new field
+// never needs a migration. The post belongs to an ACCOUNT (individual user,
+// organisation or institution): accountType + accountId. That pair points into
+// three tables, so it is not a foreign key; the server takes it from the
+// session and never from the request.
+// CHECKs in the migration: account_type, post_type (16 codes), status,
+// a published post has a title and published_at, details is a json object.
+model Post {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountType String    @map("account_type") @db.VarChar(20) // individual | organization | institution
+  accountId   String    @map("account_id") @db.Uuid
+  authorId    String    @map("author_id") @db.Uuid
+  postType    String    @map("post_type") @db.VarChar(40)    // ug_stem_project ... lab_resource
+  status      String    @default("draft") @db.VarChar(10)    // draft | published
+  title       String?   @db.VarChar(255)
+  body        String?   @db.Text
+  details     Json      @default("{}")
+  publishedAt DateTime? @map("published_at") @db.Timestamptz
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  version     Int       @default(1) // bumped by a DB trigger on every update; see post_version migration
+  // public | institution (institution posts only); the rule is in posts/post-visibility.ts.
+  audience    String    @default("public") @db.VarChar(15)
+
+  author      User             @relation(fields: [authorId], references: [id])
+  alertMatches AlertMatch[]
+  alertJob     AlertMatchJob?
+  orgFanoutJob OrgFanoutJob?
+  institutionFanoutJob InstitutionFanoutJob?
+  attachments  PostAttachment[]
+  images       PostImage[]
+  ledger      CreditLedger[]
+  likes       PostLike[]
+  reshares    PostReshare[]
+  stats       PostStats?
+  comments    PostComment[]
+  applications PostApplication[]
+  documentAccessRequests DocumentAccessRequest[]
+  ndaAgreements NdaAgreement[]
+
+  // NOTE: the indexes that matter for the feed and the drafts list are PARTIAL,
+  // and Prisma cannot express a partial index, so they live in raw SQL
+  // migrations and only the non-partial ones appear below:
+  //
+  //   posts_account_status_idx   (account_type, account_id, status, updated_at DESC)
+  //                              WHERE deleted_at IS NULL          - drafts list
+  //   posts_type_published_idx   (post_type, published_at DESC)
+  //                              WHERE status='published' AND deleted_at IS NULL
+  //                                                                - type/domain feed
+  //   posts_feed_published_idx   (published_at DESC, id DESC)
+  //                              WHERE status='published' AND deleted_at IS NULL
+  //                                                                - default feed
+  //   posts_account_published_idx (account_type, account_id, published_at DESC,
+  //                                id DESC)
+  //                              WHERE status='published' AND deleted_at IS NULL
+  //                                                                - the account's own
+  //                                                                  feed (account=mine)
+  //
+  // Consequence: `prisma migrate dev` would see these as drift and try to drop
+  // them. Migrations in this repo are hand-written and applied with
+  // `prisma migrate deploy` (see docs/engineering-baseline.md).
+  @@index([accountType, accountId, status])
+  @@index([authorId])
+  @@map("posts")
+}
+
+// A file attached to a post. Only the reference and metadata are kept here;
+// the file itself lives in the file/media storage (PST-03).
+model PostAttachment {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId      String   @map("post_id") @db.Uuid
+  storageRef  String   @map("storage_ref") @db.VarChar(500)
+  fileName    String   @map("file_name") @db.VarChar(255)
+  contentType String   @map("content_type") @db.VarChar(100)
+  sizeBytes   Int      @map("size_bytes")
+  uploadedBy  String   @map("uploaded_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  /// open | on_request. 'on_request': only the post's managers download it
+  /// directly; anyone else needs an approved document_access_requests row and a
+  /// short-lived signed token (PDFs are watermarked). CHECK in the migration.
+  access      String   @default("open") @db.VarChar(12)
+  /// pending | clean | infected | failed. Scanned by the async worker
+  /// (AttachmentScanWorker); infected and failed rows are deleted 30 days after
+  /// scanned_at. CHECK and partial indexes in the migration.
+  scanStatus   String    @default("pending") @map("scan_status") @db.VarChar(10)
+  scanAttempts Int       @default(0) @map("scan_attempts") @db.SmallInt
+  nextScanAt   DateTime  @default(now()) @map("next_scan_at") @db.Timestamptz
+  scannedAt    DateTime? @map("scanned_at") @db.Timestamptz
+
+  post           Post                    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  uploader       User                    @relation(fields: [uploadedBy], references: [id])
+  accessRequests DocumentAccessRequest[]
+
+  @@unique([postId, storageRef])
+  @@map("post_attachments")
+}
+
+/// A reader asking a post's owner for one 'on_request' attachment. One row per
+/// (attachment, requester): pending -> approved | rejected; approved -> revoked.
+/// A rejected or revoked row may go back to pending after a cool-down. The
+/// post's owning account is copied in so the owner's inbox is one index range.
+/// Retention: deleted with the attachment or post (FK cascade) and with the
+/// requester's account (account deletion). Indexes are in the migration.
+model DocumentAccessRequest {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  attachmentId     String    @map("attachment_id") @db.Uuid
+  postId           String    @map("post_id") @db.Uuid
+  ownerAccountType String    @map("owner_account_type") @db.VarChar(20)
+  ownerAccountId   String    @map("owner_account_id") @db.Uuid
+  requesterId      String    @map("requester_id") @db.Uuid
+  status           String    @default("pending") @db.VarChar(10) // pending | approved | rejected | revoked
+  decidedBy        String?   @map("decided_by") @db.Uuid // not a foreign key: kept if the decider leaves
+  decidedAt        DateTime? @map("decided_at") @db.Timestamptz
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @default(now()) @map("updated_at") @db.Timestamptz
+
+  attachment PostAttachment @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
+  post       Post           @relation(fields: [postId], references: [id], onDelete: Cascade)
+  requester  User           @relation("DocumentAccessRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+
+  @@unique([attachmentId, requesterId])
+  @@map("document_access_requests")
+}
+
+/// A reader's signed NDA for one IP-protected post (objective #5: NDA-signed
+/// access only, with an audit trail). One row per (post, signer):
+/// pending -> approved | revoked; a revoked signer may sign again, which puts
+/// the same row back to pending. The body and the files of a gated post stay
+/// out of every feed response until this row is approved (or the viewer
+/// manages the post). The owning account is copied in so the owner's inbox is
+/// one index range. Retention: deleted with the post (FK cascade) and with the
+/// signer's account (account deletion). Indexes are in the migration.
+model NdaAgreement {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId           String    @map("post_id") @db.Uuid
+  ownerAccountType String    @map("owner_account_type") @db.VarChar(20)
+  ownerAccountId   String    @map("owner_account_id") @db.Uuid
+  signerId         String    @map("signer_id") @db.Uuid
+  /// The full name the reader typed on the signature line (CHECK in the migration).
+  signature        String    @db.VarChar(200)
+  status           String    @default("pending") @db.VarChar(10) // pending | approved | revoked
+  decidedBy        String?   @map("decided_by") @db.Uuid // not a foreign key: kept if the decider leaves
+  decidedAt        DateTime? @map("decided_at") @db.Timestamptz
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  post     Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  signer   User @relation("NdaAgreementSigner", fields: [signerId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, signerId])
+  @@map("nda_agreements")
+}
+
+// An application to a post, one per person per post. Two ways in, one table:
+//   - organisation/institution posts: the full application (the applicant's
+//     live profile resume + an optional note), reviewed by the page admin;
+//   - job/internship openings by individuals: the one-click Apply (no note).
+// The resume is never copied: the receiving admin reads the applicant's live
+// profile resume at view time.
+model PostApplication {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId      String   @map("post_id") @db.Uuid
+  applicantId String   @map("applicant_id") @db.Uuid
+  // Optional cover note. Never holds a file path or URL.
+  note        String?  @db.VarChar(2000)
+  // CHECK in the 20261106090000 migration: submitted | shortlisted | rejected | withdrawn
+  status      String   @db.VarChar(20)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @default(now()) @map("updated_at") @db.Timestamptz
+
+  post      Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  applicant User @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, applicantId])
+  @@index([postId])
+  @@index([applicantId])
+  @@map("post_applications")
+}
+
+// Append-only credit ledger (a DB trigger rejects UPDATE and DELETE, like
+// audit_log). The balance of an account is the sum of its rows; see the
+// credit_balances view, which Prisma does not model. A publish writes exactly
+// one row of amount -1 for its post; the DB allows only one such row per post,
+// only for a published post, and only on the post's own account.
+model CreditLedger {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  accountType String   @map("account_type") @db.VarChar(20)
+  accountId   String   @map("account_id") @db.Uuid
+  amount      Int
+  reason      String   @db.VarChar(20) // publish | top_up | dev_seed | refund | adjustment
+  postId      String?  @map("post_id") @db.Uuid
+  createdBy   String?  @map("created_by") @db.Uuid // user or platform admin; not a foreign key
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  post Post? @relation(fields: [postId], references: [id])
+
+  @@index([accountType, accountId, createdAt])
+  @@index([postId])
+  @@map("credit_ledger")
+}
+
+
+// Likes, reshares and comments on a published post (see the post_engagement
+// migration). One row per person per post for a like and a reshare.
+model PostLike {
+  postId    String   @map("post_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@id([postId, userId])
+  @@map("post_likes")
+}
+
+model PostReshare {
+  postId    String   @map("post_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@id([postId, userId])
+  @@map("post_reshares")
+}
+
+model PostComment {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId    String    @map("post_id") @db.Uuid
+  authorId  String    @map("author_id") @db.Uuid
+  body      String    @db.VarChar(1000)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz
+  // Threaded replies (migration 20261112130000_comment_threads). NULL parent/root =
+  // a top-level comment. The same-post composite foreign keys, the partial indexes
+  // and the reply_count trigger live in that migration's SQL (Prisma cannot model them).
+  parentId      String? @map("parent_id") @db.Uuid
+  rootId        String? @map("root_id") @db.Uuid
+  replyToUserId String? @map("reply_to_user_id") @db.Uuid
+  /// Live replies under a top-level comment; maintained by a trigger, never written by the app.
+  replyCount    Int     @default(0) @map("reply_count")
+
+  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id])
+
+  @@index([postId, createdAt])
+  @@map("post_comments")
+}
+
+
+/// A connection between two people, or a block. One row per pair whichever
+/// side asked first (a unique index on LEAST/GREATEST of the two ids is in the
+/// migration - Prisma cannot express it). pending | accepted | declined |
+/// blocked; a withdrawn request deletes the row. For 'blocked' the requester
+/// is the person who blocked.
+model UserConnection {
+  id          String   @id @default(uuid()) @db.Uuid
+  requesterId String   @map("requester_id") @db.Uuid
+  addresseeId String   @map("addressee_id") @db.Uuid
+  status      String   @default("pending") @db.VarChar(12)
+  source      String   @default("profile") @db.VarChar(20)
+  /// "How do you know them?": work | college | school | i2hub | other. From the sender's own profile; cleared once answered.
+  howMetKind      String?  @map("how_met_kind") @db.VarChar(12)
+  howMetPlaceId   String?  @map("how_met_place_id") @db.Uuid
+  howMetPlaceName String?  @map("how_met_place_name") @db.VarChar(200)
+  howMetOther     String?  @map("how_met_other") @db.VarChar(100)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  requester User @relation("ConnectionRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee User @relation("ConnectionAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+  @@index([requesterId, status])
+  @@index([addresseeId, status])
+  @@map("user_connections")
+}
+
+/// A person following an organisation. No accept step.
+model OrgFollow {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  user User         @relation("OrgFollower", fields: [userId], references: [id], onDelete: Cascade)
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, orgId])
+  @@index([orgId])
+  @@index([orgId, id])
+  @@map("org_follows")
+}
+
+/// A device a person has signed in from (M2-6-12A).
+///
+/// Privacy: only the SHA-256 of the device secret is stored, so the cookie
+/// cannot be replayed even if this table leaks. The label is browser + OS
+/// family only ("Chrome on Windows"), never a version - no fingerprinting and
+/// no behavioural profile. masked_ip is ALREADY masked at write time (IPv4 to
+/// a /24, IPv6 to a /48); the full IP stays in audit_log for security work
+/// and is never copied here.
+///
+/// Retention: 180 days after the device was last seen, then a sweep deletes
+/// it. Account deletion removes the rows too.
+model UserDevice {
+  id         String   @id @default(uuid()) @map("device_id") @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  deviceHash String   @map("device_hash") @db.VarChar(64)
+  label      String   @db.VarChar(80)
+  maskedIp   String?  @map("masked_ip") @db.VarChar(45)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz
+
+  user User @relation("UserDevices", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, deviceHash])
+  @@index([userId, lastSeenAt(sort: Desc)])
+  @@index([lastSeenAt])
+  @@map("user_devices")
+}
+
+/// Per-post engagement counters, kept by DB triggers (account_stats migration).
+model PostStats {
+  postId   String @id @map("post_id") @db.Uuid
+  likes    Int    @default(0)
+  comments Int    @default(0)
+  reshares Int    @default(0)
+  /// Active (not withdrawn) applications; kept by trigger (application_stats migration).
+  applications Int @default(0)
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@map("post_stats")
+}
+
+/// Totals per posting account, kept by DB triggers. Read by the dashboard
+/// instead of count(*) over the engagement tables.
+model AccountStats {
+  accountType    String   @map("account_type") @db.VarChar(20)
+  accountId      String   @map("account_id") @db.Uuid
+  likes          BigInt   @default(0)
+  comments       BigInt   @default(0)
+  reshares       BigInt   @default(0)
+  followers      BigInt   @default(0)
+  postsPublished Int      @default(0) @map("posts_published")
+  postsDraft     Int      @default(0) @map("posts_draft")
+  peopleCurrent  Int      @default(0) @map("people_current")
+  peoplePast     Int      @default(0) @map("people_past")
+  associationsActive  Int @default(0) @map("associations_active")
+  associationsPending Int @default(0) @map("associations_pending")
+  applications        Int @default(0)
+  applicationsPending Int @default(0) @map("applications_pending")
+  updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@id([accountType, accountId])
+  @@map("account_stats")
+}
+
+/// New activity per account per day (IST), kept by DB triggers.
+model AccountDailyStats {
+  accountType    String   @map("account_type") @db.VarChar(20)
+  accountId      String   @map("account_id") @db.Uuid
+  day            DateTime @db.Date
+  likes          Int      @default(0)
+  comments       Int      @default(0)
+  reshares       Int      @default(0)
+  follows        Int      @default(0)
+  postsPublished Int      @default(0) @map("posts_published")
+  applications   Int      @default(0)
+
+  @@id([accountType, accountId, day])
+  @@map("account_daily_stats")
+}
+
+/// A custom alert a person built: "tell me when someone from this organisation
+/// who studied at my school posts". The conditions are JSON (see
+/// src/alerts/alert-conditions.ts); the anchors table is how a new post finds
+/// the few rules it could match without scanning them all.
+/// deletedAt archives the alert (B.2): match history is kept; only account
+/// erasure hard-deletes the row.
+model NotificationRule {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  name       String    @db.VarChar(60)
+  enabled    Boolean   @default(true)
+  bell       Boolean   @default(true)
+  email      Boolean   @default(false)
+  conditions Json
+  originalQuery String? @map("original_query") @db.VarChar(300)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz
+
+  matches AlertMatch[]
+  user    User                    @relation("AlertOwner", fields: [userId], references: [id], onDelete: Cascade)
+  anchors NotificationRuleAnchor[]
+
+  @@index([userId])
+  @@map("notification_rules")
+}
+
+model NotificationRuleAnchor {
+  ruleId String @map("rule_id") @db.Uuid
+  facet  String @db.VarChar(12)
+  value  String @db.VarChar(80)
+
+  rule NotificationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@id([facet, value, ruleId])
+  @@index([ruleId])
+  @@map("notification_rule_anchors")
+}
+
+model NotificationPreference {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @unique @map("user_id") @db.Uuid
+  inApp         Boolean  @default(true) @map("in_app")
+  emailDigest   Boolean  @default(false) @map("email_digest")
+  customJobs    Boolean  @default(false) @map("custom_jobs")
+  customCity    Boolean  @default(false) @map("custom_city")
+  customCollege Boolean  @default(false) @map("custom_college")
+  // Which kinds of activity reach the bell (all on by default). Critical events
+  // - application decisions, verification results - ignore every one of these.
+  inAppLikes       Boolean @default(true) @map("in_app_likes")
+  inAppComments    Boolean @default(true) @map("in_app_comments")
+  inAppConnections Boolean @default(true) @map("in_app_connections")
+  inAppFollowing   Boolean @default(true) @map("in_app_following")
+  inAppWallet      Boolean @default(true) @map("in_app_wallet")
+  // What goes into the daily email digest, per kind of activity (all off until
+  // chosen), and the hour it is sent, in Indian Standard Time (0-23, CHECKed).
+  digestHour       Int     @default(9) @map("digest_hour") @db.SmallInt
+  lastDigestOn     DateTime? @map("last_digest_on") @db.Date
+  // Wallet emails: separate choices for credits added and credits spent (both off until chosen).
+  // Custom alert matches in the notification centre (on by default). Matches are listed in the alerts window either way.
+  inAppAlerts      Boolean @default(true) @map("in_app_alerts")
+  emailWalletTopup Boolean @default(false) @map("email_wallet_topup")
+  emailWalletSpend Boolean @default(false) @map("email_wallet_spend")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+/// Emails waiting to be sent, or already sent (kept 30 days). A worker sends them;
+/// nothing calls the mail provider inside a user's request. dedupe_key makes a
+/// repeat of the same email a no-op.
+model EmailOutbox {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  kind          String    @db.VarChar(20) // digest | critical
+  subject       String    @db.VarChar(200)
+  html          String    @db.Text
+  text          String    @db.Text
+  dedupeKey     String    @unique @map("dedupe_key") @db.VarChar(120)
+  status        String    @default("pending") @db.VarChar(10) // pending | sent | failed
+  attempts      Int       @default(0) @db.SmallInt
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz
+  sentAt        DateTime? @map("sent_at") @db.Timestamptz
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  matches AlertMatch[]
+
+  @@index([userId])
+  @@map("email_outbox")
+}
+
+/// A to-do for the alert matcher: "this post was published, find who wants it".
+/// Added in the publish transaction; a worker claims it (SKIP LOCKED).
+/// cursor/recorded make matching resumable in chunks (B.1); ceiling is the
+/// configurable per-post safety limit (0 = use default), logged when hit.
+model AlertMatchJob {
+  postId        String   @id @map("post_id") @db.Uuid
+  status        String   @default("pending") @db.VarChar(10) // pending | done | failed
+  attempts      Int      @default(0) @db.SmallInt
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz
+  cursor        String   @default("00000000-0000-0000-0000-000000000000") @db.Uuid
+  recorded      Int      @default(0)
+  ceiling       Int      @default(0)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@map("alert_match_jobs")
+}
+
+/// Durable, chunked, resumable fan-out to an organisation's followers (B.1).
+/// One job per published org post; idempotent per (follower, post) via the
+/// notification event id. cursor is the last follower id processed.
+model OrgFanoutJob {
+  postId        String   @id @map("post_id") @db.Uuid
+  orgId         String   @map("org_id") @db.Uuid
+  authorId      String   @map("author_id") @db.Uuid
+  status        String   @default("pending") @db.VarChar(10) // pending | done | failed
+  attempts      Int      @default(0) @db.SmallInt
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz
+  cursor        String   @default("00000000-0000-0000-0000-000000000000") @db.Uuid
+  written       Int      @default(0)
+  ceiling       Int      @default(0)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@map("org_fanout_jobs")
+}
+
+/// A post that matched a person's alert. Kept whether or not a bell notification was
+/// written (an email-only alert has none); the alert history page reads it.
+/// emailed_at is the digest's bookkeeping only.
+model AlertMatch {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ruleId    String    @map("rule_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  postId    String    @map("post_id") @db.Uuid
+  matchedAt DateTime  @default(now()) @map("matched_at") @db.Timestamptz
+  emailedAt DateTime? @map("emailed_at") @db.Timestamptz
+  // The digest email that holds this match while it is on its way; cleared if that email is given up on.
+  outboxId  String?   @map("outbox_id") @db.Uuid
+  notified  Boolean   @default(false)
+
+  rule   NotificationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post   Post             @relation(fields: [postId], references: [id], onDelete: Cascade)
+  outbox EmailOutbox?     @relation(fields: [outboxId], references: [id], onDelete: SetNull)
+
+  @@unique([ruleId, postId])
+  @@index([userId, matchedAt(sort: Desc), id(sort: Desc)])
+  @@index([postId])
+  @@index([ruleId])
+  @@map("alert_matches")
+}
+
+/// A person linked to an organisation or institution page through their
+/// profile (org_affiliations migration). One row per page and person; rebuilt
+/// with each profile save. is_public mirrors users.visibility (trigger).
+///
+/// Retention: kept only while the person's profile entry links the page. The
+/// row is deleted when they unlink or edit that entry, when the page admin
+/// removes them, or when the account is deleted (account-deletion.service).
+/// GAP: there is no page-deletion flow yet; when one is built it must delete
+/// the page's rows here and in affiliation_removals.
+model OrgAffiliation {
+  accountType String   @map("account_type") @db.VarChar(20)
+  accountId   String   @map("account_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  relation    String   @db.VarChar(10) // employee | student
+  title       String?  @db.VarChar(300)
+  current     Boolean
+  startYear   Int?     @map("start_year")
+  endYear     Int?     @map("end_year")
+  isPublic    Boolean  @default(false) @map("is_public")
+  /// date_of_birth + 18 years; NULL when the age is unknown (never listed).
+  listableFrom DateTime? @map("listable_from") @db.Date
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  user User @relation("UserAffiliations", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([accountType, accountId, userId])
+  @@index([userId])
+  @@map("org_affiliations")
+}
+
+/// A page admin's removal of a person's claim; blocks re-linking that page.
+///
+/// Retention: kept while the page exists, because it is what stops the person
+/// re-linking a page that removed them. Deleted when the person's account is
+/// deleted (account-deletion.service). Holds no text, only the two ids.
+model AffiliationRemoval {
+  accountType String   @map("account_type") @db.VarChar(20)
+  accountId   String   @map("account_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  removedBy   String?  @map("removed_by") @db.Uuid
+  removedAt   DateTime @default(now()) @map("removed_at") @db.Timestamptz
+
+  user User @relation("UserAffiliationRemovals", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([accountType, accountId, userId])
+  @@index([userId])
+  @@map("affiliation_removals")
+}
+
+// ---------------------------------------------------------------------------
+// Media storage (docs/architecture/media, approved 18 Nov 2026).
+// Migration 20261118100000_media_assets.
+// ---------------------------------------------------------------------------
+
+/// One uploaded image (profile photo, cover, logo, post image). The bytes live
+/// in the media store, never in the database: the raw upload in
+/// ingest/quarantine (encrypted) until the worker scans and re-encodes it, then
+/// a private master (encrypted) and public display sizes.
+///   pending  -> ready | rejected       (worker)
+///   any      -> deleted                (replaced, removed, owner deleted)
+/// Deleted rows are purged by the worker after their files are removed.
+/// Retention: life of the item that uses it; account deletion sets
+/// owner_user_id NULL (FK ON DELETE SET NULL) and the worker purges the files.
+/// CHECKs and partial indexes are in the migration.
+model MediaAsset {
+  id           String    @id @db.Uuid
+  ownerUserId  String?   @map("owner_user_id") @db.Uuid
+  purpose      String    @db.VarChar(20)
+  status       String    @default("pending") @db.VarChar(10)
+  version      Int       @default(1)
+  width        Int?
+  height       Int?
+  widths       Int[]     @default([])
+  altText      String?   @map("alt_text") @db.VarChar(250)
+  crop         Json?
+  sourceBytes  Int       @map("source_bytes")
+  rejectReason String?   @map("reject_reason") @db.VarChar(30)
+  attempts     Int       @default(0)
+  lockedUntil  DateTime? @map("locked_until") @db.Timestamptz
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  processedAt  DateTime? @map("processed_at") @db.Timestamptz
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz
+
+  owner     User?      @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
+  postImage PostImage?
+
+  @@index([ownerUserId])
+  @@map("media_assets")
+}
+
+/// The pictures of a post (at most 5), in the author's order, each an uploaded
+/// image (media_assets, purpose post-image) with an optional caption. Alt text
+/// lives on the image itself. Migration 20261119300000_post_images.
+/// Retention: rows go with the post (CASCADE); an image no longer used by a
+/// live post is released and purged by the media worker.
+model PostImage {
+  postId   String  @map("post_id") @db.Uuid
+  position Int     @db.SmallInt
+  assetId  String  @unique @map("asset_id") @db.Uuid
+  caption  String? @db.VarChar(200)
+
+  post  Post       @relation(fields: [postId], references: [id], onDelete: Cascade)
+  asset MediaAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@id([postId, position])
+  @@map("post_images")
+}
+
+/// Session end history (M2-6-16C): records why a sign-in session ended.
+/// Sessions themselves live in Redis; this table keeps the history after they
+/// are removed (revoked, signed out, evicted, idle timeout, or absolute
+/// expiry). No tokens, passwords, or full network addresses are stored.
+/// Retention: 90 days (swept by the session-history retention job).
+model UserSession {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  sessionId    String   @map("session_id") @db.Uuid
+  deviceHash   String?  @map("device_hash") @db.VarChar(64)
+  startedAt    DateTime @map("started_at") @db.Timestamptz
+  lastSeenAt   DateTime? @map("last_seen_at") @db.Timestamptz
+  lastActiveAt DateTime? @map("last_active_at") @db.Timestamptz
+  endedAt      DateTime @default(now()) @map("ended_at") @db.Timestamptz
+  /// revoked | signed_out | evicted | idle_timeout | expired
+  endReason    String   @map("end_reason") @db.VarChar(30)
+
+  @@index([userId, endedAt(sort: Desc)])
+  @@index([endedAt])
+  @@map("user_sessions")
+}
+
+/// A person's consented relationship with an institution (Institution
+/// Workspace step 3). Either side may start it; the other side must agree.
+///
+///   pending -> active | rejected | withdrawn;  active -> withdrawn
+///
+/// At most one open (pending or active) row per institution and person
+/// (partial unique index in the migration); closed rows are history.
+///
+/// Retention: open rows are kept while the relationship lasts; closed rows
+/// (rejected, withdrawn) are deleted 12 months after they closed
+/// (AssociationRetentionService). Every row goes with the person's account
+/// (account deletion) or the institution (FK cascade).
+model InstitutionAssociation {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  institutionId    String    @map("institution_id") @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  /// current_student | alumni | research_scholar | faculty | visiting_student | other
+  relationshipType String    @map("relationship_type") @db.VarChar(20)
+  /// pending | active | rejected | withdrawn
+  status           String    @db.VarChar(12)
+  /// student | institution
+  initiatedBy      String    @map("initiated_by") @db.VarChar(12)
+  /// student | institution; set once the row is rejected or withdrawn.
+  endedBy          String?   @map("ended_by") @db.VarChar(12)
+  decidedAt        DateTime? @map("decided_at") @db.Timestamptz
+  endedAt          DateTime? @map("ended_at") @db.Timestamptz
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @default(now()) @map("updated_at") @db.Timestamptz
+  /// Student Directory: set by the institution (20261124130000 migration).
+  departmentId     String?   @map("department_id") @db.Uuid
+  courseId         String?   @map("course_id") @db.Uuid
+  /// The year the person joined; the academic year (1st..4th) is worked out from it.
+  admissionYear    Int?      @map("admission_year") @db.SmallInt
+
+  institution Institution            @relation("InstitutionAssociations", fields: [institutionId], references: [institutionId], onDelete: Cascade)
+  user        User                   @relation("UserInstitutionAssociations", fields: [userId], references: [id], onDelete: Cascade)
+  department  InstitutionDepartment? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  course      InstitutionCourse?     @relation(fields: [courseId], references: [id], onDelete: SetNull)
+
+  @@index([userId, updatedAt(sort: Desc), id(sort: Desc)])
+  @@map("institution_associations")
+}
+
+/// "Notify my students" for one institution post (Institution Workspace
+/// step 4): enqueued in the publish transaction, drained in chunks by
+/// InstitutionFanoutWorkerService. Finished jobs are purged after a week.
+model InstitutionFanoutJob {
+  postId        String   @id @map("post_id") @db.Uuid
+  institutionId String   @map("institution_id") @db.Uuid
+  authorId      String   @map("author_id") @db.Uuid
+  /// Null: every confirmed association; otherwise only these relationship types.
+  types         String[] @db.VarChar(20)
+  status        String   @default("pending") @db.VarChar(10) // pending | done | failed
+  attempts      Int      @default(0) @db.SmallInt
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz
+  cursor        String   @default("00000000-0000-0000-0000-000000000000") @db.Uuid
+  written       Int      @default(0)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@map("institution_fanout_jobs")
+}
+
+/// Events between services: written in the same transaction as the change,
+/// published to NATS JetStream by the dispatcher (libs/events). Published rows
+/// are deleted after 7 days.
+model EventOutbox {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subject       String    @db.VarChar(120)
+  payload       Json
+  requestId     String?   @map("request_id") @db.VarChar(64)
+  status        String    @default("pending") @db.VarChar(10) // pending | published | failed
+  attempts      Int       @default(0) @db.SmallInt
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz
+  publishedAt   DateTime? @map("published_at") @db.Timestamptz
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  // Partial indexes (status = 'pending' / <> 'pending') live in the migration.
+  @@map("event_outbox")
+}
+
+/// Which events a consumer has already applied (idempotent consumers, libs/events).
+model ProcessedEvent {
+  consumer    String   @db.VarChar(60)
+  eventId     String   @map("event_id") @db.Uuid
+  processedAt DateTime @default(now()) @map("processed_at") @db.Timestamptz
+
+  @@id([consumer, eventId])
+  @@index([processedAt])
+  @@map("processed_events")
+}

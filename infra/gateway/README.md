@@ -1,10 +1,16 @@
-# API gateway (Apache APISIX)
+# Gateway (Apache APISIX)
 
-Every request to the API host passes through APISIX:
+Every request to the website and to the API passes through APISIX:
 
 ```
-Browser → proxy (Caddy, HTTPS) → gateway (APISIX) → core (the API)
+Browser → proxy (Caddy, HTTPS) → gateway (APISIX) ─┬─ website host → web (Next.js)
+                                                   └─ API host     → core (the API)
 ```
+
+The proxy marks each request with the host it came for, `X-I2HUB-Site: web` or
+`api`, replacing anything a client sent; the gateway routes `web` to the
+website and everything else to core. Calls from inside the server (no mark) go
+to core.
 
 `async` runs the background work and gets no traffic from the gateway. Both
 run the same backend image (APP_ROLE decides the role). To add copies of core
@@ -23,10 +29,11 @@ failover and sticky live updates are already set up). Public paths never change.
 
 | Route | Paths | Rules |
 |---|---|---|
+| `web` | every path, when `X-I2HUB-Site: web` (the website host) | Up to 2 MB; web checked by TCP every 5 s |
 | `socket-io` | `/socket.io/*` | WebSocket, 1-hour reads; with several core copies, the same copy per browser (`i2hub_did` cookie) |
 | `uploads` | `POST` post attachments, photos, resume, logo | Up to 50 MB, 5-minute timeouts |
 | `health` | `/health` | |
-| `core` | everything else | Up to 2 MB |
+| `core` | everything else on the API host | Up to 2 MB |
 
 Core is checked on `/health` every 5 seconds; a copy that fails, or answers
 502/503/504, is taken out and put back when healthy. A request that could not

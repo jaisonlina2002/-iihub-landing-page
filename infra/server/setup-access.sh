@@ -36,34 +36,39 @@ logger -t i2hub -p auth.notice "user=$caller role=$role from=${SSH_CONNECTION:-l
 # Service names people type -> containers. Databases only for Sub-admin and up.
 container_for() {
   case "$1" in
-    web|core|content|async|search|proxy|gateway|processor|clamav|nats) echo "i2hub-$1" ;;
+    web|core|content|async|search|proxy|gateway|processor|nats) echo "i2hub-$1" ;;
     postgres|redis|mongo) [[ "$role" != developer ]] && echo "i2hub-$1" ;;
   esac
 }
 need() { [[ " $* " == *" $role "* ]] || { echo "i2hub: '$cmd' is not allowed for your role ($role)." >&2; exit 1; }; }
-APPS="web|core|content|async|search|proxy|gateway|processor|clamav|nats"
+APPS="web|core|content|async|search|proxy|gateway|processor|nats|clamav"
 
 case "$cmd" in
   status)
-    docker ps -a --filter name=i2hub- --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}' ;;
+    docker ps -a --filter name=i2hub- --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'
+    echo; echo "clamav (on the server): $(systemctl is-active clamav-daemon), signatures: $(systemctl is-active clamav-freshclam)" ;;
   logs)
     svc="${2:-}"; lines="${3:-200}"
-    c="$(container_for "$svc" || true)"
-    [[ -n "$c" ]] || { echo "i2hub: logs <${APPS}$([[ $role != developer ]] && echo '|postgres|redis|mongo')> [lines]" >&2; exit 1; }
     [[ "$lines" =~ ^[0-9]{1,7}$ ]] || { echo "i2hub: lines must be a number." >&2; exit 1; }
     max=500; [[ "$role" != developer ]] && max=5000
     (( lines > max )) && lines=$max
+    # The virus scanner runs on the server itself (setup-clamav.sh), not in Docker.
+    if [[ "$svc" == clamav ]]; then
+      journalctl -u clamav-daemon -u clamav-freshclam -n "$lines" --no-pager; exit 0
+    fi
+    c="$(container_for "$svc" || true)"
+    [[ -n "$c" ]] || { echo "i2hub: logs <${APPS}$([[ $role != developer ]] && echo '|postgres|redis|mongo')> [lines]" >&2; exit 1; }
     docker logs --timestamps --tail "$lines" "$c" 2>&1 ;;
   disk)
-    df -h / ; echo; du -sh /srv/i2hub/data/* /srv/media/i2hub 2>/dev/null; df -h /srv/media | tail -1; echo; free -h; echo
+    df -h / /srv/i2hub/data /srv/media ; echo; du -sh /srv/i2hub/data/* /srv/media/i2hub 2>/dev/null; echo; free -h; echo
     docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' ;;
   restart)
     need subadmin superadmin
     [[ "${2:-}" =~ ^(${APPS})$ ]] || { echo "i2hub: restart <${APPS}>" >&2; exit 1; }
-    docker restart "i2hub-$2" ;;
+    if [[ "$2" == clamav ]]; then systemctl restart clamav-daemon; else docker restart "i2hub-$2"; fi ;;
   migrations)
     need subadmin superadmin
-    docker exec i2hub-core npx prisma migrate status 2>&1 | tail -20 ;;
+    docker exec i2hub-core ./node_modules/.bin/prisma migrate status 2>&1 | tail -20 ;;
   help|*)
     echo "i2hub (your role: $role)"
     echo "  i2hub status                 containers and their state"
