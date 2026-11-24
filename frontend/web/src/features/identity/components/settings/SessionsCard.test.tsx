@@ -19,7 +19,8 @@ jest.mock('@/features/identity/api/loginActivity', () => ({
 const signOutOrg = jest.fn();
 jest.mock('@/features/organization/api/orgProfile', () => ({ signOutOrg: (...a: unknown[]) => signOutOrg(...a) }));
 const push = jest.fn();
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+const replace = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push, replace }) }));
 
 const SESSIONS = [
   {
@@ -69,6 +70,7 @@ describe('SessionsCard', () => {
     signOutOtherSessions.mockReset().mockResolvedValue(1);
     signOutOrg.mockReset().mockResolvedValue(undefined);
     push.mockReset();
+    replace.mockReset();
   });
 
   it('lists every device, this one first and marked Current, with the masked network only', async () => {
@@ -93,13 +95,13 @@ describe('SessionsCard', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Options for Safari on iPhone' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Terminate' }));
     await waitFor(() => expect(signOutSession).toHaveBeenCalledWith('s-2'));
-    expect(push).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
 
     await userEvent.click(screen.getByRole('button', { name: 'Options for this device' }));
     expect(screen.queryByRole('menuitem', { name: "This wasn't me" })).toBeNull();
     await userEvent.click(screen.getByRole('menuitem', { name: 'Terminate' }));
     await waitFor(() => expect(signOutOrg).toHaveBeenCalled());
-    expect(push).toHaveBeenCalledWith('/login');
+    expect(replace).toHaveBeenCalledWith('/login');
   });
 
   it("signs a device out and points to the password on \"This wasn't me\"", async () => {
@@ -115,7 +117,7 @@ describe('SessionsCard', () => {
     await waitFor(() => expect(signOutSession).toHaveBeenCalledWith('s-2'));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Change your password now'));
     expect(target.scrollIntoView).toHaveBeenCalled();
-    expect(push).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
     target.remove();
   });
 
@@ -133,7 +135,7 @@ describe('SessionsCard', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Sign out everywhere' }));
     await waitFor(() => expect(signOutOtherSessions).toHaveBeenCalled());
     await waitFor(() => expect(signOutOrg).toHaveBeenCalled());
-    expect(push).toHaveBeenCalledWith('/login');
+    expect(replace).toHaveBeenCalledWith('/login');
   });
 
   it('shows failed sign-ins as well as successful ones', async () => {

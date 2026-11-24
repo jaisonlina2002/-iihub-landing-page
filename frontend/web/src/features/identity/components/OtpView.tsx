@@ -43,6 +43,8 @@ export interface OtpViewProps {
   loading?: boolean;
   /** Blocks submit, e.g. while the account is locked. */
   disabled?: boolean;
+  /** Where Back goes when there is no earlier page in this visit: the sign-in or sign-up screen this code belongs to. */
+  backHref?: string;
   /** Banner text, rendered with `role="alert"`. */
   error?: string | null;
   /**
@@ -73,6 +75,7 @@ export default function OtpView({
   onResend,
   loading = false,
   disabled = false,
+  backHref = '/login',
   error,
   attemptsLeft,
 }: OtpViewProps) {
@@ -111,7 +114,7 @@ export default function OtpView({
       footerLinkHref="/signup"
     >
       <div className="mb-2">
-        <BackButton fallback="/login" />
+        <BackButton fallback={backHref} />
       </div>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="flex flex-col items-center text-center">

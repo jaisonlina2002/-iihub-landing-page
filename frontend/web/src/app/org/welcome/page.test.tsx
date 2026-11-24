@@ -3,10 +3,14 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import OrgWelcomePage from './page';
 
 const push = jest.fn();
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+const replace = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push, replace }) }));
 
 describe('Organisation welcome (after the work-email code)', () => {
-  beforeEach(() => push.mockClear());
+  beforeEach(() => {
+    push.mockClear();
+    replace.mockClear();
+  });
 
   it('confirms the verification and lists the steps left', () => {
     render(<OrgWelcomePage />);
@@ -24,6 +28,7 @@ describe('Organisation welcome (after the work-email code)', () => {
   it('skips to the feed', () => {
     render(<OrgWelcomePage />);
     fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
-    expect(push).toHaveBeenCalledWith('/feed');
+    // replace: Back from the feed must not reopen the welcome screen.
+    expect(replace).toHaveBeenCalledWith('/feed');
   });
 });

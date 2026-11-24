@@ -124,6 +124,7 @@ function OtpScreen() {
   return (
     <OtpView
       destination={identifier || 'user@***.com'}
+      backHref={isOrg ? (isLogin ? '/org/login' : '/org/signup') : isLogin ? '/login' : '/signup'}
       digits={otp.digits}
       onDigitChange={otp.handleChange}
       onDigitKeyDown={otp.handleKeyDown}

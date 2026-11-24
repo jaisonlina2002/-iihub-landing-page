@@ -3,7 +3,11 @@ import OrgWorkspace from './OrgWorkspace';
 import { ORG_NAV } from '@/features/organization/nav';
 
 let path = '/org/dashboard';
-jest.mock('next/navigation', () => ({ usePathname: () => path }));
+// The workspace carries the shared Back button, which needs the router too.
+jest.mock('next/navigation', () => ({
+  usePathname: () => path,
+  useRouter: () => ({ back: jest.fn(), push: jest.fn(), replace: jest.fn() }),
+}));
 
 const sidebar = () => screen.getByRole('navigation', { name: 'Organisation dashboard' });
 
