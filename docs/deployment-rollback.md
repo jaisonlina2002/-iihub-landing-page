@@ -32,7 +32,7 @@ In GitHub: **Actions → Deploy to Staging → the last green run**. The SHA is 
 the run name, or read it from the log line:
 
 ```
-Pushed ghcr.io/.../identity-access:3f2a91c4d5e6
+Pushed ghcr.io/.../identity-access:<12-character-commit-sha>
 ```
 
 ### 2.2 Get that commit onto a branch you can dispatch from
