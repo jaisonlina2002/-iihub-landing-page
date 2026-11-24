@@ -101,7 +101,7 @@ export default function OrgWelcomePage() {
 
   function skip() {
     setLeaving(true);
-    router.push('/feed');
+    router.replace('/feed');
   }
 
   return (

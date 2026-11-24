@@ -4,8 +4,10 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import LoginForm from '@/features/identity/components/LoginForm';
 import { AuthScreenSkeleton } from '@/shared/layout/PageSkeletons';
+import { useSignedInRedirect } from '@/shared/session/useSignedInRedirect';
 
 function LoginScreen() {
+  const { checking } = useSignedInRedirect();
   const searchParams = useSearchParams();
 
   // Task rule: /login?error=session_expired shows the alert banner.
@@ -35,6 +37,10 @@ function LoginScreen() {
   // M2-4-09: send the user back to the page they were heading for. Validated
   // by `resolvePostAuthPath` before it is ever navigated to.
   const callbackUrl = searchParams.get('callbackUrl');
+
+  if (checking) {
+    return <AuthScreenSkeleton />;
+  }
 
   return (
     <LoginForm

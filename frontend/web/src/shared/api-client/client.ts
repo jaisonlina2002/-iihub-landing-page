@@ -1,5 +1,7 @@
 import axios, { type AxiosInstance } from 'axios';
 
+import { setSignedInHint } from '@/shared/session/signedInHint';
+
 import { refreshSessionOnce } from './sessionRefresh';
 import {
   GENERIC_MESSAGE,
@@ -213,6 +215,8 @@ export function createApiClient(
               return Promise.reject(toApiError(retryError, baseURL));
             }
           }
+          // The session is gone: the guest pages stop asking the API about it.
+          setSignedInHint(false);
         }
       }
       return Promise.reject(toApiError(error, baseURL));

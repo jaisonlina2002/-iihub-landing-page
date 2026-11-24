@@ -25,12 +25,12 @@ export default function WelcomePage() {
   const [leaving, setLeaving] = useState(false);
 
   function createProfile() {
-    router.push('/profile-setup');
+    router.replace('/profile-setup');
   }
 
   function maybeLater() {
     setLeaving(true);
-    router.push('/feed');
+    router.replace('/feed');
   }
 
   return (

@@ -9,7 +9,6 @@ type Fn = (...args: any[]) => any;
 const fn = () => jest.fn<Fn>();
 
 const ORG_USER = '39d1d7a0-7f6d-4a5c-b0a0-9d6f1b7f3f21';
-const INST_USER = '39d1d7a0-7f6d-4a5c-b0a0-9d6f1b7f3f22';
 const ORG = { id: '39d1d7a0-7f6d-4a5c-b0a0-9d6f1b7f3f23', slug: 'acme', deletedAt: null };
 const INST = { institutionId: '39d1d7a0-7f6d-4a5c-b0a0-9d6f1b7f3f24', slug: 'city-college', deletedAt: null };
 

@@ -30,7 +30,10 @@
    ignores this setting.
 5. Start the API (`backend`, port 4000) and the web app
    (`frontend/web`, port 3000) with `npm run dev`. Restart the API after any `.env`
-   change.
+   change. To use Docker instead, run `npm run dev:docker`: the backend starts as
+   two containers from the same image — `core` (`APP_ROLE=http`, API on :4100)
+   and `async` (`APP_ROLE=worker`, no host port). Background jobs, the search
+   indexer and the backfill run only in `async`, as on staging.
 6. Staging only: new individual accounts get 3 starter credits
    (`SIGNUP_CREDITS`). It is off locally unless you set `SIGNUP_CREDITS=3` in
    your `.env`.

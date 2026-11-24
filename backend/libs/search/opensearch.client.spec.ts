@@ -54,12 +54,17 @@ describe('OpenSearchClient', () => {
     const second = requesterReturning(
       { status: 200, body: '' },
       { status: 200, body: JSON.stringify({ 'i2hub-people-v1': { settings: { index: { number_of_replicas: '1' } } } }) },
+      { status: 200, body: '{"acknowledged":true}' },
     );
     await new OpenSearchClient(config, second.requester).ensureIndex('i2hub-people-v1', {
       settings: {},
-      mappings: {},
+      mappings: { properties: { fullName: { type: 'keyword' } } },
     });
-    expect(second.calls.map((c) => c.method + ' ' + c.path)).toEqual(['HEAD /i2hub-people-v1', 'GET /i2hub-people-v1/_settings']);
+    expect(second.calls.map((c) => c.method + ' ' + c.path)).toEqual([
+      'HEAD /i2hub-people-v1',
+      'GET /i2hub-people-v1/_settings',
+      'PUT /i2hub-people-v1/_mapping',
+    ]);
   });
 
   it('accepts an index created by a worker that started at the same time', async () => {
@@ -67,13 +72,85 @@ describe('OpenSearchClient', () => {
       { status: 404, body: '' },
       { status: 400, body: '{"error":{"type":"resource_already_exists_exception"}}' },
       { status: 200, body: JSON.stringify({ 'i2hub-people-v1': { settings: { index: { number_of_replicas: '1' } } } }) },
+      { status: 200, body: '{"acknowledged":true}' },
     );
 
     await new OpenSearchClient(config, fake.requester).ensureIndex('i2hub-people-v1', {
       settings: {},
-      mappings: {},
+      mappings: { properties: { fullName: { type: 'keyword' } } },
     });
-    expect(fake.calls.map((c) => c.method + ' ' + c.path)).toEqual(['HEAD /i2hub-people-v1', 'PUT /i2hub-people-v1', 'GET /i2hub-people-v1/_settings']);
+    expect(fake.calls.map((c) => c.method + ' ' + c.path)).toEqual([
+      'HEAD /i2hub-people-v1',
+      'PUT /i2hub-people-v1',
+      'GET /i2hub-people-v1/_settings',
+      'PUT /i2hub-people-v1/_mapping',
+    ]);
+  });
+
+  it('moves an existing alias onto the current versioned index when it points elsewhere', async () => {
+    const fake = requesterReturning(
+      { status: 200, body: JSON.stringify({ 'i2hub-people-v1': { aliases: { 'i2hub-people': { is_write_index: true } } } }) },
+      { status: 200, body: JSON.stringify({ acknowledged: true }) },
+    );
+    const client = new OpenSearchClient(config, fake.requester);
+
+    await client.ensureAlias('i2hub-people', 'i2hub-people-v2');
+
+    expect(fake.calls.map((c) => c.method + ' ' + c.path)).toEqual(['GET /_alias/i2hub-people', 'POST /_aliases']);
+    expect(JSON.parse(fake.calls[1]!.body!)).toEqual({
+      actions: [
+        { remove: { index: 'i2hub-people-v1', alias: 'i2hub-people' } },
+        { add: { index: 'i2hub-people-v2', alias: 'i2hub-people', is_write_index: true } },
+      ],
+    });
+  });
+
+  it('repairs an alias left on two write indexes by a failed swap', async () => {
+    const fake = requesterReturning(
+      {
+        status: 200,
+        body: JSON.stringify({
+          'i2hub-people-v1': { aliases: { 'i2hub-people': { is_write_index: true } } },
+          'i2hub-people-v2': { aliases: { 'i2hub-people': { is_write_index: true } } },
+        }),
+      },
+      { status: 200, body: JSON.stringify({ acknowledged: true }) },
+    );
+    const client = new OpenSearchClient(config, fake.requester);
+
+    await client.ensureAlias('i2hub-people', 'i2hub-people-v2');
+
+    expect(fake.calls.map((c) => c.method + ' ' + c.path)).toEqual(['GET /_alias/i2hub-people', 'POST /_aliases']);
+    expect(JSON.parse(fake.calls[1]!.body!)).toEqual({
+      actions: [
+        { remove: { index: 'i2hub-people-v1', alias: 'i2hub-people' } },
+        { remove: { index: 'i2hub-people-v2', alias: 'i2hub-people' } },
+        { add: { index: 'i2hub-people-v2', alias: 'i2hub-people', is_write_index: true } },
+      ],
+    });
+  });
+
+  it('keeps an alias that already points at the current versioned index', async () => {
+    const fake = requesterReturning(
+      { status: 200, body: JSON.stringify({ 'i2hub-people-v2': { aliases: { 'i2hub-people': { is_write_index: true } } } }) },
+    );
+    const client = new OpenSearchClient(config, fake.requester);
+
+    await client.ensureAlias('i2hub-people', 'i2hub-people-v2');
+
+    expect(fake.calls.map((c) => c.method + ' ' + c.path)).toEqual(['GET /_alias/i2hub-people']);
+  });
+
+  it('creates a missing alias', async () => {
+    const fake = requesterReturning(
+      { status: 404, body: '' },
+      { status: 200, body: '{"acknowledged":true}' },
+    );
+    const client = new OpenSearchClient(config, fake.requester);
+
+    await client.ensureAlias('i2hub-people', 'i2hub-people-v2');
+
+    expect(fake.calls.map((c) => c.method + ' ' + c.path)).toEqual(['GET /_alias/i2hub-people', 'POST /_aliases']);
   });
 
   it('sends one NDJSON bulk with external versioning', async () => {
@@ -141,5 +218,37 @@ describe('OpenSearchClient', () => {
   it('reports cluster health', async () => {
     const fake = requesterReturning({ status: 200, body: '{"status":"yellow"}' });
     await expect(new OpenSearchClient(config, fake.requester).health()).resolves.toEqual({ status: 'yellow' });
+  });
+
+  it('disables query insights cluster settings on start', async () => {
+    const fake = requesterReturning({ status: 200, body: '{"acknowledged":true}' });
+    const client = new OpenSearchClient(config, fake.requester);
+
+    await client.ensureClusterSettings();
+
+    expect(fake.calls).toHaveLength(1);
+    expect(fake.calls[0]).toMatchObject({ method: 'PUT', path: '/_cluster/settings' });
+    expect(JSON.parse(fake.calls[0]!.body!)).toEqual({
+      persistent: {
+        'search.insights.top_queries.latency.enabled': false,
+        'search.insights.top_queries.cpu.enabled': false,
+        'search.insights.top_queries.memory.enabled': false,
+      },
+    });
+  });
+
+  it('creates an internal index template with the configured replica count', async () => {
+    const fake = requesterReturning({ status: 200, body: '{"acknowledged":true}' });
+    const client = new OpenSearchClient({ ...config, replicas: 0 }, fake.requester);
+
+    await client.ensureIndexTemplates();
+
+    expect(fake.calls).toHaveLength(1);
+    expect(fake.calls[0]).toMatchObject({ method: 'PUT', path: '/_index_template/i2hub-internal-replicas' });
+    expect(JSON.parse(fake.calls[0]!.body!)).toEqual({
+      index_patterns: ['security-auditlog-*', 'top_queries-*', '.opendistro-*', '.opensearch-*', '.plugins-*'],
+      priority: 10,
+      template: { settings: { number_of_replicas: 0 } },
+    });
   });
 });

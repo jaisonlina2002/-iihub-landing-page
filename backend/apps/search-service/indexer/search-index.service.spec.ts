@@ -25,7 +25,20 @@ function setup() {
   bulk.mockResolvedValue({ indexed: 0, deleted: 0, conflicts: 0 });
   const ensureIndex = jest.fn<(name: string, definition: unknown) => Promise<unknown>>();
   ensureIndex.mockResolvedValue(undefined);
-  const client = { indexPrefix: 'iihub', bulk, ensureIndex } as unknown as OpenSearchClient;
+  const ensureAlias = jest.fn<(alias: string, index: string) => Promise<unknown>>();
+  ensureAlias.mockResolvedValue(undefined);
+  const ensureClusterSettings = jest.fn<() => Promise<void>>();
+  ensureClusterSettings.mockResolvedValue(undefined);
+  const ensureIndexTemplates = jest.fn<() => Promise<void>>();
+  ensureIndexTemplates.mockResolvedValue(undefined);
+  const client = {
+    indexPrefix: 'iihub',
+    bulk,
+    ensureIndex,
+    ensureAlias,
+    ensureClusterSettings,
+    ensureIndexTemplates,
+  } as unknown as OpenSearchClient;
 
   return {
     service: new SearchIndexService(prisma, client),
@@ -35,6 +48,9 @@ function setup() {
     institutionFind,
     bulk,
     ensureIndex,
+    ensureAlias,
+    ensureClusterSettings,
+    ensureIndexTemplates,
   };
 }
 
@@ -66,16 +82,21 @@ function operations(bulk: jest.Mock): OpenSearchBulkOperation[] {
 }
 
 describe('SearchIndexService', () => {
-  it('creates the three versioned indices', async () => {
-    const { service, ensureIndex } = setup();
+  it('applies cluster settings, templates, and creates the three versioned indices and aliases', async () => {
+    const { service, ensureIndex, ensureAlias, ensureClusterSettings, ensureIndexTemplates } = setup();
 
     await service.ensureIndices();
 
+    expect(ensureClusterSettings).toHaveBeenCalledTimes(1);
+    expect(ensureIndexTemplates).toHaveBeenCalledTimes(1);
     expect(ensureIndex.mock.calls.map((call) => call[0])).toEqual([
-      'iihub-people-v1',
-      'iihub-posts-v1',
-      'iihub-organisations-v1',
+      'iihub-people-v2',
+      'iihub-posts-v2',
+      'iihub-organisations-v2',
     ]);
+    expect(ensureAlias).toHaveBeenCalledWith('iihub-people', 'iihub-people-v2');
+    expect(ensureAlias).toHaveBeenCalledWith('iihub-posts', 'iihub-posts-v2');
+    expect(ensureAlias).toHaveBeenCalledWith('iihub-organisations', 'iihub-organisations-v2');
   });
 
   it('indexes a public person from the current row', async () => {
@@ -89,7 +110,7 @@ describe('SearchIndexService', () => {
     expect(operations(bulk)).toEqual([
       {
         type: 'index',
-        index: 'iihub-people-v1',
+        index: 'iihub-people-v2',
         id: personId,
         version: updatedAt.getTime(),
         document: expect.objectContaining({
@@ -185,7 +206,7 @@ describe('SearchIndexService', () => {
 
     expect(operations(bulk)[0]).toMatchObject({
       type: 'index',
-      index: 'iihub-posts-v1',
+      index: 'iihub-posts-v2',
       id: postId,
       document: expect.objectContaining({ kind: 'post', authorId: personId, title: 'A small compiler' }),
     });
@@ -210,7 +231,7 @@ describe('SearchIndexService', () => {
 
     expect(operations(bulk)[0]).toMatchObject({
       type: 'index',
-      index: 'iihub-organisations-v1',
+      index: 'iihub-organisations-v2',
       id: institutionId,
       document: expect.objectContaining({ kind: 'institution', name: 'IIT Bombay' }),
     });

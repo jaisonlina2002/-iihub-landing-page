@@ -3,10 +3,11 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import AppShell from './AppShell';
 
 const push = jest.fn();
+const replace = jest.fn();
 let path = '/feed';
 jest.mock('next/navigation', () => ({
   usePathname: () => path,
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push, replace }),
 }));
 
 const signOutOrg = jest.fn();
@@ -290,7 +291,7 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
       });
 
       expect(signOutOrg).toHaveBeenCalledTimes(1);
-      expect(push).toHaveBeenCalledWith('/login');
+      expect(replace).toHaveBeenCalledWith('/login');
     });
   });
 
@@ -384,7 +385,7 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
       await act(async () => {
         fireEvent.click(within(panel).getByRole('button', { name: 'Sign out' }));
       });
-      expect(push).toHaveBeenCalledWith('/org/login');
+      expect(replace).toHaveBeenCalledWith('/org/login');
     });
 
     it('marks Organisation settings on either settings page', async () => {

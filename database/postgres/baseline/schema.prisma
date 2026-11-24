@@ -1139,3 +1139,27 @@ model ProcessedEvent {
   @@index([processedAt])
   @@map("processed_events")
 }
+
+/// Search indexer dead-letter queue. Events that failed after N deliveries are
+/// stored here for inspection and replay. Payload contains only the event
+/// envelope (subject/payload/occurredAt) - no query text or user PII beyond IDs
+/// already present in the event payload.
+model SearchIndexDlq {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  subject        String    @db.VarChar(120)
+  payload        Json
+  error          String
+  attempts       Int       @default(0)
+  status         String    @default("pending") @db.VarChar(20) // pending | replayed | failed
+  firstFailedAt  DateTime  @default(now()) @map("first_failed_at") @db.Timestamptz
+  lastFailedAt   DateTime  @default(now()) @map("last_failed_at") @db.Timestamptz
+  nextRetryAt    DateTime  @default(now()) @map("next_retry_at") @db.Timestamptz
+  replayedAt     DateTime? @map("replayed_at") @db.Timestamptz
+  lastReplayError String?  @map("last_replay_error")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([status, nextRetryAt])
+  @@index([createdAt])
+  @@map("search_index_dlq")
+}

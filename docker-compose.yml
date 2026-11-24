@@ -1,5 +1,84 @@
 name: iihub_project
 
+# Shared settings for the two backend containers (core and async). Both run the
+# same image; APP_ROLE picks the role, exactly as on staging.
+x-backend-env: &backend-env
+  NODE_ENV: development
+  PORT: 4000
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:3001,http://localhost:3100,http://127.0.0.1:3000,http://127.0.0.1:3001}
+  DATABASE_URL: ${DATABASE_URL}
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  REDIS_PASSWORD: ${REDIS_PASSWORD}
+  MONGO_HOST: mongo
+  MONGO_PORT: 27017
+  MONGO_USER: ${MONGO_USER:-iihub}
+  MONGO_PASSWORD: ${MONGO_PASSWORD}
+  MONGO_DB: ${MONGO_DB:-iihub}
+  NATS_URL: ${NATS_URL:-nats://nats:4222}
+  # OpenSearch is off unless OPENSEARCH_URL is set and the `search` profile is
+  # running. Both auth variables must be set together.
+  OPENSEARCH_URL: ${OPENSEARCH_URL:-}
+  OPENSEARCH_USERNAME: ${OPENSEARCH_USERNAME:-}
+  OPENSEARCH_PASSWORD: ${OPENSEARCH_PASSWORD:-}
+  OPENSEARCH_TLS_INSECURE: ${OPENSEARCH_TLS_INSECURE:-true}
+  OPENSEARCH_INDEX_PREFIX: ${OPENSEARCH_INDEX_PREFIX:-i2hub}
+  OPENSEARCH_REPLICAS: ${OPENSEARCH_REPLICAS:-1}
+  # The indexer is on when the engine and the bus are configured. Set off to
+  # pause indexing without stopping the container.
+  SEARCH_INDEXER: ${SEARCH_INDEXER:-on}
+  # One-time copy of existing data into the index (runs once per index version;
+  # Redis marker + advisory lock). Set off to skip it.
+  SEARCH_BACKFILL: ${SEARCH_BACKFILL:-on}
+  SEARCH_BACKFILL_BATCH_DELAY_MS: ${SEARCH_BACKFILL_BATCH_DELAY_MS:-150}
+  SEARCH_BACKFILL_LOG_EVERY: ${SEARCH_BACKFILL_LOG_EVERY:-10}
+  # Offline city lookup for Active sessions (backend/geoip is mounted with the
+  # code; `npm run geoip:fetch` fills it).
+  GEOIP_DB_PATH: ${GEOIP_DB_PATH:-/app/geoip/dbip-city-lite.mmdb}
+  CPASS_API_URL: ${CPASS_API_URL:-}
+  CPASS_CLIENT_ID: ${CPASS_CLIENT_ID:-}
+  CPASS_CLIENT_SECRET: ${CPASS_CLIENT_SECRET:-}
+  CPASS_FROM_ADDRESS: ${CPASS_FROM_ADDRESS:-}
+  CPASS_EMAIL_TEMPLATE_KEY: ${CPASS_EMAIL_TEMPLATE_KEY:-}
+  CPASS_INLINE_IMAGES: ${CPASS_INLINE_IMAGES:-}
+  CPASS_SMS_ENABLED: ${CPASS_SMS_ENABLED:-false}
+  # No default for the secret on purpose: each environment supplies its own.
+  JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+  JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-30m}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:4000/api/auth/callback}
+  WEB_APP_URL: ${WEB_APP_URL:-http://localhost:3000}
+  APP_ENV: development
+  # Requests from the Docker web arrive through APISIX (one proxy hop).
+  TRUST_PROXY: "1"
+  TEST_EMAIL_DOMAINS: ${TEST_EMAIL_DOMAINS-yopmail.com}
+
+x-backend: &backend
+  build:
+    # From the repo root: the image also needs the schema (database/postgres).
+    context: .
+    dockerfile: backend/Dockerfile
+    target: development
+  image: iihub-backend:dev
+  restart: unless-stopped
+  volumes:
+    - ./backend:/app
+    # The schema and migrations, where prisma.config.ts expects them.
+    - ./database/postgres:/database/postgres
+    - api_node_modules:/app/node_modules
+  healthcheck:
+    test: ["CMD", "wget", "--spider", "-q", "http://localhost:4000/health"]
+    interval: 10s
+    timeout: 5s
+    retries: 5
+    # Local dev compiles TypeScript on first start (nest start --watch); the
+    # image has no prebuilt dist, so give it time before health counts.
+    start_period: 240s
+  networks:
+    - iihub-net
+    - search-net
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -80,25 +159,6 @@ services:
       retries: 5
     networks:
       - iihub-net
-  typesense:
-    image: typesense/typesense:28.0
-    container_name: iihub-typesense
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:8108:8108"
-    environment:
-      TYPESENSE_API_KEY: ${TYPESENSE_API_KEY:?Set TYPESENSE_API_KEY in .env}
-      TYPESENSE_DATA_DIR: /data
-      TYPESENSE_ENABLE_CORS: "true"
-    volumes:
-      - typesense_data:/data
-    healthcheck:
-      test: ["CMD-SHELL", "bash -c \"exec 3<>/dev/tcp/127.0.0.1/8108 && printf 'GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q 200\""]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    networks:
-      - iihub-net
   # Search engine (OpenSearch) for the read model. Off by default: start it
   # with `docker compose --profile search up`, and set OPENSEARCH_URL in .env.
   # One node is for development only; two nodes are not HA, production needs
@@ -135,99 +195,50 @@ services:
     networks:
       - search-net
 
-  # The backend API. Locally one container runs every role (APP_ROLE unset =
-  # all); staging runs the same image as core, async (and later content).
+  # core serves HTTP only. async runs the same image in worker role: the search
+  # indexer/backfill, email and the other background jobs. This mirrors staging
+  # so local development and the benchmark use the same split.
   core:
-    build:
-      # From the repo root: the image also needs the schema (database/postgres).
-      context: .
-      dockerfile: backend/Dockerfile
-      target: development
-    image: iihub-backend:dev
+    <<: *backend
     container_name: iihub-core
-    restart: unless-stopped
     # start:migrated applies pending migrations first, then starts the API. Without
     # it a fresh `docker compose up` boots against an empty database and every
     # query fails with "relation does not exist". && is deliberate: if the
     # migration fails the container must NOT go on to serve traffic.
     # sync-deps first: node_modules is a named volume that never picks up
-    # newly added packages on its own (see scripts/sync-deps.mjs).
+    # newly added packages on its own (see backend/scripts/sync-deps.mjs).
     command: sh -c "node scripts/sync-deps.mjs && npm run start:migrated"
-    volumes:
-      - ./backend:/app
-      # The schema and migrations, where prisma.config.ts expects them.
-      - ./database/postgres:/database/postgres
-      - api_node_modules:/app/node_modules
     ports:
       - "4100:4000"
     environment:
-      NODE_ENV: development
-      PORT: 4000
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:3001,http://localhost:3100,http://127.0.0.1:3000,http://127.0.0.1:3001}
-      DATABASE_URL: ${DATABASE_URL}
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
-      MONGO_HOST: mongo
-      MONGO_PORT: 27017
-      MONGO_USER: ${MONGO_USER:-iihub}
-      MONGO_PASSWORD: ${MONGO_PASSWORD}
-      MONGO_DB: ${MONGO_DB:-iihub}
-      NATS_URL: ${NATS_URL:-nats://nats:4222}
-      # OpenSearch is off unless OPENSEARCH_URL is set and the `search`
-      # profile is running. Both auth variables must be set together.
-      OPENSEARCH_URL: ${OPENSEARCH_URL:-}
-      OPENSEARCH_USERNAME: ${OPENSEARCH_USERNAME:-}
-      OPENSEARCH_PASSWORD: ${OPENSEARCH_PASSWORD:-}
-      OPENSEARCH_TLS_INSECURE: ${OPENSEARCH_TLS_INSECURE:-true}
-      OPENSEARCH_INDEX_PREFIX: ${OPENSEARCH_INDEX_PREFIX:-i2hub}
-      OPENSEARCH_REPLICAS: ${OPENSEARCH_REPLICAS:-1}
-      # The indexer is on when the engine and the bus are configured. Set off to
-      # pause indexing without stopping the container.
-      SEARCH_INDEXER: ${SEARCH_INDEXER:-on}
-      # One-time copy of existing data into the index (runs once per index
-      # version; Redis marker + advisory lock). Set off to skip it.
-      SEARCH_BACKFILL: ${SEARCH_BACKFILL:-on}
-      SEARCH_BACKFILL_BATCH_DELAY_MS: ${SEARCH_BACKFILL_BATCH_DELAY_MS:-150}
-      SEARCH_BACKFILL_LOG_EVERY: ${SEARCH_BACKFILL_LOG_EVERY:-10}
-      # Offline city lookup for Active sessions (the backend/geoip
-      # folder is mounted with the code; `npm run geoip:fetch` fills it).
-      GEOIP_DB_PATH: ${GEOIP_DB_PATH:-/app/geoip/dbip-city-lite.mmdb}
-      # Zoho CPaaS OTP delivery (M2-3-05). Values come from the gitignored
-      # .env; names live here so the container gets them too.
-      CPASS_API_URL: ${CPASS_API_URL:-}
-      CPASS_CLIENT_ID: ${CPASS_CLIENT_ID:-}
-      CPASS_CLIENT_SECRET: ${CPASS_CLIENT_SECRET:-}
-      CPASS_FROM_ADDRESS: ${CPASS_FROM_ADDRESS:-}
-      CPASS_EMAIL_TEMPLATE_KEY: ${CPASS_EMAIL_TEMPLATE_KEY:-}
-      CPASS_INLINE_IMAGES: ${CPASS_INLINE_IMAGES:-}
-      CPASS_SMS_ENABLED: ${CPASS_SMS_ENABLED:-false}
-      # Access tokens are signed here. No default for the secret on purpose:
-      # each environment must supply its own.
+      <<: *backend-env
+      APP_ROLE: http
+      # Explicit here as well as in the shared anchor: jwt.config.spec.ts pins
+      # these lines so a compose refactor cannot silently drop the secret.
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-30m}
-      # Google sign-in (M2-4-07). Empty = switched off.
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:4000/api/auth/callback}
-      WEB_APP_URL: ${WEB_APP_URL:-http://localhost:3000}
-      # Test mailboxes (dev only): see TEST_EMAIL_DOMAINS in .env.example.
-      APP_ENV: development
-      # Requests from the Docker web arrive through APISIX (one proxy hop).
-      TRUST_PROXY: "1"
-      TEST_EMAIL_DOMAINS: ${TEST_EMAIL_DOMAINS-yopmail.com}
     depends_on:
       postgres:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:4000/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-    networks:
-      - iihub-net
-      - search-net
+
+  async:
+    <<: *backend
+    container_name: iihub-async
+    # Migrations run once in core. Wait until it has started, not until it is
+    # healthy: locally both containers compile on first start and that would
+    # make Compose give up waiting. async's own compile leaves time for the
+    # migration. No host port: the gateway sends no traffic to this container.
+    # core is the only compiler (nest start --watch writes /app/dist on the
+    # bind mount). Two watchers clobber each other's entry point, so async just
+    # waits for that build and runs the same code in worker role. Restart async
+    # after changing backend code; core picks changes up live.
+    command: sh -c "while [ ! -f /app/dist/apps/platform/main.js ]; do sleep 2; done && node dist/apps/platform/main"
+    environment:
+      <<: *backend-env
+      APP_ROLE: worker
+    depends_on:
+      core:
+        condition: service_started
 
   # API gateway (Apache APISIX, standalone: routes from infra/gateway/apisix.yaml,
   # no etcd, no Admin API). The Docker web at :3100 calls the API through it,
@@ -295,8 +306,6 @@ volumes:
   mongo_data:
     driver: local
   redis_data:
-    driver: local
-  typesense_data:
     driver: local
   nats_data:
     driver: local

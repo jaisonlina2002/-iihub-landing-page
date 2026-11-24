@@ -2,9 +2,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import OrgProfileSetupPage from './page';
 
 const push = jest.fn();
+const replace = jest.fn();
 jest.mock('next/navigation', () => ({
   usePathname: () => '/org/profile-setup',
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push, replace }),
 }));
 
 const view = (overrides: Record<string, unknown> = {}) => ({
@@ -36,6 +37,7 @@ describe('Organisation profile setup', () => {
   beforeEach(() => {
     fetchMock.mockReset();
     push.mockReset();
+    replace.mockReset();
     window.localStorage.clear();
     global.fetch = fetchMock as unknown as typeof fetch;
   });
@@ -160,7 +162,7 @@ describe('Organisation profile setup', () => {
     expect(screen.getByLabelText('Contact email')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/feed'));
   });
 
   it('comes back to the step it was left on', async () => {

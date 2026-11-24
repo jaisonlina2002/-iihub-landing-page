@@ -83,7 +83,7 @@ export default function GoogleConfirmForm({
         mobile: mobile || undefined,
         acceptTerms: true,
       });
-      router.push('/profile-setup');
+      router.replace('/profile-setup');
     } catch (error) {
       setFormError(sanitizeErrorMessage(error));
     } finally {

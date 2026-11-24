@@ -36,6 +36,7 @@ describeStack('SearchBackfillService integration', () => {
       indexPrefix: 'i2hub-test',
       isEnabled: () => true,
       ensureIndex: async () => undefined,
+      ensureAlias: async () => undefined,
       bulk: async (ops: unknown[]) => { bulkOps.push(...ops); return { indexed: ops.length, deleted: 0, conflicts: 0 }; },
     } as unknown as OpenSearchClient;
     const redis = {
