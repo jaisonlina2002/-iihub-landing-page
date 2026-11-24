@@ -27,7 +27,8 @@ const resume: ParsedResume = {
 };
 
 const empty: ProfileSnapshot = {
-  bio: null, location: null, skills: [], languages: [], certifications: [], education: [], experience: [],
+  bio: null, location: null, linkedin: null, portfolio: null,
+  skills: [], languages: [], certifications: [], education: [], experience: [],
 };
 
 let nextId = 0;
@@ -43,12 +44,14 @@ const job = (row: Partial<ProfileExperienceRow>): ProfileExperienceRow => ({
 function apply(current: ProfileSnapshot, plan: ResumeSyncPlan): ProfileSnapshot {
   const section = <Row extends { id: string }, Data>(rows: Row[], change: { remove: string[]; update: { id: string; data: Data }[]; create: Data[] }) => [
     ...rows.filter((row) => !change.remove.includes(row.id))
-      .map((row) => ({ ...row, ...(change.update.find((u) => u.id === row.id)?.data ?? {}) })),
+      .map((row) => ({ ...row, ...change.update.find((u) => u.id === row.id)?.data })),
     ...change.create.map((data) => ({ id: `n${++nextId}`, ...data }) as unknown as Row),
   ];
   return {
     bio: plan.bio ?? current.bio,
     location: plan.location ?? current.location,
+    linkedin: plan.linkedin ?? current.linkedin,
+    portfolio: plan.portfolio ?? current.portfolio,
     skills: plan.skills ?? current.skills,
     languages: plan.languages ?? current.languages,
     certifications: plan.certifications ?? current.certifications,
@@ -173,6 +176,35 @@ describe('resume profile sync', () => {
     const plan = planResumeSync(current, resume, null);
     expect(plan.skills).toHaveLength(30);
     expect(plan.summary).toMatchObject({ skills: 2, skipped: { skills: 1 } });
+  });
+
+  it('fills links only when empty or still from the previous resume', () => {
+    const links = {
+      linkedin: 'https://linkedin.com/in/jane',
+      portfolio: 'https://jane.dev',
+    };
+    const current: ProfileSnapshot = {
+      ...empty,
+      linkedin: 'https://linkedin.com/in/manual',
+    };
+    const next = { ...resume, ...links };
+    const plan = planResumeSync(current, next, null);
+    expect(plan.linkedin).toBeUndefined();
+    expect(plan.portfolio).toBe(links.portfolio);
+    expect(apply(current, plan).linkedin).toBe(current.linkedin);
+
+    const imported: ProfileSnapshot = { ...empty, ...links };
+    const linksOnly: ParsedResume = { education: [], experience: [], skills: [], languages: [], ...links };
+    const updated: ParsedResume = {
+      ...linksOnly,
+      linkedin: 'https://linkedin.com/in/jane-new',
+      portfolio: 'https://jane-new.dev',
+    };
+    expect(planResumeSync(imported, updated, linksOnly)).toMatchObject({
+      linkedin: updated.linkedin,
+      portfolio: updated.portfolio,
+    });
+    expect(planChangesProfile(planResumeSync(imported, linksOnly, linksOnly))).toBe(false);
   });
 
   it('adds certifications only from the resume, and leaves saved ones alone otherwise', () => {

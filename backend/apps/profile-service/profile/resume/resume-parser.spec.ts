@@ -429,3 +429,48 @@ describe('parseResumeText: what it must not do', () => {
     });
   });
 });
+
+describe('parseResumeText: spaced Word layouts', () => {
+  const parsed = parseResumeText(
+    [
+      'JANE DOE',
+      'jane@example.com | linkedin.com/in/janedoe | github.com/janedoe | Portfolio: https://janedoe.dev',
+      '',
+      'EDUCATION',
+      'University of Delhi 2018 - 2022',
+      '',
+      'Bachelor of Technology - Computer Science New Delhi, India 8.5 CGPA',
+      '',
+      'CERTIFICATIONS',
+      'AWS Certified Solutions Architect - Associate | AWS | 2023',
+      '',
+      'Google Cloud Professional Data Engineer (2024)',
+    ].join('\n'),
+  );
+
+  it('keeps the institution and dates from a two-column education entry', () => {
+    expect(parsed.education[0]).toMatchObject({
+      institution: 'University of Delhi',
+      level: 'bachelor',
+      startYear: 2018,
+      endYear: 2022,
+      grade: '8.5 CGPA',
+    });
+  });
+
+  it('reads certifications without splitting a name on an internal hyphen', () => {
+    expect(parsed.certifications).toEqual([
+      {
+        name: 'AWS Certified Solutions Architect - Associate',
+        issuer: 'AWS',
+        year: 2023,
+      },
+      { name: 'Google Cloud Professional Data Engineer', year: 2024 },
+    ]);
+  });
+
+  it('prefers a labelled portfolio over a GitHub profile', () => {
+    expect(parsed.linkedin).toBe('https://linkedin.com/in/janedoe');
+    expect(parsed.portfolio).toBe('https://janedoe.dev');
+  });
+});

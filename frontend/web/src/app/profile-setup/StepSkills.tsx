@@ -19,6 +19,7 @@ import { FieldError, inputClass, labelClass, sectionCard } from "./ui";
 import { canAddSkill, MAX_LANGUAGES, MAX_SKILLS } from "@shared/validation/profileSetup";
 
 const LEVEL_OPTIONS = LANGUAGE_LEVELS.map((level) => ({ value: level, label: level }));
+const MAX_CERTIFICATIONS = 20;
 
 interface StepSkillsProps {
   form: ProfileForm;
@@ -92,6 +93,24 @@ export default function StepSkills({
         form.languages.length === 1
           ? [{ name: "", level: "Conversational" }]
           : form.languages.filter((_, i) => i !== index),
+    });
+  }
+
+  function updateCertification(
+    index: number,
+    field: "name" | "issuer" | "year" | "credentialUrl",
+    value: string,
+  ) {
+    patch({
+      certifications: form.certifications.map((entry, i) =>
+        i === index ? { ...entry, [field]: value } : entry,
+      ),
+    });
+  }
+
+  function removeCertification(index: number) {
+    patch({
+      certifications: form.certifications.filter((_, i) => i !== index),
     });
   }
 
@@ -302,6 +321,91 @@ export default function StepSkills({
         </div>
         <p className="mt-2 text-xs text-slate-500">
           Add up to {MAX_LANGUAGES} languages ({form.languages.length}/{MAX_LANGUAGES}).
+        </p>
+      </section>
+
+      <section className={sectionCard}>
+        <div className="mb-3 flex items-center justify-between">
+          <p className="text-sm font-medium text-slate-700">Certifications</p>
+          <button
+            type="button"
+            disabled={form.certifications.length >= MAX_CERTIFICATIONS}
+            onClick={() =>
+              patch({
+                certifications: [
+                  ...form.certifications,
+                  { name: "", issuer: "", year: "", credentialUrl: "" },
+                ],
+              })
+            }
+            className="text-sm font-semibold text-orange-700 hover:text-orange-800 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            + Add certification
+          </button>
+        </div>
+
+        {form.certifications.length === 0 ? (
+          <p className="text-xs text-slate-500">
+            Add a certification, or upload a resume that lists one.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {form.certifications.map((entry, index) => (
+              <div
+                key={`${entry.name}-${index}`}
+                className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_7rem_1fr_auto]"
+              >
+                <input
+                  aria-label={`Certification ${index + 1} name`}
+                  value={entry.name}
+                  onChange={(event) =>
+                    updateCertification(index, "name", event.target.value)
+                  }
+                  placeholder="Certification name"
+                  className={inputClass()}
+                />
+                <input
+                  aria-label={`Certification ${index + 1} issuer`}
+                  value={entry.issuer}
+                  onChange={(event) =>
+                    updateCertification(index, "issuer", event.target.value)
+                  }
+                  placeholder="Issuer"
+                  className={inputClass()}
+                />
+                <input
+                  aria-label={`Certification ${index + 1} year`}
+                  value={entry.year}
+                  onChange={(event) =>
+                    updateCertification(index, "year", event.target.value)
+                  }
+                  placeholder="Year"
+                  inputMode="numeric"
+                  className={inputClass()}
+                />
+                <input
+                  aria-label={`Certification ${index + 1} credential link`}
+                  value={entry.credentialUrl}
+                  onChange={(event) =>
+                    updateCertification(index, "credentialUrl", event.target.value)
+                  }
+                  placeholder="https://..."
+                  className={inputClass()}
+                />
+                <button
+                  type="button"
+                  onClick={() => removeCertification(index)}
+                  aria-label={`Remove certification ${index + 1}`}
+                  className="rounded-xl px-3 text-sm text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="mt-2 text-xs text-slate-500">
+          Up to {MAX_CERTIFICATIONS} certifications ({form.certifications.length}/{MAX_CERTIFICATIONS}).
         </p>
       </section>
 

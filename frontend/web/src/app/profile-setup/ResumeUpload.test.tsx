@@ -16,6 +16,8 @@ describe('setup resume upload', () => {
     render(<ResumeUpload onFile={onFile} onRemove={onRemove} stored={{
       fileName: 'previous.pdf', contentType: 'application/pdf', sizeBytes: 10, uploadedAt: '2026-01-01',
     }} />);
+    expect(screen.getByText(/Only you can download or remove the file/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Privacy notice' })).toHaveAttribute('href', '/privacy');
 
     fireEvent.change(screen.getByLabelText('Upload your resume'), {
       target: { files: [docx('first.docx')] },

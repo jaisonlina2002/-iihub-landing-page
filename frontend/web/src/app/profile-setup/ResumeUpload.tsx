@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type DragEvent } from "react";
+import Link from "next/link";
 import { RESUME_DOWNLOAD_URL, type StoredResume } from "@/features/profile/api/profileSetup";
 import { displayMessage } from "@shared/api/user-message";
 import { RESUME_ACCEPT, validateResumeFile } from "@/features/profile/resume";
@@ -214,8 +215,13 @@ export default function ResumeUpload({
       ) : null}
 
       <p className="mt-2 text-xs text-slate-500">
-        Your resume is saved to your profile. Only you can see or remove it.
-        We read it to fill your profile; you can edit every step.
+        Only you can download or remove the file. We use it to fill empty
+        profile fields; those fields follow your profile privacy setting and
+        you can edit them in any step.{" "}
+        <Link href="/privacy" className="font-semibold text-brand-navy underline-offset-2 hover:underline">
+          Privacy notice
+        </Link>
+        .
       </p>
     </section>
   );

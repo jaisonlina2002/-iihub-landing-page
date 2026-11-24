@@ -433,9 +433,9 @@ export async function checkUsername(
 
 // ---------- Resume ----------
 
-// What the server found in a resume. These are only suggestions: the page
-// lets the person review everything first, and the profile is saved by the
-// normal steps. (The resume file itself is kept by the server; see StoredResume.)
+// What the server found in a resume. The server fills only missing profile
+// fields, returns the saved profile, and the page lets the person edit every
+// step afterwards. (The resume file itself is kept by the server; see StoredResume.)
 export type ParsedResume = {
   fullName?: string;
   email?: string;

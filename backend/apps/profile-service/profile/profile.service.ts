@@ -247,7 +247,15 @@ export class ProfileService {
       await tx.$queryRaw`SELECT user_id FROM users WHERE user_id = ${userId}::uuid FOR UPDATE`;
       const user = await tx.user.findUnique({
         where: { id: userId },
-        select: { bio: true, location: true, skills: true, languages: true, certifications: true },
+        select: {
+          bio: true,
+          location: true,
+          socialLinks: true,
+          portfolioUrl: true,
+          skills: true,
+          languages: true,
+          certifications: true,
+        },
       });
       if (!user) throw new HttpException('Account not found', HttpStatus.NOT_FOUND);
       const [education, experience] = await Promise.all([
@@ -286,7 +294,17 @@ export class ProfileService {
         : [];
 
       const plan = planResumeSync(
-        { bio: user.bio, location: user.location, skills: user.skills, languages, certifications, education, experience },
+        {
+          bio: user.bio,
+          location: user.location,
+          linkedin: socialLinksLinkedin(user.socialLinks),
+          portfolio: user.portfolioUrl,
+          skills: user.skills,
+          languages,
+          certifications,
+          education,
+          experience,
+        },
         next,
         previous,
       );
@@ -295,6 +313,14 @@ export class ProfileService {
       const data: Prisma.UserUpdateInput = {};
       if (plan.bio !== undefined) data.bio = plan.bio;
       if (plan.location !== undefined) data.location = plan.location;
+      if (plan.linkedin !== undefined) {
+        const social =
+          user.socialLinks && typeof user.socialLinks === 'object' && !Array.isArray(user.socialLinks)
+            ? (user.socialLinks as Record<string, unknown>)
+            : {};
+        data.socialLinks = { ...social, linkedin: plan.linkedin } as Prisma.InputJsonValue;
+      }
+      if (plan.portfolio !== undefined) data.portfolioUrl = plan.portfolio;
       if (plan.skills !== undefined) data.skills = plan.skills;
       if (plan.languages !== undefined) data.languages = plan.languages as Prisma.InputJsonValue;
       if (plan.certifications !== undefined) data.certifications = plan.certifications as unknown as Prisma.InputJsonValue;

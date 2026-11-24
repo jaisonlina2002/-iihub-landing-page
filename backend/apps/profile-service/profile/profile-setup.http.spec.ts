@@ -40,10 +40,13 @@ describeStack('Profile setup (HTTP)', () => {
   const A_USERNAME = `profa${suffix}`;
   const B_EMAIL = `profile-b-${suffix}@iihub.test`;
   const B_USERNAME = `profb${suffix}`;
+  const C_EMAIL = `profile-c-${suffix}@iihub.test`;
+  const C_USERNAME = `profc${suffix}`;
   const PASSWORD = 'ProfilePass@123';
 
   let tokenA = '';
   let tokenB = '';
+  let tokenC = '';
   let userIdA = '';
 
   const as = (token: string) => ({
@@ -115,6 +118,7 @@ describeStack('Profile setup (HTTP)', () => {
     const userA = await make(A_EMAIL, A_USERNAME);
     userIdA = userA.id;
     const userB = await make(B_EMAIL, B_USERNAME);
+    const userC = await make(C_EMAIL, C_USERNAME);
 
     // Mint the sessions directly instead of POSTing /auth/login: the login
     // bucket is 5/min per IP and shared with every suite running in parallel,
@@ -123,11 +127,12 @@ describeStack('Profile setup (HTTP)', () => {
     const sessions = app.get(SessionService, { strict: false });
     tokenA = (await sessions.createSession(userA.id)).accessToken;
     tokenB = (await sessions.createSession(userB.id)).accessToken;
+    tokenC = (await sessions.createSession(userC.id)).accessToken;
   }, 60000);
 
   afterAll(async () => {
     await prisma.user.deleteMany({
-      where: { email: { in: [A_EMAIL, B_EMAIL] } },
+      where: { email: { in: [A_EMAIL, B_EMAIL, C_EMAIL] } },
     });
     await redis.quit();
     await app.close();
@@ -244,7 +249,7 @@ describeStack('Profile setup (HTTP)', () => {
         .expect(400);
     });
 
-    it('returns the fields found in the resume, and does not fill the profile', async () => {
+    it('returns the fields found in the resume and saves them without overwriting manual details', async () => {
       const before = await as(tokenA).get('/api/profile/setup').expect(200);
 
       const res = await as(tokenA)
@@ -262,9 +267,46 @@ describeStack('Profile setup (HTTP)', () => {
         startMonth: 7,
       });
       expect(res.body.skills).toEqual(['Java', 'SQL', 'AWS']);
+      expect(res.body.applied).toMatchObject({ education: 1, experience: 1, skills: 3 });
 
       const after = await as(tokenA).get('/api/profile/setup').expect(200);
-      expect(after.body).toEqual(before.body);
+      expect(after.body.education).toMatchObject([
+        {
+          id: expect.any(String),
+          institution: 'PSG College of Technology',
+          degree: 'B.E. Computer Science',
+          grade: '8.7 CGPA',
+          startMonth: 8,
+          startYear: 2017,
+          endMonth: 5,
+          endYear: 2021,
+        },
+      ]);
+      expect(after.body.experience).toMatchObject([
+        {
+          id: expect.any(String),
+          organisation: 'Infosys',
+          title: 'Software Engineer',
+          startMonth: 7,
+          startYear: 2021,
+        },
+      ]);
+      expect(after.body.skills).toEqual(['Java', 'SQL', 'AWS']);
+      expect(after.body).toMatchObject({
+        location: before.body.location,
+        about: before.body.about,
+        linkedin: before.body.linkedin,
+        portfolio: before.body.portfolio,
+      });
+
+      const again = await as(tokenA)
+        .upload('/api/profile/resume', await docx(RESUME), 'cv.docx')
+        .expect(200);
+      expect(again.body.applied).toMatchObject({ education: 0, experience: 0, skills: 0 });
+      const reloaded = await as(tokenA).get('/api/profile/setup').expect(200);
+      expect(reloaded.body.education).toHaveLength(1);
+      expect(reloaded.body.experience).toHaveLength(1);
+      expect(reloaded.body.skills).toEqual(['Java', 'SQL', 'AWS']);
     });
 
     it('stores the file for its owner, replaces it on a second upload, and deletes it', async () => {
@@ -288,11 +330,19 @@ describeStack('Profile setup (HTTP)', () => {
       await app.get(ResumeScanService).scanDue(500, [userIdA]);
       expect((await as(tokenA).get('/api/profile/resume').expect(200)).body.file.scanStatus).toBe('clean');
 
-      const file = await as(tokenA).get('/api/profile/resume/file').expect(200);
+      const file = await as(tokenA)
+        .get('/api/profile/resume/file')
+        .buffer(true)
+        .parse((res, callback) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('end', () => callback(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
       expect(file.headers['content-type']).toMatch(/^application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document/);
       expect(file.headers['content-disposition']).toMatch(/attachment/);
       expect(file.headers['x-content-type-options']).toBe('nosniff');
-      expect(file.body).toEqual(original);
+      expect(Buffer.from(file.body)).toEqual(original);
 
       // someone else sees none of it
       expect(
@@ -366,10 +416,10 @@ describeStack('Profile setup (HTTP)', () => {
   });
 
   it('a fresh account reloads the step defaults (TC_AUTH_016 profile reload)', async () => {
-    const res = await as(tokenA).get('/api/profile/setup').expect(200);
+    const res = await as(tokenC).get('/api/profile/setup').expect(200);
 
     expect(res.body).toMatchObject({
-      username: A_USERNAME,
+      username: C_USERNAME,
       location: null,
       about: null,
       personas: ['student'],
@@ -710,11 +760,13 @@ describeStack('Profile setup (HTTP)', () => {
         endYear: 2022,
         endMonth: null,
         grade: '8.9 CGPA',
+        id: expect.any(String),
       },
     ]);
     expect(saved.body.experience).toEqual([
       {
         organisation: 'Acme Labs',
+        id: expect.any(String),
         organizationId: null,
         institutionId: null,
         page: null,

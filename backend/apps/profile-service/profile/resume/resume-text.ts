@@ -21,7 +21,7 @@ export const RESUME_UPLOAD = {
 
 export const RESUME_MESSAGES = {
   UNSUPPORTED:
-    'Upload a PDF or Word (.docx) file. If your resume is an older .doc, save it as PDF or .docx first.',
+    'Upload a PDF, Word (.docx) resume. An older .doc file must be saved as PDF or .docx first.',
   EMPTY: 'That file is empty.',
   TOO_LARGE: 'That file is larger than 5 MB.',
   NO_TEXT:

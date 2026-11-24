@@ -409,6 +409,7 @@ export default function ProfileSetupPage() {
     return {
       skills: form.skills,
       languages: form.languages.filter((language) => language.name.trim() !== ""),
+      certifications: form.certifications,
       linkedin: form.linkedin.trim(),
       portfolio: form.portfolio.trim(),
     };
@@ -453,6 +454,7 @@ export default function ProfileSetupPage() {
           ...current,
           skills: fresh.skills,
           languages: fresh.languages,
+          certifications: fresh.certifications,
           linkedin: fresh.linkedin,
           portfolio: fresh.portfolio,
         };

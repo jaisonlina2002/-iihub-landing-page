@@ -3,8 +3,8 @@
  *
  * This is a rule-based reader, not a guess at what the person meant: it only
  * returns what the text actually says, and leaves a field out when it cannot
- * find it. The web page uses the result to PRE-FILL empty fields and always
- * asks the person to review them.
+ * find it. ProfileService writes only missing fields into the person's own
+ * profile, then the web page shows what changed so it can be edited.
  *
  * It is a pure function (text in, object out) so every rule can be tested.
  */
@@ -1459,28 +1459,30 @@ function parseAbout(lines: string[]): string | undefined {
   return head.slice(0, head.lastIndexOf(' ')).trimEnd();
 }
 
+function cleanUrl(url: string): string {
+  return url.replace(/[.,;)]+$/, '');
+}
+
 function parseLinks(text: string): { linkedin?: string; portfolio?: string } {
   const links: { linkedin?: string; portfolio?: string } = {};
 
   const linkedin =
     /(?:https?:\/\/)?(?:[a-z]{2,3}\.)?linkedin\.com\/in\/[\w\-%.]+/i.exec(text);
   if (linkedin) {
-    links.linkedin = /^https?:/i.test(linkedin[0])
-      ? linkedin[0]
-      : `https://${linkedin[0]}`;
+    const url = cleanUrl(linkedin[0]);
+    links.linkedin = /^https?:/i.test(url) ? url : `https://${url}`;
   }
 
-  const github = /(?:https?:\/\/)?(?:www\.)?github\.com\/[\w\-.]+/i.exec(text);
-  if (github) {
-    links.portfolio = /^https?:/i.test(github[0])
-      ? github[0]
-      : `https://${github[0]}`;
+  const labelled =
+    /(?:portfolio|website|blog|web)\s*[:-]\s*(https?:\/\/[^\s)]+)/i.exec(text);
+  if (labelled) {
+    links.portfolio = cleanUrl(labelled[1]);
   } else {
-    const labelled =
-      /(?:portfolio|website|blog|web)\s*[:-]\s*(https?:\/\/[^\s)]+)/i.exec(
-        text,
-      );
-    if (labelled) links.portfolio = labelled[1];
+    const github = /(?:https?:\/\/)?(?:www\.)?github\.com\/[\w\-.]+/i.exec(text);
+    if (github) {
+      const url = cleanUrl(github[0]);
+      links.portfolio = /^https?:/i.test(url) ? url : `https://${url}`;
+    }
   }
   return links;
 }
@@ -1689,7 +1691,7 @@ function twoColumnEducation(lines: string[]): ParsedEducation[] {
     const field = /\s[\u2013\u2014-]\s+(.+)$/.exec(degree)?.[1] ?? /\b(?:in|of)\s+([A-Z][\w &]+)$/.exec(degree.replace(/^\w+\s+of\s+\w+\s*/, ''))?.[1];
     if (field) parsed.field = collapse(field);
     if (entry.location) parsed.location = entry.location;
-    const grade = parseGrade(entry.bullets.join(' '));
+    const grade = parseGrade([entry.second, entry.bullets.join(' ')].filter(Boolean).join(' '));
     if (grade) parsed.grade = grade;
     // A single-year "date" on an education line is when it ended, not a one-month course.
     if (parsed.startYear !== undefined && parsed.endYear === parsed.startYear && !/[a-z]/i.test(entry.dates.raw)) {
@@ -1719,6 +1721,23 @@ function preferRicher<T>(established: T[], twoColumn: T[], nameOf: (entry: T) =>
     return twoColumn;
   }
   return established;
+}
+
+function preferEducation(established: ParsedEducation[], twoColumn: ParsedEducation[]): ParsedEducation[] {
+  const richer = preferRicher(established, twoColumn, (entry) => entry.institution);
+  if (twoColumn.length !== established.length) return richer;
+  for (let index = 0; index < twoColumn.length; index += 1) {
+    const two = twoColumn[index];
+    const one = established[index];
+    const twoHasDates = two.startYear !== undefined;
+    const oneHasDates = one.startYear !== undefined;
+    const twoHasSchoolWord = INSTITUTION_WORDS.test(two.institution);
+    const oneHasSchoolWord = INSTITUTION_WORDS.test(one.institution);
+    if ((twoHasDates && !oneHasDates) || (twoHasSchoolWord && !oneHasSchoolWord)) {
+      return twoColumn;
+    }
+  }
+  return richer;
 }
 
 /* ------------------------- projects, achievements ------------------------ */
@@ -1775,17 +1794,103 @@ function parseBulletLines(lines: string[], max: number): string[] {
   return items.filter(Boolean).slice(0, max);
 }
 
+const CERTIFICATION_ISSUERS = new Set([
+  'aws',
+  'amazon web services',
+  'google',
+  'google cloud',
+  'microsoft',
+  'cisco',
+  'oracle',
+  'comptia',
+  'pmi',
+  'coursera',
+  'udemy',
+  'ibm',
+  'redhat',
+  'red hat',
+  'juniper',
+  'vmware',
+]);
+
+function certificationYear(text: string): { text: string; year?: number } {
+  const value = collapse(text).replace(/[.;]+$/, '');
+  const parenthesised = /\s*\(((?:19|20)\d{2})\)\s*$/.exec(value);
+  if (parenthesised) {
+    return {
+      text: collapse(value.slice(0, parenthesised.index)),
+      year: validYear(Number(parenthesised[1])),
+    };
+  }
+  const trailing = /\s+((?:19|20)\d{2})\s*$/.exec(value);
+  if (trailing) {
+    return {
+      text: collapse(value.slice(0, trailing.index)),
+      year: validYear(Number(trailing[1])),
+    };
+  }
+  return { text: value };
+}
+
+function parseCertificationLine(item: string): ParsedCertification | null {
+  let { text, year } = certificationYear(item);
+  const parts = text.split(/\s*\|\s*/).map((part) => collapse(part)).filter(Boolean);
+  let name = parts[0] ?? '';
+  if (!year && parts.length > 1 && /^(?:19|20)\d{2}$/.test(parts[parts.length - 1] ?? '')) {
+    const last = parts.pop() ?? '';
+    year = validYear(Number(last));
+  }
+  let issuer = parts.length > 1 ? parts.slice(1).join(', ') : undefined;
+
+  const by = /\s+(?:by|from)\s+(.+)$/i.exec(name);
+  if (!issuer && by) {
+    issuer = collapse(by[1]);
+    name = collapse(name.slice(0, by.index));
+  }
+  if (!issuer) {
+    const separator = /\s+[-–—]\s+/g;
+    let match: RegExpExecArray | null;
+    while ((match = separator.exec(name)) !== null) {
+      const tail = collapse(name.slice(match.index + match[0].length));
+      if (CERTIFICATION_ISSUERS.has(tail.toLowerCase())) {
+        issuer = tail;
+        name = collapse(name.slice(0, match.index));
+        break;
+      }
+    }
+  }
+
+  if (!name || name.split(' ').length > 20) return null;
+  const certification: ParsedCertification = { name: name.slice(0, 150) };
+  if (issuer) certification.issuer = issuer.slice(0, 150);
+  if (year !== undefined) certification.year = year;
+  return certification;
+}
+
+function certificationLines(lines: string[], max: number): string[] {
+  const items: string[] = [];
+  const startWord =
+    /\b(?:certif\w*|license|licen[cs]e|architect|engineer|professional|practitioner|administrator|specialty)\b/i;
+  for (const raw of lines) {
+    const line = collapse(raw.trim());
+    if (!line) continue;
+    const bulleted = hasBullet(line);
+    const text = collapse(stripBullet(line));
+    if (bulleted || items.length === 0 || startWord.test(text)) {
+      items.push(text);
+    } else {
+      items[items.length - 1] += ` ${text}`;
+    }
+    if (items.length > max) break;
+  }
+  return items.filter(Boolean).slice(0, max);
+}
+
 function parseCertifications(lines: string[]): ParsedCertification[] {
   const out: ParsedCertification[] = [];
-  for (const item of parseBulletLines(lines, RESUME_LIMITS.CERTIFICATIONS_MAX)) {
-    const dates = splitDateTail(item);
-    const text = dates?.head ?? item;
-    const [name, issuer] = text.split(/\s+[|\u2013\u2014]\s+|\s+-\s+/).map((part) => collapse(part));
-    if (!name || name.split(' ').length > 15) continue;
-    const certification: ParsedCertification = { name: name.slice(0, 150) };
-    if (issuer) certification.issuer = issuer.slice(0, 150);
-    if (dates?.range.startYear) certification.year = dates.range.endYear ?? dates.range.startYear;
-    out.push(certification);
+  for (const item of certificationLines(lines, RESUME_LIMITS.CERTIFICATIONS_MAX)) {
+    const certification = parseCertificationLine(item);
+    if (certification) out.push(certification);
   }
   return out;
 }
@@ -1796,7 +1901,7 @@ export function parseResumeText(input: string): ParsedResume {
   const sections = splitSections(lines);
 
   const result: ParsedResume = {
-    education: preferRicher(parseEducation(sections.education), twoColumnEducation(sections.education), (entry) => entry.institution),
+    education: preferEducation(parseEducation(sections.education), twoColumnEducation(sections.education)),
     experience: preferRicher(parseExperience(sections.experience), twoColumnExperience(sections.experience), (entry) => `${entry.organisation}|${entry.title}`),
     skills: parseSkills(sections.skills),
     languages: parseLanguages(sections.languages),

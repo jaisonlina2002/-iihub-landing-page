@@ -51,6 +51,8 @@ export interface ProfileCertification {
 export interface ProfileSnapshot {
   bio: string | null;
   location: string | null;
+  linkedin: string | null;
+  portfolio: string | null;
   skills: string[];
   languages: { language: string; level: string }[];
   certifications: ProfileCertification[];
@@ -64,6 +66,8 @@ export type ExperienceData = Omit<ProfileExperienceRow, 'id'>;
 export interface ResumeSyncPlan {
   bio?: string;
   location?: string;
+  linkedin?: string;
+  portfolio?: string;
   skills?: string[];
   languages?: { language: string; level: string }[];
   certifications?: ProfileCertification[];
@@ -97,6 +101,7 @@ export const SYNC_LIMITS = {
   CERTIFICATIONS: 20,
   ABOUT: 3000,
   LOCATION: 150,
+  URL: 2000,
   INSTITUTION: 200,
   ORGANISATION: 200,
   TITLE: 150,
@@ -213,7 +218,7 @@ const educationLooksGlued = (row: EducationData, data: EducationData) =>
 const experienceLooksGlued = (row: ExperienceData, data: ExperienceData) =>
   norm(row.organisationName) !== norm(data.organisationName) || norm(row.title) !== norm(data.title);
 
-interface SectionPlan<Row extends { id: string }, Data> {
+interface SectionPlan<Data> {
   remove: string[];
   update: { id: string; data: Data }[];
   create: Data[];
@@ -235,8 +240,8 @@ function planSection<Row extends { id: string } & Data, Data>(
     glued: (row: Data, data: Data) => boolean;
     max: number;
   },
-): SectionPlan<Row, Data> {
-  const plan: SectionPlan<Row, Data> = { remove: [], update: [], create: [], added: 0, removed: 0, corrected: 0, skipped: 0, total: 0 };
+): SectionPlan<Data> {
+  const plan: SectionPlan<Data> = { remove: [], update: [], create: [], added: 0, removed: 0, corrected: 0, skipped: 0, total: 0 };
   const fromPrevious = (row: Row) => previous.some((data) => rules.same(row, data));
   const claimed = new Set<string>();
 
@@ -337,6 +342,19 @@ export function planResumeSync(
     summary.details += 1;
   }
 
+  const linkedin = next.linkedin?.trim().slice(0, SYNC_LIMITS.URL);
+  if (linkedin && norm(linkedin) !== norm(current.linkedin) &&
+      (!current.linkedin?.trim() || (previous?.linkedin && norm(previous.linkedin) === norm(current.linkedin)))) {
+    plan.linkedin = linkedin;
+    summary.details += 1;
+  }
+  const portfolio = next.portfolio?.trim().slice(0, SYNC_LIMITS.URL);
+  if (portfolio && norm(portfolio) !== norm(current.portfolio) &&
+      (!current.portfolio?.trim() || (previous?.portfolio && norm(previous.portfolio) === norm(current.portfolio)))) {
+    plan.portfolio = portfolio;
+    summary.details += 1;
+  }
+
   // Skills: drop the previous resume's skills the new one no longer lists,
   // keep the person's own, then add the resume's in its order up to the cap.
   const incomingSkills = (next.skills ?? [])
@@ -403,7 +421,7 @@ export function planResumeSync(
 /** Whether the plan changes anything at all. */
 export function planChangesProfile(plan: ResumeSyncPlan): boolean {
   return (
-    plan.bio !== undefined || plan.location !== undefined || plan.skills !== undefined ||
+    plan.bio !== undefined || plan.location !== undefined || plan.linkedin !== undefined || plan.portfolio !== undefined || plan.skills !== undefined ||
     plan.languages !== undefined || plan.certifications !== undefined ||
     plan.education.remove.length + plan.education.update.length + plan.education.create.length > 0 ||
     plan.experience.remove.length + plan.experience.update.length + plan.experience.create.length > 0
