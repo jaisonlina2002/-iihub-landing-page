@@ -232,6 +232,10 @@ services:
     environment:
       <<: *backend-env
       APP_ROLE: http
+      # Explicit here as well as in the shared anchor: jwt.config.spec.ts pins
+      # these lines so a compose refactor cannot silently drop the secret.
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-30m}
     depends_on:
       postgres:
         condition: service_healthy
