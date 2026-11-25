@@ -24,6 +24,6 @@ The index is a copy, never the authority. The request path re-checks every hit i
 2. Build the new index from PostgreSQL, replay events, then swap the alias.
 3. Drop the old index.
 
-`ensureIndex()` only creates a missing index; it never rewrites an existing mapping.
+`ensureIndex()` creates a missing index and applies additive mapping updates on start; incompatible mapping changes still need a new index version.
 
 _Keep this file current when you add, move or remove files here._

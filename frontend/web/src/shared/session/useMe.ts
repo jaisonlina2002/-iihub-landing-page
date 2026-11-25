@@ -7,6 +7,8 @@ import { getProfileSetup, type ProfileSetupData } from '@/features/profile/api/p
 import { PROFILE_UPDATED_EVENT } from '../../features/profile/components/profileEvents';
 import { displayMessage } from '@shared/api/user-message';
 
+import { setSignedInHint } from './signedInHint';
+
 /** The signed-in person's profile, loaded once per screen. */
 export function useMe() {
   const [me, setMe] = useState<ProfileSetupData | null>(null);
@@ -16,7 +18,14 @@ export function useMe() {
     let cancelled = false;
     const load = () =>
       getProfileSetup()
-        .then((d) => !cancelled && (setMe(d), setError(null)))
+        .then((d) => {
+          // Signed in: lets the guest pages send this browser to the feed later.
+          setSignedInHint(true);
+          if (!cancelled) {
+            setMe(d);
+            setError(null);
+          }
+        })
         .catch((e: unknown) => {
           if (!cancelled) setError(displayMessage(e, 'Something went wrong.'));
         });

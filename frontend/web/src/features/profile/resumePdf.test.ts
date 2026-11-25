@@ -1,5 +1,5 @@
 import type { ProfileSetupData } from './api/profileSetup';
-import { RESUME_TEMPLATES, buildResumeData, pdfSafe, resumeFileName } from './resumePdf';
+import { RESUME_TEMPLATES, buildResumeData, exportBlocker, pdfSafe, resumeFileName } from './resumePdf';
 
 const empty = { month: '', year: '' };
 const me: ProfileSetupData = {
@@ -81,6 +81,18 @@ describe('resume data', () => {
   it('names the file after the person and the template', () => {
     expect(resumeFileName('asha', 'modern')).toBe('asha-resume-modern.pdf');
     expect(resumeFileName('', 'bold')).toBe('my-resume-bold.pdf');
+  });
+});
+
+describe('export minimum', () => {
+  it('allows export once any section a CV prints has content', () => {
+    expect(exportBlocker(me)).toBeNull();
+    const bare = { ...me, about: ' ', education: [], experience: [], skills: [] };
+    expect(exportBlocker(bare)).toMatch(/Add experience, education, skills or an About text/);
+    expect(exportBlocker({ ...bare, skills: ['Python'] })).toBeNull();
+    expect(exportBlocker({ ...bare, about: 'Builds robots.' })).toBeNull();
+    expect(exportBlocker({ ...bare, education: me.education.slice(0, 1) })).toBeNull();
+    expect(exportBlocker({ ...bare, experience: me.experience })).toBeNull();
   });
 });
 

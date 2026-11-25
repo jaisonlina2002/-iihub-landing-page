@@ -1,6 +1,6 @@
 # workflows
 
-The two GitHub Actions workflows. Both run on the I2HUB self-hosted runner, so they use no GitHub minutes.
+The three GitHub Actions workflows. Both run on the I2HUB self-hosted runner, so they use no GitHub minutes.
 
 ## What is inside
 
@@ -8,6 +8,7 @@ The two GitHub Actions workflows. Both run on the I2HUB self-hosted runner, so t
 |---|---|
 | `ci.yml` | CI for main, development and milestone-* (and by hand for any branch). One job, first come first served. Checks what changed since the branch's last green run (scripts/ci-plan.py): only the parts and tests that need it, the full suite when a change affects everything. Every run: secret scan (gitleaks, .gitleaks.toml) and dependency vulnerabilities (npm audit, high and critical). A failing part does not stop the others. |
 | `deploy.yml` | Deploy to staging, by hand, from development only, and only for a commit that passed CI. Builds (or reuses) the images, scans them (Trivy: high and critical with a fix stop the deploy; accepted risks in .trivyignore), deploys over SSH, then smoke-tests the live site from outside. |
+| `playwright-smoke.yml` | Manual Playwright smoke against live staging from the self-hosted runner. Public pages, plus signed-in bell/notifications/network/search/settings when the `STAGING_SMOKE_EMAIL` / `STAGING_SMOKE_PASSWORD` secrets are set. |
 
 
 _Keep this file current when you add, move or remove files here._

@@ -20,8 +20,18 @@ const baseForm: ProfileForm = {
   portfolio: '',
 };
 
-function Harness({ initialSkills = [] }: { initialSkills?: string[] }) {
-  const [form, setForm] = useState<ProfileForm>({ ...baseForm, skills: initialSkills });
+function Harness({
+  initialSkills = [],
+  initialCertifications = [],
+}: {
+  initialSkills?: string[];
+  initialCertifications?: ProfileForm["certifications"];
+}) {
+  const [form, setForm] = useState<ProfileForm>({
+    ...baseForm,
+    skills: initialSkills,
+    certifications: initialCertifications,
+  });
   const [errors, setErrors] = useState<FormErrors>({});
 
   return (
@@ -108,5 +118,32 @@ describe('profile setup skills', () => {
     fireEvent.keyDown(skillInput(), { key: 'Enter' });
 
     expect(screen.getByText('You have already added this skill.')).toBeInTheDocument();
+  });
+
+  it('shows imported certifications and lets them be edited or removed', () => {
+    render(
+      <Harness
+        initialCertifications={[
+          {
+            name: 'AWS Certified Solutions Architect - Associate',
+            issuer: 'AWS',
+            year: '2023',
+            credentialUrl: '',
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByLabelText('Certification 1 name')).toHaveValue(
+      'AWS Certified Solutions Architect - Associate',
+    );
+    expect(screen.getByLabelText('Certification 1 issuer')).toHaveValue('AWS');
+    fireEvent.change(screen.getByLabelText('Certification 1 year'), {
+      target: { value: '2024' },
+    });
+    expect(screen.getByLabelText('Certification 1 year')).toHaveValue('2024');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove certification 1' }));
+    expect(screen.queryByLabelText('Certification 1 name')).toBeNull();
   });
 });

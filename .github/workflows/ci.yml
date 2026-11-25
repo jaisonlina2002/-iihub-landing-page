@@ -63,6 +63,11 @@ on:
         description: Run every check and the full test suites (ignore what changed)
         type: boolean
         default: false
+      workers:
+        description: Backend Jest workers for a full run (use 1 for the single-worker Sprint 6 check)
+        type: choice
+        options: ['2', '1']
+        default: '2'
 
 # Per branch: the run in progress always finishes, and only the NEWEST push
 # waits behind it. A push made while an older run of the same branch is still
@@ -252,14 +257,16 @@ jobs:
           # holds more than 1.5 GB between test files is restarted, the usual
           # cause of the old "heap out of memory" crashes (M2-6-14B). If a run
           # still runs out of memory, it is repeated once with 1 worker.
+          # A manual full run can force 1 worker with the `workers` input
+          # (Sprint 6 single-worker verification).
           NODE_OPTIONS: "--max-old-space-size=2560"
-          JEST_WORKERS: "2"
+          JEST_WORKERS: ${{ inputs.workers || '2' }}
           PLAN: ${{ steps.decide.outputs.backend }}
         run: |
           set -o pipefail
           jest_run() { # extra args...
             local workers
-            for workers in 2 1; do
+            for workers in "${JEST_WORKERS}" 1; do
               npm test -- "$@" --maxWorkers=$workers --workerIdleMemoryLimit=1536MB 2>&1 | tee "$RUNNER_TEMP/jest.log" && return 0
               # Only real out-of-memory signs. "A worker process has failed to exit"
               # is printed after ordinary test failures too and must not hide them.

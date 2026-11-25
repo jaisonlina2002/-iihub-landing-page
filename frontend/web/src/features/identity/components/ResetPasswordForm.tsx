@@ -6,6 +6,7 @@ import { useState, type FormEvent } from 'react';
 import AuthAnimation from './AuthAnimation';
 import AuthSplitShell, { Accent } from './AuthSplitShell';
 import { Field, StrengthMeter } from './AuthField';
+import BackButton from '@/shared/ui/BackButton';
 import {
   sanitizeResetError,
   validateNewPassword,
@@ -145,6 +146,9 @@ export default function ResetPasswordForm({
       footerLinkLabel="Request another"
       footerLinkHref={forgotHref}
     >
+      <div className="mb-2">
+        <BackButton fallback={forgotHref || "/login"} />
+      </div>
       <form
         noValidate
         aria-busy={submitting}

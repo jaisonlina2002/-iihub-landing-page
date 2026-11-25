@@ -1,5 +1,7 @@
 import axios, { type AxiosInstance } from 'axios';
 
+import { setSignedInHint } from '@/shared/session/signedInHint';
+
 import { refreshSessionOnce } from './sessionRefresh';
 import {
   GENERIC_MESSAGE,
@@ -204,7 +206,10 @@ export function createApiClient(
       if (axios.isAxiosError(error) && error.response?.status === 401 && error.config) {
         const config = error.config as typeof error.config & { __retried?: boolean };
         const url = config.url ?? '';
-        if (!config.__retried && !url.startsWith('/api/auth/')) {
+        // Platform admins have their own short-lived cookie and no user session
+        // to refresh. A 401 there means the admin door expired: show the login
+        // screen instead of firing a user refresh that cannot help.
+        if (!config.__retried && !url.startsWith('/api/auth/') && !url.startsWith('/api/platform/')) {
           config.__retried = true;
           if (await refreshSession()) {
             try {
@@ -213,6 +218,8 @@ export function createApiClient(
               return Promise.reject(toApiError(retryError, baseURL));
             }
           }
+          // The session is gone: the guest pages stop asking the API about it.
+          setSignedInHint(false);
         }
       }
       return Promise.reject(toApiError(error, baseURL));

@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, Optional } from '@nestjs/common';
 import {
   AckPolicy,
   DeliverPolicy,
@@ -14,6 +14,7 @@ import { runsBackgroundWork } from '../../../libs/common/app-role';
 import { EVENT_STREAM } from '../../../libs/contracts/events';
 import { SearchMetricsService } from '../../../libs/metrics/search-metrics.service';
 import { OpenSearchClient } from '../../../libs/search/opensearch.client';
+import { SearchDlqService } from './search-dlq.service';
 import { SearchIndexService } from './search-index.service';
 
 export const SEARCH_INDEXER_CONSUMER = 'search-indexer';
@@ -70,6 +71,7 @@ export class SearchIndexerWorker implements OnApplicationBootstrap, OnModuleDest
     private readonly index: SearchIndexService,
     private readonly metrics: SearchMetricsService,
     private readonly client: OpenSearchClient,
+    @Optional() private readonly dlq?: SearchDlqService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -118,12 +120,29 @@ export class SearchIndexerWorker implements OnApplicationBootstrap, OnModuleDest
       if (result.deleted > 0) this.metrics.recordIndex('deleted', result.deleted, lagSeconds);
       if (result.ignored > 0) this.metrics.recordIndex('ignored', result.ignored, lagSeconds);
     } catch (error) {
+      const message = error instanceof Error ? error.message : 'unknown';
       this.metrics.recordIndex('failed', parsed.length);
-      this.logger.warn(`search.indexer.batch.failed ${error instanceof Error ? error.message : 'unknown'}`);
+      this.logger.warn(`search.indexer.batch.failed ${message}`);
       for (const event of parsed) {
         if (event.message.info.deliveryCount >= SEARCH_INDEXER_MAX_DELIVER) {
-          event.message.term('search-index-failed');
-          this.logger.error(`search.indexer.event.dead subject=${event.subject}`);
+          try {
+            if (this.dlq) {
+              await this.dlq.enqueue({
+                subject: event.subject,
+                payload: { subject: event.subject, payload: event.payload, occurredAt: event.occurredAt },
+                error: message,
+                attempts: event.message.info.deliveryCount,
+              });
+              event.message.ack();
+            } else {
+              event.message.term('search-index-failed');
+              this.logger.error(`search.indexer.event.dead subject=${event.subject}`);
+            }
+          } catch (dlqError) {
+            const dlqMessage = dlqError instanceof Error ? dlqError.message : 'unknown';
+            this.logger.warn(`search.dlq.enqueue_failed subject=${event.subject} error=${dlqMessage}`);
+            event.message.nak(SEARCH_INDEXER_RETRY_MS);
+          }
         } else {
           event.message.nak(SEARCH_INDEXER_RETRY_MS);
         }

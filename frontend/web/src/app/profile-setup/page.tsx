@@ -17,7 +17,7 @@ import {
   validateEducation,
   validateExperience,
 } from "@/features/profile/entries";
-import { describeFilled, mergeResume } from "@/features/profile/resume";
+import { describeApplied } from "@/features/profile/resume";
 import {
   checkUsername,
   getProfileSetup,
@@ -29,8 +29,10 @@ import {
 } from "@/features/profile/api/profileSetup";
 import { isValidUrl, usernameRegex } from "@shared/validation/profileSetup";
 import { fromSetup } from "./fromSetup";
+import { announceProfileUpdated } from "@/features/profile/components/profileEvents";
 import ProfilePreview from "./ProfilePreview";
 import StepAbout, { type UsernameStatus } from "./StepAbout";
+import ResumeReview from "./ResumeReview";
 import StepBackground from "./StepBackground";
 import StepSkills from "./StepSkills";
 import type { ResumeOutcome } from "./ResumeUpload";
@@ -151,6 +153,7 @@ export default function ProfileSetupPage() {
   const [avatarTouched, setAvatarTouched] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [storedResume, setStoredResume] = useState<StoredResume | null>(null);
+  const [reviewReloadKey, setReviewReloadKey] = useState(0);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const avatarInput = useRef<HTMLInputElement>(null);
 
@@ -158,6 +161,8 @@ export default function ProfileSetupPage() {
   const previewMode = useRef(false);
   // False until the saved answers have been read, so the form never shows empty and then fills in.
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   // The latest form, for handlers that run after an await.
   const formRef = useRef(form);
   formRef.current = form;
@@ -172,6 +177,21 @@ export default function ProfileSetupPage() {
       const next = { ...current };
       delete next[key];
       return next;
+    });
+  }
+
+  function applyProfile(data: Parameters<typeof fromSetup>[0]) {
+    const saved = fromSetup(data);
+    patch({
+      location: saved.location,
+      about: saved.about,
+      linkedin: saved.linkedin,
+      portfolio: saved.portfolio,
+      skills: saved.skills,
+      languages: saved.languages,
+      certifications: saved.certifications,
+      education: saved.education,
+      experience: saved.experience,
     });
   }
 
@@ -205,7 +225,7 @@ export default function ProfileSetupPage() {
 
     async function loadSaved() {
       try {
-        const data = await getProfileSetup();
+        const data = await getProfileSetup({ timeoutMs: 15_000, requireComplete: true });
         if (cancelled) return;
         setForm(fromSetup(data));
         setSavedUsername(data.username);
@@ -215,10 +235,13 @@ export default function ProfileSetupPage() {
         } catch {
           // Storage blocked: stay on step 1.
         }
-      } catch {
-        // First visit or not signed in yet: start with an empty form.
+      } catch (error) {
+        if (cancelled) return;
+        setLoadError(displayMessage(error, "Could not load your profile. Please try again."));
+        setLoaded(true);
+        return;
       }
-      // The saved answers are in (or there are none): the form replaces its skeleton.
+      // The saved answers are in: the form replaces its skeleton.
       if (!cancelled) setLoaded(true);
       try {
         const stored = await getStoredResume();
@@ -232,7 +255,7 @@ export default function ProfileSetupPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadAttempt]);
 
   // Live username availability check (waits 500ms after typing stops).
   useEffect(() => {
@@ -290,35 +313,19 @@ export default function ProfileSetupPage() {
     setAvatarError(null);
   }
 
-  // Reads the resume and fills the form from it. Whatever the resume says is
-  // written over the resume-derived sections (education, experience, skills,
-  // languages and its about/contact fields), so re-uploading is idempotent.
-  // Nothing is saved until they continue.
-  async function handleResume(file: File): Promise<ResumeOutcome> {
-    const parsed = await uploadResume(file);
-    setStoredResume(parsed.file);
-    const result = mergeResume(formRef.current, parsed);
-    patch({
-      location: result.next.location,
-      about: result.next.about,
-      linkedin: result.next.linkedin,
-      portfolio: result.next.portfolio,
-      skills: result.next.skills,
-      languages:
-        result.next.languages.length > 0
-          ? result.next.languages
-          : [{ name: "", level: "Conversational" }],
-      education:
-        result.next.education.length > 0
-          ? result.next.education
-          : [emptyEducation()],
-      experience:
-        result.next.experience.length > 0
-          ? result.next.experience
-          : [emptyExperience()],
-    });
+  // The server saves what the resume contains to the profile and answers with
+  // the saved profile; the sections it fills are reloaded from it, so the next
+  // step save keeps the saved rows (by id) instead of adding them twice. Fields
+  // a resume never fills (username, photo, personas, date of birth) keep what
+  // is typed here.
+  async function handleResume(file: File, options: { onUploaded: () => void }): Promise<ResumeOutcome> {
+    const result = await uploadResume(file, options);
+    setStoredResume(result.file);
+    applyProfile(result.profile);
+    setReviewReloadKey((current) => current + 1);
     setErrors({});
-    return { summary: describeFilled(result.filled), total: result.total };
+    announceProfileUpdated();
+    return { summary: describeApplied(result.applied) };
   }
 
   async function removeResume() {
@@ -409,6 +416,7 @@ export default function ProfileSetupPage() {
     return {
       skills: form.skills,
       languages: form.languages.filter((language) => language.name.trim() !== ""),
+      certifications: form.certifications,
       linkedin: form.linkedin.trim(),
       portfolio: form.portfolio.trim(),
     };
@@ -453,6 +461,7 @@ export default function ProfileSetupPage() {
           ...current,
           skills: fresh.skills,
           languages: fresh.languages,
+          certifications: fresh.certifications,
           linkedin: fresh.linkedin,
           portfolio: fresh.portfolio,
         };
@@ -509,7 +518,7 @@ export default function ProfileSetupPage() {
     const saved = await saveStep(step);
     if (!saved || previewMode.current) return;
     rememberStep(null);
-    router.push("/feed");
+    router.replace("/feed");
   }
 
   async function finishSetup() {
@@ -518,7 +527,7 @@ export default function ProfileSetupPage() {
     const saved = await saveStep(3);
     if (!saved || previewMode.current) return;
     rememberStep(null);
-    router.push("/feed");
+    router.replace("/feed");
   }
 
   /* ---------------------------------------------------------- preview */
@@ -612,6 +621,17 @@ export default function ProfileSetupPage() {
 
       {!loaded ? (
         <SetupSkeleton />
+      ) : loadError ? (
+        <section className="relative mt-6 rounded-xl bg-white p-5 text-sm text-rose-700">
+          <p role="alert">{loadError} Your saved profile was not changed.</p>
+          <button type="button" className="mt-3 font-bold text-indigo-700" onClick={() => {
+            setLoadError(null);
+            setLoaded(false);
+            setLoadAttempt((attempt) => attempt + 1);
+          }}>
+            Try again
+          </button>
+        </section>
       ) : (
       <div className="relative mt-0 grid min-w-0 flex-1 grid-cols-1 max-sm:grid-rows-1 gap-4 sm:mt-4 sm:gap-6 lg:min-h-0 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)]">
         <ProfilePreview
@@ -688,6 +708,7 @@ export default function ProfileSetupPage() {
           <div className="min-w-0 pb-2 max-sm:flex-1 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overflow-x-hidden lg:pr-3">
             <div key={step} className={direction === "fwd" ? "ps-fwd" : "ps-back"}>
               {step === 1 && (
+                <>
                 <StepAbout
                   form={form}
                   patch={patch}
@@ -706,6 +727,11 @@ export default function ProfileSetupPage() {
                   storedResume={storedResume}
                   onRemoveResume={removeResume}
                 />
+                <ResumeReview
+                  reloadKey={reviewReloadKey}
+                  onProfileChanged={(profile) => applyProfile(profile)}
+                />
+                </>
               )}
               {step === 2 && (
                 <StepBackground

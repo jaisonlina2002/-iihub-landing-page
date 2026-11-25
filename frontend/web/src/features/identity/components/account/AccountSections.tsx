@@ -9,12 +9,14 @@ import { useEffect, useRef, useState } from "react";
 import ExportResumeDialog from "@/features/profile/components/ExportResumeDialog";
 import Glyph from "@/shared/ui/Glyph";
 import { ICON } from "@/shared/ui/icons";
-import { ACCOUNT_UPDATED_EVENT, announceProfileUpdated } from "@/features/profile/components/profileEvents";
+import { ACCOUNT_UPDATED_EVENT, PROFILE_UPDATED_EVENT, announceProfileUpdated } from "@/features/profile/components/profileEvents";
+import { exportBlocker } from "@/features/profile/resumePdf";
 import { changePassword, getAccountDetails, type AccountDetails } from "@/features/identity/api/account";
 import { displayMessage } from "@shared/api/user-message";
 import { forgotPassword } from "@/features/identity/api/auth";
 import { validateNewPassword } from "@shared/validation/auth";
-import { applyResumeToProfile } from "@/features/profile/applyResume";
+import { RESUME_ACCEPT, describeApplied, validateResumeFile } from "@/features/profile/resume";
+import ResumeUploadStatus, { isUploadBusy, type ResumeUploadStage } from "@/features/profile/components/ResumeUploadStatus";
 import {
   RESUME_DOWNLOAD_URL,
   deleteStoredResume,
@@ -321,23 +323,31 @@ export function SecurityCard({ email, checks, hasPassword = true }: { email: str
   );
 }
 
-const RESUME_MAX_BYTES = 5 * 1024 * 1024;
-const RESUME_TYPES = /\.(pdf|docx|txt)$/i;
-
-/** The resume card. In the profile panel an upload also fills the profile's gaps from the file. */
+/**
+ * The resume card. An upload is read and saved to the profile in one step (no
+ * review screen); the card shows uploading, reading, then success or an error
+ * with Retry, and the profile sections refresh in place.
+ */
 export function ResumeCard({ compact = false, fullName = "" }: { compact?: boolean; fullName?: string }) {
   const [file, setFile] = useState<StoredResume | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState<ResumeUploadStage>({ kind: "idle" });
+  // The file to send again when Retry is pressed after a failure.
+  const lastFile = useRef<File | null>(null);
+  const busy = isUploadBusy(stage);
   // A file is being dragged over the drop area.
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const uploading = useRef(false);
   // The Copilot card can be closed; a slim row brings it back.
   const [closed, setClosed] = useState(false);
   // The template picker (Export CV / PDF) and the profile data it needs.
   const [exportOpen, setExportOpen] = useState(false);
   const [setup, setSetup] = useState<ProfileSetupData | null>(null);
+  // The profile the Export button is judged on: read on open and after every
+  // profile save, so the button never waits for a click that it disables.
+  const [setupState, setSetupState] = useState<"loading" | "ready" | "error">("loading");
+  const [preparingExport, setPreparingExport] = useState(false);
   // The AI readiness score: null until the person asks for it, then computed
   // from the parsed resume and profile — never a hardcoded number.
   const [match, setMatch] = useState<number | null>(null);
@@ -348,39 +358,77 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
     let cancelled = false;
     getStoredResume()
       .then((f) => !cancelled && setFile(f))
-      .catch(() => !cancelled && setFile(null));
+      .catch(() => {
+        if (!cancelled) {
+          setFile(null);
+          setError("Could not load your saved resume. Refresh the page to try again.");
+        }
+      });
     return () => {
       cancelled = true;
     };
   }, []);
 
+  useEffect(() => {
+    void reloadSetup();
+    const onUpdated = () => void reloadSetup();
+    window.addEventListener(PROFILE_UPDATED_EVENT, onUpdated);
+    return () => window.removeEventListener(PROFILE_UPDATED_EVENT, onUpdated);
+    // reloadSetup only uses state setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function remove() {
     setError(null);
-    setNotice(null);
     try {
       await deleteStoredResume();
       setFile(null);
+      setStage({ kind: "idle" });
     } catch {
       setError("Could not remove the resume. Try again.");
     }
   }
 
-  async function ensureSetup(): Promise<ProfileSetupData | null> {
-    if (setup) return setup;
+  /** Always reads the saved profile again; null when it could not be read. */
+  async function reloadSetup(): Promise<ProfileSetupData | null> {
     try {
       const loaded = await getProfileSetup();
       setSetup(loaded);
+      setSetupState("ready");
       return loaded;
     } catch {
-      // The picker still opens / the score reads the resume alone.
+      setSetupState((current) => (current === "ready" ? current : "error"));
       return null;
     }
   }
 
+  async function ensureSetup(): Promise<ProfileSetupData | null> {
+    if (setup) return setup;
+    // The score reads the resume alone when the profile cannot be read.
+    return reloadSetup();
+  }
+
+  /** Opens the template picker on the freshly saved profile, or says why it cannot. */
   async function openTemplates() {
+    if (preparingExport) return;
     setTool(null);
-    setExportOpen(true);
-    await ensureSetup();
+    setError(null);
+    setPreparingExport(true);
+    try {
+      const loaded = await reloadSetup();
+      if (!loaded) {
+        setError("Could not load your profile to export it. Try again.");
+        return;
+      }
+      const blocker = exportBlocker(loaded);
+      if (blocker) {
+        setError(blocker);
+        return;
+      }
+      setExportOpen(true);
+    } finally {
+      setPreparingExport(false);
+    }
   }
 
   /**
@@ -410,42 +458,38 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
   }
 
   async function upload(chosen: File | undefined) {
-    if (!chosen) return;
+    if (!chosen || uploading.current) return;
     setError(null);
-    setNotice(null);
     setTool(null);
-    if (!RESUME_TYPES.test(chosen.name)) {
-      setError("Upload a PDF, Word (.docx) or text (.txt) file.");
-    } else if (chosen.size > RESUME_MAX_BYTES) {
-      setError("That file is larger than 5 MB.");
-    } else {
-      setBusy(true);
-      try {
-        const result = await uploadResume(chosen);
-        setFile(result.file);
-        // The file is saved. Now put what it says into the profile, replacing what an older resume filled.
-        try {
-          const applied = await applyResumeToProfile(result);
-          if (applied.added) announceProfileUpdated();
-          setNotice(
-            applied.added
-              ? `Profile updated from your resume: ${applied.added}.`
-              : "Resume saved. Your profile now matches what it lists.",
-          );
-          if (applied.failed.length > 0) {
-            setError(`Resume saved, but ${applied.failed.join(" and ")} could not be added. Use Edit to add them.`);
-          }
-        } catch {
-          setNotice("Resume saved.");
-          setError("We could not read your profile to add details from it. Use Edit to add them.");
-        }
-      } catch (e) {
-        setError(displayMessage(e, "Could not upload the resume. Try again."));
-      } finally {
-        setBusy(false);
+    uploading.current = true;
+    lastFile.current = chosen;
+    setStage({ kind: "uploading", name: chosen.name });
+    try {
+      const problem = await validateResumeFile(chosen);
+      if (problem) {
+        // A file that can never pass is not offered for retry.
+        setStage({ kind: "error", message: problem, canRetry: false });
+        return;
       }
+      const result = await uploadResume(chosen, {
+        onUploaded: () => setStage({ kind: "reading", name: chosen.name }),
+      });
+      setFile(result.file);
+      // The saved profile comes back with the upload: no second request, and
+      // every other view (the six profile sections) reloads in place.
+      setSetup(result.profile);
+      setSetupState("ready");
+      setMatch(null);
+      announceProfileUpdated();
+      setStage({ kind: "success", name: chosen.name, summary: describeApplied(result.applied) });
+    } catch (e) {
+      setStage({ kind: "error", message: displayMessage(e, "Could not upload the resume. Try again."), canRetry: true });
+      // The file may have been kept even when the profile could not be saved.
+      void getStoredResume().then((stored) => setFile(stored)).catch(() => undefined);
+    } finally {
+      uploading.current = false;
+      if (picker.current) picker.current.value = "";
     }
-    if (picker.current) picker.current.value = "";
   }
 
   if (file === undefined) return null;
@@ -453,7 +497,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
     <input
       ref={picker}
       type="file"
-      accept=".pdf,.docx,.txt"
+      accept={RESUME_ACCEPT}
       id="resume-file"
       aria-label={file ? "Replace resume" : "Upload resume"}
       disabled={busy}
@@ -546,6 +590,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
             <button
               type="button"
               onClick={remove}
+              disabled={busy}
               className="cursor-pointer text-xs font-bold text-rose-600 hover:text-rose-800"
             >
               Remove
@@ -559,7 +604,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
         <li>
           <label
             htmlFor="resume-file"
-            title="Empty parts of your profile are filled from the file"
+            title="Upload a PDF or DOCX resume (up to 5 MB). What it contains is added to your profile."
             onDragOver={(e) => {
               e.preventDefault();
               setDragging(true);
@@ -579,16 +624,18 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
             </span>
             <span className="min-w-0">
               <span className="block text-sm font-bold text-[#0F172A]">
-                {busy ? "Reading your resume…" : dragging ? "Drop it here" : file ? "Upload New Resume" : "Upload resume"}
+                {stage.kind === "uploading" ? "Uploading your resume..." : stage.kind === "reading" ? "Reading your resume..." : dragging ? "Drop it here" : file ? "Upload New Resume" : "Upload resume"}
               </span>
-              <span className="block text-xs text-slate-500">PDF, DOCX up to 5MB</span>
+              <span className="block text-xs text-slate-500">PDF or DOCX up to 5MB</span>
             </span>
           </label>
         </li>
         <li>
           <button
             type="button"
-            disabled={!file && !setup}
+            disabled={preparingExport || setupState === "loading" || (setup !== null && exportBlocker(setup) !== null)}
+            aria-busy={preparingExport || setupState === "loading"}
+            title={setup ? exportBlocker(setup) ?? undefined : undefined}
             onClick={() => void openTemplates()}
             className="flex w-full cursor-pointer items-center gap-3 rounded-xl bg-[#0F172A] px-3 py-3 text-left shadow-sm transition-colors hover:bg-[#1E293B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-not-allowed disabled:opacity-60"
           >
@@ -597,7 +644,13 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-bold text-white">Export CV / PDF</span>
-              <span className="block text-xs text-slate-300">Choose 3 smart templates</span>
+              <span className="block text-xs text-slate-300">
+                {preparingExport || setupState === "loading"
+                  ? "Loading your profile…"
+                  : setup && exportBlocker(setup)
+                    ? "Add experience, education, skills or About first"
+                    : "Choose 3 smart templates"}
+              </span>
             </span>
           </button>
         </li>
@@ -644,12 +697,12 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
         </li>
       </ul>
 
-      {tool ? <p role="status" className="text-xs font-medium text-slate-600">{tool}</p> : null}
-      {notice ? (
-        <p role="status" className="flex items-start gap-1.5 text-xs font-medium text-emerald-700">
-          <Glyph d={ICON.check} className="mt-px h-3.5 w-3.5 shrink-0" /> {notice}
-        </p>
-      ) : null}
+      <ResumeUploadStatus
+        stage={stage}
+        onRetry={() => void upload(lastFile.current ?? undefined)}
+        onDismiss={() => setStage({ kind: "idle" })}
+      />
+
       {error ? <p role="alert" className="text-xs font-medium text-rose-600">{error}</p> : null}
 
       {exportOpen && setup ? (

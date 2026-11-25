@@ -8,7 +8,7 @@ Images people upload (profile photos, covers, logos, post images): storage, sign
 |---|---|
 | `envelope-crypto.ts` | Exports `ENVELOPE_MAGIC`, `ENVELOPE_VERSION`, `DEFAULT_CHUNK_SIZE`, `EnvelopeFormatError`, `createEncryptStream`... |
 | `image-processing.ts` | `ImageRejectedError`: `configureSharp()` |
-| `image-processor.ts` | The sandbox boundary: `LocalImageProcessor`, `RemoteImageProcessor`, and `createProcessorServer()` (the processor container: POST /process for images, POST /resume-text for resumes). |
+| `image-processor.ts` | The sandbox boundary: `LocalImageProcessor`, `RemoteImageProcessor`, and `createProcessorServer()` (POST /process for images; bounded POST /resume-text delegates to a child process). |
 | `key-provider.ts` | `KeyProviderUnavailableError`: `idOf()`, `wrap()`, `unwrap()` |
 | `media-assets.service.ts` | Logic for media assets. `MediaAssetsService`: `upload()`, `get()`, `setAltText()`, `remove()`, `resolveOwnedUrl()`, `assetIdFromUrl()`... |
 | `media-layout.ts` | The media folder layout. |

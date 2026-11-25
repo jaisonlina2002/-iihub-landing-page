@@ -20,7 +20,10 @@ Page /profile-setup: the step-by-step profile set-up after sign-up, and the form
 | `skillCatalog.ts` | The skill catalogue behind the profile setup and profile editor. |
 | `ui.tsx` | Shared look of the profile setup fields. |
 
-Tests: 2 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
+Tests: 4 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
+
+If the saved profile cannot be loaded, setup blocks editing until it is retried
+successfully. Resume uploads cannot overlap while a file is being read.
 
 
 _Keep this file current when you add, move or remove files here._

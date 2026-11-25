@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Phase 1 skeleton in this branch. No data has been indexed; the request path still uses PostgreSQL. |
+| Status | Release 1 search path active in feature branch: OpenSearch primary, PostgreSQL fallback, async indexer with DLQ, reconciliation, and versioned aliases. |
 | Decisions | 22 November 2026: OpenSearch (Apache-2.0), PostgreSQL as the automatic fallback, Redis for cache, REST, indexing through the outbox → NATS JetStream → `async`. |
 | Scope | Document shape, strict mappings, event subjects, the indexer skeleton and the staging/local container. No synthetic launch-size data, no baseline database and no load test. |
 
@@ -149,8 +149,9 @@ indexer does not guess at unknown versions.
   replace a newer document.
 - A message is acknowledged only after the bulk write succeeds.
 - A failed batch is redelivered after 5 s, up to 5 deliveries. After the last
-  delivery the message is terminated and logged with its subject (never a user
-  id). That is the dead-letter signal until a separate DLQ stream exists.
+  delivery the event is stored in `search_index_dlq` for inspect/replay and the
+  NATS message is acked (or nak'd if DLQ write fails). DLQ replay uses retry
+  backoff.
 - A delete of an absent document is success; a 409 conflict is a replay and is
   counted, not failed.
 
@@ -163,7 +164,7 @@ set; `SEARCH_INDEXER=off` pauses it. Tests never start it.
 | --- | --- |
 | Person becomes private | The next event rebuilds the row as a card-only document (`private: true`); the request-time privacy check returns card+Connect. |
 | Person becomes suspended or deleted | The next event rebuilds the row, finds it is not indexable, and deletes the document. The request-time privacy check hides a stale copy in the meantime. |
-| Person turns 18 | The `minor` flag can go stale until re-indexed. Query-time PostgreSQL check recomputes age for every result page (final say). 2d adds nightly reconciliation to re-index people who turned 18. |
+| Person turns 18 | Query-time PostgreSQL recomputes age as final say. Nightly reconciliation also re-indexes turned-18 people when OS minor/private drift is detected. |
 | Block between two people | Not indexed. The live PostgreSQL re-check per page removes the hit. |
 | Account deletion | PostgreSQL denies access immediately; the index removal completes in the background and closes the erasure record. |
 | OpenSearch down | The client circuit opens; search uses PostgreSQL. A metric records the fallback. |
@@ -183,6 +184,9 @@ route):
 | --- | --- | --- |
 | `i2hub_search_index_events_total` | counter | `outcome`: `indexed`, `deleted`, `ignored`, `failed` |
 | `i2hub_search_index_lag_seconds` | gauge | none; newest event age in the last batch |
+| `i2hub_search_dlq_events_total` | counter | `outcome`: `queued`, `replayed`, `failed` |
+| `i2hub_search_dlq_pending` | gauge | none; pending DLQ rows, alert above threshold |
+| `i2hub_search_reconciliation_total` | counter | `outcome`: `reindexed`, `deleted`, `checked`, `failed` |
 
 No query text, entity id, event payload or document is recorded.
 
@@ -206,11 +210,9 @@ steps (`vm.max_map_count`, folder ownership, `OPENSEARCH_PASSWORD`) are in
 
 ## 9. What is not in this phase
 
-- The OpenSearch query path and the PostgreSQL privacy re-check. Search still
-  answers from PostgreSQL.
-- Full rebuild alias swap, nightly reconciliation, the DLQ stream and lag alerts (2d).
-- Load and chaos tests. There is no synthetic launch-size data and no baseline
-  database; those are deferred until real data exists and the budget allows.
+- OpenSearch query-path performance/load baseline at 100k+ launch scale (benchmark step).
+- DLQ replay automation beyond service method/runbook (manual/ops-triggered replay).
+- Dedicated lag alert rules in observability stack (metrics are emitted; alert wiring is ops config).
 
 Phase 2a emitters and the 2b initial backfill service (`SEARCH_BACKFILL=on`, worker role) are now in place; they are validated by CI, not by a live staging deploy yet.
 

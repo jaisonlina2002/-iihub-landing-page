@@ -439,7 +439,7 @@ describe('resume corpus: real-world format families', () => {
     it('caps the reported skills at the upload limit', () => {
       const parsed = parse('overlong-skills.txt');
       expect(parsed.skills.length).toBeLessThanOrEqual(
-        RESUME_LIMITS.SKILLS_MAX,
+        RESUME_LIMITS.SKILLS_PARSED_MAX,
       );
       expect(parsed.skills).toContain('Skill0');
     });

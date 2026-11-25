@@ -14,6 +14,9 @@ import { PrismaModule } from '../../../libs/database/postgres/prisma.module';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { REDIS_CLIENT } from '../../../libs/cache/redis.constants';
 import { RelationshipsService } from '../../relationship-service/relationships/relationships.service';
+import { SearchMetricsService } from '../../../libs/metrics/search-metrics.service';
+import { OpenSearchClient } from '../../../libs/search/opensearch.client';
+import { SearchPrivacyService } from '../../search-service/search/search-privacy.service';
 import { PeopleService } from './people.service';
 import { SearchService } from '../../search-service/search/search.service';
 
@@ -61,6 +64,16 @@ describeDb('People profile and search (real database)', () => {
         RelationshipsService,
         AuditService,
         { provide: REDIS_CLIENT, useValue: redis },
+        { provide: SearchMetricsService, useValue: { recordFallback: jest.fn(), measure: jest.fn((_k: unknown, w: () => unknown) => w()) } },
+        { provide: OpenSearchClient, useValue: { isEnabled: () => false } },
+        {
+          provide: SearchPrivacyService,
+          useValue: {
+            recheckPeople: async (_v: string | null, items: unknown[]) => items,
+            recheckOrgs: async (items: unknown[]) => items,
+            recheckPosts: async (_v: string | null, items: unknown[]) => items,
+          },
+        },
         { provide: NotificationsService, useValue: { write: jest.fn(), eventIdFor: (...p: string[]) => p.join('|') } },
       ],
     }).compile();
@@ -80,6 +93,32 @@ describeDb('People profile and search (real database)', () => {
       const profile = (await people.profile(viewer.id, owner.username)) as unknown as Record<string, unknown>;
       expect(profile).toMatchObject({ view: 'full', bio: 'Hello', skills: ['python'], isSelf: false });
       expect(JSON.stringify(profile)).not.toMatch(/email|phone|dateOfBirth|sr-.*@iihub/);
+    });
+
+    it('shows current resume fields when an older value is still in the private review', async () => {
+      const [viewer, owner] = [await person('Viewer Four'), await person('Owner Four')];
+      const resume = await prisma.resumeImport.create({
+        data: {
+          userId: owner.id,
+          checksum: randomUUID(),
+          parserVersion: 'test',
+          parsed: {},
+        },
+      });
+      await prisma.user.update({
+        where: { id: owner.id },
+        data: {
+          bio: 'New resume summary',
+          skills: ['Power BI'],
+          resumeFieldSources: { bio: resume.id, skills: resume.id },
+          legacyReview: {
+            bio: { value: 'Old wrong summary', reason: 'legacy', importId: null },
+            skills: { value: ['TypeScript'], reason: 'legacy', importId: null },
+          },
+        },
+      });
+      const profile = (await people.profile(viewer.id, owner.username)) as unknown as Record<string, unknown>;
+      expect(profile).toMatchObject({ bio: 'New resume summary', skills: ['Power BI'] });
     });
 
     it('gives only the card of a private profile, and the whole of a public one whatever the age', async () => {

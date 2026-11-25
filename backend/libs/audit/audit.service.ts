@@ -104,6 +104,9 @@ export const USER_ACTIONS = [
   'attachment_scan_failed',
   'resume_infected',
   'resume_scan_failed',
+  // A resume upload updated the person's own profile (counts only, no content).
+  'profile_resume_import',
+  'profile_resume_review',
   'logo_infected',
   'logo_scan_failed',
   // Pictures (profile photo, cover, logo, post pictures): uploaded, refused by

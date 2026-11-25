@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { Logger } from '@nestjs/common';
 
 import {
   type CropRect,
@@ -12,11 +13,12 @@ import {
 } from './image-processing';
 import { IMAGE_PURPOSES, type ImagePurpose } from './media-layout';
 import {
-  extractResumeText,
+  RESUME_MESSAGES,
   RESUME_UPLOAD,
-  type ResumeKind,
+  type ExtractedResumeText,
   type UploadedResume,
 } from '../../profile-service/profile/resume/resume-text';
+import { processResumeInChild } from '../media-processor/resume-process';
 
 /**
  * Decoding an untrusted image is the riskiest thing the media module does: a
@@ -149,13 +151,55 @@ function readBody(request: IncomingMessage, limit: number): Promise<Buffer | nul
   });
 }
 
+class ResumeBodyError extends Error {
+  constructor(readonly status: 408 | 413) {
+    super(status === 413 ? 'Resume upload too large' : 'Resume upload timed out');
+  }
+}
+
+function readResumeBody(request: IncomingMessage, timeoutMs: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const parts: Buffer[] = [];
+    let size = 0;
+    const cleanup = () => {
+      clearTimeout(timer);
+      request.off('data', onData);
+      request.off('end', onEnd);
+      request.off('aborted', onAborted);
+      request.off('error', onError);
+    };
+    const fail = (error: Error) => {
+      cleanup();
+      request.pause();
+      reject(error);
+    };
+    const onData = (part: Buffer) => {
+      size += part.length;
+      if (size > RESUME_UPLOAD.MAX_BYTES) return fail(new ResumeBodyError(413));
+      parts.push(part);
+    };
+    const onEnd = () => {
+      cleanup();
+      resolve(Buffer.concat(parts, size));
+    };
+    const onAborted = () => fail(new Error('Resume upload disconnected'));
+    const onError = (error: Error) => fail(error);
+    const timer = setTimeout(() => fail(new ResumeBodyError(408)), timeoutMs);
+    request.on('data', onData);
+    request.on('end', onEnd);
+    request.on('aborted', onAborted);
+    request.on('error', onError);
+  });
+}
+
 export interface ProcessorServerOptions {
   token: string;
   /** Images waiting beyond this are refused with 503; the API retries later. */
   maxQueue?: number;
   process?: (raw: Buffer, purpose: ImagePurpose, crop: CropRect | null) => Promise<ProcessedImage>;
   /** Reads a resume's text (pdf-parse, mammoth): the other untrusted-file job. */
-  resumeText?: (file: UploadedResume) => Promise<{ text: string; kind: ResumeKind }>;
+  resumeText?: (file: UploadedResume) => Promise<ExtractedResumeText>;
+  resumeReadTimeoutMs?: number;
 }
 
 /** A Nest HttpException's status and message, without importing Nest here. */
@@ -171,7 +215,7 @@ function httpError(error: unknown): { status: number; message: string } | null {
  *                 Authorization: Bearer <MEDIA_PROCESSOR_TOKEN>
  *   200 { width, height, master, variants[] }  (base64)
  *   422 { reason }   the image breaks a rule (ImageRejectedError)
- * POST /resume-text  raw resume bytes (PDF, .docx, .txt); X-File-Name and
+ * POST /resume-text  raw resume bytes (PDF or .docx); X-File-Name and
  *                 X-File-Type (URI-encoded); same Authorization
  *   200 { text, kind }
  *   400/413 { message }   the file is refused (same messages as the API's)
@@ -181,7 +225,7 @@ function httpError(error: unknown): { status: number; message: string } | null {
  */
 export function createProcessorServer(options: ProcessorServerOptions): Server {
   const run = options.process ?? processImage;
-  const readResume = options.resumeText ?? extractResumeText;
+  const readResume = options.resumeText ?? processResumeInChild;
   const maxQueue = options.maxQueue ?? 10;
   let chain: Promise<unknown> = Promise.resolve();
   let waiting = 0;
@@ -197,28 +241,53 @@ export function createProcessorServer(options: ProcessorServerOptions): Server {
       if (request.method !== 'POST' || (request.url !== '/process' && request.url !== '/resume-text')) return send(404, {});
       if (!sameToken(request.headers.authorization, options.token)) return send(401, {});
       if (request.url === '/resume-text') {
-        // One byte over the limit is enough to know it is too large.
-        const raw = await readBody(request, RESUME_UPLOAD.MAX_BYTES + 1);
-        const decode = (h: string | string[] | undefined) => {
-          try { return decodeURIComponent(String(h ?? '')); } catch { return ''; }
+        const closeAfterReply = () => {
+          response.setHeader('Connection', 'close');
+          response.once('finish', () => request.destroy());
         };
-        const file: UploadedResume = {
-          buffer: raw ?? Buffer.alloc(0),
-          originalname: decode(request.headers['x-file-name']),
-          mimetype: decode(request.headers['x-file-type']),
-          size: raw ? raw.length : RESUME_UPLOAD.MAX_BYTES + 1,
-        };
-        if (waiting >= maxQueue) return send(503, {});
+        if (waiting >= maxQueue) {
+          closeAfterReply();
+          return send(503, {});
+        }
         waiting += 1;
-        const job = chain.then(() => readResume(file));
-        chain = job.catch(() => undefined);
         try {
+          let raw: Buffer;
+          try {
+            raw = await readResumeBody(request, options.resumeReadTimeoutMs ?? 10_000);
+          } catch (error) {
+            if (error instanceof ResumeBodyError) {
+              closeAfterReply();
+              return send(error.status, error.status === 413 ? { message: RESUME_MESSAGES.TOO_LARGE } : {});
+            }
+            throw error;
+          }
+          const decode = (h: string | string[] | undefined) => {
+            try { return decodeURIComponent(String(h ?? '')); } catch { return ''; }
+          };
+          const file: UploadedResume = {
+            buffer: raw,
+            originalname: decode(request.headers['x-file-name']),
+            mimetype: decode(request.headers['x-file-type']),
+            size: raw.length,
+          };
+          const queuedAt = Date.now();
+          const job = chain.then(() => {
+            if (response.destroyed || Date.now() - queuedAt > 5_000) {
+              throw new Error('Resume processing queue unavailable');
+            }
+            return readResume(file);
+          });
+          chain = job.catch(() => undefined);
           const result = await job;
-          send(200, { text: result.text, kind: result.kind });
+          if (!response.destroyed) send(200, { text: result.text, kind: result.kind, ...(result.links ? { links: result.links } : {}) });
         } catch (error) {
+          if (response.destroyed) return;
           const refused = httpError(error);
           if (refused) send(refused.status, { message: refused.message });
-          else send(500, {});
+          else {
+            new Logger('ResumeProcessor').error('resume.processing.failed');
+            send(500, {});
+          }
         } finally {
           waiting -= 1;
         }

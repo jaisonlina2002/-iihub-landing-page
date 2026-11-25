@@ -1,6 +1,9 @@
 import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
 
-import { RESUME_GUARD_RULES, UploadGuard, safeUploadName } from '../../../media-service/media/upload-guard';
+import { RESUME_GUARD_RULES, UploadGuard, type PdfGuardMarker } from '../../../media-service/media/upload-guard';
+import { inspectPdfSyntax, PdfSyntaxError } from '../../../media-service/media/pdf-syntax';
+import { inspectPdfStructure, PdfInspectionError } from './pdf-inspection';
+import { normaliseAnnotationLink, type ResumeLinks } from './resume-parser';
 
 /** A file as multer hands it over (kept in memory, never written to disk). */
 export interface UploadedResume {
@@ -19,7 +22,7 @@ export const RESUME_UPLOAD = {
 
 export const RESUME_MESSAGES = {
   UNSUPPORTED:
-    'Upload a PDF, Word (.docx) or text file. If your resume is an older .doc, save it as PDF or .docx first.',
+    'Upload a PDF, Word (.docx) resume. An older .doc file must be saved as PDF or .docx first.',
   EMPTY: 'That file is empty.',
   TOO_LARGE: 'That file is larger than 5 MB.',
   NO_TEXT:
@@ -28,19 +31,34 @@ export const RESUME_MESSAGES = {
     'We could not open that file. Try saving it again and re-uploading.',
   MISSING: 'Choose a resume file to upload.',
   UNSAFE_CONTENT: 'That file contains content this service will not accept.',
+  PDF_UNVERIFIABLE: 'We could not safely check that PDF. Try saving it again or upload a DOCX file.',
+  PDF_UNAVAILABLE: 'PDF resume uploads are temporarily unavailable. Upload a DOCX file instead.',
+  PDF_ENCRYPTED: 'That PDF is password-protected. Save a copy without a password and upload it again.',
+  PDF_TOO_MANY_PAGES: 'That PDF has more than 20 pages. Upload a shorter resume.',
   UNSAFE_ARCHIVE: 'That archive contains files this service will not accept.',
   INFECTED: 'That file failed the security scan and was not saved.',
   SCAN_FAILED: 'That file could not be checked. Upload it again.',
   PENDING_SCAN: 'This file is waiting for a security scan and cannot be opened yet.',
 } as const;
 
-export type ResumeKind = 'pdf' | 'docx' | 'txt';
+export type ResumeKind = 'pdf' | 'docx';
+
+export interface ExtractedResumeText {
+  text: string;
+  kind: ResumeKind;
+  links?: ResumeLinks;
+}
+
+export class ResumeGuardError extends BadRequestException {
+  constructor(readonly pdfMarker: PdfGuardMarker) {
+    super(RESUME_MESSAGES.UNSAFE_CONTENT);
+  }
+}
 
 /** The content type each kind is stored and served with. */
 export const RESUME_CONTENT_TYPES: Record<ResumeKind, string> = {
   pdf: 'application/pdf',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  txt: 'text/plain; charset=utf-8',
 };
 
 /**
@@ -71,10 +89,6 @@ export function detectKind(file: UploadedResume): ResumeKind | null {
     return name.endsWith('.docx') ? 'docx' : null;
   }
 
-  // Plain text: a .txt name, and no NUL bytes in the first chunk.
-  if (name.endsWith('.txt') && !buffer.subarray(0, 4096).includes(0))
-    return 'txt';
-
   return null;
 }
 
@@ -92,15 +106,15 @@ export function detectKind(file: UploadedResume): ResumeKind | null {
  */
 export async function inspectResume(file: UploadedResume): Promise<ResumeKind> {
   const declared = file.mimetype.split(';')[0].trim().toLowerCase();
-  const display = safeUploadName(file.originalname);
   const result = await new UploadGuard(RESUME_GUARD_RULES).guard({
-    filename: display ?? 'resume',
+    filename: file.originalname,
     declaredMime: declared,
     buffer: file.buffer,
   });
 
   if (!result.ok) {
     if (result.code === 'hostile-payload') {
+      if (result.pdfMarker) throw new ResumeGuardError(result.pdfMarker);
       throw new BadRequestException(RESUME_MESSAGES.UNSAFE_CONTENT);
     }
     if (result.code === 'unsafe-archive') {
@@ -121,17 +135,6 @@ export async function inspectResume(file: UploadedResume): Promise<ResumeKind> {
 const unwrap = <T>(loaded: unknown): T =>
   ((loaded as { default?: unknown }).default ?? loaded) as T;
 
-async function readPdf(buffer: Buffer): Promise<string> {
-  // The inner file avoids the package index, which tries to open a sample
-  // PDF from disk when it is loaded.
-  const loaded = await import('pdf-parse/lib/pdf-parse.js');
-  const pdfParse =
-    unwrap<(data: Uint8Array) => Promise<{ text: string }>>(loaded);
-  // A plain Uint8Array, not the Buffer subclass: the PDF engine type-checks
-  // its input and rejects a Buffer created in another JavaScript realm.
-  return (await pdfParse(new Uint8Array(buffer))).text;
-}
-
 async function readDocx(buffer: Buffer): Promise<string> {
   const loaded = await import('mammoth');
   const mammoth = unwrap<{
@@ -141,7 +144,170 @@ async function readDocx(buffer: Buffer): Promise<string> {
 }
 
 /**
- * The plain text of a PDF, .docx or .txt resume, and the kind it really is.
+ * The two structural checks a PDF passes before any parser reads its text:
+ *
+ *  1. inspectPdfSyntax - our own strict byte-level reading of every object in
+ *     every revision and object stream: duplicate keys, hidden objects,
+ *     encryption, refused actions and keys, unsafe URIs and non-local
+ *     OpenActions are refused. This covers what forgiving parsers hide.
+ *  2. inspectPdfStructure - pdf-lib's view of the document as a reader sees it
+ *     (page tree, link annotations, mailto rules).
+ *
+ * The raw-byte guard (inspectResume) has already run. Every layer fails closed.
+ */
+export async function inspectResumePdf(buffer: Buffer): Promise<void> {
+  try {
+    inspectPdfSyntax(buffer);
+  } catch (error) {
+    if (!(error instanceof PdfSyntaxError)) throw error;
+    if (error.reason === 'encrypted') throw new BadRequestException(RESUME_MESSAGES.PDF_ENCRYPTED);
+    if (error.reason === 'unsafe') throw new BadRequestException(RESUME_MESSAGES.UNSAFE_CONTENT);
+    throw new BadRequestException(RESUME_MESSAGES.PDF_UNVERIFIABLE);
+  }
+  try {
+    await inspectPdfStructure(buffer);
+  } catch (error) {
+    if (!(error instanceof PdfInspectionError)) throw error;
+    throw new BadRequestException(
+      error.reason === 'unsafe' ? RESUME_MESSAGES.UNSAFE_CONTENT : RESUME_MESSAGES.PDF_UNVERIFIABLE,
+    );
+  }
+}
+
+export const PDF_READ_LIMITS = {
+  /** A resume longer than this is refused rather than read. */
+  MAX_PAGES: 20,
+  /** Stops a file that keeps PDF.js busy; the processor child is also killable. */
+  TIMEOUT_MS: 20_000,
+  MAX_ANNOTATIONS_PER_PAGE: 20,
+  MAX_LINK_URLS: 40,
+} as const;
+
+interface PdfTextItem {
+  str?: string;
+  hasEOL?: boolean;
+  transform?: number[];
+}
+
+interface PdfJsAnnotation {
+  subtype?: string;
+  url?: unknown;
+}
+
+interface PdfJsModule {
+  getDocument(options: Record<string, unknown>): {
+    promise: Promise<{
+      numPages: number;
+      getPage(index: number): Promise<{
+        getTextContent(): Promise<{ items: PdfTextItem[] }>;
+        getAnnotations(): Promise<PdfJsAnnotation[]>;
+        cleanup(): void;
+      }>;
+    }>;
+    destroy(): Promise<void>;
+  };
+}
+
+/** One line per visual line: PDF.js gives runs, with a y position and an end-of-line flag. */
+export function pdfItemsToText(items: readonly PdfTextItem[]): string {
+  let text = '';
+  let lastY: number | undefined;
+  for (const item of items) {
+    if (typeof item.str !== 'string') continue;
+    const y = item.transform?.[5];
+    if (lastY !== undefined && y !== undefined && Math.abs(y - lastY) > 2 && !text.endsWith('\n')) {
+      text += '\n';
+    }
+    text += item.str;
+    if (item.hasEOL && !text.endsWith('\n')) text += '\n';
+    if (y !== undefined) lastY = y;
+  }
+  return text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+}
+
+/**
+ * The text of every page, read with PDF.js (no script evaluation, no fonts
+ * loaded, no network). The loading task is always destroyed, so a failed or
+ * slow read never leaves a document or worker behind.
+ */
+async function readPdf(buffer: Buffer): Promise<{ text: string; links?: ResumeLinks }> {
+  const pdfjs = unwrap<PdfJsModule>(await import('pdfjs-dist/legacy/build/pdf.mjs'));
+  // PDF.js takes ownership of (and may detach) the array it is given.
+  const loadingTask = pdfjs.getDocument({
+    data: new Uint8Array(buffer),
+    isEvalSupported: false,
+    disableFontFace: true,
+    useSystemFonts: false,
+    enableXfa: false,
+    disableAutoFetch: true,
+    disableStream: true,
+    stopAtErrors: true,
+    verbosity: 0,
+  });
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('timeout')), PDF_READ_LIMITS.TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([
+      (async () => {
+        const document = await loadingTask.promise;
+        if (document.numPages < 1) throw new BadRequestException(RESUME_MESSAGES.NO_TEXT);
+        if (document.numPages > PDF_READ_LIMITS.MAX_PAGES) {
+          throw new BadRequestException(RESUME_MESSAGES.PDF_TOO_MANY_PAGES);
+        }
+        const pages: string[] = [];
+        const annotationUrls: string[] = [];
+        for (let index = 1; index <= document.numPages; index += 1) {
+          const page = await document.getPage(index);
+          const content = await page.getTextContent();
+          pages.push(pdfItemsToText(content.items));
+          if (annotationUrls.length < PDF_READ_LIMITS.MAX_LINK_URLS) {
+            let annotations: readonly PdfJsAnnotation[] = [];
+            try {
+              annotations = await page.getAnnotations();
+            } catch {
+              annotations = [];
+            }
+            const limit = Math.min(
+              annotations.length,
+              PDF_READ_LIMITS.MAX_ANNOTATIONS_PER_PAGE,
+              PDF_READ_LIMITS.MAX_LINK_URLS - annotationUrls.length,
+            );
+            for (let position = 0; position < limit; position += 1) {
+              const annotation = annotations[position];
+              if (annotation?.subtype !== 'Link' || typeof annotation.url !== 'string') continue;
+              if (annotation.url.trim()) annotationUrls.push(annotation.url);
+            }
+          }
+          page.cleanup();
+        }
+        const links: ResumeLinks = {};
+        for (const url of annotationUrls) {
+          const link = normaliseAnnotationLink(url);
+          if (!link || links[link.kind]) continue;
+          links[link.kind] = link.url;
+        }
+        return {
+          text: pages.join('\n\n'),
+          ...(Object.keys(links).length ? { links } : {}),
+        };
+      })(),
+      timeout,
+    ]);
+  } catch (error) {
+    if (error instanceof BadRequestException) throw error;
+    const name = (error as { name?: string } | null)?.name;
+    if (name === 'PasswordException') throw new BadRequestException(RESUME_MESSAGES.PDF_ENCRYPTED);
+    throw new BadRequestException(RESUME_MESSAGES.UNREADABLE);
+  } finally {
+    clearTimeout(timer);
+    await loadingTask.destroy().catch(() => undefined);
+  }
+}
+
+/**
+ * The plain text of a PDF or .docx resume, and the kind it really is.
  *
  * The upload guard decides the kind in the same pass that decides whether the
  * file is acceptable, so a caller never has to classify the file twice or
@@ -149,26 +315,27 @@ async function readDocx(buffer: Buffer): Promise<string> {
  */
 export async function extractResumeText(
   file: UploadedResume | undefined,
-): Promise<{ text: string; kind: ResumeKind }> {
+): Promise<ExtractedResumeText> {
   if (!file) throw new BadRequestException(RESUME_MESSAGES.MISSING);
   if (file.size === 0 || file.buffer.length === 0) {
     throw new BadRequestException(RESUME_MESSAGES.EMPTY);
   }
-  if (file.size > RESUME_UPLOAD.MAX_BYTES) {
+  if (file.size > RESUME_UPLOAD.MAX_BYTES || file.buffer.length > RESUME_UPLOAD.MAX_BYTES) {
     throw new PayloadTooLargeException(RESUME_MESSAGES.TOO_LARGE);
   }
 
   // The guard decides what the file is; only a file it accepted is read.
   const kind = await inspectResume(file);
+  if (kind === 'pdf') {
+    await inspectResumePdf(file.buffer);
+    const { text, links } = await readPdf(file.buffer);
+    if (!text.trim()) throw new BadRequestException(RESUME_MESSAGES.NO_TEXT);
+    return { text, kind, ...(links ? { links } : {}) };
+  }
 
   let text: string;
   try {
-    text =
-      kind === 'pdf'
-        ? await readPdf(file.buffer)
-        : kind === 'docx'
-          ? await readDocx(file.buffer)
-          : file.buffer.toString('utf8');
+    text = await readDocx(file.buffer);
   } catch {
     throw new BadRequestException(RESUME_MESSAGES.UNREADABLE);
   }

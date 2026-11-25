@@ -60,6 +60,24 @@ describe('parseResumeText: a full resume', () => {
     expect(parsed.portfolio).toBe('https://github.com/priyanair');
   });
 
+  it('uses annotation links when text labels have no URLs', () => {
+    const withAnnotation = parseResumeText(FULL_RESUME.replace('linkedin.com/in/priya-nair-dev | ', ''), {
+      linkedin: 'https://www.linkedin.com/in/priya-nair-dev/',
+      portfolio: 'https://github.com/priyanair',
+    });
+    expect(withAnnotation.linkedin).toBe('https://www.linkedin.com/in/priya-nair-dev/');
+    expect(withAnnotation.portfolio).toBe('https://github.com/priyanair');
+  });
+
+  it('prefers text links and ignores unsafe annotation links', () => {
+    const mixed = parseResumeText(FULL_RESUME, {
+      linkedin: 'javascript:alert(1)',
+      portfolio: 'file:///tmp/private',
+    });
+    expect(mixed.linkedin).toBe('https://linkedin.com/in/priya-nair-dev');
+    expect(mixed.portfolio).toBe('https://github.com/priyanair');
+  });
+
   it('reads the summary as the about text', () => {
     expect(parsed.about).toBe(
       'Robotics researcher building low-cost sensors for smart agriculture. Mentors first-year engineers on embedded systems.',
@@ -360,7 +378,8 @@ describe('parseResumeText: what it must not do', () => {
   it('never returns more than the profile allows', () => {
     const skills = Array.from({ length: 60 }, (_, i) => `Skill${i}`).join(', ');
     const parsed = parseResumeText(`SKILLS\n${skills}`);
-    expect(parsed.skills).toHaveLength(RESUME_LIMITS.SKILLS_MAX);
+    // The parser reports what the resume lists, up to a bound; the profile sync keeps SKILLS_MAX.
+    expect(parsed.skills).toHaveLength(RESUME_LIMITS.SKILLS_PARSED_MAX);
 
     const jobs = Array.from(
       { length: 15 },
@@ -426,5 +445,50 @@ describe('parseResumeText: what it must not do', () => {
       const parsed = parseResumeText('SUMMARY\nMentor and researcher.\nLoves teaching.');
       expect(parsed.about).toBe('Mentor and researcher. Loves teaching.');
     });
+  });
+});
+
+describe('parseResumeText: spaced Word layouts', () => {
+  const parsed = parseResumeText(
+    [
+      'JANE DOE',
+      'jane@example.com | linkedin.com/in/janedoe | github.com/janedoe | Portfolio: https://janedoe.dev',
+      '',
+      'EDUCATION',
+      'University of Delhi 2018 - 2022',
+      '',
+      'Bachelor of Technology - Computer Science New Delhi, India 8.5 CGPA',
+      '',
+      'CERTIFICATIONS',
+      'AWS Certified Solutions Architect - Associate | AWS | 2023',
+      '',
+      'Google Cloud Professional Data Engineer (2024)',
+    ].join('\n'),
+  );
+
+  it('keeps the institution and dates from a two-column education entry', () => {
+    expect(parsed.education[0]).toMatchObject({
+      institution: 'University of Delhi',
+      level: 'bachelor',
+      startYear: 2018,
+      endYear: 2022,
+      grade: '8.5 CGPA',
+    });
+  });
+
+  it('reads certifications without splitting a name on an internal hyphen', () => {
+    expect(parsed.certifications).toEqual([
+      {
+        name: 'AWS Certified Solutions Architect - Associate',
+        issuer: 'AWS',
+        year: 2023,
+      },
+      { name: 'Google Cloud Professional Data Engineer', year: 2024 },
+    ]);
+  });
+
+  it('prefers a labelled portfolio over a GitHub profile', () => {
+    expect(parsed.linkedin).toBe('https://linkedin.com/in/janedoe');
+    expect(parsed.portfolio).toBe('https://janedoe.dev');
   });
 });

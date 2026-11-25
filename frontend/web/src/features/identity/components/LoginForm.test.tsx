@@ -3,8 +3,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import LoginForm from './LoginForm';
 
 const push = jest.fn();
+const replace = jest.fn();
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push, replace }),
 }));
 
 const loginUser = jest.fn();
@@ -30,6 +31,7 @@ async function signIn(tickRemember: boolean, identifier = EMAIL) {
 describe('Member sign-in form', () => {
   beforeEach(() => {
     push.mockReset();
+    replace.mockReset();
     loginUser.mockReset();
   });
 
@@ -75,8 +77,10 @@ describe('Member sign-in form', () => {
     loginUser.mockResolvedValueOnce({ otpSent: false, trustedDevice: true, message: '' });
     await signIn(false);
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
-    expect(push).toHaveBeenCalledTimes(1);
+    // Into the app with replace: Back from the feed does not reopen sign-in.
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/feed'));
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(push).not.toHaveBeenCalled();
   });
 
   it('only believes trustedDevice when it is exactly true', async () => {

@@ -14,6 +14,7 @@ import { entityIdFromPayload, searchEntityForSubject, type SearchEntity } from '
 import {
   SEARCH_INDEX_DEFINITIONS,
   SEARCH_INDEX_KINDS,
+  searchAlias,
   searchIndexName,
   type SearchIndexKind,
 } from '../index/search-indices';
@@ -56,13 +57,17 @@ export class SearchIndexService {
     private readonly client: OpenSearchClient,
   ) {}
 
-  /** Creates the three indices when they are missing. Safe on every start. */
+  /**
+   * Creates the search indices when missing and applies safe cluster/index
+   * settings. Safe on every start.
+   */
   async ensureIndices(): Promise<void> {
+    await this.client.ensureClusterSettings();
+    await this.client.ensureIndexTemplates();
     for (const kind of SEARCH_INDEX_KINDS) {
-      await this.client.ensureIndex(
-        searchIndexName(kind, this.client.indexPrefix),
-        SEARCH_INDEX_DEFINITIONS[kind],
-      );
+      const index = searchIndexName(kind, this.client.indexPrefix);
+      await this.client.ensureIndex(index, SEARCH_INDEX_DEFINITIONS[kind]);
+      await this.client.ensureAlias(searchAlias(kind, this.client.indexPrefix), index);
     }
   }
 

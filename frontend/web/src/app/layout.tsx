@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { fontVariables } from '@/assets/fonts/fonts';
 import PreferencesApplier from '@/shared/layout/PreferencesApplier';
+import NavigationTracker from '@/shared/layout/NavigationTracker';
 import { INDEXABLE, NOINDEX, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '@/shared/utils/site';
 import './globals.css';
 
@@ -35,6 +36,7 @@ export default function RootLayout({
     <html lang="en">
       <body className={`${fontVariables} font-sans antialiased`}>
         <PreferencesApplier />
+        <NavigationTracker />
         {children}
       </body>
     </html>

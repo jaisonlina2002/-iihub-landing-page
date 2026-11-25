@@ -20,9 +20,10 @@ function setup() {
   } as unknown as PrismaService;
   const bulk = jest.fn<(ops: unknown) => Promise<any>>().mockResolvedValue({ indexed: 0, deleted: 0, conflicts: 0 });
   const ensureIndex = jest.fn<(name: string, def: unknown) => Promise<void>>().mockResolvedValue(undefined);
-  const client = { indexPrefix: 'i2hub', bulk, ensureIndex, isEnabled: () => true } as unknown as OpenSearchClient;
+  const ensureAlias = jest.fn<(alias: string, index: string) => Promise<void>>().mockResolvedValue(undefined);
+  const client = { indexPrefix: 'i2hub', bulk, ensureIndex, ensureAlias, isEnabled: () => true } as unknown as OpenSearchClient;
   const service = new SearchBackfillService(prisma, client);
-  return { service, userFindMany, postFindMany, orgFindMany, instFindMany, bulk, ensureIndex };
+  return { service, userFindMany, postFindMany, orgFindMany, instFindMany, bulk, ensureIndex, ensureAlias };
 }
 
 describe('SearchBackfillService', () => {
@@ -47,7 +48,7 @@ describe('SearchBackfillService', () => {
     expect(result).toEqual({ people: 1, posts: 1, organisations: 0, institutions: 0, skipped: false });
     expect(bulk).toHaveBeenCalled();
     const personOp = (bulk.mock.calls[0]![0] as any[])[0];
-    expect(personOp).toMatchObject({ type: 'index', index: 'i2hub-people-v1', document: expect.objectContaining({ headline: 'Eng · Acme', private: false, minor: false }) });
+    expect(personOp).toMatchObject({ type: 'index', index: 'i2hub-people-v2', document: expect.objectContaining({ headline: 'Eng · Acme', private: false, minor: false }) });
   });
 
   it('retries when the engine is unavailable, then finishes and sets the marker', async () => {
