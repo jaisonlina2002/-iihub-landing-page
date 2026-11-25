@@ -51,7 +51,7 @@ function initials(name: string): string {
       .split(/\s+/)
       .slice(0, 2)
       .map((word) => word.charAt(0).toUpperCase())
-      .join('') || 'Â·'
+      .join('') || '·'
   );
 }
 
@@ -100,7 +100,7 @@ export function OrgProfileCard({ org }: { org: OrgProfileView | null }) {
         ) : (
           <span className="mt-1 flex items-center gap-1 text-[13px] text-muted">
             <Building2 className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-            <span className="truncate">{[kindLabel, place].filter(Boolean).join(' â€¢ ')}</span>
+            <span className="truncate">{[kindLabel, place].filter(Boolean).join(' • ')}</span>
           </span>
         )}
         {org?.profile.tagline ? <p className="mt-2 text-[13px] text-[#464555]">{org.profile.tagline}</p> : null}
@@ -126,7 +126,7 @@ export function OrgStrengthCard({ org }: { org: OrgProfileView | null }) {
   const percent = org?.completeness.percent ?? 0;
   const missing = org?.completeness.missing ?? [];
   // The page summary is still being read: draw the shape of the card (a
-  // percentage, a bar, a line of text) rather than a bare "â€¦", which reads
+  // percentage, a bar, a line of text) rather than a bare "…", which reads
   // as "you have nothing here" instead of "this is still arriving".
   const loading = org === null;
   return (
