@@ -6,6 +6,7 @@ import {
   ResumeGuardError,
   type UploadedResume,
 } from '../../profile-service/profile/resume/resume-text';
+import { normaliseResumeLinks } from '../../profile-service/profile/resume/resume-parser';
 import { RESUME_TEXT_MAX_BYTES } from './resume-process';
 
 const knownMessages = new Set<string>(Object.values(RESUME_MESSAGES));
@@ -17,7 +18,8 @@ process.once('message', (message: UploadedResume) => {
       if (Buffer.byteLength(result.text, 'utf8') > RESUME_TEXT_MAX_BYTES) {
         throw new HttpException(RESUME_MESSAGES.UNREADABLE, 400);
       }
-      return { status: 200, ...result };
+      const links = normaliseResumeLinks(result.links);
+      return { status: 200, text: result.text, kind: result.kind, ...(Object.keys(links).length ? { links } : {}) };
     } catch (error) {
       if (error instanceof HttpException && knownMessages.has(error.message)) {
         return {

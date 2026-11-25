@@ -40,13 +40,30 @@ const job = (row: Partial<ProfileExperienceRow>): ProfileExperienceRow => ({
   id: `x${++nextId}`, organisationName: '', title: '', startYear: null, startMonth: null, endYear: null, endMonth: null, ...row,
 });
 
+const IMPORT_ID = 'test-import';
+
 /** The snapshot a database would hold after running the plan. */
 function apply(current: ProfileSnapshot, plan: ResumeSyncPlan): ProfileSnapshot {
-  const section = <Row extends { id: string }, Data>(rows: Row[], change: { remove: string[]; update: { id: string; data: Data }[]; create: Data[] }) => [
+  const section = <Row extends { id: string; source?: string | null; resumeImportId?: string | null }, Data>(
+    rows: Row[],
+    change: { remove: string[]; update: { id: string; data: Data; owner?: 'resume' | 'manual' }[]; create: Data[] },
+  ) => [
     ...rows.filter((row) => !change.remove.includes(row.id))
-      .map((row) => ({ ...row, ...change.update.find((u) => u.id === row.id)?.data })),
-    ...change.create.map((data) => ({ id: `n${++nextId}`, ...data }) as unknown as Row),
+      .map((row) => {
+        const update = change.update.find((entry) => entry.id === row.id);
+        return {
+          ...row, ...update?.data,
+          source: update ? update.owner ?? row.source ?? null : row.source ?? null,
+          resumeImportId: update?.owner === 'resume' ? IMPORT_ID : row.resumeImportId ?? null,
+        };
+      }),
+    ...change.create.map((data) => ({
+      id: `n${++nextId}`, ...data, source: 'resume', resumeImportId: IMPORT_ID,
+    }) as unknown as Row),
   ];
+  const fieldSources: NonNullable<ProfileSnapshot['fieldSources']> = { ...current.fieldSources };
+  for (const field of plan.ownedFields) fieldSources[field] = IMPORT_ID;
+  for (const field of plan.releasedFields) delete fieldSources[field];
   return {
     bio: plan.bio ?? current.bio,
     location: plan.location ?? current.location,
@@ -55,6 +72,8 @@ function apply(current: ProfileSnapshot, plan: ResumeSyncPlan): ProfileSnapshot 
     skills: plan.skills ?? current.skills,
     languages: plan.languages ?? current.languages,
     certifications: plan.certifications ?? current.certifications,
+    fieldSources,
+    importId: IMPORT_ID,
     education: section(current.education, plan.education),
     experience: section(current.experience, plan.experience),
   };
@@ -113,7 +132,7 @@ describe('resume profile sync', () => {
     expect(plan.education.create).toEqual([]);
   });
 
-  it('keeps rows it cannot show were imported, and never removes them', () => {
+  it('hides unverified values in review instead of losing them', () => {
     const current: ProfileSnapshot = {
       ...empty,
       bio: 'Backend developer.',
@@ -121,13 +140,18 @@ describe('resume profile sync', () => {
       skills: ['Go', 'Zig'],
       education: [edu({ institutionName: 'Bishop Heber College', startYear: 2021, endYear: 2024 })],
       experience: [job({ organisationName: 'CredoPay Technology Pvt. Ltd.', title: 'Data Analyst', startYear: 2024 })],
+      legacyFields: ['bio', 'location', 'skills'],
+      importId: 'old-import',
     };
-    const after = apply(current, planResumeSync(current, resume, null));
-    expect(after.bio).toBe('Backend developer.');
-    expect(after.location).toBe('Chennai');
+    const plan = planResumeSync(current, resume, null);
+    const after = apply(current, plan);
+    expect(after.bio).toBe(resume.about);
+    expect(after.location).toBe(resume.location);
+    expect(after.skills).toEqual(['Power BI', 'SQL', 'Python']);
+    expect(plan.reviewedFields.map((entry) => entry.field)).toEqual(['bio', 'location', 'skills']);
+    expect(plan.reviewedFields.find((entry) => entry.field === 'bio')?.value).toBe('Backend developer.');
     expect(after.education.map((row) => row.institutionName)).toContain('Bishop Heber College');
     expect(after.experience.map((row) => row.organisationName)).toContain('CredoPay Technology Pvt. Ltd.');
-    expect(after.skills).toEqual(['Go', 'Zig', 'Power BI', 'SQL', 'Python']);
   });
 
   it('replaces what the previous resume imported with what the new one says', () => {
@@ -139,10 +163,8 @@ describe('resume profile sync', () => {
       languages: [],
     };
     const imported = apply(empty, planResumeSync(empty, old, null));
-    // The person adds their own skill and their own job afterwards.
     const current = {
       ...imported,
-      skills: [...imported.skills, 'Leadership'],
       experience: [...imported.experience, job({ organisationName: 'Volunteer Org', title: 'Mentor', startYear: 2023 })],
     };
     const plan = planResumeSync(current, resume, old);
@@ -153,14 +175,19 @@ describe('resume profile sync', () => {
     expect(after.experience.map((row) => row.organisationName)).toEqual([
       'Volunteer Org', 'VDart', 'Main Flow Service and Technologies', 'Trichy International Airport',
     ]);
-    expect(after.skills).toEqual(['SQL', 'Leadership', 'Power BI', 'Python']);
+    expect(after.skills).toEqual(['Power BI', 'SQL', 'Python']);
     expect(plan.summary.removed).toBeGreaterThanOrEqual(3);
   });
 
   it('keeps a previously imported row the person edited since', () => {
     const old: ParsedResume = { ...resume, experience: [{ organisation: 'CredoPay', title: 'Data Analyst', startYear: 2024 }] };
     const imported = apply(empty, planResumeSync(empty, old, null));
-    const edited = { ...imported, experience: imported.experience.map((row) => ({ ...row, title: 'Senior Data Analyst' })) };
+    const edited = {
+      ...imported,
+      experience: imported.experience.map((row) => ({
+        ...row, title: 'Senior Data Analyst', source: 'manual', resumeImportId: null,
+      })),
+    };
     const after = apply(edited, planResumeSync(edited, resume, old));
     expect(after.experience.map((row) => row.organisationName)).toContain('CredoPay');
   });
@@ -178,7 +205,7 @@ describe('resume profile sync', () => {
     expect(plan.summary).toMatchObject({ skills: 2, skipped: { skills: 1 } });
   });
 
-  it('fills links only when empty or still from the previous resume', () => {
+  it('fills links from the resume and moves an unverified link to review', () => {
     const links = {
       linkedin: 'https://linkedin.com/in/jane',
       portfolio: 'https://jane.dev',
@@ -186,15 +213,20 @@ describe('resume profile sync', () => {
     const current: ProfileSnapshot = {
       ...empty,
       linkedin: 'https://linkedin.com/in/manual',
+      fieldSources: { linkedin: 'old-import' },
+      importId: 'new-import',
     };
     const next = { ...resume, ...links };
     const plan = planResumeSync(current, next, null);
-    expect(plan.linkedin).toBeUndefined();
+    expect(plan.linkedin).toBe(links.linkedin);
     expect(plan.portfolio).toBe(links.portfolio);
-    expect(apply(current, plan).linkedin).toBe(current.linkedin);
+    expect(plan.reviewedFields).toMatchObject([
+      { field: 'linkedin', reason: 'earlier_resume', importId: 'old-import' },
+    ]);
+    expect(apply(current, plan).linkedin).toBe(links.linkedin);
 
-    const imported: ProfileSnapshot = { ...empty, ...links };
     const linksOnly: ParsedResume = { education: [], experience: [], skills: [], languages: [], ...links };
+    const imported = apply(empty, planResumeSync(empty, linksOnly, null));
     const updated: ParsedResume = {
       ...linksOnly,
       linkedin: 'https://linkedin.com/in/jane-new',

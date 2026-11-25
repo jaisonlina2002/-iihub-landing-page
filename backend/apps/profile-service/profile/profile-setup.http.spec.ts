@@ -250,10 +250,11 @@ describeStack('Profile setup (HTTP)', () => {
     });
 
     it('returns the fields found in the resume and saves them without overwriting manual details', async () => {
+      const resumeFile = await docx(RESUME);
       const before = await as(tokenA).get('/api/profile/setup').expect(200);
 
       const res = await as(tokenA)
-        .upload('/api/profile/resume', await docx(RESUME), 'cv.docx')
+        .upload('/api/profile/resume', resumeFile, 'cv.docx')
         .expect(200);
 
       expect(res.body.education[0]).toMatchObject({
@@ -300,7 +301,7 @@ describeStack('Profile setup (HTTP)', () => {
       });
 
       const again = await as(tokenA)
-        .upload('/api/profile/resume', await docx(RESUME), 'cv.docx')
+        .upload('/api/profile/resume', resumeFile, 'cv.docx')
         .expect(200);
       expect(again.body.applied).toMatchObject({ education: 0, experience: 0, skills: 0 });
       const reloaded = await as(tokenA).get('/api/profile/setup').expect(200);

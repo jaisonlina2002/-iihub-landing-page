@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   HttpException,
   HttpStatus,
@@ -20,12 +21,28 @@ import { EventOutboxService } from '../../../libs/events/event-outbox.service';
 import { SUBJECT_USER } from '../../../libs/contracts/events';
 import { AuditService } from '../../../libs/audit/audit.service';
 import type { ParsedResume } from './resume/resume-parser';
+import { profileOnlyParsed, RESUME_PARSER_VERSION, type ResumeImportMeta } from './resume/resume-import';
 import {
-  planChangesProfile,
+  emptyResumeSyncSummary,
   planResumeSync,
+  REVIEW_ITEM_CAP,
   type ProfileCertification,
+  type ProfileField,
   type ResumeSyncSummary,
 } from './resume/resume-profile-sync';
+import {
+  RESUME_REVIEW_FIELDS,
+  type ProfileResumeReviewDto,
+  type ResumeReviewField,
+} from './dto/profile-resume-review.dto';
+
+interface LegacyFieldEntry {
+  value: unknown;
+  reason: 'legacy' | 'earlier_resume';
+  importId?: string | null;
+}
+
+type LegacyReview = Record<string, LegacyFieldEntry>;
 
 interface SetupRow {
   username: string;
@@ -41,8 +58,13 @@ interface SetupRow {
   certifications: unknown;
   socialLinks: unknown;
   portfolioUrl: string | null;
+  resumeFieldSources: unknown;
+  legacyReview: unknown;
   educations: {
     id: string;
+    source: string;
+    resumeImportId: string | null;
+    reviewState: string;
     institutionName: string;
     institutionId: string | null;
     institution: { slug: string | null; name: string } | null;
@@ -56,6 +78,9 @@ interface SetupRow {
   }[];
   employment: {
     id: string;
+    source: string;
+    resumeImportId: string | null;
+    reviewState: string;
     organisationName: string;
     organizationId: string | null;
     institutionId: string | null;
@@ -70,7 +95,60 @@ interface SetupRow {
   }[];
 }
 
-const SETUP_SELECT = {
+const FIELD_FOR_REVIEW: Record<ResumeReviewField, ProfileField> = {
+  about: 'bio',
+  location: 'location',
+  linkedin: 'linkedin',
+  portfolio: 'portfolio',
+  skills: 'skills',
+  languages: 'languages',
+  certifications: 'certifications',
+};
+
+const REVIEW_FIELD_FOR: Partial<Record<ProfileField, ResumeReviewField>> = {
+  bio: 'about',
+  location: 'location',
+  linkedin: 'linkedin',
+  portfolio: 'portfolio',
+  skills: 'skills',
+  languages: 'languages',
+  certifications: 'certifications',
+};
+
+const REVIEW_LABELS: Record<ResumeReviewField, string> = {
+  about: 'About',
+  location: 'Location',
+  linkedin: 'LinkedIn',
+  portfolio: 'Portfolio',
+  skills: 'Skills',
+  languages: 'Languages',
+  certifications: 'Certifications',
+};
+
+function asLegacyReview(value: unknown): LegacyReview {
+  const out: LegacyReview = {};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
+  for (const [field, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (!RESUME_REVIEW_FIELDS.some((allowed) => FIELD_FOR_REVIEW[allowed] === field)) continue;
+    const record = entry as { value?: unknown; reason?: unknown; importId?: unknown } | null;
+    out[field] = {
+      value: record && typeof record === 'object' && 'value' in record ? record.value : entry,
+      reason: record?.reason === 'earlier_resume' ? 'earlier_resume' : 'legacy',
+      importId: typeof record?.importId === 'string' ? record.importId : null,
+    };
+  }
+  return out;
+}
+
+const activeRowWhere = (importId: string | null) => ({
+  reviewState: 'active',
+  OR: [
+    { source: 'manual' },
+    ...(importId ? [{ source: 'resume', resumeImportId: importId }] : []),
+  ],
+});
+
+const setupSelect = (importId: string | null) => ({
   username: true,
   usernameChangedAt: true,
   location: true,
@@ -84,10 +162,16 @@ const SETUP_SELECT = {
   certifications: true,
   socialLinks: true,
   portfolioUrl: true,
+  resumeFieldSources: true,
+  legacyReview: true,
   educations: {
+    where: activeRowWhere(importId),
     orderBy: { startYear: 'asc' as const },
     select: {
       id: true,
+      source: true,
+      resumeImportId: true,
+      reviewState: true,
       institutionName: true,
       institutionId: true,
       institution: { select: { slug: true, name: true } },
@@ -101,9 +185,13 @@ const SETUP_SELECT = {
     },
   },
   employment: {
+    where: activeRowWhere(importId),
     orderBy: { startYear: 'asc' as const },
     select: {
       id: true,
+      source: true,
+      resumeImportId: true,
+      reviewState: true,
       organisationName: true,
       organizationId: true,
       institutionId: true,
@@ -117,7 +205,113 @@ const SETUP_SELECT = {
       endMonth: true,
     },
   },
-};
+});
+
+const PROFILE_FIELDS: readonly ProfileField[] = [
+  'bio', 'location', 'linkedin', 'portfolio', 'skills', 'languages', 'certifications',
+];
+
+function asFieldSources(value: unknown): Partial<Record<ProfileField, string>> {
+  const out: Partial<Record<ProfileField, string>> = {};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
+  for (const field of PROFILE_FIELDS) {
+    const id = (value as Record<string, unknown>)[field];
+    if (typeof id === 'string' && id) out[field] = id;
+  }
+  return out;
+}
+
+  const hiddenField = (
+    field: ProfileField,
+    legacy: LegacyReview,
+    sources: Partial<Record<ProfileField, string>>,
+    importId: string | null,
+  ) => {
+    if (sources[field] === importId) return false;
+    return Boolean(legacy[field]) || Boolean(sources[field] && sources[field] !== importId);
+  };
+
+function displayField<T>(
+  field: ProfileField,
+  value: T,
+  empty: T,
+  legacy: LegacyReview,
+  sources: Partial<Record<ProfileField, string>>,
+  importId: string | null,
+): T {
+  return hiddenField(field, legacy, sources, importId) ? empty : value;
+}
+
+function nextHasValue(field: ProfileField, next: ParsedResume): boolean {
+  if (field === 'bio') return Boolean(next.about?.trim());
+  if (field === 'location') return Boolean(next.location?.trim());
+  if (field === 'linkedin') return Boolean(next.linkedin?.trim());
+  if (field === 'portfolio') return Boolean(next.portfolio?.trim());
+  if (field === 'skills') return (next.skills ?? []).length > 0;
+  if (field === 'languages') return (next.languages ?? []).length > 0;
+  return (next.certifications ?? []).length > 0;
+}
+
+function legacyFieldsFor(
+  values: Record<ProfileField, unknown>,
+  next: ParsedResume,
+  sources: Partial<Record<ProfileField, string>>,
+  importId: string | null,
+): ProfileField[] {
+  return PROFILE_FIELDS.filter((field) => {
+    const value = values[field];
+    const hasValue = typeof value === 'string' ? Boolean(value.trim()) : Array.isArray(value) && value.length > 0;
+    if (!hasValue || sources[field] === importId) return false;
+    if (!nextHasValue(field, next)) return field === 'languages' || field === 'certifications';
+    return true;
+  });
+}
+
+interface ReviewRowValues {
+  bio: string | null;
+  location: string | null;
+  skills: string[];
+  languages: unknown;
+  certifications: unknown;
+  socialLinks: unknown;
+  portfolioUrl: string | null;
+}
+
+function reviewValue(field: ProfileField, row: ReviewRowValues): unknown {
+  if (field === 'bio') return row.bio;
+  if (field === 'location') return row.location;
+  if (field === 'linkedin') return socialLinksLinkedin(row.socialLinks);
+  if (field === 'portfolio') return row.portfolioUrl;
+  if (field === 'skills') return row.skills;
+  if (field === 'languages') return asLanguageList(row.languages);
+  return asCertificationList(row.certifications);
+}
+
+function reviewSkipped(applied: unknown): Array<{
+  kind: string;
+  values: unknown[];
+  total: number;
+  truncated: boolean;
+}> {
+  if (!applied || typeof applied !== 'object' || Array.isArray(applied)) return [];
+  const record = applied as Record<string, unknown>;
+  const items = record.skippedItems && typeof record.skippedItems === 'object' && !Array.isArray(record.skippedItems)
+    ? record.skippedItems as Record<string, unknown>
+    : {};
+  const counts = record.skipped && typeof record.skipped === 'object' && !Array.isArray(record.skipped)
+    ? record.skipped as Record<string, unknown>
+    : {};
+  const flags = record.skippedTruncated && typeof record.skippedTruncated === 'object' && !Array.isArray(record.skippedTruncated)
+    ? record.skippedTruncated as Record<string, unknown>
+    : {};
+  return ['skills', 'education', 'experience', 'certifications'].flatMap((kind) => {
+    const raw = items[kind];
+    const values = Array.isArray(raw) ? raw.slice(0, REVIEW_ITEM_CAP) : [];
+    const total = typeof counts[kind] === 'number' ? counts[kind] as number : values.length;
+    const truncated = flags[kind] === true || total > values.length;
+    return total > 0 || values.length > 0 ? [{ kind, values, total, truncated }] : [];
+  });
+}
 
 const socialLinksLinkedin = (socialLinks: unknown): string | null => {
   if (
@@ -194,6 +388,14 @@ export const asCertificationList = (
   });
 };
 
+const toStoredLanguageList = (value: unknown) =>
+  asLanguageList(value).map(({ name, level }) => ({ language: name, level }));
+
+const toStoredCertificationList = (value: unknown) =>
+  asCertificationList(value).map(({ name, issuer, year, credentialUrl }) => ({
+    name, issuer, year, credential_url: credentialUrl,
+  }));
+
 /** Coerces the JSONB projects column into the API shape, dropping junk rows. */
 function asProjectList(value: unknown): Array<Record<string, string>> {
   if (!Array.isArray(value)) return [];
@@ -231,16 +433,11 @@ export class ProfileService {
     @Optional() private readonly audit?: AuditService,
   ) {}
 
-  /**
-   * Saves what an uploaded resume contains to the person's own profile, in one
-   * transaction, by the rules in resume-profile-sync.ts: no duplicates, never
-   * clearing a value, never touching rows the person wrote, replacing what the
-   * previous resume imported. Returns the saved profile and what changed.
-   */
   async applyResume(
     userId: string,
     next: ParsedResume,
     previous: ParsedResume | null,
+    importMeta: ResumeImportMeta,
   ): Promise<{ profile: Awaited<ReturnType<ProfileService['getSetup']>>; applied: ResumeSyncSummary }> {
     await this.assertOwnAccount(userId);
     const applied = await this.prisma.$transaction(async (tx) => {
@@ -255,27 +452,79 @@ export class ProfileService {
           skills: true,
           languages: true,
           certifications: true,
+          resumeFieldSources: true,
+          legacyReview: true,
         },
       });
       if (!user) throw new HttpException('Account not found', HttpStatus.NOT_FOUND);
-      const [education, experience] = await Promise.all([
+
+      const importRow = await tx.resumeImport.upsert({
+        where: { userId_checksum: { userId, checksum: importMeta.checksum } },
+        create: {
+          userId,
+          checksum: importMeta.checksum,
+          fileKind: importMeta.fileKind,
+          extractor: importMeta.extractor,
+          reader: importMeta.reader,
+          parserVersion: RESUME_PARSER_VERSION,
+          textLength: importMeta.textLength,
+          parsed: profileOnlyParsed(next) as unknown as Prisma.InputJsonValue,
+          evidence: (importMeta.evidence ?? Prisma.JsonNull) as Prisma.InputJsonValue,
+          applied: {},
+        },
+        update: {
+          fileKind: importMeta.fileKind,
+          extractor: importMeta.extractor,
+          reader: importMeta.reader,
+          parserVersion: RESUME_PARSER_VERSION,
+          textLength: importMeta.textLength,
+          parsed: profileOnlyParsed(next) as unknown as Prisma.InputJsonValue,
+          evidence: (importMeta.evidence ?? Prisma.JsonNull) as Prisma.InputJsonValue,
+        },
+        select: { id: true, applied: true },
+      });
+      const importId = importRow.id;
+      const prior = importRow.applied && typeof importRow.applied === 'object' && !Array.isArray(importRow.applied)
+        ? importRow.applied as Record<string, unknown>
+        : null;
+      if (prior?.appliedAt && prior.importId === importId) {
+        return emptyResumeSyncSummary();
+      }
+
+      const educationFields = {
+        id: true, source: true, resumeImportId: true, reviewState: true,
+        institutionName: true, qualificationLevel: true, degreeField: true,
+        startYear: true, startMonth: true, endYear: true, endMonth: true, grade: true,
+      } as const;
+      const experienceFields = {
+        id: true, source: true, resumeImportId: true, reviewState: true,
+        organisationName: true, title: true,
+        startYear: true, startMonth: true, endYear: true, endMonth: true,
+      } as const;
+      const [activeEducation, hiddenEducation, activeExperience, hiddenExperience] = await Promise.all([
         tx.userEducation.findMany({
-          where: { userId },
+          where: activeRowWhere(importId),
           take: PROFILE_LIMITS.EDUCATION_ENTRIES_MAX + 10,
           orderBy: { id: 'asc' },
-          select: {
-            id: true, institutionName: true, qualificationLevel: true, degreeField: true,
-            startYear: true, startMonth: true, endYear: true, endMonth: true, grade: true,
-          },
+          select: educationFields,
+        }),
+        tx.userEducation.findMany({
+          where: { userId, reviewState: 'review' },
+          take: REVIEW_ITEM_CAP * 2,
+          orderBy: { id: 'asc' },
+          select: educationFields,
         }),
         tx.userEmployment.findMany({
-          where: { userId },
+          where: activeRowWhere(importId),
           take: PROFILE_LIMITS.EXPERIENCE_ENTRIES_MAX + 10,
           orderBy: { id: 'asc' },
-          select: {
-            id: true, organisationName: true, title: true,
-            startYear: true, startMonth: true, endYear: true, endMonth: true,
-          },
+          select: experienceFields,
+        }),
+        tx.userEmployment.findMany({
+          where: { userId, reviewState: 'review' },
+          take: REVIEW_ITEM_CAP * 2,
+          orderBy: { id: 'asc' },
+          select: experienceFields,
         }),
       ]);
       const languages = Array.isArray(user.languages)
@@ -292,63 +541,168 @@ export class ProfileService {
             credential_url: typeof entry.credential_url === 'string' ? entry.credential_url : null,
           }))
         : [];
-
+      const savedSources = asFieldSources(user.resumeFieldSources);
+      const legacyReview = asLegacyReview(user.legacyReview);
+      const values: Record<ProfileField, unknown> = {
+        bio: user.bio,
+        location: user.location,
+        linkedin: socialLinksLinkedin(user.socialLinks),
+        portfolio: user.portfolioUrl,
+        skills: user.skills,
+        languages,
+        certifications,
+      };
+      const legacyFields = [
+        ...new Set([
+          ...legacyFieldsFor(values, next, savedSources, importId),
+          ...PROFILE_FIELDS.filter((field) => Boolean(legacyReview[field])),
+        ]),
+      ];
       const plan = planResumeSync(
         {
           bio: user.bio,
           location: user.location,
-          linkedin: socialLinksLinkedin(user.socialLinks),
+          linkedin: values.linkedin as string | null,
           portfolio: user.portfolioUrl,
           skills: user.skills,
           languages,
           certifications,
-          education,
-          experience,
+          education: [...activeEducation, ...hiddenEducation],
+          experience: [...activeExperience, ...hiddenExperience],
+          fieldSources: savedSources,
+          legacyFields,
+          importId,
         },
         next,
         previous,
       );
-      if (!planChangesProfile(plan)) return plan.summary;
 
+      const social =
+        user.socialLinks && typeof user.socialLinks === 'object' && !Array.isArray(user.socialLinks)
+          ? { ...(user.socialLinks as Record<string, unknown>) }
+          : {};
       const data: Prisma.UserUpdateInput = {};
       if (plan.bio !== undefined) data.bio = plan.bio;
       if (plan.location !== undefined) data.location = plan.location;
-      if (plan.linkedin !== undefined) {
-        const social =
-          user.socialLinks && typeof user.socialLinks === 'object' && !Array.isArray(user.socialLinks)
-            ? (user.socialLinks as Record<string, unknown>)
-            : {};
-        data.socialLinks = { ...social, linkedin: plan.linkedin } as Prisma.InputJsonValue;
+      if (plan.linkedin !== undefined) social.linkedin = plan.linkedin;
+      if (plan.clearFields.includes('linkedin')) social.linkedin = null;
+      if (plan.linkedin !== undefined || plan.clearFields.includes('linkedin')) {
+        data.socialLinks = social as Prisma.InputJsonValue;
       }
       if (plan.portfolio !== undefined) data.portfolioUrl = plan.portfolio;
       if (plan.skills !== undefined) data.skills = plan.skills;
       if (plan.languages !== undefined) data.languages = plan.languages as Prisma.InputJsonValue;
       if (plan.certifications !== undefined) data.certifications = plan.certifications as unknown as Prisma.InputJsonValue;
-      if (Object.keys(data).length) await tx.user.update({ where: { id: userId }, data });
+      if (plan.clearFields.includes('bio')) data.bio = null;
+      if (plan.clearFields.includes('location')) data.location = null;
+      if (plan.clearFields.includes('portfolio')) data.portfolioUrl = null;
+      if (plan.clearFields.includes('skills')) data.skills = [];
+      if (plan.clearFields.includes('languages')) data.languages = [] as unknown as Prisma.InputJsonValue;
+      if (plan.clearFields.includes('certifications')) data.certifications = [] as unknown as Prisma.InputJsonValue;
+
+      for (const record of plan.reviewedFields) {
+        if (legacyReview[record.field]) continue;
+        legacyReview[record.field] = {
+          value: record.value,
+          reason: record.reason,
+          importId: record.importId ?? null,
+        };
+      }
+      data.legacyReview = legacyReview as unknown as Prisma.InputJsonValue;
+
+      const sources: Record<string, string> = { ...savedSources };
+      for (const field of plan.releasedFields) delete sources[field];
+      for (const field of plan.clearFields) delete sources[field];
+      for (const field of plan.ownedFields) sources[field] = importId;
+      data.resumeFieldSources = sources as Prisma.InputJsonValue;
+      await tx.user.update({ where: { id: userId }, data });
 
       if (plan.education.remove.length) {
-        await tx.userEducation.deleteMany({ where: { userId, id: { in: plan.education.remove } } });
+        await tx.userEducation.updateMany({
+          where: { userId, id: { in: plan.education.remove } },
+          data: { reviewState: 'review' },
+        });
       }
-      for (const { id, data: row } of plan.education.update) {
-        // A corrected name is no longer the name someone verified.
-        await tx.userEducation.updateMany({ where: { id, userId }, data: { ...row, verifiedAt: null, verifiedEmailHash: null } });
+      for (const { id, data: row, owner } of plan.education.update) {
+        await tx.userEducation.updateMany({
+          where: { id, userId },
+          data: {
+            ...row,
+            ...(owner === 'resume'
+              ? { source: 'resume', resumeImportId: importId, reviewState: 'active' }
+              : {}),
+            verifiedAt: null,
+            verifiedEmailHash: null,
+          },
+        });
+      }
+      if (plan.education.adopt.length) {
+        await tx.userEducation.updateMany({
+          where: { userId, id: { in: plan.education.adopt } },
+          data: { source: 'resume', resumeImportId: importId, reviewState: 'active' },
+        });
       }
       if (plan.education.create.length) {
-        await tx.userEducation.createMany({ data: plan.education.create.map((row) => ({ userId, ...row })) });
+        await tx.userEducation.createMany({
+          data: plan.education.create.map((row) => ({
+            userId, ...row, source: 'resume', resumeImportId: importId, reviewState: 'active',
+          })),
+        });
       }
+      await tx.userEducation.updateMany({
+        where: {
+          userId,
+          source: 'resume',
+          OR: [{ resumeImportId: null }, { resumeImportId: { not: importId } }],
+        },
+        data: { reviewState: 'review' },
+      });
+
       if (plan.experience.remove.length) {
-        await tx.userEmployment.deleteMany({ where: { userId, id: { in: plan.experience.remove } } });
+        await tx.userEmployment.updateMany({
+          where: { userId, id: { in: plan.experience.remove } },
+          data: { reviewState: 'review' },
+        });
       }
-      for (const { id, data: row } of plan.experience.update) {
-        await tx.userEmployment.updateMany({ where: { id, userId }, data: { ...row, verifiedAt: null, verifiedEmailHash: null } });
+      for (const { id, data: row, owner } of plan.experience.update) {
+        await tx.userEmployment.updateMany({
+          where: { id, userId },
+          data: {
+            ...row,
+            ...(owner === 'resume'
+              ? { source: 'resume', resumeImportId: importId, reviewState: 'active' }
+              : {}),
+            verifiedAt: null,
+            verifiedEmailHash: null,
+          },
+        });
+      }
+      if (plan.experience.adopt.length) {
+        await tx.userEmployment.updateMany({
+          where: { userId, id: { in: plan.experience.adopt } },
+          data: { source: 'resume', resumeImportId: importId, reviewState: 'active' },
+        });
       }
       if (plan.experience.create.length) {
-        await tx.userEmployment.createMany({ data: plan.experience.create.map((row) => ({ userId, ...row })) });
+        await tx.userEmployment.createMany({
+          data: plan.experience.create.map((row) => ({
+            userId, ...row, source: 'resume', resumeImportId: importId, reviewState: 'active',
+          })),
+        });
       }
+      await tx.userEmployment.updateMany({
+        where: {
+          userId,
+          source: 'resume',
+          OR: [{ resumeImportId: null }, { resumeImportId: { not: importId } }],
+        },
+        data: { reviewState: 'review' },
+      });
 
       const entriesChanged =
         plan.education.remove.length + plan.education.update.length + plan.education.create.length +
-        plan.experience.remove.length + plan.experience.update.length + plan.experience.create.length > 0;
+        plan.education.adopt.length + plan.experience.remove.length + plan.experience.update.length +
+        plan.experience.create.length + plan.experience.adopt.length > 0;
       if (entriesChanged) await this.affiliations.syncUser(tx, userId);
       await this.events?.add({ subject: SUBJECT_USER, payload: { userId } }, tx);
       await this.audit?.logAction(
@@ -362,6 +716,16 @@ export class ProfileService {
         },
         tx,
       );
+      await tx.resumeImport.update({
+        where: { id: importId },
+        data: {
+          applied: {
+            ...plan.summary,
+            importId,
+            appliedAt: new Date().toISOString(),
+          } as unknown as Prisma.InputJsonValue,
+        },
+      });
       return plan.summary;
     });
     return { profile: await this.getSetup(userId), applied };
@@ -369,9 +733,10 @@ export class ProfileService {
 
   /** The whole setup state, so each step can save and reload. */
   async getSetup(userId: string) {
+    const importId = await this.latestImportId(userId);
     const row = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: SETUP_SELECT,
+      select: setupSelect(importId),
     });
 
     if (!row) {
@@ -381,7 +746,284 @@ export class ProfileService {
       );
     }
 
-    return this.presentSetup(row);
+    const typed = row as unknown as SetupRow;
+    return this.presentSetup(
+      typed,
+      importId,
+      asLegacyReview(typed.legacyReview),
+      asFieldSources(typed.resumeFieldSources),
+    );
+  }
+
+  private async latestImportId(
+    userId: string,
+    client: PrismaService | Prisma.TransactionClient = this.prisma,
+  ): Promise<string | null> {
+    const row = await client.resumeImport.findFirst({
+      where: { userId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true },
+    });
+    return row?.id ?? null;
+  }
+
+  async getResumeReview(userId: string) {
+    await this.assertOwnAccount(userId);
+    const importId = await this.latestImportId(userId);
+    const [user, education, experience] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          bio: true, location: true, socialLinks: true, portfolioUrl: true,
+          skills: true, languages: true, certifications: true,
+          resumeFieldSources: true, legacyReview: true,
+        },
+      }),
+      this.prisma.userEducation.findMany({
+        where: { userId, reviewState: 'review' },
+        orderBy: { id: 'asc' },
+        take: REVIEW_ITEM_CAP + 1,
+        select: {
+          id: true, source: true, resumeImportId: true,
+          institutionName: true, qualificationLevel: true, degreeField: true,
+          startYear: true, startMonth: true, endYear: true, endMonth: true, grade: true,
+        },
+      }),
+      this.prisma.userEmployment.findMany({
+        where: { userId, reviewState: 'review' },
+        orderBy: { id: 'asc' },
+        take: REVIEW_ITEM_CAP + 1,
+        select: {
+          id: true, source: true, resumeImportId: true,
+          organisationName: true, title: true,
+          startYear: true, startMonth: true, endYear: true, endMonth: true,
+        },
+      }),
+    ]);
+    if (!user) throw new HttpException('Account not found', HttpStatus.NOT_FOUND);
+
+    const legacy = asLegacyReview(user.legacyReview);
+    const sources = asFieldSources(user.resumeFieldSources);
+    const fields = PROFILE_FIELDS.filter((field) =>
+      Boolean(legacy[field]) || hiddenField(field, legacy, sources, importId),
+    ).map((field) => {
+      const reviewField = REVIEW_FIELD_FOR[field]!;
+      const entry = legacy[field];
+      return {
+        field: reviewField,
+        label: REVIEW_LABELS[reviewField],
+        value: entry ? entry.value : reviewValue(field, user),
+        reason: entry?.reason ?? (sources[field] ? 'earlier_resume' : 'legacy'),
+        importId: entry?.importId ?? sources[field] ?? null,
+      };
+    });
+    const applied = await this.prisma.resumeImport.findFirst({
+      where: { userId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { applied: true },
+    });
+
+    return {
+      education: education.slice(0, REVIEW_ITEM_CAP).map((entry) => ({
+        id: entry.id,
+        institution: entry.institutionName,
+        level: entry.qualificationLevel,
+        degree: entry.degreeField,
+        startYear: entry.startYear,
+        startMonth: entry.startMonth,
+        endYear: entry.endYear,
+        endMonth: entry.endMonth,
+        grade: entry.grade,
+        source: entry.source,
+        resumeImportId: entry.resumeImportId,
+      })),
+      experience: experience.slice(0, REVIEW_ITEM_CAP).map((entry) => ({
+        id: entry.id,
+        organisation: entry.organisationName,
+        title: entry.title,
+        startYear: entry.startYear,
+        startMonth: entry.startMonth,
+        endYear: entry.endYear,
+        endMonth: entry.endMonth,
+        source: entry.source,
+        resumeImportId: entry.resumeImportId,
+      })),
+      fields,
+      skipped: reviewSkipped(applied?.applied),
+      truncated: {
+        education: education.length > REVIEW_ITEM_CAP,
+        experience: experience.length > REVIEW_ITEM_CAP,
+        fields: fields.length > REVIEW_ITEM_CAP,
+      },
+    };
+  }
+
+  async applyResumeReview(userId: string, dto: ProfileResumeReviewDto) {
+    if (dto.action === 'discard' && dto.confirm !== true) {
+      throw new BadRequestException('Confirm discard before removing review items');
+    }
+    await this.assertOwnAccount(userId);
+
+    const changed = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT user_id FROM users WHERE user_id = ${userId}::uuid FOR UPDATE`;
+      const importId = await this.latestImportId(userId, tx);
+      const educationIds = [...new Set(dto.educationIds ?? [])];
+      const experienceIds = [...new Set(dto.experienceIds ?? [])];
+      const fields = [...new Set(dto.fields ?? [])];
+      const [educationRows, experienceRows, user] = await Promise.all([
+        educationIds.length
+          ? tx.userEducation.findMany({
+              where: { userId, id: { in: educationIds }, reviewState: 'review' },
+              select: { id: true },
+            })
+          : Promise.resolve([]),
+        experienceIds.length
+          ? tx.userEmployment.findMany({
+              where: { userId, id: { in: experienceIds }, reviewState: 'review' },
+              select: { id: true },
+            })
+          : Promise.resolve([]),
+        tx.user.findUnique({
+          where: { id: userId },
+          select: {
+            socialLinks: true,
+            resumeFieldSources: true,
+            legacyReview: true,
+          },
+        }),
+      ]);
+      if (!user) throw new HttpException('Account not found', HttpStatus.NOT_FOUND);
+      if (
+        educationRows.length !== educationIds.length ||
+        experienceRows.length !== experienceIds.length
+      ) {
+        throw new BadRequestException('A review item no longer exists; refresh your profile');
+      }
+
+      const userLegacy = asLegacyReview(user.legacyReview);
+      const userSources = asFieldSources(user.resumeFieldSources);
+      const availableFields = new Set(
+        fields.filter((field) =>
+          Boolean(userLegacy[FIELD_FOR_REVIEW[field]]) ||
+          hiddenField(FIELD_FOR_REVIEW[field], userLegacy, userSources, importId),
+        ),
+      );
+      const legacy = asLegacyReview(user.legacyReview);
+      const sources = asFieldSources(user.resumeFieldSources);
+      if (fields.some((field) => !availableFields.has(field))) {
+        throw new BadRequestException('A review field no longer exists; refresh your profile');
+      }
+      const data: Prisma.UserUpdateInput = {};
+      const social =
+        user.socialLinks && typeof user.socialLinks === 'object' && !Array.isArray(user.socialLinks)
+          ? { ...(user.socialLinks as Record<string, unknown>) }
+          : {};
+      let socialChanged = false;
+
+      for (const field of fields) {
+        const profileField = FIELD_FOR_REVIEW[field];
+        const entry = legacy[profileField];
+        const ownedByCurrentImport = userSources[profileField] === importId;
+        delete legacy[profileField];
+        delete sources[profileField];
+
+        if (dto.action === 'keep') {
+          if (!entry) continue;
+          const value = entry.value;
+          if (profileField === 'bio') data.bio = typeof value === 'string' ? value : null;
+          if (profileField === 'location') data.location = typeof value === 'string' ? value : null;
+          if (profileField === 'portfolio') data.portfolioUrl = typeof value === 'string' ? value : null;
+          if (profileField === 'skills') {
+            data.skills = Array.isArray(value) ? value.map((skill) => String(skill)) : [];
+          }
+          if (profileField === 'languages') {
+            data.languages = toStoredLanguageList(value) as unknown as Prisma.InputJsonValue;
+          }
+          if (profileField === 'certifications') {
+            data.certifications = toStoredCertificationList(value) as unknown as Prisma.InputJsonValue;
+          }
+          if (profileField === 'linkedin') {
+            if (typeof value === 'string' && value) social.linkedin = value;
+            else delete social.linkedin;
+            socialChanged = true;
+          }
+          continue;
+        }
+
+        if (ownedByCurrentImport) continue;
+        if (profileField === 'bio') data.bio = null;
+        if (profileField === 'location') data.location = null;
+        if (profileField === 'portfolio') data.portfolioUrl = null;
+        if (profileField === 'skills') data.skills = [];
+        if (profileField === 'languages') data.languages = [] as unknown as Prisma.InputJsonValue;
+        if (profileField === 'certifications') data.certifications = [] as unknown as Prisma.InputJsonValue;
+        if (profileField === 'linkedin') {
+          delete social.linkedin;
+          socialChanged = true;
+        }
+      }
+      if (socialChanged) data.socialLinks = social as Prisma.InputJsonValue;
+      data.legacyReview = legacy as unknown as Prisma.InputJsonValue;
+      data.resumeFieldSources = sources as Prisma.InputJsonValue;
+      await tx.user.update({ where: { id: userId }, data });
+
+      const rowData = dto.action === 'keep'
+        ? { reviewState: 'active', source: 'manual', resumeImportId: null }
+        : undefined;
+      if (educationIds.length) {
+        if (dto.action === 'keep') {
+          await tx.userEducation.updateMany({
+            where: { userId, id: { in: educationIds }, reviewState: 'review' },
+            data: rowData!,
+          });
+        } else {
+          await tx.userEducation.deleteMany({
+            where: { userId, id: { in: educationIds }, reviewState: 'review' },
+          });
+        }
+      }
+      if (experienceIds.length) {
+        if (dto.action === 'keep') {
+          await tx.userEmployment.updateMany({
+            where: { userId, id: { in: experienceIds }, reviewState: 'review' },
+            data: rowData!,
+          });
+        } else {
+          await tx.userEmployment.deleteMany({
+            where: { userId, id: { in: experienceIds }, reviewState: 'review' },
+          });
+        }
+      }
+
+      const rowChanges = educationIds.length + experienceIds.length;
+      if (rowChanges) await this.affiliations.syncUser(tx, userId);
+      if (rowChanges || fields.length) {
+        await this.events?.add({ subject: SUBJECT_USER, payload: { userId } }, tx);
+        await this.audit?.logAction(
+          {
+            actorId: userId,
+            actorType: 'user',
+            action: 'profile_resume_review',
+            entityType: 'user',
+            entityId: userId,
+            newValue: {
+              action: dto.action,
+              education: dto.action === 'keep' ? educationIds.length : educationIds.length,
+              experience: experienceIds.length,
+              fields: fields.length,
+            },
+          },
+          tx,
+        );
+      }
+      return { education: educationIds.length, experience: experienceIds.length, fields: fields.length };
+    });
+
+    const [review, profile] = await Promise.all([
+      this.getResumeReview(userId),
+      this.getSetup(userId),
+    ]);
+    return { review, profile, changed };
   }
 
   /**
@@ -392,7 +1034,10 @@ export class ProfileService {
   async saveStep1(userId: string, dto: ProfileStep1Dto) {
     const current = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { username: true, usernameChangedAt: true, dateOfBirth: true, createdAt: true, avatarUrl: true },
+      select: {
+        username: true, usernameChangedAt: true, dateOfBirth: true, createdAt: true, avatarUrl: true,
+        bio: true, location: true, resumeFieldSources: true, legacyReview: true,
+      },
     });
 
     if (!current) {
@@ -410,6 +1055,8 @@ export class ProfileService {
       avatarUrl?: string | null;
       accountRole?: string[];
       dateOfBirth?: Date;
+      resumeFieldSources?: Prisma.InputJsonValue;
+      legacyReview?: Prisma.InputJsonValue;
     } = {};
 
     if (dto.username !== undefined && dto.username !== current.username) {
@@ -447,6 +1094,18 @@ export class ProfileService {
     }
     if (dto.location !== undefined) data.location = dto.location;
     if (dto.about !== undefined) data.bio = dto.about;
+    const fieldSources = asFieldSources(current.resumeFieldSources);
+    const legacyReview = asLegacyReview(current.legacyReview);
+    let sourcesChanged = false;
+    let legacyChanged = false;
+    const releaseField = (field: ProfileField) => {
+      if (fieldSources[field]) { delete fieldSources[field]; sourcesChanged = true; }
+      if (legacyReview[field]) { delete legacyReview[field]; legacyChanged = true; }
+    };
+    if (dto.location !== undefined) releaseField('location');
+    if (dto.about !== undefined) releaseField('bio');
+    if (sourcesChanged) data.resumeFieldSources = fieldSources as Prisma.InputJsonValue;
+    if (legacyChanged) data.legacyReview = legacyReview as unknown as Prisma.InputJsonValue;
     if (dto.avatarUrl !== undefined) {
       const accepted = this.media
         ? await this.media.acceptImageField(userId, dto.avatarUrl, current.avatarUrl, ['avatar'])
@@ -488,6 +1147,8 @@ export class ProfileService {
    */
   async saveStep2(userId: string, dto: ProfileStep2Dto) {
     await this.assertOwnAccount(userId);
+    const importId = await this.latestImportId(userId);
+    const active = activeRowWhere(importId);
 
     for (const entry of dto.education ?? []) {
       this.assertDateRange(entry);
@@ -515,7 +1176,7 @@ export class ProfileService {
         if (dto.appendOnly) {
           if (ids.length) throw new HttpException('Cannot append an existing education entry', HttpStatus.BAD_REQUEST);
           const current = await tx.userEducation.findMany({
-            where: { userId },
+            where: { userId, ...active },
             take: PROFILE_LIMITS.EDUCATION_ENTRIES_MAX + 1,
             select: { institutionName: true, startYear: true },
           });
@@ -534,8 +1195,12 @@ export class ProfileService {
         }
         const existing = dto.preserveIds && ids.length
           ? await tx.userEducation.findMany({
-              where: { userId, id: { in: ids } },
-              select: { id: true, institutionName: true, institutionId: true },
+              where: { userId, id: { in: ids }, ...active },
+              select: {
+                id: true, source: true, institutionName: true, institutionId: true,
+                qualificationLevel: true, degreeField: true,
+                startYear: true, startMonth: true, endYear: true, endMonth: true, grade: true,
+              },
             })
           : [];
         if (dto.preserveIds && existing.length !== ids.length) {
@@ -543,7 +1208,9 @@ export class ProfileService {
         }
         if (!dto.appendOnly) {
           await tx.userEducation.deleteMany({
-            where: dto.preserveIds ? { userId, id: { notIn: ids } } : { userId },
+            where: dto.preserveIds
+              ? { userId, id: { notIn: ids }, ...active }
+              : { userId, ...active },
           });
         }
         if (dto.preserveIds && !dto.appendOnly) {
@@ -554,9 +1221,19 @@ export class ProfileService {
             const institutionId = linkTo('institution', entry.institutionId);
             const changedInstitution =
               previous.institutionName !== entry.institution || previous.institutionId !== institutionId;
+            const text = (value: string | null | undefined) => (value ?? '').trim();
+            const changed =
+              changedInstitution ||
+              previous.qualificationLevel !== entry.level ||
+              text(previous.degreeField) !== text(entry.degree) ||
+              (previous.startYear ?? null) !== (entry.startYear ?? null) ||
+              (previous.startMonth ?? null) !== (entry.startMonth ?? null) ||
+              (previous.endYear ?? null) !== (entry.endYear ?? null) ||
+              (previous.endMonth ?? null) !== (entry.endMonth ?? null) ||
+              text(previous.grade) !== text(entry.grade);
             const updated = await tx.userEducation.updateMany({
               where: {
-                id: entry.id, userId,
+                id: entry.id, userId, ...active,
                 institutionName: previous.institutionName, institutionId: previous.institutionId,
               },
               data: {
@@ -569,6 +1246,7 @@ export class ProfileService {
                 endYear: entry.endYear ?? null,
                 endMonth: entry.endMonth ?? null,
                 grade: entry.grade ?? null,
+                ...(changed ? { source: 'manual', resumeImportId: null } : {}),
                 ...(changedInstitution ? { verifiedAt: null, verifiedEmailHash: null } : {}),
               },
             });
@@ -603,7 +1281,7 @@ export class ProfileService {
         if (dto.appendOnly) {
           if (ids.length) throw new HttpException('Cannot append an existing experience entry', HttpStatus.BAD_REQUEST);
           const current = await tx.userEmployment.findMany({
-            where: { userId },
+            where: { userId, ...active },
             take: PROFILE_LIMITS.EXPERIENCE_ENTRIES_MAX + 1,
             select: { organisationName: true, title: true, startYear: true },
           });
@@ -622,8 +1300,12 @@ export class ProfileService {
         }
         const existing = dto.preserveIds && ids.length
           ? await tx.userEmployment.findMany({
-              where: { userId, id: { in: ids } },
-              select: { id: true, organisationName: true, organizationId: true, institutionId: true },
+              where: { userId, id: { in: ids }, ...active },
+              select: {
+                id: true, source: true, organisationName: true, organizationId: true, institutionId: true,
+                title: true, projects: true,
+                startYear: true, startMonth: true, endYear: true, endMonth: true,
+              },
             })
           : [];
         if (dto.preserveIds && existing.length !== ids.length) {
@@ -631,7 +1313,9 @@ export class ProfileService {
         }
         if (!dto.appendOnly) {
           await tx.userEmployment.deleteMany({
-            where: dto.preserveIds ? { userId, id: { notIn: ids } } : { userId },
+            where: dto.preserveIds
+              ? { userId, id: { notIn: ids }, ...active }
+              : { userId, ...active },
           });
         }
         if (dto.preserveIds && !dto.appendOnly) {
@@ -644,9 +1328,18 @@ export class ProfileService {
             const changedOrganisation =
               previous.organisationName !== entry.organisation ||
               previous.organizationId !== organizationId || previous.institutionId !== institutionId;
+            const changed =
+              changedOrganisation ||
+              previous.title !== entry.title ||
+              (previous.startYear ?? null) !== (entry.startYear ?? null) ||
+              (previous.startMonth ?? null) !== (entry.startMonth ?? null) ||
+              (previous.endYear ?? null) !== (entry.endYear ?? null) ||
+              (previous.endMonth ?? null) !== (entry.endMonth ?? null) ||
+              (entry.projects !== undefined &&
+                JSON.stringify(previous.projects ?? []) !== JSON.stringify(entry.projects ?? []));
             const updated = await tx.userEmployment.updateMany({
               where: {
-                id: entry.id, userId,
+                id: entry.id, userId, ...active,
                 organisationName: previous.organisationName,
                 organizationId: previous.organizationId, institutionId: previous.institutionId,
               },
@@ -662,6 +1355,7 @@ export class ProfileService {
                 startMonth: entry.startMonth ?? null,
                 endYear: entry.endYear ?? null,
                 endMonth: entry.endMonth ?? null,
+                ...(changed ? { source: 'manual', resumeImportId: null } : {}),
                 ...(changedOrganisation ? { verifiedAt: null, verifiedEmailHash: null } : {}),
               },
             });
@@ -709,15 +1403,53 @@ export class ProfileService {
   async saveStep3(userId: string, dto: ProfileStep3Dto) {
     await this.assertOwnAccount(userId);
 
+    const current = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        skills: true,
+        languages: true,
+        certifications: true,
+        socialLinks: true,
+        portfolioUrl: true,
+        resumeFieldSources: true,
+        legacyReview: true,
+      },
+    });
+    if (!current) {
+      throw new HttpException(
+        { statusCode: HttpStatus.NOT_FOUND, message: 'Account not found' },
+        HttpStatus.NOT_FOUND,
+      );
+    }
+
     const data: {
       skills?: string[];
       languages?: { language: string; level: string }[];
       certifications?: Prisma.InputJsonValue;
       socialLinks?: Prisma.InputJsonValue | typeof Prisma.JsonNull;
       portfolioUrl?: string | null;
+      resumeFieldSources?: Prisma.InputJsonValue;
+      legacyReview?: Prisma.InputJsonValue;
     } = {};
+    const fieldSources = asFieldSources(current.resumeFieldSources);
+    const legacyReview = asLegacyReview(current.legacyReview);
+    let sourcesChanged = false;
+    let legacyChanged = false;
+    const release = (field: ProfileField) => {
+      if (fieldSources[field]) {
+        delete fieldSources[field];
+        sourcesChanged = true;
+      }
+      if (legacyReview[field]) {
+        delete legacyReview[field];
+        legacyChanged = true;
+      }
+    };
 
-    if (dto.skills !== undefined) data.skills = dto.skills;
+    if (dto.skills !== undefined) {
+      data.skills = dto.skills;
+      if (JSON.stringify(dto.skills) !== JSON.stringify(current.skills)) release('skills');
+    }
     if (dto.languages !== undefined) {
       data.languages = dto.languages.map((entry) => {
         // { name, level } and the legacy { language, level } both land here.
@@ -733,21 +1465,30 @@ export class ProfileService {
         }
         return { language: name, level: entry.level };
       });
+      if (JSON.stringify(data.languages) !== JSON.stringify(current.languages ?? [])) release('languages');
     }
     if (dto.certifications !== undefined) {
-      data.certifications = dto.certifications.map((entry) => ({
+      const certifications = dto.certifications.map((entry) => ({
         name: entry.name,
         issuer: entry.issuer,
         year: entry.year ?? null,
         credential_url: entry.credentialUrl ?? null,
       }));
+      data.certifications = certifications;
+      if (JSON.stringify(certifications) !== JSON.stringify(current.certifications ?? [])) release('certifications');
     }
     if (dto.linkedin !== undefined) {
       data.socialLinks = dto.linkedin
         ? { linkedin: dto.linkedin }
         : Prisma.JsonNull;
+      if ((dto.linkedin || null) !== socialLinksLinkedin(current.socialLinks)) release('linkedin');
     }
-    if (dto.portfolio !== undefined) data.portfolioUrl = dto.portfolio;
+    if (dto.portfolio !== undefined) {
+      data.portfolioUrl = dto.portfolio;
+      if ((dto.portfolio || null) !== (current.portfolioUrl || null)) release('portfolio');
+    }
+    if (sourcesChanged) data.resumeFieldSources = fieldSources as Prisma.InputJsonValue;
+    if (legacyChanged) data.legacyReview = legacyReview as unknown as Prisma.InputJsonValue;
 
     if (Object.keys(data).length > 0) {
       await this.prisma.user.update({ where: { id: userId }, data });
@@ -937,12 +1678,19 @@ export class ProfileService {
     return { coverUrl: row.coverUrl };
   }
 
-  private presentSetup(row: SetupRow) {
+  private presentSetup(
+    row: SetupRow,
+    importId: string | null,
+    legacy: LegacyReview,
+    sources: Partial<Record<ProfileField, string>>,
+  ) {
+    const visible = <T>(field: ProfileField, value: T, empty: T) =>
+      displayField(field, value, empty, legacy, sources, importId);
     return {
       username: row.username,
-      location: row.location,
+      location: visible('location', row.location, null),
       dateOfBirth: formatDateOfBirth(row.dateOfBirth),
-      about: row.bio,
+      about: visible('bio', row.bio, null),
       avatarUrl: row.avatarUrl,
       coverUrl: row.coverUrl,
       personas: row.accountRole,
@@ -978,11 +1726,15 @@ export class ProfileService {
         endYear: entry.endYear,
         endMonth: entry.endMonth,
       })),
-      skills: row.skills,
-      languages: asLanguageList(row.languages),
-      certifications: asCertificationList(row.certifications),
-      linkedin: socialLinksLinkedin(row.socialLinks),
-      portfolio: row.portfolioUrl,
+      skills: visible('skills', row.skills, [] as string[]),
+      languages: visible('languages', asLanguageList(row.languages), [] as ReturnType<typeof asLanguageList>),
+      certifications: visible(
+        'certifications',
+        asCertificationList(row.certifications),
+        [] as CertificationView[],
+      ),
+      linkedin: visible('linkedin', socialLinksLinkedin(row.socialLinks), null),
+      portfolio: visible('portfolio', row.portfolioUrl, null),
     };
   }
 }

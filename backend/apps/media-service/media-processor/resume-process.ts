@@ -6,9 +6,11 @@ import { BadRequestException, Logger, PayloadTooLargeException } from '@nestjs/c
 import { isPdfGuardMarker } from '../media/upload-guard';
 import {
   RESUME_MESSAGES,
+  type ExtractedResumeText,
   type ResumeKind,
   type UploadedResume,
 } from '../../profile-service/profile/resume/resume-text';
+import { normaliseResumeLinks } from '../../profile-service/profile/resume/resume-parser';
 
 export const RESUME_TEXT_MAX_BYTES = 512 * 1024;
 const MAX_OUTPUT_BYTES = 3 * 1024 * 1024 + 4096;
@@ -20,7 +22,7 @@ const kinds: readonly ResumeKind[] = ['pdf', 'docx'];
 export function processResumeInChild(
   file: UploadedResume,
   options: { script?: string; timeoutMs?: number; execArgv?: string[] } = {},
-): Promise<{ text: string; kind: ResumeKind }> {
+): Promise<ExtractedResumeText> {
   const script = options.script ?? resolve(__dirname, 'resume-child.js');
   const child = fork(script, [], {
     env: { NODE_ENV: 'production' },
@@ -62,14 +64,15 @@ export function processResumeInChild(
       if (!output || typeof output !== 'object' || Array.isArray(output)) {
         return reject(new Error('Resume processor returned invalid output'));
       }
-      const body = output as { status?: unknown; text?: unknown; kind?: unknown; message?: unknown; pdfMarker?: unknown };
+      const body = output as { status?: unknown; text?: unknown; kind?: unknown; links?: unknown; message?: unknown; pdfMarker?: unknown };
       const kind = kinds.find((candidate) => candidate === body.kind);
       if (
         body.status === 200 && typeof body.text === 'string' &&
         Buffer.byteLength(body.text, 'utf8') <= RESUME_TEXT_MAX_BYTES &&
         kind
       ) {
-        return resolveResult({ text: body.text, kind });
+        const links = normaliseResumeLinks(body.links);
+        return resolveResult({ text: body.text, kind, ...(Object.keys(links).length ? { links } : {}) });
       }
       if (typeof body.message === 'string' && knownMessages.has(body.message)) {
         if (body.status === 400 && body.message === RESUME_MESSAGES.UNSAFE_CONTENT && isPdfGuardMarker(body.pdfMarker)) {

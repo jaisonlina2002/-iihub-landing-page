@@ -80,6 +80,14 @@ function istYear(now: Date = new Date()): number {
 
 type Tx = Prisma.TransactionClient;
 
+const activeRowWhere = (importId: string | null) => ({
+  reviewState: 'active',
+  OR: [
+    { source: 'manual' },
+    ...(importId ? [{ source: 'resume', resumeImportId: importId }] : []),
+  ],
+});
+
 interface Candidate {
   relation: 'employee' | 'student';
   title: string | null;
@@ -205,14 +213,25 @@ export class AffiliationsService {
    * Rows that did not change are not rewritten (no counter churn).
    */
   async syncUser(tx: Tx, userId: string): Promise<void> {
+    const importRow = await tx.resumeImport.findFirst({
+      where: { userId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true },
+    });
+    const importId = importRow?.id ?? null;
+    const active = activeRowWhere(importId);
     const [user, jobs, schools, existing] = await Promise.all([
       tx.user.findUnique({ where: { id: userId }, select: { visibility: true, dateOfBirth: true } }),
       tx.userEmployment.findMany({
-        where: { userId, OR: [{ organizationId: { not: null } }, { institutionId: { not: null } }] },
+        where: {
+          userId,
+          ...active,
+          AND: [{ OR: [{ organizationId: { not: null } }, { institutionId: { not: null } }] }],
+        },
         select: { organizationId: true, institutionId: true, title: true, startYear: true, endYear: true },
       }),
       tx.userEducation.findMany({
-        where: { userId, institutionId: { not: null } },
+        where: { userId, ...active, institutionId: { not: null } },
         select: { institutionId: true, degreeField: true, qualificationLevel: true, startYear: true, endYear: true },
       }),
       tx.orgAffiliation.findMany({ where: { userId } }),

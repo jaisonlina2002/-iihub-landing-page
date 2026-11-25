@@ -60,6 +60,24 @@ describe('parseResumeText: a full resume', () => {
     expect(parsed.portfolio).toBe('https://github.com/priyanair');
   });
 
+  it('uses annotation links when text labels have no URLs', () => {
+    const withAnnotation = parseResumeText(FULL_RESUME.replace('linkedin.com/in/priya-nair-dev | ', ''), {
+      linkedin: 'https://www.linkedin.com/in/priya-nair-dev/',
+      portfolio: 'https://github.com/priyanair',
+    });
+    expect(withAnnotation.linkedin).toBe('https://www.linkedin.com/in/priya-nair-dev/');
+    expect(withAnnotation.portfolio).toBe('https://github.com/priyanair');
+  });
+
+  it('prefers text links and ignores unsafe annotation links', () => {
+    const mixed = parseResumeText(FULL_RESUME, {
+      linkedin: 'javascript:alert(1)',
+      portfolio: 'file:///tmp/private',
+    });
+    expect(mixed.linkedin).toBe('https://linkedin.com/in/priya-nair-dev');
+    expect(mixed.portfolio).toBe('https://github.com/priyanair');
+  });
+
   it('reads the summary as the about text', () => {
     expect(parsed.about).toBe(
       'Robotics researcher building low-cost sensors for smart agriculture. Mentors first-year engineers on embedded systems.',

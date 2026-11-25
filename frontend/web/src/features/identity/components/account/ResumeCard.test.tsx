@@ -27,6 +27,7 @@ const savedProfile = {
 };
 const applied = {
   education: 1, experience: 3, skills: 2, languages: 0, certifications: 0, details: 1, removed: 0, corrected: 0,
+  adopted: 0, preserved: { education: 0, experience: 0 },
   skipped: { skills: 0, education: 0, experience: 0, certifications: 0 },
 };
 const result = { education: [], experience: [], skills: [], languages: [], file: stored, profile: savedProfile, applied };

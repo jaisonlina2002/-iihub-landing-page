@@ -23,11 +23,16 @@ async function docx(): Promise<Buffer> {
 describe('resume save with mocked storage', () => {
   const findUnique = jest.fn<(...args: unknown[]) => Promise<unknown>>();
   const upsert = jest.fn<(...args: unknown[]) => Promise<unknown>>();
-  const prisma = { userResume: { findUnique, upsert } } as unknown as PrismaService;
+  const findImport = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const prisma = {
+    userResume: { findUnique, upsert },
+    resumeImport: { findFirst: findImport },
+  } as unknown as PrismaService;
 
   beforeEach(() => {
     jest.clearAllMocks();
     findUnique.mockResolvedValue(null);
+    findImport.mockResolvedValue(null);
     upsert.mockResolvedValue({
       fileName: 'resume', contentType: 'text/plain', sizeBytes: 100,
       uploadedAt: new Date('2026-01-01'), scanStatus: 'pending',
@@ -43,10 +48,29 @@ describe('resume save with mocked storage', () => {
     expect(result.fields.education[0]).toMatchObject({ institution: 'PSG College of Technology', startYear: 2017 });
     expect(result.fields.experience[0]).toMatchObject({ title: 'Software Engineer', organisation: 'Infosys' });
     expect(result.fields.skills).toEqual(['Java', 'SQL', 'AWS']);
+    expect(result.importMeta.evidence).toBeNull();
     expect(upsert).toHaveBeenCalledWith(expect.objectContaining({
       where: { userId: 'test-user' },
       create: expect.objectContaining({ scanStatus: 'pending', sizeBytes: buffer.length }),
     }));
+  });
+
+  it('flows extracted annotation links into parsed fields and evidence', async () => {
+    const buffer = Buffer.from('resume');
+    const extractor: ResumeTextExtractor = {
+      extract: async () => ({
+        text: 'Jaison\nLinkedIn\nSKILLS\nTypeScript',
+        kind: 'pdf',
+        links: { linkedin: 'https://www.linkedin.com/in/jaison-abishek-19215b220/' },
+      }),
+    };
+    const result = await new ResumeService(prisma, undefined, extractor).save('test-user', {
+      buffer, originalname: 'cv.pdf', mimetype: 'application/pdf', size: buffer.length,
+    });
+    expect(result.fields.linkedin).toBe('https://www.linkedin.com/in/jaison-abishek-19215b220/');
+    expect(result.importMeta.evidence).toEqual({
+      annotationLinks: { linkedin: 'https://www.linkedin.com/in/jaison-abishek-19215b220/' },
+    });
   });
 
   it('does not store or replace a resume if the processor is unavailable', async () => {

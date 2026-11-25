@@ -27,8 +27,7 @@ interface ResumeUploadProps {
 /**
  * "Fill it from your resume": the first thing on the first step, because it
  * can complete most of the profile in one go. Drag a file in, or choose one.
- * What the resume contains is saved to the profile straight away (no review
- * screen) and the steps below show it.
+ * Details hidden from the profile are listed in a separate review panel.
  */
 export default function ResumeUpload({
   onFile,
@@ -215,9 +214,10 @@ export default function ResumeUpload({
       ) : null}
 
       <p className="mt-2 text-xs text-slate-500">
-        Only you can download or remove the file. We use it to fill empty
-        profile fields; those fields follow your profile privacy setting and
-        you can edit them in any step.{" "}
+        Only you can download or remove the file. We use it to update the profile
+        fields it contains; anything hidden is listed in your private review
+        panel and is never deleted without your confirmation. Those fields follow
+        your profile privacy setting and you can edit them in any step.{" "}
         <Link href="/privacy" className="font-semibold text-brand-navy underline-offset-2 hover:underline">
           Privacy notice
         </Link>
