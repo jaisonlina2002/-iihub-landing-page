@@ -1,5 +1,5 @@
 import {
-  cardView, detailErrors, displayValue, isEmail, isPatented, joinMulti,
+  cardView, detailErrors, displayValue, fieldText, isEmail, isPatented, joinMulti,
   PATENT_DETAIL_FIELDS, patentDetailsOf, schemaFor, splitMulti, TEAM_MEMBER_KEYS,
   TYPE_ORDER, type FieldDef,
 } from './post-schema';
@@ -250,5 +250,14 @@ describe('Patent record: collected when Patented, shown as public facts', () => 
   it('shows nothing for a post that is not patented', () => {
     expect(patentDetailsOf({ ...full, ip: 'Open source' })).toEqual([]);
     expect(patentDetailsOf(null)).toEqual([]);
+  });
+});
+
+describe('internship stipend formatting', () => {
+  it('shows Unpaid for Nil, nil, 0, none and ₹0, and keeps ranges', () => {
+    for (const raw of ['Nil', 'nil', '0', 'none', '₹0']) {
+      expect(fieldText('internship_opening', { stipend: raw }, 'stipend')).toBe('Unpaid');
+    }
+    expect(fieldText('internship_opening', { stipend: '10,000 – 20,000' }, 'stipend')).toBe('₹10,000 – 20,000');
   });
 });
