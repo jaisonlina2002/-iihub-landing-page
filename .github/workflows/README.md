@@ -4,6 +4,8 @@ The three GitHub Actions workflows. Both run on the I2HUB self-hosted runner, so
 
 Every workflow ends with a readable summary on its run page (✅/❌ and, for a failure, why and how to fix it). The deploy summary also lists every commit deployed since the last deploy.
 
+Use the manual `full` input **only after changing the CI runner itself** (setup-runner.sh, hooks, Docker images). A normal push already tests its own changes; ticking `full` just repeats that work and adds 7–15 minutes. The gateway check takes about a minute because it starts APISIX and cores in Docker, waits for them to answer, then makes every route/size/failover check as a separate short-lived container.
+
 ## What is inside
 
 | Name | What it is |
