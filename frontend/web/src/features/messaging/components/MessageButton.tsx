@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { MessageSquare } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 
@@ -50,14 +49,6 @@ export default function MessageButton({
   /** Fallback for an entity profile: open the messaging flow itself. */
   href?: string;
 }) {
-  // Standalone profile drawers can render outside an App Router (unit tests,
-  // embedded previews); navigation falls back to a normal link then.
-  let router: ReturnType<typeof useRouter> | null = null;
-  try {
-    router = useRouter();
-  } catch {
-    router = null;
-  }
   const [can, setCan] = useState<CanMessage | null>(null);
   const [open, setOpen] = useState(false);
 
@@ -118,10 +109,7 @@ export default function MessageButton({
         name={name}
         can={can}
         contextPostId={contextPostId}
-        onSent={(conversationId) => {
-          if (router) router.push(`/messages?c=${conversationId}`);
-          else window.location.assign(`/messages?c=${conversationId}`);
-        }}
+        onSent={(conversationId) => window.location.assign(`/messages?c=${conversationId}`)}
       />
     </>
   );

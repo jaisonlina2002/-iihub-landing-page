@@ -2,9 +2,6 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import MessageButton from './MessageButton';
 
-const push = jest.fn();
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
-
 const fetchCanMessage = jest.fn();
 const startConversation = jest.fn();
 jest.mock('@/features/messaging/api/messaging', () => ({
@@ -60,7 +57,6 @@ describe('MessageButton: the profile Message action', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     });
     expect(startConversation).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u2', body: 'Hi Riya!', purpose: undefined }));
-    expect(push).toHaveBeenCalledWith('/messages?c=c1');
   });
 
   it('a stranger who allows it: a structured request with a purpose, a short ask and a privacy line', async () => {
