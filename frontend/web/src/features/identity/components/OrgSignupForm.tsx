@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import AuthHeading, { ICONS } from './AuthHeading';
+import { useAcceptedTerms } from '../useAcceptedTerms';
 import { Field, SelectField, Spinner, StrengthMeter } from './AuthField';
 import {
   ORGANISATION_TYPE_LABELS,
@@ -113,6 +114,8 @@ export default function OrgSignupForm({
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+
+  useAcceptedTerms(() => set('terms', true));
 
   const errors = validateOrgSignup(values);
 

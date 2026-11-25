@@ -1204,3 +1204,91 @@ model SearchIndexDlq {
   @@index([createdAt])
   @@map("search_index_dlq")
 }
+
+// ---------------------------------------------------------------------------
+// Messaging (docs/features/direct-messaging-spec.md), migration
+// 20261124100000_messaging. Deliberately no Prisma relations: the foreign keys
+// live in the SQL, so the User model stays untouched. Ids are UUIDv7 from the
+// app. The partial unique / inbox indexes are in the migration only.
+// ---------------------------------------------------------------------------
+
+/// One thread per pair (user_low_id < user_high_id). state: request | open | declined | expired.
+model Conversation {
+  id            String    @id @db.Uuid
+  kind          String    @default("direct") @db.VarChar(12)
+  userLowId     String    @map("user_low_id") @db.Uuid
+  userHighId    String    @map("user_high_id") @db.Uuid
+  initiatorId   String    @map("initiator_id") @db.Uuid
+  state         String    @default("open") @db.VarChar(10)
+  purpose       String?   @db.VarChar(30)
+  declineReason String?   @map("decline_reason") @db.VarChar(20)
+  contextType   String?   @map("context_type") @db.VarChar(20)
+  contextId     String?   @map("context_id") @db.Uuid
+  lastMessageId String?   @map("last_message_id") @db.Uuid
+  lastMessageAt DateTime? @map("last_message_at") @db.Timestamptz
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  decidedAt     DateTime? @map("decided_at") @db.Timestamptz
+
+  @@map("conversations")
+}
+
+/// One person's view of a thread: pointers, unread count, clear-chat, hidden.
+model ConversationParticipant {
+  conversationId         String    @map("conversation_id") @db.Uuid
+  userId                 String    @map("user_id") @db.Uuid
+  lastReadMessageId      String?   @map("last_read_message_id") @db.Uuid
+  lastDeliveredMessageId String?   @map("last_delivered_message_id") @db.Uuid
+  unreadCount            Int       @default(0) @map("unread_count")
+  clearedBefore          DateTime? @map("cleared_before") @db.Timestamptz
+  hidden                 Boolean   @default(false)
+  lastMessageAt          DateTime? @map("last_message_at") @db.Timestamptz
+
+  @@id([conversationId, userId])
+  @@map("conversation_participants")
+}
+
+/// kind: text | notice. held: kept from the recipient by the safety shield.
+model Message {
+  id             String   @id @db.Uuid
+  conversationId String   @map("conversation_id") @db.Uuid
+  senderId       String   @map("sender_id") @db.Uuid
+  clientMsgId    String   @map("client_msg_id") @db.Uuid
+  kind           String   @default("text") @db.VarChar(10)
+  body           String   @db.VarChar(2000)
+  held           Boolean  @default(false)
+  flags          String[] @default([]) @db.VarChar(30)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([senderId, clientMsgId], map: "messages_sender_client_id")
+  @@map("messages")
+}
+
+/// A report with a snapshot of the reported messages. Kept 1 year after closing.
+model MessageReport {
+  id             String    @id @db.Uuid
+  reporterId     String?   @map("reporter_id") @db.Uuid
+  reportedUserId String?   @map("reported_user_id") @db.Uuid
+  conversationId String?   @map("conversation_id") @db.Uuid
+  reason         String    @db.VarChar(30)
+  note           String?   @db.VarChar(500)
+  snapshot       Json
+  status         String    @default("open") @db.VarChar(12)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  closedAt       DateTime? @map("closed_at") @db.Timestamptz
+
+  @@map("message_reports")
+}
+
+/// A person's messaging choices; no row = the defaults (all optional uses off).
+model MessagingSettings {
+  userId             String   @id @map("user_id") @db.Uuid
+  dmPolicy           String   @default("connections") @map("dm_policy") @db.VarChar(12)
+  showPresence       Boolean  @default(false) @map("show_presence")
+  emailAlerts        Boolean  @default(false) @map("email_alerts")
+  replyWindowEnabled Boolean  @default(false) @map("reply_window_enabled")
+  replyDays          Int      @default(3) @map("reply_days") @db.SmallInt
+  weeklySlots        Int      @default(10) @map("weekly_slots") @db.SmallInt
+  updatedAt          DateTime @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@map("messaging_settings")
+}

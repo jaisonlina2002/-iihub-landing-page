@@ -26,7 +26,7 @@ import HowMetCard from './HowMetCard';
 const FOCUS =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 const SIZE = {
-  sm: { box: 'min-h-[32px] px-3 text-[12px] gap-1', icon: 'h-3.5 w-3.5 shrink-0' },
+  sm: { box: 'min-h-[44px] px-3 text-[12px] gap-1 sm:min-h-[32px]', icon: 'h-3.5 w-3.5 shrink-0' },
   md: { box: 'min-h-[36px] px-4 text-[13px] gap-1.5', icon: 'h-4 w-4 shrink-0' },
 } as const;
 const BASE = `inline-flex cursor-pointer items-center justify-center rounded-full font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`;

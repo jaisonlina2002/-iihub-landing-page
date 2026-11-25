@@ -24,6 +24,7 @@ import { PostsModule } from '../feed-service/posts/posts.module';
 import { AlertsModule } from '../notification-service/alerts/alerts.module';
 import { PeopleModule } from '../profile-service/people/people.module';
 import { RelationshipsModule } from '../relationship-service/relationships/relationships.module';
+import { MessagingModule } from '../messaging-service/messaging/messaging.module';
 import { RedisModule } from '../../libs/cache/redis.module';
 import { RateLimitModule } from '../../libs/rate-limit/rate-limit.module';
 import { EventsModule } from '../../libs/events/events.module';
@@ -75,6 +76,7 @@ const observeModule = observeEnabled
     NotificationsModule,
     AlertsModule,
     RelationshipsModule,
+    MessagingModule,
     PeopleModule,
     AcademicModule,
     LogoModule,

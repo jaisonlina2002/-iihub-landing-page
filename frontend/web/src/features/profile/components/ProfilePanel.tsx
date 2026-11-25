@@ -164,7 +164,7 @@ function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactN
                   </svg>
                 ) : null}
               </div>
-              {action ? <div className="shrink-0">{action}</div> : null}
+              {action ? <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-1.5">{action}</div> : null}
             </div>
             {user.roles.length > 0 ? (
               <p className="flex flex-wrap gap-1.5" aria-label="Roles">

@@ -22,6 +22,7 @@ export default function TermsPage({
     <LegalPage
       from={legalFrom(query)}
       current="terms"
+      acceptTerms
       title="Terms & Conditions"
       subtitle="Indian Innovators Hub (IIHub) User Agreement & Terms of Use."
       version={LEGAL_VERSION_LINE}

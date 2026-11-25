@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import AuthHeading, { ICONS } from './AuthHeading';
+import { useAcceptedTerms } from '../useAcceptedTerms';
 import SignupShell from './SignupShell';
 import { confirmGoogleAccount } from '@/features/identity/api/auth';
 import {
@@ -56,6 +57,8 @@ export default function GoogleConfirmForm({
   const [termsTouched, setTermsTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  useAcceptedTerms(() => setAccepted(true));
 
   // Mobile is optional, so an empty box is valid. `validateMobile` is only
   // consulted once the user has actually typed something.

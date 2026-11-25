@@ -486,6 +486,11 @@ What it does **not** prove:
 | `org_logos` | until replaced or deleted; infected and failed: 30 days after the scan | with the organisation | `logo_upload`, `logo_delete`, `logo_infected`, `logo_scan_failed` |
 | `org_follows` | until unfollow | deleted | `org_follow`, `org_unfollow` |
 | `user_connections` (incl. blocks) | until withdrawn or removed | deleted both directions | `connection_request`, `connection_withdraw`, `connection_block`, `connection_unblock` |
+| `conversations` | while either person remains; requests unanswered for 14 days close (`messaging-worker.service.ts`) | deleted when no participant is left | `chat_request_accept`, `chat_request_decline` |
+| `conversation_participants` | until account deletion; "clear chat" hides history for that person (`cleared_before`) | deleted | `chat_clear`, `chat_block` |
+| `messages` | while the conversation exists. **Gap:** the spec's sweep that deletes messages both people cleared is not built yet | the user's **sent** messages hard-deleted (spec D4) | none per message (no text in audit); `chat_report` |
+| `message_reports` | **Gap:** "1 year after closing" (spec D5) has no purge and no review screen yet | reporter / reported ids nulled; snapshot kept | `chat_report` (reason only, never text) |
+| `messaging_settings` | until account deletion | deleted | `messaging_settings_change` (old and new values) |
 | `audit_log` | append-only; retention period **unknown**; baseline law doc asks for at least one year | not deleted; holds `account_delete` with no name or email | `account_delete` |
 
 Gaps: archived-alert retention, pending-email age limit, audit-log retention, and the fact that

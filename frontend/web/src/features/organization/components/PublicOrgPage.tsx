@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import FollowButton from '@/features/relationship/components/FollowButton';
+import MessageButton from '@/features/messaging/components/MessageButton';
 import { OrgPageSkeleton } from '@/shared/layout/PageSkeletons';
 import BackButton from '@/shared/ui/BackButton';
 
@@ -108,12 +109,19 @@ export default function PublicOrgPage({ kind, slug }: { kind: OrgKind; slug: str
               Open your dashboard
             </Link>
           </p>
-        ) : page.kind === 'organization' ? (
+        ) : (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm text-slate-700">
-            <span>Follow {page.name} to get its new posts in your notifications.</span>
-            <FollowButton orgId={page.id} />
+            <span>
+              {page.kind === 'organization'
+                ? `Follow ${page.name} to get its new posts in your notifications.`
+                : `Contact ${page.name} through messages.`}
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {page.kind === 'organization' ? <FollowButton orgId={page.id} /> : null}
+              <MessageButton href="/messages" name={page.name} iconOnly />
+            </div>
           </div>
-        ) : null
+        )
       }
     />
     </div>

@@ -4,6 +4,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
+import { hasSignedInHint } from '@/shared/session/signedInHint';
+
 import { NAV_LINKS } from './content';
 
 const FOCUS =
@@ -14,6 +16,13 @@ const FOCUS =
  * scroll, marks the section you are reading, and folds into a menu on phones.
  */
 export default function LandingNav() {
+  // Use the lightweight signed-in hint, not a profile API call: anonymous
+  // visitors must not get a 401 from /api/profile/setup just by viewing `/`.
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    setSignedIn(hasSignedInHint());
+  }, []);
+  const homeHref = signedIn ? '/feed' : '/';
   const [scrolled, setScrolled] = useState(false);
   const [active, setActive] = useState<string>('');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -65,7 +74,7 @@ export default function LandingNav() {
         }`}
       >
         <div className="flex h-[3.75rem] items-center justify-between gap-2 pl-3 pr-2 sm:pl-5 sm:pr-2.5">
-          <Link href="/" className={`shrink-0 rounded ${FOCUS}`} aria-label="I2HUB home">
+          <Link href={homeHref} className={`shrink-0 rounded ${FOCUS}`} aria-label="I2HUB home">
             <Image
               src="/iihub-wordmark-dark.png"
               alt="I2HUB - Indian Innovators Hub"

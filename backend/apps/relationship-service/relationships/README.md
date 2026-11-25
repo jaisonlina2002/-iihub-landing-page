@@ -10,7 +10,7 @@ The network: connections, invitations, follows, blocks, suggestions and sending 
 | `how-met.ts` | "How do you know them?" for a connection request. |
 | `org-fanout-worker.service.ts` | Logic for org fanout worker. `OrgFanoutWorkerService`: `onApplicationBootstrap()`, `onModuleDestroy()` |
 | `org-follow.controller.ts` | HTTP endpoints under `/api/orgs`. |
-| `org-follow.service.ts` | Logic for org follow. `OrgFollowService`: `follow()`, `isFollowing()`, `unfollow()`, `following()` |
+| `org-follow.service.ts` | Logic for org follow. `OrgFollowService`: `follow()`, `isFollowing()`, `unfollow()`, `following()`; `*ByPost()` for Follow on a post card (`/api/orgs/by-post/:postId/follow`), which finds the organisation from the post so the feed carries no account id. |
 | `org-post-fanout.service.ts` | Logic for org post fanout. `OrgPostFanoutService`: `onPublished()`, `drain()`, `purge()`, `processOne()`, `run()` |
 | `relationships.controller.ts` | HTTP endpoints under `/api/relationships`. |
 | `relationships.module.ts` | Wires this module together (NestJS): its controllers, services and imports. |

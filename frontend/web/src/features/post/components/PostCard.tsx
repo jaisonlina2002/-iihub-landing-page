@@ -13,6 +13,8 @@ import ProfileDrawer from "../../profile/components/ProfileDrawer";
 import PostAuthorsDrawer from "./PostAuthorsDrawer";
 import PostCardTabs from "./PostCardTabs";
 import PostOptionsMenu from "./PostOptionsMenu";
+import FollowButton from "@/features/relationship/components/FollowButton";
+import ConnectButton from "@/features/relationship/components/ConnectButton";
 import PostMedia from "./PostMedia";
 import { ArrowRight, CalendarDays, ChevronDown, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Timer, Users } from "lucide-react";
 import { formatDate } from "@/shared/utils/preferences";
@@ -439,8 +441,14 @@ export default function PostCard({
             </div>
 </div>
 
-          {/* Top Right Badges */}
-          <div className="flex items-center gap-2 self-start sm:self-auto">
+          {/* Top Right Badges. People get Connect/Connected, entities get
+              Follow/Following; the row wraps under the author line on phones
+              so neither crowds the name. */}
+          <div className="relative z-10 flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            {post.accountType === 'organization' && !post.mine ? <FollowButton postId={post.id} size="sm" /> : null}
+            {post.accountType !== 'organization' && !post.mine && post.author.profile?.id ? (
+              <ConnectButton userId={post.author.profile.id} name={post.author.displayName} size="sm" />
+            ) : null}
             {isVerified ? (
               <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#128807]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#128807]" />
