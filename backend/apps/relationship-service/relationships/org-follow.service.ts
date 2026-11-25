@@ -90,6 +90,40 @@ export class OrgFollowService {
     };
   }
 
+  /**
+   * The organisation behind a post, for "Follow" on a post card. Resolved here
+   * so the feed never carries an internal account id (posts.integration.spec:
+   * "carries no private data and no internal account ids"). Null for a post
+   * that is not a published organisation post (people and institutions are not
+   * followable).
+   */
+  async orgOfPost(postId: string): Promise<string | null> {
+    const post = await this.prisma.post.findFirst({
+      where: { id: postId, status: 'published', deletedAt: null, accountType: 'organization' },
+      select: { accountId: true },
+    });
+    return post?.accountId ?? null;
+  }
+
+  /** Follow status for a post's organisation; not followable when the post is not an organisation's. */
+  async isFollowingByPost(userId: string, postId: string) {
+    const orgId = await this.orgOfPost(postId);
+    if (!orgId) return { following: false, canFollow: false };
+    return this.isFollowing(userId, orgId);
+  }
+
+  async followByPost(userId: string, postId: string) {
+    const orgId = await this.orgOfPost(postId);
+    if (!orgId) throw new NotFoundException('Organisation not found');
+    return this.follow(userId, orgId);
+  }
+
+  async unfollowByPost(userId: string, postId: string) {
+    const orgId = await this.orgOfPost(postId);
+    if (!orgId) throw new NotFoundException('Organisation not found');
+    return this.unfollow(userId, orgId);
+  }
+
   /** Organisation accounts do not follow other organisations. */
   private async assertIndividual(userId: string): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { accountType: true } });

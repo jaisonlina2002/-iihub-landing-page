@@ -100,6 +100,20 @@ export class AccountDeletionService {
         await tx.alertMatchJob.deleteMany({ where: { post: { authorId: userId } } });
 
         // Notifications live in MongoDB and are erased right after this transaction commits.
+        // Messaging (spec D4, §8): the leaver's sent messages are deleted and
+        // their side of every thread goes; the other person keeps the thread,
+        // shown as "Deleted account". Threads nobody is left in are deleted.
+        // Reports keep their snapshot for the retention period, without the
+        // leaver's id. Their messaging choices go.
+        await tx.message.deleteMany({ where: { senderId: userId } });
+        await tx.conversationParticipant.deleteMany({ where: { userId } });
+        await tx.$executeRaw`
+          DELETE FROM conversations c
+           WHERE (c.user_low_id = ${userId}::uuid OR c.user_high_id = ${userId}::uuid)
+             AND NOT EXISTS (SELECT 1 FROM conversation_participants p WHERE p.conversation_id = c.id)`;
+        await tx.messageReport.updateMany({ where: { reporterId: userId }, data: { reporterId: null } });
+        await tx.messageReport.updateMany({ where: { reportedUserId: userId }, data: { reportedUserId: null } });
+        await tx.messagingSettings.deleteMany({ where: { userId } });
         await tx.userConnection.deleteMany({ where: { OR: [{ requesterId: userId }, { addresseeId: userId }] } });
         await tx.orgFollow.deleteMany({ where: { userId } });
         await tx.notificationRule.deleteMany({ where: { userId } }); // their lookup rows go with them

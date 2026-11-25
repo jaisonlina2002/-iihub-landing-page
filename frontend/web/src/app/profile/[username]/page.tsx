@@ -7,6 +7,7 @@ import { Award, Ban, Briefcase, ExternalLink, GraduationCap, Languages, MapPin, 
 
 import AppShell from '@/shared/layout/AppShell';
 import ConnectButton from '@/features/relationship/components/ConnectButton';
+import MessageButton from '@/features/messaging/components/MessageButton';
 import { getErrorMessage, isApiError } from '@/shared/api-client/client';
 import { blockPerson, unblockPerson } from '@/features/relationship/api/network';
 import { fetchPersonProfile, type PersonProfile } from '@/features/profile/api/people';
@@ -181,7 +182,10 @@ function Body({
             {profile.isSelf ? (
               <p className="rounded-full bg-[#eef2ff] px-3 py-1 text-xs font-semibold text-primary">This is how others see you</p>
             ) : (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                {/* Message: drawn only when the one messaging rule allows it (connections,
+                    age, blocks and the person's own setting are checked on the server). */}
+                {blockedByMe ? null : <MessageButton userId={profile.id} name={profile.fullName} />}
                 {blockedByMe ? (
                   <button type="button" disabled={busy} className={QUIET} onClick={() => void act(() => unblockPerson(profile.id))}>
                     Unblock

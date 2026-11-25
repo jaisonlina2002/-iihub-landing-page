@@ -15,6 +15,7 @@ One folder per service of the target architecture (docs/architecture/system-desi
 | `platform/` | Temporary start-up that runs every service as one program (main.ts, app.module.ts) and runs as the core (APP_ROLE=http) and async (APP_ROLE=worker) containers. |
 | `post-service/` | Post service: writing and publishing posts (drafts, attachments, protected documents, NDAs) and applications to job and internship openings. |
 | `profile-service/` | Profile service: a person's own profile (editing, education, employment, skills, resume) and public profiles of other people. |
+| `messaging-service/` | Messaging service: one-to-one conversations, message requests, the safety shield, reports and messaging settings. |
 | `relationship-service/` | Relationship service: connections, invitations, follows, blocks, suggestions, and sending an organisation's posts to its followers. |
 | `search-service/` | Search service: searching people (later posts and organisations). |
 

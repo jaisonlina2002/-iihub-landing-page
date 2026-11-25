@@ -124,6 +124,15 @@ export const USER_ACTIONS = [
   'nda_sign',
   'nda_approve',
   'nda_revoke',
+  // Messaging (docs/features/direct-messaging-spec.md §7): settings changes
+  // (a record of consent), clearing a chat, reports, request decisions and a
+  // block made from a chat. Never the message text.
+  'messaging_settings_change',
+  'chat_clear',
+  'chat_report',
+  'chat_request_accept',
+  'chat_request_decline',
+  'chat_block',
 ] as const;
 
 export type UserActionKind = (typeof USER_ACTIONS)[number];

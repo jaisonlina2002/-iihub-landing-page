@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import GoogleSignupButton from './GoogleSignupButton';
+import { useAcceptedTerms } from '../useAcceptedTerms';
 import { Field, Spinner, StrengthMeter } from './AuthField';
 import {
   MOBILE_LENGTH,
@@ -95,6 +96,8 @@ export default function IndividualSignupForm({
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  useAcceptedTerms(() => set('terms', true));
 
   const validation = validateSignup(values);
   const canSubmit = !hasErrors(validation) && !submitting;

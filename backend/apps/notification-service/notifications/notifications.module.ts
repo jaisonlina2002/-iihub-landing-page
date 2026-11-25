@@ -29,6 +29,7 @@ import { NotificationsService } from './notifications.service';
     DashboardLiveService,
     NotificationsService,
   ],
-  exports: [NotificationsService, NotificationStore],
+  // The gateway is exported for messaging's live events (emitEvent).
+  exports: [NotificationsService, NotificationStore, NotificationsGateway],
 })
 export class NotificationsModule {}

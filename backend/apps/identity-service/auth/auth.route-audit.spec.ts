@@ -35,6 +35,7 @@ import { AlertsController } from '../../notification-service/alerts/alerts.contr
 import { PeopleController, PeopleSearchController } from '../../profile-service/people/people.controller';
 import { OrgFollowController } from '../../relationship-service/relationships/org-follow.controller';
 import { RelationshipsController } from '../../relationship-service/relationships/relationships.controller';
+import { MessagingController } from '../../messaging-service/messaging/messaging.controller';
 import { AuthController } from './auth.controller';
 import { GoogleAuthController } from './google/google-auth.controller';
 import { OrgAuthController } from './org-auth.controller';
@@ -152,6 +153,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   // M2-6-16A: the browser tells the server the person did something.
   { file: 'session-activity.controller.ts', controller: SessionActivityController },
   { file: 'relationships.controller.ts', controller: RelationshipsController },
+  { file: 'messaging.controller.ts', controller: MessagingController },
   { file: 'people.controller.ts', controller: PeopleController },
   { file: 'people.controller.ts', controller: PeopleSearchController },
   { file: 'org-follow.controller.ts', controller: OrgFollowController },
@@ -332,6 +334,22 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/relationships/context/:userId': 'session',
   'POST /api/relationships/request/:userId': 'session',
   'POST /api/relationships/block/:userId': 'session',
+  // Messaging: every route is the session user's own; a thread they are not in is 404.
+  'GET /api/messaging/conversations': 'session',
+  'POST /api/messaging/conversations': 'session',
+  'GET /api/messaging/conversations/:id': 'session',
+  'POST /api/messaging/conversations/:id/messages': 'session',
+  'POST /api/messaging/conversations/:id/read': 'session',
+  'POST /api/messaging/conversations/:id/clear': 'session',
+  'POST /api/messaging/conversations/:id/accept': 'session',
+  'POST /api/messaging/conversations/:id/decline': 'session',
+  'POST /api/messaging/conversations/:id/report': 'session',
+  'POST /api/messaging/conversations/:id/block': 'session',
+  'GET /api/messaging/unread': 'session',
+  'GET /api/messaging/can-message/:userId': 'session',
+  'GET /api/messaging/settings': 'session',
+  'PATCH /api/messaging/settings': 'session',
+  'POST /api/messaging/heartbeat': 'session',
   'DELETE /api/relationships/block/:userId': 'session',
   'DELETE /api/relationships/connection/:userId': 'session',
   'POST /api/relationships/:id/accept': 'session',
@@ -345,6 +363,9 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/notification-rules/': 'session',
   'PUT /api/notification-rules/:id': 'session',
   'DELETE /api/notification-rules/:id': 'session',
+  'GET /api/orgs/by-post/:postId/follow': 'session',
+  'POST /api/orgs/by-post/:postId/follow': 'session',
+  'DELETE /api/orgs/by-post/:postId/follow': 'session',
   'GET /api/orgs/:orgId/follow': 'session',
   'POST /api/orgs/:orgId/follow': 'session',
   'DELETE /api/orgs/:orgId/follow': 'session',

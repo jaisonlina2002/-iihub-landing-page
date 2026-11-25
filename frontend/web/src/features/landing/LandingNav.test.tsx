@@ -1,8 +1,23 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import LandingNav from './LandingNav';
 
 describe('Landing navigation bar', () => {
+  it('keeps the logo on the landing page for visitors', () => {
+    window.localStorage.removeItem('i2hub_signed_in');
+    render(<LandingNav />);
+    expect(screen.getByRole('link', { name: 'I2HUB home' })).toHaveAttribute('href', '/');
+  });
+
+  it('sends a signed-in browser to the feed from the logo', async () => {
+    window.localStorage.setItem('i2hub_signed_in', '1');
+    await act(async () => {
+      render(<LandingNav />);
+    });
+    expect(screen.getByRole('link', { name: 'I2HUB home' })).toHaveAttribute('href', '/feed');
+    window.localStorage.removeItem('i2hub_signed_in');
+  });
+
   it('links to the page sections, log in and sign up', () => {
     render(<LandingNav />);
 

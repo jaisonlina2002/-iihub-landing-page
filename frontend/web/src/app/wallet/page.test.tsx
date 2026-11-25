@@ -32,6 +32,13 @@ jest.mock('@/features/notification/api/notifications', () => ({
   updateNotificationPreferences: jest.fn(),
 }));
 
+// The bar's Messages button reads its own unread count; it must not take the
+// wallet's queued apiClient.get answers.
+jest.mock('@/features/messaging/api/messaging', () => ({
+  fetchUnread: jest.fn().mockResolvedValue(0),
+  fetchInbox: jest.fn().mockResolvedValue({ items: [], nextCursor: null }),
+}));
+jest.mock('@/features/messaging/hooks/useChatSocket', () => ({ useChatSocket: () => undefined }));
 jest.mock('@/features/notification/useNotificationsSocket', () => ({
   useNotificationsSocket: () => undefined,
 }));

@@ -103,6 +103,16 @@ export class NotificationsGateway implements OnGatewayInit, OnGatewayConnection 
   }
 
   /**
+   * A named event to every tab of one person, through the Redis adapter (so
+   * whichever instance holds their socket delivers it). Messaging uses this
+   * for its live events (chat:*): the database is written first, this is only
+   * the fan-out.
+   */
+  emitEvent(userId: string, event: string, payload: unknown) {
+    this.server?.to(`notif:${userId}`).emit(event, this.signed(payload));
+  }
+
+  /**
    * Emits only to sockets connected to THIS instance. For signals every
    * instance receives on its own (Postgres NOTIFY): going through the Redis
    * adapter would deliver the same event once per instance.
