@@ -134,10 +134,6 @@ jobs:
           python3 -c "import sys, yaml; sys.path.insert(0, 'scripts'); from ci_paths import PATHS_IGNORE; y = yaml.safe_load(open('.github/workflows/ci.yml'))[True]['push']['paths-ignore']; sys.exit(0 if y == PATHS_IGNORE else 'paths-ignore in ci.yml and scripts/ci_paths.py differ')" 2>/dev/null \
             || python3 -c "import sys; sys.path.insert(0, 'scripts'); import ci_paths, re; t = open('.github/workflows/ci.yml').read(); y = re.findall(r\"^      - '([^']+)'\", t.split('paths-ignore:')[1].split('workflow_dispatch')[0], re.M); sys.exit(0 if y == ci_paths.PATHS_IGNORE else 'paths-ignore in ci.yml and scripts/ci_paths.py differ: ' + str(set(y) ^ set(ci_paths.PATHS_IGNORE)))"
 
-      - name: Planner rules
-        id: planner
-        run: python3 -m unittest discover -s scripts -p 'test_ci_*.py' -v
-
       - name: Decide what runs
         id: decide
         env:
@@ -150,6 +146,12 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           FULL: ${{ inputs.full }}
         run: python3 scripts/ci-plan.py
+
+      # Runs after Decide: a planner regression fails the run but cannot stop
+      # Decide from writing the file lists the test steps need.
+      - name: Planner rules
+        id: planner
+        run: python3 -m unittest discover -s scripts -p 'test_ci_*.py' -v
 
       # Test databases for the backend: only when backend checks run. Started
       # now and checked just before the migrations, so they boot while

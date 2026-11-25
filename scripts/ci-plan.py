@@ -175,7 +175,9 @@ def decide(paths, root='.'):
             backend = frontend = 'full'
             gateway = True
         elif f.startswith('database/postgres/'):
-            if not dbcheck:
+            if dbcheck:
+                backend = 'related'
+            else:
                 backend = 'full'
         elif f.startswith(('backend/', 'services/identity-access/')):
             if is_auth(f) and is_spec(f):
