@@ -59,6 +59,17 @@ on:
       - 'database/ownership.md'
       - '.github/workflows/deploy.yml'
       - '.trivyignore'
+      - '.gitattributes'
+      - '.github/workflows/playwright-smoke.yml'
+      - '.github/workflows/restore-hostinger-runner.yml'
+      - 'infra/gcp-ci/**'
+      - 'frontend/web/smoke/**'
+      - 'frontend/web/playwright.config.ts'
+      - 'scripts/deploy-gate.py'
+      - 'scripts/deploy-report.py'
+      - 'scripts/smoke-report.py'
+      - 'scripts/search-benchmark*'
+      - 'scripts/grant-credits.sql'
   # Started by hand (Actions -> CI -> Run workflow): any branch, optionally full.
   workflow_dispatch:
     inputs:
@@ -413,6 +424,19 @@ jobs:
           echo "Changed: ${#files[@]} file(s)"
           if [ "${#files[@]}" -eq 0 ]; then echo "No changed source file has tests to run."; exit 0; fi
           npx --no-install jest --findRelatedTests "${files[@]}" --passWithNoTests --maxWorkers=2
+
+      # Next.js keeps compiled pages in .next/cache: restoring the last run's
+      # cache rebuilds only what changed (about 100 s -> 30-40 s). Checkout
+      # deletes untracked files, so it lives in the Actions cache, keyed on
+      # the lock file (new dependencies start a fresh cache).
+      - name: "Frontend: Restore the build cache"
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        uses: actions/cache@v4
+        with:
+          path: frontend/web/.next/cache
+          key: next-build-${{ runner.os }}-${{ hashFiles('frontend/web/package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            next-build-${{ runner.os }}-${{ hashFiles('frontend/web/package-lock.json') }}-
 
       - name: "Frontend: Build Next.js Application"
         id: fe_build

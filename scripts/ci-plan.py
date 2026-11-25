@@ -54,6 +54,13 @@ FRONTEND_FULL = [
     'frontend/web/Dockerfile',
 ]
 EVERYTHING_FULL = ['.github/workflows/ci.yml', 'scripts/ci-plan.py', 'docker-compose.yml', 'package.json', 'package-lock.json', '.nvmrc']
+# CI's own helpers: the run checks them (README check, summary) but no tests run.
+CI_ONLY = ['scripts/ci-report.py', 'scripts/ci-step.sh', 'scripts/check-readmes.mjs', 'scripts/ci_paths.py']
+# Read by the backend's start-up check (prestart:dev): a backend change, no extra tests.
+BACKEND_RELATED = ['scripts/preflight-dev.mjs', 'scripts/ensure-deps.mjs', '.env.example']
+# Audit tests read the code base and add no coverage, so editing one under
+# auth/ does not need the full suite for the coverage gate.
+AUDIT_SPEC = '*audit*.spec.ts'
 # Never checked by any part: the shared ignore list plus config files that only
 # the always-on steps (README check, secret scan) read.
 NO_CODE = IGNORED + ['database/*', '.github/*.md', '.gitleaks.toml']
@@ -178,11 +185,17 @@ backend_src, frontend_src = [], []
 for f in sorted(paths):
     if f.endswith('.md'):
         continue  # READMEs and notes, wherever they are
+    if matches(f, CI_ONLY):
+        continue  # the always-on steps check these
+    if matches(f, BACKEND_RELATED):
+        backend = max(backend, 'related', key=('none', 'related', 'full').index)
+        continue
     if matches(f, EVERYTHING_FULL):
         backend = frontend = 'full'
         gateway = True
     elif f.startswith(('backend/', 'services/identity-access/')) or f.startswith('database/postgres/'):
-        backend = 'full' if matches(f, BACKEND_FULL) or f.startswith('services/') else max(backend, 'related', key=('none', 'related', 'full').index)
+        needs_full = matches(f, BACKEND_FULL) and not fnmatch.fnmatch(f, AUDIT_SPEC)
+        backend = 'full' if needs_full or f.startswith('services/') else max(backend, 'related', key=('none', 'related', 'full').index)
         if f.startswith('backend/') and f.endswith('.ts'):
             backend_src.append(f[len('backend/'):])
     elif f.startswith('frontend/mobile/'):
