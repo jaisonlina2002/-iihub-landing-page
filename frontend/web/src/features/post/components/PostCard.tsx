@@ -418,7 +418,9 @@ export default function PostCard({
                   {post.author.displayName}
                 </button>
                 {isVerified ? (
-                  <BadgeCheck className="h-[17px] w-[17px] shrink-0 text-[#128807]" strokeWidth={1.9} aria-label="Verified entity" />
+                  <span title="Verified Entity" aria-label="Verified Entity">
+                    <BadgeCheck className="h-[17px] w-[17px] shrink-0 text-[#128807]" strokeWidth={1.9} aria-hidden="true" />
+                  </span>
                 ) : null}
               </div>
               <span className="flex min-w-0 items-center text-xs text-muted">
