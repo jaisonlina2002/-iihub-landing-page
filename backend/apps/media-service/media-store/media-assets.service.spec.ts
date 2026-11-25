@@ -27,6 +27,7 @@ interface Row {
   crop: unknown;
   rejectReason: string | null;
   attempts: number;
+  created_at: Date;
   sourceBytes: number;
 }
 
@@ -36,6 +37,7 @@ function fakePrisma() {
   const matches = (row: Row, where: Record<string, unknown>) =>
     Object.entries(where).every(([k, v]) => {
       if (v && typeof v === 'object' && 'not' in (v as object)) return row[k as keyof Row] !== (v as { not: unknown }).not;
+      if (v && typeof v === 'object' && 'in' in (v as object)) return (v as { in: unknown[] }).in.includes(row[k as keyof Row]);
       return row[k as keyof Row] === v;
     });
   const prisma = {
@@ -46,6 +48,7 @@ function fakePrisma() {
         const row: Row = {
           version: 1, width: null, height: null, widths: [], altText: null, crop: null,
           rejectReason: null, attempts: 0, status: 'pending', ownerUserId: null, purpose: '', sourceBytes: 0, id: '',
+          created_at: new Date(),
           ...data,
         } as Row;
         rows.set(row.id, row);
@@ -71,7 +74,7 @@ function fakePrisma() {
         return [...rows.values()]
           .filter((r) => r.status === 'pending')
           .slice(0, 5)
-          .map((r) => ({ ...(Object.assign(r, { attempts: r.attempts + 1 })) }));
+          .map((r) => ({ ...(Object.assign(r, { attempts: r.attempts + 1 })), created_at: r.created_at ?? new Date() }));
       }
       return [...rows.values()]
         .filter((r) => r.status === 'deleted' || r.ownerUserId === null)
@@ -185,6 +188,15 @@ describe('MediaAssetsService', () => {
     const queued = await upload(await photo());
     await service.drain();
     expect((await service.get(USER, queued.id)).status).toBe('pending');
+    expect(await store.exists(quarantinePath(queued.id))).toBe(true);
+  });
+
+  it('marks an image stalled after three days of outage, keeping the raw upload', async () => {
+    scanner.verdict = 'unavailable';
+    const queued = await upload(await photo());
+    prisma.rows.get(queued.id)!.created_at = new Date(Date.now() - 4 * 86_400_000);
+    await service.drain();
+    expect((await service.get(USER, queued.id)).status).toBe('stalled');
     expect(await store.exists(quarantinePath(queued.id))).toBe(true);
   });
 

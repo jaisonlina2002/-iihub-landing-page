@@ -358,14 +358,15 @@ describeStack('Post attachments (HTTP)', () => {
   });
 
   describe('malware scan gate', () => {
-    it('a pending file cannot be downloaded, even by its owner', async () => {
+    it('a pending file is open only to its uploader', async () => {
       const { body } = await uploadPdf().expect(201);
 
-      const res = await as(ownerToken)
+      await as(ownerToken)
         .get(`/api/posts/${ownerPost}/attachments/${body.attachment.id}/file`)
-        .expect(409);
-
-      expect(res.body.message).toBe(ATTACHMENT_ERRORS.PENDING_SCAN);
+        .expect(200);
+      await as(strangerToken)
+        .get(`/api/posts/${ownerPost}/attachments/${body.attachment.id}/file`)
+        .expect(404);
     });
 
     it('the upload answers at once: the scan never runs inside the request', async () => {

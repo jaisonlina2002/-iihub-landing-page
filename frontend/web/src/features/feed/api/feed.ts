@@ -364,11 +364,10 @@ function parseAttachments(raw: unknown): FeedAttachment[] | undefined {
       contentType: typeof a['contentType'] === 'string' ? a['contentType'] : '',
       sizeBytes: typeof a['sizeBytes'] === 'number' && a['sizeBytes'] >= 0 ? Math.floor(a['sizeBytes']) : 0,
       clean: a['scanStatus'] === 'clean',
-      scanStatus:
-        typeof a['scanStatus'] === 'string' &&
-        ['pending', 'clean', 'infected', 'failed', 'stalled'].includes(a['scanStatus'])
-          ? (a['scanStatus'] as FeedAttachment['scanStatus'])
-          : undefined,
+      ...(typeof a['scanStatus'] === 'string' &&
+      ['pending', 'clean', 'infected', 'failed', 'stalled'].includes(a['scanStatus'])
+        ? { scanStatus: a['scanStatus'] as FeedAttachment['scanStatus'] }
+        : {}),
       access: a['access'] === 'on_request' ? 'on_request' : 'open',
     }];
   });

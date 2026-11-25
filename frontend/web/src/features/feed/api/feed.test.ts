@@ -92,9 +92,9 @@ describe('feed client (M2-5-PST-09)', () => {
       // the card draws; a junk entry is dropped, never guessed at. `access`
       // is open unless the server says on_request (older servers send none).
       expect(parseFeedPage({ posts: [{ ...post(), attachments }], total: 1 })?.posts[0]?.attachments).toEqual([
-        { id: 'a1', fileName: 'field.png', contentType: 'image/png', sizeBytes: 2048, clean: true, access: 'open' },
-        { id: 'a2', fileName: 'brief.pdf', contentType: 'application/pdf', sizeBytes: 1536 * 1024, clean: false, access: 'open' },
-        { id: 'a3', fileName: 'design.pdf', contentType: 'application/pdf', sizeBytes: 100, clean: true, access: 'on_request' },
+        { id: 'a1', fileName: 'field.png', contentType: 'image/png', sizeBytes: 2048, clean: true, scanStatus: 'clean', access: 'open' },
+        { id: 'a2', fileName: 'brief.pdf', contentType: 'application/pdf', sizeBytes: 1536 * 1024, clean: false, scanStatus: 'pending', access: 'open' },
+        { id: 'a3', fileName: 'design.pdf', contentType: 'application/pdf', sizeBytes: 100, clean: true, scanStatus: 'clean', access: 'on_request' },
       ]);
     });
 
