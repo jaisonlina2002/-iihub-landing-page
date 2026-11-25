@@ -250,6 +250,11 @@ Screenshots are under `/var/folders/2m/05_vv2xx3slfbcx0h13j92n40000gn/T/opencode
 - Retention follows the account (`ON DELETE CASCADE`) and existing resume deletion path; hidden rows remain reachable until the owner chooses.
 - Plain language appears at the point of choice in the setup page and links to the privacy notice.
 
+## Product decisions
+
+- **Manual values on import (accepted 2026-11-25):** when an uploaded resume supplies a value for a field the person entered manually, the resume value is written and the previous manual value is retained in `legacyReview` so the person can restore it from the review panel. The tests cover preservation when the resume has no value for the field; overwrite with a reviewable restore is the agreed behaviour, not a defect.
+- **Review-state migration:** pre-existing `source='manual'` Education/Employment rows stay `active` and visible. Only stale resume-imported rows are hidden pending review.
+
 ## Limitations
 
 - Only 30 of 36 parsed skills are stored. The remaining six are reported in the review panel rather than silently dropped.
