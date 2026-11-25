@@ -458,10 +458,11 @@ export class MediaAssetsService {
 
   /** Scanner unreachable for three days: keep the raw file, let a later scan finish it. */
   private async markStalled(id: string): Promise<void> {
-    await this.prisma.$executeRaw`
-      UPDATE media_assets SET status = 'stalled', locked_until = NULL, processed_at = now()
-       WHERE id = ${id}::uuid AND status IN ('pending', 'stalled')`;
-    this.logger.warn(`media.process.stalled id=${id}`);
+    const { count } = await this.prisma.mediaAsset.updateMany({
+      where: { id, status: { in: ['pending', 'stalled'] } },
+      data: { status: 'stalled', lockedUntil: null, processedAt: new Date() },
+    });
+    if (count > 0) this.logger.warn(`media.process.stalled id=${id}`);
   }
 
   private async finishRejected(id: string, reason: string): Promise<void> {
