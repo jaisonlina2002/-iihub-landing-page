@@ -187,7 +187,7 @@ export default function AppShell({
         { key: 'network', label: 'My network', icon: ICON.network, href: '/network', current: onPage('/network') },
         {
           key: 'applications',
-          label: 'My applications',
+          label: 'Application',
           icon: ICON.briefcase,
           href: '/applications',
           current: onPage('/applications'),

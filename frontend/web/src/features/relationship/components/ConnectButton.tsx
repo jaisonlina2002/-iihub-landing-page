@@ -58,6 +58,11 @@ type ConnectButtonProps = {
    * connection menu, so the row never shows two "⋯" buttons.
    */
   menuItems?: MoreMenuItem[];
+  /**
+   * On a feed card: tapping "Connected" opens the remove confirmation directly,
+   * so no second three-dot menu is added beside the post's own menu.
+   */
+  removeOnClick?: boolean;
 };
 
 /** Organisations and institutions do not connect with people: no button for them. */
@@ -89,6 +94,7 @@ function PersonConnectButton({
   stretch = false,
   size = 'md',
   menuItems = [],
+  removeOnClick = false,
 }: ConnectButtonProps) {
   const ICON = SIZE[size].icon;
   const box = SIZE[size].box;
@@ -329,7 +335,22 @@ function PersonConnectButton({
           </>
         ) : null}
 
-        {status.state === 'connected' && !confirmRemove ? (
+        {status.state === 'connected' && !confirmRemove && removeOnClick ? (
+          // A feed card has its own "..." menu for Edit/Delete, so the
+          // connection is removed by tapping this control itself.
+          <button
+            type="button"
+            aria-pressed="true"
+            disabled={busy !== null}
+            className={`motion-state ${STATUS} ${box} ${grow} cursor-pointer justify-center bg-success-soft text-success`}
+            onClick={() => setConfirmRemove(true)}
+          >
+            <UserCheck className={ICON} strokeWidth={2.2} aria-hidden="true" />
+            Connected
+          </button>
+        ) : null}
+
+        {status.state === 'connected' && !confirmRemove && !removeOnClick ? (
           <>
             <span className={`motion-state ${STATUS} ${box} ${grow} justify-center bg-success-soft text-success`}>
               <UserCheck className={ICON} strokeWidth={2.2} aria-hidden="true" />

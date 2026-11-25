@@ -308,6 +308,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   // and changes need the current password or a code sent to the new address.
   'POST /api/notifications/unsubscribe': 'public',
   'GET /api/people/:username': 'session',
+  'GET /api/people/discover/:role': 'session',
   'GET /api/search/suggest': 'session',
   'GET /api/search': 'session',
   'GET /api/people/search/suggest': 'session',

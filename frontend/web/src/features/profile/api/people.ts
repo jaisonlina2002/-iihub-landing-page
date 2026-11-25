@@ -46,6 +46,29 @@ export interface PeopleFilters {
   city?: string;
 }
 
+/** A real person for the feed's discovery cards, with the rank factors kept off the wire. */
+export interface DiscoveredPerson {
+  id: string;
+  name: string;
+  username: string;
+  avatarUrl: string | null;
+  headline: string | null;
+  location: string | null;
+  bio: string | null;
+  skills: string[];
+  verified: boolean;
+}
+
+export function personHref(username: string): string {
+  return `/profile/${encodeURIComponent(username)}`;
+}
+
+/** Live platform members by real persona, ranked on the server. */
+export async function discoverPeople(role: 'mentor' | 'freelancer' | 'investor') {
+  const { data } = await apiClient.get<DiscoveredPerson[]>(`/api/people/discover/${role}`);
+  return data;
+}
+
 /** The shortest search the server accepts. */
 export const SEARCH_MIN_CHARS = 2;
 

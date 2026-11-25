@@ -16,7 +16,7 @@ import PostOptionsMenu from "./PostOptionsMenu";
 import FollowButton from "@/features/relationship/components/FollowButton";
 import ConnectButton from "@/features/relationship/components/ConnectButton";
 import PostMedia from "./PostMedia";
-import { ArrowRight, CalendarDays, ChevronDown, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Timer, Users } from "lucide-react";
+import { ArrowRight, BadgeCheck, CalendarDays, ChevronDown, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Timer, Users } from "lucide-react";
 import { formatDate } from "@/shared/utils/preferences";
 
 /**
@@ -418,15 +418,7 @@ export default function PostCard({
                   {post.author.displayName}
                 </button>
                 {isVerified ? (
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="h-[17px] w-[17px] shrink-0 text-[#128807]"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <title>Verified Entity</title>
-                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
-                  </svg>
+                  <BadgeCheck className="h-[17px] w-[17px] shrink-0 text-[#128807]" strokeWidth={1.9} aria-label="Verified entity" />
                 ) : null}
               </div>
               <span className="flex min-w-0 items-center text-xs text-muted">
@@ -441,13 +433,18 @@ export default function PostCard({
             </div>
 </div>
 
-          {/* Top Right Badges. People get Connect/Connected, entities get
-              Follow/Following; the row wraps under the author line on phones
-              so neither crowds the name. */}
-          <div className="relative z-10 flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {/* Top right, in this order: connection/action, the apply-by date
+              badge, then this post's own "..." menu (Edit/Delete). On phones
+              they stack to the right under the author line. */}
+          <div className="relative z-10 flex min-w-0 max-w-full flex-col items-end gap-2 self-end text-right sm:flex-row sm:items-center sm:self-auto sm:text-left">
             {post.accountType === 'organization' && !post.mine ? <FollowButton postId={post.id} size="sm" /> : null}
             {post.accountType !== 'organization' && !post.mine && post.author.profile?.id ? (
-              <ConnectButton userId={post.author.profile.id} name={post.author.displayName} size="sm" />
+              <ConnectButton
+                userId={post.author.profile.id}
+                name={post.author.displayName}
+                size="sm"
+                removeOnClick
+              />
             ) : null}
             {isVerified ? (
               <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#128807]">
