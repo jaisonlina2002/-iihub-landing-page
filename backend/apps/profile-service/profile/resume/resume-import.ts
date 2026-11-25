@@ -4,7 +4,6 @@ export const RESUME_PARSER_VERSION = '2026-11-24.1';
 
 export interface ResumeImportMeta {
   checksum: string;
-  fileName: string | null;
   fileKind: 'pdf' | 'docx' | null;
   extractor: string;
   reader: string;

@@ -208,7 +208,6 @@ export class ResumeService {
       : null;
     const importMeta: ResumeImportMeta = {
       checksum: createHash('sha256').update(upload.buffer).digest('hex'),
-      fileName: safeFileName(upload.originalname),
       fileKind: kind,
       extractor: kind === 'pdf' ? 'pdfjs' : 'mammoth',
       reader: 'rules',

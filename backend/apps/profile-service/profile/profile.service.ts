@@ -463,7 +463,6 @@ export class ProfileService {
         create: {
           userId,
           checksum: importMeta.checksum,
-          fileName: importMeta.fileName,
           fileKind: importMeta.fileKind,
           extractor: importMeta.extractor,
           reader: importMeta.reader,
@@ -474,7 +473,6 @@ export class ProfileService {
           applied: {},
         },
         update: {
-          fileName: importMeta.fileName,
           fileKind: importMeta.fileKind,
           extractor: importMeta.extractor,
           reader: importMeta.reader,

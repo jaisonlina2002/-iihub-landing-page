@@ -23,28 +23,27 @@ CREATE INDEX "user_employment_user_id_review_state_idx"
 ALTER TABLE "users"
   ADD COLUMN "legacy_review" jsonb NOT NULL DEFAULT '{}';
 
+-- Legacy rows are 'manual' by construction and stay visible: dropping them
+-- into review would hide every existing Education/Employment entry until the
+-- user reviewed it. Only stale resume-imported rows are hidden.
 UPDATE "user_education" AS e
 SET "review_state" = 'review'
-WHERE (e."source" = 'manual' AND e."resume_import_id" IS NULL)
-   OR (e."source" = 'resume' AND (
-        e."resume_import_id" IS NULL
-        OR e."resume_import_id" <> (
-          SELECT i."id" FROM "resume_imports" i
-          WHERE i."user_id" = e."user_id"
-          ORDER BY i."created_at" DESC, i."id" DESC
-          LIMIT 1
-        )
-      ));
+WHERE e."source" = 'resume'
+  AND (e."resume_import_id" IS NULL
+       OR e."resume_import_id" <> (
+         SELECT i."id" FROM "resume_imports" i
+         WHERE i."user_id" = e."user_id"
+         ORDER BY i."created_at" DESC, i."id" DESC
+         LIMIT 1
+       ));
 
 UPDATE "user_employment" AS e
 SET "review_state" = 'review'
-WHERE (e."source" = 'manual' AND e."resume_import_id" IS NULL)
-   OR (e."source" = 'resume' AND (
-        e."resume_import_id" IS NULL
-        OR e."resume_import_id" <> (
-          SELECT i."id" FROM "resume_imports" i
-          WHERE i."user_id" = e."user_id"
-          ORDER BY i."created_at" DESC, i."id" DESC
-          LIMIT 1
-        )
-      ));
+WHERE e."source" = 'resume'
+  AND (e."resume_import_id" IS NULL
+       OR e."resume_import_id" <> (
+         SELECT i."id" FROM "resume_imports" i
+         WHERE i."user_id" = e."user_id"
+         ORDER BY i."created_at" DESC, i."id" DESC
+         LIMIT 1
+       ));

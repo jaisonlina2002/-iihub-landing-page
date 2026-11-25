@@ -463,7 +463,6 @@ model ResumeImport {
   id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId        String   @map("user_id") @db.Uuid
   checksum      String   @db.VarChar(64)
-  fileName      String?  @map("file_name") @db.VarChar(255)
   fileKind      String?  @map("file_kind") @db.VarChar(10)
   extractor     String   @default("pdfjs") @db.VarChar(40)
   reader        String   @default("rules") @db.VarChar(40)

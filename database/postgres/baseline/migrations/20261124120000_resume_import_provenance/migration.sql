@@ -30,7 +30,6 @@ CREATE TABLE "resume_imports" (
   "id"             uuid         NOT NULL DEFAULT gen_random_uuid(),
   "user_id"        uuid         NOT NULL,
   "checksum"       varchar(64)  NOT NULL,
-  "file_name"      varchar(255),
   "file_kind"      varchar(10),
   "extractor"      varchar(40)  NOT NULL DEFAULT 'pdfjs',
   "reader"         varchar(40)  NOT NULL DEFAULT 'rules',
