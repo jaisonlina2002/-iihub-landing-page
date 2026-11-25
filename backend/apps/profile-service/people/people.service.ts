@@ -232,6 +232,68 @@ export class PeopleService {
     };
   }
 
+  /**
+   * Real people for the feed's discovery cards. Ranked on the platform's own
+   * profile state — verified badge, completed bio/skills/location and a named
+   * role — never on placeholder data.
+   */
+  async discover(role: string) {
+    const wanted = role.trim().toLowerCase();
+    if (!['mentor', 'freelancer', 'investor'].includes(wanted)) return [];
+
+    const rows = await this.prisma.user.findMany({
+      where: { accountState: 'active', deletedAt: null, accountType: 'individual' },
+      orderBy: { updatedAt: 'desc' },
+      take: 500,
+      select: {
+        id: true,
+        fullName: true,
+        username: true,
+        avatarUrl: true,
+        location: true,
+        bio: true,
+        accountRole: true,
+        skills: true,
+        verificationBadge: true,
+        employment: {
+          select: { organisationName: true, title: true, endYear: true },
+          take: 1,
+        },
+      },
+    });
+
+    return rows
+      .filter((row) => row.accountRole.some((r) => r.trim().toLowerCase() === wanted))
+      .map((row) => {
+        const job = row.employment[0];
+        const headline = job
+          ? [job.title, job.organisationName].filter(Boolean).join(' · ')
+          : null;
+        const score =
+          (row.verificationBadge ? 3 : 0) +
+          (row.bio?.trim() ? 2 : 0) +
+          (row.skills.length > 0 ? 2 : 0) +
+          (row.location?.trim() ? 1 : 0) +
+          (row.avatarUrl ? 1 : 0) +
+          (headline ? 1 : 0);
+        return {
+          id: row.id,
+          name: row.fullName,
+          username: row.username,
+          avatarUrl: row.avatarUrl,
+          headline,
+          location: row.location,
+          bio: row.bio,
+          skills: row.skills.slice(0, 3),
+          verified: row.verificationBadge,
+          score,
+        };
+      })
+      .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+      .slice(0, 4)
+      .map(({ score: _score, ...person }) => person);
+  }
+
   private async blockedEitherWay(a: string, b: string): Promise<boolean> {
     const row = await this.prisma.userConnection.findFirst({
       where: {

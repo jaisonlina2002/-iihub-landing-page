@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import MyApplicationsPage from './page';
 import {
   ApplicationsError,
+  listReceivedApplications,
   listSentApplications,
   withdrawApplication,
   type SentApplication,
@@ -19,6 +20,7 @@ jest.mock('@/features/post/api/applications', () => {
   return {
     ...actual,
     listSentApplications: jest.fn(),
+    listReceivedApplications: jest.fn(),
     withdrawApplication: jest.fn(),
   };
 });
@@ -34,12 +36,14 @@ jest.mock('@/features/identity/api/account', () => ({
 }));
 
 const mockedList = listSentApplications as jest.MockedFunction<typeof listSentApplications>;
+const mockedReceived = listReceivedApplications as jest.MockedFunction<typeof listReceivedApplications>;
 const mockedWithdraw = withdrawApplication as jest.MockedFunction<typeof withdrawApplication>;
 
 const application = (over: Partial<SentApplication> = {}): SentApplication => ({
   id: 'app-1',
   postId: 'post-1',
   title: 'Embedded Systems Intern',
+  summary: 'Build embedded systems with a real team.',
   postType: 'internship_opening',
   ownerKind: 'organization',
   ownerName: 'Acme Labs',
@@ -54,9 +58,10 @@ beforeEach(() => {
   path = '/applications';
   jest.clearAllMocks();
   mockedList.mockResolvedValue({ applications: [application()] });
+  mockedReceived.mockResolvedValue({ applications: [] });
 });
 
-describe('My applications', () => {
+describe('Application', () => {
   it('lists the applications with status and owner', async () => {
     render(<MyApplicationsPage />);
 
@@ -103,5 +108,37 @@ describe('My applications', () => {
     mockedList.mockResolvedValueOnce({ applications: [] });
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(/Nothing yet/)).toBeInTheDocument();
+  });
+
+  it('shows incoming applications with full detail in My Post Apply', async () => {
+    mockedReceived.mockResolvedValue({
+      applications: [
+        {
+          id: 'received-1',
+          postId: 'post-2',
+          postTitle: 'Junior Robotics Engineer',
+          postSummary: 'Help us build robots.',
+          postType: 'job_opening',
+          applicantName: 'Asha Rao',
+          applicantUsername: 'asha.rao',
+          applicantAvatarUrl: null,
+          applicantSummary: 'Robotics student.',
+          note: 'I have worked with ROS2.',
+          status: 'submitted',
+          appliedAt: '2026-11-20T10:00:00.000Z',
+          updatedAt: '2026-11-20T10:00:00.000Z',
+          hasResume: false,
+        },
+      ],
+    });
+    render(<MyApplicationsPage />);
+    await screen.findByRole('link', { name: 'Embedded Systems Intern' });
+    fireEvent.click(screen.getByRole('tab', { name: /My Post Apply/ }));
+
+    expect(await screen.findByRole('link', { name: 'Asha Rao' })).toHaveAttribute('href', '/profile/asha.rao');
+    expect(screen.getByText('Robotics student.')).toBeInTheDocument();
+    expect(screen.getByText(/I have worked with ROS2/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Junior Robotics Engineer' })).toHaveAttribute('href', '/post/post-2');
+    expect(screen.getByText('Submitted')).toBeInTheDocument();
   });
 });

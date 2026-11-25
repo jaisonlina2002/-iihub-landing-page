@@ -24,12 +24,18 @@ import {
 } from './applications.constants';
 import type { SetApplicationStatusDto, CreateApplicationDto } from './dto/applications.dto';
 
-/** The organisation or institution the caller administrates, from the session. */
+/** The account whose own posts the caller can review: an entity they administer, or their own individual posts. */
 interface EntityAccount {
-  kind: 'organization' | 'institution';
-  accountType: 'organization' | 'institution';
+  kind: 'organization' | 'institution' | 'individual';
+  accountType: 'organization' | 'institution' | 'individual';
   accountId: string;
 }
+
+/** One readable line for an application list, without shipping a whole post body. */
+const shortSummary = (body: string | null | undefined): string | null => {
+  const text = (body ?? '').replace(/\s+/g, ' ').trim();
+  return text ? text.slice(0, 240) : null;
+};
 
 const POST_SELECT = {
   id: true,
@@ -91,6 +97,12 @@ export class ApplicationsService {
         accountType: 'institution',
         accountId: membership.institution.institutionId,
       };
+    }
+
+    // An individual owns their own posts: applications to those openings are
+    // theirs to review, in the same list an entity admin sees.
+    if (user.accountType === 'individual') {
+      return { kind: 'individual', accountType: 'individual', accountId: userId };
     }
 
     throw new ForbiddenException(FORBIDDEN_MESSAGE);
@@ -221,6 +233,7 @@ export class ApplicationsService {
           select: {
             id: true,
             title: true,
+            body: true,
             postType: true,
             accountType: true,
             accountId: true,
@@ -239,6 +252,7 @@ export class ApplicationsService {
         id: row.id,
         postId: row.postId,
         title: row.post.title,
+        summary: shortSummary(row.post.body),
         postType: row.post.postType,
         ownerKind: row.post.accountType,
         ownerName: names.get(row.post.accountId) ?? null,
@@ -257,7 +271,10 @@ export class ApplicationsService {
     const rows = await this.prisma.postApplication.findMany({
       where: {
         status: { not: 'withdrawn' },
-        post: { accountType: account.kind, accountId: account.accountId },
+        post:
+          account.kind === 'individual'
+            ? { authorId: account.accountId, deletedAt: null }
+            : { accountType: account.kind, accountId: account.accountId },
       },
       orderBy: { createdAt: 'desc' },
       take: LIST_MAX,
@@ -269,9 +286,9 @@ export class ApplicationsService {
         updatedAt: true,
         applicantId: true,
         post: {
-          select: { id: true, title: true, postType: true },
+          select: { id: true, title: true, body: true, postType: true },
         },
-        applicant: { select: { fullName: true, username: true } },
+        applicant: { select: { fullName: true, username: true, avatarUrl: true, bio: true } },
       },
     });
 
@@ -289,9 +306,12 @@ export class ApplicationsService {
         id: row.id,
         postId: row.post.id,
         postTitle: row.post.title,
+        postSummary: shortSummary(row.post.body),
         postType: row.post.postType,
         applicantName: row.applicant.fullName,
         applicantUsername: row.applicant.username,
+        applicantAvatarUrl: row.applicant.avatarUrl,
+        applicantSummary: shortSummary(row.applicant.bio),
         note: row.note,
         status: row.status,
         appliedAt: row.createdAt,
@@ -316,7 +336,10 @@ export class ApplicationsService {
     const row = await this.prisma.postApplication.findFirst({
       where: {
         id: applicationId,
-        post: { accountType: account.kind, accountId: account.accountId },
+        post:
+          account.kind === 'individual'
+            ? { authorId: account.accountId, deletedAt: null }
+            : { accountType: account.kind, accountId: account.accountId },
       },
       select: { id: true, status: true, applicantId: true, postId: true },
     });
@@ -407,7 +430,10 @@ export class ApplicationsService {
       where: {
         id: applicationId,
         status: { not: 'withdrawn' },
-        post: { accountType: account.kind, accountId: account.accountId },
+        post:
+          account.kind === 'individual'
+            ? { authorId: account.accountId, deletedAt: null }
+            : { accountType: account.kind, accountId: account.accountId },
       },
       select: { id: true, applicantId: true },
     });

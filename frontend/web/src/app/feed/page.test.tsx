@@ -3,6 +3,11 @@ import type { FeedPost } from '@/features/feed/api/feed';
 
 import HomePage from './page';
 
+jest.mock('@/features/profile/api/people', () => ({
+  ...jest.requireActual('@/features/profile/api/people'),
+  discoverPeople: jest.fn(async () => []),
+}));
+
 /**
  * The feed page (M2-5-PST-09): "All posts" is the published feed of everyone,
  * with domain pills driven by the API; "My drafts" is the account's own list,
@@ -375,7 +380,7 @@ describe('feed page (M2-5-PST-09)', () => {
     expect(within(card).getByTestId('persona-line')).toHaveTextContent('Studying at Bishop Heber College');
   });
 
-  it('lists the most used tags as Ecosystem Trends, with "Trending" and "Hot" only where earned, and hides the card when there are none', () => {
+  it('lists the most used tags as Ecosystem Trends, with "Trending" only where earned', () => {
     setState({
       posts: [
         { ...feedPost, id: 'a', tags: ['ev', 'ct'] },
@@ -387,19 +392,18 @@ describe('feed page (M2-5-PST-09)', () => {
     });
     const trends = screen.getByRole('region', { name: 'Ecosystem Trends' });
     expect(within(trends).getByText('#ev')).toBeInTheDocument();
-    expect(within(trends).getByText('3 posts using it')).toBeInTheDocument();
+    expect(within(trends).getByText('3 posts')).toBeInTheDocument();
     expect(within(trends).getByText('Trending')).toBeInTheDocument();   // 3 posts
-    expect(within(trends).getByText('Hot')).toBeInTheDocument();         // #ct, 2 posts
     // A tag used by one post is listed, but never called trending.
     expect(within(trends).getByText('#solo')).toBeInTheDocument();
-    expect(within(trends).getAllByText(/Trending|Hot/)).toHaveLength(2);
+    expect(within(trends).getAllByText('Trending')).toHaveLength(1);
 
     // One post with a tag is not a trend at all.
     setState({ posts: [{ ...feedPost, id: 'a', tags: ['ev'] }], total: 1, status: 'ready' });
-    expect(within(screen.getByRole('region', { name: 'Ecosystem Trends' })).queryByText(/Trending|Hot/)).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Ecosystem Trends' })).queryByText('Trending')).toBeNull();
 
     setState({ posts: [{ ...feedPost, tags: [] }], total: 1, status: 'ready' });
-    expect(screen.queryByRole('region', { name: 'Ecosystem Trends' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Ecosystem Trends' })).toHaveTextContent('No active topics yet');
   });
 
   it('shows profile strength once, with a way to complete the profile', () => {

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Building2, CircleCheck, CirclePlus, Settings } from 'lucide-react';
+import { BadgeCheck, Building2, CircleCheck, CirclePlus, Settings } from 'lucide-react';
 import { getOrgProfile, type OrgProfileView } from '@/features/organization/api/orgProfile';
 import { SkeletonLine } from '@/shared/ui/Skeleton';
 
@@ -51,7 +51,7 @@ function initials(name: string): string {
       .split(/\s+/)
       .slice(0, 2)
       .map((word) => word.charAt(0).toUpperCase())
-      .join('') || '·'
+      .join('') || 'Â·'
   );
 }
 
@@ -92,10 +92,7 @@ export function OrgProfileCard({ org }: { org: OrgProfileView | null }) {
             <span className={`${HEADING} min-w-0 truncate text-xl font-semibold leading-7 text-ink`}>{org?.name ?? 'Your organisation'}</span>
           )}
           {org?.verified ? (
-            <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[#128807]" fill="currentColor" role="img" aria-label="Verified">
-              <title>Domain verified</title>
-              <path d="M23 12l-2.44-2.79.34-3.69-3.61-.82-1.89-3.2L12 2.96 8.6 1.5 6.71 4.69 3.1 5.5l.34 3.7L1 12l2.44 2.79-.34 3.7 3.61.82L8.6 22.5l3.4-1.47 3.4 1.46 1.89-3.19 3.61-.82-.34-3.69L23 12zm-12.91 4.72-3.8-3.81 1.48-1.48 2.32 2.33 5.85-5.87 1.48 1.48-7.33 7.35z" />
-            </svg>
+            <BadgeCheck className="h-5 w-5 shrink-0 text-[#128807]" strokeWidth={1.9} aria-label="Domain verified" />
           ) : null}
         </div>
         {loading ? (
@@ -103,7 +100,7 @@ export function OrgProfileCard({ org }: { org: OrgProfileView | null }) {
         ) : (
           <span className="mt-1 flex items-center gap-1 text-[13px] text-muted">
             <Building2 className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden="true" />
-            <span className="truncate">{[kindLabel, place].filter(Boolean).join(' • ')}</span>
+            <span className="truncate">{[kindLabel, place].filter(Boolean).join(' â€¢ ')}</span>
           </span>
         )}
         {org?.profile.tagline ? <p className="mt-2 text-[13px] text-[#464555]">{org.profile.tagline}</p> : null}
@@ -129,7 +126,7 @@ export function OrgStrengthCard({ org }: { org: OrgProfileView | null }) {
   const percent = org?.completeness.percent ?? 0;
   const missing = org?.completeness.missing ?? [];
   // The page summary is still being read: draw the shape of the card (a
-  // percentage, a bar, a line of text) rather than a bare "…", which reads
+  // percentage, a bar, a line of text) rather than a bare "â€¦", which reads
   // as "you have nothing here" instead of "this is still arriving".
   const loading = org === null;
   return (
@@ -182,7 +179,7 @@ export function OrgStrengthCard({ org }: { org: OrgProfileView | null }) {
           href="/org/profile-setup"
           className="cursor-pointer self-end rounded-lg bg-[#ECFDF5] px-3 py-1.5 text-right text-xs font-bold text-[#128807] transition-colors hover:bg-[#D1FAE5] hover:underline"
         >
-          Complete page →
+          Complete page â†’
         </Link>
       ) : null}
     </div>

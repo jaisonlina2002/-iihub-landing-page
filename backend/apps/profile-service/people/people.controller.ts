@@ -64,6 +64,12 @@ export class PeopleController {
     );
   }
 
+  /** Real people for the feed's discovery cards, ranked from live profile data. */
+  @Get('people/discover/:role')
+  discover(@Param('role') role: string) {
+    return this.people.discover(role);
+  }
+
   /** Another person's profile page, by username. */
   @Get('people/:username')
   profile(@CurrentSession() session: SessionPrincipal, @Param('username') username: string) {

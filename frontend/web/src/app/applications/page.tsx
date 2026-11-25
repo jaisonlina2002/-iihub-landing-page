@@ -2,22 +2,26 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { Inbox, Send } from 'lucide-react';
 
 import AppShell from '@/shared/layout/AppShell';
 import { displayMessage } from '@shared/api/user-message';
 import {
+  applicationResumeUrl,
+  listReceivedApplications,
   listSentApplications,
   withdrawApplication,
-  type SentApplication,
   type ApplicationStatus,
+  type ReceivedApplication,
+  type SentApplication,
 } from '@/features/post/api/applications';
+import { personHref } from '@/features/profile/api/people';
 import { postTypeLabel } from '@/features/post/types';
 
 /**
- * "My applications" — the applications the signed-in individual sent, newest
- * first. An application can be withdrawn while it is submitted or shortlisted;
- * a rejected one is final. The org that posted the application hears nothing
- * here: the status changes on this page only, seen when they open it.
+ * "Application" — both sides of the apply flow for the signed-in person:
+ * what they sent ("My Apply") and what came in on their own posts
+ * ("My Post Apply"). Each row carries the full application context.
  */
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
@@ -41,83 +45,145 @@ const PILL_LABEL: Record<ApplicationStatus, string> = {
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
-export default function MyApplicationsPage() {
-  const [applications, setApplications] = useState<SentApplication[] | null>(null);
+type Tab = 'sent' | 'received';
+
+export default function ApplicationPage() {
+  const [sent, setSent] = useState<SentApplication[] | null>(null);
+  const [received, setReceived] = useState<ReceivedApplication[] | null>(null);
+  const [tab, setTab] = useState<Tab>('sent');
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     listSentApplications()
-      .then((data) => !cancelled && (setApplications(data.applications), setError(null)))
+      .then((data) => {
+        if (!cancelled) setSent(data.applications);
+      })
       .catch((err: unknown) => {
-        if (!cancelled) {
-          setError(displayMessage(err, 'Something went wrong. Please try again.'));
-        }
+        if (!cancelled) setError(displayMessage(err, 'Something went wrong. Please try again.'));
+      });
+    listReceivedApplications()
+      .then((data) => {
+        if (!cancelled) setReceived(data.applications);
+      })
+      .catch(() => {
+        // An account with no own openings simply has no incoming applications.
+        if (!cancelled) setReceived([]);
       });
     return () => {
       cancelled = true;
     };
   }, [reload]);
 
-  if (error) {
-    return (
-      <AppShell>
-        <section className={`${card} mx-auto max-w-2xl space-y-4 p-6 text-center`}>
-          <p role="alert" className="text-sm font-medium text-rose-700">{error}</p>
-          <button
-            type="button"
-            onClick={() => setReload((n) => n + 1)}
-            className={`rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 ${focus}`}
-          >
-            Try again
-          </button>
-        </section>
-      </AppShell>
-    );
-  }
-
-  if (!applications) {
-    return (
-      <AppShell>
-        <p className="mx-auto max-w-2xl py-10 text-center text-sm text-slate-500">Loading your applications…</p>
-      </AppShell>
-    );
-  }
+  const loading = sent === null || received === null;
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-2xl space-y-4 px-4 py-6">
-        <header className={`${card} p-5 sm:p-6`}>
-          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">My applications</h1>
+      <div className="mx-auto max-w-4xl space-y-4 px-4 py-6">
+        <header className={card + ' p-5 sm:p-6'}>
+          <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">Application</h1>
           <p className="mt-1 text-sm text-slate-600">
-            What you applied to, the status of each, and the one that were never answered.
+            Everything you applied to, and everyone who applied to your own posts.
           </p>
         </header>
 
-        {applications.length === 0 ? (
+        {error ? (
           <section className={`${card} p-6 text-center`}>
-            <p className="text-sm text-slate-600">
-              Nothing yet. Openings and posts published by organisations and institutions have an Apply button on their page.
-            </p>
+            <p role="alert" className="text-sm font-medium text-rose-700">{error}</p>
+            <button
+              type="button"
+              onClick={() => { setError(null); setReload((n) => n + 1); }}
+              className={`mt-3 min-h-[44px] rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 ${focus}`}
+            >
+              Try again
+            </button>
           </section>
-        ) : (
-          <ul className="space-y-3">
-            {applications.map((application) => (
-              <ApplicationRow
-                key={application.id}
-                application={application}
-                onChanged={() => setReload((n) => n + 1)}
-              />
-            ))}
-          </ul>
-        )}
+        ) : null}
+
+        {!error && loading ? (
+          <p className="py-10 text-center text-sm text-slate-500">Loading your applications…</p>
+        ) : null}
+
+        {!error && !loading ? (
+          <>
+            <div role="tablist" aria-label="Application sections" className="flex flex-col gap-2 sm:flex-row">
+              <TabButton active={tab === 'sent'} onClick={() => setTab('sent')} icon={Send} label="My Apply" count={sent.length} />
+              <TabButton active={tab === 'received'} onClick={() => setTab('received')} icon={Inbox} label="My Post Apply" count={received.length} />
+            </div>
+
+            {tab === 'sent' ? (
+              <section role="tabpanel" aria-label="My Apply" className="space-y-3">
+                {sent.length === 0 ? (
+                  <p className={`${card} p-6 text-center text-sm text-slate-600`}>
+                    Nothing yet. Openings and posts published by organisations and institutions have an Apply button on their page.
+                  </p>
+                ) : (
+                  sent.map((application) => (
+                    <SentApplicationRow
+                      key={application.id}
+                      application={application}
+                      onChanged={() => setReload((n) => n + 1)}
+                    />
+                  ))
+                )}
+              </section>
+            ) : (
+              <section role="tabpanel" aria-label="My Post Apply" className="space-y-3">
+                {received.length === 0 ? (
+                  <p className={`${card} p-6 text-center text-sm text-slate-600`}>
+                    No one has applied to your posts yet.
+                  </p>
+                ) : (
+                  received.map((application) => <ReceivedApplicationRow key={application.id} application={application} />)
+                )}
+              </section>
+            )}
+          </>
+        ) : null}
       </div>
     </AppShell>
   );
 }
 
-function ApplicationRow({
+function TabButton({
+  active,
+  onClick,
+  icon: Icon,
+  label,
+  count,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: typeof Send;
+  label: string;
+  count: number;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-4 text-sm font-bold ${focus} ${
+        active ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+      }`}
+    >
+      <Icon className="h-4 w-4 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+      {label} <span className="tabular-nums opacity-80">({count})</span>
+    </button>
+  );
+}
+
+function StatusPill({ status }: { status: ApplicationStatus }) {
+  return (
+    <span className={`inline-flex shrink-0 items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset ${PILL[status]}`}>
+      {PILL_LABEL[status]}
+    </span>
+  );
+}
+
+function SentApplicationRow({
   application,
   onChanged,
 }: {
@@ -144,28 +210,28 @@ function ApplicationRow({
   }
 
   return (
-    <li className={`${card} p-4 sm:p-5`}>
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0">
-          <Link
-            href={`/post/${application.postId}`}
-            className={`break-words text-sm font-semibold text-slate-900 hover:underline ${focus}`}
-          >
+    <article className={`${card} p-4 sm:p-5`}>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 space-y-1.5">
+          <Link href={`/post/${application.postId}`} className={`block break-words text-sm font-semibold text-slate-900 hover:underline ${focus}`}>
             {application.title?.trim() || 'Untitled post'}
           </Link>
-          <p className="mt-0.5 text-xs text-slate-500">
+          <p className="text-xs text-slate-500">
             {postTypeLabel(application.postType) ?? application.postType}
             {application.ownerName ? <> · {application.ownerName}</> : null} · Applied {formatDate(application.appliedAt)}
           </p>
-          {application.note ? <p className="mt-2 text-sm text-slate-600">{application.note}</p> : null}
+          {application.summary ? <p className="text-sm leading-5 text-slate-600">{application.summary}</p> : null}
+          {application.note ? (
+            <p className="whitespace-pre-wrap break-words text-sm leading-5 text-slate-700">
+              <span className="font-semibold">Your application: </span>{application.note}
+            </p>
+          ) : null}
         </div>
-        <span className={`inline-flex shrink-0 items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset ${PILL[application.status]}`}>
-          {PILL_LABEL[application.status]}
-        </span>
+        <StatusPill status={application.status} />
       </div>
 
       {canWithdraw ? (
-        <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
+        <div className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-end">
           {confirming ? (
             <>
               <span className="mr-auto text-sm text-slate-600">Withdraw this application?</span>
@@ -173,7 +239,7 @@ function ApplicationRow({
                 type="button"
                 onClick={() => void withdraw()}
                 disabled={busy}
-                className="min-h-[40px] rounded-xl border border-rose-300 bg-rose-50 px-4 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
+                className="min-h-[44px] rounded-xl border border-rose-300 bg-rose-50 px-4 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
               >
                 {busy ? 'Withdrawing…' : 'Confirm withdraw'}
               </button>
@@ -181,7 +247,7 @@ function ApplicationRow({
                 type="button"
                 onClick={() => setConfirming(false)}
                 disabled={busy}
-                className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Cancel
               </button>
@@ -190,7 +256,7 @@ function ApplicationRow({
             <button
               type="button"
               onClick={() => setConfirming(true)}
-              className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               Withdraw
             </button>
@@ -198,6 +264,48 @@ function ApplicationRow({
         </div>
       ) : null}
       {error ? <p role="alert" className="mt-2 text-sm font-medium text-rose-700">{error}</p> : null}
-    </li>
+    </article>
+  );
+}
+
+function ReceivedApplicationRow({ application }: { application: ReceivedApplication }) {
+  const profile = application.applicantUsername?.trim()
+    ? personHref(application.applicantUsername)
+    : null;
+  return (
+    <article className={`${card} p-4 sm:p-5`}>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 space-y-1.5">
+          {profile ? (
+            <Link href={profile} className={`block break-words text-sm font-semibold text-slate-900 hover:underline ${focus}`}>
+              {application.applicantName || `@${application.applicantUsername}`}
+            </Link>
+          ) : (
+            <p className="text-sm font-semibold text-slate-900">{application.applicantName || 'Applicant'}</p>
+          )}
+          <p className="text-xs text-slate-500">Applied {formatDate(application.appliedAt)}</p>
+          {application.applicantSummary ? <p className="text-sm leading-5 text-slate-600">{application.applicantSummary}</p> : null}
+          <p className="text-sm text-slate-700">
+            <span className="font-semibold">For: </span>
+            <Link href={`/post/${application.postId}`} className={`hover:underline ${focus}`}>
+              {application.postTitle?.trim() || postTypeLabel(application.postType) || 'Your post'}
+            </Link>
+            <span className="text-slate-500"> · {postTypeLabel(application.postType) ?? application.postType}</span>
+          </p>
+          {application.postSummary ? <p className="text-sm leading-5 text-slate-600">{application.postSummary}</p> : null}
+          {application.note ? (
+            <p className="whitespace-pre-wrap break-words text-sm leading-5 text-slate-700">
+              <span className="font-semibold">Application: </span>{application.note}
+            </p>
+          ) : null}
+          {application.hasResume ? (
+            <a href={applicationResumeUrl(application.id)} className={`inline-flex min-h-[44px] items-center text-sm font-semibold text-indigo-700 hover:underline ${focus}`}>
+              View resume
+            </a>
+          ) : null}
+        </div>
+        <StatusPill status={application.status} />
+      </div>
+    </article>
   );
 }

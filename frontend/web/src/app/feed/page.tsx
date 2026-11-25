@@ -14,9 +14,10 @@ import { ViewerIsOrgContext } from "@/shared/session/viewerKind";
 import Avatar from "@/shared/ui/Avatar";
 import CoverPicker from "@/features/profile/components/CoverPicker";
 import {
-  AtSign, Briefcase, Building2, ChevronRight, CircleCheck, CircleHelp, CirclePlus, FileText, Flame, FlaskConical, GraduationCap,
+  AtSign, BadgeCheck, Briefcase, Building2, ChevronRight, CircleCheck, CircleHelp, CirclePlus, FileText, FlaskConical, GraduationCap,
   LayoutGrid, MapPin, Network, Plus, Rocket, Settings, Trophy, Users, type LucideIcon,
 } from "lucide-react";
+import DiscoveryCards from "@/features/people/components/DiscoveryCards";
 import { fetchProfileMetrics, type ProfileMetrics } from "@/features/feed/api/engagement";
 import PostCard from "@/features/post/components/PostCard";
 import DraftList from "@/features/post/components/DraftList";
@@ -268,10 +269,7 @@ const draftsView = tab === "drafts";
                 <div className="flex items-center gap-1.5">
                   <span className={`${HEADING} min-w-0 truncate text-xl font-semibold leading-7 text-ink`}>{fullName || (name ? `@${name}` : "Your profile")}</span>
                   {details?.emailVerified ? (
-                    <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-[#128807]" fill="currentColor" role="img" aria-label="Verified">
-                      <title>Email verified</title>
-                      <path d="M23 12l-2.44-2.79.34-3.69-3.61-.82-1.89-3.2L12 2.96 8.6 1.5 6.71 4.69 3.1 5.5l.34 3.7L1 12l2.44 2.79-.34 3.7 3.61.82L8.6 22.5l3.4-1.47 3.4 1.46 1.89-3.19 3.61-.82-.34-3.69L23 12zm-12.91 4.72l-3.8-3.81 1.48-1.48 2.32 2.33 5.85-5.87 1.48 1.48-7.33 7.35z" />
-                    </svg>
+                    <BadgeCheck className="h-5 w-5 shrink-0 text-[#128807]" strokeWidth={1.9} aria-label="Email verified" />
                   ) : null}
                 </div>
                 {/* Name, @username and place. The email is never shown on this card. */}
@@ -373,29 +371,6 @@ const draftsView = tab === "drafts";
             </section>
           ) : null}
 
-          {trends.length > 0 ? (
-            <section aria-label="Ecosystem Trends" className={`${card} p-5`}>
-              <h2 className={`${HEADING} flex items-center gap-2 text-base font-semibold text-ink`}>
-                <Flame className="h-5 w-5 text-[#FF9933]" strokeWidth={1.9} aria-hidden="true" />
-                Ecosystem Trends
-              </h2>
-              <ul className="mt-3 space-y-3.5">
-                {trends.map(([tag, count], index) => (
-                  <li key={tag} className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-primary">#{tag}</p>
-                      <p className="text-xs text-muted">{count} {count === 1 ? "post" : "posts"} using it</p>
-                    </div>
-                    {index === 0 && count >= 3 ? (
-                      <span className="shrink-0 rounded-md bg-[#ffdad6] px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-[#93000a]">Trending</span>
-                    ) : index <= 1 && count >= 2 ? (
-                      <span className="shrink-0 rounded-md bg-[#fef3c7] px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-[#92400e]">Hot</span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
         </aside>
 
         <div className="order-1 min-w-0 space-y-5 lg:order-none lg:col-start-1 lg:row-span-2 lg:row-start-1 xl:col-start-2 xl:row-span-1">
@@ -713,6 +688,9 @@ const draftsView = tab === "drafts";
               </div>
             </>
           )}
+
+          {/* Live platform discovery, stacked like the prototype. */}
+          <DiscoveryCards trends={trends} />
 
           {/* What You Can Post */}
           <div className="flex flex-col gap-3 rounded-2xl border border-line-strong bg-white p-5 shadow-card">
