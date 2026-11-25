@@ -33,7 +33,10 @@ permissions:
 jobs:
   restore:
     name: Restore Hostinger runner
-    runs-on: ubuntu-latest
+    # GitHub-hosted minutes are unavailable on this account (billing), so the
+    # restore job runs on the temporary GCP runner. It removes itself as the
+    # last step; Hostinger is started in the first step.
+    runs-on: [ self-hosted, i2hub-gcp ]
     timeout-minutes: 10
     env:
       RUNNER_NAME: gcp-ci-tmp
