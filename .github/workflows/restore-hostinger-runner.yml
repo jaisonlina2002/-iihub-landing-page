@@ -1,0 +1,89 @@
+name: Restore Hostinger CI runner
+
+# Safety net for the temporary GCP runner. Scheduled workflows only run on the
+# default branch (development), and GitHub cron is UTC.
+#
+# On 1 Jan 2027 at 00:00 UTC this:
+#   1. starts the Hostinger self-hosted runner (user systemd service), and
+#   2. removes the temporary runner named `gcp-ci-tmp` from this repository.
+# After that, every job with the `i2hub` label lands back on Hostinger.
+#
+# Required secrets:
+#   HOSTINGER_SSH_KEY      private key that can SSH to 189.72.159.167 as root
+#   RUNNER_ADMIN_TOKEN     PAT with permission to manage self-hosted runners
+#                          (classic `repo` scope, or fine-grained
+#                          Administration: write for this repository)
+#
+# Test any time with workflow_dispatch; dry_run defaults to true.
+
+on:
+  schedule:
+    - cron: '0 0 1 1 *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Report intended changes without applying them
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    name: Restore Hostinger runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      RUNNER_NAME: gcp-ci-tmp
+      HOSTINGER_HOST: 189.72.159.167
+
+    steps:
+      - name: Plan
+        run: |
+          echo "event=${{ github.event_name }} dry_run=${{ inputs.dry_run }}"
+          echo "1) start actions-runner.service on ${HOSTINGER_HOST} (user runner, uid 1003)"
+          echo "2) remove self-hosted runner '${RUNNER_NAME}' from ${{ github.repository }}"
+
+      - name: Start Hostinger runner
+        if: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
+        env:
+          SSH_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$SSH_KEY" > "$HOME/.ssh/hostinger"
+          chmod 600 "$HOME/.ssh/hostinger"
+          ssh-keyscan -H "$HOSTINGER_HOST" >> "$HOME/.ssh/known_hosts"
+          ssh -i "$HOME/.ssh/hostinger" -o BatchMode=yes -o ConnectTimeout=15 \
+            "root@${HOSTINGER_HOST}" \
+            "sudo -u runner XDG_RUNTIME_DIR=/run/user/1003 systemctl --user start actions-runner.service && \
+             sudo -u runner XDG_RUNTIME_DIR=/run/user/1003 systemctl --user is-active actions-runner.service"
+
+      - name: Remove temporary GCP runner
+        if: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ids=$(gh api "repos/${REPO}/actions/runners" \
+            --jq ".runners[] | select(.name == \"${RUNNER_NAME}\") | .id" || true)
+          if [ -z "$ids" ]; then
+            echo "No runner named '${RUNNER_NAME}' found; nothing to remove."
+            exit 0
+          fi
+          for id in $ids; do
+            gh api -X DELETE "repos/${REPO}/actions/runners/${id}"
+            echo "Removed runner ${id} (${RUNNER_NAME})."
+          done
+
+      - name: Confirm
+        if: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${REPO}/actions/runners" \
+            --jq '.runners[] | [.name, .status] | @tsv'
