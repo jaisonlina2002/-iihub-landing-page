@@ -1,7 +1,9 @@
 import { Paperclip } from "lucide-react";
 
 import { type FeedAttachment, type FeedPost } from "@/features/feed/api/feed";
+import { showsWorkspace } from "@/features/post/workspace";
 
+import AttachmentList from "./AttachmentList";
 import PostImages from "./PostImages";
 
 /**
@@ -83,6 +85,7 @@ export default function PostMedia({ post }: { post: FeedPost }) {
       ...list.filter((a) => a.clean && isImageAttachment(a) && a.access !== "on_request"),
     ];
     const docs = list.filter((a) => !isImageAttachment(a) || a.access === "on_request");
+    const showInlineAttachments = docs.length > 0 && !showsWorkspace(post.postType);
     // Anything displayable is drawn here; nothing left (every file still
     // waiting for the scan) falls through to the cover and the count below.
     if (images.length > 0 || docs.length > 0) {
@@ -90,6 +93,7 @@ export default function PostMedia({ post }: { post: FeedPost }) {
         <>
           {images.length > 0 ? <PostImages postId={post.id} images={images} title={post.title} /> : null}
           {docs.length > 0 ? <FileCount count={docs.length} /> : null}
+          {showInlineAttachments ? <AttachmentList postId={post.id} files={docs} /> : null}
         </>
       );
     }

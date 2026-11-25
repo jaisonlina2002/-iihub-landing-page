@@ -9,6 +9,7 @@ import { FEED_DOMAIN_IDS, feedTags, type NdaState } from "@/features/feed/api/fe
 import { signNda } from "@/features/post/api/nda";
 import { cardView, domainOfType, fieldText, patentDetailsOf, type CardFact } from "@/features/post/post-schema";
 import { postTypeLabel } from "@/features/post/types";
+import { showsWorkspace } from "@/features/post/workspace";
 import { initialsOf } from "@/shared/utils/text";
 
 import AttachmentList from "./AttachmentList";
@@ -267,8 +268,13 @@ export default function PostDetailPanel({
         ) : null}
 
         {locked || files.length === 0 ? null : (
-          <section aria-label="Code & Document Hub" className="flex flex-col gap-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Code &amp; Document Hub</h2>
+          <section
+            aria-label={showsWorkspace(post.postType) ? "Code & Document Hub" : "Attachments"}
+            className="flex flex-col gap-2"
+          >
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
+              {showsWorkspace(post.postType) ? "Code & Document Hub" : "Attachments"}
+            </h2>
             <AttachmentList postId={post.id} files={files} />
           </section>
         )}

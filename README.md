@@ -42,10 +42,12 @@
 
 ### Testing your work: CI on the server, not your laptop
 
-Laptops do not run the test suites. The I2HUB server does, on every push:
+Laptops do not run the test suites. The I2HUB server does:
 
 1. Write the code, commit, and push to your branch (`git push origin <your-branch>`).
-2. CI starts by itself: GitHub → **Actions** → **IIHub AEMS CI Pipeline** shows your run.
+2. On `development` and `milestone-*` branches, CI starts by itself.
+   On any other branch, start it by hand: GitHub → **Actions** → **IIHub AEMS CI Pipeline** → **Run workflow** → pick your branch.
+3. GitHub → **Actions** → **IIHub AEMS CI Pipeline** shows your run.
 3. Read the result. Red: open the failed step, fix, push again. Green: go to the next task.
 
 - It checks only what changed since your branch's last green run (a new branch: since the
