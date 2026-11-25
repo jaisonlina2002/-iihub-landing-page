@@ -14,10 +14,10 @@ NO_CODE = [
     'infra/server/*', 'infra/compose/*', 'infra/proxy/*',
     'database/mongodb/*', 'database/redis/*', 'database/search/*', 'database/ops/*', 'database/ownership.md',
     '.github/workflows/deploy.yml', '.trivyignore', '.gitattributes',
-    # Workflows and scripts CI never runs: deploy, staging smoke, runner restore,
-    # the temporary GCP runner, benchmarks and one-off SQL (25 Nov 2026).
-    '.github/workflows/playwright-smoke.yml', '.github/workflows/restore-hostinger-runner.yml',
-    'infra/gcp-ci/*', 'frontend/web/smoke/*', 'frontend/web/playwright.config.ts',
+    # Workflows and scripts CI never runs: deploy, staging smoke,
+    # benchmarks and one-off SQL (25 Nov 2026).
+    '.github/workflows/playwright-smoke.yml',
+    'frontend/web/smoke/*', 'frontend/web/playwright.config.ts',
     'scripts/deploy-gate.py', 'scripts/deploy-report.py', 'scripts/smoke-report.py',
     'scripts/search-benchmark*', 'scripts/grant-credits.sql',
 ]
@@ -28,8 +28,8 @@ PATHS_IGNORE = [
     'infra/server/**', 'infra/compose/**', 'infra/proxy/**',
     'database/mongodb/**', 'database/redis/**', 'database/search/**', 'database/ops/**', 'database/ownership.md',
     '.github/workflows/deploy.yml', '.trivyignore', '.gitattributes',
-    '.github/workflows/playwright-smoke.yml', '.github/workflows/restore-hostinger-runner.yml',
-    'infra/gcp-ci/**', 'frontend/web/smoke/**', 'frontend/web/playwright.config.ts',
+    '.github/workflows/playwright-smoke.yml',
+    'frontend/web/smoke/**', 'frontend/web/playwright.config.ts',
     'scripts/deploy-gate.py', 'scripts/deploy-report.py', 'scripts/smoke-report.py',
     'scripts/search-benchmark*', 'scripts/grant-credits.sql',
 ]

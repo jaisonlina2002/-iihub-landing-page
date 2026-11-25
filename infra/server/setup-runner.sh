@@ -48,6 +48,11 @@ fi
 export DEBIAN_FRONTEND=noninteractive
 # postgresql-client: the backend tests call psql, as GitHub-hosted machines provide it.
 apt-get install -y -qq uidmap slirp4netns dbus-user-session curl python3 postgresql-client >/dev/null
+# Chromium's libraries for the Playwright staging smoke (playwright-smoke.yml);
+# Playwright downloads the browser itself per run, without root.
+apt-get install -y -qq --no-install-recommends libnss3 libnspr4 libatk1.0-0t64 libatk-bridge2.0-0t64 \
+  libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 \
+  libcairo2 libasound2t64 libatspi2.0-0t64 libxshmfence1 fonts-liberation fonts-noto-color-emoji >/dev/null
 
 echo "== account"
 id "$RUNNER_USER" >/dev/null 2>&1 || adduser --disabled-password --gecos "" "$RUNNER_USER" >/dev/null

@@ -8,9 +8,9 @@ name: IIHub AEMS CI Pipeline
 # Pull requests reuse the result of the run on the source branch (no second
 # run of the same code).
 #
-# RUNNER (2026-11-25): every job runs on an I2HUB self-hosted runner. Normally
-# `i2hub` (Hostinger); while that runner is being moved, CI uses `i2hub-gcp`
-# (temporary GCP VM). No GitHub Actions minutes are used.
+# RUNNER: every job runs on the I2HUB self-hosted runner on Hostinger (label
+# `i2hub`). The temporary GCP runner was retired on 25 Nov 2026 (slower: a full
+# run took 8.5-10 min there, ~6 min on Hostinger). No GitHub Actions minutes are used.
 #
 # ONE JOB, FIRST COME FIRST SERVED (2026-11-22): there is one runner and it
 # takes jobs in the order they were queued. With four jobs per run, the jobs
@@ -61,8 +61,6 @@ on:
       - '.trivyignore'
       - '.gitattributes'
       - '.github/workflows/playwright-smoke.yml'
-      - '.github/workflows/restore-hostinger-runner.yml'
-      - 'infra/gcp-ci/**'
       - 'frontend/web/smoke/**'
       - 'frontend/web/playwright.config.ts'
       - 'scripts/deploy-gate.py'
@@ -95,7 +93,7 @@ concurrency:
 jobs:
   ci:
     name: CI
-    runs-on: [ self-hosted, i2hub-gcp ]
+    runs-on: [ self-hosted, i2hub ]
     # Backend (20) + frontend (20) + gateway (10) at most. Time spent waiting
     # in the queue does not count.
     timeout-minutes: 50
