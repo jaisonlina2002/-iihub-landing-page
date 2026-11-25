@@ -25,7 +25,12 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(plan['backend'], 'related')
         self.assertTrue(plan['dbcheck'])
         self.assertFalse(plan['coverage'])
-        self.assertTrue(any('resume' in f or 'logo' in f for f in plan['backend_files']))
+        # post_attachments belongs to post-service (database/ownership.md).
+        self.assertTrue(any(f.startswith('apps/post-service/') for f in plan['backend_files']))
+
+    def test_index_names_are_not_tables(self):
+        tables = ci_plan.tables_from([MIGRATION], root=ROOT)
+        self.assertEqual(tables, {'post_attachments'})
 
     def test_code_and_migration_get_dbcheck_with_related_test(self):
         plan = self.decide([MIGRATION, 'backend/apps/post-service/post/attachments/attachment-scan.service.ts'])

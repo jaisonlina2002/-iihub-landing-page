@@ -23,9 +23,12 @@
 #     between jobs only the GitHub listener (~150 MB) waits for work.
 #   - firewall: the account cannot reach Docker or private networks, where the
 #     site's databases and API listen.
-#   - before and after every job EVERYTHING it stored is deleted (containers,
-#     images, build cache, checkout, tool downloads): the area is empty between
-#     jobs and every job starts like a fresh GitHub machine.
+#   - before and after every job, what it stored is deleted: containers,
+#     volumes, networks, build cache, checkout and every image except the
+#     public base images in KEEP_IMAGES. Kept between jobs (26 Nov 2026; the
+#     23 Nov "keep nothing" rule cost ~2.5 min per run in downloads): those
+#     images (~2.6 GB) and the tool folder $AREA/toolcache (Node, gitleaks).
+#     Both hold only public downloads, never test data or personal data.
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "Run as root." >&2; exit 1; }
 
@@ -35,6 +38,11 @@ AREA=/srv/runner
 AREA_SIZE=40G
 CPU_QUOTA=200%
 MEM_MAX=7G
+# The only images kept between jobs: the public base images CI starts on every
+# run (test databases, gateway check). Everything else, including the app
+# images a deploy builds, is deleted after each job. Keep in step with the
+# images in .github/workflows/ci.yml and the gateway image in docker-compose.yml.
+KEEP_IMAGES="postgres:16-alpine redis:7-alpine mongo:7 node:22-alpine apache/apisix:3.20.0-debian curlimages/curl:8.11.1"
 
 if [[ "${1:-}" == "start" ]]; then
   U=$(id -u "$RUNNER_USER")
@@ -174,6 +182,10 @@ export DOCKER_HOST=unix:///run/user/$U/docker.sock
 docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1 || true
 docker network prune -f >/dev/null 2>&1 || true
 docker volume prune -f >/dev/null 2>&1 || true
+# Every image that is not on the keep list goes (app builds, anything a job pulled).
+docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' | while read -r ref id; do
+  case " $KEEP_IMAGES " in *" \$ref "*) ;; *) docker rmi -f "\$id" >/dev/null 2>&1 || true ;; esac
+done
 docker image prune -f >/dev/null 2>&1 || true
 docker builder prune -af >/dev/null 2>&1 || true
 if [ "\${1:-}" = end ]; then
@@ -211,7 +223,7 @@ chown "$RUNNER_USER:$RUNNER_USER" "$D/.env"
 echo "== base images (pulled once, then kept between jobs)"
 $R systemctl --user start docker.service
 for i in $(seq 1 60); do $R docker info >/dev/null 2>&1 && break; sleep 1; done
-for image in postgres:16-alpine redis:7-alpine mongo:7 node:22-alpine apache/apisix:3.20.0-debian curlimages/curl:8.11.1; do
+for image in $KEEP_IMAGES; do
   $R docker pull "$image" >/dev/null
 done
 $R systemctl --user stop docker.service

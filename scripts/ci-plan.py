@@ -32,6 +32,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ci_paths import NO_CODE as IGNORED  # noqa: E402  (files that never start CI)
@@ -40,6 +41,11 @@ ENV = os.environ
 REPO = ENV.get('REPO', '')
 GH_TOKEN = ENV.get('GH_TOKEN', '')
 MAX_RELATED_FILES = 150
+# Planner API budget: green runs checked for identical code, base candidates
+# compared, and how many GitHub calls run at once.
+MAX_TREE_CHECKS = 10
+MAX_CANDIDATES = 12
+PARALLEL_CALLS = 6
 
 # Files that change what every test sees: their part runs in full.
 BACKEND_FULL = [
@@ -65,7 +71,11 @@ NO_CODE = IGNORED + ['database/*', '.github/*.md', '.gitleaks.toml']
 MIGRATIONS = 'database/postgres/baseline/migrations/'
 SCHEMA = 'database/postgres/baseline/schema.prisma'
 OWNERSHIP = 'database/ownership.md'
-TABLE_SQL = re.compile(r'(?:CREATE|ALTER|DROP)\s+(?:UNIQUE\s+)?(?:TABLE|INDEX)\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?"([^"]+)"', re.I)
+# Tables a migration touches: CREATE/ALTER/DROP TABLE "t", and the table after
+# ON in CREATE INDEX ... ON "t" (the index name itself is not a table).
+TABLE_SQL = re.compile(
+    r'(?:(?:CREATE|ALTER|DROP)\s+TABLE\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?(?:ONLY\s+)?'
+    r'|CREATE\s+(?:UNIQUE\s+)?INDEX\b[^;]*?\bON\s+(?:ONLY\s+)?)"([^"]+)"', re.I)
 OWNER_ROW = re.compile(r'^\|\s*`([^`]+)`\s*\|\s*`[^`]+`\s*\|\s*([^|]+?)\s*\|')
 
 
@@ -284,38 +294,44 @@ def main():
     if ENV.get('FULL', '').lower() == 'true':
         write_plan('started by hand with full=true', 'full', 'full', True)
 
-    if event != 'pull_request':
-        tree = subprocess.run(['git', 'rev-parse', 'HEAD^{tree}'], capture_output=True, text=True).stdout.strip()
-        for green in passed_runs():
-            why = None
-            if green == sha:
-                why = f'commit {sha[:12]} already passed CI in run {ENV.get("GITHUB_RUN_ID", "?")}'
-            else:
-                try:
-                    if api(f'git/commits/{green}')['tree']['sha'] == tree:
-                        why = (f'identical code (commit {green[:12]}) already passed CI '
-                               f'in run {ENV.get("GITHUB_RUN_ID", "?")}')
-                except (urllib.error.URLError, KeyError, ValueError):
-                    pass
-            if why:
-                write_plan(why, changed=[])
-
-    # Pick the green ancestor with the smallest diff, across all branches.
     all_runs = passed_runs()
-    branch_runs = set(passed_runs(branch)) if branch else set()
-    candidates = []
-    for green in dict.fromkeys(all_runs + list(branch_runs) + passed_runs('development') + passed_runs('main')):
-        if green == sha:
-            continue
-        candidates.append((green, changed_since(green, sha), 0 if green in branch_runs else 1))
+    if event != 'pull_request':
+        if sha in all_runs:
+            write_plan(f'commit {sha[:12]} already passed CI', changed=[])
+        # Same code under another commit (a merge that changed nothing, or the
+        # commit already tested on another branch). The newest green runs only,
+        # looked up side by side: one API call each.
+        tree = subprocess.run(['git', 'rev-parse', 'HEAD^{tree}'], capture_output=True, text=True).stdout.strip()
+
+        def tree_of(green):
+            try:
+                return green, api(f'git/commits/{green}')['tree']['sha']
+            except (urllib.error.URLError, KeyError, ValueError):
+                return green, None
+
+        with ThreadPoolExecutor(max_workers=PARALLEL_CALLS) as pool:
+            for green, green_tree in pool.map(tree_of, all_runs[:MAX_TREE_CHECKS]):
+                if tree and green_tree == tree:
+                    write_plan(f'identical code (commit {green[:12]}) already passed CI', changed=[])
+
+    # Pick the green ancestor with the smallest diff, across branches. Only the
+    # newest few green runs of each place are compared, side by side: comparing
+    # every green run made this step take up to 90 s.
+    branch_runs = passed_runs(branch)[:5] if branch else []
+    picks = branch_runs + passed_runs('development')[:3] + passed_runs('main')[:1] + all_runs[:5]
+    picks = [g for g in dict.fromkeys(picks) if g != sha][:MAX_CANDIDATES]
+    with ThreadPoolExecutor(max_workers=PARALLEL_CALLS) as pool:
+        diffs = dict(zip(picks, pool.map(lambda g: changed_since(g, sha), picks)))
+    candidates = [(g, diffs[g], 0 if g in branch_runs else 1) for g in picks]
     base = best_candidate(candidates)
+    files = diffs.get(base) if base else None
     if base is None and event == 'pull_request' and pr_base:
         base = pr_base
+        files = changed_since(base, sha)
     if base is None:
         write_plan(f'no green run of {branch or "this branch"} or development to compare with: full CI',
                    'full', 'full', True)
 
-    files = changed_since(base, sha)
     if files is None:
         write_plan(f'cannot compare with {base[:12]}: full CI', 'full', 'full', True)
     print(f'Compared with {base[:12]}; {len(files)} file(s) changed:')
