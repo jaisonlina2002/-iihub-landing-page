@@ -29,6 +29,16 @@
 		X-Robots-Tag "noindex, nofollow"
 		-Via
 	}
+	# The platform admin's web screen and its API are not public. Requests that
+	# arrive from the internet are refused here, before the gateway; only the
+	# loopback/private ranges an SSH tunnel arrives from may continue. This is a
+	# network control, not a hidden path: the URL stays /platform. See
+	# infra/proxy/README.md for the tunnel command.
+	@platform_admin_web {
+		path /platform /platform/*
+		not remote_ip private_ranges
+	}
+	respond @platform_admin_web 403
 	# WEB_UPSTREAM: gateway:9080 on Hostinger, so the website goes through the
 	# gateway like the API; unset = the website directly, as before.
 	# X-I2HUB-Site tells the gateway which site this is (it routes "web" to the
@@ -45,6 +55,13 @@
 		X-Robots-Tag "noindex, nofollow"
 		-Via
 	}
+	# Same private-admin rule as the website, for the API endpoints the screen
+	# calls. A public client cannot reach the login or review endpoints.
+	@platform_admin_api {
+		path /api/platform /api/platform/*
+		not remote_ip private_ranges
+	}
+	respond @platform_admin_api 403
 	# API_UPSTREAM: gateway:9080 on Hostinger (the gateway); unset = the API
 	# directly, as before. Switching back is one line in the compose file.
 	# X-I2HUB-Site api: replaces a client's "web", so an API request can never
