@@ -14,7 +14,7 @@ on:
 jobs:
   smoke:
     name: Playwright smoke
-    runs-on: [ self-hosted, i2hub ]
+    runs-on: [ self-hosted, i2hub-gcp ]
     timeout-minutes: 25
     steps:
       - name: Checkout Repository

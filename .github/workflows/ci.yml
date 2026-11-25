@@ -81,7 +81,7 @@ concurrency:
 jobs:
   ci:
     name: CI
-    runs-on: [ self-hosted, i2hub ]
+    runs-on: [ self-hosted, i2hub-gcp ]
     # Backend (20) + frontend (20) + gateway (10) at most. Time spent waiting
     # in the queue does not count.
     timeout-minutes: 50

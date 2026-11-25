@@ -4,8 +4,9 @@ name: Restore Hostinger CI runner
 # default branch (development), and GitHub cron is UTC.
 #
 # On 1 Jan 2027 at 00:00 UTC this:
-#   1. starts the Hostinger self-hosted runner (user systemd service), and
-#   2. removes the temporary runner named `gcp-ci-tmp` from this repository.
+#   1. starts the Hostinger self-hosted runner (user systemd service),
+#   2. switches ci.yml and playwright-smoke.yml back to the `i2hub` label, and
+#   3. removes the temporary runner named `gcp-ci-tmp` from this repository.
 # After that, every job with the `i2hub` label lands back on Hostinger.
 #
 # Required secrets:
@@ -43,7 +44,8 @@ jobs:
         run: |
           echo "event=${{ github.event_name }} dry_run=${{ inputs.dry_run }}"
           echo "1) start actions-runner.service on ${HOSTINGER_HOST} (user runner, uid 1003)"
-          echo "2) remove self-hosted runner '${RUNNER_NAME}' from ${{ github.repository }}"
+          echo "2) switch ci.yml and playwright-smoke.yml back to the i2hub label"
+          echo "3) remove self-hosted runner '${RUNNER_NAME}' from ${{ github.repository }}"
 
       - name: Start Hostinger runner
         if: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
@@ -59,6 +61,28 @@ jobs:
             "root@${HOSTINGER_HOST}" \
             "sudo -u runner XDG_RUNTIME_DIR=/run/user/1003 systemctl --user start actions-runner.service && \
              sudo -u runner XDG_RUNTIME_DIR=/run/user/1003 systemctl --user is-active actions-runner.service"
+
+      - name: Switch CI and smoke back to Hostinger label
+        if: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for f in .github/workflows/ci.yml .github/workflows/playwright-smoke.yml; do
+            sha=$(gh api "repos/${REPO}/contents/${f}?ref=development" --jq .sha)
+            content=$(gh api "repos/${REPO}/contents/${f}?ref=development" --jq .content | base64 -d)
+            updated=$(printf '%s' "$content" | sed 's/\[ self-hosted, i2hub-gcp \]/[ self-hosted, i2hub ]/g')
+            if [ "$updated" = "$content" ]; then
+              echo "No label change needed in ${f}"
+              continue
+            fi
+            encoded=$(printf '%s' "$updated" | base64 -w0)
+            gh api -X PUT "repos/${REPO}/contents/${f}" \
+              -f message="ci: return workflow runner label to i2hub" \
+              -f content="$encoded" -f sha="$sha" -f branch=development
+            echo "Updated ${f}"
+          done
 
       - name: Remove temporary GCP runner
         if: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
