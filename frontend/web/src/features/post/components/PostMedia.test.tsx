@@ -175,7 +175,7 @@ describe('PostMedia: whole pictures in the post, documents as the file count lin
     render(<PostMedia post={post} />);
 
     expect(screen.getByText('pending_jd.pdf')).toBeInTheDocument();
-    expect(screen.getByText(/Checking for viruses/i)).toBeInTheDocument();
+    expect(screen.getByText('Checking file…')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /pending_jd\.pdf/i })).not.toBeInTheDocument();
   });
 
@@ -200,5 +200,27 @@ describe('PostMedia: whole pictures in the post, documents as the file count lin
 
     expect(screen.getByText('1 file attached')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /report\.pdf/i })).not.toBeInTheDocument();
+  });
+
+  it('tells a reader a file is still being checked without linking it', () => {
+    media([doc('d1', 'Report.pdf', 'application/pdf', false)]);
+    expect(screen.getByText('Checking file…')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Checking file/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Report/ })).toBeNull();
+  });
+
+  it('lets the uploader open their own pending file', () => {
+    media([doc('d1', 'Report.pdf', 'application/pdf', false)], { mine: true });
+    const link = screen.getByRole('link', { name: /Checking file… \(only you can open it\)/ });
+    expect(link).toHaveAttribute('href', attachmentUrl('p1', 'd1'));
+  });
+
+  it('shows a failed file only to its author', () => {
+    const failed = { ...doc('d1', 'Report.pdf', 'application/pdf', false), scanStatus: 'failed' as const };
+    const { unmount } = media([failed]);
+    expect(screen.queryByText(/File unavailable/)).toBeNull();
+    unmount();
+    media([failed], { mine: true });
+    expect(screen.getByText('File unavailable. Upload it again.')).toBeInTheDocument();
   });
 });

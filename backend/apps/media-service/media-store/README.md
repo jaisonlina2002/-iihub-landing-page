@@ -33,4 +33,10 @@ Tests: 5 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 - **Personal data:** what is kept and for how long, and how account deletion reaches it: `docs/legal/india-privacy-baseline.md`.
 
 
+## Scanner outages (2026-11-25)
+
+An unavailable image scanner or processor no longer rejects the upload. The raw
+file stays in quarantine, retries continue with backoff, and after three days
+the row is `stalled` (not `rejected`). A later scan can still make it ready.
+
 _Keep this file current when you add, move or remove files here._

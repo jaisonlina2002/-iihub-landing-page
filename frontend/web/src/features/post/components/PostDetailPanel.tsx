@@ -275,7 +275,7 @@ export default function PostDetailPanel({
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
               {showsWorkspace(post.postType) ? "Code & Document Hub" : "Attachments"}
             </h2>
-            <AttachmentList postId={post.id} files={files} />
+            <AttachmentList postId={post.id} files={files} isAuthor={post.mine === true} />
           </section>
         )}
 

@@ -565,6 +565,7 @@ export default function PostCardTabs({
               <AttachmentList
                 postId={post.id}
                 files={(post.attachments ?? []).filter((file) => !/^image\/(png|jpeg|webp)$/.test(file.contentType))}
+                isAuthor={post.mine === true}
               />
             </>
           ) : null}

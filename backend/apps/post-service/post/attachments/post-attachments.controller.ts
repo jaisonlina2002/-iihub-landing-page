@@ -56,7 +56,8 @@ export class PostAttachmentsController {
     return { attachments: await this.attachments.list(session.userId, postId) };
   }
 
-  /** The file itself, only once it has been scanned clean. */
+  /** The file itself. Clean files go to anyone allowed to read the post; a
+   *  pending or stalled file is served only to the uploader. */
   @Get(':attachmentId/file')
   async download(
     @CurrentSession() session: SessionPrincipal,

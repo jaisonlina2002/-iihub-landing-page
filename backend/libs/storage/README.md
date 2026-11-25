@@ -10,10 +10,17 @@ Saving and reading uploaded files (local disk in development, object storage in 
 | `local-object-storage.ts` | `LocalObjectStorage`: `ensureLayout()`, `put()`, `move()`, `exists()`, `read()`, `remove()`... |
 | `malware-scanner.ts` | `UnavailableMalwareScanner`: `scan()` |
 | `object-storage.ts` | `InvalidStorageKeyError`: `put()`, `move()`, `exists()`, `read()`, `remove()`, `list()`... |
-| `scan-queue.ts` | The shared rules of every background malware scan (resumes, logos): `claimDueScans()` (SKIP LOCKED + lease), `retryDelayMs()`, 12 tries then failed, infected and failed kept 30 days. |
+| `scan-queue.ts` | Shared rules for resume/logo scans: `claimDueScans()` (SKIP LOCKED + lease), `retryDelayMs()`, three days of retries then `stalled` (never `failed` for an outage); infected, failed and stalled kept 30 days. |
 | `storage.module.ts` | Wires this module together (NestJS): its controllers, services and imports. |
 
 Tests: 3 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 
+
+## Shared scan queue (2026-11-25)
+
+`scan-queue.ts` no longer fails a resume or logo after a fixed number of tries.
+An unavailable scanner retries with capped backoff for three days; after that
+the row is `stalled`, not `failed`, and the file is kept. A later scan can still
+make it clean. Stalled rows are claimed again and purged on the 30-day rule.
 
 _Keep this file current when you add, move or remove files here._

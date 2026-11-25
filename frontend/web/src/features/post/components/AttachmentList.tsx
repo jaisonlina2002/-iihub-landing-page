@@ -19,8 +19,10 @@ export interface HubFile {
   fileName: string;
   contentType: string;
   sizeBytes: number;
-  /** Only a file whose virus scan passed can be opened. */
+  /** Only a file whose virus scan passed can be opened by a reader. */
   clean: boolean;
+  /** From the server; older fixtures without it are treated as pending. */
+  scanStatus?: "pending" | "clean" | "infected" | "failed" | "stalled";
   /** 'on_request': readers ask the owner first and download a watermarked copy. */
   access?: "open" | "on_request";
 }
@@ -66,7 +68,7 @@ export function sizeLabel(bytes: number): string {
  * shares "on request" shows the access button instead (ask, wait, download a
  * watermarked copy); the owner gets a plain download there.
  */
-export default function AttachmentList({ postId, files }: { postId: string; files: HubFile[] }) {
+export default function AttachmentList({ postId, files, isAuthor = false }: { postId: string; files: HubFile[]; isAuthor?: boolean }) {
   if (files.length === 0) return null;
   return (
     <ul className="flex flex-col gap-2" aria-label="Files">
@@ -85,36 +87,69 @@ export default function AttachmentList({ postId, files }: { postId: string; file
             </span>
           </>
         );
-        return (
-          <li key={file.id}>
-            {file.clean && file.access === "on_request" ? (
+        const status = file.scanStatus ?? (file.clean ? "clean" : "pending");
+        // A failed or infected file is the author's business; readers see nothing.
+        if (status === "failed" || status === "infected") {
+          if (!isAuthor) return null;
+          return (
+            <li key={file.id}>
+              <div className="flex items-center gap-3 rounded-xl bg-[#F8FAFC] p-3 opacity-70">
+                {body}
+                {status === "failed" ? (
+                  <span className="shrink-0 text-xs font-medium text-muted">File unavailable. Upload it again.</span>
+                ) : null}
+              </div>
+            </li>
+          );
+        }
+        if (status !== "clean") {
+          const label = isAuthor ? "Checking file… (only you can open it)" : "Checking file…";
+          const inner = (
+            <>
+              {body}
+              <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-muted">
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                {label}
+              </span>
+            </>
+          );
+          return (
+            <li key={file.id}>
+              {isAuthor ? (
+                <a href={attachmentUrl(postId, file.id)} className="flex items-center gap-3 rounded-xl bg-[#F8FAFC] p-3 opacity-70">
+                  {inner}
+                </a>
+              ) : (
+                <div className="flex items-center gap-3 rounded-xl bg-[#F8FAFC] p-3 opacity-70">{inner}</div>
+              )}
+            </li>
+          );
+        }
+        if (file.access === "on_request") {
+          return (
+            <li key={file.id}>
               <div className="flex flex-wrap items-center gap-3 rounded-xl bg-[#F8FAFC] p-3">
                 {body}
                 <span className="shrink-0 rounded-full bg-[#0F172A] px-2 py-0.5 text-[10px] font-bold text-white">On request</span>
                 <DocumentAccessButton postId={postId} attachmentId={file.id} fileName={file.fileName} />
               </div>
-            ) : file.clean ? (
-              <a
-                href={attachmentUrl(postId, file.id)}
-                download={file.fileName}
-                className="relative z-10 flex items-center gap-3 rounded-xl bg-[#F8FAFC] p-3 transition-colors hover:bg-[#e5eeff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                {body}
-                <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-primary">
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  Download
-                  <span className="sr-only"> {file.fileName}</span>
-                </span>
-              </a>
-            ) : (
-              <div className="flex items-center gap-3 rounded-xl bg-[#F8FAFC] p-3 opacity-70">
-                {body}
-                <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-muted">
-                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                  Checking for viruses
-                </span>
-              </div>
-            )}
+            </li>
+          );
+        }
+        return (
+          <li key={file.id}>
+            <a
+              href={attachmentUrl(postId, file.id)}
+              download={file.fileName}
+              className="relative z-10 flex items-center gap-3 rounded-xl bg-[#F8FAFC] p-3 transition-colors hover:bg-[#e5eeff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              {body}
+              <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-primary">
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Download
+                <span className="sr-only"> {file.fileName}</span>
+              </span>
+            </a>
           </li>
         );
       })}

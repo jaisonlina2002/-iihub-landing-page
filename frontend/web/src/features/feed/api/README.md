@@ -12,4 +12,11 @@ Calls to feed-service: the feed, likes, comments, reshares.
 Tests: 2 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 
 
+## Attachment scan states (2026-11-25)
+
+`FeedAttachment` now carries the server's `scanStatus` (`pending`, `clean`,
+`infected`, `failed`, `stalled`) so the card can show a placeholder instead of
+a link for unscanned files. `clean` remains the only state that is downloadable
+by a reader.
+
 _Keep this file current when you add, move or remove files here._

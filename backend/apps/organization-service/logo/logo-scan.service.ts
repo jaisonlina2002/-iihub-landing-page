@@ -7,11 +7,11 @@ import { MALWARE_SCANNER, type MalwareScanner, type ScanVerdict } from '../../..
 import type { ObjectStorage } from '../../../libs/storage/object-storage';
 import {
   claimDueScans,
-  MAX_SCAN_ATTEMPTS,
   PURGE_INTERVAL_MS,
   retryDelayMs,
   SCAN_INTERVAL_MS,
   scannedCutoff,
+  stalledBy,
   type ScanResult,
 } from '../../../libs/storage/scan-queue';
 import { LOGO_OBJECT_STORAGE } from '../../../libs/storage/storage.module';
@@ -40,7 +40,7 @@ export class LogoScanService {
   async scanDue(limit?: number, onlyIds?: string[]): Promise<Map<string, ScanResult>> {
     const out = new Map<string, ScanResult>();
     for (const job of await claimDueScans(this.prisma, 'org_logos', limit, onlyIds)) {
-      out.set(job.key, await this.scanOne(job.key, job.attempts).catch((error: unknown) => {
+      out.set(job.key, await this.scanOne(job.key, job.attempts, job.createdAt).catch((error: unknown) => {
         this.logger.error(`logo.scan.error id=${job.key} ${(error as Error).message.slice(0, 120)}`);
         return 'retry' as const;
       }));
@@ -48,10 +48,11 @@ export class LogoScanService {
     return out;
   }
 
-  /** Deletes infected and failed logos (row and file) 30 days after the scan. */
+  /** Deletes infected, failed and stalled logos (row and file) 30 days after the scan. */
   async purgeExpired(now: Date = new Date()): Promise<number> {
+    const statuses = ['infected', 'failed', 'stalled'];
     const rows = await this.prisma.orgLogo.findMany({
-      where: { scanStatus: { in: ['infected', 'failed'] }, scannedAt: { lt: scannedCutoff(now) } },
+      where: { scanStatus: { in: statuses }, scannedAt: { lt: scannedCutoff(now) } },
       select: { id: true, storageRef: true },
       take: 500,
     });
@@ -62,18 +63,18 @@ export class LogoScanService {
     }
     if (rows.length === 0) return 0;
     const { count } = await this.prisma.orgLogo.deleteMany({
-      where: { id: { in: rows.map((r) => r.id) }, scanStatus: { in: ['infected', 'failed'] } },
+      where: { id: { in: rows.map((r) => r.id) }, scanStatus: { in: statuses } },
     });
     return count;
   }
 
-  private async scanOne(id: string, attempts: number): Promise<ScanResult> {
+  private async scanOne(id: string, attempts: number, createdAt: Date): Promise<ScanResult> {
     const row = await this.prisma.orgLogo.findUnique({
       where: { id },
       select: { storageRef: true, scanStatus: true, accountType: true, accountId: true, uploadedBy: true },
     });
-    if (!row || row.scanStatus !== 'pending') return 'gone';
-    const guard = { id, scanStatus: 'pending', storageRef: row.storageRef };
+    if (!row || (row.scanStatus !== 'pending' && row.scanStatus !== 'stalled')) return 'gone';
+    const guard = { id, scanStatus: row.scanStatus, storageRef: row.storageRef };
 
     // Logos from before the scan moved here were scanned at upload.
     if (await this.storage.exists('clean', row.storageRef)) return this.finish(guard, row, 'clean');
@@ -101,10 +102,7 @@ export class LogoScanService {
       });
       return this.finish(guard, row, 'infected');
     }
-    if (attempts >= MAX_SCAN_ATTEMPTS) {
-      await this.storage.remove('quarantine', row.storageRef).catch(() => undefined);
-      return this.finish(guard, row, 'failed');
-    }
+    if (stalledBy(createdAt)) return this.finish(guard, row, 'stalled');
     await this.prisma.orgLogo.updateMany({ where: guard, data: { nextScanAt: new Date(Date.now() + retryDelayMs(attempts)) } });
     return 'retry';
   }
@@ -112,7 +110,7 @@ export class LogoScanService {
   private async finish(
     guard: { id: string; scanStatus: string; storageRef: string },
     row: { accountType: string; accountId: string; uploadedBy: string },
-    status: 'clean' | 'infected' | 'failed',
+    status: 'clean' | 'infected' | 'failed' | 'stalled',
   ): Promise<ScanResult> {
     const { count } = await this.prisma.orgLogo.updateMany({ where: guard, data: { scanStatus: status, scannedAt: new Date() } });
     if (count === 0) return 'gone';

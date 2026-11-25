@@ -8,11 +8,11 @@ import { PrismaService } from '../../../../libs/database/postgres/prisma.service
 import { MALWARE_SCANNER, type MalwareScanner, type ScanVerdict } from '../../../../libs/storage/malware-scanner';
 import {
   claimDueScans,
-  MAX_SCAN_ATTEMPTS,
   PURGE_INTERVAL_MS,
   retryDelayMs,
   SCAN_INTERVAL_MS,
   scannedCutoff,
+  stalledBy,
   type ScanResult,
 } from '../../../../libs/storage/scan-queue';
 import { MEDIA_STORE } from '../../../media-service/media-store/media-assets.service';
@@ -41,7 +41,7 @@ export class ResumeScanService {
   async scanDue(limit?: number, onlyUserIds?: string[]): Promise<Map<string, ScanResult>> {
     const out = new Map<string, ScanResult>();
     for (const job of await claimDueScans(this.prisma, 'user_resumes', limit, onlyUserIds)) {
-      out.set(job.key, await this.scanOne(job.key, job.attempts).catch((error: unknown) => {
+      out.set(job.key, await this.scanOne(job.key, job.attempts, job.createdAt).catch((error: unknown) => {
         this.logger.error(`resume.scan.error ${(error as Error).message.slice(0, 120)}`);
         return 'retry' as const;
       }));
@@ -49,10 +49,11 @@ export class ResumeScanService {
     return out;
   }
 
-  /** Deletes infected and failed resumes (row and any file) 30 days after the scan. */
+  /** Deletes infected, failed and stalled resumes (row and any file) 30 days after the scan. */
   async purgeExpired(now: Date = new Date()): Promise<number> {
+    const statuses = ['infected', 'failed', 'stalled'];
     const rows = await this.prisma.userResume.findMany({
-      where: { scanStatus: { in: ['infected', 'failed'] }, scannedAt: { lt: scannedCutoff(now) } },
+      where: { scanStatus: { in: statuses }, scannedAt: { lt: scannedCutoff(now) } },
       select: { userId: true, storageRef: true },
       take: 500,
     });
@@ -61,18 +62,18 @@ export class ResumeScanService {
     }
     if (rows.length === 0) return 0;
     const { count } = await this.prisma.userResume.deleteMany({
-      where: { userId: { in: rows.map((r) => r.userId) }, scanStatus: { in: ['infected', 'failed'] } },
+      where: { userId: { in: rows.map((r) => r.userId) }, scanStatus: { in: statuses } },
     });
     return count;
   }
 
-  private async scanOne(userId: string, attempts: number): Promise<ScanResult> {
+  private async scanOne(userId: string, attempts: number, createdAt: Date): Promise<ScanResult> {
     const row = await this.prisma.userResume.findUnique({
       where: { userId },
       select: { storageRef: true, content: true, scanStatus: true },
     });
-    if (!row || row.scanStatus !== 'pending') return 'gone';
-    const guard = { userId, scanStatus: 'pending', storageRef: row.storageRef };
+    if (!row || (row.scanStatus !== 'pending' && row.scanStatus !== 'stalled')) return 'gone';
+    const guard = { userId, scanStatus: row.scanStatus, storageRef: row.storageRef };
 
     let bytes: Uint8Array;
     try {
@@ -96,7 +97,7 @@ export class ResumeScanService {
       if (this.store && row.storageRef) await this.store.remove(resumePath(row.storageRef)).catch(() => undefined);
       return this.finish(guard, userId, 'infected', { content: null });
     }
-    if (attempts >= MAX_SCAN_ATTEMPTS) return this.finish(guard, userId, 'failed');
+    if (stalledBy(createdAt)) return this.finish(guard, userId, 'stalled');
     await this.prisma.userResume.updateMany({ where: guard, data: { nextScanAt: new Date(Date.now() + retryDelayMs(attempts)) } });
     return 'retry';
   }
@@ -104,7 +105,7 @@ export class ResumeScanService {
   private async finish(
     guard: { userId: string; scanStatus: string; storageRef: string | null },
     userId: string,
-    status: 'clean' | 'infected' | 'failed',
+    status: 'clean' | 'infected' | 'failed' | 'stalled',
     extra: { content?: null } = {},
   ): Promise<ScanResult> {
     const { count } = await this.prisma.userResume.updateMany({

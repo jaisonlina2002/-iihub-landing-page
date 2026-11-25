@@ -12,23 +12,29 @@ import type { PrismaService } from '../database/postgres/prisma.service';
  *
  *   clean     served
  *   infected  never served; file removed; row and file gone 30 days later
- *   failed    could not be scanned (scanner down ~2 hours, file lost); never
- *             served; the person is told to upload again; gone 30 days later
+ *   failed    a real problem (stored file gone or unreadable); never served
+ *   stalled   scanner unreachable for three days: file kept, the uploader may
+ *             still open it, and a later scan can still mark it clean
  */
 
-/** Scanner down: this many tries (about 2 hours with retryDelayMs) before 'failed'. */
-export const MAX_SCAN_ATTEMPTS = 12;
 /** How long a worker holds the rows it claimed. */
 export const SCAN_LEASE_SECONDS = 300;
 export const SCAN_BATCH = 20;
-/** Infected and failed rows are deleted this long after the scan. */
+/** An outage is retried for this long before the row becomes 'stalled'. */
+export const STALL_AFTER_DAYS = 3;
+export const SCAN_RETRY_CAP_MS = 15 * 60_000;
+/** Infected, failed and stalled rows are deleted this long after the scan. */
 export const SCANNED_RETENTION_DAYS = 30;
 export const SCAN_INTERVAL_MS = 2_000;
 export const PURGE_INTERVAL_MS = 6 * 60 * 60_000;
 
 /** 10 s, 40 s, 90 s ... capped at 15 minutes. */
 export function retryDelayMs(attempts: number): number {
-  return Math.min(attempts * attempts * 10_000, 15 * 60_000);
+  return Math.min(attempts * attempts * 10_000, SCAN_RETRY_CAP_MS);
+}
+
+export function stalledBy(createdAt: Date, now: Date = new Date()): boolean {
+  return now.getTime() - createdAt.getTime() >= STALL_AFTER_DAYS * 86_400_000;
 }
 
 export function scannedCutoff(now: Date = new Date()): Date {
@@ -45,12 +51,14 @@ export type ScanQueue = keyof typeof QUEUES;
 export interface ClaimedScan {
   key: string;
   attempts: number;
+  createdAt: Date;
 }
 
 /**
- * Claims up to `limit` due rows and counts the attempt. `onlyKeys` limits the
- * claim to those rows: tests running in parallel use it so one test never
- * scans another's uploads; the workers never pass it.
+ * Claims up to `limit` due rows and counts the attempt. Stalled rows are claimed
+ * again so a later scan can still make them clean. `onlyKeys` limits the claim
+ * to those rows: tests running in parallel use it so one test never scans
+ * another's uploads; the workers never pass it.
  */
 export async function claimDueScans(
   prisma: PrismaService,
@@ -67,11 +75,12 @@ export async function claimDueScans(
            next_scan_at = now() + make_interval(secs => ${SCAN_LEASE_SECONDS})
      WHERE ${key} IN (
        SELECT ${key} FROM ${table}
-        WHERE scan_status = 'pending' AND next_scan_at <= now() ${only}
+        WHERE scan_status IN ('pending', 'stalled') AND next_scan_at <= now() ${only}
         ORDER BY next_scan_at
         LIMIT ${limit}
         FOR UPDATE SKIP LOCKED)
-    RETURNING ${key}::text AS "key", scan_attempts AS "attempts"`);
+    RETURNING ${key}::text AS "key", scan_attempts AS "attempts",
+              ${queue === 'user_resumes' ? Prisma.raw('uploaded_at') : Prisma.raw('created_at')} AS "createdAt"`);
 }
 
-export type ScanResult = 'clean' | 'infected' | 'failed' | 'retry' | 'gone';
+export type ScanResult = 'clean' | 'infected' | 'failed' | 'retry' | 'stalled' | 'gone';

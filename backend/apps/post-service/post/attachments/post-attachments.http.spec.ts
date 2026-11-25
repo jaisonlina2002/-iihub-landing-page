@@ -31,7 +31,7 @@ import { PostModule } from '../post.module';
 import { ATTACHMENT_MESSAGES, ATTACHMENT_UPLOAD } from './attachment-policy';
 import { POST_NOT_FOUND } from './post-access.service';
 import { ATTACHMENT_ERRORS, PostAttachmentsService } from './post-attachments.service';
-import { AttachmentScanService, MAX_SCAN_ATTEMPTS, SCANNED_RETENTION_DAYS } from './attachment-scan.service';
+import { AttachmentScanService, SCANNED_RETENTION_DAYS } from './attachment-scan.service';
 
 const describeStack = describeWithDatabaseAndRedis('Post attachments');
 
@@ -378,16 +378,46 @@ describeStack('Post attachments (HTTP)', () => {
       expect(scanner.scan).not.toHaveBeenCalled();
     });
 
-    it('a scanner error leaves the file pending, never clean', async () => {
+    it('a scanner error leaves the file pending, open only to its uploader', async () => {
       verdict = new Error('scanner crashed');
 
       const { body } = await uploadPdf().expect(201);
       await scanNow();
 
       expect(await statusOf(body.attachment.id)).toBe('pending');
+      const row = await prisma.postAttachment.findUniqueOrThrow({ where: { id: body.attachment.id } });
+      expect(row.lastScanError).toContain('scanner crashed');
       await as(ownerToken)
         .get(`/api/posts/${ownerPost}/attachments/${body.attachment.id}/file`)
-        .expect(409);
+        .expect(200);
+      await as(strangerToken)
+        .get(`/api/posts/${ownerPost}/attachments/${body.attachment.id}/file`)
+        .expect(404);
+    });
+
+    it('a stalled file scanned clean later is served and cleared of the old error', async () => {
+      verdict = 'clean';
+      const { body } = await uploadPdf().expect(201);
+      await prisma.postAttachment.update({
+        where: { id: body.attachment.id },
+        data: {
+          scanStatus: 'stalled',
+          createdAt: new Date(Date.now() - 4 * 86_400_000),
+          lastScanError: 'scanner down',
+          lastScanErrorAt: new Date(),
+          nextScanAt: new Date(),
+        },
+      });
+
+      await scanNow();
+
+      expect(await statusOf(body.attachment.id)).toBe('clean');
+      const row = await prisma.postAttachment.findUniqueOrThrow({ where: { id: body.attachment.id } });
+      expect(row.lastScanError).toBeNull();
+      expect(row.lastScanErrorAt).toBeNull();
+      await as(ownerToken)
+        .get(`/api/posts/${ownerPost}/attachments/${body.attachment.id}/file`)
+        .expect(200);
     });
 
     it('a clean file is downloadable by the owner, privately and byte for byte', async () => {
@@ -437,21 +467,42 @@ describeStack('Post attachments (HTTP)', () => {
       expect(audit).not.toBeNull();
     });
 
-    it('a scanner that stays down marks the file failed after the last attempt', async () => {
+    it('a scanner that stays down keeps the file pending and records the reason', async () => {
       verdict = 'unavailable';
       const { body } = await uploadPdf().expect(201);
       await prisma.postAttachment.update({
         where: { id: body.attachment.id },
-        data: { scanAttempts: MAX_SCAN_ATTEMPTS - 1, nextScanAt: new Date() },
+        data: { scanAttempts: 20, nextScanAt: new Date() },
       });
 
       await scanNow();
 
-      expect(await statusOf(body.attachment.id)).toBe('failed');
+      expect(await statusOf(body.attachment.id)).toBe('pending');
+      const row = await prisma.postAttachment.findUniqueOrThrow({ where: { id: body.attachment.id } });
+      expect(row.lastScanError).toBeTruthy();
+      expect(row.lastScanErrorAt).not.toBeNull();
       const res = await as(ownerToken)
         .get(`/api/posts/${ownerPost}/attachments/${body.attachment.id}/file`)
-        .expect(409);
-      expect(res.body.message).toBe(ATTACHMENT_ERRORS.SCAN_FAILED);
+        .expect(200);
+      expect(res.headers['content-disposition']).toContain('attachment');
+    });
+
+    it('a file older than three days with the scanner still down becomes stalled, not failed', async () => {
+      verdict = 'unavailable';
+      const { body } = await uploadPdf().expect(201);
+      await prisma.postAttachment.update({
+        where: { id: body.attachment.id },
+        data: { createdAt: new Date(Date.now() - 4 * 86_400_000), nextScanAt: new Date() },
+      });
+
+      await scanNow();
+
+      expect(await statusOf(body.attachment.id)).toBe('stalled');
+      const row = await prisma.postAttachment.findUniqueOrThrow({ where: { id: body.attachment.id } });
+      expect(row.lastScanError).toBeTruthy();
+      await as(ownerToken)
+        .get(`/api/posts/${ownerPost}/attachments/${body.attachment.id}/file`)
+        .expect(200);
     });
 
     it('a waiting file that was lost (RAM disk emptied) is marked failed, not left pending', async () => {

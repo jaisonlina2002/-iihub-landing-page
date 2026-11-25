@@ -30,11 +30,24 @@ describe('AttachmentList', () => {
     );
   });
 
-  it('lists a file that is still being checked, but does not link it', () => {
+  it('lists a file that is still being checked, but does not link it for a reader', () => {
     render(<AttachmentList postId="p1" files={files} />);
     expect(screen.getByText('waiting.zip')).toBeInTheDocument();
-    expect(screen.getByText(/Checking for viruses/)).toBeInTheDocument();
+    expect(screen.getByText('Checking file…')).toBeInTheDocument();
     expect(screen.getByText('waiting.zip').closest('a')).toBeNull();
+  });
+
+  it('lets the author open a pending file, and hides a failed file from readers', () => {
+    const pending = { id: 'a4', fileName: 'own.pdf', contentType: 'application/pdf', sizeBytes: 100, clean: false };
+    const failed = { id: 'a5', fileName: 'broken.pdf', contentType: 'application/pdf', sizeBytes: 100, clean: false, scanStatus: 'failed' as const };
+    const { unmount } = render(<AttachmentList postId="p1" files={[pending, failed]} />);
+    expect(screen.getByText('own.pdf').closest('a')).toBeNull();
+    expect(screen.queryByText(/File unavailable/)).toBeNull();
+    unmount();
+
+    render(<AttachmentList postId="p1" files={[pending, failed]} isAuthor />);
+    expect(screen.getByRole('link', { name: /own\.pdf.*Checking file… \(only you can open it\)/ })).toBeInTheDocument();
+    expect(screen.getByText('File unavailable. Upload it again.')).toBeInTheDocument();
   });
 
   it('shows nothing at all when the post has no documents', () => {

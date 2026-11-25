@@ -73,12 +73,18 @@ alone cannot distinguish active content from a benign feature.
 | `resume-file-backfill.service.ts` | Logic for resume file backfill. `ResumeFileBackfillService`: `onApplicationBootstrap()`, `run()` |
 | `resume-files.ts` | Exports `resumePath`, `readResumeContent` |
 | `resume-parser.ts` | Turns the plain text of a resume into the fields the profile setup asks for. |
-| `resume-scan.service.ts` | `ResumeScanService` and `ResumeScanWorker`: the background malware scan of uploaded resumes (async container): clean, infected (file removed at once) or failed; infected and failed rows go after 30 days. Audited. |
+| `resume-scan.service.ts` | `ResumeScanService` and `ResumeScanWorker`: the background malware scan of uploaded resumes (async container): clean, infected (file removed at once) or failed for a real problem; an outage retries for three days then becomes `stalled` with the file kept. Infected, failed and stalled rows go after 30 days. Audited. |
 | `resume-text.ts` | Exports `UploadedResume`, `RESUME_UPLOAD`, `RESUME_MESSAGES`, `ResumeKind`, `RESUME_CONTENT_TYPES`... |
 | `resume-text-extractor.ts` | Where a resume is opened: in a separately terminable child of the media processor when MEDIA_PROCESSOR_URL and MEDIA_PROCESSOR_TOKEN are valid; in-process only in development or tests without either setting. Production and staging fail closed when processor configuration is missing or invalid. The API keeps only the cheap checks (present, not empty, under 5 MB). |
 | `resume.service.ts` | Logic for resume. `ResumeService`: `save()`, `info()`, `download()`, `remove()` |
 
 Tests: 7 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 
+
+## Scanner outages (2026-11-25)
+
+The resume scan uses the shared queue in `backend/libs/storage/scan-queue.ts`:
+an outage keeps the row `pending`, then `stalled` after three days. The resume
+is kept; only a missing file is `failed`.
 
 _Keep this file current when you add, move or remove files here._

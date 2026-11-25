@@ -69,7 +69,6 @@ export const REJECT_MESSAGES: Record<string, string> = {
   animated: 'Animated images are not supported.',
   bad_crop: MEDIA_MESSAGES.BAD_CROP,
   infected: 'This file failed the security scan.',
-  scan_unavailable: 'The security scan could not run. Please upload again.',
   processing_failed: 'This image could not be processed. Please upload again.',
 };
 
@@ -77,7 +76,8 @@ export const REJECT_MESSAGES: Record<string, string> = {
 export const MAX_PENDING_PER_USER = 20;
 /** Worker settings. */
 export const WORKER_BATCH = 5;
-export const MAX_SCAN_ATTEMPTS = 20;
+/** An outage is retried for three days before the row becomes 'stalled'. */
+export const STALL_AFTER_MS = 3 * 86_400_000;
 export const MAX_PROCESSING_ATTEMPTS = 5;
 export const PURGE_BATCH = 100;
 export const STALE_QUARANTINE_MS = 24 * 60 * 60_000;
@@ -85,7 +85,7 @@ export const STALE_QUARANTINE_MS = 24 * 60 * 60_000;
 export interface MediaAssetView {
   id: string;
   purpose: ImagePurpose;
-  status: 'pending' | 'ready' | 'rejected';
+  status: 'pending' | 'ready' | 'rejected' | 'stalled';
   width: number | null;
   height: number | null;
   altText: string | null;
@@ -372,21 +372,21 @@ export class MediaAssetsService {
    * API instances can run the worker at once) and processes them.
    */
   async drain(): Promise<number> {
-    const claimed = await this.prisma.$queryRaw<Array<{ id: string; purpose: string; crop: unknown; version: number; attempts: number }>>`
+    const claimed = await this.prisma.$queryRaw<Array<{ id: string; purpose: string; crop: unknown; version: number; attempts: number; created_at: Date }>>`
       UPDATE media_assets
          SET locked_until = now() + interval '2 minutes', attempts = attempts + 1
        WHERE id IN (
          SELECT id FROM media_assets
-          WHERE status = 'pending' AND (locked_until IS NULL OR locked_until < now())
+          WHERE status IN ('pending', 'stalled') AND (locked_until IS NULL OR locked_until < now())
           ORDER BY created_at
           LIMIT ${WORKER_BATCH}
           FOR UPDATE SKIP LOCKED)
-      RETURNING id, purpose, crop, version, attempts`;
+      RETURNING id, purpose, crop, version, attempts, created_at`;
     for (const job of claimed) await this.processOne(job);
     return claimed.length;
   }
 
-  private async processOne(job: { id: string; purpose: string; crop: unknown; version: number; attempts: number }): Promise<void> {
+  private async processOne(job: { id: string; purpose: string; crop: unknown; version: number; attempts: number; created_at: Date }): Promise<void> {
     const purpose = job.purpose as ImagePurpose;
     let raw: Buffer;
     try {
@@ -399,7 +399,12 @@ export class MediaAssetsService {
     const verdict = await this.scanner.scan(Readable.from([raw])).catch(() => 'unavailable' as const);
     if (verdict === 'infected') return this.finishRejected(job.id, 'infected');
     if (verdict !== 'clean') {
-      if (job.attempts >= MAX_SCAN_ATTEMPTS) return this.finishRejected(job.id, 'scan_unavailable');
+      // The scanner being down is not a bad image. Keep the raw upload and
+      // retry with backoff; after three days mark it stalled, never rejected.
+      if (Date.now() - job.created_at.getTime() >= STALL_AFTER_MS) {
+        await this.markStalled(job.id);
+        return;
+      }
       await this.release(job.id);
       return;
     }
@@ -412,7 +417,7 @@ export class MediaAssetsService {
         await this.store.put(publicVariantPath(purpose, job.id, job.version, variant.width), variant.content);
       }
       const updated = await this.prisma.mediaAsset.updateMany({
-        where: { id: job.id, status: 'pending' },
+        where: { id: job.id, status: { in: ['pending', 'stalled'] } },
         data: {
           status: 'ready',
           width: image.width,
@@ -432,7 +437,10 @@ export class MediaAssetsService {
         // The processor container is down or restarting: wait for it, like
         // an unavailable scanner, instead of burning processing attempts.
         this.logger.warn(`media.process.processor_unavailable id=${job.id}`);
-        if (job.attempts >= MAX_SCAN_ATTEMPTS) return this.finishRejected(job.id, 'processing_failed');
+        if (Date.now() - job.created_at.getTime() >= STALL_AFTER_MS) {
+          await this.markStalled(job.id);
+          return;
+        }
         await this.release(job.id);
         return;
       }
@@ -445,14 +453,22 @@ export class MediaAssetsService {
   private async release(id: string): Promise<void> {
     // Retry after the lease, with a little back-off.
     await this.prisma.$executeRaw`
-      UPDATE media_assets SET locked_until = now() + interval '1 minute' WHERE id = ${id}::uuid AND status = 'pending'`;
+      UPDATE media_assets SET locked_until = now() + interval '1 minute' WHERE id = ${id}::uuid AND status IN ('pending', 'stalled')`;
+  }
+
+  /** Scanner unreachable for three days: keep the raw file, let a later scan finish it. */
+  private async markStalled(id: string): Promise<void> {
+    await this.prisma.$executeRaw`
+      UPDATE media_assets SET status = 'stalled', locked_until = NULL, processed_at = now()
+       WHERE id = ${id}::uuid AND status IN ('pending', 'stalled')`;
+    this.logger.warn(`media.process.stalled id=${id}`);
   }
 
   private async finishRejected(id: string, reason: string): Promise<void> {
     // The raw upload is never kept, whatever the outcome.
     await this.store.remove(quarantinePath(id)).catch(() => undefined);
     const { count } = await this.prisma.mediaAsset.updateMany({
-      where: { id, status: 'pending' },
+      where: { id, status: { in: ['pending', 'stalled'] } },
       data: { status: 'rejected', rejectReason: reason, processedAt: new Date(), lockedUntil: null },
     });
     this.logger.warn(`media.process.rejected reason=${reason}`);
@@ -487,7 +503,8 @@ export class MediaAssetsService {
     const rows = await this.prisma.$queryRaw<Array<{ id: string; purpose: string }>>`
       SELECT id, purpose FROM media_assets
        WHERE (status = 'deleted' OR owner_user_id IS NULL
-          OR (status = 'rejected' AND processed_at < now() - interval '1 day'))
+          OR (status = 'rejected' AND processed_at < now() - interval '1 day')
+          OR (status = 'stalled' AND processed_at < now() - interval '30 days'))
          -- never under the worker's hands: it would write files after the purge
          AND (locked_until IS NULL OR locked_until < now())
        ORDER BY created_at
