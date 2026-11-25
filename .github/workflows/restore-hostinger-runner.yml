@@ -51,6 +51,7 @@ jobs:
           echo "3) remove self-hosted runner '${RUNNER_NAME}' from ${{ github.repository }}"
 
       - name: Start Hostinger runner
+        id: start
         if: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
         env:
           SSH_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
@@ -66,6 +67,7 @@ jobs:
              sudo -u runner XDG_RUNTIME_DIR=/run/user/1003 systemctl --user is-active actions-runner.service"
 
       - name: Switch CI and smoke back to Hostinger label
+        id: switch
         if: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
         env:
           GH_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
@@ -88,6 +90,7 @@ jobs:
           done
 
       - name: Remove temporary GCP runner
+        id: remove
         if: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
         env:
           GH_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
@@ -106,6 +109,7 @@ jobs:
           done
 
       - name: Confirm
+        id: confirm
         if: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
         env:
           GH_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
@@ -114,3 +118,31 @@ jobs:
           set -euo pipefail
           gh api "repos/${REPO}/actions/runners" \
             --jq '.runners[] | [.name, .status] | @tsv'
+
+      - name: Summary
+        if: always()
+        env:
+          STEPS: ${{ toJSON(steps) }}
+          DRY: ${{ github.event_name != 'schedule' && inputs.dry_run != false }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          steps = json.loads(os.environ['STEPS'])
+          dry = os.environ['DRY'] == 'true'
+          icon = {'success': '✅ Done', 'failure': '❌ Failed', 'skipped': '➖ Not run', 'cancelled': '⚪ Stopped'}
+          rows = [('start', 'Start the Hostinger CI runner'), ('switch', 'Point CI back at the Hostinger runner (i2hub)'),
+                  ('remove', 'Remove the temporary GCP runner'), ('confirm', 'List the runners after the change')]
+          res = {k: (steps.get(k) or {}).get('outcome', 'skipped') for k, _ in rows}
+          if dry:
+              print('## ➖ Dry run: nothing was changed\n')
+              print('Run it again with dry_run off to make the switch. The plan is in the "Plan" step.\n')
+          elif any(v == 'failure' for v in res.values()):
+              print('## ❌ Moving CI back to Hostinger failed\n')
+              print('Open the failed step below. CI may still run on the GCP runner; nothing else is affected.\n')
+          else:
+              print('## ✅ CI is back on the Hostinger runner\n')
+          print('| Step | Result |')
+          print('|---|---|')
+          for k, label in rows:
+              print(f'| {label} | {icon.get(res[k], res[k])} |')
+          PY

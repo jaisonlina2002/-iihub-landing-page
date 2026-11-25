@@ -2,6 +2,8 @@
 
 The three GitHub Actions workflows. Both run on the I2HUB self-hosted runner, so they use no GitHub minutes.
 
+Every workflow ends with a readable summary on its run page (✅/❌ and, for a failure, why and how to fix it). The deploy summary also lists every commit deployed since the last deploy.
+
 ## What is inside
 
 | Name | What it is |

@@ -41,4 +41,13 @@ jobs:
           SMOKE_BASE_URL: ${{ inputs.base_url }}
           SMOKE_EMAIL: ${{ secrets.STAGING_SMOKE_EMAIL }}
           SMOKE_PASSWORD: ${{ secrets.STAGING_SMOKE_PASSWORD }}
-        run: npx playwright test
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/smoke-results.json
+        run: npx playwright test --reporter=list,json
+
+      - name: Summary
+        if: always()
+        env:
+          RESULTS: ${{ runner.temp }}/smoke-results.json
+          BASE_URL: ${{ inputs.base_url }}
+          SIGNED_IN: ${{ secrets.STAGING_SMOKE_EMAIL != '' }}
+        run: python3 scripts/smoke-report.py >> "$GITHUB_STEP_SUMMARY"

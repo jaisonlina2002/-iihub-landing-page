@@ -24,6 +24,9 @@ name: Deploy to Staging
 #                  and the media host answer, over HTTPS, in time.
 #   5. registry-cleanup - keeps the 5 newest backend and frontend images in
 #                  GHCR and deletes older ones.
+#   6. summary   - the run page: ✅/❌ per step, how to fix a failure, and
+#                  every commit deployed since the last successful deploy
+#                  (scripts/deploy-report.py), so anyone can see what changed.
 #
 # RUNNER (2026-11-20): every job runs on the I2HUB self-hosted runner (label
 # `i2hub`), so a deploy uses no GitHub Actions minutes. The deploy key lives
@@ -343,3 +346,30 @@ jobs:
           package-name: iihub_project/frontend
           package-type: container
           min-versions-to-keep: 5
+
+  # =================================================================
+  # JOB 6: SUMMARY - one readable page: did it reach staging, and what
+  # changed (every commit since the last successful deploy)
+  # =================================================================
+  summary:
+    name: Summary
+    needs: [preflight, build, deploy, smoke, registry-cleanup]
+    if: always()
+    runs-on: [ self-hosted, i2hub ]
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Write the summary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          SERVER: ${{ github.server_url }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/deploy-report.py >> "$GITHUB_STEP_SUMMARY"
