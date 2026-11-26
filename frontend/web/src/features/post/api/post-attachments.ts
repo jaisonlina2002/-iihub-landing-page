@@ -15,8 +15,9 @@ export interface PostAttachment {
   contentType: string;
   sizeBytes: number;
   uploadedAt: string;
-  /** The virus check runs on the server after the upload: pending, then clean, infected or failed. */
-  scanStatus: 'pending' | 'clean' | 'infected' | 'failed';
+  /** The virus check runs on the server after the upload: pending, then clean, infected or failed;
+   *  stalled when it could not run for three days (the file is kept and checked again). */
+  scanStatus: 'pending' | 'clean' | 'infected' | 'failed' | 'stalled';
   /** Who may download it: every reader, or only people the owner approves. Older servers send none (open). */
   access?: 'open' | 'on_request';
 }

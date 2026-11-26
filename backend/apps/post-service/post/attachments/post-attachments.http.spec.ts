@@ -1,7 +1,7 @@
 // Loaded first so a local DATABASE_URL / REDIS_HOST is visible to the gate.
 import 'dotenv/config';
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -79,11 +79,12 @@ describeStack('Post attachments (HTTP)', () => {
   const uploadPdf = (token = ownerToken, postId = ownerPost, name = 'blueprint.pdf') =>
     as(token).upload(postId, PDF, name, MIME.pdf);
 
-  // Unscanned and infected files live in ingest/ (a RAM disk on staging).
+  // Unscanned files wait in system/ingest/; infected ones go to the infected
+  // hold in system/infected/ (kept 60 days as evidence). Both owner-only, never served.
   const AREA_DIRS: Record<string, string> = {
     incoming: 'system/ingest/incoming',
     quarantine: 'system/ingest/documents',
-    infected: 'system/ingest/infected',
+    infected: 'system/infected/post-documents',
   };
   const filesIn = async (area: string) => readdir(path.join(root, ...(AREA_DIRS[area] ?? area).split('/')));
   const rowsFor = (postId: string) => prisma.postAttachment.count({ where: { postId } });
@@ -464,8 +465,23 @@ describeStack('Post attachments (HTTP)', () => {
       expect(own.body.attachments.find((a: { id: string }) => a.id === body.attachment.id).scanStatus).toBe('infected');
       const forReaders = await app.get(PostAttachmentsService).listForFeed(ownerPost);
       expect(forReaders.map((a) => a.id)).not.toContain(body.attachment.id);
+      const readersPage = await app.get(PostAttachmentsService).attachmentsFor([ownerPost]);
+      expect((readersPage.get(ownerPost) ?? []).map((a) => a.id)).not.toContain(body.attachment.id);
+      // The author's own card lists it (metadata only), so they know to replace it.
+      const forAuthor = await app.get(PostAttachmentsService).listForFeed(ownerPost, true);
+      expect(forAuthor.find((a) => a.id === body.attachment.id)?.scanStatus).toBe('infected');
+      const authorsPage = await app.get(PostAttachmentsService).attachmentsFor([ownerPost], [ownerPost]);
+      expect((authorsPage.get(ownerPost) ?? []).map((a) => a.id)).toContain(body.attachment.id);
       const audit = await prisma.auditLog.findFirst({ where: { action: 'attachment_infected', entityId: body.attachment.id } });
       expect(audit).not.toBeNull();
+      // Evidence: the SHA-256 of the uploaded bytes and a 60-day hold.
+      const row = await prisma.postAttachment.findUniqueOrThrow({ where: { id: body.attachment.id } });
+      expect(row.sha256).toBe(createHash('sha256').update(PDF).digest('hex'));
+      expect(row.sha256Status).toBe('computed');
+      expect(row.investigationHold).toBe(false);
+      const days = (row.quarantinedUntil!.getTime() - Date.now()) / 86_400_000;
+      expect(days).toBeGreaterThan(59);
+      expect(days).toBeLessThanOrEqual(60);
     });
 
     it('a scanner that stays down keeps the file pending and records the reason', async () => {
@@ -506,7 +522,38 @@ describeStack('Post attachments (HTTP)', () => {
         .expect(200);
     });
 
-    it('a waiting file that was lost (RAM disk emptied) is marked failed, not left pending', async () => {
+    it('a clean file that cannot be moved stays pending as a storage error, then is cleared on the next run', async () => {
+      verdict = 'clean';
+      const { body } = await uploadPdf().expect(201);
+      const id = body.attachment.id as string;
+      const { storageRef } = await prisma.postAttachment.findUniqueOrThrow({ where: { id } });
+      const realMove = storage.move.bind(storage);
+      const move = jest
+        .spyOn(storage, 'move')
+        .mockImplementation((key, from, to) =>
+          key === storageRef ? Promise.reject(new Error('ENOSPC: no space left on device')) : realMove(key, from, to),
+        );
+      try {
+        await scanNow();
+      } finally {
+        move.mockRestore();
+      }
+
+      // Not failed, not reported as a scanner outage, and the file is still there.
+      expect(await statusOf(id)).toBe('pending');
+      const row = await prisma.postAttachment.findUniqueOrThrow({ where: { id } });
+      expect(row.lastScanError).toMatch(/^storage: ENOSPC/);
+      expect(await storage.exists('quarantine', storageRef)).toBe(true);
+
+      await prisma.postAttachment.update({ where: { id }, data: { nextScanAt: new Date() } });
+      await scanNow();
+
+      expect(await statusOf(id)).toBe('clean');
+      expect((await prisma.postAttachment.findUniqueOrThrow({ where: { id } })).lastScanError).toBeNull();
+      expect(await storage.exists('clean', storageRef)).toBe(true);
+    });
+
+    it('a waiting file that was lost is marked failed, not left pending', async () => {
       verdict = 'clean';
       const { body } = await uploadPdf().expect(201);
       const { storageRef } = await prisma.postAttachment.findUniqueOrThrow({ where: { id: body.attachment.id } });
@@ -517,21 +564,34 @@ describeStack('Post attachments (HTTP)', () => {
       expect(await statusOf(body.attachment.id)).toBe('failed');
     });
 
-    it('infected and failed files are deleted 30 days after the scan, clean ones are kept', async () => {
+    it('infected files are kept 60 days and never while on hold; clean ones are kept', async () => {
       verdict = 'infected';
       const infected = (await uploadPdf().expect(201)).body.attachment.id;
+      const held = (await uploadPdf().expect(201)).body.attachment.id;
       await scanNow();
       verdict = 'clean';
       const clean = (await uploadPdf().expect(201)).body.attachment.id;
       await scanNow();
-      const old = new Date(Date.now() - (SCANNED_RETENTION_DAYS + 1) * 86_400_000);
-      await prisma.postAttachment.updateMany({ where: { id: { in: [infected, clean] } }, data: { scannedAt: old } });
+      const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
+
+      // 31 days after the scan: past the old 30-day rule, still inside the 60-day hold.
+      await prisma.postAttachment.updateMany({
+        where: { id: { in: [infected, held, clean] } },
+        data: { scannedAt: ago(SCANNED_RETENTION_DAYS + 1) },
+      });
+      await app.get(AttachmentScanService).purgeExpired();
+      expect(await statusOf(infected)).toBe('infected');
+
+      // The hold has passed; one row is under investigation.
+      await prisma.postAttachment.updateMany({ where: { id: { in: [infected, held] } }, data: { quarantinedUntil: ago(1) } });
+      await prisma.postAttachment.update({ where: { id: held }, data: { investigationHold: true } });
       const { storageRef } = await prisma.postAttachment.findUniqueOrThrow({ where: { id: infected } });
 
       await app.get(AttachmentScanService).purgeExpired();
 
       expect(await prisma.postAttachment.findUnique({ where: { id: infected } })).toBeNull();
       expect(await filesIn('infected')).not.toContain(storageRef);
+      expect(await statusOf(held)).toBe('infected');
       expect(await statusOf(clean)).toBe('clean');
     });
   });

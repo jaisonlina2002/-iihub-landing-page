@@ -7,7 +7,7 @@ import sharp from './sharp';
 import type { MalwareScanner, ScanVerdict } from '../../../libs/storage/malware-scanner';
 import { LocalKeyProvider } from './key-provider';
 import { MediaAssetsService, MAX_PENDING_PER_USER } from './media-assets.service';
-import { privateMasterPath, publicVariantPath, quarantinePath } from './media-layout';
+import { privateMasterPath, publicVariantPath, infectedImagePath, quarantinePath } from './media-layout';
 import { LocalMediaBackend, MediaStore } from './media-store';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -149,14 +149,19 @@ describe('MediaAssetsService', () => {
     await expect(upload(await photo())).rejects.toThrow(/still being processed/);
   });
 
-  it('rejects infected files and never keeps the raw upload', async () => {
+  it('rejects infected files and keeps the raw upload only in the private infected hold', async () => {
     scanner.verdict = 'infected';
     const queued = await upload(await photo());
     await service.drain();
     const view = await service.get(USER, queued.id);
     expect(view.status).toBe('rejected');
     expect(view.message).toMatch(/security scan/);
+    // Out of quarantine, kept as evidence (60 days), never in a served folder.
     expect(await store.exists(quarantinePath(queued.id))).toBe(false);
+    expect(await store.exists(infectedImagePath(queued.id))).toBe(true);
+    const row = prisma.rows.get(queued.id) as unknown as { sourceSha256?: string; quarantinedUntil?: Date };
+    expect(row.sourceSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(row.quarantinedUntil!.getTime()).toBeGreaterThan(Date.now() + 59 * 86_400_000);
   });
 
   it('writes an audit row when a picture is uploaded, rejected and deleted', async () => {

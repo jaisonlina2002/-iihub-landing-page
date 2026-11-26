@@ -447,12 +447,23 @@ export class ApplicationsService {
     // cleared is never served - to an organisation least of all.
     if (resume.scanStatus !== 'clean') throw new ConflictException(RESUME_MESSAGES.PENDING_SCAN);
 
+    const content = await readResumeContent(this.store, resume);
+    // Someone else's resume leaving the platform: who, whose, through which
+    // application (media gap audit H2). Written only once the file is in hand.
+    await this.audit.logAction({
+      actorId: userId,
+      actorType: 'user',
+      action: 'resume_download',
+      entityType: 'user',
+      entityId: row.applicantId,
+      newValue: { applicationId: row.id },
+    });
     return {
       fileName: resume.fileName,
       contentType: resume.contentType,
       sizeBytes: resume.sizeBytes,
       uploadedAt: resume.uploadedAt,
-      content: await readResumeContent(this.store, resume),
+      content,
     };
   }
 

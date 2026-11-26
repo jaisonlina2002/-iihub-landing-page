@@ -95,6 +95,16 @@ model User {
   affiliations        OrgAffiliation[]     @relation("UserAffiliations")
   affiliationRemovals AffiliationRemoval[] @relation("UserAffiliationRemovals")
   postApplications   PostApplication[]
+  affiliationsRemovedBy  AffiliationRemoval[]      @relation("AffiliationRemovalRemover")
+  conversationsAsLow     Conversation[]            @relation("ConversationUserLow")
+  conversationsAsHigh    Conversation[]            @relation("ConversationUserHigh")
+  conversationMemberships ConversationParticipant[] @relation("ConversationParticipants")
+  messagesSent           Message[]                 @relation("MessageSender")
+  messageReportsFiled    MessageReport[]           @relation("MessageReportReporter")
+  messageReportsAgainst  MessageReport[]           @relation("MessageReportReported")
+  messagingSettings      MessagingSettings?        @relation("UserMessagingSettings")
+  commentRepliesTo       PostComment[]             @relation("CommentReplyToUser")
+  @@index([username(ops: raw("gin_trgm_ops"))], map: "users_search_username_trgm_idx", type: Gin, where: raw("((deleted_at IS NULL) AND ((account_type)::text = 'individual'::text))"))
   @@map("users")
 }
 
@@ -164,7 +174,7 @@ model RecognisedInstitution {
 
 model InstitutionMember {
   id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  institutionId String   @map("institution_id") @db.Uuid
+  institutionId String   @map("institution_id") @unique(map: "institution_members_one_active_admin", where: raw("((status)::text = 'active'::text)")) @db.Uuid
   userId        String   @map("user_id") @db.Uuid
   role          String   @db.VarChar(10)   // admin only - exactly one active row per institution (CHECK + partial unique index in the migration)
   status        String   @default("active") @db.VarChar(10)   // invited | active | removed
@@ -224,7 +234,7 @@ model Organization {
 
 model OrgMember {
   id       String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  orgId    String   @map("org_id") @db.Uuid
+  orgId    String   @map("org_id") @unique(map: "org_members_one_active_admin", where: raw("((status)::text = 'active'::text)")) @db.Uuid
   userId   String   @map("user_id") @db.Uuid
   role     String   @db.VarChar(10)   // admin only - exactly one active row per organisation (CHECK + partial unique index in the migration)
   status   String   @default("active") @db.VarChar(10)   // invited | active | removed
@@ -314,7 +324,7 @@ model UserEducation {
   endMonth          Int?      @map("end_month") @db.SmallInt     // 1-12, optional
   grade             String?   @db.VarChar(50)
   verifiedAt        DateTime? @map("verified_at") @db.Timestamptz
-  verifiedEmailHash String?   @map("verified_email_hash") @db.VarChar(128)
+  verifiedEmailHash String?   @map("verified_email_hash") @unique(where: raw("(verified_email_hash IS NOT NULL)")) @db.VarChar(128)
   source            String    @default("manual") @db.VarChar(10)
   resumeImportId    String?   @map("resume_import_id") @db.Uuid
   reviewState       String    @default("active") @map("review_state") @db.VarChar(10)
@@ -349,7 +359,7 @@ model UserEmployment {
   endYear           Int?      @map("end_year") @db.Integer
   endMonth          Int?      @map("end_month") @db.SmallInt     // 1-12, optional
   verifiedAt        DateTime? @map("verified_at") @db.Timestamptz
-  verifiedEmailHash String?   @map("verified_email_hash") @db.VarChar(128)
+  verifiedEmailHash String?   @map("verified_email_hash") @unique(where: raw("(verified_email_hash IS NOT NULL)")) @db.VarChar(128)
   source            String    @default("manual") @db.VarChar(10)
   resumeImportId    String?   @map("resume_import_id") @db.Uuid
   reviewState       String    @default("active") @map("review_state") @db.VarChar(10)
@@ -402,9 +412,19 @@ model OrgLogo {
   scanAttempts Int       @default(0) @map("scan_attempts") @db.SmallInt
   nextScanAt   DateTime  @default(now()) @map("next_scan_at") @db.Timestamptz
   scannedAt    DateTime? @map("scanned_at") @db.Timestamptz
+  // Infected-file evidence and the 60-day hold (migration 20261126150000_media_infected_evidence).
+  sha256            String?   @db.Char(64)
+  sha256Status      String?   @map("sha256_status") @db.VarChar(24)
+  scanEngine        String?   @map("scan_engine") @db.VarChar(80)
+  scanDetection     String?   @map("scan_detection") @db.VarChar(128)
+  quarantinedUntil  DateTime? @map("quarantined_until") @db.Timestamptz
+  investigationHold Boolean   @default(false) @map("investigation_hold")
 
-  uploader User @relation(fields: [uploadedBy], references: [id])
+  uploader User @relation(fields: [uploadedBy], references: [id], onDelete: Cascade)
   @@unique([accountType, accountId])
+  @@index([nextScanAt], map: "org_logos_scan_due_idx", where: raw("((scan_status)::text = 'pending'::text)"))
+  @@index([scannedAt], map: "org_logos_scan_expired_idx", where: raw("((scan_status)::text = ANY ((ARRAY['infected'::character varying, 'failed'::character varying])::text[]))"))
+  @@index([quarantinedUntil], map: "org_logos_infected_due_idx", where: raw("(((scan_status)::text = 'infected'::text) AND (investigation_hold = false))"))
   @@map("org_logos")
 }
 
@@ -454,8 +474,18 @@ model UserResume {
   scanAttempts Int       @default(0) @map("scan_attempts") @db.SmallInt
   nextScanAt   DateTime  @default(now()) @map("next_scan_at") @db.Timestamptz
   scannedAt    DateTime? @map("scanned_at") @db.Timestamptz
+  // Infected-file evidence and the 60-day hold (migration 20261126150000_media_infected_evidence).
+  sha256            String?   @db.Char(64)
+  sha256Status      String?   @map("sha256_status") @db.VarChar(24)
+  scanEngine        String?   @map("scan_engine") @db.VarChar(80)
+  scanDetection     String?   @map("scan_detection") @db.VarChar(128)
+  quarantinedUntil  DateTime? @map("quarantined_until") @db.Timestamptz
+  investigationHold Boolean   @default(false) @map("investigation_hold")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([nextScanAt], map: "user_resumes_scan_due_idx", where: raw("((scan_status)::text = 'pending'::text)"))
+  @@index([scannedAt], map: "user_resumes_scan_expired_idx", where: raw("((scan_status)::text = ANY ((ARRAY['infected'::character varying, 'failed'::character varying])::text[]))"))
+  @@index([quarantinedUntil], map: "user_resumes_infected_due_idx", where: raw("(((scan_status)::text = 'infected'::text) AND (investigation_hold = false))"))
   @@map("user_resumes")
 }
 
@@ -472,7 +502,7 @@ model ResumeImport {
   evidence      Json?
   applied       Json     @default("{}")
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   education  UserEducation[]
@@ -549,6 +579,12 @@ model Post {
   // `prisma migrate deploy` (see docs/engineering-baseline.md).
   @@index([accountType, accountId, status])
   @@index([authorId])
+  @@index([accountType, accountId, publishedAt(sort: Desc), id(sort: Desc)], map: "posts_account_published_idx", where: raw("((deleted_at IS NULL) AND ((status)::text = 'published'::text))"))
+  @@index([accountType, accountId, status, updatedAt(sort: Desc)], map: "posts_account_status_idx", where: raw("(deleted_at IS NULL)"))
+  @@index([authorId, publishedAt(sort: Desc)], map: "posts_author_published_idx", where: raw("(((status)::text = 'published'::text) AND (deleted_at IS NULL))"))
+  @@index([postType, publishedAt(sort: Desc)], map: "posts_type_published_idx", where: raw("(((status)::text = 'published'::text) AND (deleted_at IS NULL))"))
+  @@index([publishedAt(sort: Desc), id(sort: Desc), title], map: "posts_search_recent_title_idx", where: raw("(((status)::text = 'published'::text) AND (deleted_at IS NULL))"))
+  @@index([publishedAt(sort: Desc), id(sort: Desc)], map: "posts_feed_published_idx", where: raw("(((status)::text = 'published'::text) AND (deleted_at IS NULL))"))
   @@map("posts")
 }
 
@@ -575,6 +611,13 @@ model PostAttachment {
   scanAttempts   Int       @default(0) @map("scan_attempts") @db.SmallInt
   nextScanAt     DateTime  @default(now()) @map("next_scan_at") @db.Timestamptz
   scannedAt      DateTime? @map("scanned_at") @db.Timestamptz
+  // Infected-file evidence and the 60-day hold (migration 20261126150000_media_infected_evidence).
+  sha256            String?   @db.Char(64)
+  sha256Status      String?   @map("sha256_status") @db.VarChar(24)
+  scanEngine        String?   @map("scan_engine") @db.VarChar(80)
+  scanDetection     String?   @map("scan_detection") @db.VarChar(128)
+  quarantinedUntil  DateTime? @map("quarantined_until") @db.Timestamptz
+  investigationHold Boolean   @default(false) @map("investigation_hold")
   /// Last scanner outage or real failure, kept out of every API response.
   lastScanError  String?   @map("last_scan_error") @db.VarChar(300)
   lastScanErrorAt DateTime? @map("last_scan_error_at") @db.Timestamptz
@@ -584,6 +627,9 @@ model PostAttachment {
   accessRequests DocumentAccessRequest[]
 
   @@unique([postId, storageRef])
+  @@index([nextScanAt], map: "post_attachments_scan_due_idx", where: raw("((scan_status)::text = 'pending'::text)"))
+  @@index([scannedAt], map: "post_attachments_scan_expired_idx", where: raw("((scan_status)::text = ANY ((ARRAY['infected'::character varying, 'failed'::character varying, 'stalled'::character varying])::text[]))"))
+  @@index([quarantinedUntil], map: "post_attachments_infected_due_idx", where: raw("(((scan_status)::text = 'infected'::text) AND (investigation_hold = false))"))
   @@map("post_attachments")
 }
 
@@ -611,6 +657,9 @@ model DocumentAccessRequest {
   requester  User           @relation("DocumentAccessRequester", fields: [requesterId], references: [id], onDelete: Cascade)
 
   @@unique([attachmentId, requesterId])
+  @@index([ownerAccountType, ownerAccountId, status, createdAt(sort: Desc), id(sort: Desc)], map: "document_access_requests_owner_inbox_idx")
+  @@index([postId])
+  @@index([requesterId])
   @@map("document_access_requests")
 }
 
@@ -640,6 +689,9 @@ model NdaAgreement {
   signer   User @relation("NdaAgreementSigner", fields: [signerId], references: [id], onDelete: Cascade)
 
   @@unique([postId, signerId])
+  @@index([ownerAccountType, ownerAccountId, status, createdAt(sort: Desc), id(sort: Desc)], map: "nda_agreements_owner_inbox_idx")
+  @@index([postId])
+  @@index([signerId])
   @@map("nda_agreements")
 }
 
@@ -680,7 +732,7 @@ model CreditLedger {
   accountId   String   @map("account_id") @db.Uuid
   amount      Int
   reason      String   @db.VarChar(20) // publish | top_up | dev_seed | refund | adjustment
-  postId      String?  @map("post_id") @db.Uuid
+  postId      String?  @map("post_id") @unique(map: "credit_ledger_one_publish_debit_key", where: raw("((reason)::text = 'publish'::text)")) @db.Uuid
   createdBy   String?  @map("created_by") @db.Uuid // user or platform admin; not a foreign key
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
 
@@ -726,8 +778,9 @@ model PostComment {
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
   deletedAt DateTime? @map("deleted_at") @db.Timestamptz
   // Threaded replies (migration 20261112130000_comment_threads). NULL parent/root =
-  // a top-level comment. The same-post composite foreign keys, the partial indexes
-  // and the reply_count trigger live in that migration's SQL (Prisma cannot model them).
+  // a top-level comment. The same-post composite foreign keys and the reply_count
+  // trigger live in that migration's SQL (Prisma cannot model them); the partial
+  // indexes are listed below.
   parentId      String? @map("parent_id") @db.Uuid
   rootId        String? @map("root_id") @db.Uuid
   replyToUserId String? @map("reply_to_user_id") @db.Uuid
@@ -736,8 +789,18 @@ model PostComment {
 
   post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
   author User @relation(fields: [authorId], references: [id])
+  // Same-post parent and root keys (parent_id, post_id) -> (id, post_id) use
+  // ON DELETE SET NULL (parent_id): PostgreSQL 15 nulls only that column.
+  // Prisma cannot express a column list, so those two keys stay in the SQL.
+  replyToUser User? @relation("CommentReplyToUser", fields: [replyToUserId], references: [id], onUpdate: NoAction, map: "post_comments_reply_to_user_fkey")
 
   @@index([postId, createdAt])
+  @@unique([id, postId])
+  @@index([authorId, createdAt(sort: Desc)], map: "post_comments_author_created_idx", where: raw("(deleted_at IS NULL)"))
+  @@index([parentId], map: "post_comments_parent_idx", where: raw("(parent_id IS NOT NULL)"))
+  @@index([postId, createdAt, id], map: "post_comments_roots_idx", where: raw("(root_id IS NULL)"))
+  @@index([replyToUserId], map: "post_comments_reply_to_user_idx", where: raw("(reply_to_user_id IS NOT NULL)"))
+  @@index([rootId, createdAt, id], map: "post_comments_replies_idx", where: raw("(root_id IS NOT NULL)"))
   @@map("post_comments")
 }
 
@@ -889,6 +952,8 @@ model NotificationRule {
   anchors NotificationRuleAnchor[]
 
   @@index([userId])
+  @@index([deletedAt], where: raw("(deleted_at IS NOT NULL)"))
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)], map: "notification_rules_user_active_idx", where: raw("(deleted_at IS NULL)"))
   @@map("notification_rules")
 }
 
@@ -932,6 +997,8 @@ model NotificationPreference {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([digestHour, userId], map: "notification_preferences_digest_due_idx", where: raw("email_digest"))
+  @@index([digestHour], where: raw("(email_digest = true)"))
   @@map("notification_preferences")
 }
 
@@ -952,10 +1019,13 @@ model EmailOutbox {
   sentAt        DateTime? @map("sent_at") @db.Timestamptz
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "email_outbox_user_fk")
   matches AlertMatch[]
 
-  @@index([userId])
+  @@index([userId], map: "email_outbox_user_idx")
+  @@index([createdAt], map: "email_outbox_created_idx")
+  @@index([nextAttemptAt], map: "email_outbox_due_idx", where: raw("((status)::text = 'pending'::text)"))
+  @@index([status, nextAttemptAt], map: "email_outbox_claim_idx", where: raw("((status)::text = 'pending'::text)"))
   @@map("email_outbox")
 }
 
@@ -968,13 +1038,16 @@ model AlertMatchJob {
   status        String   @default("pending") @db.VarChar(10) // pending | done | failed
   attempts      Int      @default(0) @db.SmallInt
   nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz
-  cursor        String   @default("00000000-0000-0000-0000-000000000000") @db.Uuid
+  cursor        String   @default(dbgenerated("'00000000-0000-0000-0000-000000000000'::uuid")) @db.Uuid
   recorded      Int      @default(0)
   ceiling       Int      @default(0)
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "alert_match_jobs_post_fk")
 
+  @@index([createdAt], map: "alert_match_jobs_created_idx")
+  @@index([nextAttemptAt], map: "alert_match_jobs_due_idx", where: raw("((status)::text = 'pending'::text)"))
+  @@index([status, nextAttemptAt], map: "alert_match_jobs_claim_idx", where: raw("((status)::text = 'pending'::text)"))
   @@map("alert_match_jobs")
 }
 
@@ -988,14 +1061,15 @@ model OrgFanoutJob {
   status        String   @default("pending") @db.VarChar(10) // pending | done | failed
   attempts      Int      @default(0) @db.SmallInt
   nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz
-  cursor        String   @default("00000000-0000-0000-0000-000000000000") @db.Uuid
+  cursor        String   @default(dbgenerated("'00000000-0000-0000-0000-000000000000'::uuid")) @db.Uuid
   written       Int      @default(0)
   ceiling       Int      @default(0)
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
-  @@index([orgId])
+  @@index([orgId], map: "org_fanout_jobs_org_idx")
+  @@index([status, nextAttemptAt], map: "org_fanout_jobs_claim_idx", where: raw("((status)::text = 'pending'::text)"))
   @@map("org_fanout_jobs")
 }
 
@@ -1013,15 +1087,19 @@ model AlertMatch {
   outboxId  String?   @map("outbox_id") @db.Uuid
   notified  Boolean   @default(false)
 
-  rule   NotificationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
-  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  post   Post             @relation(fields: [postId], references: [id], onDelete: Cascade)
-  outbox EmailOutbox?     @relation(fields: [outboxId], references: [id], onDelete: SetNull)
+  rule   NotificationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "alert_matches_rule_fk")
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "alert_matches_user_fk")
+  post   Post             @relation(fields: [postId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "alert_matches_post_fk")
+  outbox EmailOutbox?     @relation(fields: [outboxId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "alert_matches_outbox_fk")
 
-  @@unique([ruleId, postId])
-  @@index([userId, matchedAt(sort: Desc), id(sort: Desc)])
-  @@index([postId])
-  @@index([ruleId])
+  @@unique([ruleId, postId], map: "alert_matches_rule_post_key")
+  @@index([userId, matchedAt(sort: Desc), id(sort: Desc)], map: "alert_matches_user_idx")
+  @@index([userId, matchedAt(sort: Desc), id(sort: Desc)], map: "alert_matches_user_matched_idx")
+  @@index([postId], map: "alert_matches_post_idx")
+  @@index([matchedAt])
+  @@index([outboxId], map: "alert_matches_outbox_idx", where: raw("(outbox_id IS NOT NULL)"))
+  @@index([ruleId, matchedAt(sort: Desc), id(sort: Desc)], map: "alert_matches_rule_idx")
+  @@index([userId, matchedAt(sort: Desc)], map: "alert_matches_owed_idx", where: raw("((emailed_at IS NULL) AND (outbox_id IS NULL))"))
   @@map("alert_matches")
 }
 
@@ -1052,7 +1130,9 @@ model OrgAffiliation {
   user User @relation("UserAffiliations", fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([accountType, accountId, userId])
-  @@index([userId])
+  @@index([userId], map: "org_affiliations_user_idx")
+  @@index([accountType, accountId, current(sort: Desc), updatedAt(sort: Desc), userId(sort: Desc)], map: "org_affiliations_people_idx", where: raw("(is_public AND (listable_from IS NOT NULL))"))
+  @@index([accountType, accountId, updatedAt(sort: Desc), userId(sort: Desc)], map: "org_affiliations_admin_idx")
   @@map("org_affiliations")
 }
 
@@ -1069,9 +1149,10 @@ model AffiliationRemoval {
   removedAt   DateTime @default(now()) @map("removed_at") @db.Timestamptz
 
   user User @relation("UserAffiliationRemovals", fields: [userId], references: [id], onDelete: Cascade)
+  remover User? @relation("AffiliationRemovalRemover", fields: [removedBy], references: [id])
 
   @@id([accountType, accountId, userId])
-  @@index([userId])
+  @@index([userId], map: "affiliation_removals_user_idx")
   @@map("affiliation_removals")
 }
 
@@ -1107,12 +1188,23 @@ model MediaAsset {
   lockedUntil  DateTime? @map("locked_until") @db.Timestamptz
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
   processedAt  DateTime? @map("processed_at") @db.Timestamptz
+  // Integrity and infected-file evidence (migration 20261126150000_media_infected_evidence).
+  sourceSha256       String?   @map("source_sha256") @db.Char(64)
+  sourceSha256Status String?   @map("source_sha256_status") @db.VarChar(24)
+  masterSha256       String?   @map("master_sha256") @db.Char(64)
+  scanEngine         String?   @map("scan_engine") @db.VarChar(80)
+  scanDetection      String?   @map("scan_detection") @db.VarChar(128)
+  quarantinedUntil   DateTime? @map("quarantined_until") @db.Timestamptz
+  investigationHold  Boolean   @default(false) @map("investigation_hold")
   deletedAt    DateTime? @map("deleted_at") @db.Timestamptz
 
   owner     User?      @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
   postImage PostImage?
 
   @@index([ownerUserId])
+  @@index([createdAt], map: "media_assets_work_idx", where: raw("(((status)::text = ANY ((ARRAY['pending'::character varying, 'deleted'::character varying, 'rejected'::character varying])::text[])) OR (owner_user_id IS NULL))"))
+  @@index([processedAt], map: "media_assets_post_image_unused_idx", where: raw("(((purpose)::text = 'post-image'::text) AND ((status)::text = 'ready'::text))"))
+  @@index([quarantinedUntil], map: "media_assets_infected_due_idx", where: raw("(((status)::text = 'rejected'::text) AND ((reject_reason)::text = 'infected'::text) AND (investigation_hold = false))"))
   @@map("media_assets")
 }
 
@@ -1171,6 +1263,8 @@ model EventOutbox {
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
   // Partial indexes (status = 'pending' / <> 'pending') live in the migration.
+  @@index([createdAt], map: "event_outbox_purge_idx", where: raw("((status)::text <> 'pending'::text)"))
+  @@index([nextAttemptAt], map: "event_outbox_due_idx", where: raw("((status)::text = 'pending'::text)"))
   @@map("event_outbox")
 }
 
@@ -1202,7 +1296,7 @@ model SearchIndexDlq {
   replayedAt     DateTime? @map("replayed_at") @db.Timestamptz
   lastReplayError String?  @map("last_replay_error")
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   @@index([status, nextRetryAt])
   @@index([createdAt])
@@ -1232,6 +1326,16 @@ model Conversation {
   lastMessageAt DateTime? @map("last_message_at") @db.Timestamptz
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
   decidedAt     DateTime? @map("decided_at") @db.Timestamptz
+  
+  userLow      User                      @relation("ConversationUserLow", fields: [userLowId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  userHigh     User                      @relation("ConversationUserHigh", fields: [userHighId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  participants ConversationParticipant[]
+  messages     Message[]
+  reports      MessageReport[]
+  
+  @@unique([userLowId, userHighId], map: "conversations_direct_pair", where: raw("((kind)::text = 'direct'::text)"))
+  @@index([createdAt], map: "conversations_request_age", where: raw("((state)::text = 'request'::text)"))
+  @@index([userHighId], map: "conversations_user_high")
 
   @@map("conversations")
 }
@@ -1246,8 +1350,12 @@ model ConversationParticipant {
   clearedBefore          DateTime? @map("cleared_before") @db.Timestamptz
   hidden                 Boolean   @default(false)
   lastMessageAt          DateTime? @map("last_message_at") @db.Timestamptz
+  
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user         User         @relation("ConversationParticipants", fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([conversationId, userId])
+  @@index([userId, lastMessageAt(sort: Desc), conversationId(sort: Desc)], map: "conversation_participants_inbox", where: raw("(hidden = false)"))
   @@map("conversation_participants")
 }
 
@@ -1262,8 +1370,12 @@ model Message {
   held           Boolean  @default(false)
   flags          String[] @default([]) @db.VarChar(30)
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  sender       User         @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([senderId, clientMsgId], map: "messages_sender_client_id")
+  @@index([conversationId, createdAt(sort: Desc), id(sort: Desc)], map: "messages_thread")
   @@map("messages")
 }
 
@@ -1279,7 +1391,14 @@ model MessageReport {
   status         String    @default("open") @db.VarChar(12)
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
   closedAt       DateTime? @map("closed_at") @db.Timestamptz
+  
+  reporter     User?         @relation("MessageReportReporter", fields: [reporterId], references: [id], onUpdate: NoAction)
+  reportedUser User?         @relation("MessageReportReported", fields: [reportedUserId], references: [id], onUpdate: NoAction)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onUpdate: NoAction)
 
+  @@index([createdAt], map: "message_reports_open", where: raw("((status)::text = 'open'::text)"))
+  @@index([reportedUserId], map: "message_reports_reported")
+  @@index([reporterId], map: "message_reports_reporter")
   @@map("message_reports")
 }
 
@@ -1293,6 +1412,9 @@ model MessagingSettings {
   replyDays          Int      @default(3) @map("reply_days") @db.SmallInt
   weeklySlots        Int      @default(10) @map("weekly_slots") @db.SmallInt
   updatedAt          DateTime @default(now()) @map("updated_at") @db.Timestamptz
+  
+  user User @relation("UserMessagingSettings", fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
+  @@index([userId], map: "messaging_settings_email_alerts", where: raw("email_alerts"))
   @@map("messaging_settings")
 }

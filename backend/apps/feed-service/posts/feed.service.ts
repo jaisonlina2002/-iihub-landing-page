@@ -504,7 +504,10 @@ export class FeedService {
   ): Promise<FeedItem[]> {
     const accounts = await this.accountsFor(rows);
     const stats = await this.engagement.statsFor(rows.map((r) => r.id), viewerUserId);
-    const attachments = await this.attachments.attachmentsFor(rows.map((r) => r.id));
+    const attachments = await this.attachments.attachmentsFor(
+      rows.map((r) => r.id),
+      rows.filter((r) => r.authorId === viewerUserId).map((r) => r.id),
+    );
     const images = this.postImages ? await this.postImages.imagesFor(rows.map((r) => r.id)) : new Map<string, PostImageView[]>();
     // Which of these posts the reader has already applied to, so the one-click
     // Apply on an opening comes back dimmed.
@@ -632,7 +635,7 @@ export class FeedService {
         applied,
         // Metadata only, with the scan status; the file itself comes from
         // downloadForFeed, clean files only. A locked post lists none.
-        attachments: locked ? [] : await this.attachments.listForFeed(postId),
+        attachments: locked ? [] : await this.attachments.listForFeed(postId, row.authorId === viewerUserId),
         images: locked ? [] : ((await this.postImages?.imagesFor([postId]))?.get(postId) ?? []),
         gated,
         ndaState,
