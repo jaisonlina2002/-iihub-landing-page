@@ -276,11 +276,25 @@ jobs:
           # The migrate step above has just applied every migration to this
           # empty database, so compare THAT database with the schema.
           # (--from-migrations would need a separate shadow database.)
-          npx --no-install prisma migrate diff \
+          raw=$(npx --no-install prisma migrate diff \
             --from-config-datasource \
-            --to-schema ../database/postgres/baseline/schema.prisma \
-            --exit-code
-          echo "Migrations applied to an empty database; schema and migrations agree."
+            --to-schema ../database/postgres/baseline/schema.prisma 2>&1)
+          diff_out=$(printf '%s\n' "$raw" | grep -vE '^(Loaded Prisma config|[[:space:]]*$)' || true)
+          printf '%s\n' "$diff_out"
+          # The ONLY accepted difference: post_comments' same-post parent and
+          # root keys use ON DELETE SET NULL (parent_id) / (root_id), a
+          # PostgreSQL 15 column list Prisma cannot express (see the comment on
+          # PostComment in schema.prisma). Anything else fails.
+          known=$(printf '%s\n' \
+            '[*] Changed the `post_comments` table' \
+            '  [-] Removed foreign key on columns (parent_id, post_id)' \
+            '  [-] Removed foreign key on columns (root_id, post_id)')
+          if [ "$diff_out" = "No difference detected." ] || [ "$diff_out" = "$known" ]; then
+            echo "Migrations applied to an empty database; schema and migrations agree."
+          else
+            echo "::error::schema.prisma and the migrations disagree (listed above). Update schema.prisma to match the migration SQL."
+            exit 1
+          fi
 
       - name: "Backend: Run Test Suites"
         id: be_test
