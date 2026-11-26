@@ -4,7 +4,7 @@ import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
 
 import { afterAll, beforeAll, expect, it, jest } from '@jest/globals';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { Global, INestApplication, Module, ValidationPipe } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -23,6 +23,7 @@ import { PeopleModule } from '../../profile-service/people/people.module';
 import { PostModule } from '../../post-service/post/post.module';
 import { PrismaModule } from '../../../libs/database/postgres/prisma.module';
 import { OpenSearchClient } from '../../../libs/search/opensearch.client';
+import { SearchModule } from '../../../libs/search/search.module';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { RedisModule } from '../../../libs/cache/redis.module';
 import { PostsModule } from './posts.module';
@@ -131,6 +132,8 @@ describeStack('Institution-only posts (HTTP)', () => {
       .useValue(noOpOtp)
       .overrideProvider(OpenSearchClient)
       .useValue({ isEnabled: () => false })
+      .overrideModule(SearchModule)
+      .useModule(FakeSearchModule)
       .useMocker((token) => {
         if (token === OpenSearchClient) return { isEnabled: () => false };
         return undefined;
