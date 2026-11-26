@@ -50,14 +50,18 @@ Every upload is checked on the server, independently of the browser:
 4. **Content** - the first and last bytes must match: `%PDF-`, the PNG and JPEG
    signatures, a ZIP header, and for DOCX/PPTX/XLSX a ZIP that contains
    `[Content_Types].xml` and `word/`, `ppt/` or `xl/` respectively.
-5. **Payload** - the whole file is scanned for content that carries attack
-   surface beyond its type, and is refused: `<?php`, a `<script` tag, a PE
-   (`MZ`) executable glued onto an image, and a PDF carrying `/JavaScript`,
-   `/JS`, `/Launch`, `/OpenAction` or `/AcroForm`.
-6. **Archive** - a ZIP is opened and READ (never unpacked) so what it carries is
-   judged too: an executable or a script inside is refused, a file name that
-   escapes its folder (`../`, an absolute path, a Windows drive letter) is
-   refused, and an archive that expands far beyond its own size is refused.
+5. **Payload** - a picture (PNG, JPG, WEBP) carrying `<?php` or a `<script`
+   tag is refused. Documents (PDF, DOCX, PPTX, XLSX, ZIP, CSV) are NOT refused
+   for byte markers since 26 Nov 2026: Word, Chrome and LaTeX add
+   `/OpenAction`, fillable resumes carry `/AcroForm`, `/JS` matches ordinary
+   font names, and data exports ship `.js` files. They are refused only when
+   the malware scan (ClamAV, after upload) finds malware; until then nobody
+   but the uploader can open them, and an infected file is never served.
+6. **Archive** - a ZIP is opened and READ (never unpacked) so its structure is
+   judged: a file name that escapes its folder (`../`, an absolute path, a
+   Windows drive letter) is refused, and an archive with too many entries or
+   that expands far beyond its own size is refused. What the entries contain
+   is left to ClamAV, which scans inside archives.
 
 The stored and served `Content-Type` is the canonical one for the detected kind,
 never the client's value.

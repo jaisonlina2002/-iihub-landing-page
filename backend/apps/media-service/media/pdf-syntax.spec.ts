@@ -284,14 +284,14 @@ describe('upload guard: resume PDF OpenAction', () => {
     }
   });
 
-  it('leaves post attachments refusing any OpenAction', async () => {
+  it('leaves a post attachment with an OpenAction to the virus scan', async () => {
     const bytes = buildPdf({ catalog: '/OpenAction [3 0 R /Fit]' });
     const result = await new UploadGuard(ATTACHMENT_GUARD_RULES).guard({
       filename: 'notes.pdf',
       declaredMime: 'application/pdf',
       buffer: bytes,
     });
-    expect(result).toMatchObject({ ok: false, code: 'hostile-payload', pdfMarker: 'open-action' });
+    expect(result).toMatchObject({ ok: true, kind: 'pdf' });
   });
 
   it('accepts a resume with no OpenAction without running the proof', async () => {

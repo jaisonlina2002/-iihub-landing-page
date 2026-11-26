@@ -10,6 +10,7 @@ import {
   isDangerousName,
   safeUploadName,
 } from './upload-guard';
+import { bufferSource, inspectZip } from './zip-inspection';
 
 describe('upload security guard (M2-5-PST-03 support)', () => {
   const guard = new UploadGuard(BASE_RULES);
@@ -246,11 +247,31 @@ describe('upload security guard (M2-5-PST-03 support)', () => {
       expect(result.ok).toBe(true);
     });
 
-    it('refuses an archive that carries an executable', async () => {
-      const zip = await makeZip({ 'payload.exe': 'MZ...' });
+    it('leaves an archive with a program or scripts inside to the virus scan', async () => {
+      const zip = await makeZip({ 'payload.exe': 'MZ...', 'data/tweets.js': 'x', 'index.html': '<script>1</script><?php ?>' });
       const result = await guardFile('bundle.zip', 'application/zip', zip);
-      expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.code).toBe('unsafe-archive');
+      expect(result).toMatchObject({ ok: true, kind: 'zip' });
+    });
+
+    it('leaves PDF actions and forms to the virus scan', async () => {
+      for (const marker of ['/JavaScript', '/JS', '/Launch', '/OpenAction', '/AcroForm']) {
+        const result = await guardFile('resume.pdf', 'application/pdf', Buffer.concat([pdf, Buffer.from(`${marker} (x)`)]));
+        expect(result).toMatchObject({ ok: true, kind: 'pdf' });
+      }
+    });
+
+    it('inspectZip still refuses programs by default; post attachments opt out', async () => {
+      const zip = await makeZip({ 'payload.exe': 'MZ...' });
+      expect(await inspectZip(bufferSource(zip))).toMatchObject({ ok: false });
+      expect(await inspectZip(bufferSource(zip), { refuseDangerousExtensions: false })).toMatchObject({ ok: true });
+      // Structure is judged either way: a name that escapes its folder.
+      const slip = await makeZip({ '../escape.txt': 'nope' });
+      expect(await inspectZip(bufferSource(slip), { refuseDangerousExtensions: false })).toMatchObject({ ok: false });
+    });
+
+    it('still refuses PHP code hidden inside a picture', async () => {
+      const result = await guardFile('shell.png', 'image/png', Buffer.concat([png, Buffer.from('<?php system(1); ?>')]));
+      expect(result).toMatchObject({ ok: false, code: 'hostile-payload' });
     });
 
     it('refuses an archive whose file name escapes its folder', async () => {

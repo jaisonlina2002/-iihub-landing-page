@@ -102,9 +102,12 @@ describe('attachment policy', () => {
       await refusedCsv('data.csv', 'text/csv', EXE);
     });
 
-    it('refuses a CSV carrying script code', async () => {
-      await refusedCsv('data.csv', 'text/csv', Buffer.from('a,b\n<script>alert(1)</script>,2\n'));
-      await refusedCsv('data.csv', 'text/csv', Buffer.from('a,b\n<?php echo 1; ?>,2\n'));
+    it('accepts a CSV whose cells hold code-like text: the virus scan judges it', async () => {
+      for (const text of ['a,b\n<script>alert(1)</script>,2\n', 'a,b\n<?php echo 1; ?>,2\n']) {
+        await expect(inspectUpload(await upload('data.csv', 'text/csv', Buffer.from(text)))).resolves.toMatchObject({
+          kind: 'csv',
+        });
+      }
     });
 
     it('refuses text that is not named .csv', async () => {
@@ -230,14 +233,24 @@ describe('attachment policy', () => {
     it.each([
       ['PHP code hidden inside a PNG', 'shell.png', MIME.png, () => Buffer.concat([PNG, Buffer.from('<?php system($_GET["c"]); ?>')])],
       ['a script tag hidden inside a JPEG', 'xss.jpg', MIME.jpg, () => Buffer.concat([JPG, Buffer.from('<script>alert(1)</script>')])],
-      ['a PDF carrying an OpenAction', 'evil.pdf', MIME.pdf, () => Buffer.concat([PDF, Buffer.from('/OpenAction (attack)')])],
-      ['a PDF carrying JavaScript', 'evil.pdf', MIME.pdf, () => Buffer.concat([PDF, Buffer.from('/JavaScript (attack)')])],
-    ])('refuses %s', async (_label, name, declared, make) => {
+    ])('refuses %s (pictures keep their marker checks)', async (_label, name, declared, make) => {
       await rejected(
         await upload(name, declared, make()),
         ATTACHMENT_MESSAGES.UNSAFE_CONTENT,
       );
     });
+
+    // Documents are refused only when ClamAV finds malware: Word, Chrome and
+    // LaTeX add /OpenAction, fillable resumes carry /AcroForm, and a byte
+    // search for /JS also matches ordinary font names.
+    it.each(['/OpenAction', '/AcroForm', '/JavaScript', '/JS', '/Launch'])(
+      'accepts a PDF carrying %s and leaves it to the virus scan',
+      async (marker) => {
+        await expect(
+          inspectUpload(await upload('resume.pdf', MIME.pdf, Buffer.concat([PDF, Buffer.from(`${marker} (x)`)]))),
+        ).resolves.toMatchObject({ kind: 'pdf' });
+      },
+    );
 
     it('refuses a file that IS an executable, whatever it is named', async () => {
       // The byte signature decides the type, so an executable can never pose
@@ -261,12 +274,16 @@ describe('attachment policy', () => {
       ).resolves.toMatchObject({ kind: 'webp' });
     });
 
-    it('refuses an archive that carries an executable', async () => {
-      const zip = await zipWith({ 'payload.exe': 'MZ...' });
-      await rejected(
-        await upload('bundle.zip', MIME.zip, zip),
-        ATTACHMENT_MESSAGES.UNSAFE_ARCHIVE,
-      );
+    it('accepts an archive with scripts or programs inside and leaves it to the virus scan', async () => {
+      // A data export (an X/Twitter archive ships .js and .html) or a code
+      // project: refused only if ClamAV finds malware in it.
+      const zip = await zipWith({
+        'Your archive.html': '<html><script src="data/tweets.js"></script></html>',
+        'data/tweets.js': 'window.YTD = {}',
+        'tools/setup.exe': 'MZ...',
+        'src/build.sh': 'echo hi',
+      });
+      await expect(inspectUpload(await upload('export.zip', MIME.zip, zip))).resolves.toMatchObject({ kind: 'zip' });
     });
 
     it('refuses an archive whose file name escapes its folder', async () => {

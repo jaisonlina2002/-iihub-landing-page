@@ -40,6 +40,10 @@ import {
  *                   carries are judged too: an executable or a script inside
  *                   an archive is refused, a name that escapes its folder is
  *                   refused, and an archive that expands absurdly is refused;
+ *                   (rules with scannerJudgesContent - post attachments -
+ *                   skip the payload and archive-content refusals for
+ *                   documents and leave them to ClamAV; structure is still
+ *                   checked);
  *  - empty:         zero-byte or all-null payloads are refused.
  *
  * This module has no dependency on a framework: the attachment controller and
@@ -59,7 +63,21 @@ export interface UploadRules {
    * When enabled, the declared type must agree with the detected bytes.
    */
   requireDeclaredTypeMatch?: boolean;
+  /**
+   * Documents (PDF, Office, ZIP, CSV) are judged by the malware scanner, not
+   * by byte markers: a PDF action, a script tag, or a script or program
+   * inside an archive is not a refusal here, because ordinary files carry
+   * them (Word and Chrome add /OpenAction, forms add /AcroForm, data exports
+   * ship .js). Every upload is scanned by ClamAV before anyone can download
+   * it, and an infected file is never served. Structure is still checked:
+   * type against content, size, archive bombs, names that escape their
+   * folder. Images keep their marker checks.
+   */
+  scannerJudgesContent?: boolean;
 }
+
+/** Kinds `scannerJudgesContent` hands to the scanner instead of byte markers. */
+const SCANNER_JUDGED_KINDS: ReadonlySet<string> = new Set(['pdf', 'docx', 'pptx', 'xlsx', 'zip', 'csv']);
 
 export interface AllowedType {
   /** The MIME type the API will serve the file as. */
@@ -390,6 +408,9 @@ export const ATTACHMENT_GUARD_RULES: UploadRules = {
   allowedTypes: ATTACHMENT_TYPES,
   // The name and the type the client sent must agree with the bytes.
   requireDeclaredTypeMatch: true,
+  // Documents are refused only when ClamAV finds malware (26 Nov 2026):
+  // byte markers refused honest resumes, forms and data exports.
+  scannerJudgesContent: true,
 };
 
 /**
@@ -477,7 +498,11 @@ export class UploadGuard {
       );
     }
 
-    for (const hostile of type.hostileSignatures ?? []) {
+    // Documents under scannerJudgesContent: no byte-marker refusals; ClamAV
+    // judges the content before the file is ever served.
+    const markersApply = !(this.rules.scannerJudgesContent && SCANNER_JUDGED_KINDS.has(type.kind));
+
+    for (const hostile of markersApply ? (type.hostileSignatures ?? []) : []) {
       if (await sourceContains(source, hostile)) {
         const pdfMarker = type.kind === 'pdf'
           ? PDF_MARKERS.find((marker) => marker.bytes.equals(Buffer.from(hostile)))?.name
@@ -489,7 +514,7 @@ export class UploadGuard {
       }
     }
 
-    for (const guarded of type.verifiedSignatures ?? []) {
+    for (const guarded of markersApply ? (type.verifiedSignatures ?? []) : []) {
       if (!(await sourceContains(source, guarded.bytes))) continue;
       // Bounded by maxBytes, checked above.
       const whole = await source.read(0, size);
@@ -518,11 +543,15 @@ export class UploadGuard {
   /**
    * Reads the archive's directory and judges what it carries: an executable
    * or a script inside is refused, a name that escapes its folder is refused,
-   * and an archive that expands absurdly is refused.
+   * and an archive that expands absurdly is refused. Under
+   * scannerJudgesContent only the structure is judged here; what the entries
+   * contain is left to the malware scanner.
    */
   private async inspectArchive(source: ByteSource): Promise<string | null> {
-    const inspection = await inspectZip(source);
+    const scannerJudges = this.rules.scannerJudgesContent === true;
+    const inspection = await inspectZip(source, { refuseDangerousExtensions: !scannerJudges });
     if (!inspection.ok) return inspection.reason ?? 'The archive could not be read.';
+    if (scannerJudges) return null;
 
     for (const entry of inspection.entries) {
       if (!isTextEntry(entry.name)) continue;
