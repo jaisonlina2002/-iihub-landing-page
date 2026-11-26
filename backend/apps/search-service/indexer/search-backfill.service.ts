@@ -14,7 +14,7 @@ import {
   buildPostDocument,
   type SearchDocument,
 } from '../index/search-documents';
-import { SEARCH_INDEX_DEFINITIONS, SEARCH_INDEX_KINDS, SEARCH_INDEX_VERSION, searchIndexName } from '../index/search-indices';
+import { SEARCH_INDEX_DEFINITIONS, SEARCH_INDEX_KINDS, SEARCH_INDEX_VERSION, searchAlias, searchIndexName } from '../index/search-indices';
 
 export const SEARCH_BACKFILL_BATCH = 200;
 const BACKFILL_LOCK_KEY = 72101122; // fixed advisory lock key
@@ -182,7 +182,9 @@ export class SearchBackfillService implements OnApplicationBootstrap {
 
   private async ensureIndices(): Promise<void> {
     for (const kind of SEARCH_INDEX_KINDS) {
-      await this.client.ensureIndex(searchIndexName(kind, this.client.indexPrefix), SEARCH_INDEX_DEFINITIONS[kind]);
+      const index = searchIndexName(kind, this.client.indexPrefix);
+      await this.client.ensureIndex(index, SEARCH_INDEX_DEFINITIONS[kind]);
+      await this.client.ensureAlias(searchAlias(kind, this.client.indexPrefix), index);
     }
   }
 

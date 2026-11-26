@@ -14,8 +14,10 @@
  *   documents/post-documents/<ab>/<cd>/<id>                       private only
  *   documents/resumes/<ab>/<cd>/<id>                              private only
  *   documents/org-logo-files/<ab>/<cd>/<id>                       private only
- *   system/ingest/...                                             uploads waiting for the scan (RAM disk)
+ *   system/ingest/...                                             uploads waiting for the scan (never served)
  *   system/evidence/<case_id>/<id>                                held for a legal request
+ *   system/infected/images/<ab>/<cd>/<id>                         raw upload ClamAV found infected:
+ *                                                                 kept 60 days as evidence, never served
  *   system/tmp/
  *
  * Only the display/ sub-folders (and link-previews/) are ever served by the
@@ -132,6 +134,11 @@ export function publicVariantPrefix(purpose: ImagePurpose, id: string): string {
   return `images/${imageFolder(purpose)}/display/${shard(id)}/${id}/`;
 }
 
+/** The raw upload of an image ClamAV found infected (evidence, 60 days, private). */
+export function infectedImagePath(id: string): string {
+  return `system/infected/images/${shard(id)}/${id}`;
+}
+
 export function evidencePath(caseId: string, id: string): string {
   return `system/evidence/${requireUuid(caseId, 'case id')}/${requireUuid(id, 'id')}`;
 }
@@ -171,6 +178,7 @@ export const MEDIA_PATH_PATTERN = new RegExp(
     `^images/(${IMAGES})/display/${SHARD}/${UUID}/[1-9][0-9]{0,6}/(${WIDTHS})\\.webp$`,
     `^documents/(${DOCS})/${SHARD}/${UUID}$`,
     `^system/evidence/${UUID}/${UUID}$`,
+    `^system/infected/images/${SHARD}/${UUID}$`,
   ].join('|'),
 );
 

@@ -1,5 +1,5 @@
 import { HttpException } from '@nestjs/common';
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { Prisma } from '../../../libs/database/generated/prisma/client';
 import type { PrismaService } from '../../../libs/database/postgres/prisma.service';
@@ -24,10 +24,16 @@ describe('ProfileService', () => {
     jest.fn<(...args: unknown[]) => Promise<unknown>>();
   const educationCreateMany =
     jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const educationFindMany = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const educationUpdateMany = jest.fn<(...args: unknown[]) => Promise<unknown>>();
   const employmentDeleteMany =
     jest.fn<(...args: unknown[]) => Promise<unknown>>();
   const employmentCreateMany =
     jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const employmentFindMany = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const employmentUpdateMany = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const resumeImportFindFirst = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+  const lockUser = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
   const prisma = {
     user: {
@@ -38,22 +44,36 @@ describe('ProfileService', () => {
     userEducation: {
       deleteMany: educationDeleteMany,
       createMany: educationCreateMany,
+      findMany: educationFindMany,
+      updateMany: educationUpdateMany,
     },
     userEmployment: {
       deleteMany: employmentDeleteMany,
       createMany: employmentCreateMany,
+      findMany: employmentFindMany,
+      updateMany: employmentUpdateMany,
+    },
+    resumeImport: {
+      findFirst: resumeImportFindFirst,
     },
     $transaction: jest.fn<
       (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown>
     >(async (fn) =>
       fn({
+        $queryRaw: lockUser,
+        user: { update: userUpdate, findUnique: userFindUnique },
+        resumeImport: { findFirst: resumeImportFindFirst },
         userEducation: {
           deleteMany: educationDeleteMany,
           createMany: educationCreateMany,
+          findMany: educationFindMany,
+          updateMany: educationUpdateMany,
         },
         userEmployment: {
           deleteMany: employmentDeleteMany,
           createMany: employmentCreateMany,
+          findMany: employmentFindMany,
+          updateMany: employmentUpdateMany,
         },
       }),
     ),
@@ -99,6 +119,12 @@ describe('ProfileService', () => {
     educationCreateMany.mockResolvedValue({ count: 0 });
     employmentDeleteMany.mockResolvedValue({ count: 0 });
     employmentCreateMany.mockResolvedValue({ count: 0 });
+    educationFindMany.mockResolvedValue([]);
+    employmentFindMany.mockResolvedValue([]);
+    resumeImportFindFirst.mockResolvedValue(null);
+    educationUpdateMany.mockResolvedValue({ count: 1 });
+    employmentUpdateMany.mockResolvedValue({ count: 1 });
+    lockUser.mockResolvedValue([]);
   });
 
   afterAll(() => {
@@ -205,6 +231,118 @@ describe('ProfileService', () => {
   });
 
   describe('saveStep2 blocks', () => {
+    it('appends resume entries without deleting or updating existing rows', async () => {
+      educationFindMany.mockResolvedValue([{ institutionName: 'Existing', startYear: 2020 }]);
+      employmentFindMany.mockResolvedValue([{ organisationName: 'Acme', title: 'Engineer', startYear: 2021 }]);
+      await service.saveStep2(USER_ID, {
+        preserveIds: true, appendOnly: true,
+        education: [{ institution: 'New College', level: 'master' }],
+        experience: [{ organisation: 'New Employer', title: 'Intern' }],
+      });
+      expect(lockUser).toHaveBeenCalledTimes(1);
+      expect(educationDeleteMany).not.toHaveBeenCalled();
+      expect(employmentDeleteMany).not.toHaveBeenCalled();
+      expect(educationUpdateMany).not.toHaveBeenCalled();
+      expect(employmentUpdateMany).not.toHaveBeenCalled();
+      expect(educationCreateMany).toHaveBeenCalledTimes(1);
+      expect(employmentCreateMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects duplicate or over-limit append requests', async () => {
+      educationFindMany.mockResolvedValue([{ institutionName: 'Existing College', startYear: 2020 }]);
+      await expect(service.saveStep2(USER_ID, {
+        appendOnly: true,
+        education: [{ institution: ' existing   college ', level: 'bachelor', startYear: 2020 }],
+      })).rejects.toMatchObject({ status: 409 });
+      expect(educationCreateMany).not.toHaveBeenCalled();
+      educationFindMany.mockResolvedValue(Array.from({ length: 10 }, (_, index) => ({ institutionName: `College ${index}`, startYear: null })));
+      await expect(service.saveStep2(USER_ID, {
+        appendOnly: true,
+        education: [{ institution: 'New', level: 'bachelor' }],
+      })).rejects.toMatchObject({ status: 409 });
+      expect(educationDeleteMany).not.toHaveBeenCalled();
+      expect(educationCreateMany).not.toHaveBeenCalled();
+    });
+
+    it('rejects duplicate employment entries and attempts to append existing IDs', async () => {
+      employmentFindMany.mockResolvedValue([{ organisationName: 'Acme', title: 'Engineer', startYear: 2020 }]);
+      await expect(service.saveStep2(USER_ID, {
+        appendOnly: true,
+        experience: [{ organisation: 'ACME', title: ' engineer ', startYear: 2020 }],
+      })).rejects.toMatchObject({ status: 409 });
+      await expect(service.saveStep2(USER_ID, {
+        appendOnly: true,
+        experience: [{ id: 'existing', organisation: 'Acme', title: 'Engineer' }],
+      })).rejects.toMatchObject({ status: 400 });
+      expect(employmentDeleteMany).not.toHaveBeenCalled();
+      expect(employmentCreateMany).not.toHaveBeenCalled();
+    });
+
+    it('preserves selected row identities and verification when their institutions are unchanged', async () => {
+      educationFindMany.mockResolvedValue([{ id: 'edu-1', institutionName: 'College', institutionId: null }]);
+      employmentFindMany.mockResolvedValue([{ id: 'job-1', organisationName: 'Acme', organizationId: null, institutionId: null }]);
+      await service.saveStep2(USER_ID, {
+        preserveIds: true,
+        education: [{ id: 'edu-1', institution: 'College', level: 'bachelor' }, { institution: 'New', level: 'master' }],
+        experience: [{ id: 'job-1', organisation: 'Acme', title: 'Engineer' }],
+      });
+
+      expect(educationDeleteMany).toHaveBeenCalledWith({
+        where: { userId: USER_ID, reviewState: 'active', OR: [{ source: 'manual' }], id: { notIn: ['edu-1'] } },
+      });
+      expect(employmentDeleteMany).toHaveBeenCalledWith({
+        where: { userId: USER_ID, reviewState: 'active', OR: [{ source: 'manual' }], id: { notIn: ['job-1'] } },
+      });
+      expect(educationUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ id: 'edu-1', userId: USER_ID }),
+        data: expect.not.objectContaining({ verifiedAt: null }),
+      }));
+      expect(employmentUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ id: 'job-1', userId: USER_ID }),
+        data: expect.not.objectContaining({ verifiedAt: null }),
+      }));
+      expect(educationCreateMany).toHaveBeenCalledWith({ data: [expect.objectContaining({ institutionName: 'New' })] });
+      expect(employmentCreateMany).not.toHaveBeenCalled();
+    });
+
+    it('clears verification when an institution or employer changes', async () => {
+      educationFindMany.mockResolvedValue([{ id: 'edu-1', institutionName: 'College', institutionId: null }]);
+      employmentFindMany.mockResolvedValue([{ id: 'job-1', organisationName: 'Acme', organizationId: null, institutionId: null }]);
+      await service.saveStep2(USER_ID, {
+        preserveIds: true,
+        education: [{ id: 'edu-1', institution: 'Other', level: 'bachelor' }],
+        experience: [{ id: 'job-1', organisation: 'Other', title: 'Engineer' }],
+      });
+      expect(educationUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ verifiedAt: null, verifiedEmailHash: null }),
+      }));
+      expect(employmentUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ verifiedAt: null, verifiedEmailHash: null }),
+      }));
+    });
+
+    it('rejects duplicate or non-owned identifiers', async () => {
+      await expect(service.saveStep2(USER_ID, {
+        preserveIds: true,
+        education: [{ id: 'edu-1', institution: 'A', level: 'bachelor' }, { id: 'edu-1', institution: 'B', level: 'master' }],
+      })).rejects.toMatchObject({ status: 400 });
+      expect(educationDeleteMany).not.toHaveBeenCalled();
+      await expect(service.saveStep2(USER_ID, {
+        preserveIds: true,
+        experience: [{ id: 'other-user-job', organisation: 'Acme', title: 'Engineer' }],
+      })).rejects.toMatchObject({ status: 409 });
+      expect(employmentDeleteMany).not.toHaveBeenCalled();
+    });
+
+    it('rejects an entry changed concurrently instead of applying stale verification', async () => {
+      educationFindMany.mockResolvedValue([{ id: 'edu-1', institutionName: 'College', institutionId: null }]);
+      educationUpdateMany.mockResolvedValue({ count: 0 });
+      await expect(service.saveStep2(USER_ID, {
+        preserveIds: true,
+        education: [{ id: 'edu-1', institution: 'College', level: 'bachelor' }],
+      })).rejects.toMatchObject({ status: 409 });
+    });
+
     it('replaces only the blocks that are present', async () => {
       await service.saveStep2(USER_ID, {
         education: [
@@ -219,7 +357,7 @@ describe('ProfileService', () => {
       });
 
       expect(educationDeleteMany).toHaveBeenCalledWith({
-        where: { userId: USER_ID },
+        where: { userId: USER_ID, reviewState: 'active', OR: [{ source: 'manual' }] },
       });
       expect(educationCreateMany).toHaveBeenCalledWith({
         data: [
@@ -246,7 +384,7 @@ describe('ProfileService', () => {
 
       expect(educationDeleteMany).not.toHaveBeenCalled();
       expect(employmentDeleteMany).toHaveBeenCalledWith({
-        where: { userId: USER_ID },
+        where: { userId: USER_ID, reviewState: 'active', OR: [{ source: 'manual' }] },
       });
       expect(employmentCreateMany).not.toHaveBeenCalled();
     });
@@ -724,7 +862,7 @@ describe('ProfileService', () => {
         ],
       });
 
-      await expect(service.getSetup(USER_ID)).resolves.toEqual({
+      await expect(service.getSetup(USER_ID)).resolves.toMatchObject({
         username: 'asha.k',
         location: 'Kochi',
         dateOfBirth: '2001-05-14',
@@ -733,6 +871,7 @@ describe('ProfileService', () => {
         personas: ['student'],
         education: [
           {
+            id: 'e1',
             institution: 'IITM',
             page: null,
             level: 'bachelor',
@@ -744,6 +883,7 @@ describe('ProfileService', () => {
         ],
         experience: [
           {
+            id: 'x1',
             organisation: 'Acme',
             page: null,
             title: 'Engineer',
@@ -811,6 +951,72 @@ describe('ProfileService', () => {
       await expect(service.getSetup(USER_ID)).rejects.toBeInstanceOf(
         HttpException,
       );
+    });
+  });
+
+  describe('resume review of replaced values', () => {
+    const IMPORT_ID = '11111111-1111-4111-8111-111111111111';
+    const lastUpdateData = (): Record<string, unknown> => {
+      const calls = userUpdate.mock.calls;
+      const last = calls[calls.length - 1];
+      if (!last) return {};
+      return ((last[0] as { data?: Record<string, unknown> }).data ?? {}) as Record<string, unknown>;
+    };
+    const replacedUser = () => freshUser({
+      id: USER_ID,
+      bio: 'Correct resume summary',
+      location: 'Trichy, Tamil Nadu',
+      socialLinks: { linkedin: 'https://linkedin.com/in/jaison-abishek' },
+      skills: ['Power BI', 'SQL'],
+      resumeFieldSources: {
+        bio: IMPORT_ID,
+        location: IMPORT_ID,
+        linkedin: IMPORT_ID,
+        skills: IMPORT_ID,
+      },
+      legacyReview: {
+        bio: { value: 'Old wrong summary', reason: 'legacy', importId: null },
+        location: { value: 'Trichy, India', reason: 'legacy', importId: null },
+        linkedin: { value: 'https://linkedin.com/in/mdsarjun2004', reason: 'legacy', importId: null },
+        skills: { value: ['TypeScript', 'Go'], reason: 'legacy', importId: null },
+      },
+    });
+
+    it('shows the preserved old value in review, not the current resume value', async () => {
+      userFindUnique.mockResolvedValue(replacedUser());
+      resumeImportFindFirst.mockResolvedValue({ id: IMPORT_ID, applied: {} });
+      const review = await service.getResumeReview(USER_ID) as {
+        fields: { field: string; value: unknown }[];
+      };
+      expect(review.fields.find((field) => field.field === 'about')?.value).toBe('Old wrong summary');
+      expect(review.fields.find((field) => field.field === 'skills')?.value).toEqual(['TypeScript', 'Go']);
+    });
+
+    it('still displays the current resume value on setup while the old value is in review', async () => {
+      userFindUnique.mockResolvedValue(replacedUser());
+      resumeImportFindFirst.mockResolvedValue({ id: IMPORT_ID });
+      const setup = await service.getSetup(USER_ID) as { about: string; skills: string[] };
+      expect(setup.about).toBe('Correct resume summary');
+      expect(setup.skills).toEqual(['Power BI', 'SQL']);
+    });
+
+    it('restores the old value when the owner keeps it', async () => {
+      userFindUnique.mockResolvedValue(replacedUser());
+      resumeImportFindFirst.mockResolvedValue({ id: IMPORT_ID });
+      await service.applyResumeReview(USER_ID, { action: 'keep', fields: ['about'] });
+      const data = lastUpdateData();
+      expect(data.bio).toBe('Old wrong summary');
+      expect(data.legacyReview).toEqual({ location: expect.any(Object), linkedin: expect.any(Object), skills: expect.any(Object) });
+      expect(data.resumeFieldSources).not.toHaveProperty('bio');
+    });
+
+    it('keeps the current resume value when the owner discards the old one', async () => {
+      userFindUnique.mockResolvedValue(replacedUser());
+      resumeImportFindFirst.mockResolvedValue({ id: IMPORT_ID });
+      await service.applyResumeReview(USER_ID, { action: 'discard', confirm: true, fields: ['about'] });
+      const data = lastUpdateData();
+      expect(data).not.toHaveProperty('bio');
+      expect(data.legacyReview).not.toHaveProperty('bio');
     });
   });
 

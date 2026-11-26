@@ -10,6 +10,7 @@ const sendConnectionRequest = jest.fn();
 const withdrawConnection = jest.fn();
 const acceptConnection = jest.fn();
 const declineConnection = jest.fn();
+const removeConnection = jest.fn();
 const fetchHowMetContext = jest.fn();
 const ZOHO = '11111111-1111-4111-8111-111111111111';
 const matched = {
@@ -28,13 +29,14 @@ jest.mock('@/features/relationship/api/network', () => ({
   WITHDRAW_COOLDOWN_DAYS: 7,
   acceptConnection: (...a: unknown[]) => acceptConnection(...a),
   declineConnection: (...a: unknown[]) => declineConnection(...a),
+  removeConnection: (...a: unknown[]) => removeConnection(...a),
   fetchHowMetContext: (...a: unknown[]) => fetchHowMetContext(...a),
   HOW_MET_OTHER_MAX: 100,
 }));
 
 describe('ConnectButton', () => {
   beforeEach(() => {
-    [fetchRelationshipStatus, sendConnectionRequest, withdrawConnection, acceptConnection, declineConnection, fetchHowMetContext].forEach(
+    [fetchRelationshipStatus, sendConnectionRequest, withdrawConnection, acceptConnection, declineConnection, removeConnection, fetchHowMetContext].forEach(
       (fn) => fn.mockReset(),
     );
     // No "How do you know them?" step unless a test sets one.
@@ -127,6 +129,14 @@ describe('ConnectButton', () => {
     expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
   });
 
+  it('draws the connected-only action beside Connected', async () => {
+    fetchRelationshipStatus.mockResolvedValue({ state: 'connected', id: 'c1' });
+    render(
+      <ConnectButton userId="u1" name="Priya" removeOnClick connectedAction={<button type="button">Message Priya</button>} />,
+    );
+    expect(await screen.findByRole('button', { name: 'Message Priya' })).toBeInTheDocument();
+  });
+
   it('lets the receiver accept and shows Connected', async () => {
     fetchRelationshipStatus.mockResolvedValue({ state: 'incoming', id: 'c9' });
     acceptConnection.mockResolvedValue({});
@@ -135,6 +145,20 @@ describe('ConnectButton', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Accept' }));
     expect(acceptConnection).toHaveBeenCalledWith('c9');
     expect(await screen.findByText('Connected')).toBeInTheDocument();
+  });
+
+  it('removes directly from Connected on a feed card, with no extra three-dot menu', async () => {
+    fetchRelationshipStatus.mockResolvedValue({ state: 'connected', id: 'c1' });
+    removeConnection.mockResolvedValue(undefined);
+    render(<ConnectButton userId="u1" name="Priya" removeOnClick />);
+
+    await userEvent.click(await screen.findByRole('button', { name: /Connected/ }));
+    expect(await screen.findByRole('alertdialog', { name: 'Remove connection' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /More options for your connection/ })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(removeConnection).toHaveBeenCalledWith('u1');
+    expect(await screen.findByRole('button', { name: 'Connect' })).toBeInTheDocument();
   });
 
   it('shows the server message when a request is refused', async () => {

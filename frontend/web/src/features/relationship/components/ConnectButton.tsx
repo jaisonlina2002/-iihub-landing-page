@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Check, Clock3, Loader2, Undo2, UserCheck, UserMinus, UserPlus, X } from 'lucide-react';
 
 import MoreMenu, { type MoreMenuItem } from '../../../shared/ui/MoreMenu';
@@ -26,7 +26,7 @@ import HowMetCard from './HowMetCard';
 const FOCUS =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 const SIZE = {
-  sm: { box: 'min-h-[32px] px-3 text-[12px] gap-1', icon: 'h-3.5 w-3.5 shrink-0' },
+  sm: { box: 'min-h-[44px] px-3 text-[12px] gap-1 sm:min-h-[32px]', icon: 'h-3.5 w-3.5 shrink-0' },
   md: { box: 'min-h-[36px] px-4 text-[13px] gap-1.5', icon: 'h-4 w-4 shrink-0' },
 } as const;
 const BASE = `inline-flex cursor-pointer items-center justify-center rounded-full font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS}`;
@@ -58,6 +58,13 @@ type ConnectButtonProps = {
    * connection menu, so the row never shows two "⋯" buttons.
    */
   menuItems?: MoreMenuItem[];
+  /**
+   * On a feed card: tapping "Connected" opens the remove confirmation directly,
+   * so no second three-dot menu is added beside the post's own menu.
+   */
+  removeOnClick?: boolean;
+  /** Extra action drawn only while connected (e.g. Message on a feed card). */
+  connectedAction?: ReactNode;
 };
 
 /** Organisations and institutions do not connect with people: no button for them. */
@@ -89,6 +96,8 @@ function PersonConnectButton({
   stretch = false,
   size = 'md',
   menuItems = [],
+  removeOnClick = false,
+  connectedAction,
 }: ConnectButtonProps) {
   const ICON = SIZE[size].icon;
   const box = SIZE[size].box;
@@ -329,7 +338,24 @@ function PersonConnectButton({
           </>
         ) : null}
 
-        {status.state === 'connected' && !confirmRemove ? (
+        {status.state === 'connected' && !confirmRemove && removeOnClick ? (
+          // A feed card has its own "..." menu for Edit/Delete, so the
+          // connection is removed by tapping this control itself.
+          <button
+            type="button"
+            aria-pressed="true"
+            disabled={busy !== null}
+            className={`motion-state ${STATUS} ${box} ${grow} cursor-pointer justify-center bg-success-soft text-success`}
+            onClick={() => setConfirmRemove(true)}
+          >
+            <UserCheck className={ICON} strokeWidth={2.2} aria-hidden="true" />
+            Connected
+          </button>
+        ) : null}
+
+        {status.state === 'connected' && !confirmRemove ? connectedAction : null}
+
+        {status.state === 'connected' && !confirmRemove && !removeOnClick ? (
           <>
             <span className={`motion-state ${STATUS} ${box} ${grow} justify-center bg-success-soft text-success`}>
               <UserCheck className={ICON} strokeWidth={2.2} aria-hidden="true" />

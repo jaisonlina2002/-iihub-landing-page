@@ -10,7 +10,7 @@ import { HealthController } from './health/health.controller';
 import { HealthService } from './health/health.service';
 import { AuthModule } from '../identity-service/auth/auth.module';
 import { OrganisationModule } from '../organization-service/organisation/organisation.module';
-import { PlatformModule } from '../admin-service/platform/platform.module';
+import { PlatformAdminModule } from '../admin-service/platform-admin/platform-admin.module';
 import { AccountModule } from '../identity-service/account/account.module';
 import { AcademicModule } from '../organization-service/academic/academic.module';
 import { LogoModule } from '../organization-service/logo/logo.module';
@@ -25,6 +25,7 @@ import { PostsModule } from '../feed-service/posts/posts.module';
 import { AlertsModule } from '../notification-service/alerts/alerts.module';
 import { PeopleModule } from '../profile-service/people/people.module';
 import { RelationshipsModule } from '../relationship-service/relationships/relationships.module';
+import { MessagingModule } from '../messaging-service/messaging/messaging.module';
 import { RedisModule } from '../../libs/cache/redis.module';
 import { RateLimitModule } from '../../libs/rate-limit/rate-limit.module';
 import { EventsModule } from '../../libs/events/events.module';
@@ -70,13 +71,14 @@ const observeModule = observeEnabled
     AssociationsModule,
     PostsModule,
     OrganisationModule,
-    PlatformModule,
+    PlatformAdminModule,
     PostModule,
     MediaStoreModule,
     AccountModule,
     NotificationsModule,
     AlertsModule,
     RelationshipsModule,
+    MessagingModule,
     PeopleModule,
     AcademicModule,
     LogoModule,

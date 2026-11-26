@@ -23,9 +23,12 @@
 #     between jobs only the GitHub listener (~150 MB) waits for work.
 #   - firewall: the account cannot reach Docker or private networks, where the
 #     site's databases and API listen.
-#   - before and after every job EVERYTHING it stored is deleted (containers,
-#     images, build cache, checkout, tool downloads): the area is empty between
-#     jobs and every job starts like a fresh GitHub machine.
+#   - before and after every job, what it stored is deleted: containers,
+#     volumes, networks, build cache, checkout and every image except the
+#     public base images in KEEP_IMAGES. Kept between jobs (26 Nov 2026; the
+#     23 Nov "keep nothing" rule cost ~2.5 min per run in downloads): those
+#     images (~2.6 GB) and the tool folder $AREA/toolcache (Node, gitleaks).
+#     Both hold only public downloads, never test data or personal data.
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "Run as root." >&2; exit 1; }
 
@@ -35,6 +38,11 @@ AREA=/srv/runner
 AREA_SIZE=40G
 CPU_QUOTA=200%
 MEM_MAX=7G
+# The only images kept between jobs: the public base images CI starts on every
+# run (test databases, gateway check). Everything else, including the app
+# images a deploy builds, is deleted after each job. Keep in step with the
+# images in .github/workflows/ci.yml and the gateway image in docker-compose.yml.
+KEEP_IMAGES="postgres:16-alpine redis:7-alpine mongo:7 node:22-alpine apache/apisix:3.20.0-debian curlimages/curl:8.11.1"
 
 if [[ "${1:-}" == "start" ]]; then
   U=$(id -u "$RUNNER_USER")
@@ -48,6 +56,11 @@ fi
 export DEBIAN_FRONTEND=noninteractive
 # postgresql-client: the backend tests call psql, as GitHub-hosted machines provide it.
 apt-get install -y -qq uidmap slirp4netns dbus-user-session curl python3 postgresql-client >/dev/null
+# Chromium's libraries for the Playwright staging smoke (playwright-smoke.yml);
+# Playwright downloads the browser itself per run, without root.
+apt-get install -y -qq --no-install-recommends libnss3 libnspr4 libatk1.0-0t64 libatk-bridge2.0-0t64 \
+  libcups2t64 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 \
+  libcairo2 libasound2t64 libatspi2.0-0t64 libxshmfence1 fonts-liberation fonts-noto-color-emoji >/dev/null
 
 echo "== account"
 id "$RUNNER_USER" >/dev/null 2>&1 || adduser --disabled-password --gecos "" "$RUNNER_USER" >/dev/null
@@ -73,6 +86,9 @@ fstrim "$AREA" || true   # give back what earlier jobs left allocated
 chown "$RUNNER_USER:$RUNNER_USER" "$AREA"; chmod 750 "$AREA"
 install -d -o "$RUNNER_USER" -g "$RUNNER_USER" -m 700 "$AREA/docker" "$AREA/work"
 install -d -o "$RUNNER_USER" -g "$RUNNER_USER" -m 750 "$AREA/hooks" "$AREA/actions-runner"
+# Node, gitleaks and Trivy downloads live here and survive between jobs, so
+# setup-node does not re-download Node (~21-30 s) on every run.
+install -d -o "$RUNNER_USER" -g "$RUNNER_USER" -m 750 "$AREA/toolcache"
 
 echo "== CPU and memory limits"
 install -d "/etc/systemd/system/user-$U.slice.d"
@@ -152,22 +168,25 @@ fi
 echo "== job hooks: Docker on for the job, clean-up, Docker off after"
 cat > "$AREA/hooks/clean.sh" <<EOF
 #!/usr/bin/env bash
-# Deletes EVERYTHING a job stored, before and after every job, so the CI area
-# is empty between jobs (decided 23 Nov 2026: nothing kept as a cache). Only
-# this account's own Docker; the site's containers are never touched.
-#   - containers, networks, volumes, ALL images (test databases, app builds)
-#     and the whole build cache. Built app images are already in GHCR.
-#   - "clean.sh end" (after the job only): the job's checkout and the tool
-#     downloads (Node, gitleaks). Not at job start: by then the runner has
-#     already downloaded the job's actions into the work folder. _temp stays:
+# Deletes what a job created, before and after every job. Only this account's
+# own Docker; the site's containers are never touched.
+#   - containers, networks, volumes and the build cache.
+#   - the small set of pre-pulled base images is KEPT (postgres, redis, mongo,
+#     node, apisix, curl) so a run does not spend ~19 s pulling them again.
+#   - the Node/tool cache in $AREA/toolcache is KEPT (Runner.TOOL_CACHE).
+#   - "clean.sh end" (after the job only): the job's checkout. _temp stays:
 #     it holds the step summaries (GITHUB_STEP_SUMMARY), which the runner
 #     uploads only after this hook, and the runner empties it itself at the
 #     start of every job.
-# Cost: each job downloads its images and tools again (about 1 minute), and
-# deploy builds start without a layer cache.
 export DOCKER_HOST=unix:///run/user/$U/docker.sock
 docker ps -aq | xargs -r docker rm -f >/dev/null 2>&1 || true
-docker system prune -af --volumes >/dev/null 2>&1 || true
+docker network prune -f >/dev/null 2>&1 || true
+docker volume prune -f >/dev/null 2>&1 || true
+# Every image that is not on the keep list goes (app builds, anything a job pulled).
+docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' | while read -r ref id; do
+  case " $KEEP_IMAGES " in *" \$ref "*) ;; *) docker rmi -f "\$id" >/dev/null 2>&1 || true ;; esac
+done
+docker image prune -f >/dev/null 2>&1 || true
 docker builder prune -af >/dev/null 2>&1 || true
 if [ "\${1:-}" = end ]; then
   cd / && find $AREA/work -mindepth 1 -maxdepth 1 ! -name '_PipelineMapping' ! -name '_temp' -exec rm -rf {} + 2>/dev/null || true
@@ -195,10 +214,19 @@ EOF
 chown "$RUNNER_USER:$RUNNER_USER" "$AREA/hooks/"*.sh; chmod 750 "$AREA/hooks/"*.sh
 cat > "$D/.env" <<EOF
 DOCKER_HOST=unix:///run/user/$U/docker.sock
+RUNNER_TOOL_CACHE=$AREA/toolcache
 ACTIONS_RUNNER_HOOK_JOB_STARTED=$AREA/hooks/job-start.sh
 ACTIONS_RUNNER_HOOK_JOB_COMPLETED=$AREA/hooks/job-end.sh
 EOF
 chown "$RUNNER_USER:$RUNNER_USER" "$D/.env"
+
+echo "== base images (pulled once, then kept between jobs)"
+$R systemctl --user start docker.service
+for i in $(seq 1 60); do $R docker info >/dev/null 2>&1 && break; sleep 1; done
+for image in $KEEP_IMAGES; do
+  $R docker pull "$image" >/dev/null
+done
+$R systemctl --user stop docker.service
 
 echo "== service (inside the account's limits)"
 install -d -o "$RUNNER_USER" -g "$RUNNER_USER" "/home/$RUNNER_USER/.config/systemd/user"

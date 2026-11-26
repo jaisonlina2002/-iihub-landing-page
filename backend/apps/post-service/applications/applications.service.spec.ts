@@ -286,6 +286,17 @@ describe('ApplicationsService', () => {
 
       expect(resume).toMatchObject({ fileName: 'asha.pdf', contentType: 'application/pdf', sizeBytes: 9 });
       expect(Buffer.from(resume.content).toString()).toBe('pdf-bytes');
+      // Every download of someone else's resume is on record: who, whose, which application.
+      expect(audit.logAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorId: ORG_ADMIN,
+          actorType: 'user',
+          action: 'resume_download',
+          entityType: 'user',
+          entityId: 'applicant-1',
+          newValue: { applicationId: 'app-1' },
+        }),
+      );
     });
 
     it('never serves a resume that no malware scanner has cleared', async () => {
@@ -300,6 +311,8 @@ describe('ApplicationsService', () => {
         uploadedAt: new Date('2026-11-01T00:00:00.000Z'),
       });
       await expect(service.resumeFor(ORG_ADMIN, 'app-1')).rejects.toMatchObject({ status: 409 });
+      // Nothing was handed out, so nothing is recorded as downloaded.
+      expect(audit.logAction).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'resume_download' }));
     });
 
     it('answers 404 when the application is not this account’s', async () => {

@@ -130,4 +130,97 @@ describe('PostMedia: whole pictures in the post, documents as the file count lin
     expect(within(screen.getByTestId('post-images')).getAllByRole('img')).toHaveLength(1);
     expect(screen.queryByText(/files? attached/)).toBeNull();
   });
+
+  it('shows a download link for a clean PDF on internship_opening', () => {
+    const post = {
+      ...base,
+      id: 'post-1',
+      postType: 'internship_opening',
+      attachments: [
+        {
+          id: 'att-1',
+          fileName: 'EV_JD.pdf',
+          contentType: 'application/pdf',
+          sizeBytes: 204800,
+          clean: true,
+          access: 'open',
+        },
+      ],
+    } as unknown as FeedPost;
+
+    render(<PostMedia post={post} />);
+
+    expect(screen.getByText('1 file attached')).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: /EV_JD\.pdf/i });
+    expect(link.getAttribute('href')).toMatch(/\/api\/feed\/post-1\/attachments\/att-1\/file$/);
+  });
+
+  it('shows no download link when the attachment is unscanned (clean=false)', () => {
+    const post = {
+      ...base,
+      id: 'post-1',
+      postType: 'internship_opening',
+      attachments: [
+        {
+          id: 'att-2',
+          fileName: 'pending_jd.pdf',
+          contentType: 'application/pdf',
+          sizeBytes: 102400,
+          clean: false,
+          access: 'open',
+        },
+      ],
+    } as unknown as FeedPost;
+
+    render(<PostMedia post={post} />);
+
+    expect(screen.getByText('pending_jd.pdf')).toBeInTheDocument();
+    expect(screen.getByText('Checking file…')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /pending_jd\.pdf/i })).not.toBeInTheDocument();
+  });
+
+  it('does not list document files inline on a workspace post type', () => {
+    const post = {
+      ...base,
+      id: 'post-1',
+      postType: 'ug_stem_project',
+      attachments: [
+        {
+          id: 'att-3',
+          fileName: 'report.pdf',
+          contentType: 'application/pdf',
+          sizeBytes: 512000,
+          clean: true,
+          access: 'open',
+        },
+      ],
+    } as unknown as FeedPost;
+
+    render(<PostMedia post={post} />);
+
+    expect(screen.getByText('1 file attached')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /report\.pdf/i })).not.toBeInTheDocument();
+  });
+
+  it('tells a reader a file is still being checked without linking it', () => {
+    media([doc('d1', 'Report.pdf', 'application/pdf', false)]);
+    expect(screen.getByText('Checking file…')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Checking file/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Report/ })).toBeNull();
+  });
+
+  it('lets the uploader open their own pending file', () => {
+    media([doc('d1', 'Report.pdf', 'application/pdf', false)], { mine: true });
+    const link = screen.getByRole('link', { name: /Checking file… \(only you can open it\)/ });
+    expect(link).toHaveAttribute('href', attachmentUrl('p1', 'd1'));
+  });
+
+  it('shows a failed file only to its author', () => {
+    const failed = { ...doc('d1', 'Report.pdf', 'application/pdf', false), scanStatus: 'failed' as const };
+    const { unmount } = media([failed]);
+    expect(screen.queryByText(/File unavailable/)).toBeNull();
+    unmount();
+    media([failed], { mine: true });
+    expect(screen.getByText('File unavailable. Upload it again.')).toBeInTheDocument();
+  });
 });

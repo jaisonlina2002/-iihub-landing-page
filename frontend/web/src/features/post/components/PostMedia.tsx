@@ -1,7 +1,9 @@
 import { Paperclip } from "lucide-react";
 
-import { type FeedAttachment, type FeedPost } from "@/features/feed/api/feed";
+import { attachmentUrl, type FeedAttachment, type FeedPost } from "@/features/feed/api/feed";
+import { showsWorkspace } from "@/features/post/workspace";
 
+import AttachmentList from "./AttachmentList";
 import PostImages from "./PostImages";
 
 /**
@@ -44,6 +46,11 @@ export function attachmentsOf(post: FeedPost): FeedAttachment[] | null {
         contentType: typeof a.contentType === "string" ? a.contentType : "",
         sizeBytes: typeof a.sizeBytes === "number" ? a.sizeBytes : 0,
         clean: a.clean === true,
+        scanStatus:
+          typeof a.scanStatus === 'string' &&
+          ['pending', 'clean', 'infected', 'failed', 'stalled'].includes(a.scanStatus)
+            ? (a.scanStatus as FeedAttachment['scanStatus'])
+            : undefined,
         access: a.access === "on_request" ? "on_request" : "open",
       },
     ];
@@ -83,13 +90,41 @@ export default function PostMedia({ post }: { post: FeedPost }) {
       ...list.filter((a) => a.clean && isImageAttachment(a) && a.access !== "on_request"),
     ];
     const docs = list.filter((a) => !isImageAttachment(a) || a.access === "on_request");
-    // Anything displayable is drawn here; nothing left (every file still
-    // waiting for the scan) falls through to the cover and the count below.
-    if (images.length > 0 || docs.length > 0) {
+    const showInlineAttachments = docs.length > 0 && !showsWorkspace(post.postType);
+    // A scan still running (or stalled) gets a placeholder for readers; the
+    // uploader may open their own file. A failed file is the author's business;
+    // an infected file is never shown to anyone. The inline AttachmentList
+    // already renders these states, so only add notices when it is not shown.
+    const waiting = list.filter(
+      (a) => !a.clean && a.scanStatus !== "failed" && a.scanStatus !== "infected",
+    );
+    const failed = list.filter((a) => a.scanStatus === "failed");
+    const notices = (
+      <>
+        {waiting.map((a) => (
+          <p key={`wait-${a.id}`} className="text-xs text-muted">
+            {post.mine ? (
+              <a href={attachmentUrl(post.id, a.id)}>Checking file… (only you can open it)</a>
+            ) : (
+              "Checking file…"
+            )}
+          </p>
+        ))}
+        {post.mine ? failed.map((a) => (
+          <p key={`failed-${a.id}`} className="text-xs text-muted">File unavailable. Upload it again.</p>
+        )) : null}
+      </>
+    );
+    if (images.length > 0 || docs.length > 0 || waiting.length > 0 || failed.length > 0) {
       return (
         <>
           {images.length > 0 ? <PostImages postId={post.id} images={images} title={post.title} /> : null}
           {docs.length > 0 ? <FileCount count={docs.length} /> : null}
+          {showInlineAttachments ? (
+            <AttachmentList postId={post.id} files={docs} isAuthor={post.mine === true} />
+          ) : null}
+          {images.length === 0 && docs.length === 0 && list.length > 0 ? <FileCount count={list.length} /> : null}
+          {!showInlineAttachments ? notices : null}
         </>
       );
     }

@@ -5,6 +5,8 @@ import SignupShell from '@/features/identity/components/SignupShell';
 import OrgSignupForm from '@/features/identity/components/OrgSignupForm';
 import { registerOrganisation, type OrgTypeValue } from '@/features/organization/api/org';
 import type { OrgSignupValues } from '@shared/validation/org';
+import { AuthScreenSkeleton } from '@/shared/layout/PageSkeletons';
+import { useSignedInRedirect } from '@/shared/session/useSignedInRedirect';
 
 /**
  * Organisation registration (M2-4-12).
@@ -19,7 +21,12 @@ import type { OrgSignupValues } from '@shared/validation/org';
  */
 
 export default function OrgSignupPage() {
+  const { checking } = useSignedInRedirect();
   const router = useRouter();
+
+  if (checking) {
+    return <AuthScreenSkeleton />;
+  }
 
   async function handleSubmit(values: OrgSignupValues) {
     // `organisationType` is typed as a plain string on the form so the

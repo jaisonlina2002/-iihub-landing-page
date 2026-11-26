@@ -13,6 +13,9 @@ import ProfileDrawer from "../../profile/components/ProfileDrawer";
 import PostAuthorsDrawer from "./PostAuthorsDrawer";
 import PostCardTabs from "./PostCardTabs";
 import PostOptionsMenu from "./PostOptionsMenu";
+import FollowButton from "@/features/relationship/components/FollowButton";
+import ConnectButton from "@/features/relationship/components/ConnectButton";
+import MessageButton from "@/features/messaging/components/MessageButton";
 import PostMedia from "./PostMedia";
 import { formatDate } from "@/shared/utils/preferences";
 import { ArrowRight, CalendarDays, ChevronDown, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Megaphone, Timer, Users } from "lucide-react";
@@ -455,8 +458,27 @@ export default function PostCard({
             </div>
 </div>
 
-          {/* Top Right Badges */}
-          <div className="flex items-center gap-2 self-start sm:self-auto">
+          {/* Top right, in this order: connection/action, the apply-by date
+              badge, then this post's own "..." menu (Edit/Delete). On phones
+              they stack to the right under the author line. */}
+          <div className="relative z-10 flex min-w-0 max-w-full flex-col items-end gap-2 self-end text-right sm:flex-row sm:items-center sm:self-auto sm:text-left">
+            {post.accountType === 'organization' && !post.mine ? <FollowButton postId={post.id} size="sm" /> : null}
+            {post.accountType !== 'organization' && !post.mine && post.author.profile?.id ? (
+              <ConnectButton
+                userId={post.author.profile.id}
+                name={post.author.displayName}
+                size="sm"
+                removeOnClick
+                connectedAction={
+                  <MessageButton
+                    userId={post.author.profile.id}
+                    name={post.author.displayName}
+                    contextPostId={post.id}
+                    iconOnly
+                  />
+                }
+              />
+            ) : null}
             {entityVerified ? (
               <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#128807]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#128807]" />

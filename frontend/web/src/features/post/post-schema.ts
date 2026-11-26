@@ -451,7 +451,7 @@ export const TYPE_SCHEMAS: Readonly<Record<string, TypeSchema>> = {
     titleLabel: 'Internship Role',
     titlePlaceholder: 'e.g., EV Battery Management Intern',
     schemaName: 'Paid internship',
-    blurb: 'A paid internship.',
+    blurb: 'An internship opening.',
     fields: [
       { key: 'company', label: 'Company', kind: 'text', required: true, placeholder: 'Registered company name' },
       { key: 'duration', label: 'Duration', kind: 'select', required: true, options: ['2 months', '3 months', '4 months', '5 months', '6 months'] },
@@ -794,6 +794,9 @@ export function displayValue(field: FieldDef, raw: string): string {
   if (field.prefix && field.kind === 'text') {
     // A bare amount ("35000") reads as money ("₹35,000"); a range or words stay as typed.
     const shown = /^\d+$/.test(value) ? Number(value).toLocaleString('en-IN') : value;
+    if (field.key === 'stipend' && /^(0|nil|none)$/i.test(shown.replace(/^₹\s*/, '').trim())) {
+      return 'Unpaid';
+    }
     return shown.startsWith(field.prefix) ? shown : `${field.prefix}${shown}`;
   }
   if (field.kind === 'url' && field.acceptsEmail && isEmail(value)) return value;

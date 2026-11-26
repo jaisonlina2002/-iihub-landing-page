@@ -66,6 +66,27 @@ describe("PostDetailPanel: Apply on the post's own page", () => {
     expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
   });
 
+  it('uses only the external application link when the author supplied one', async () => {
+    await panel({
+      postType: 'job_opening',
+      details: { company: 'Acme', applyLink: 'https://careers.example/apply' },
+    });
+    expect(screen.getByRole('link', { name: /Apply now/ })).toHaveAttribute('href', 'https://careers.example/apply');
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+    expect(applyToPost).not.toHaveBeenCalled();
+  });
+
+  it('hides the full application when an organisation supplied an application link', async () => {
+    applicationState.mockResolvedValue({ applicable: true, applied: false, status: null, closed: false });
+    await panel({
+      accountType: 'organization',
+      postType: 'internship_opening',
+      details: { company: 'Acme', applyLink: 'https://careers.example/apply' },
+    });
+    expect(screen.getByRole('link', { name: /Apply now/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Apply now' })).toBeNull();
+  });
+
   it("leaves an organisation's opening to the full resume application", async () => {
     applicationState.mockResolvedValue({ applicable: true, applied: false, status: null, closed: false });
     await panel({ accountType: 'organization' });

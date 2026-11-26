@@ -3,10 +3,11 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import AppShell from './AppShell';
 
 const push = jest.fn();
+const replace = jest.fn();
 let path = '/feed';
 jest.mock('next/navigation', () => ({
   usePathname: () => path,
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push, replace }),
 }));
 
 const signOutOrg = jest.fn();
@@ -38,6 +39,16 @@ jest.mock('@/features/notification/api/notifications', () => ({
 jest.mock('@/features/notification/useNotificationsSocket', () => ({
   useNotificationsSocket: () => undefined,
 }));
+
+// The bar's Messages button: its own unread count and chat list.
+const fetchChatUnread = jest.fn().mockResolvedValue(0);
+const fetchInbox = jest.fn().mockResolvedValue({ items: [], nextCursor: null });
+jest.mock('@/features/messaging/api/messaging', () => ({
+  ...jest.requireActual('@/features/messaging/api/messaging'),
+  fetchUnread: (...args: unknown[]) => fetchChatUnread(...args),
+  fetchInbox: (...args: unknown[]) => fetchInbox(...args),
+}));
+jest.mock('@/features/messaging/hooks/useChatSocket', () => ({ useChatSocket: () => undefined }));
 
 // The profile side panel and editor fetch their own data; this test is about the bar.
 jest.mock('../../features/profile/components/ProfileDrawer', () => ({ __esModule: true, default: () => <div role="dialog" aria-label="My Profile" /> }));
@@ -139,18 +150,49 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
   describe('the messages icon', () => {
     const messages = () => screen.getByRole('button', { name: 'Messages' });
 
-    it('opens an honest empty state, not a made-up unread count', async () => {
+    it('opens the chat list; with no chats, an honest empty state and no count', async () => {
       await renderShell();
       expect(messages()).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByRole('dialog', { name: 'Messages' })).toBeNull();
 
-      fireEvent.click(messages());
+      await act(async () => {
+        fireEvent.click(messages());
+      });
 
       expect(messages()).toHaveAttribute('aria-expanded', 'true');
       const panel = within(screen.getByRole('dialog', { name: 'Messages' }));
       expect(panel.getByText('No conversations yet')).toBeInTheDocument();
-      expect(panel.getByText(/will appear here once workspaces are live/i)).toBeInTheDocument();
+      expect(panel.getByRole('link', { name: 'See all messages' })).toHaveAttribute('href', '/messages');
       expect(panel.queryByText(/^\d+$/)).toBeNull();
+    });
+
+    it('lists all chats newest first, with the unread total on the icon', async () => {
+      fetchChatUnread.mockResolvedValueOnce(3);
+      fetchInbox.mockResolvedValueOnce({
+        items: [
+          {
+            id: 'c1',
+            state: 'open',
+            purpose: null,
+            requestToMe: false,
+            other: { id: 'u2', name: 'Riya Sharma', username: 'riya', avatarUrl: null, deleted: false },
+            lastMessage: { body: 'See you Friday', mine: false, kind: 'text', at: new Date().toISOString() },
+            unread: 3,
+            lastMessageAt: new Date().toISOString(),
+          },
+        ],
+        nextCursor: null,
+      });
+      await renderShell();
+      expect(screen.getByRole('button', { name: 'Messages, 3 unread' })).toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Messages, 3 unread' }));
+      });
+      const panel = within(screen.getByRole('dialog', { name: 'Messages, 3 unread' }));
+      const row = panel.getByRole('link', { name: /Riya Sharma/ });
+      expect(row).toHaveAttribute('href', '/messages?c=c1');
+      expect(row).toHaveTextContent('See you Friday');
     });
 
     it('closes on Escape and returns focus to the icon', async () => {
@@ -290,7 +332,7 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
       });
 
       expect(signOutOrg).toHaveBeenCalledTimes(1);
-      expect(push).toHaveBeenCalledWith('/login');
+      expect(replace).toHaveBeenCalledWith('/login');
     });
   });
 
@@ -384,7 +426,7 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
       await act(async () => {
         fireEvent.click(within(panel).getByRole('button', { name: 'Sign out' }));
       });
-      expect(push).toHaveBeenCalledWith('/org/login');
+      expect(replace).toHaveBeenCalledWith('/org/login');
     });
 
     it('marks Organisation settings on either settings page', async () => {

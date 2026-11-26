@@ -42,7 +42,7 @@ COPY backend/package*.json backend/prisma.config.ts ./
 
 COPY database/postgres /database/postgres
 
-RUN npm ci --omit=dev --ignore-scripts
+RUN npm ci --omit=dev --ignore-scripts --include=optional
 
 # --ignore-scripts skips the step that downloads Prisma's engines, so they
 # are fetched here, at build time, as root. The container runs as uid 10001

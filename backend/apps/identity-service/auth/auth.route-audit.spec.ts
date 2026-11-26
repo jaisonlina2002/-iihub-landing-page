@@ -31,13 +31,14 @@ import { PostAttachmentsController } from '../../post-service/post/attachments/p
 import { DocumentAccessController } from '../../post-service/post/document-access/document-access.controller';
 import { NdaController } from '../../post-service/post/nda/nda.controller';
 import { PostsController as DraftPostsController } from '../../post-service/post/drafts/posts.controller';
-import { PlatformController } from '../../admin-service/platform/platform.controller';
+import { PlatformController } from '../../admin-service/platform-admin/platform.controller';
 import { PostsController as CatalogPostsController } from '../../feed-service/posts/posts.controller';
 import { ProfileController } from '../../profile-service/profile/profile.controller';
 import { AlertsController } from '../../notification-service/alerts/alerts.controller';
-import { PeopleController } from '../../profile-service/people/people.controller';
+import { PeopleController, PeopleSearchController } from '../../profile-service/people/people.controller';
 import { OrgFollowController } from '../../relationship-service/relationships/org-follow.controller';
 import { RelationshipsController } from '../../relationship-service/relationships/relationships.controller';
+import { MessagingController } from '../../messaging-service/messaging/messaging.controller';
 import { AuthController } from './auth.controller';
 import { GoogleAuthController } from './google/google-auth.controller';
 import { OrgAuthController } from './org-auth.controller';
@@ -102,22 +103,15 @@ function routesOf(controller: Function, prefix: string): RouteInfo[] {
     if (name === 'constructor') continue;
     const handler = proto[name];
     if (typeof handler !== 'function') continue;
-    const methodPath = Reflect.getMetadata(PATH_METADATA, handler) as
-      string | undefined;
-    const verbIndex = Reflect.getMetadata(METHOD_METADATA, handler) as
-      number | undefined;
+    const methodPath = Reflect.getMetadata(PATH_METADATA, handler) as string | string[] | undefined;
+    const verbIndex = Reflect.getMetadata(METHOD_METADATA, handler) as number | undefined;
     if (methodPath === undefined || verbIndex === undefined) continue;
     const verb = RequestMethod[verbIndex] as string;
-    const full =
-      `/${[prefix, String(methodPath)].filter(Boolean).join('/')}`.replace(
-        /\/+/g,
-        '/',
-      );
-    routes.push({
-      method: verb,
-      path: full,
-      ...classify(handler, controller),
-    });
+    const paths = Array.isArray(methodPath) ? methodPath : [methodPath];
+    for (const p of paths) {
+      const full = `/${[prefix, String(p)].filter(Boolean).join('/')}`.replace(/\/+/g, '/');
+      routes.push({ method: verb, path: full, ...classify(handler, controller) });
+    }
   }
   return routes;
 }
@@ -165,7 +159,9 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   // M2-6-16A: the browser tells the server the person did something.
   { file: 'session-activity.controller.ts', controller: SessionActivityController },
   { file: 'relationships.controller.ts', controller: RelationshipsController },
+  { file: 'messaging.controller.ts', controller: MessagingController },
   { file: 'people.controller.ts', controller: PeopleController },
+  { file: 'people.controller.ts', controller: PeopleSearchController },
   { file: 'org-follow.controller.ts', controller: OrgFollowController },
   { file: 'alerts.controller.ts', controller: AlertsController },
   // Two controllers share this basename on disk (src/post/drafts and
@@ -199,6 +195,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/profile/privacy': 'session',
   'PUT /api/profile/cover': 'session',
   'GET /api/profile/resume/file': 'session',
+  'GET /api/profile/resume/review': 'session',
   'GET /api/profile/setup': 'session',
   'GET /api/profile/username-available': 'session',
   'GET /api/profile/users/:userId/cover': 'session',
@@ -219,6 +216,7 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/auth/register': 'public',
   'POST /api/auth/reset-password': 'public',
   'POST /api/profile/resume': 'session',
+  'POST /api/profile/resume/review': 'session',
   'PUT /api/profile/privacy': 'session',
   'PUT /api/profile/setup/step-1': 'session',
   'PUT /api/profile/setup/step-2': 'session',
@@ -315,8 +313,13 @@ const EXPECTED_ROUTES: Record<string, string> = {
   // and changes need the current password or a code sent to the new address.
   'POST /api/notifications/unsubscribe': 'public',
   'GET /api/people/:username': 'session',
+  'GET /api/people/discover/:role': 'session',
   'GET /api/search/suggest': 'session',
   'GET /api/search': 'session',
+  'GET /api/people/search/suggest': 'session',
+  'GET /api/people/search': 'session',
+  'GET /people/search/suggest': 'session',
+  'GET /people/search': 'session',
   'GET /api/notifications/': 'session',
   'GET /api/notifications/unread-count': 'session',
   'GET /api/notifications/preferences': 'session',
@@ -337,6 +340,22 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'GET /api/relationships/context/:userId': 'session',
   'POST /api/relationships/request/:userId': 'session',
   'POST /api/relationships/block/:userId': 'session',
+  // Messaging: every route is the session user's own; a thread they are not in is 404.
+  'GET /api/messaging/conversations': 'session',
+  'POST /api/messaging/conversations': 'session',
+  'GET /api/messaging/conversations/:id': 'session',
+  'POST /api/messaging/conversations/:id/messages': 'session',
+  'POST /api/messaging/conversations/:id/read': 'session',
+  'POST /api/messaging/conversations/:id/clear': 'session',
+  'POST /api/messaging/conversations/:id/accept': 'session',
+  'POST /api/messaging/conversations/:id/decline': 'session',
+  'POST /api/messaging/conversations/:id/report': 'session',
+  'POST /api/messaging/conversations/:id/block': 'session',
+  'GET /api/messaging/unread': 'session',
+  'GET /api/messaging/can-message/:userId': 'session',
+  'GET /api/messaging/settings': 'session',
+  'PATCH /api/messaging/settings': 'session',
+  'POST /api/messaging/heartbeat': 'session',
   'DELETE /api/relationships/block/:userId': 'session',
   'DELETE /api/relationships/connection/:userId': 'session',
   'POST /api/relationships/:id/accept': 'session',
@@ -350,6 +369,9 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/notification-rules/': 'session',
   'PUT /api/notification-rules/:id': 'session',
   'DELETE /api/notification-rules/:id': 'session',
+  'GET /api/orgs/by-post/:postId/follow': 'session',
+  'POST /api/orgs/by-post/:postId/follow': 'session',
+  'DELETE /api/orgs/by-post/:postId/follow': 'session',
   'GET /api/orgs/:orgId/follow': 'session',
   'POST /api/orgs/:orgId/follow': 'session',
   'DELETE /api/orgs/:orgId/follow': 'session',
@@ -437,8 +459,8 @@ const inventoryOf = (): Record<string, string> => {
 
 describe('Route inventory (M2-4-02 permission audit)', () => {
   it('audits every *.controller.ts file under apps/ and libs/', () => {
-    expect(SOURCE_DIRS.flatMap((dir) => listControllerFiles(dir)).sort()).toEqual(
-      AUDITED_CONTROLLERS.map((entry) => entry.file).sort(),
+    expect([...new Set(SOURCE_DIRS.flatMap((dir) => listControllerFiles(dir)))].sort()).toEqual(
+      [...new Set(AUDITED_CONTROLLERS.map((entry) => entry.file))].sort(),
     );
   });
 

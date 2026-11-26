@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { ConflictException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 
@@ -8,6 +8,7 @@ import type { MediaStore } from '../../../media-service/media-store/media-store'
 import { PrismaService } from '../../../../libs/database/postgres/prisma.service';
 import { readResumeContent, resumePath } from './resume-files';
 import { parseResumeText, type ParsedResume } from './resume-parser';
+import { parsedFromJson, type ResumeImportMeta } from './resume-import';
 import { LocalResumeTextExtractor, RESUME_TEXT_EXTRACTOR, type ResumeTextExtractor } from './resume-text-extractor';
 import {
   detectKind,
@@ -91,7 +92,12 @@ export class ResumeService {
   async save(
     userId: string,
     file: UploadedResume | undefined,
-  ): Promise<{ fields: ParsedResume; file: ResumeInfo }> {
+  ): Promise<{
+    fields: ParsedResume;
+    file: ResumeInfo;
+    previous: ParsedResume | null;
+    importMeta: ResumeImportMeta;
+  }> {
     // Throws a 400 for a missing, empty, unsupported or unreadable file, so
     // nothing unreadable is ever stored.
     const startedAt = Date.now();
@@ -101,22 +107,24 @@ export class ResumeService {
     const bytes = upload?.buffer?.length ?? 0;
     let text: string;
     let kind: ResumeKind;
+    let annotationLinks: { linkedin?: string; portfolio?: string } | undefined;
     try {
       const extracted = await this.extractor.extract(file);
       text = extracted.text;
       kind = extracted.kind;
+      annotationLinks = extracted.links;
     } catch (error) {
       this.logger.warn(
-        `resume.parse.unreadable reason=${(error as Error).message.slice(0, 80)} kind=${kindLog} bytes=${bytes} ms=${Date.now() - startedAt}`,
+        `resume.parse.unreadable kind=${kindLog} bytes=${bytes} ms=${Date.now() - startedAt}`,
       );
       throw error;
     }
     let fields: ParsedResume;
     try {
-      fields = parseResumeText(text);
+      fields = parseResumeText(text, annotationLinks);
     } catch (error) {
       this.logger.error(
-        `resume.parse.error kind=${kind} bytes=${bytes} ms=${Date.now() - startedAt} message=${(error as Error).message.slice(0, 200)}`,
+        `resume.parse.error kind=${kind} bytes=${bytes} ms=${Date.now() - startedAt}`,
       );
       throw error;
     }
@@ -148,7 +156,18 @@ export class ResumeService {
     // The file goes to the media store first; the row points at it. The
     // replaced file is removed only after the row is saved, so a failure on
     // either side never leaves the person without a resume.
-    const previous = await this.prisma.userResume.findUnique({ where: { userId }, select: { storageRef: true } });
+    const previous = await this.prisma.userResume.findUnique({
+      where: { userId },
+      select: { storageRef: true, content: true, scanStatus: true, fileName: true, contentType: true },
+    });
+    const previousImport = await this.prisma.resumeImport.findFirst({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      select: { parsed: true },
+    });
+    const previousFields = previousImport
+      ? parsedFromJson(previousImport.parsed)
+      : previous ? await this.readPrevious(previous) : null;
     const storageRef = this.store ? randomUUID() : null;
     if (this.store && storageRef) await this.store.put(resumePath(storageRef), upload.buffer);
     const data = {
@@ -184,7 +203,51 @@ export class ResumeService {
     if (this.store && previous?.storageRef) {
       await this.store.remove(resumePath(previous.storageRef)).catch(() => undefined);
     }
-    return { fields, file: { ...stored, scanStatus: asScanStatus(stored.scanStatus) } };
+    const evidence = annotationLinks && (annotationLinks.linkedin || annotationLinks.portfolio)
+      ? { annotationLinks }
+      : null;
+    const importMeta: ResumeImportMeta = {
+      checksum: createHash('sha256').update(upload.buffer).digest('hex'),
+      fileKind: kind,
+      extractor: kind === 'pdf' ? 'pdfjs' : 'mammoth',
+      reader: 'rules',
+      textLength: text.length,
+      evidence,
+    };
+    return {
+      fields,
+      file: { ...stored, scanStatus: asScanStatus(stored.scanStatus) },
+      previous: previousFields,
+      importMeta,
+    };
+  }
+
+  private async readPrevious(row: {
+    storageRef: string | null;
+    content: Uint8Array | null;
+    scanStatus: string;
+    fileName: string;
+    contentType: string;
+  }): Promise<ParsedResume | null> {
+    if (row.scanStatus === 'infected') return null;
+    try {
+      const content = Buffer.from(await readResumeContent(this.store, row));
+      const kind: ResumeKind | undefined = row.contentType === RESUME_CONTENT_TYPES.pdf
+        ? 'pdf'
+        : row.contentType === RESUME_CONTENT_TYPES.docx ? 'docx' : undefined;
+      if (!kind) return null;
+      // Read through the same checks and the same (isolated) extractor.
+      const extracted = await this.extractor.extract({
+        buffer: content,
+        originalname: `previous.${kind}`,
+        mimetype: row.contentType,
+        size: content.length,
+      });
+      return parseResumeText(extracted.text, extracted.links);
+    } catch {
+      this.logger.warn('resume.previous.unreadable');
+      return null;
+    }
   }
 
   /** The stored resume's details, or null when none was uploaded. */
@@ -227,10 +290,24 @@ export class ResumeService {
     return { ...info, scanStatus, content: await readResumeContent(this.store, resume) };
   }
 
-  /** Deleting when there is nothing stored is fine: the end state is the same. */
   async remove(userId: string): Promise<void> {
     const row = await this.prisma.userResume.findUnique({ where: { userId }, select: { storageRef: true } });
-    await this.prisma.userResume.deleteMany({ where: { userId } });
+    await this.prisma.$transaction([
+      this.prisma.userEducation.updateMany({
+        where: { userId, source: 'resume' },
+        data: { source: 'manual', resumeImportId: null },
+      }),
+      this.prisma.userEmployment.updateMany({
+        where: { userId, source: 'resume' },
+        data: { source: 'manual', resumeImportId: null },
+      }),
+      this.prisma.user.updateMany({
+        where: { id: userId },
+        data: { resumeFieldSources: {} },
+      }),
+      this.prisma.resumeImport.deleteMany({ where: { userId } }),
+      this.prisma.userResume.deleteMany({ where: { userId } }),
+    ]);
     if (this.store && row?.storageRef) await this.store.remove(resumePath(row.storageRef)).catch(() => undefined);
   }
 }

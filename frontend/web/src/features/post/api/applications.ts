@@ -23,8 +23,9 @@ export interface SentApplication {
   id: string;
   postId: string;
   title: string | null;
+  summary?: string | null;
   postType: string;
-  ownerKind: 'organization' | 'institution';
+  ownerKind: 'organization' | 'institution' | 'individual';
   ownerName: string | null;
   note: string | null;
   status: ApplicationStatus;
@@ -36,9 +37,12 @@ export interface ReceivedApplication {
   id: string;
   postId: string;
   postTitle: string | null;
+  postSummary?: string | null;
   postType: string;
   applicantName: string | null;
   applicantUsername: string | null;
+  applicantAvatarUrl?: string | null;
+  applicantSummary?: string | null;
   note: string | null;
   status: ApplicationStatus;
   appliedAt: string;

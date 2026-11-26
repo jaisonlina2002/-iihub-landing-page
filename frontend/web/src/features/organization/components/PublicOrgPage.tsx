@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import FollowButton from '@/features/relationship/components/FollowButton';
+import MessageButton from '@/features/messaging/components/MessageButton';
 import { OrgPageSkeleton } from '@/shared/layout/PageSkeletons';
+import BackButton from '@/shared/ui/BackButton';
 
 import JoinInstitutionBar from './JoinInstitutionBar';
 import OrgPage from './OrgPage';
@@ -51,7 +53,10 @@ export default function PublicOrgPage({ kind, slug }: { kind: OrgKind; slug: str
     const signedOut = error.status === 401;
     return (
       <main className="min-h-screen w-full bg-slate-50">
-        <div className="mx-auto flex min-h-screen max-w-md items-center justify-center px-4">
+        <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
+          <BackButton fallback="/feed" />
+        </div>
+        <div className="mx-auto flex min-h-[calc(100vh-80px)] max-w-md items-center justify-center px-4">
           <section className="w-full space-y-4 rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
             <h1 className="font-heading text-xl font-extrabold text-slate-900">
               {signedOut ? 'Sign in to view this page' : error.status === 404 ? 'Page not found' : 'Something went wrong'}
@@ -88,7 +93,11 @@ export default function PublicOrgPage({ kind, slug }: { kind: OrgKind; slug: str
   if (!page) return <OrgPageSkeleton />;
 
   return (
-    <OrgPage
+    <div>
+      <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
+        <BackButton fallback="/feed" />
+      </div>
+      <OrgPage
       page={page}
       banner={
         page.canManage ? (
@@ -101,10 +110,17 @@ export default function PublicOrgPage({ kind, slug }: { kind: OrgKind; slug: str
               Open your dashboard
             </Link>
           </p>
-        ) : page.kind === 'organization' ? (
+        ) : (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm text-slate-700">
-            <span>Follow {page.name} to get its new posts in your notifications.</span>
-            <FollowButton orgId={page.id} />
+            <span>
+              {page.kind === 'organization'
+                ? `Follow ${page.name} to get its new posts in your notifications.`
+                : `Contact ${page.name} through messages.`}
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {page.kind === 'organization' ? <FollowButton orgId={page.id} /> : null}
+              <MessageButton href="/messages" name={page.name} iconOnly />
+            </div>
           </div>
         ) : (
           // Institutions are not followed: a person asks to be confirmed instead.
@@ -112,5 +128,6 @@ export default function PublicOrgPage({ kind, slug }: { kind: OrgKind; slug: str
         )
       }
     />
+    </div>
   );
 }

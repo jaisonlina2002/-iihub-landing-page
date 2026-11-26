@@ -19,6 +19,7 @@ import {
   savableExperience,
   type EducationFields,
   type ExperienceFields,
+  type ExperienceProject,
   type MonthYear,
   type PageLink,
 } from "../entries";
@@ -36,14 +37,14 @@ export type ProfileStep1Payload = {
   about?: string;
   /** A small image data URL or https link; "" removes the picture. */
   avatarUrl?: string;
-  personas: string[];
+  personas?: string[];
 };
 
-// Step 2 sends the full lists it is showing (any number of entries); the
-// server replaces what it had.
+// Step 2 sends the full lists it is showing and retains saved row identifiers.
 export type ProfileStep2Payload = {
   education: EducationFields[];
   experience: ExperienceFields[];
+  appendOnly?: boolean;
 };
 
 /** A certification as the form holds it. `year` is "" or a four-digit year; `credentialUrl` is "" or a web link. */
@@ -104,39 +105,57 @@ function fallbackMessage(status: number): string {
 async function request<T>(
   method: "GET" | "PUT" | "POST" | "DELETE",
   path: string,
-  body?: object | FormData
+  body?: object | FormData,
+  timeoutMs?: number,
 ): Promise<T> {
   const isForm = typeof FormData !== "undefined" && body instanceof FormData;
-  let res: Response;
+  const controller = timeoutMs ? new AbortController() : undefined;
+  const timer = controller && timeoutMs ? setTimeout(() => controller.abort(), timeoutMs) : undefined;
+  const timeoutMessage = isForm
+    ? "The upload took too long. Check your saved resume before trying again."
+    : method === "PUT"
+      ? "Saving took too long. Reload your profile before trying again."
+      : "Reading your profile took too long. Please try again.";
   try {
-    res = await fetch(`${API_BASE}${path}`, {
-      method,
-      // A file upload must NOT set Content-Type: the browser adds the
-      // multipart boundary itself.
-      headers: isForm
-        ? { ...authHeaders() }
-        : { "Content-Type": "application/json", ...authHeaders() },
-      credentials: "include",
-      body: !body ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
-    });
-  } catch {
-    throw new Error("We could not reach the server. Check your connection and try again.");
-  }
+    let res: Response;
+    try {
+      res = await fetch(`${API_BASE}${path}`, {
+        method,
+        // A file upload must NOT set Content-Type: the browser adds the
+        // multipart boundary itself.
+        headers: isForm
+          ? { ...authHeaders() }
+          : { "Content-Type": "application/json", ...authHeaders() },
+        credentials: "include",
+        body: !body ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
+        signal: controller?.signal,
+      });
+    } catch {
+      if (controller?.signal.aborted) throw new Error(timeoutMessage);
+      throw new Error("We could not reach the server. Check your connection and try again.");
+    }
 
-  let data: any = null;
-  try {
-    data = await res.json();
-  } catch {
-    // response had no JSON body
-  }
+    let data: any = null;
+    try {
+      data = await res.json();
+    } catch {
+      if (controller?.signal.aborted) throw new Error(timeoutMessage);
+      // response had no JSON body
+    }
 
-  if (!res.ok) {
-    // Show the server's own message (409 username taken, 429 cooldown, ...)
-    const message = safeServerText(res.status, data?.message ?? data?.error);
-    throw new Error(message ?? fallbackMessage(res.status));
-  }
+    if (!res.ok) {
+      if (isForm && path === "/api/profile/resume" && res.status === 503) {
+        throw new Error("Resume processing is temporarily unavailable. Please try again later.");
+      }
+      // Show the server's own message (409 username taken, 429 cooldown, ...)
+      const message = safeServerText(res.status, data?.message ?? data?.error);
+      throw new Error(message ?? fallbackMessage(res.status));
+    }
 
-  return data as T;
+    return data as T;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
 // ---------- Value mapping: form -> API ----------
@@ -152,7 +171,7 @@ function mapStep1(p: ProfileStep1Payload) {
     dateOfBirth: p.dateOfBirth || undefined,
     about: p.about,
     avatarUrl: p.avatarUrl,
-    personas: p.personas.map(toApiPersona),
+    personas: p.personas?.map(toApiPersona),
   };
 }
 
@@ -171,8 +190,11 @@ const monthOf = (v: MonthYear) =>
 
 function mapStep2(p: ProfileStep2Payload) {
   return {
+    preserveIds: true,
+    appendOnly: p.appendOnly || undefined,
     // Both lists are always sent, so removing the last entry clears it.
-    education: savableEducation(p.education).map((e) => ({
+    education: savableEducation(p.education).map((e: EducationFields) => ({
+      id: e.id,
       institution: e.institution.trim(),
       // A picked page links this entry to the institution's People tab.
       institutionId: e.page?.kind === 'institution' ? e.page.id : undefined,
@@ -185,7 +207,8 @@ function mapStep2(p: ProfileStep2Payload) {
       endMonth: e.current ? undefined : monthOf(e.end),
       grade: e.grade.trim() || undefined,
     })),
-    experience: savableExperience(p.experience).map((e) => ({
+    experience: savableExperience(p.experience).map((e: ExperienceFields) => ({
+      id: e.id,
       organisation: e.organisation.trim(),
       organizationId: e.page?.kind === 'organization' ? e.page.id : undefined,
       institutionId: e.page?.kind === 'institution' ? e.page.id : undefined,
@@ -197,8 +220,8 @@ function mapStep2(p: ProfileStep2Payload) {
       endMonth: e.current ? undefined : monthOf(e.end),
       // Projects worked on at this organisation; only filled ones ride along.
       projects: (e.projects ?? [])
-        .filter((project) => project.projectName.trim() !== "")
-        .map((project) => ({
+        .filter((project: ExperienceProject) => project.projectName.trim() !== "")
+        .map((project: ExperienceProject) => ({
           projectName: project.projectName.trim(),
           projectRole: project.projectRole.trim() || undefined,
           techStack: project.techStack.trim() || undefined,
@@ -262,6 +285,7 @@ function fromApi(response: any): ProfileSetupData {
       ? raw.personas.map(fromApiPersona)
       : [],
     education: education.map((edu) => ({
+      id: typeof edu.id === "string" ? edu.id : undefined,
       institution: str(edu.institution),
       page: pageLinkFrom(edu.institutionId, edu.page),
       level: edu.level ? fromApiLevel(edu.level) : "",
@@ -273,6 +297,7 @@ function fromApi(response: any): ProfileSetupData {
       current: Boolean(edu.startYear) && !edu.endYear,
     })),
     experience: experience.map((exp) => ({
+      id: typeof exp.id === "string" ? exp.id : undefined,
       organisation: str(exp.organisation),
       page: pageLinkFrom(exp.organizationId ?? exp.institutionId, exp.page),
       jobTitle: str(exp.title), // title -> jobTitle
@@ -316,9 +341,53 @@ function fromApi(response: any): ProfileSetupData {
 
 // ---------- Public functions ----------
 
+function requireCompleteProfile(response: unknown): void {
+  const outer = response && typeof response === "object" && !Array.isArray(response)
+    ? response as Record<string, unknown> : null;
+  const raw = outer?.setup ?? outer;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("Could not read your profile. Please try again.");
+  }
+  const data = raw as Record<string, unknown>;
+  const skills = data.skills;
+  const languages = data.languages;
+  const education = data.education;
+  const experience = data.experience;
+  const personas = data.personas;
+  if (
+    typeof data.username !== "string" ||
+    !["education", "experience", "skills", "languages", "personas", "certifications"].every((key) => Array.isArray(data[key])) ||
+    !["location", "about", "linkedin", "portfolio", "dateOfBirth", "avatarUrl", "coverUrl"].every(
+      (key) => key in data && (data[key] === null || typeof data[key] === "string"),
+    ) ||
+    !Array.isArray(skills) || !skills.every((skill) => typeof skill === "string") ||
+    !Array.isArray(personas) || !personas.every((persona) => typeof persona === "string") ||
+    !Array.isArray(education) || !education.every((entry: unknown) =>
+      entry !== null && typeof entry === "object" &&
+      "id" in entry && typeof entry.id === "string" &&
+      "institution" in entry && typeof entry.institution === "string" &&
+      "level" in entry && typeof entry.level === "string",
+    ) ||
+    !Array.isArray(experience) || !experience.every((entry: unknown) =>
+      entry !== null && typeof entry === "object" &&
+      "id" in entry && typeof entry.id === "string" &&
+      "organisation" in entry && typeof entry.organisation === "string" &&
+      "title" in entry && typeof entry.title === "string",
+    ) ||
+    !Array.isArray(languages) || !languages.every((language: unknown) =>
+      language !== null && typeof language === "object" &&
+      "name" in language && typeof language.name === "string" &&
+      "level" in language && typeof language.level === "string",
+    )
+  ) {
+    throw new Error("Could not read your complete profile. Please try again.");
+  }
+}
+
 // Loads the saved setup so the form can show it after a reload.
-export async function getProfileSetup(): Promise<ProfileSetupData> {
-  const response = await request<any>("GET", "/api/profile/setup");
+export async function getProfileSetup(options?: { timeoutMs?: number; requireComplete?: boolean }): Promise<ProfileSetupData> {
+  const response = await request<any>("GET", "/api/profile/setup", undefined, options?.timeoutMs);
+  if (options?.requireComplete) requireCompleteProfile(response);
   return fromApi(response);
 }
 
@@ -326,7 +395,8 @@ export async function getProfileSetup(): Promise<ProfileSetupData> {
 // reloads its state from the returned value.
 export async function saveProfileStep(
   step: 1 | 2 | 3,
-  payload: object
+  payload: object,
+  options?: { timeoutMs?: number; requireComplete?: boolean },
 ): Promise<ProfileSetupData> {
   const body =
     step === 1
@@ -338,8 +408,10 @@ export async function saveProfileStep(
   const response = await request<any>(
     "PUT",
     `/api/profile/setup/step-${step}`,
-    body
+    body,
+    options?.timeoutMs,
   );
+  if (options?.requireComplete) requireCompleteProfile(response);
   return fromApi(response);
 }
 
@@ -361,9 +433,9 @@ export async function checkUsername(
 
 // ---------- Resume ----------
 
-// What the server found in a resume. These are only suggestions: the page
-// lets the person review everything first, and the profile is saved by the
-// normal steps. (The resume file itself is kept by the server; see StoredResume.)
+// What the server found in a resume. The server fills only missing profile
+// fields, returns the saved profile, and the page lets the person edit every
+// step afterwards. (The resume file itself is kept by the server; see StoredResume.)
 export type ParsedResume = {
   fullName?: string;
   email?: string;
@@ -391,6 +463,32 @@ export type ParsedResume = {
   languages: { name: string; level: string }[];
   linkedin?: string;
   portfolio?: string;
+  /** Read from the resume but not saved: the profile has no section for them. */
+  projects?: { name: string; subtitle?: string; date?: string; description?: string }[];
+  achievements?: string[];
+  certifications?: { name: string; issuer?: string; year?: number }[];
+};
+
+/** What one resume upload changed on the profile (counts only). */
+export type ResumeApplied = {
+  education: number;
+  experience: number;
+  skills: number;
+  languages: number;
+  certifications: number;
+  details: number;
+  removed: number;
+  corrected: number;
+  adopted: number;
+  preserved: { education: number; experience: number };
+  skipped: { skills: number; education: number; experience: number; certifications: number };
+};
+
+export type ResumeUploadResult = ParsedResume & {
+  file: StoredResume;
+  /** The profile as saved after the upload. */
+  profile: ProfileSetupData;
+  applied: ResumeApplied;
 };
 
 // The resume file the server is keeping for this person.
@@ -404,21 +502,141 @@ export type StoredResume = {
   scanStatus?: "clean" | "pending" | "infected" | "failed";
 };
 
+export type ResumeReviewField = "about" | "location" | "linkedin" | "portfolio" | "skills" | "languages" | "certifications";
+
+export type ResumeReviewItem = {
+  id: string;
+  source: string;
+  resumeImportId: string | null;
+};
+
+export type ResumeReviewEducation = ResumeReviewItem & {
+  institution: string;
+  level: string;
+  degree: string | null;
+  startYear: number | null;
+  startMonth: number | null;
+  endYear: number | null;
+  endMonth: number | null;
+  grade: string | null;
+};
+
+export type ResumeReviewExperience = ResumeReviewItem & {
+  organisation: string;
+  title: string;
+  startYear: number | null;
+  startMonth: number | null;
+  endYear: number | null;
+  endMonth: number | null;
+};
+
+export type ResumeReviewValue = {
+  field: ResumeReviewField;
+  label: string;
+  value: unknown;
+  reason: "legacy" | "earlier_resume";
+  importId: string | null;
+};
+
+export type ResumeReviewData = {
+  education: ResumeReviewEducation[];
+  experience: ResumeReviewExperience[];
+  fields: ResumeReviewValue[];
+  skipped: { kind: string; values: unknown[]; total: number; truncated: boolean }[];
+  truncated: { education: boolean; experience: boolean; fields: boolean };
+};
+
+export type ResumeReviewDecision = {
+  action: "keep" | "discard";
+  educationIds?: string[];
+  experienceIds?: string[];
+  fields?: ResumeReviewField[];
+};
+
+export type ResumeReviewResult = {
+  review: ResumeReviewData;
+  profile: ProfileSetupData;
+  changed: { education: number; experience: number; fields: number };
+};
+
+export async function getResumeReview(): Promise<ResumeReviewData> {
+  return request<ResumeReviewData>("GET", "/api/profile/resume/review");
+}
+
+export async function applyResumeReview(decision: ResumeReviewDecision): Promise<ResumeReviewResult> {
+  const response = await request<{ review: ResumeReviewData; profile: unknown; changed: ResumeReviewResult["changed"] }>(
+    "POST",
+    "/api/profile/resume/review",
+    decision.action === "discard" ? { ...decision, confirm: true } : decision,
+  );
+  return { ...response, profile: fromApi(response.profile) };
+}
+
 // Where the stored file is downloaded from (cookies authorise the request).
 export const RESUME_DOWNLOAD_URL = `${API_BASE}/api/profile/resume/file`;
 
-// Uploads a PDF, .docx or .txt resume. The server keeps the file (replacing
-// any earlier one) and returns what it contains.
-export async function uploadResume(
-  file: File
-): Promise<ParsedResume & { file: StoredResume }> {
+const RESUME_UPLOAD_TIMEOUT_MS = 60_000;
+
+/**
+ * Uploads a PDF or .docx resume. The server keeps the file (replacing any
+ * earlier one), reads it and saves what it contains to the person's profile,
+ * then answers with the saved profile. `onUploaded` fires when the last byte
+ * has been sent, which is when the server starts reading: the page switches
+ * from "Uploading" to "Reading" at that moment, not on a timer.
+ *
+ * XMLHttpRequest, not fetch, because only it reports when the upload ends.
+ */
+export function uploadResume(
+  file: File,
+  options: { onUploaded?: () => void } = {},
+): Promise<ResumeUploadResult> {
   const form = new FormData();
   form.append("resume", file);
-  return request<ParsedResume & { file: StoredResume }>(
-    "POST",
-    "/api/profile/resume",
-    form
-  );
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    let uploaded = false;
+    const markUploaded = () => {
+      if (uploaded) return;
+      uploaded = true;
+      options.onUploaded?.();
+    };
+    xhr.open("POST", `${API_BASE}/api/profile/resume`);
+    xhr.withCredentials = true;
+    xhr.timeout = RESUME_UPLOAD_TIMEOUT_MS;
+    for (const [name, value] of Object.entries(authHeaders())) xhr.setRequestHeader(name, value);
+    xhr.upload.onload = markUploaded;
+    xhr.onerror = () => reject(new Error("We could not reach the server. Check your connection and try again."));
+    xhr.ontimeout = () => reject(new Error("The upload took too long. Check your profile before trying again."));
+    xhr.onabort = () => reject(new Error("The upload was cancelled. Please try again."));
+    xhr.onload = () => {
+      markUploaded();
+      let data: any = null;
+      try {
+        data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        data = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && data?.file && data?.profile) {
+        resolve({ ...data, profile: fromApi(data.profile) } as ResumeUploadResult);
+        return;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        reject(new Error("Your resume was read, but the profile could not be confirmed. Please try again."));
+        return;
+      }
+      if (xhr.status === 503) {
+        reject(new Error("Resume processing is temporarily unavailable. Please try again later."));
+        return;
+      }
+      if (xhr.status >= 500) {
+        reject(new Error("Your resume could not be saved to your profile. Please try again."));
+        return;
+      }
+      const message = safeServerText(xhr.status, data?.message ?? data?.error);
+      reject(new Error(message ?? fallbackMessage(xhr.status)));
+    };
+    xhr.send(form);
+  });
 }
 
 export async function getStoredResume(): Promise<StoredResume | null> {

@@ -7,9 +7,11 @@ import { useOtpTimer } from '@/features/identity/useOtpTimer';
 import { resendOtp, verifyOtp } from '@/features/identity/api/auth';
 import { resolvePostAuthPath } from '@shared/validation/auth';
 import { AuthScreenSkeleton } from '@/shared/layout/PageSkeletons';
+import { useSignedInRedirect } from '@/shared/session/useSignedInRedirect';
 import { displayMessage } from '@shared/api/user-message';
 
 function OtpScreen() {
+  const { checking } = useSignedInRedirect();
   const searchParams = useSearchParams();
 
   const identifier = searchParams.get('identifier') ?? '';
@@ -34,6 +36,10 @@ function OtpScreen() {
   // Declared before the handlers below so they can close over it.
   const otp = useOtpTimer();
   const router = useRouter();
+
+  if (checking) {
+    return <AuthScreenSkeleton />;
+  }
 
   async function submitCode(code: string) {
     if (!identifier) {
@@ -64,12 +70,12 @@ function OtpScreen() {
       // is approved and signed in: the verified screen, which leads into
       // the profile steps (and on to the feed).
       if (isOrg) {
-        router.push(accountState === 'active' ? '/org/welcome' : '/org/login');
+        router.replace(accountState === 'active' ? '/org/welcome' : '/org/login');
         return;
       }
 
       if (accountState === 'pending_approval') {
-        router.push('/login?pending_approval=1');
+        router.replace('/login?pending_approval=1');
         return;
       }
 
@@ -77,14 +83,14 @@ function OtpScreen() {
         // A returning member: the OTP screen gives them the app, never the
         // sign-up-only welcome/profile screens. The callback they were
         // heading for wins when it is a safe internal path.
-        router.push(resolvePostAuthPath(callbackUrl, '/feed'));
+        router.replace(resolvePostAuthPath(callbackUrl, '/feed'));
         return;
       }
 
       // The person is now signed in. They land on the onboarding decision
       // card, which is where they choose between building a profile now or
       // heading straight to the prototype home page.
-      router.push('/welcome');
+      router.replace('/welcome');
     } catch (error) {
       // Maps the failure onto wrong / expired / locked and shows the banner.
       otp.handleVerifyError(error);
@@ -118,6 +124,7 @@ function OtpScreen() {
   return (
     <OtpView
       destination={identifier || 'user@***.com'}
+      backHref={isOrg ? (isLogin ? '/org/login' : '/org/signup') : isLogin ? '/login' : '/signup'}
       digits={otp.digits}
       onDigitChange={otp.handleChange}
       onDigitKeyDown={otp.handleKeyDown}

@@ -1,11 +1,17 @@
+import { mkdtempSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Readable } from 'node:stream';
 
 import { ClamdMalwareScanner } from './clamd-scanner';
 import { malwareScannerMode } from './malware-scanner';
 
 /** A fake clamd: reads the INSTREAM frames and answers with `reply(content)`. */
-function fakeClamd(reply: (content: Buffer) => string | null): Promise<{ server: Server; port: number }> {
+function fakeClamd(
+  reply: (content: Buffer) => string | null,
+  socketPath?: string,
+): Promise<{ server: Server; port: number }> {
   return new Promise((resolve) => {
     const server = createServer((socket: Socket) => {
       let buffer = Buffer.alloc(0);
@@ -28,7 +34,8 @@ function fakeClamd(reply: (content: Buffer) => string | null): Promise<{ server:
         }
       });
     });
-    server.listen(0, '127.0.0.1', () => resolve({ server, port: (server.address() as { port: number }).port }));
+    if (socketPath) server.listen(socketPath, () => resolve({ server, port: 0 }));
+    else server.listen(0, '127.0.0.1', () => resolve({ server, port: (server.address() as { port: number }).port }));
   });
 }
 
@@ -55,6 +62,20 @@ describe('ClamdMalwareScanner', () => {
   it('reports infected', async () => {
     const scanner = await scannerFor(() => 'stream: Eicar-Test-Signature FOUND');
     expect(await scanner.scan(Readable.from([Buffer.from('X5O!P%@AP')]))).toBe('infected');
+  });
+
+  it('scans over a local socket file when socketPath is set (host/port ignored)', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'clamd-')), 'clamd.sock');
+    const { server } = await fakeClamd(() => 'stream: OK', path);
+    servers.push(server);
+    const scanner = new ClamdMalwareScanner({ host: '203.0.113.1', port: 1, socketPath: path, timeoutMs: 2_000 });
+    expect(await scanner.scan(Readable.from([Buffer.from('hello')]))).toBe('clean');
+  });
+
+  it('fails closed when the socket file is missing', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'clamd-')), 'absent.sock');
+    const scanner = new ClamdMalwareScanner({ host: '127.0.0.1', port: 1, socketPath: path, timeoutMs: 2_000 });
+    expect(await scanner.scan(Readable.from([Buffer.from('hello')]))).toBe('unavailable');
   });
 
   it('fails closed on size limits, odd answers, timeouts and no daemon', async () => {

@@ -20,7 +20,11 @@ describe('PeopleController search metrics', () => {
   let controller: PeopleController;
   let metrics: SearchMetricsService;
   let search: { suggest: jest.Mock<() => Promise<unknown>>; search: jest.Mock<() => Promise<unknown>> };
-  let rateLimit: { checkSearch: jest.Mock<() => Promise<unknown>> };
+  let rateLimit: {
+    checkSearch: jest.Mock<() => Promise<unknown>>;
+    checkSearchSuggest: jest.Mock<() => Promise<unknown>>;
+    checkSearchResults: jest.Mock<() => Promise<unknown>>;
+  };
 
   const response = () => ({ header: jest.fn() }) as unknown as Response;
 
@@ -32,6 +36,8 @@ describe('PeopleController search metrics', () => {
     };
     rateLimit = {
       checkSearch: jest.fn<() => Promise<unknown>>().mockResolvedValue({ allowed: true, retryAfter: 0, count: 1 }),
+      checkSearchSuggest: jest.fn<() => Promise<unknown>>().mockResolvedValue({ allowed: true, retryAfter: 0, count: 1 }),
+      checkSearchResults: jest.fn<() => Promise<unknown>>().mockResolvedValue({ allowed: true, retryAfter: 0, count: 1 }),
     };
     controller = new PeopleController(
       {} as PeopleService,
@@ -44,7 +50,7 @@ describe('PeopleController search metrics', () => {
   it('measures a typeahead that found something as ok', async () => {
     search.suggest.mockResolvedValue({ people: [{ id: 'person-1' }], orgs: [], posts: [] });
 
-    const result = await controller.suggest(session, { q: 'priya' }, response());
+    const result = await controller.suggest(session, { q: 'priya' }, response(), '127.0.0.1');
 
     expect(result.people).toHaveLength(1);
     expect(search.suggest).toHaveBeenCalledWith('viewer-1', 'priya');
@@ -55,19 +61,19 @@ describe('PeopleController search metrics', () => {
   it('measures a typeahead with no hits as zero', async () => {
     search.suggest.mockResolvedValue({ people: [], orgs: [], posts: [] });
 
-    await controller.suggest(session, { q: 'zzzz' }, response());
+    await controller.suggest(session, { q: 'zzzz' }, response(), '127.0.0.1');
 
     const text = await metrics.registry.metrics();
     expect(text).toContain('i2hub_search_requests_total{kind="suggest",outcome="zero"} 1');
   });
 
   it('counts a rate-limited request without searching', async () => {
-    rateLimit.checkSearch.mockResolvedValue({ allowed: false, retryAfter: 7, count: 61 });
+    rateLimit.checkSearchSuggest.mockResolvedValue({ allowed: false, retryAfter: 7, count: 61 });
     const responseStub = response();
 
     let caught: unknown;
     try {
-      await controller.suggest(session, { q: 'priya' }, responseStub);
+      await controller.suggest(session, { q: 'priya' }, responseStub, '127.0.0.1');
     } catch (error) {
       caught = error;
     }
@@ -83,7 +89,7 @@ describe('PeopleController search metrics', () => {
   it('labels a results page by the kind that was asked for', async () => {
     search.search.mockResolvedValue({ items: [{ id: 'post-1' }], nextCursor: null });
 
-    await controller.results(session, { q: 'hiring', kind: 'posts' }, response());
+    await controller.results(session, { q: 'hiring', kind: 'posts' }, response(), '127.0.0.1');
 
     expect(search.search).toHaveBeenCalledWith(
       'viewer-1',
@@ -100,7 +106,7 @@ describe('PeopleController search metrics', () => {
   it('measures an empty results page as zero', async () => {
     search.search.mockResolvedValue({ items: [], nextCursor: null });
 
-    await controller.results(session, { q: 'hiring', kind: 'people' }, response());
+    await controller.results(session, { q: 'hiring', kind: 'people' }, response(), '127.0.0.1');
 
     const text = await metrics.registry.metrics();
     expect(text).toContain('i2hub_search_requests_total{kind="people",outcome="zero"} 1');
@@ -109,7 +115,7 @@ describe('PeopleController search metrics', () => {
   it('counts a refused query as invalid, not as a service error', async () => {
     search.search.mockRejectedValue(new BadRequestException('Invalid cursor'));
 
-    await expect(controller.results(session, { q: 'priya' }, response())).rejects.toBeInstanceOf(
+    await expect(controller.results(session, { q: 'priya' }, response(), '127.0.0.1')).rejects.toBeInstanceOf(
       BadRequestException,
     );
 
@@ -120,7 +126,7 @@ describe('PeopleController search metrics', () => {
   it('never writes the query into the scrape', async () => {
     search.suggest.mockResolvedValue({ people: [{ id: 'person-1' }], orgs: [], posts: [] });
 
-    await controller.suggest(session, { q: 'priya-secret-query' }, response());
+    await controller.suggest(session, { q: 'priya-secret-query' }, response(), '127.0.0.1');
 
     const text = await metrics.registry.metrics();
     expect(text).not.toContain('priya-secret-query');

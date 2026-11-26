@@ -8,6 +8,7 @@ The app frame and navigation: shell, user menu, page skeletons, pull to refresh.
 |---|---|
 | `AppShell.tsx` | Component: app shell. |
 | `BarPopover.tsx` | Component: bar popover. |
+| `NavigationTracker.tsx` | Component: tracks client-side navigation for in-app history. |
 | `PageSkeletons.tsx` | Component: page skeletons. |
 | `PreferencesApplier.tsx` | Component: preferences applier. |
 | `UserMenu.tsx` | Component: user menu. |

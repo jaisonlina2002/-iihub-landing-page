@@ -7,6 +7,7 @@ import {
 import type { AuthenticatedRequest, SessionPrincipal } from './session.types';
 
 export const IS_PUBLIC_KEY = 'isPublic';
+export const IS_OPTIONAL_AUTH_KEY = 'isOptionalAuth';
 export const IS_BACKGROUND_REQUEST_KEY = 'isBackgroundRequest';
 
 /**
@@ -15,6 +16,12 @@ export const IS_BACKGROUND_REQUEST_KEY = 'isBackgroundRequest';
  * unauthenticated by forgetting a decorator.
  */
 export const Public = () => SetMetadata(IS_PUBLIC_KEY, true);
+
+/**
+ * Tries to authenticate when a token is present, but allows anonymous access.
+ * Use for endpoints that behave differently for signed-in and signed-out users.
+ */
+export const OptionalAuth = () => SetMetadata(IS_OPTIONAL_AUTH_KEY, true);
 
 /**
  * Marks a route as a BACKGROUND request (M2-6-16A).
@@ -33,4 +40,10 @@ export const BackgroundRequest = () => SetMetadata(IS_BACKGROUND_REQUEST_KEY, tr
 export const CurrentSession = createParamDecorator(
   (_data: unknown, context: ExecutionContext): SessionPrincipal =>
     context.switchToHttp().getRequest<AuthenticatedRequest>().auth,
+);
+
+/** The session if present; null for anonymous access on @OptionalAuth routes. */
+export const OptionalSession = createParamDecorator(
+  (_data: unknown, context: ExecutionContext): SessionPrincipal | null =>
+    context.switchToHttp().getRequest<AuthenticatedRequest>().auth ?? null,
 );

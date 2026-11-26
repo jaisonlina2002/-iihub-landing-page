@@ -264,14 +264,14 @@ describe('upload security guard (M2-5-PST-03 support)', () => {
   describe('the resume rules', () => {
     const resumeGuard = new UploadGuard(RESUME_GUARD_RULES);
 
-    it('accepts a plain text resume', async () => {
+    it('rejects a plain text resume', async () => {
       const result = await resumeGuard.guard({
         filename: 'cv.txt',
         declaredMime: 'text/plain',
         buffer: Buffer.from('Name\nSkills\n'),
       });
-      expect(result.ok).toBe(true);
-      if (result.ok) expect(result.kind).toBe('txt');
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.code).toBe('type-mismatch');
     });
 
     it('refuses a PDF that carries an OpenAction', async () => {

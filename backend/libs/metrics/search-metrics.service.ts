@@ -83,11 +83,58 @@ export class SearchMetricsService {
     registers: [this.registry],
   });
 
+  private readonly fallbacks = new Counter({
+    name: 'i2hub_search_fallback_total',
+    help: 'Search requests that fell back from OpenSearch to PostgreSQL.',
+    labelNames: ['kind'] as const,
+    registers: [this.registry],
+  });
+
+  private readonly dlqEvents = new Counter({
+    name: 'i2hub_search_dlq_events_total',
+    help: 'Search indexer DLQ events by outcome.',
+    labelNames: ['outcome'] as const,
+    registers: [this.registry],
+  });
+
+  private readonly dlqPending = new Gauge({
+    name: 'i2hub_search_dlq_pending',
+    help: 'Pending search indexer DLQ events. Alert when above threshold.',
+    registers: [this.registry],
+  });
+
+  private readonly reconciliation = new Counter({
+    name: 'i2hub_search_reconciliation_total',
+    help: 'Search reconciliation actions by outcome.',
+    labelNames: ['outcome'] as const,
+    registers: [this.registry],
+  });
+
   /** Records one finished request. Duration is in seconds. */
   observe(kind: SearchMetricKind, outcome: SearchOutcome, seconds: number): void {
     const labels = { kind, outcome };
     this.requests.inc(labels);
     this.duration.observe(labels, seconds);
+  }
+
+  /** Records one fallback from OpenSearch to PostgreSQL. */
+  recordFallback(kind: SearchMetricKind): void {
+    this.fallbacks.inc({ kind });
+  }
+
+  recordDlq(outcome: 'queued' | 'replayed' | 'failed', count = 1): void {
+    if (!Number.isInteger(count) || count < 1) return;
+    this.dlqEvents.inc({ outcome }, count);
+  }
+
+  setDlqPending(count: number): void {
+    if (!Number.isFinite(count) || count < 0) return;
+    this.dlqPending.set(count);
+  }
+
+  recordReconciliation(outcome: 'reindexed' | 'deleted' | 'checked' | 'failed', count = 1): void {
+    if (!Number.isInteger(count) || count < 1) return;
+    this.reconciliation.inc({ outcome }, count);
   }
 
   /**

@@ -66,6 +66,34 @@ describe('LocalObjectStorage', () => {
     expect(await storage.exists('clean', key)).toBe(false);
   });
 
+  /** As if each area were on its own filesystem: every rename between areas fails with EXDEV. */
+  class TwoFilesystems extends LocalObjectStorage {
+    protected override renameFile(): Promise<void> {
+      return Promise.reject(Object.assign(new Error('EXDEV: cross-device link not permitted'), { code: 'EXDEV' }));
+    }
+  }
+
+  it('moves between filesystems by copying, then removing the source', async () => {
+    const across = new TwoFilesystems(root);
+    const key = randomUUID();
+    await across.put('quarantine', key, body('scanned clean'));
+
+    await across.move(key, 'quarantine', 'clean');
+
+    expect(await across.exists('quarantine', key)).toBe(false);
+    expect(await text(await across.read('clean', key))).toBe('scanned clean');
+    // No temporary copy is left beside it.
+    expect(await readdir(path.join(root, 'clean'))).toEqual([key]);
+  });
+
+  it('reports a missing object as not found when moving between filesystems too', async () => {
+    const across = new TwoFilesystems(root);
+    await expect(across.move(randomUUID(), 'quarantine', 'clean')).rejects.toBeInstanceOf(
+      StorageObjectNotFoundError,
+    );
+    expect(await readdir(path.join(root, 'clean'))).toEqual([]);
+  });
+
   it('removing an object that is not there is fine', async () => {
     await expect(storage.remove('clean', randomUUID())).resolves.toBeUndefined();
   });

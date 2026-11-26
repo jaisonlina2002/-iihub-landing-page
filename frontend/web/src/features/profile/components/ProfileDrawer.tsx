@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 
 import ConnectButton from '../../relationship/components/ConnectButton';
+import MessageButton from '../../messaging/components/MessageButton';
 import Glyph from '../../../shared/ui/Glyph';
 import ProfilePanel from './ProfilePanel';
 
@@ -72,7 +73,17 @@ export default function ProfileDrawer(
         {user ? (
           <ProfilePanel
             user={user}
-            action={connectable && user.id ? <ConnectButton userId={user.id} name={user.name} size="sm" /> : undefined}
+            action={
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                {connectable && user.id ? <ConnectButton userId={user.id} name={user.name} size="sm" /> : null}
+                <MessageButton
+                  userId={connectable ? user.id || undefined : undefined}
+                  href={connectable ? undefined : '/messages'}
+                  name={user.name}
+                  iconOnly
+                />
+              </div>
+            }
           />
         ) : (
           <ProfilePanel />

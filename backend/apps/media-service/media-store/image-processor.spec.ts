@@ -1,5 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
+import { request } from 'node:http';
+import { once } from 'node:events';
 
 import { ImageRejectedError } from './image-processing';
 import { createProcessorServer, ImageProcessorUnavailableError, RemoteImageProcessor } from './image-processor';
@@ -55,5 +57,35 @@ describe('isolated media processor', () => {
     await expect(down.process(await photo(100, 100), 'avatar', null)).rejects.toBeInstanceOf(
       ImageProcessorUnavailableError,
     );
+  });
+
+  it('reserves queue capacity before reading and times out a slow upload', async () => {
+    const limited = createProcessorServer({ token: TOKEN, maxQueue: 1, resumeReadTimeoutMs: 200 });
+    await new Promise<void>((resolve) => limited.listen(0, '127.0.0.1', resolve));
+    const port = (limited.address() as AddressInfo).port;
+    try {
+      const received = once(limited, 'request');
+      const slowResponse = new Promise<number>((resolve, reject) => {
+        const slow = request({
+          host: '127.0.0.1', port, path: '/resume-text', method: 'POST',
+          headers: { authorization: `Bearer ${TOKEN}`, 'content-length': '100' },
+        }, (response) => {
+          response.resume();
+          response.on('end', () => resolve(response.statusCode ?? 0));
+        });
+        slow.on('error', reject);
+        slow.write('a');
+      });
+      await received;
+      const refused = await fetch(`http://127.0.0.1:${port}/resume-text`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${TOKEN}` },
+        body: 'other resume',
+      });
+      expect(refused.status).toBe(503);
+      expect(await slowResponse).toBe(408);
+    } finally {
+      await new Promise<void>((resolve) => limited.close(() => resolve()));
+    }
   });
 });

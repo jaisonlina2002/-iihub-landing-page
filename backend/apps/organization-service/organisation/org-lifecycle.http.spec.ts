@@ -17,8 +17,8 @@ import { NotificationsModule } from '../../notification-service/notifications/no
 import { AuthModule } from '../../identity-service/auth/auth.module';
 import { PlatformAdminAuthService } from '../../identity-service/auth/rbac/platform-admin-auth.service';
 import { SessionService } from '../../identity-service/auth/session/session.service';
-import { PlatformModule } from '../../admin-service/platform/platform.module';
-import { PlatformService } from '../../admin-service/platform/platform.service';
+import { PlatformAdminModule } from '../../admin-service/platform-admin/platform-admin.module';
+import { PlatformService } from '../../admin-service/platform-admin/platform.service';
 import { PrismaModule } from '../../../libs/database/postgres/prisma.module';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { REDIS_CLIENT } from '../../../libs/cache/redis.constants';
@@ -77,7 +77,7 @@ describeStack('Organisation lifecycle (HTTP)', () => {
         RedisModule,
         AuthModule,
         OrganisationModule,
-        PlatformModule,
+        PlatformAdminModule,
       ],
     }).compile();
 

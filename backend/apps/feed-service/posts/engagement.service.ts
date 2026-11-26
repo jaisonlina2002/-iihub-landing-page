@@ -396,7 +396,6 @@ export class EngagementService {
     if (!answered) throw new NotFoundException('Comment not found.');
 
     // The thread's top-level comment: a reply to a reply is stored under it.
-    const rootId = answered.parentId ?? answered.id;
     const root =
       answered.parentId === null
         ? { id: answered.id, authorId: answered.authorId }

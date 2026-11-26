@@ -45,14 +45,23 @@ export const ATTACHMENT_ERRORS = {
  * pending   stored, waiting for the malware scan (async worker) - not downloadable
  * clean     scanned clean - downloadable by those allowed to see it
  * infected  the scanner found malware - never served, deleted after 30 days
- * failed    could not be scanned (scanner down too long, file lost) - never served
+ * failed    a real problem (stored file gone or unreadable) - never served
+ * stalled   scanner unreachable for three days - file kept; the uploader may
+ *           still open it, readers only see a placeholder
  * Kept in post_attachments.scan_status (AttachmentScanService writes it).
  */
-export type ScanStatus = 'pending' | 'clean' | 'infected' | 'failed';
-const SCAN_STATUSES: readonly ScanStatus[] = ['pending', 'clean', 'infected', 'failed'];
+export type ScanStatus = 'pending' | 'clean' | 'infected' | 'failed' | 'stalled';
+const SCAN_STATUSES: readonly ScanStatus[] = ['pending', 'clean', 'infected', 'failed', 'stalled'];
 
-/** Readers (feed, applications) only ever see these; infected and failed files are the owner's business. */
-const READER_VISIBLE = { scanStatus: { in: ['pending', 'clean'] } };
+/** Readers (feed, applications) only ever see these metadata rows; they never
+ *  get bytes for an unscanned file. Infected and failed files are the owner's
+ *  business. */
+const READER_VISIBLE = { scanStatus: { in: ['pending', 'clean', 'stalled'] } };
+
+/** The feed's filter: readers get READER_VISIBLE; the post's author also gets
+ *  their failed and infected files, so their own card says what to replace. */
+const feedVisible = (ownPostIds: readonly string[]) =>
+  ownPostIds.length === 0 ? READER_VISIBLE : { OR: [READER_VISIBLE, { postId: { in: [...ownPostIds] } }] };
 
 /** Safe display metadata - no storage key, path or URL. */
 export interface AttachmentView {
@@ -82,6 +91,8 @@ interface AttachmentRow {
   contentType: string;
   sizeBytes: number;
   createdAt: Date;
+  /** Only the uploader may open a pending or stalled file on the author route. */
+  uploadedBy?: string;
   /** Absent only in old test fixtures; treated as 'open'. */
   access?: string;
   /** Absent only in old test fixtures; treated as 'pending'. */
@@ -181,8 +192,9 @@ export class PostAttachmentsService {
   }
 
   /**
-   * Only objects in the clean area are ever read. A pending file is refused
-   * with 409, whoever asks - owner access is not a substitute for scanning.
+   * Author route: the uploader may open their OWN file while it is pending or
+   * stalled (it is still in quarantine, never shown to other users). Clean
+   * files follow the normal rule; infected and failed files are never served.
    */
   async download(
     userId: string,
@@ -190,7 +202,14 @@ export class PostAttachmentsService {
     attachmentId: string,
   ): Promise<AttachmentDownload> {
     const row = await this.findAttachment(userId, postId, attachmentId);
-    return this.readClean(row);
+    const status = statusOf(row);
+    if (status === 'pending' || status === 'stalled') {
+      if (row.uploadedBy !== userId) throw new NotFoundException(ATTACHMENT_ERRORS.NOT_FOUND);
+      return this.readStored(row, 'quarantine');
+    }
+    const file = await this.readClean(row);
+    await this.logDownload(userId, row);
+    return file;
   }
 
   /**
@@ -198,11 +217,12 @@ export class PostAttachmentsService {
    * including the scan status. No owner check here: the feed service only
    * calls it after finding a published post. A pending file is listed -
    * metadata is safe - but downloadForFeed refuses it. Infected and failed
-   * files are not listed to readers at all.
+   * files are not listed to readers at all; `isAuthor` lists them for the
+   * post's author (metadata only - they are never downloadable).
    */
-  async listForFeed(postId: string): Promise<AttachmentView[]> {
+  async listForFeed(postId: string, isAuthor = false): Promise<AttachmentView[]> {
     const rows = await this.prisma.postAttachment.findMany({
-      where: { postId, ...READER_VISIBLE },
+      where: { postId, ...feedVisible(isAuthor ? [postId] : []) },
       orderBy: { createdAt: 'asc' },
     });
     return rows.map((row) => toView(row));
@@ -215,12 +235,13 @@ export class PostAttachmentsService {
    * images and file cards from the documents; the feed's `attachmentCount`
    * and `coverId` are derived from these same rows, so the three always
    * agree. Only objects in the clean area are ever marked clean.
+   * `ownPostIds`: the viewer's own posts among them (see listForFeed).
    */
-  async attachmentsFor(postIds: string[]): Promise<Map<string, AttachmentView[]>> {
+  async attachmentsFor(postIds: string[], ownPostIds: readonly string[] = []): Promise<Map<string, AttachmentView[]>> {
     const out = new Map<string, AttachmentView[]>();
     if (postIds.length === 0) return out;
     const rows = await this.prisma.postAttachment.findMany({
-      where: { postId: { in: postIds }, ...READER_VISIBLE },
+      where: { postId: { in: postIds }, ...feedVisible(ownPostIds) },
       orderBy: { createdAt: 'asc' },
     });
     for (const row of rows) {
@@ -251,7 +272,21 @@ export class PostAttachmentsService {
         throw new ForbiddenException(DOCUMENT_ACCESS_ERRORS.REQUEST_REQUIRED);
       }
     }
-    return this.readClean(row);
+    const file = await this.readClean(row);
+    await this.logDownload(viewerUserId, row);
+    return file;
+  }
+
+  /** One audit row per file actually handed out (after every check passed). */
+  private async logDownload(userId: string, row: { id: string; postId: string }): Promise<void> {
+    await this.audit?.logAction({
+      actorId: userId,
+      actorType: 'user',
+      action: 'attachment_download',
+      entityType: 'post_attachment',
+      entityId: row.id,
+      newValue: { postId: row.postId },
+    });
   }
 
   /**
@@ -300,12 +335,16 @@ export class PostAttachmentsService {
 
   private async readClean(row: AttachmentRow): Promise<AttachmentDownload> {
     const status = statusOf(row);
-    if (status === 'pending') throw new ConflictException(ATTACHMENT_ERRORS.PENDING_SCAN);
+    if (status === 'pending' || status === 'stalled') throw new ConflictException(ATTACHMENT_ERRORS.PENDING_SCAN);
     if (status === 'infected') throw new ConflictException(ATTACHMENT_ERRORS.INFECTED);
     if (status === 'failed') throw new ConflictException(ATTACHMENT_ERRORS.SCAN_FAILED);
+    return this.readStored(row, 'clean');
+  }
 
+  /** The bytes of one attachment from a named storage area, with no status check. */
+  private async readStored(row: AttachmentRow, area: 'clean' | 'quarantine'): Promise<AttachmentDownload> {
     try {
-      const content = await this.storage.read('clean', row.storageRef);
+      const content = await this.storage.read(area, row.storageRef);
       return {
         fileName: row.fileName,
         contentType: row.contentType,

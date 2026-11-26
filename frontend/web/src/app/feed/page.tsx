@@ -14,9 +14,10 @@ import { ViewerIsOrgContext } from "@/shared/session/viewerKind";
 import Avatar from "@/shared/ui/Avatar";
 import CoverPicker from "@/features/profile/components/CoverPicker";
 import {
-  AtSign, Briefcase, Building2, ChevronRight, CircleCheck, CircleHelp, CirclePlus, FileText, Flame, FlaskConical, GraduationCap,
+  AtSign, BadgeCheck, Briefcase, Building2, ChevronRight, CircleCheck, CircleHelp, CirclePlus, FileText, FlaskConical, GraduationCap,
   LayoutGrid, MapPin, Network, Plus, Rocket, Settings, Trophy, Users, type LucideIcon,
 } from "lucide-react";
+import DiscoveryCards from "@/features/people/components/DiscoveryCards";
 import { fetchProfileMetrics, type ProfileMetrics } from "@/features/feed/api/engagement";
 import PostCard from "@/features/post/components/PostCard";
 import DraftList from "@/features/post/components/DraftList";
@@ -370,29 +371,6 @@ const draftsView = tab === "drafts";
             </section>
           ) : null}
 
-          {trends.length > 0 ? (
-            <section aria-label="Ecosystem Trends" className={`${card} p-5`}>
-              <h2 className={`${HEADING} flex items-center gap-2 text-base font-semibold text-ink`}>
-                <Flame className="h-5 w-5 text-[#FF9933]" strokeWidth={1.9} aria-hidden="true" />
-                Ecosystem Trends
-              </h2>
-              <ul className="mt-3 space-y-3.5">
-                {trends.map(([tag, count], index) => (
-                  <li key={tag} className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-primary">#{tag}</p>
-                      <p className="text-xs text-muted">{count} {count === 1 ? "post" : "posts"} using it</p>
-                    </div>
-                    {index === 0 && count >= 3 ? (
-                      <span className="shrink-0 rounded-md bg-[#ffdad6] px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-[#93000a]">Trending</span>
-                    ) : index <= 1 && count >= 2 ? (
-                      <span className="shrink-0 rounded-md bg-[#fef3c7] px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-[#92400e]">Hot</span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
         </aside>
 
         <div className="order-1 min-w-0 space-y-5 lg:order-none lg:col-start-1 lg:row-span-2 lg:row-start-1 xl:col-start-2 xl:row-span-1">
@@ -713,6 +691,9 @@ const draftsView = tab === "drafts";
               </div>
             </>
           )}
+
+          {/* Live platform discovery, stacked like the prototype. */}
+          <DiscoveryCards trends={trends} />
 
           {/* What You Can Post */}
           <div className="flex flex-col gap-3 rounded-2xl border border-line-strong bg-white p-5 shadow-card">

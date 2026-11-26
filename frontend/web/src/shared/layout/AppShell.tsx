@@ -12,6 +12,7 @@ import { fetchCreditState } from '@/features/wallet/credits';
 import { Wallet } from 'lucide-react';
 import Glyph from '../ui/Glyph';
 import { ICON } from '../ui/icons';
+import BackButton from '../ui/BackButton';
 import MessagesMenu from '../../features/messaging/components/MessagesMenu';
 import NotificationBell from '../../features/notification/components/NotificationBell';
 import ProfileDrawer from '../../features/profile/components/ProfileDrawer';
@@ -114,7 +115,7 @@ export default function AppShell({
     // M2-6-17: the other tabs of this browser end with this one.
     idle.signOutEverywhere();
     await signOutOrg();
-    router.push(isOrg ? '/org/login' : '/login');
+    router.replace(isOrg ? '/org/login' : '/login');
   }
 
   /**
@@ -126,11 +127,25 @@ export default function AppShell({
     idle.signOutEverywhere();
     await signOutOrg();
     const back = pathname && pathname !== '/' ? `&callbackUrl=${encodeURIComponent(pathname)}` : '';
-    router.push(isOrg ? '/org/login' : `/login?error=session_expired${back}`);
+    router.replace(isOrg ? '/org/login' : `/login?error=session_expired${back}`);
   }
 
   const onPage = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   const isActive = (item: NavItem) => (item.panel ? profileOpen : onPage(item.href));
+
+  const isHomePage =
+    pathname === '/feed' ||
+    pathname === '/org/dashboard' ||
+    pathname === '/' ||
+    pathname === '/login' ||
+    pathname === '/org/login' ||
+    pathname === '/signup' ||
+    pathname === '/org/signup';
+
+  // /create is a step-by-step flow with its own Back (previous step) and
+  // Cancel; a second, page-level Back there would be ambiguous.
+  const hasOwnBack = pathname === '/create' || pathname.startsWith('/create/');
+  const showBackButton = !isOrg && !isHomePage && !hasOwnBack && pathname !== '';
 
   const barItems = NAV;
 
@@ -172,7 +187,7 @@ export default function AppShell({
         { key: 'network', label: 'My network', icon: ICON.network, href: '/network', current: onPage('/network') },
         {
           key: 'applications',
-          label: 'My applications',
+          label: 'Application',
           icon: ICON.briefcase,
           href: '/applications',
           current: onPage('/applications'),
@@ -272,7 +287,14 @@ export default function AppShell({
 
       </header>
 
-      <main id="app-main" className="min-h-[calc(100vh-67px)] bg-[#F1F4F9]">{children}</main>
+      <main id="app-main" className="min-h-[calc(100vh-67px)] bg-[#F1F4F9]">
+        {showBackButton && (
+          <div className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6">
+            <BackButton fallback="/feed" />
+          </div>
+        )}
+        {children}
+      </main>
 
       {profileOpen ? <ProfileDrawer onClose={() => setProfileOpen(false)} /> : null}
       {isOrg ? null : <ProfileEditor />}

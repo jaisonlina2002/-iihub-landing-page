@@ -30,20 +30,24 @@
    ignores this setting.
 5. Start the API (`backend`, port 4000) and the web app
    (`frontend/web`, port 3000) with `npm run dev`. Restart the API after any `.env`
-   change.
+   change. To use Docker instead, run `npm run dev:docker`: the backend starts as
+   two containers from the same image - `core` (`APP_ROLE=http`, API on :4100)
+   and `async` (`APP_ROLE=worker`, no host port). Background jobs, the search
+   indexer and the backfill run only in `async`, as on staging.
 6. Staging only: new individual, organisation and institution accounts get
-   3 starter credits
-   (`SIGNUP_CREDITS`). It is off locally unless you set `SIGNUP_CREDITS=3` in
+   3 starter credits (`SIGNUP_CREDITS`). It is off locally unless you set `SIGNUP_CREDITS=3` in
    your `.env`.
 
 ## Git Workflow
 
 ### Testing your work: CI on the server, not your laptop
 
-Laptops do not run the test suites. The I2HUB server does, on every push:
+Laptops do not run the test suites. The I2HUB server does:
 
 1. Write the code, commit, and push to your branch (`git push origin <your-branch>`).
-2. CI starts by itself: GitHub → **Actions** → **IIHub AEMS CI Pipeline** shows your run.
+2. On `development` and `milestone-*` branches, CI starts by itself.
+   On any other branch, start it by hand: GitHub → **Actions** → **IIHub AEMS CI Pipeline** → **Run workflow** → pick your branch.
+3. GitHub → **Actions** → **IIHub AEMS CI Pipeline** shows your run.
 3. Read the result. Red: open the failed step, fix, push again. Green: go to the next task.
 
 - It checks only what changed since your branch's last green run (a new branch: since the

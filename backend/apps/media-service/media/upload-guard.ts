@@ -1,5 +1,6 @@
 import * as crypto from 'node:crypto';
 
+import { assertOpenActionsAreLocalNavigation, parsePdfSyntax } from './pdf-syntax';
 import {
   type ByteSource,
   bufferSource,
@@ -55,9 +56,7 @@ export interface UploadRules {
    * Whether the client's declared Content-Type must be one the matched kind
    * accepts.
    *
-   * A post attachment wants this: the name and the type the client sent must
-   * agree with the bytes. A profile resume does not: a person may name a PDF
-   * ".txt" and the content still decides what it is.
+   * When enabled, the declared type must agree with the detected bytes.
    */
   requireDeclaredTypeMatch?: boolean;
 }
@@ -107,8 +106,22 @@ export interface AllowedType {
   tailContains?: readonly string[];
   /** Signatures that appearing ANYWHERE in the file are an instant refusal. */
   hostileSignatures?: readonly Uint8Array[];
+  /**
+   * Signatures refused like `hostileSignatures` UNLESS `verify` proves, from
+   * the whole file, that every occurrence is harmless. The proof must fail
+   * closed: any error or doubt is a refusal.
+   */
+  verifiedSignatures?: readonly VerifiedSignature[];
   /** Whether the file is an archive whose contents must be judged too. */
   archive?: boolean;
+}
+
+export interface VerifiedSignature {
+  bytes: Uint8Array;
+  /** The PDF marker reported when the proof fails. */
+  pdfMarker?: PdfGuardMarker;
+  /** Resolves true only when every occurrence is proven harmless. */
+  verify(file: Buffer): Promise<boolean>;
 }
 
 export interface GuardInput {
@@ -122,7 +135,7 @@ export interface GuardInput {
 
 export type GuardResult =
   | { ok: true; storedName: string; mime: string; displayFilename: string; kind: string }
-  | { ok: false; reason: string; code: GuardFailure };
+  | { ok: false; reason: string; code: GuardFailure; pdfMarker?: PdfGuardMarker };
 
 /**
  * Why an upload was refused, in a form a caller can map to its own wording.
@@ -145,6 +158,52 @@ const HOSTILE = {
   php: Buffer.from(asc('<?php')),
   scriptTag: Buffer.from(asc('<script')),
 } as const;
+
+const PDF_MARKERS = [
+  { name: 'php', bytes: HOSTILE.php },
+  { name: 'script-tag', bytes: HOSTILE.scriptTag },
+  { name: 'javascript', bytes: Buffer.from(asc('/JavaScript')) },
+  { name: 'js', bytes: Buffer.from(asc('/JS')) },
+  { name: 'launch', bytes: Buffer.from(asc('/Launch')) },
+  { name: 'open-action', bytes: Buffer.from(asc('/OpenAction')) },
+  { name: 'acroform', bytes: Buffer.from(asc('/AcroForm')) },
+] as const;
+
+/**
+ * A resume PDF: every raw marker is still refused outright except
+ * /OpenAction, which word processors and LaTeX (hyperref) add to open the
+ * first page. It is refused like the others unless a strict byte-level read
+ * of the WHOLE file (every revision, every object stream, no duplicate keys,
+ * no hidden objects) shows every OpenAction is a local page destination or a
+ * bare local GoTo. Post attachments and the base rules are unchanged.
+ */
+const RESUME_PDF_MARKERS = PDF_MARKERS.filter(
+  (marker) => marker.name !== 'open-action',
+);
+
+const RESUME_PDF_OPEN_ACTION: VerifiedSignature = {
+  bytes: Buffer.from(asc('/OpenAction')),
+  pdfMarker: 'open-action',
+  async verify(file) {
+    try {
+      assertOpenActionsAreLocalNavigation(parsePdfSyntax(file), file);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+};
+
+export type PdfGuardMarker = (typeof PDF_MARKERS)[number]['name'];
+
+export function isPdfGuardMarker(value: unknown): value is PdfGuardMarker {
+  return PDF_MARKERS.some((marker) => marker.name === value);
+}
+
+/** Fixed labels only; a byte match does not establish whether content is active. */
+export function findPdfGuardMarkers(buffer: Buffer): PdfGuardMarker[] {
+  return PDF_MARKERS.filter((marker) => buffer.includes(marker.bytes)).map((marker) => marker.name);
+}
 
 /**
  * Markers checked inside an ARCHIVE's text parts. The raw bytes of a ZIP are
@@ -203,12 +262,7 @@ export const BASE_TYPES: AllowedType[] = [
     kind: 'pdf',
     extensions: ['pdf'],
     signature: [{ offset: 0, bytes: Buffer.from(asc('%PDF-')) }],
-    hostileSignatures: [
-      HOSTILE.php, HOSTILE.scriptTag,
-      Buffer.from(asc('/JavaScript')), Buffer.from(asc('/JS')),
-      Buffer.from(asc('/Launch')), Buffer.from(asc('/OpenAction')),
-      Buffer.from(asc('/AcroForm')),
-    ],
+    hostileSignatures: PDF_MARKERS.map((marker) => marker.bytes),
   },
 ];
 
@@ -244,12 +298,7 @@ export const ATTACHMENT_TYPES: AllowedType[] = [
     // force-download, generic octet-stream); the %PDF sniff is the authority.
     declaredTypes: ['application/pdf', 'application/x-pdf', 'application/force-download', 'application/octet-stream'],
     signature: [{ offset: 0, bytes: Buffer.from(asc('%PDF-')) }],
-    hostileSignatures: [
-      HOSTILE.php, HOSTILE.scriptTag,
-      Buffer.from(asc('/JavaScript')), Buffer.from(asc('/JS')),
-      Buffer.from(asc('/Launch')), Buffer.from(asc('/OpenAction')),
-      Buffer.from(asc('/AcroForm')),
-    ],
+    hostileSignatures: PDF_MARKERS.map((marker) => marker.bytes),
   },
   {
     mime: 'image/png',
@@ -344,52 +393,36 @@ export const ATTACHMENT_GUARD_RULES: UploadRules = {
 };
 
 /**
- * The kinds a profile resume may be. A resume is small, so the ceiling is
- * low, and a plain text resume is allowed (it is served as text/plain with
- * nosniff and a forced download).
+ * The kinds a profile resume may be. Both its extension and declared type
+ * must agree with the detected content.
  */
 export const RESUME_TYPES: AllowedType[] = [
   {
     mime: 'application/pdf',
     kind: 'pdf',
     extensions: ['pdf'],
+    requiredExtensions: ['pdf'],
     declaredTypes: ['application/pdf', 'application/x-pdf', 'application/force-download', 'application/octet-stream'],
     signature: [{ offset: 0, bytes: Buffer.from(asc('%PDF-')) }],
-    hostileSignatures: [
-      HOSTILE.php, HOSTILE.scriptTag,
-      Buffer.from(asc('/JavaScript')), Buffer.from(asc('/JS')),
-      Buffer.from(asc('/Launch')), Buffer.from(asc('/OpenAction')),
-      Buffer.from(asc('/AcroForm')),
-    ],
+    hostileSignatures: RESUME_PDF_MARKERS.map((marker) => marker.bytes),
+    verifiedSignatures: [RESUME_PDF_OPEN_ACTION],
   },
   {
     mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     kind: 'docx',
     extensions: ['docx'],
-    declaredTypes: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    requiredExtensions: ['docx'],
+    declaredTypes: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/octet-stream'],
     signature: [{ offset: 0, bytes: ZIP_LOCAL_HEADER }],
     tailContains: ['[Content_Types].xml', OFFICE_PART.docx as string],
     archive: true,
-  },
-  {
-    mime: 'text/plain',
-    kind: 'txt',
-    extensions: ['txt'],
-    declaredTypes: ['text/plain'],
-    // A text resume has no byte signature of its own, so it is told apart by
-    // its name and by the absence of binary noise.
-    requiredExtensions: ['txt'],
-    forbiddenInHead: [Buffer.from([0x00])],
-    signature: [],
   },
 ];
 
 export const RESUME_GUARD_RULES: UploadRules = {
   maxBytes: 5 * 1024 * 1024,
   allowedTypes: RESUME_TYPES,
-  // The content decides what a resume is: a person may name a PDF ".txt" and
-  // the bytes still say PDF.
-  requireDeclaredTypeMatch: false,
+  requireDeclaredTypeMatch: true,
 };
 
 /** Windows terminal-device and classic harmful names, refused caselessly. */
@@ -446,7 +479,25 @@ export class UploadGuard {
 
     for (const hostile of type.hostileSignatures ?? []) {
       if (await sourceContains(source, hostile)) {
-        return fail('The uploaded file contains executable instructions and was refused.', 'hostile-payload');
+        const pdfMarker = type.kind === 'pdf'
+          ? PDF_MARKERS.find((marker) => marker.bytes.equals(Buffer.from(hostile)))?.name
+          : undefined;
+        return {
+          ...fail('The uploaded file contains executable instructions and was refused.', 'hostile-payload'),
+          ...(pdfMarker ? { pdfMarker } : {}),
+        };
+      }
+    }
+
+    for (const guarded of type.verifiedSignatures ?? []) {
+      if (!(await sourceContains(source, guarded.bytes))) continue;
+      // Bounded by maxBytes, checked above.
+      const whole = await source.read(0, size);
+      if (whole.length !== size || !(await guarded.verify(whole))) {
+        return {
+          ...fail('The uploaded file contains executable instructions and was refused.', 'hostile-payload'),
+          ...(guarded.pdfMarker ? { pdfMarker: guarded.pdfMarker } : {}),
+        };
       }
     }
 

@@ -67,6 +67,7 @@ export interface PageLink {
 }
 
 export interface EducationFields {
+  id?: string;
   institution: string;
   /** The institution's I2HUB page, when picked from the list. Typing clears it. */
   page?: PageLink | null;
@@ -80,6 +81,7 @@ export interface EducationFields {
 }
 
 export interface ExperienceFields {
+  id?: string;
   organisation: string;
   /** The organisation's (or institution's) I2HUB page, when picked from the list. */
   page?: PageLink | null;

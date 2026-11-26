@@ -5,6 +5,7 @@
  */
 
 import { markSigningOut } from '@/shared/session/session-ended';
+import { setSignedInHint } from '@/shared/session/signedInHint';
 
 import { API_BASE_URL } from '../../../shared/api-client/client';
 import type { OrgKind } from '@/features/organization/kind';
@@ -308,6 +309,7 @@ export const getPublicPage = (kind: OrgKind, slug: string) =>
 /** Ends the signed-in session (the same route members use). */
 export async function signOutOrg(): Promise<void> {
   markSigningOut();
+  setSignedInHint(false);
   try {
     await fetch(`${API_BASE_URL}/api/auth/logout`, {
       method: 'POST',

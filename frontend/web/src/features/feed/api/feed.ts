@@ -187,6 +187,8 @@ export interface FeedAttachment {
   sizeBytes: number;
   /** True once the virus scan passed; only clean files are ever shown or linked. */
   clean: boolean;
+  /** Pending, clean, infected, failed or stalled - from the server. Older servers send none. */
+  scanStatus?: "pending" | "clean" | "infected" | "failed" | "stalled";
   /** 'on_request': readers ask the owner first (older servers send none, read as open). */
   access?: 'open' | 'on_request';
 }
@@ -368,6 +370,10 @@ function parseAttachments(raw: unknown): FeedAttachment[] | undefined {
       contentType: typeof a['contentType'] === 'string' ? a['contentType'] : '',
       sizeBytes: typeof a['sizeBytes'] === 'number' && a['sizeBytes'] >= 0 ? Math.floor(a['sizeBytes']) : 0,
       clean: a['scanStatus'] === 'clean',
+      ...(typeof a['scanStatus'] === 'string' &&
+      ['pending', 'clean', 'infected', 'failed', 'stalled'].includes(a['scanStatus'])
+        ? { scanStatus: a['scanStatus'] as FeedAttachment['scanStatus'] }
+        : {}),
       access: a['access'] === 'on_request' ? 'on_request' : 'open',
     }];
   });

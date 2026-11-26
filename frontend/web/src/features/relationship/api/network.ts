@@ -210,3 +210,12 @@ export async function fetchFollowStatus(orgId: string) {
   const { data } = await apiClient.get<FollowStatus>(`/api/orgs/${orgId}/follow`);
   return data;
 }
+
+// Follow from a post card: the server looks the organisation up from the post,
+// so the feed never carries an organisation's account id.
+export async function fetchPostFollowStatus(postId: string) {
+  const { data } = await apiClient.get<FollowStatus>(`/api/orgs/by-post/${postId}/follow`);
+  return data;
+}
+export const followPostOrg = (postId: string) => apiClient.post(`/api/orgs/by-post/${postId}/follow`);
+export const unfollowPostOrg = (postId: string) => apiClient.delete(`/api/orgs/by-post/${postId}/follow`);

@@ -1,41 +1,33 @@
 "use client";
 
 import { useRef, useState, type DragEvent } from "react";
+import Link from "next/link";
 import { RESUME_DOWNLOAD_URL, type StoredResume } from "@/features/profile/api/profileSetup";
 import { displayMessage } from "@shared/api/user-message";
-
-const MAX_BYTES = 5 * 1024 * 1024;
-const ACCEPTED = /\.(pdf|docx|txt)$/i;
+import { RESUME_ACCEPT, validateResumeFile } from "@/features/profile/resume";
+import ResumeUploadStatus, { isUploadBusy, type ResumeUploadStage } from "@/features/profile/components/ResumeUploadStatus";
 
 export interface ResumeOutcome {
-  /** What was filled, as a sentence fragment ("2 jobs, 8 skills"). */
+  /** What the upload changed on the saved profile, as a sentence. */
   summary: string;
-  /** How many things were filled; 0 means nothing new was found. */
-  total: number;
 }
 
 interface ResumeUploadProps {
   /**
-   * Reads the file and fills the form. Resolves with what changed, or throws
-   * an Error whose message is safe to show to the person.
+   * Uploads the file; the server saves what it contains to the profile and the
+   * form reloads from it. Calls `onUploaded` when the bytes are sent. Resolves
+   * with what changed, or throws an Error whose message is safe to show.
    */
-  onFile: (file: File) => Promise<ResumeOutcome>;
+  onFile: (file: File, options: { onUploaded: () => void }) => Promise<ResumeOutcome>;
   /** The resume the server is keeping, if any. */
   stored: StoredResume | null;
   onRemove: () => Promise<void>;
 }
 
-type State =
-  | { kind: "idle" }
-  | { kind: "reading"; name: string }
-  | { kind: "done"; name: string; outcome: ResumeOutcome }
-  | { kind: "error"; message: string };
-
 /**
  * "Fill it from your resume": the first thing on the first step, because it
  * can complete most of the profile in one go. Drag a file in, or choose one.
- * It only suggests; the person reviews every step and nothing is saved until
- * they continue.
+ * Details hidden from the profile are listed in a separate review panel.
  */
 export default function ResumeUpload({
   onFile,
@@ -43,39 +35,34 @@ export default function ResumeUpload({
   onRemove,
 }: ResumeUploadProps) {
   const input = useRef<HTMLInputElement>(null);
-  const [state, setState] = useState<State>({ kind: "idle" });
+  const readingRef = useRef(false);
+  const lastFile = useRef<File | null>(null);
+  const [stage, setStage] = useState<ResumeUploadStage>({ kind: "idle" });
   const [dragging, setDragging] = useState(false);
 
   async function handle(file: File | undefined) {
-    if (!file) return;
-
-    if (!ACCEPTED.test(file.name)) {
-      setState({
-        kind: "error",
-        message:
-          "Upload a PDF, Word (.docx) or text file. For an older .doc, save it as PDF or .docx first.",
-      });
-      return;
-    }
-    if (file.size > MAX_BYTES) {
-      setState({
-        kind: "error",
-        message: "That file is too large. Choose one under 5 MB.",
-      });
-      return;
-    }
-
-    setState({ kind: "reading", name: file.name });
+    if (!file || readingRef.current) return;
+    readingRef.current = true;
+    lastFile.current = file;
+    setStage({ kind: "uploading", name: file.name });
     try {
-      const outcome = await onFile(file);
-      setState({ kind: "done", name: file.name, outcome });
+      const problem = await validateResumeFile(file);
+      if (problem) {
+        setStage({ kind: "error", message: problem, canRetry: false });
+        return;
+      }
+      const outcome = await onFile(file, {
+        onUploaded: () => setStage({ kind: "reading", name: file.name }),
+      });
+      setStage({ kind: "success", name: file.name, summary: outcome.summary });
     } catch (error) {
-      setState({
+      setStage({
         kind: "error",
-        message:
-          displayMessage(error, "We could not read that file. Please try again."),
+        message: displayMessage(error, "We could not read that file. Please try again."),
+        canRetry: true,
       });
     } finally {
+      readingRef.current = false;
       // Lets the same file be chosen again.
       if (input.current) input.current.value = "";
     }
@@ -90,17 +77,17 @@ export default function ResumeUpload({
   async function remove() {
     try {
       await onRemove();
-      setState({ kind: "idle" });
+      setStage({ kind: "idle" });
     } catch (error) {
-      setState({
+      setStage({
         kind: "error",
-        message:
-          displayMessage(error, "We could not remove that file."),
+        message: displayMessage(error, "We could not remove that file."),
+        canRetry: false,
       });
     }
   }
 
-  const reading = state.kind === "reading";
+  const reading = isUploadBusy(stage);
 
   return (
     <section
@@ -132,8 +119,8 @@ export default function ResumeUpload({
             Fill your profile from your resume
           </p>
           <p className="text-xs text-slate-600">
-            Upload a PDF or Word file and we will add your education, work,
-            skills and more. Drop it here or choose a file.
+            Upload a PDF or Word (.docx) file, up to 5 MB. Your education,
+            work, skills and more are added to your profile.
           </p>
         </div>
 
@@ -165,9 +152,9 @@ export default function ResumeUpload({
                   d="M4 12a8 8 0 018-8v8H4z"
                 />
               </svg>
-              Reading…
+              {stage.kind === "reading" ? "Reading…" : "Uploading…"}
             </>
-          ) : state.kind === "done" || stored ? (
+          ) : stage.kind === "success" || stored ? (
             "Replace resume"
           ) : (
             "Upload resume"
@@ -177,50 +164,21 @@ export default function ResumeUpload({
         <input
           ref={input}
           type="file"
-          accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+          accept={RESUME_ACCEPT}
           className="sr-only"
           tabIndex={-1}
           aria-label="Upload your resume"
+          disabled={reading}
           onChange={(event) => void handle(event.target.files?.[0])}
         />
       </div>
 
-      <div aria-live="polite">
-        {state.kind === "reading" ? (
-          <p className="mt-3 text-xs font-medium text-slate-600">
-            Reading {state.name}…
-          </p>
-        ) : null}
-
-        {state.kind === "done" && state.outcome.total > 0 ? (
-          <p
-            role="status"
-            className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800"
-          >
-            Filled in from {state.name}: {state.outcome.summary}. Please check
-            each step. Nothing is saved until you continue.
-          </p>
-        ) : null}
-
-        {state.kind === "done" && state.outcome.total === 0 ? (
-          <p
-            role="status"
-            className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800"
-          >
-            We could not read any profile details from {state.name}, so
-            your resume-based details are empty. Review each step before
-            continuing.
-          </p>
-        ) : null}
-
-        {state.kind === "error" ? (
-          <p
-            role="alert"
-            className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
-          >
-            {state.message}
-          </p>
-        ) : null}
+      <div className="mt-3">
+        <ResumeUploadStatus
+          stage={stage}
+          onRetry={() => void handle(lastFile.current ?? undefined)}
+          onDismiss={() => setStage({ kind: "idle" })}
+        />
       </div>
 
       {stored ? (
@@ -247,6 +205,7 @@ export default function ResumeUpload({
           <button
             type="button"
             onClick={() => void remove()}
+            disabled={reading}
             className="font-semibold text-rose-600 underline-offset-2 hover:underline"
           >
             Remove
@@ -255,8 +214,14 @@ export default function ResumeUpload({
       ) : null}
 
       <p className="mt-2 text-xs text-slate-500">
-        Your resume is saved to your profile. Only you can see or remove it.
-        We also read it to fill this form.
+        Only you can download or remove the file. We use it to update the profile
+        fields it contains; anything hidden is listed in your private review
+        panel and is never deleted without your confirmation. Those fields follow
+        your profile privacy setting and you can edit them in any step.{" "}
+        <Link href="/privacy" className="font-semibold text-brand-navy underline-offset-2 hover:underline">
+          Privacy notice
+        </Link>
+        .
       </p>
     </section>
   );

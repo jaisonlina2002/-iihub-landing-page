@@ -6,7 +6,7 @@ Search service: the query, the request shape, and the OpenSearch read model. Tod
 
 | Name | What it is |
 |---|---|
-| `search/` | People search: the query, ranking and the request shape. PostgreSQL is the current path and the fallback. |
+| `search/` | People search: the query, ranking and the request shape. OpenSearch is the primary path; PostgreSQL (pg_trgm) is the fallback. |
 | `index/` | Document shapes, strict index mappings and the event subjects that rebuild a document. |
 | `indexer/` | The worker that consumes outbox events from NATS and writes the OpenSearch read model. |
 

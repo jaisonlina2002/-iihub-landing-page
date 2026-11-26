@@ -1,0 +1,34 @@
+{
+    "jobs":  [
+                 {
+                     "status":  "completed",
+                     "url":  "https://github.com/Indian-Innovators-Hub/IIHub_Project/actions/runs/38036383316/job/114167566410",
+                     "name":  "Frontend CI (Next.js)",
+                     "failed_steps":  [
+
+                                      ],
+                     "conclusion":  "success"
+                 },
+                 {
+                     "status":  "completed",
+                     "url":  "https://github.com/Indian-Innovators-Hub/IIHub_Project/actions/runs/38036383316/job/114167566487",
+                     "name":  "Backend CI (NestJS)",
+                     "failed_steps":  [
+                                          "Run Test Suites"
+                                      ],
+                     "conclusion":  "failure"
+                 }
+             ],
+    "run":  {
+                "url":  "https://github.com/Indian-Innovators-Hub/IIHub_Project/actions/runs/38036383316",
+                "head_sha":  "3ec9bdd89742d28694a751ac0fa8868f9f0e4df9",
+                "id":  38036383316,
+                "conclusion":  "failure",
+                "created_at":  "2026-10-10T08:00:33Z",
+                "event":  "pull_request",
+                "name":  "IIHub AEMS CI Pipeline",
+                "head_branch":  "ci/m2-3-07-red-proof",
+                "status":  "completed",
+                "run_attempt":  1
+            }
+}

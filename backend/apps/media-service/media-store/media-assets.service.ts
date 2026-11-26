@@ -18,13 +18,18 @@ import {
 import { AuditService } from '../../../libs/audit/audit.service';
 import { Prisma } from '../../../libs/database/generated/prisma/client';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
-import { MALWARE_SCANNER, type MalwareScanner } from '../../../libs/storage/malware-scanner';
+import type Redis from 'ioredis';
+
+import { REDIS_CLIENT } from '../../../libs/cache/redis.constants';
+import { MALWARE_SCANNER, scanWithEvidence, type MalwareScanner } from '../../../libs/storage/malware-scanner';
+import { backupActive, infectedHoldUntil, sha256Hex, type ScanEvidence } from '../../../libs/storage/quarantine';
 import { IMAGE_RULES, ImageRejectedError, parseCrop, sniffImageType } from './image-processing';
 import { IMAGE_PROCESSOR, type ImageProcessor, ImageProcessorUnavailableError, LocalImageProcessor } from './image-processor';
 import { KeyProviderUnavailableError } from './key-provider';
 import {
   IMAGE_PURPOSES,
   type ImagePurpose,
+  infectedImagePath,
   parsePublicImagePath,
   privateMasterPath,
   publicVariantPath,
@@ -69,7 +74,6 @@ export const REJECT_MESSAGES: Record<string, string> = {
   animated: 'Animated images are not supported.',
   bad_crop: MEDIA_MESSAGES.BAD_CROP,
   infected: 'This file failed the security scan.',
-  scan_unavailable: 'The security scan could not run. Please upload again.',
   processing_failed: 'This image could not be processed. Please upload again.',
 };
 
@@ -77,7 +81,8 @@ export const REJECT_MESSAGES: Record<string, string> = {
 export const MAX_PENDING_PER_USER = 20;
 /** Worker settings. */
 export const WORKER_BATCH = 5;
-export const MAX_SCAN_ATTEMPTS = 20;
+/** An outage is retried for three days before the row becomes 'stalled'. */
+export const STALL_AFTER_MS = 3 * 86_400_000;
 export const MAX_PROCESSING_ATTEMPTS = 5;
 export const PURGE_BATCH = 100;
 export const STALE_QUARANTINE_MS = 24 * 60 * 60_000;
@@ -85,7 +90,7 @@ export const STALE_QUARANTINE_MS = 24 * 60 * 60_000;
 export interface MediaAssetView {
   id: string;
   purpose: ImagePurpose;
-  status: 'pending' | 'ready' | 'rejected';
+  status: 'pending' | 'ready' | 'rejected' | 'stalled';
   width: number | null;
   height: number | null;
   altText: string | null;
@@ -155,6 +160,8 @@ export class MediaAssetsService {
     // Who uploaded, which upload was rejected and why, who deleted it: the
     // trail an investigation needs. Optional only for unit tests.
     @Optional() private readonly audit?: AuditService,
+    // Backup boundary (libs/storage/quarantine.ts): no file deletion while a backup runs.
+    @Optional() @Inject(REDIS_CLIENT) private readonly redis?: Redis,
   ) {}
 
   // ---------------------------------------------------------------- upload
@@ -372,21 +379,21 @@ export class MediaAssetsService {
    * API instances can run the worker at once) and processes them.
    */
   async drain(): Promise<number> {
-    const claimed = await this.prisma.$queryRaw<Array<{ id: string; purpose: string; crop: unknown; version: number; attempts: number }>>`
+    const claimed = await this.prisma.$queryRaw<Array<{ id: string; purpose: string; crop: unknown; version: number; attempts: number; created_at: Date }>>`
       UPDATE media_assets
          SET locked_until = now() + interval '2 minutes', attempts = attempts + 1
        WHERE id IN (
          SELECT id FROM media_assets
-          WHERE status = 'pending' AND (locked_until IS NULL OR locked_until < now())
+          WHERE status IN ('pending', 'stalled') AND (locked_until IS NULL OR locked_until < now())
           ORDER BY created_at
           LIMIT ${WORKER_BATCH}
           FOR UPDATE SKIP LOCKED)
-      RETURNING id, purpose, crop, version, attempts`;
+      RETURNING id, purpose, crop, version, attempts, created_at`;
     for (const job of claimed) await this.processOne(job);
     return claimed.length;
   }
 
-  private async processOne(job: { id: string; purpose: string; crop: unknown; version: number; attempts: number }): Promise<void> {
+  private async processOne(job: { id: string; purpose: string; crop: unknown; version: number; attempts: number; created_at: Date }): Promise<void> {
     const purpose = job.purpose as ImagePurpose;
     let raw: Buffer;
     try {
@@ -396,10 +403,33 @@ export class MediaAssetsService {
       return this.finishRejected(job.id, 'processing_failed');
     }
 
-    const verdict = await this.scanner.scan(Readable.from([raw])).catch(() => 'unavailable' as const);
-    if (verdict === 'infected') return this.finishRejected(job.id, 'infected');
+    // SHA-256 of the exact upload, before anything changes it: the raw file is
+    // deleted after processing, so this is the only lasting trace of it.
+    const sourceSha256 = sha256Hex(raw);
+    const scanned = await scanWithEvidence(this.scanner, Readable.from([raw])).catch(
+      () => ({ verdict: 'unavailable' as const, detection: null, engine: null }),
+    );
+    const verdict = scanned.verdict;
+    if (verdict === 'infected') {
+      // Keep the raw upload as evidence BEFORE marking the row: if the copy
+      // fails, the row stays pending (never served) and the next pass retries.
+      const kept = await this.keepInfected(job.id, raw, sourceSha256);
+      if (!kept) {
+        await this.release(job.id);
+        return;
+      }
+      return this.finishRejected(job.id, 'infected', {
+        sourceSha256,
+        evidence: { detection: scanned.detection, engine: scanned.engine },
+      });
+    }
     if (verdict !== 'clean') {
-      if (job.attempts >= MAX_SCAN_ATTEMPTS) return this.finishRejected(job.id, 'scan_unavailable');
+      // The scanner being down is not a bad image. Keep the raw upload and
+      // retry with backoff; after three days mark it stalled, never rejected.
+      if (Date.now() - job.created_at.getTime() >= STALL_AFTER_MS) {
+        await this.markStalled(job.id);
+        return;
+      }
       await this.release(job.id);
       return;
     }
@@ -412,7 +442,7 @@ export class MediaAssetsService {
         await this.store.put(publicVariantPath(purpose, job.id, job.version, variant.width), variant.content);
       }
       const updated = await this.prisma.mediaAsset.updateMany({
-        where: { id: job.id, status: 'pending' },
+        where: { id: job.id, status: { in: ['pending', 'stalled'] } },
         data: {
           status: 'ready',
           width: image.width,
@@ -420,6 +450,9 @@ export class MediaAssetsService {
           widths: image.variants.map((v) => v.width),
           processedAt: new Date(),
           lockedUntil: null,
+          sourceSha256,
+          sourceSha256Status: 'computed',
+          masterSha256: sha256Hex(image.master),
         },
       });
       await this.store.remove(quarantinePath(job.id));
@@ -432,7 +465,10 @@ export class MediaAssetsService {
         // The processor container is down or restarting: wait for it, like
         // an unavailable scanner, instead of burning processing attempts.
         this.logger.warn(`media.process.processor_unavailable id=${job.id}`);
-        if (job.attempts >= MAX_SCAN_ATTEMPTS) return this.finishRejected(job.id, 'processing_failed');
+        if (Date.now() - job.created_at.getTime() >= STALL_AFTER_MS) {
+          await this.markStalled(job.id);
+          return;
+        }
         await this.release(job.id);
         return;
       }
@@ -445,22 +481,72 @@ export class MediaAssetsService {
   private async release(id: string): Promise<void> {
     // Retry after the lease, with a little back-off.
     await this.prisma.$executeRaw`
-      UPDATE media_assets SET locked_until = now() + interval '1 minute' WHERE id = ${id}::uuid AND status = 'pending'`;
+      UPDATE media_assets SET locked_until = now() + interval '1 minute' WHERE id = ${id}::uuid AND status IN ('pending', 'stalled')`;
   }
 
-  private async finishRejected(id: string, reason: string): Promise<void> {
-    // The raw upload is never kept, whatever the outcome.
-    await this.store.remove(quarantinePath(id)).catch(() => undefined);
+  /** Scanner unreachable for three days: keep the raw file, let a later scan finish it. */
+  private async markStalled(id: string): Promise<void> {
     const { count } = await this.prisma.mediaAsset.updateMany({
-      where: { id, status: 'pending' },
-      data: { status: 'rejected', rejectReason: reason, processedAt: new Date(), lockedUntil: null },
+      where: { id, status: { in: ['pending', 'stalled'] } },
+      data: { status: 'stalled', lockedUntil: null, processedAt: new Date() },
+    });
+    if (count > 0) this.logger.warn(`media.process.stalled id=${id}`);
+  }
+
+  /**
+   * Writes the infected raw upload to the private infected hold and reads it
+   * back to check its SHA-256. False if that failed (the caller retries).
+   */
+  private async keepInfected(id: string, raw: Buffer, sha256: string): Promise<boolean> {
+    try {
+      await this.store.put(infectedImagePath(id), raw);
+      if (sha256Hex(await this.store.readBuffer(infectedImagePath(id))) !== sha256) throw new Error('checksum mismatch');
+      return true;
+    } catch (error) {
+      this.logger.error(`media.process.infected_keep_failed id=${id} reason=${(error as Error).message.slice(0, 80)}`);
+      return false;
+    }
+  }
+
+  private async finishRejected(
+    id: string,
+    reason: string,
+    proof: { sourceSha256?: string; evidence?: ScanEvidence } = {},
+  ): Promise<void> {
+    // The raw upload leaves quarantine whatever the outcome; an infected one
+    // was copied to the infected hold first (keepInfected).
+    await this.store.remove(quarantinePath(id)).catch(() => undefined);
+    const now = new Date();
+    const { count } = await this.prisma.mediaAsset.updateMany({
+      where: { id, status: { in: ['pending', 'stalled'] } },
+      data: {
+        status: 'rejected',
+        rejectReason: reason,
+        processedAt: now,
+        lockedUntil: null,
+        ...(proof.sourceSha256 ? { sourceSha256: proof.sourceSha256, sourceSha256Status: 'computed' } : {}),
+        ...(reason === 'infected'
+          ? {
+              scanEngine: proof.evidence?.engine?.slice(0, 80) ?? null,
+              scanDetection: proof.evidence?.detection?.slice(0, 128) ?? null,
+              quarantinedUntil: infectedHoldUntil(now),
+            }
+          : {}),
+      },
     });
     this.logger.warn(`media.process.rejected reason=${reason}`);
     if (count > 0 && this.audit) {
       const row = await this.prisma.mediaAsset.findUnique({ where: { id }, select: { ownerUserId: true, purpose: true } });
       await this.audit.logAction({
         actorId: row?.ownerUserId ?? undefined, actorType: 'system', action: 'media_rejected', entityType: 'media_asset',
-        entityId: id, newValue: { reason, purpose: row?.purpose },
+        entityId: id,
+        newValue: {
+          reason,
+          purpose: row?.purpose,
+          ...(reason === 'infected'
+            ? { sha256: proof.sourceSha256 ?? null, detection: proof.evidence?.detection ?? null, engine: proof.evidence?.engine ?? null }
+            : {}),
+        },
       });
     }
   }
@@ -470,6 +556,8 @@ export class MediaAssetsService {
    * was deleted, then the rows. Also clears rejected rows after a day.
    */
   async purge(): Promise<number> {
+    // Backup boundary: no file is deleted while infra/server/i2hub-backup runs.
+    if (await backupActive(this.redis)) return 0;
     // Post pictures no live post uses (never attached, taken off, or the post
     // was deleted) are released after a day, so a half-written draft does not
     // lose a picture the person is still placing.
@@ -487,13 +575,18 @@ export class MediaAssetsService {
     const rows = await this.prisma.$queryRaw<Array<{ id: string; purpose: string }>>`
       SELECT id, purpose FROM media_assets
        WHERE (status = 'deleted' OR owner_user_id IS NULL
-          OR (status = 'rejected' AND processed_at < now() - interval '1 day'))
+          OR (status = 'rejected' AND reject_reason IS DISTINCT FROM 'infected' AND processed_at < now() - interval '1 day')
+          -- Infected: kept 60 days as evidence, never while on hold.
+          OR (status = 'rejected' AND reject_reason = 'infected' AND NOT investigation_hold
+              AND COALESCE(quarantined_until, processed_at + interval '60 days') <= now())
+          OR (status = 'stalled' AND processed_at < now() - interval '30 days'))
          -- never under the worker's hands: it would write files after the purge
          AND (locked_until IS NULL OR locked_until < now())
        ORDER BY created_at
        LIMIT ${PURGE_BATCH}`;
     for (const row of rows) {
       await this.store.remove(quarantinePath(row.id));
+      await this.store.remove(infectedImagePath(row.id));
       await this.store.remove(privateMasterPath(row.purpose as ImagePurpose, row.id));
       await this.store.removeDirectory(publicVariantPrefix(row.purpose as ImagePurpose, row.id));
       await this.prisma.mediaAsset.deleteMany({ where: { id: row.id } });
@@ -504,12 +597,14 @@ export class MediaAssetsService {
 
   /** Quarantine files with no pending row (a crash between write and insert). */
   async sweepQuarantine(now = Date.now()): Promise<number> {
+    if (await backupActive(this.redis)) return 0;
     const stale = (await this.store.backend.listQuarantine()).filter(
       (entry) => now - entry.modifiedAt.getTime() > STALE_QUARANTINE_MS,
     );
     if (!stale.length) return 0;
     const live = await this.prisma.mediaAsset.findMany({
-      where: { id: { in: stale.slice(0, 500).map((e) => e.id) }, status: 'pending' },
+      // Stalled images keep their raw upload too: a later scan can still finish them.
+      where: { id: { in: stale.slice(0, 500).map((e) => e.id) }, status: { in: ['pending', 'stalled'] } },
       select: { id: true },
     });
     const keep = new Set(live.map((r) => r.id));

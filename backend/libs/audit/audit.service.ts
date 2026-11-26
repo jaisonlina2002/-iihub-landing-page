@@ -121,6 +121,9 @@ export const USER_ACTIONS = [
   'attachment_scan_failed',
   'resume_infected',
   'resume_scan_failed',
+  // A resume upload updated the person's own profile (counts only, no content).
+  'profile_resume_import',
+  'profile_resume_review',
   'logo_infected',
   'logo_scan_failed',
   // Pictures (profile photo, cover, logo, post pictures): uploaded, refused by
@@ -133,6 +136,12 @@ export const USER_ACTIONS = [
   'document_access_reject',
   'document_access_revoke',
   'document_download',
+  // A private file leaving the platform (media gap audit H2, 26 Nov 2026): a
+  // post attachment downloaded by anyone, and an applicant's resume downloaded
+  // by the organisation or person they applied to. The actor is the reader;
+  // the entity is the file (attachment) or the applicant (resume).
+  'attachment_download',
+  'resume_download',
   // NDA gating (objective #5): a reader signing for a protected project, and
   // the owner approving or withdrawing that access.
   'nda_sign',
@@ -144,6 +153,15 @@ export const USER_ACTIONS = [
   'email_verify',
   'email_remove',
   'email_primary_change',
+  // Messaging (docs/features/direct-messaging-spec.md §7): settings changes
+  // (a record of consent), clearing a chat, reports, request decisions and a
+  // block made from a chat. Never the message text.
+  'messaging_settings_change',
+  'chat_clear',
+  'chat_report',
+  'chat_request_accept',
+  'chat_request_decline',
+  'chat_block',
 ] as const;
 
 export type UserActionKind = (typeof USER_ACTIONS)[number];

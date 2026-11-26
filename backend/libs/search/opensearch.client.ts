@@ -96,7 +96,8 @@ export class OpenSearchClient {
   /**
    * Creates an index when it is missing. Existing indexes keep their mappings
    * (mapping changes are a rebuild), but replica count is aligned to config so
-   * single-node staging can run with 0 replicas.
+   * single-node staging can run with 0 replicas. Additive mapping fields are
+   * applied on start so new query fields become available on existing indexes.
    */
   async ensureIndex(name: string, definition: { settings: Record<string, unknown>; mappings: Record<string, unknown> }): Promise<void> {
     const replicas = this.config?.replicas ?? 1;
@@ -104,6 +105,7 @@ export class OpenSearchClient {
     const head = await this.call('HEAD', path, undefined, this.config?.timeoutMs ?? 2_000);
     if (head.status === 200) {
       await this.ensureReplicas(name, replicas);
+      await this.ensureMappings(name, definition.mappings);
       return;
     }
     if (head.status !== 404) throw new OpenSearchUnavailableError(`OpenSearch index check returned HTTP ${head.status}.`);
@@ -117,9 +119,84 @@ export class OpenSearchClient {
     // Two workers starting together can race; the loser sees "already exists".
     if (response.status === 400 && response.body.includes('resource_already_exists_exception')) {
       await this.ensureReplicas(name, replicas);
+      await this.ensureMappings(name, definition.mappings);
       return;
     }
     throw new OpenSearchUnavailableError(`OpenSearch index create returned HTTP ${response.status}.`);
+  }
+
+  /**
+   * Points the alias at the current versioned index. Creates it when missing.
+   * When it exists, removes it from every index currently carrying it and adds
+   * it to `index` as the write index in one atomic request: a rebuild builds the
+   * new versioned index next to the old one, backfills it, then moves the alias
+   * (see docs/search/search-ops.md). Removing every old target also repairs an
+   * alias left with two write indexes by a failed swap.
+   */
+  async ensureAlias(alias: string, index: string): Promise<void> {
+    const path = `/_alias/${encodeURIComponent(alias)}`;
+    const existing = await this.call('GET', path, undefined, this.config?.timeoutMs ?? 2_000);
+    if (existing.status === 404) {
+      const body = JSON.stringify({ actions: [{ add: { index, alias, is_write_index: true } }] });
+      const created = await this.call('POST', '/_aliases', body, this.config?.timeoutMs ?? 2_000);
+      if (created.status === 200) {
+        this.logger.log(`search.alias.created ${alias}->${index}`);
+        return;
+      }
+      // Race: another worker created it.
+      if (created.status === 400 && created.body.includes('resource_already_exists_exception')) return;
+      throw new OpenSearchUnavailableError(`OpenSearch alias create returned HTTP ${created.status}.`);
+    }
+    if (existing.status !== 200) throw new OpenSearchUnavailableError(`OpenSearch alias check returned HTTP ${existing.status}.`);
+
+    const targets = this.aliasTargets(existing.body, alias);
+    if (targets.length === 1 && targets[0] === index) return;
+
+    const actions: Array<Record<string, unknown>> = targets.map((target) => ({ remove: { index: target, alias } }));
+    actions.push({ add: { index, alias, is_write_index: true } });
+    const moved = await this.call('POST', '/_aliases', JSON.stringify({ actions }), this.config?.timeoutMs ?? 2_000);
+    if (moved.status !== 200) throw new OpenSearchUnavailableError(`OpenSearch alias swap returned HTTP ${moved.status}.`);
+    this.logger.log(`search.alias.moved ${alias} [${targets.join(',')}]->${index}`);
+  }
+
+  /** Atomically swaps an alias from old index to new index. */
+  async swapAlias(alias: string, fromIndex: string, toIndex: string): Promise<void> {
+    const body = JSON.stringify({
+      actions: [
+        { remove: { index: fromIndex, alias } },
+        { add: { index: toIndex, alias, is_write_index: true } },
+      ],
+    });
+    const response = await this.call('POST', '/_aliases', body, this.config?.timeoutMs ?? 2_000);
+    if (response.status !== 200) {
+      throw new OpenSearchUnavailableError(`OpenSearch alias swap returned HTTP ${response.status}.`);
+    }
+    this.logger.log(`search.alias.swapped ${alias} ${fromIndex}->${toIndex}`);
+  }
+
+  /**
+   * Index names currently carrying `alias`. GET /_alias/<name> is keyed by
+   * index name, with the alias inside each index's `aliases` object.
+   */
+  private aliasTargets(body: string, alias: string): string[] {
+    const parsed = parseJson(body) as Record<string, { aliases?: Record<string, unknown> }>;
+    return Object.entries(parsed)
+      .filter(([, info]) => info?.aliases !== undefined && Object.prototype.hasOwnProperty.call(info.aliases, alias))
+      .map(([indexName]) => indexName);
+  }
+
+  private async ensureMappings(name: string, mappings: unknown): Promise<void> {
+    const properties = (mappings as { properties?: unknown })?.properties;
+    if (!properties || typeof properties !== 'object') return;
+    const response = await this.call(
+      'PUT',
+      `/${encodeURIComponent(name)}/_mapping`,
+      JSON.stringify({ properties }),
+      this.config?.timeoutMs ?? 2_000,
+    );
+    if (response.status === 200) return;
+    // Additive mapping updates can fail on incompatible existing fields; log and continue so startup stays up.
+    this.logger.warn(`search.index.mapping_skipped ${name} status=${response.status}`);
   }
 
   private async ensureReplicas(name: string, replicas: number): Promise<void> {
@@ -132,6 +209,76 @@ export class OpenSearchClient {
     const put = await this.call('PUT', path, JSON.stringify({ index: { number_of_replicas: replicas } }), this.config?.timeoutMs ?? 2_000);
     if (put.status !== 200) throw new OpenSearchUnavailableError(`OpenSearch settings update returned HTTP ${put.status}.`);
     this.logger.log(`search.index.replicas ${name} ${String(current)}->${replicas}`);
+  }
+
+  /**
+   * Disables query insights. It stores query text, which must never be stored.
+   * Applied on start so a fresh cluster gets the same safe setting.
+   */
+  async ensureClusterSettings(): Promise<void> {
+    const body = JSON.stringify({
+      persistent: {
+        'search.insights.top_queries.latency.enabled': false,
+        'search.insights.top_queries.cpu.enabled': false,
+        'search.insights.top_queries.memory.enabled': false,
+      },
+    });
+    const response = await this.call('PUT', '/_cluster/settings', body, this.config?.timeoutMs ?? 2_000);
+    if (response.status !== 200) {
+      throw new OpenSearchUnavailableError(`OpenSearch cluster settings returned HTTP ${response.status}.`);
+    }
+  }
+
+  /**
+   * Internal/plugin indexes (audit logs, top queries) must follow the same
+   * replica setting as the search indexes so a single-node staging cluster
+   * stays green.
+   */
+  async ensureIndexTemplates(): Promise<void> {
+    const replicas = this.config?.replicas ?? 1;
+    const body = JSON.stringify({
+      index_patterns: ['security-auditlog-*', 'top_queries-*', '.opendistro-*', '.opensearch-*', '.plugins-*'],
+      priority: 10,
+      template: { settings: { number_of_replicas: replicas } },
+    });
+    const response = await this.call('PUT', '/_index_template/i2hub-internal-replicas', body, this.config?.timeoutMs ?? 2_000);
+    if (response.status !== 200) {
+      throw new OpenSearchUnavailableError(`OpenSearch index template returned HTTP ${response.status}.`);
+    }
+  }
+
+  /** Runs a search query against an index or alias. */
+  async search(index: string, body: Record<string, unknown>, timeoutMs = this.config?.timeoutMs ?? 2_000): Promise<Record<string, unknown>> {
+    const response = await this.call(
+      'POST',
+      `/${encodeURIComponent(index)}/_search`,
+      JSON.stringify(body),
+      timeoutMs,
+    );
+    if (response.status !== 200) {
+      throw new OpenSearchUnavailableError(`OpenSearch search returned HTTP ${response.status}.`);
+    }
+    return parseJson(response.body);
+  }
+
+  /** Fetches documents by id from one index. Missing docs are omitted. */
+  async mget(index: string, ids: string[], timeoutMs = this.config?.timeoutMs ?? 2_000): Promise<Map<string, Record<string, unknown>>> {
+    if (ids.length === 0) return new Map();
+    const response = await this.call(
+      'POST',
+      `/${encodeURIComponent(index)}/_mget`,
+      JSON.stringify({ ids }),
+      timeoutMs,
+    );
+    if (response.status !== 200) {
+      throw new OpenSearchUnavailableError(`OpenSearch mget returned HTTP ${response.status}.`);
+    }
+    const body = parseJson(response.body) as { docs?: Array<{ _id?: string; found?: boolean; _source?: Record<string, unknown> }> };
+    const out = new Map<string, Record<string, unknown>>();
+    for (const doc of body.docs ?? []) {
+      if (doc.found && doc._id && doc._source) out.set(doc._id, doc._source);
+    }
+    return out;
   }
 
   /**

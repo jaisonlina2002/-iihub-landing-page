@@ -1,0 +1,51 @@
+name: Playwright smoke (staging)
+
+# Manual only. Runs from the I2HUB self-hosted runner (no GitHub minutes)
+# against the live staging site. Nothing is deployed or changed on staging.
+# Credentials are repository secrets, never inputs or files in the repo.
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Staging site origin
+        type: string
+        default: https://staging.i2hub.in
+
+jobs:
+  smoke:
+    name: Playwright smoke
+    runs-on: [ self-hosted, i2hub ]
+    timeout-minutes: 25
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install Dependencies
+        working-directory: frontend/web
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Chromium
+        working-directory: frontend/web
+        run: npx playwright install chromium
+
+      - name: Run the smoke
+        working-directory: frontend/web
+        env:
+          SMOKE_BASE_URL: ${{ inputs.base_url }}
+          SMOKE_EMAIL: ${{ secrets.STAGING_SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.STAGING_SMOKE_PASSWORD }}
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/smoke-results.json
+        run: npx playwright test --reporter=list,json
+
+      - name: Summary
+        if: always()
+        env:
+          RESULTS: ${{ runner.temp }}/smoke-results.json
+          BASE_URL: ${{ inputs.base_url }}
+          SIGNED_IN: ${{ secrets.STAGING_SMOKE_EMAIL != '' }}
+        run: python3 scripts/smoke-report.py >> "$GITHUB_STEP_SUMMARY"

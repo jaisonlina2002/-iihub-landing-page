@@ -26,4 +26,11 @@ The post card and its parts, post detail, attachments, drafts, apply buttons.
 Tests: 12 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 
 
+## Attachment scan states (2026-11-25)
+
+PostMedia and AttachmentList show `pending`/`stalled` files as "Checking
+file…" with no link for readers. The uploader sees "Checking file… (only you
+can open it)" with a link to the author route. A `failed` file is shown only to
+its author as "File unavailable. Upload it again." Feed routes stay clean-only.
+
 _Keep this file current when you add, move or remove files here._

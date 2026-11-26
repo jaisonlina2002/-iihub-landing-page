@@ -9,6 +9,7 @@ import { FEED_DOMAIN_IDS, feedTags, type NdaState } from "@/features/feed/api/fe
 import { signNda } from "@/features/post/api/nda";
 import { cardView, domainOfType, fieldText, patentDetailsOf, type CardFact } from "@/features/post/post-schema";
 import { postTypeLabel } from "@/features/post/types";
+import { showsWorkspace } from "@/features/post/workspace";
 import { initialsOf } from "@/shared/utils/text";
 
 import AttachmentList from "./AttachmentList";
@@ -267,9 +268,14 @@ export default function PostDetailPanel({
         ) : null}
 
         {locked || files.length === 0 ? null : (
-          <section aria-label="Code & Document Hub" className="flex flex-col gap-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Code &amp; Document Hub</h2>
-            <AttachmentList postId={post.id} files={files} />
+          <section
+            aria-label={showsWorkspace(post.postType) ? "Code & Document Hub" : "Attachments"}
+            className="flex flex-col gap-2"
+          >
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
+              {showsWorkspace(post.postType) ? "Code & Document Hub" : "Attachments"}
+            </h2>
+            <AttachmentList postId={post.id} files={files} isAuthor={post.mine === true} />
           </section>
         )}
 
@@ -310,19 +316,21 @@ export default function PostDetailPanel({
 
       {/* Footer */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] bg-white px-4 py-3.5 sm:px-6 sm:py-4">
-        {/* Two Apply flows, never both on one post: the full application (resume +
-            note) on an organisation's or institution's post, and the one-click
-            Apply on an individual's job or internship opening. */}
+        {/* One Apply path per opening. A published application link/email is
+            the author's chosen route; only when it is absent do we offer the
+            in-app application (resume + note / one-click Apply). */}
         <div className="flex flex-wrap items-center gap-3">
           {cta}
-          <ApplyButton post={post} />
-          <OpeningApplyButton
-            postId={post.id}
-            postType={post.postType}
-            accountType={post.accountType}
-            mine={post.mine}
-            applied={post.applied}
-          />
+          {!view.cta ? <ApplyButton post={post} /> : null}
+          {!view.cta ? (
+            <OpeningApplyButton
+              postId={post.id}
+              postType={post.postType}
+              accountType={post.accountType}
+              mine={post.mine}
+              applied={post.applied}
+            />
+          ) : null}
         </div>
         <EngagementBar
           variant="icons"

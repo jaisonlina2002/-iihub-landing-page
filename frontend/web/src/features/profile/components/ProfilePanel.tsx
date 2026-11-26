@@ -1,6 +1,6 @@
 "use client";
 
-import { AtSign, Award, Briefcase, Camera, Code, Contact, ExternalLink, Eye, EyeOff, Globe, GraduationCap, MapPin, Play, Sparkles, Link2 } from "lucide-react";
+import { AtSign, Award, BadgeCheck, Briefcase, Camera, Code, Contact, ExternalLink, Eye, EyeOff, Globe, GraduationCap, MapPin, Play, Sparkles, Link2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
@@ -163,7 +163,7 @@ function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactN
                   <VerifiedTick />
                 ) : null}
               </div>
-              {action ? <div className="shrink-0">{action}</div> : null}
+              {action ? <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-1.5">{action}</div> : null}
             </div>
             {user.roles.length > 0 ? (
               <p className="flex flex-wrap gap-1.5" aria-label="Roles">

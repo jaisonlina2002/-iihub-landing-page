@@ -73,7 +73,7 @@ export default function LoginForm({
     // is signed in by the password alone: the server has already set the
     // session cookies, so there is no code screen to visit.
     if (result.trustedDevice === true) {
-      router.push(resolvePostAuthPath(callbackUrl, '/feed'));
+      router.replace(resolvePostAuthPath(callbackUrl, '/feed'));
       return;
     }
 

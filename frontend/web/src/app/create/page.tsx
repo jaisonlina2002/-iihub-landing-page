@@ -429,12 +429,25 @@ function CreatePostForm() {
   const domains = ready?.domains ?? [];
   const formCfg = formForType(typeId);
   // Slide 2 holds the basics up to Project status; slide 3 starts at IP status.
-  // Types without an IP field split at the midpoint so every type still has two
-  // field slides after the type picker.
+  // Types without an IP field put required fields first so step 2 holds all
+  // required fields that fit, and optional fields move to step 3.
   const ipIndex = formCfg.fields.findIndex((f) => f.key === "ip");
-  const splitIndex = ipIndex >= 0 ? ipIndex : Math.ceil(formCfg.fields.length / 2);
-  const basicFields = formCfg.fields.slice(0, splitIndex);
-  const detailFields = formCfg.fields.slice(splitIndex);
+  const requiredFields = formCfg.fields.filter((f) => f.required);
+  const optionalFields = formCfg.fields.filter((f) => !f.required);
+  const allRequired = requiredFields.length === formCfg.fields.length;
+  const orderedFields =
+    ipIndex >= 0 || allRequired
+      ? formCfg.fields
+      : [...requiredFields, ...optionalFields];
+  const midpoint = Math.ceil(orderedFields.length / 2);
+  const splitIndex =
+    ipIndex >= 0
+      ? ipIndex
+      : allRequired
+        ? midpoint
+        : Math.min(6, Math.max(midpoint, requiredFields.length), Math.max(1, orderedFields.length - 1));
+  const basicFields = orderedFields.slice(0, splitIndex);
+  const detailFields = orderedFields.slice(splitIndex);
   const values = valuesByType[typeId] ?? {};
   const title = values.title ?? "";
   const body = values.body ?? "";
@@ -696,8 +709,17 @@ function CreatePostForm() {
             ? "The server needs a description before this can publish."
             : previous.description,
         }));
-        const labels = missing.map((m) => (m === "body" ? "description" : m));
-        return `Still needed to publish: ${labels.join(" and ")}. Your text is kept below.`;
+        const detailMissing: Record<string, string> = {};
+        for (const m of missing) {
+          const field = formCfg.fields.find((f) => f.key === m);
+          if (field) detailMissing[m] = `${field.label} is required.`;
+        }
+        if (Object.keys(detailMissing).length > 0) {
+          setDetailErrs((previous) => ({ ...previous, ...detailMissing }));
+          focusMissingField(Object.keys(detailMissing));
+        }
+        const labels = missing.map((m) => (m === "body" ? "description" : formCfg.fields.find((f) => f.key === m)?.label ?? m));
+        return `Add the required fields: ${labels.join(", ")}.`;
       }
       return info.message;
     }
@@ -711,6 +733,25 @@ function CreatePostForm() {
     return info.message;
   }
 
+  function focusMissingField(missingKeys: string[]) {
+    if (missingKeys.length === 0) return;
+    const orderedKeys = orderedFields.map((f) => f.key);
+    const firstKey = orderedKeys.find((k) => missingKeys.includes(k)) ?? missingKeys[0];
+    const inStep3 = detailFields.some((f) => f.key === firstKey);
+    const inStep2 = basicFields.some((f) => f.key === firstKey);
+    if (inStep3) setStep(3);
+    else if (inStep2) setStep(2);
+    setTimeout(() => {
+      const el =
+        document.getElementById(`detail-${firstKey}`) ??
+        document.querySelector<HTMLElement>(`[name="${firstKey}"]`);
+      if (el) {
+        el.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        el.focus?.();
+      }
+    }, 0);
+  }
+
   async function submit() {
     if (saving || publishing || loadingDraft) return;
     if (editingPublished) {
@@ -721,9 +762,10 @@ function CreatePostForm() {
       if (published.first) return setError(published.first);
       const missing = detailErrors(typeId, values);
       setDetailErrs(missing);
-      const labels = formCfg.fields.filter((f) => missing[f.key]).map((f) => f.label);
-      if (labels.length > 0) {
-        return setError(`Keep the required fields to keep this published: ${labels.join(", ")}.`);
+      const missingFields = orderedFields.filter((f) => missing[f.key]);
+      if (missingFields.length > 0) {
+        focusMissingField(missingFields.map((f) => f.key));
+        return setError(`Add the required fields: ${missingFields.map((f) => f.label).join(", ")}.`);
       }
     } else {
       const result = validateDraft({ typeId, title, description: body, details: values });
@@ -772,9 +814,10 @@ function CreatePostForm() {
     // Then this type's own required fields (a draft never needs them).
     const missing = detailErrors(typeId, values);
     setDetailErrs(missing);
-    const missingLabels = formCfg.fields.filter((f) => missing[f.key]).map((f) => f.label);
-    if (missingLabels.length > 0) {
-      return setError(`Complete the required fields before publishing: ${missingLabels.join(", ")}.`);
+    const missingFields = orderedFields.filter((f) => missing[f.key]);
+    if (missingFields.length > 0) {
+      focusMissingField(missingFields.map((f) => f.key));
+      return setError(`Add the required fields: ${missingFields.map((f) => f.label).join(", ")}.`);
     }
     const linkProblem = hubLinkProblem();
     if (linkProblem) return setError(linkProblem);

@@ -18,13 +18,13 @@ MAX_LINES = 25
 
 # Part -> [(step id, what the step checks)], in run order.
 PARTS = [
-    ('Set-up', [('readme', 'Every folder has a README'), ('decide', 'Decide what runs')]),
+    ('Set-up', [('readme', 'Every folder has a README'), ('planner', 'Planner rules'), ('decide', 'Decide what runs')]),
     ('Secret scan', [('secrets', 'No secrets in the code')]),
     ('Backend', [
         ('be_dbs', 'Test databases'), ('be_prestart', 'prestart:dev check'), ('be_install', 'Install'),
         ('be_audit', 'Dependency vulnerabilities'), ('be_lint', 'Lint'), ('be_tsc', 'Type check'),
-        ('be_migrate', 'Migrations'), ('be_test', 'Tests'), ('be_cov', 'Auth coverage gate'),
-        ('be_e2e', 'E2E tests'), ('be_build', 'Build'),
+        ('be_migrate', 'Migrations'), ('be_dbcheck', 'Database check (schema, drift)'), ('be_test', 'Tests'),
+        ('be_cov', 'Auth coverage gate'), ('be_e2e', 'E2E tests'), ('be_build', 'Build'),
     ]),
     ('Frontend', [
         ('fe_install', 'Install'), ('fe_audit', 'Dependency vulnerabilities'), ('fe_lint', 'Lint'),
@@ -173,7 +173,9 @@ def checked(part, state):
     if mode == 'full':
         return f'Everything: lint, types, the full test suite, build ({what})'
     if mode == 'related':
-        return f'Lint, types, build, and the tests for {n_files(PLAN.get(key + "_files", 0))}'
+        extra = ' plus the database check' if part == 'Backend' and PLAN.get('dbcheck') else ''
+        cov = ' with auth/OTP coverage' if part == 'Backend' and PLAN.get('coverage') else ''
+        return f'Lint, types, build, and the tests for {n_files(PLAN.get(key + "_files", 0))}{extra}{cov}'
     return ''
 
 
@@ -196,8 +198,8 @@ for part, steps in PARTS:
     rows.append(f'| **{part}** | {ICON[state]} | {detail} |')
 
 WHY = {
-    'already passed': 'This exact code already passed CI, so nothing needed checking again.',
-    'identical code': 'The same code already passed CI on another commit, so nothing needed checking again.',
+    'already passed': f'This exact code already passed CI in run {PLAN.get("run_id", "?")}, so nothing needed checking again.',
+    'identical code': f'The same code already passed CI on another commit, in run {PLAN.get("run_id", "?")}, so nothing needed checking again.',
     'started by hand': 'Started by hand with "full": everything was checked.',
     'no green run': 'No earlier green run to compare with, so everything was checked.',
     'changes since': 'Only what changed since the last green run was checked.',

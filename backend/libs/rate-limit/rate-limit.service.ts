@@ -147,6 +147,18 @@ export class RateLimitService {
     return this.check(`rate:search:${userId}`, RATE_LIMITS.SEARCH);
   }
 
+  /** Full search results: per user when signed in, per IP when signed out. */
+  async checkSearchResults(userId: string | null | undefined, ip: string) {
+    if (userId) return this.check(`rate:search-results:${userId}`, RATE_LIMITS.SEARCH_RESULTS);
+    return this.check(`rate:search-results-ip:${ip}`, RATE_LIMITS.SEARCH_RESULTS_IP);
+  }
+
+  /** Typeahead: looser than full search. Per user when signed in, per IP when signed out. */
+  async checkSearchSuggest(userId: string | null | undefined, ip: string) {
+    if (userId) return this.check(`rate:search-suggest:${userId}`, RATE_LIMITS.SEARCH_SUGGEST);
+    return this.check(`rate:search-suggest-ip:${ip}`, RATE_LIMITS.SEARCH_SUGGEST_IP);
+  }
+
   /** Attachment uploads, keyed by the person: 20 a minute and 200 a day. */
   async checkUpload(userId: string) {
     const minute = await this.check(`rate:upload:${userId}`, RATE_LIMITS.UPLOAD);

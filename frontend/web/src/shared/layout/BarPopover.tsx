@@ -28,7 +28,8 @@ export default function BarPopover({
   icon: LucideIcon;
   /** The heading inside the panel. */
   title: string;
-  children: ReactNode;
+  /** A function when the body holds links that should close the panel (a list of chats). */
+  children: ReactNode | ((close: () => void) => ReactNode);
   footer?: ReactNode | ((close: () => void) => ReactNode);
   /** Optional count shown on the button, for example the unread badge. */
   badge?: ReactNode;
@@ -101,7 +102,7 @@ export default function BarPopover({
             <p className="text-sm font-bold text-[#0F172A]">{title}</p>
           </div>
 
-          {children}
+          {typeof children === 'function' ? children(close) : children}
 
           {footer ? (
             <div className="border-t border-slate-100 py-1">

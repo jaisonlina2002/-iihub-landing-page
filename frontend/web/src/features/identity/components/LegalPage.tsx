@@ -2,12 +2,14 @@
 
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 import AppShell from '@/shared/layout/AppShell';
 
 import AuthHeading, { ICONS } from './AuthHeading';
 import LegalBack from './LegalBack';
 import SignupShell from './SignupShell';
+import { acceptTermsAndReturn } from '../useAcceptedTerms';
 
 export interface LegalSection {
   heading: string;
@@ -27,6 +29,8 @@ interface LegalPageProps {
    * app (with a way back to Settings) instead of the sign-up layout.
    */
   from?: 'settings';
+  /** Terms only: show an Accept action that ticks the sign-up form's checkbox. */
+  acceptTerms?: boolean;
 }
 
 const TABS = [
@@ -52,9 +56,24 @@ export default function LegalPage({
   version,
   sections,
   from,
+  acceptTerms = false,
 }: LegalPageProps) {
+  const router = useRouter();
   const embedded = from === 'settings';
   const query = embedded ? '?from=settings' : '';
+
+  function handleAccept() {
+    acceptTermsAndReturn();
+    if (window.opener) {
+      window.close();
+      return;
+    }
+    if (window.history.length > 1 && document.referrer.startsWith(window.location.origin)) {
+      router.back();
+    } else {
+      router.push('/signup');
+    }
+  }
 
   const tabs = (
     <nav
@@ -155,8 +174,17 @@ export default function LegalPage({
       />
       {tabs}
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pr-1">{text}</div>
-      <div className="mt-4 shrink-0 border-t border-slate-100 pt-3 text-center text-sm">
+      <div className="mt-4 flex shrink-0 flex-col items-stretch gap-3 border-t border-slate-100 pt-3 text-sm sm:flex-row sm:items-center sm:justify-between">
         <LegalBack />
+        {acceptTerms ? (
+          <button
+            type="button"
+            onClick={handleAccept}
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-orange-700 px-5 font-bold text-white shadow-sm transition-colors hover:bg-orange-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:ring-brand-orange"
+          >
+            Accept &amp; continue
+          </button>
+        ) : null}
       </div>
     </SignupShell>
   );

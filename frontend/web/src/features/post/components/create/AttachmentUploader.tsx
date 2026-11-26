@@ -47,6 +47,7 @@ const SCAN_TEXT: Record<PostAttachment["scanStatus"], string> = {
   clean: "Uploaded.",
   infected: "Failed the virus check. Remove it.",
   failed: "Could not be checked. Remove it and upload again.",
+  stalled: "Still being checked.",
 };
 
 interface Item {
@@ -487,7 +488,7 @@ export default function AttachmentUploader({
                 </p>
               ) : null}
 
-              {item.status === "done" && item.attachment && postId && (item.attachment.scanStatus === "clean" || item.attachment.scanStatus === "pending") ? (
+              {item.status === "done" && item.attachment && postId && (item.attachment.scanStatus === "clean" || item.attachment.scanStatus === "pending" || item.attachment.scanStatus === "stalled") ? (
                 <FileAccessToggle
                   postId={postId}
                   attachmentId={item.attachment.id}

@@ -7,7 +7,7 @@ import sharp from './sharp';
 import type { MalwareScanner, ScanVerdict } from '../../../libs/storage/malware-scanner';
 import { LocalKeyProvider } from './key-provider';
 import { MediaAssetsService, MAX_PENDING_PER_USER } from './media-assets.service';
-import { privateMasterPath, publicVariantPath, quarantinePath } from './media-layout';
+import { privateMasterPath, publicVariantPath, infectedImagePath, quarantinePath } from './media-layout';
 import { LocalMediaBackend, MediaStore } from './media-store';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -27,6 +27,7 @@ interface Row {
   crop: unknown;
   rejectReason: string | null;
   attempts: number;
+  created_at: Date;
   sourceBytes: number;
 }
 
@@ -36,6 +37,7 @@ function fakePrisma() {
   const matches = (row: Row, where: Record<string, unknown>) =>
     Object.entries(where).every(([k, v]) => {
       if (v && typeof v === 'object' && 'not' in (v as object)) return row[k as keyof Row] !== (v as { not: unknown }).not;
+      if (v && typeof v === 'object' && 'in' in (v as object)) return (v as { in: unknown[] }).in.includes(row[k as keyof Row]);
       return row[k as keyof Row] === v;
     });
   const prisma = {
@@ -46,6 +48,7 @@ function fakePrisma() {
         const row: Row = {
           version: 1, width: null, height: null, widths: [], altText: null, crop: null,
           rejectReason: null, attempts: 0, status: 'pending', ownerUserId: null, purpose: '', sourceBytes: 0, id: '',
+          created_at: new Date(),
           ...data,
         } as Row;
         rows.set(row.id, row);
@@ -71,7 +74,7 @@ function fakePrisma() {
         return [...rows.values()]
           .filter((r) => r.status === 'pending')
           .slice(0, 5)
-          .map((r) => ({ ...(Object.assign(r, { attempts: r.attempts + 1 })) }));
+          .map((r) => ({ ...(Object.assign(r, { attempts: r.attempts + 1 })), created_at: r.created_at ?? new Date() }));
       }
       return [...rows.values()]
         .filter((r) => r.status === 'deleted' || r.ownerUserId === null)
@@ -146,14 +149,19 @@ describe('MediaAssetsService', () => {
     await expect(upload(await photo())).rejects.toThrow(/still being processed/);
   });
 
-  it('rejects infected files and never keeps the raw upload', async () => {
+  it('rejects infected files and keeps the raw upload only in the private infected hold', async () => {
     scanner.verdict = 'infected';
     const queued = await upload(await photo());
     await service.drain();
     const view = await service.get(USER, queued.id);
     expect(view.status).toBe('rejected');
     expect(view.message).toMatch(/security scan/);
+    // Out of quarantine, kept as evidence (60 days), never in a served folder.
     expect(await store.exists(quarantinePath(queued.id))).toBe(false);
+    expect(await store.exists(infectedImagePath(queued.id))).toBe(true);
+    const row = prisma.rows.get(queued.id) as unknown as { sourceSha256?: string; quarantinedUntil?: Date };
+    expect(row.sourceSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(row.quarantinedUntil!.getTime()).toBeGreaterThan(Date.now() + 59 * 86_400_000);
   });
 
   it('writes an audit row when a picture is uploaded, rejected and deleted', async () => {
@@ -185,6 +193,15 @@ describe('MediaAssetsService', () => {
     const queued = await upload(await photo());
     await service.drain();
     expect((await service.get(USER, queued.id)).status).toBe('pending');
+    expect(await store.exists(quarantinePath(queued.id))).toBe(true);
+  });
+
+  it('marks an image stalled after three days of outage, keeping the raw upload', async () => {
+    scanner.verdict = 'unavailable';
+    const queued = await upload(await photo());
+    prisma.rows.get(queued.id)!.created_at = new Date(Date.now() - 4 * 86_400_000);
+    await service.drain();
+    expect((await service.get(USER, queued.id)).status).toBe('stalled');
     expect(await store.exists(quarantinePath(queued.id))).toBe(true);
   });
 

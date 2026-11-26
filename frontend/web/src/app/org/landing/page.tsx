@@ -96,7 +96,7 @@ function LandingContent() {
 
   async function signOut() {
     await signOutOrg();
-    router.push('/org/login');
+    router.replace('/org/login');
   }
 
   if (state === 'loading') return <OrgPageSkeleton />;

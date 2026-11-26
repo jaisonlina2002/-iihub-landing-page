@@ -29,7 +29,7 @@ interface StepAboutProps {
     choose: (file: File | undefined) => void;
     remove: () => void;
   };
-  onResume: (file: File) => Promise<ResumeOutcome>;
+  onResume: (file: File, options: { onUploaded: () => void }) => Promise<ResumeOutcome>;
   storedResume: StoredResume | null;
   onRemoveResume: () => Promise<void>;
 }

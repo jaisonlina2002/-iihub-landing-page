@@ -1,15 +1,16 @@
 name: IIHub AEMS CI Pipeline
 
-# CI POLICY (2026-11-22): every push to every branch runs CI on the server.
-# Developers' laptops cannot run the suites, so the flow is: write code ->
-# push to your branch -> CI runs here -> read the result -> fix and push
-# again, or move on. Pull requests reuse the result of the push (no second
+# CI POLICY (2026-11-25): CI starts AUTOMATICALLY only on `development` and
+# `milestone-*` branches. Other branches (features, fixes, experiments) must be
+# started by hand from Actions -> CI -> Run workflow, selecting that branch.
+# Developers' laptops cannot run the suites, so the flow for those branches is:
+# write code -> push -> start CI by hand -> read the result -> fix and push.
+# Pull requests reuse the result of the run on the source branch (no second
 # run of the same code).
 #
-# RUNNER (2026-11-20): every job runs on the I2HUB self-hosted runner (label
-# `i2hub`, Hostinger server, account `runner`, its own rootless Docker, capped
-# at 2 CPU / 7 GB, no access to staging). It uses no GitHub Actions minutes.
-# To fall back to GitHub's machines, set every `runs-on` back to ubuntu-latest.
+# RUNNER: every job runs on the I2HUB self-hosted runner on Hostinger (label
+# `i2hub`). The temporary GCP runner was retired on 25 Nov 2026 (slower: a full
+# run took 8.5-10 min there, ~6 min on Hostinger). No GitHub Actions minutes are used.
 #
 # ONE JOB, FIRST COME FIRST SERVED (2026-11-22): there is one runner and it
 # takes jobs in the order they were queued. With four jobs per run, the jobs
@@ -18,13 +19,17 @@ name: IIHub AEMS CI Pipeline
 # cancelled: a second push to the same branch queues behind the first.
 #
 # WHAT RUNS (scripts/ci-plan.py decides; its header has the full rules):
-#   - Compared with the LAST GREEN run of the branch: green last time -> only
-#     the new changes are checked; red last time -> everything since the last
-#     green run is checked again, until it passes.
+#   - Compared with the green run (any branch) with the fewest changed files:
+#     green last time -> only the new changes are checked; red last time ->
+#     everything since the last green run is checked again, until it passes.
 #   - Each part (backend, frontend, gateway) only when its files changed.
 #   - Tests: only those related to the changed files, plus the audit tests,
-#     unless the change touches dependencies, test set-up, the database
-#     schema, sign-in code (coverage gate) or CI itself: then the full suite.
+#     unless the change touches dependencies, test set-up, the database library
+#     or CI itself: then the full suite.
+#   - A migration/schema change gets a database check (empty-DB migrations,
+#     schema validation, drift, tsc, related/owner tests) instead of the full
+#     suite. Sign-in/OTP code gets auth/ + otp/ tests with coverage and the
+#     same 90% module gate; a spec file there does not force the full suite.
 #   - Lint, type check, build and e2e always run for a part that changed.
 #   - The exact same code already passed CI, or only docs changed: nothing.
 #   - Started by hand: incremental too; tick "full" to run everything.
@@ -35,7 +40,9 @@ name: IIHub AEMS CI Pipeline
 # compile it during the frontend build.
 on:
   push:
-    branches: [ '**' ]
+    # Automatic runs only on these branches. Other branches can still be
+    # tested at any time with workflow_dispatch, selecting that branch.
+    branches: [ 'development', 'milestone-*' ]
     # A push that changes only these files does not start CI at all: docs,
     # notes and server files no CI step tests. Same list as scripts/ci_paths.py
     # (the README step below fails when the two differ).
@@ -56,13 +63,27 @@ on:
       - 'database/ownership.md'
       - '.github/workflows/deploy.yml'
       - '.trivyignore'
+      - '.gitattributes'
+      - '.github/workflows/playwright-smoke.yml'
+      - 'frontend/web/smoke/**'
+      - 'frontend/web/playwright.config.ts'
+      - 'scripts/deploy-gate.py'
+      - 'scripts/deploy-report.py'
+      - 'scripts/smoke-report.py'
+      - 'scripts/search-benchmark*'
+      - 'scripts/grant-credits.sql'
   # Started by hand (Actions -> CI -> Run workflow): any branch, optionally full.
   workflow_dispatch:
     inputs:
       full:
-        description: Run every check and the full test suites (ignore what changed)
+        description: Run every check (use only after changing the CI runner itself; a push already tests its own code)
         type: boolean
         default: false
+      workers:
+        description: Backend Jest workers for a full run (use 1 for the single-worker Sprint 6 check)
+        type: choice
+        options: ['2', '1']
+        default: '2'
 
 # Per branch: the run in progress always finishes, and only the NEWEST push
 # waits behind it. A push made while an older run of the same branch is still
@@ -95,15 +116,13 @@ jobs:
 
       # Every folder people navigate into keeps a README (what it is for, what
       # is inside). Takes about a second, so it runs on every CI run.
-      # One Node set-up for every part; npm's download cache covers both lock files.
+      # One Node set-up for every part. npm's download cache is the runner's own
+      # ~/.npm, which persists between jobs, so GitHub's cache service is not
+      # used here (it would re-download ~354 MB on every run).
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: 'npm'
-          cache-dependency-path: |
-            backend/package-lock.json
-            frontend/web/package-lock.json
 
       - name: Every folder has a README
         id: readme
@@ -125,6 +144,12 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           FULL: ${{ inputs.full }}
         run: python3 scripts/ci-plan.py
+
+      # Runs after Decide: a planner regression fails the run but cannot stop
+      # Decide from writing the file lists the test steps need.
+      - name: Planner rules
+        id: planner
+        run: python3 -m unittest discover -s scripts -p 'test_ci_*.py' -v
 
       # Test databases for the backend: only when backend checks run. Started
       # now and checked just before the migrations, so they boot while
@@ -234,6 +259,41 @@ jobs:
           echo "Test databases ready."
           npm run migrate:deploy
 
+      # A migration/schema change uses `dbcheck` instead of the full backend
+      # suite. The migration was just applied to an empty throwaway database;
+      # these two commands prove the schema and migrations still agree.
+      - name: "Backend: Database check"
+        id: be_dbcheck
+        if: ${{ !cancelled() && steps.be_migrate.outcome == 'success' && steps.decide.outputs.dbcheck == 'true' }}
+        working-directory: backend
+        env:
+          DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
+        run: |
+          set -euo pipefail
+          npx --no-install prisma validate
+          # The migrate step above has just applied every migration to this
+          # empty database, so compare THAT database with the schema.
+          # (--from-migrations would need a separate shadow database.)
+          raw=$(npx --no-install prisma migrate diff \
+            --from-config-datasource \
+            --to-schema ../database/postgres/baseline/schema.prisma 2>&1)
+          diff_out=$(printf '%s\n' "$raw" | grep -vE '^(Loaded Prisma config|[[:space:]]*$)' || true)
+          printf '%s\n' "$diff_out"
+          # The ONLY accepted difference: post_comments' same-post parent and
+          # root keys use ON DELETE SET NULL (parent_id) / (root_id), a
+          # PostgreSQL 15 column list Prisma cannot express (see the comment on
+          # PostComment in schema.prisma). Anything else fails.
+          known=$(printf '%s\n' \
+            '[*] Changed the `post_comments` table' \
+            '  [-] Removed foreign key on columns (parent_id, post_id)' \
+            '  [-] Removed foreign key on columns (root_id, post_id)')
+          if [ "$diff_out" = "No difference detected." ] || [ "$diff_out" = "$known" ]; then
+            echo "Migrations applied to an empty database; schema and migrations agree."
+          else
+            echo "::error::schema.prisma and the migrations disagree (listed above). Update schema.prisma to match the migration SQL."
+            exit 1
+          fi
+
       - name: "Backend: Run Test Suites"
         id: be_test
         if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
@@ -252,14 +312,17 @@ jobs:
           # holds more than 1.5 GB between test files is restarted, the usual
           # cause of the old "heap out of memory" crashes (M2-6-14B). If a run
           # still runs out of memory, it is repeated once with 1 worker.
+          # A manual full run can force 1 worker with the `workers` input
+          # (Sprint 6 single-worker verification).
           NODE_OPTIONS: "--max-old-space-size=2560"
-          JEST_WORKERS: "2"
+          JEST_WORKERS: ${{ inputs.workers || '2' }}
           PLAN: ${{ steps.decide.outputs.backend }}
+          COVERAGE: ${{ steps.decide.outputs.coverage }}
         run: |
           set -o pipefail
           jest_run() { # extra args...
             local workers
-            for workers in 2 1; do
+            for workers in "${JEST_WORKERS}" 1; do
               npm test -- "$@" --maxWorkers=$workers --workerIdleMemoryLimit=1536MB 2>&1 | tee "$RUNNER_TEMP/jest.log" && return 0
               # Only real out-of-memory signs. "A worker process has failed to exit"
               # is printed after ordinary test failures too and must not hide them.
@@ -277,17 +340,29 @@ jobs:
             exit $?
           fi
           # Related tests only: those that import a changed file (directly or
-          # not), plus the audit tests that read the whole code base.
+          # not), plus the audit tests that read the whole code base. For a
+          # migration (dbcheck) the file list also carries the tests of the
+          # services that own the changed tables, from database/ownership.md.
           mapfile -t files < "$RUNNER_TEMP/ci-backend-files.txt"
           mapfile -t audits < <(find apps libs test -name '*audit*.spec.ts' -o -name 'app-role.spec.ts' | sort)
           echo "Changed: ${#files[@]} file(s); audit tests: ${#audits[@]}"
+          if [ "$COVERAGE" = true ]; then
+            # Same coverage gate as the full suite, without the full suite:
+            # auth/ and otp/ tests plus every test related to the change.
+            jest_run --coverage --coverageReporters=text --coverageReporters=json-summary \
+              --collectCoverageFrom='apps/identity-service/auth/**/*.ts' \
+              --collectCoverageFrom='apps/identity-service/otp/**/*.ts' \
+              --collectCoverageFrom='!**/*.spec.ts' \
+              --findRelatedTests "${files[@]}" "${audits[@]}" --passWithNoTests
+            exit $?
+          fi
           jest_run --findRelatedTests "${files[@]}" "${audits[@]}" --passWithNoTests
 
-      # Needs the full suite's coverage; ci-plan.py runs the full suite whenever
-      # sign-in or one-time-code files change.
+      # Needs coverage from the auth/OTP tests; ci-plan.py requests it when
+      # sign-in or one-time-code files change (full or targeted coverage run).
       - name: "Backend: Report Auth Module Coverage"
         id: be_cov
-        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend == 'full' }}
+        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.be_test.outcome == 'success' && (steps.decide.outputs.backend == 'full' || steps.decide.outputs.coverage == 'true') }}
         working-directory: backend
         run: |
           node -e '
@@ -403,6 +478,19 @@ jobs:
           echo "Changed: ${#files[@]} file(s)"
           if [ "${#files[@]}" -eq 0 ]; then echo "No changed source file has tests to run."; exit 0; fi
           npx --no-install jest --findRelatedTests "${files[@]}" --passWithNoTests --maxWorkers=2
+
+      # Next.js keeps compiled pages in .next/cache: restoring the last run's
+      # cache rebuilds only what changed (about 100 s -> 30-40 s). Checkout
+      # deletes untracked files, so it lives in the Actions cache, keyed on
+      # the lock file (new dependencies start a fresh cache).
+      - name: "Frontend: Restore the build cache"
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        uses: actions/cache@v4
+        with:
+          path: frontend/web/.next/cache
+          key: next-build-${{ runner.os }}-${{ hashFiles('frontend/web/package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            next-build-${{ runner.os }}-${{ hashFiles('frontend/web/package-lock.json') }}-
 
       - name: "Frontend: Build Next.js Application"
         id: fe_build

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { SITE_CONTACT, SITE_FULL_NAME, SITE_NAME, copyrightLine } from '@/shared/utils/site';
 
 import AudienceTabs from './AudienceTabs';
+import SignedInRedirect from './SignedInRedirect';
 import EcosystemMap from './EcosystemMap';
 import LandingNav from './LandingNav';
 import {
@@ -507,6 +508,7 @@ export default function LandingPage() {
   return (
     // The page has its own light background, so it never shows the app's dark-mode body colour behind the floating nav.
     <div className="bg-slate-50">
+      <SignedInRedirect />
       <style>{MOTION_CSS}</style>
       <a
         href="#main"

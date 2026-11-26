@@ -923,8 +923,8 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(stipend).toHaveAttribute('type', 'text');
     expect(screen.getByText(/A fixed amount or a range per month/)).toBeInTheDocument();
     expect(screen.getByLabelText('Work mode')).toBeInTheDocument();
-    goToDetails();
     expect(screen.getByLabelText('Required skills')).toBeInTheDocument();
+    goToDetails();
     expect(screen.getByLabelText('Apply by')).toHaveAttribute('type', 'date');
     // The link accepts an email address too, so it is a plain text field now.
     expect(screen.getByLabelText('Application link or email')).toHaveAttribute('type', 'text');
@@ -944,10 +944,10 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(screen.getByLabelText('Starts')).toHaveAttribute('type', 'date');
     expect(screen.getByLabelText('Ends')).toHaveAttribute('type', 'date');
     expect(screen.getByLabelText('Mode').tagName).toBe('SELECT');
-    goToDetails();
     expect(screen.getByLabelText('Tracks')).toBeInTheDocument();
-    expect(screen.getByLabelText('Prize pool')).toBeInTheDocument();
     expect(screen.getByLabelText('Registration link')).toHaveAttribute('type', 'url');
+    goToDetails();
+    expect(screen.getByLabelText('Prize pool')).toBeInTheDocument();
     expect(screen.queryByLabelText('Sponsoring Company / Body')).toBeNull();
   });
 
@@ -959,7 +959,6 @@ describe('Per-type fields, as the reference shows them', () => {
     expect(screen.getByLabelText('Disbursing entity')).toBeInTheDocument();
     expect(screen.getByLabelText('Funding type').tagName).toBe('SELECT');
     expect(screen.getByLabelText('Grant size')).toBeInTheDocument();
-    goToDetails();
     expect(screen.getByLabelText('Application deadline')).toHaveAttribute('type', 'date');
     expect(screen.getByLabelText('Eligibility')).toBeInTheDocument();
   });
@@ -1040,20 +1039,37 @@ describe('Per-type fields, as the reference shows them', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
 
-    const banner = await screen.findByText(/Complete the required fields before publishing/);
+    const banner = await screen.findByText(/Add the required fields:/);
     expect(banner).toHaveTextContent('Organising college / body, Starts, Ends, Mode, Tracks, Registration link');
-    expect(screen.getByLabelText('Tracks')).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText('Tracks is required to publish.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Organising college / body')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Organising college / body is required to publish.')).toBeInTheDocument();
     // Nothing reached the server, and the typed text is kept.
     expect(createDraft).not.toHaveBeenCalled();
     expect(publishDraft).not.toHaveBeenCalled();
 
     // Filling a field clears its own message.
-    fireEvent.change(screen.getByLabelText('Tracks'), { target: { value: 'Hardware' } });
-    expect(screen.queryByText('Tracks is required to publish.')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.change(screen.getByLabelText('Organising college / body'), { target: { value: 'IIT Madras' } });
+    expect(screen.queryByText('Organising college / body is required to publish.')).toBeNull();
     expect(screen.getByLabelText('Starts')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByLabelText('Hackathon Title')).toHaveValue('AgriTech sprint');
+  });
+
+  it('switches to the step with a missing required field and focuses it on Publish', async () => {
+    fetchState.mockResolvedValue({ status: 'ready', summary: { accountType: 'individual', balance: 3, canPublish: true } });
+    render(<CreatePostPage />);
+    await pickType('UG STEM Project', true);
+    fireEvent.change(screen.getByLabelText('Project Title'), { target: { value: 'Solar Tracker' } });
+    // Stay on step 2 without filling step 3's required IP status, or go to step 3 without filling step 2's Domain
+    goToDetails();
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A long enough description.' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).not.toHaveAttribute('aria-disabled', 'true'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+    const banner = await screen.findByText(/Add the required fields:/);
+    expect(banner).toBeInTheDocument();
+    // Switched back to step 2 where the first missing required field lives
+    expect(screen.getByLabelText('Project Title')).toBeInTheDocument();
   });
 
   it('publishes once every required field of the type is filled', async () => {
@@ -1065,10 +1081,10 @@ describe('Per-type fields, as the reference shows them', () => {
     fireEvent.change(screen.getByLabelText('Starts'), { target: { value: '2026-12-01' } });
     fireEvent.change(screen.getByLabelText('Ends'), { target: { value: '2026-12-03' } });
     fireEvent.change(screen.getByLabelText('Mode'), { target: { value: 'Hybrid' } });
-    goToDetails();
-    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A long enough description.' } });
     fireEvent.change(screen.getByLabelText('Tracks'), { target: { value: 'Hardware, defence' } });
     fireEvent.change(screen.getByLabelText('Registration link'), { target: { value: 'https://hack.example/register' } });
+    goToDetails();
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A long enough description.' } });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).not.toHaveAttribute('aria-disabled', 'true'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
@@ -1100,9 +1116,9 @@ describe('Per-type fields, as the reference shows them', () => {
     // A range is a valid monthly stipend now, so this never blocks publishing.
     fireEvent.change(screen.getByLabelText('Monthly stipend'), { target: { value: '9,000 – 12,000' } });
     fireEvent.change(screen.getByLabelText('Work mode'), { target: { value: 'Hybrid' } });
+    fireEvent.change(screen.getByLabelText('Required skills'), { target: { value: 'STM32' } });
     goToDetails();
     fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'A long enough description.' } });
-    fireEvent.change(screen.getByLabelText('Required skills'), { target: { value: 'STM32' } });
     fireEvent.change(screen.getByLabelText('Application link or email'), { target: { value: 'apply by email' } });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Publish' })).not.toHaveAttribute('aria-disabled', 'true'));
 
