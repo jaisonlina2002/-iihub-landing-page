@@ -15,6 +15,7 @@ import PostCardTabs from "./PostCardTabs";
 import PostOptionsMenu from "./PostOptionsMenu";
 import FollowButton from "@/features/relationship/components/FollowButton";
 import ConnectButton from "@/features/relationship/components/ConnectButton";
+import MessageButton from "@/features/messaging/components/MessageButton";
 import PostMedia from "./PostMedia";
 import { ArrowRight, BadgeCheck, CalendarDays, ChevronDown, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Timer, Users } from "lucide-react";
 import { formatDate } from "@/shared/utils/preferences";
@@ -446,6 +447,14 @@ export default function PostCard({
                 name={post.author.displayName}
                 size="sm"
                 removeOnClick
+                connectedAction={
+                  <MessageButton
+                    userId={post.author.profile.id}
+                    name={post.author.displayName}
+                    contextPostId={post.id}
+                    iconOnly
+                  />
+                }
               />
             ) : null}
             {isVerified ? (

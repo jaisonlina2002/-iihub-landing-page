@@ -129,6 +129,14 @@ describe('ConnectButton', () => {
     expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
   });
 
+  it('draws the connected-only action beside Connected', async () => {
+    fetchRelationshipStatus.mockResolvedValue({ state: 'connected', id: 'c1' });
+    render(
+      <ConnectButton userId="u1" name="Priya" removeOnClick connectedAction={<button type="button">Message Priya</button>} />,
+    );
+    expect(await screen.findByRole('button', { name: 'Message Priya' })).toBeInTheDocument();
+  });
+
   it('lets the receiver accept and shows Connected', async () => {
     fetchRelationshipStatus.mockResolvedValue({ state: 'incoming', id: 'c9' });
     acceptConnection.mockResolvedValue({});

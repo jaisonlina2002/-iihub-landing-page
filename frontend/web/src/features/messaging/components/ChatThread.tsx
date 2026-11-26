@@ -421,7 +421,9 @@ export default function ChatThread({
         <p className="border-t border-slate-200 bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-xs text-muted">
           This request is closed.
         </p>
-      ) : header.canReply ? (
+      ) : header.canReply || header.state === 'open' ? (
+        // An open thread must always offer the keypad, even if a stale policy
+        // answer arrives with canReply false.
         <Composer onSend={(body) => void deliver(newClientMsgId(), body)} />
       ) : (
         <p className="border-t border-slate-200 bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-xs text-muted">

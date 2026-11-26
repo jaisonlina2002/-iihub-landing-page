@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { MoreVertical } from "lucide-react";
+
 import { deletePost } from "@/features/post/api";
 import { displayMessage } from "@shared/api/user-message";
 
@@ -141,13 +143,9 @@ export default function PostOptionsMenu({
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[#565e74] transition-colors hover:bg-[#F1F5F9] hover:text-[#0b1c30] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]"
+        className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#565e74] transition-colors hover:bg-[#F1F5F9] hover:text-[#0b1c30] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] sm:h-8 sm:w-8"
       >
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true">
-          <circle cx="5" cy="12" r="1.8" />
-          <circle cx="12" cy="12" r="1.8" />
-          <circle cx="19" cy="12" r="1.8" />
-        </svg>
+        <MoreVertical className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
       </button>
 
       {open && menuPos && typeof document !== "undefined"
