@@ -47,7 +47,7 @@ export default function Composer({
         event.preventDefault();
         send();
       }}
-      className="sticky bottom-0 flex items-end gap-2 border-t border-slate-200 bg-white px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3"
+      className="sticky bottom-0 z-10 flex min-w-0 shrink-0 items-end gap-2 border-t border-slate-200 bg-white px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3"
     >
       <label htmlFor={id} className="sr-only">
         Message
@@ -67,6 +67,7 @@ export default function Composer({
           }
         }}
         placeholder={placeholder}
+        enterKeyHint="send"
         className="min-h-[44px] min-w-0 flex-1 resize-none rounded-2xl border border-slate-200 bg-[#f8fafc] px-4 py-2.5 text-[15px] leading-6 text-ink outline-none placeholder:text-slate-400 focus:border-primary focus:bg-white disabled:opacity-60"
       />
       <button

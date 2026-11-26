@@ -196,9 +196,15 @@ export default function PostCardTabs({
 }) {
   const comments = commentCount ?? post.stats.comments;
   // Team Live Chat, Research Blogs and Code & Document Hub only on project,
-  // research and startup posts; job and internship openings also get Apply.
-  // Nobody applies to their own post.
-  const tabs = tabsFor(post.postType, TABS).filter((tab) => tab.key !== "apply" || post.mine !== true);
+  // research and startup posts; job and internship openings also get Apply —
+  // unless the author supplied an application link/email, which is the single
+  // apply path for that opening. Nobody applies to their own post.
+  const hasExternalApply =
+    (post.postType === "job_opening" || post.postType === "internship_opening") &&
+    Boolean(post.details?.applyLink?.trim());
+  const tabs = tabsFor(post.postType, TABS).filter(
+    (tab) => tab.key !== "apply" || (post.mine !== true && !hasExternalApply),
+  );
   const baseId = useId();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [active, setActive] = useState<TabKey>("reviews");

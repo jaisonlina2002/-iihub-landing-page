@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Check, Clock3, Loader2, Undo2, UserCheck, UserMinus, UserPlus, X } from 'lucide-react';
 
 import MoreMenu, { type MoreMenuItem } from '../../../shared/ui/MoreMenu';
@@ -63,6 +63,8 @@ type ConnectButtonProps = {
    * so no second three-dot menu is added beside the post's own menu.
    */
   removeOnClick?: boolean;
+  /** Extra action drawn only while connected (e.g. Message on a feed card). */
+  connectedAction?: ReactNode;
 };
 
 /** Organisations and institutions do not connect with people: no button for them. */
@@ -95,6 +97,7 @@ function PersonConnectButton({
   size = 'md',
   menuItems = [],
   removeOnClick = false,
+  connectedAction,
 }: ConnectButtonProps) {
   const ICON = SIZE[size].icon;
   const box = SIZE[size].box;
@@ -349,6 +352,8 @@ function PersonConnectButton({
             Connected
           </button>
         ) : null}
+
+        {status.state === 'connected' && !confirmRemove ? connectedAction : null}
 
         {status.state === 'connected' && !confirmRemove && !removeOnClick ? (
           <>

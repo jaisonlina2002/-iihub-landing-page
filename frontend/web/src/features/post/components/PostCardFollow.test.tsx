@@ -5,6 +5,11 @@ import PostCard from './PostCard';
 
 const fetchPostFollowStatus = jest.fn();
 const fetchRelationshipStatus = jest.fn();
+const fetchCanMessage = jest.fn();
+jest.mock('@/features/messaging/api/messaging', () => ({
+  ...jest.requireActual('@/features/messaging/api/messaging'),
+  fetchCanMessage: (...a: unknown[]) => fetchCanMessage(...a),
+}));
 jest.mock('@/features/relationship/api/network', () => ({
   ...jest.requireActual('@/features/relationship/api/network'),
   fetchPostFollowStatus: (...a: unknown[]) => fetchPostFollowStatus(...a),
@@ -33,6 +38,7 @@ describe('PostCard: Follow from the post', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     fetchPostFollowStatus.mockResolvedValue({ canFollow: true, following: false });
+    fetchCanMessage.mockResolvedValue({ mode: 'open', conversationId: null, state: null, replyWindow: null });
   });
 
   it('offers a compact Follow on an organisation’s post, asking by post id (the feed carries no org id)', async () => {
@@ -82,6 +88,26 @@ describe('PostCard: Follow from the post', () => {
     });
     expect(screen.getByText('Connected')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Follow' })).toBeNull();
+    expect(await screen.findByTestId('message-button')).toHaveAttribute('aria-label', 'Message Aakash S');
+    expect(fetchCanMessage).toHaveBeenCalledWith('u2');
+  });
+
+  it('offers no post-card Message icon while the reader is not connected', async () => {
+    fetchRelationshipStatus.mockResolvedValue({ state: 'none' });
+    await card({
+      accountType: 'individual',
+      author: {
+        displayName: 'Aakash S',
+        avatarUrl: null,
+        username: 'aakash.s',
+        logoUrl: null,
+        verified: false,
+        profile: { id: 'u2' } as FeedAuthorProfile,
+      },
+    });
+    expect(await screen.findByRole('button', { name: 'Connect' })).toBeInTheDocument();
+    expect(screen.queryByTestId('message-button')).toBeNull();
+    expect(fetchCanMessage).not.toHaveBeenCalled();
   });
 
   it('offers Follow, not Connect, on another organisation’s post', async () => {
