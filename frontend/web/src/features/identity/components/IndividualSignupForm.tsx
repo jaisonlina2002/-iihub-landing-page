@@ -5,6 +5,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import GoogleSignupButton from './GoogleSignupButton';
 import { useAcceptedTerms } from '../useAcceptedTerms';
 import { Field, Spinner, StrengthMeter } from './AuthField';
+import { VERIFIED_EMAIL_HINT } from '@/shared/ui/VerifiedTick';
 import {
   MOBILE_LENGTH,
   hasErrors,
@@ -288,6 +289,7 @@ export default function IndividualSignupForm({
               placeholder="yourname@email.com"
               value={values.email}
               error={fieldError('email')}
+              helper={fieldError('email') ? undefined : VERIFIED_EMAIL_HINT}
               required
               onChange={(value) => set('email', value)}
             />

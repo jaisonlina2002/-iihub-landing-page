@@ -7,6 +7,7 @@ The post card and its parts, post detail, attachments, drafts, apply buttons.
 | Name | What it is |
 |---|---|
 | `create/` | Writing a post: type fields, uploads, file access. |
+| `AnnouncementBanner.tsx` | The institution announcement slider at the top of the home feed: one slide per unread announcement, closed or opened marks it read. |
 | `ApplyButton.tsx` | Component: apply button. |
 | `AttachmentList.tsx` | Component: attachment list. |
 | `CodeDocumentHub.tsx` | Component: code document hub. |

@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import OrgPeoplePage from './page';
 import PeopleTab, { personLine } from '@/features/organization/components/PeopleTab';
 import { fetchMyPagePeople, fetchPagePeople, removePagePerson } from '@/features/organization/api/affiliations';
+import { ApiError } from '@/shared/api-client/client';
 
 jest.mock('next/navigation', () => ({
   usePathname: () => '/org/people',
@@ -133,7 +134,7 @@ describe('Admin People page', () => {
   });
 
   it('asks a signed-out visitor to sign in', async () => {
-    myPeople.mockRejectedValue({ response: { status: 401 } });
+    myPeople.mockRejectedValue(new ApiError('Request failed', { status: 401 }));
     render(<OrgPeoplePage />);
     expect(await screen.findByRole('alert')).toHaveTextContent('Please sign in to your organisation account.');
   });

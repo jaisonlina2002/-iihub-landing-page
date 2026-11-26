@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
-import { canViewPublished } from '../../feed-service/posts/post-visibility';
+import { canViewPublished, viewerScope } from '../../feed-service/posts/post-visibility';
 
 /** One verified fact in the thread header (spec S4). Never an unverified claim. */
 export interface TrustFact {
@@ -85,9 +85,9 @@ export class MessagingContextService {
     if (contextType !== 'post' || !contextId) return null;
     const post = await this.prisma.post.findUnique({
       where: { id: contextId },
-      select: { id: true, title: true, postType: true, status: true, deletedAt: true },
+      select: { id: true, title: true, postType: true, status: true, deletedAt: true, audience: true, accountType: true, accountId: true },
     });
-    if (!post || !canViewPublished(viewerId, post)) return { type: 'post', id: contextId, available: false };
+    if (!post || !canViewPublished(await viewerScope(this.prisma, viewerId), post)) return { type: 'post', id: contextId, available: false };
     return { type: 'post', id: post.id, available: true, title: post.title ?? 'Untitled post', postType: post.postType };
   }
 

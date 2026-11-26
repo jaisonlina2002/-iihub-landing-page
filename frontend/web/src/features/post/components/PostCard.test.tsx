@@ -742,21 +742,27 @@ describe("PostCard: the verified tick and the logo are the server's facts", () =
 
   it('draws the tick and "Domain verified" only when the body is verified', () => {
     card(orgPost({ verified: true }));
-    expect(screen.getByTitle('Verified Entity')).toBeInTheDocument();
+    expect(screen.getByTitle('Verified organisation')).toBeInTheDocument();
     expect(screen.getByText('Domain verified')).toBeInTheDocument();
   });
 
   it('never draws them for an unverified organisation — account type alone proves nothing', () => {
     card(orgPost({ verified: false }));
-    expect(screen.queryByTitle('Verified Entity')).toBeNull();
+    expect(screen.queryByLabelText('Verified')).toBeNull();
     expect(screen.queryByText('Domain verified')).toBeNull();
   });
 
-  it('never draws them for a person either', () => {
+  it('never draws them for a person without a verified work email', () => {
     card({ accountType: 'individual', author: { displayName: 'Asha Rao', avatarUrl: null, username: null, logoUrl: null, verified: false } });
-    expect(screen.queryByTitle('Verified Entity')).toBeNull();
+    expect(screen.queryByLabelText('Verified')).toBeNull();
     expect(screen.queryByText('Domain verified')).toBeNull();
     expect(screen.queryByText('Connect')).toBeNull();
+  });
+
+  it('a person with a verified work email gets the small tick, never the organisation badge', () => {
+    card({ accountType: 'individual', author: { displayName: 'Asha Rao', avatarUrl: null, username: null, logoUrl: null, verified: true } });
+    expect(screen.getByLabelText('Verified')).toHaveAttribute('title', 'Verified work email');
+    expect(screen.queryByText('Domain verified')).toBeNull();
   });
 
   it("shows the body logo when it has one, instead of a person's avatar slot", () => {
@@ -819,5 +825,41 @@ describe('PostCard: the patent record is public, short and hidden until asked', 
   it('shows no patent record for a post that is not patented', () => {
     card({ postType: 'ug_stem_project', details: { ip: 'Open source', patentNumber: '272455' } });
     expect(screen.queryByRole('region', { name: 'Patent record' })).toBeNull();
+  });
+});
+
+describe('PostCard: an institution announcement', () => {
+  it('carries the Announcement strip and the institution as author', () => {
+    card({
+      postType: 'announcement',
+      accountType: 'institution',
+      title: 'Semester results are out',
+      author: { displayName: 'Kaveri College', avatarUrl: null, username: null, logoUrl: '/logo.png', verified: true },
+    });
+    const article = screen.getByTestId('feed-post');
+    expect(article).toHaveAttribute('data-announcement', 'true');
+    expect(within(article).getAllByText('Announcement').length).toBeGreaterThan(0);
+    expect(article.querySelector('.lucide-megaphone')).not.toBeNull();
+    expect(within(article).getByText('Kaveri College')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Semester results are out' })).toHaveAttribute('href', '/post/p1');
+  });
+
+  it('leaves every other type without it', () => {
+    card({});
+    const article = screen.getByTestId('feed-post');
+    expect(article).not.toHaveAttribute('data-announcement');
+    expect(within(article).queryByText('Announcement')).toBeNull();
+  });
+});
+
+describe('PostCard: an institution-only post', () => {
+  it('says it is Institution-only to the people who can see it', () => {
+    card({ accountType: 'institution', postType: 'ug_stem_project', audience: 'institution' });
+    expect(screen.getByTestId('institution-only')).toHaveTextContent('Institution-only');
+  });
+
+  it('carries no such badge on a public post', () => {
+    card({ audience: 'public' });
+    expect(screen.queryByTestId('institution-only')).toBeNull();
   });
 });

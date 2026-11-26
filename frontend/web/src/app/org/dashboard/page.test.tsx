@@ -29,6 +29,12 @@ jest.mock('socket.io-client', () => ({
   })),
 }));
 
+// The institution's own sections load their own data; they have their own tests.
+jest.mock('@/features/organization/components/dashboard/InstitutionSections', () => ({
+  __esModule: true,
+  default: () => <div data-testid="institution-sections" />,
+}));
+
 jest.mock('@/features/notification/api/notifications', () => ({
   fetchNotifications: jest.fn(async () => ({ items: [], nextCursor: null, limit: 20, unreadCount: 0 })),
 }));
@@ -343,13 +349,14 @@ describe('Organisation dashboard overview', () => {
     expect(await screen.findByText('Nothing needs your attention. Nice work.')).toBeInTheDocument();
   });
 
-  it('an institution sees its students and alumni instead of followers', async () => {
+  it('an institution sees its confirmed students instead of followers', async () => {
     mocked.mockResolvedValue({ ...view, kind: 'institution', type: 'college' });
     mockedFigures.mockResolvedValue({
       ...emptyFigures,
       kind: 'institution',
       followers: null,
       people: { current: 42, past: 118 },
+      associations: { active: 36, pending: 4 },
       applications: { total: 4, pending: 3 },
     });
     render(<OrgDashboardPage />);
@@ -357,8 +364,8 @@ describe('Organisation dashboard overview', () => {
     expect(await screen.findByText('Institution dashboard')).toBeInTheDocument();
     await screen.findByText('Priya Raman');
     expect(within(screen.getByRole('region', { name: 'Summary' })).queryByText('Followers')).toBeNull();
-    expect(summary('Students & alumni')).toHaveTextContent('42');
-    expect(summary('Students & alumni')).toHaveTextContent('118 past');
+    expect(summary('Students')).toHaveTextContent('36');
+    expect(summary('Students')).toHaveTextContent('4 waiting for an answer · 160 linked from profiles');
     expect(summary('Verification')).toHaveTextContent('Waiting for approval');
   });
 
@@ -368,6 +375,7 @@ describe('Organisation dashboard overview', () => {
       ...emptyFigures,
       kind: 'institution',
       followers: null,
+      associations: { active: 2, pending: 5 },
       applications: { total: 4, pending: 3 },
     });
     render(<OrgDashboardPage />);
@@ -376,18 +384,20 @@ describe('Organisation dashboard overview', () => {
     await waitFor(() =>
       expect(within(actions).getByRole('link', { name: 'Review applications (3)' })).toHaveAttribute('href', '/org/applications'),
     );
-    expect(within(actions).getByRole('link', { name: 'Add a department' })).toHaveAttribute('href', '/org/departments');
-    expect(within(actions).getByRole('link', { name: 'Add a course' })).toHaveAttribute('href', '/org/courses');
-    expect(within(actions).getByRole('link', { name: 'Students & alumni' })).toHaveAttribute('href', '/org/people');
+    expect(within(actions).getByRole('link', { name: 'Departments & courses' })).toHaveAttribute('href', '/org/departments');
+    expect(within(actions).queryByRole('link', { name: 'Add a course' })).toBeNull();
+    expect(within(actions).getByRole('link', { name: 'Students (5 waiting)' })).toHaveAttribute('href', '/org/students');
+    // Courses offered, patents and projects.
+    expect(screen.getByTestId('institution-sections')).toBeInTheDocument();
   });
 
-  it('shows "Not available" for students when an older server sends no head count', async () => {
+  it('shows "Not available" for students when an older server sends no counts', async () => {
     mocked.mockResolvedValue({ ...view, kind: 'institution', type: 'college' });
     mockedFigures.mockResolvedValue({ ...emptyFigures, kind: 'institution', followers: null });
     render(<OrgDashboardPage />);
 
     await screen.findByText('Priya Raman');
-    expect(summary('Students & alumni')).toHaveTextContent('Not available');
+    expect(summary('Students')).toHaveTextContent('Not available');
   });
 
   it('keeps an organisation free of the institution actions', async () => {
@@ -395,7 +405,8 @@ describe('Organisation dashboard overview', () => {
     render(<OrgDashboardPage />);
 
     const actions = (await screen.findByRole('heading', { name: 'Quick actions' })).closest('section') as HTMLElement;
-    expect(within(actions).queryByRole('link', { name: 'Add a department' })).toBeNull();
+    expect(within(actions).queryByRole('link', { name: 'Departments & courses' })).toBeNull();
+    expect(screen.queryByTestId('institution-sections')).toBeNull();
   });
 
   it('renders inside the organisation workspace with its sidebar', async () => {

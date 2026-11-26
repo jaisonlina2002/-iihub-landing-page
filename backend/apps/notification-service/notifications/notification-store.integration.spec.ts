@@ -115,6 +115,18 @@ describeDb('NotificationStore (real MongoDB)', () => {
     expect(await store.countUnread(user, 100)).toBe(0);
   });
 
+  it('lists one type only, unread first, for the announcement banner', async () => {
+    const user = randomUUID();
+    const seen = await store.insert({ userId: user, type: 'college_announcement', title: 'old', eventId: randomUUID() });
+    await store.insert({ userId: user, type: 'college_announcement', title: 'new', eventId: randomUUID() });
+    await store.insert({ userId: user, type: 'comment', title: 'other', eventId: randomUUID() });
+    await store.markRead(user, seen!.id);
+
+    const rows = await store.list(user, { type: 'college_announcement', unread: true, limit: 10 });
+    expect(rows.map((n) => n.title)).toEqual(['new']);
+    expect(await store.list(user, { type: 'college_announcement', limit: 10 })).toHaveLength(2);
+  });
+
   it('erasing a person removes what they received and what quotes them, and nothing else', async () => {
     const [me, other, bystander] = [randomUUID(), randomUUID(), randomUUID()];
     await store.insert({ userId: me, type: 'comment', title: 'to me', eventId: randomUUID() });
@@ -130,6 +142,6 @@ describeDb('NotificationStore (real MongoDB)', () => {
     const byName = new Map(indexes.map((i) => [i.name, i]));
     expect(byName.get('user_event_unique')?.unique).toBe(true);
     expect(byName.get('retention_ttl')?.expireAfterSeconds).toBe(NOTIFICATION_RETENTION_DAYS * 86_400);
-    for (const name of ['user_list', 'user_unread', 'actor']) expect(byName.has(name)).toBe(true);
+    for (const name of ['user_list', 'user_unread', 'user_type_list', 'actor']) expect(byName.has(name)).toBe(true);
   });
 });

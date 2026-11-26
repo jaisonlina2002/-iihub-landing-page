@@ -9,7 +9,6 @@ Request body shapes for the sign-in and sign-up endpoints, with their validation
 | `email-or-username.validator.ts` | Exports `USERNAME_PATTERN`, `isEmailOrUsername`, `IsEmailOrUsername` |
 | `forgot-password.dto.ts` | Request body shape and its validation rules. |
 | `login.dto.ts` | Request body shape and its validation rules. |
-| `org-domain-status.query.dto.ts` | Request body shape and its validation rules. |
 | `org-login.dto.ts` | Request body shape and its validation rules. |
 | `org-register.dto.ts` | Request body shape and its validation rules. |
 | `refresh.dto.ts` | Request body shape and its validation rules. |

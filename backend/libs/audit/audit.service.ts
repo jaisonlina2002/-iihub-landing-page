@@ -83,6 +83,23 @@ export const USER_ACTIONS = [
   'connection_unblock',
   'org_follow',
   'org_unfollow',
+  // Institution associations (consented, both sides): every state change.
+  'association_request',
+  'association_invite',
+  'association_approve',
+  'association_reject',
+  'association_accept',
+  'association_decline',
+  'association_cancel',
+  'association_withdraw',
+  'association_remove',
+  'association_type_change',
+  // The institution sets a confirmed person's department, course and admission year.
+  'association_details_change',
+  // Institution-reported patent statistics, and a post's audience (public /
+  // institution-only) changing after it was created.
+  'institution_patents_update',
+  'post_audience_change',
   // Custom alerts a person builds for themselves.
   'alert_create',
   'alert_update',
@@ -130,6 +147,12 @@ export const USER_ACTIONS = [
   'nda_sign',
   'nda_approve',
   'nda_revoke',
+  // Settings -> Emails: a secondary address added, proved by its code,
+  // removed, or made the sign-in (primary) address.
+  'email_add',
+  'email_verify',
+  'email_remove',
+  'email_primary_change',
   // Messaging (docs/features/direct-messaging-spec.md §7): settings changes
   // (a record of consent), clearing a chat, reports, request decisions and a
   // block made from a chat. Never the message text.
@@ -142,6 +165,15 @@ export const USER_ACTIONS = [
 ] as const;
 
 export type UserActionKind = (typeof USER_ACTIONS)[number];
+
+/**
+ * The verified work-email tick, granted or taken away by the system
+ * (DomainVerificationService): after an email is proved, removed or changed,
+ * or when the free-mail domain list changes.
+ */
+export const BADGE_EVENTS = ['verified_badge_granted', 'verified_badge_revoked'] as const;
+
+export type BadgeEventKind = (typeof BADGE_EVENTS)[number];
 
 /**
  * Events the platform records about an organisation without a person deciding
@@ -169,7 +201,8 @@ export type AuditActionKind =
   | AdminActionKind
   | UserActionKind
   | OrgEventKind
-  | GoogleEventKind;
+  | GoogleEventKind
+  | BadgeEventKind;
 
 /**
  * Anything with the auditLog delegate: the PrismaService itself, or the `tx`

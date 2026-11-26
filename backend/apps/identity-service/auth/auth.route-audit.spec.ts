@@ -9,6 +9,7 @@ import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 
 import { AccountController } from '../account/account.controller';
+import { AccountEmailsController } from '../account/account-emails.controller';
 import { InstitutionAcademicController } from '../../organization-service/academic/institution-academic.controller';
 import { OrgLogoController } from '../../organization-service/logo/org-logo.controller';
 import { ApplicationsController } from '../../post-service/applications/applications.controller';
@@ -20,6 +21,8 @@ import { OrgDashboardController } from '../../organization-service/organisation/
 import { OrgPostInsightsController } from '../../organization-service/organisation/org-post-insights.controller';
 import { AffiliationsController } from '../../organization-service/affiliations/affiliations.controller';
 import { OrgPeopleController } from '../../organization-service/affiliations/org-people.controller';
+import { AssociationsController } from '../../organization-service/associations/associations.controller';
+import { InstitutionAssociationsController } from '../../organization-service/associations/institution-associations.controller';
 import { OrgVerificationController } from '../../organization-service/organisation/org-verification.controller';
 import { PagesController } from '../../organization-service/organisation/pages.controller';
 import { FeedController } from '../../feed-service/posts/feed.controller';
@@ -143,6 +146,8 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'org-post-insights.controller.ts', controller: OrgPostInsightsController },
   { file: 'affiliations.controller.ts', controller: AffiliationsController },
   { file: 'org-people.controller.ts', controller: OrgPeopleController },
+  { file: 'associations.controller.ts', controller: AssociationsController },
+  { file: 'institution-associations.controller.ts', controller: InstitutionAssociationsController },
   {
     file: 'org-verification.controller.ts',
     controller: OrgVerificationController,
@@ -150,6 +155,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'platform.controller.ts', controller: PlatformController },
   { file: 'pages.controller.ts', controller: PagesController },
   { file: 'account.controller.ts', controller: AccountController },
+  { file: 'account-emails.controller.ts', controller: AccountEmailsController },
   // M2-6-16A: the browser tells the server the person did something.
   { file: 'session-activity.controller.ts', controller: SessionActivityController },
   { file: 'relationships.controller.ts', controller: RelationshipsController },
@@ -198,7 +204,6 @@ const EXPECTED_ROUTES: Record<string, string> = {
     'account-types:individual+institution+organization',
   'GET /api/posts/credits/history':
     'account-types:individual+institution+organization',
-  'GET /api/auth/org/domain-status': 'public',
   'POST /api/auth/org/login': 'public',
   'POST /api/auth/org/register': 'public',
   'POST /api/auth/forgot-password': 'public',
@@ -376,6 +381,12 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/account/password': 'session',
   'POST /api/account/contact/send-code': 'session',
   'POST /api/account/contact/verify': 'session',
+  'GET /api/account/emails/': 'session',
+  'POST /api/account/emails/': 'session',
+  'POST /api/account/emails/:id/resend': 'session',
+  'POST /api/account/emails/:id/verify': 'session',
+  'POST /api/account/emails/:id/primary': 'session',
+  'DELETE /api/account/emails/:id': 'session',
   // Login activity (M2-6-12): the person's own sessions and sign-ins.
   'GET /api/account/sessions': 'session',
   // Member typeahead (name, handle, picture, affiliation only).
@@ -405,12 +416,30 @@ const EXPECTED_ROUTES: Record<string, string> = {
   // Institution academic lists (departments and courses & programmes): the
   // institution comes from the session; individuals get 403, as do organisations.
   'GET /api/institution/academic/': 'institution-admin',
+  'PUT /api/institution/academic/patents': 'institution-admin',
   'POST /api/institution/academic/departments': 'institution-admin',
   'PATCH /api/institution/academic/departments/:id': 'institution-admin',
   'DELETE /api/institution/academic/departments/:id': 'institution-admin',
   'POST /api/institution/academic/courses': 'institution-admin',
   'PATCH /api/institution/academic/courses/:id': 'institution-admin',
   'DELETE /api/institution/academic/courses/:id': 'institution-admin',
+  // Institution associations (consented, both sides). The person's side is for
+  // personal accounts; the institution's side for its own approved admin.
+  'GET /api/associations/': 'account-types:individual',
+  'GET /api/associations/institution/:slug': 'account-types:individual',
+  'POST /api/associations/': 'account-types:individual',
+  'POST /api/associations/:id/accept': 'account-types:individual',
+  'POST /api/associations/:id/decline': 'account-types:individual',
+  'POST /api/associations/:id/withdraw': 'account-types:individual',
+  'GET /api/institution/associations/': 'institution-admin',
+  'GET /api/institution/associations/candidates': 'institution-admin',
+  'GET /api/institution/associations/directory': 'institution-admin',
+  'POST /api/institution/associations/invite': 'institution-admin',
+  'POST /api/institution/associations/:id/approve': 'institution-admin',
+  'POST /api/institution/associations/:id/reject': 'institution-admin',
+  'POST /api/institution/associations/:id/remove': 'institution-admin',
+  'PATCH /api/institution/associations/:id': 'institution-admin',
+  'PATCH /api/institution/associations/:id/details': 'institution-admin',
 };
 
 const allRoutes = (): RouteInfo[] =>

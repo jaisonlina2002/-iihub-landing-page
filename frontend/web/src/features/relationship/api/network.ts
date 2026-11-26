@@ -7,6 +7,8 @@ export interface NetworkPerson {
   username: string;
   avatarUrl: string | null;
   location: string | null;
+  /** The person's verified work-email tick (set by the server only). */
+  verified?: boolean;
 }
 
 export interface NetworkPage<T> {

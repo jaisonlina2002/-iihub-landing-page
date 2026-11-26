@@ -192,6 +192,13 @@ export default function AppShell({
           href: '/applications',
           current: onPage('/applications'),
         },
+        {
+          key: 'institutions',
+          label: 'My institutions',
+          icon: ICON.academic,
+          href: '/institutions',
+          current: onPage('/institutions'),
+        },
         { key: 'document-requests', label: 'File requests', icon: ICON.file, href: '/document-requests', current: onPage('/document-requests') },
         { key: 'settings', label: 'Settings & privacy', icon: ICON.sliders, href: '/settings', current: onPage('/settings') },
         {

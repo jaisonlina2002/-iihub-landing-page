@@ -176,6 +176,13 @@ const PATHS = {
       <path d="M3.5 9.5h17M8 3v4M16 3v4" />
     </>
   ),
+  megaphone: (
+    <>
+      <path d="M3 11v3a1 1 0 0 0 1 1h3l6 4V6L7 10H4a1 1 0 0 0-1 1Z" />
+      <path d="M16.5 8.5a5 5 0 0 1 0 7" />
+      <path d="M19.5 6a8.5 8.5 0 0 1 0 12" />
+    </>
+  ),
   arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
   check: <path d="M5 12l5 5 9-10" />,
 } satisfies Record<string, ReactElement>;

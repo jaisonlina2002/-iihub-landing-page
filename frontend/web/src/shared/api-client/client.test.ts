@@ -1,5 +1,5 @@
-import { ApiError, getErrorMessage } from './client';
 import { GENERIC_MESSAGE, statusMessage } from '@shared/api/user-message';
+import { ApiError, errorStatus, getErrorMessage } from './client';
 
 describe('getErrorMessage', () => {
   it('replaces an ApiError message that reads like a raw status line', () => {
@@ -21,5 +21,21 @@ describe('getErrorMessage', () => {
   it('falls back to the generic sentence for anything technical or unknown', () => {
     expect(getErrorMessage(new Error('Failed to fetch'))).toBe(GENERIC_MESSAGE);
     expect(getErrorMessage('not an error')).toBe(GENERIC_MESSAGE);
+  });
+});
+
+describe('errorStatus', () => {
+  it('reads the status of an ApiError', () => {
+    expect(errorStatus(new ApiError('Forbidden', { status: 403 }))).toBe(403);
+  });
+
+  it('reads the status of a raw axios-style error', () => {
+    expect(errorStatus({ response: { status: 401 } })).toBe(401);
+  });
+
+  it('is undefined for network failures and non-errors', () => {
+    expect(errorStatus(new ApiError('We could not reach the server.'))).toBeUndefined();
+    expect(errorStatus(null)).toBeUndefined();
+    expect(errorStatus('boom')).toBeUndefined();
   });
 });

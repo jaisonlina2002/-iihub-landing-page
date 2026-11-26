@@ -10,7 +10,7 @@ import type { AuthenticatedRequest } from '../../apps/identity-service/auth/sess
 import { RateLimitService } from './rate-limit.service';
 
 /** The buckets that exist because a sign-in/sign-up path has no identity yet. */
-type AuthBucket = 'domain' | 'login' | 'oauth' | 'otp' | 'registration';
+type AuthBucket = 'login' | 'oauth' | 'otp' | 'registration';
 
 /** Longest identifier we will put in a Redis key (RFC 5321 address limit). */
 const MAX_KEY_PART = 254;
@@ -69,9 +69,7 @@ export class RateLimitGuard implements CanActivate {
           ? await this.rateLimitService.checkOtp(identity, ip)
           : bucket === 'registration'
             ? await this.rateLimitService.checkRegistration(identity, ip)
-            : bucket === 'oauth'
-              ? await this.rateLimitService.checkOauth(ip)
-              : await this.rateLimitService.checkDomainStatus(ip);
+            : await this.rateLimitService.checkOauth(ip);
 
     if (!result.allowed) {
       return this.reject(context, result.retryAfter);
@@ -93,7 +91,6 @@ export class RateLimitGuard implements CanActivate {
    */
   private bucketFor(path: string): AuthBucket | null {
     if (path.includes('otp/verify')) return null;
-    if (path.includes('domain-status')) return 'domain';
     if (path.includes('login')) return 'login';
     if (path.includes('google') || path.includes('callback')) return 'oauth';
     if (path.includes('otp') || path.includes('forgot')) return 'otp';

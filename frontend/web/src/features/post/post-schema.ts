@@ -690,7 +690,22 @@ export function fieldText(typeId: string, details: Readonly<Record<string, unkno
   return displayValue(def, raw.trim());
 }
 
+/**
+ * The institutions' Announcement (Institution Workspace step 4): a title and a
+ * description, nothing else. Kept out of TYPE_SCHEMAS so the 15 universal
+ * types keep their numbers.
+ */
+const ANNOUNCEMENT_SCHEMA: TypeSchema = {
+  titleLabel: 'Announcement title',
+  titlePlaceholder: 'e.g., Semester results are out',
+  schemaName: 'Announcement',
+  blurb: 'Official communication from your institution.',
+  fields: [],
+  card: { stats: [] },
+};
+
 export function schemaFor(typeId: string): TypeSchema {
+  if (typeId === 'announcement') return ANNOUNCEMENT_SCHEMA;
   return TYPE_SCHEMAS[typeId] ?? GENERIC_SCHEMA;
 }
 

@@ -35,6 +35,8 @@ import { usePullToRefresh } from "@/shared/mobile/usePullToRefresh";
 import FeedPageSkeleton, { PostListSkeleton } from "@/features/feed/components/FeedSkeleton";
 import PullToRefreshIndicator from "@/shared/mobile/PullToRefreshIndicator";
 import { copyrightLine } from "@/shared/utils/site";
+import AnnouncementBanner from "@/features/post/components/AnnouncementBanner";
+import VerifiedTick from "@/shared/ui/VerifiedTick";
 
 /**
  * Home, built like the prototype's signed-in feed: a profile and shortcuts
@@ -268,9 +270,7 @@ const draftsView = tab === "drafts";
               <div className="flex flex-col gap-1.5 px-5 pb-5 pt-10">
                 <div className="flex items-center gap-1.5">
                   <span className={`${HEADING} min-w-0 truncate text-xl font-semibold leading-7 text-ink`}>{fullName || (name ? `@${name}` : "Your profile")}</span>
-                  {details?.emailVerified ? (
-                    <BadgeCheck className="h-5 w-5 shrink-0 text-[#128807]" strokeWidth={1.9} aria-label="Email verified" />
-                  ) : null}
+                  {details?.verified ? <VerifiedTick size="lg" /> : null}
                 </div>
                 {/* Name, @username and place. The email is never shown on this card. */}
                 {fullName && name ? (
@@ -380,6 +380,9 @@ const draftsView = tab === "drafts";
               <Link href="/login" className="font-semibold underline">Log in</Link>
             </p>
           ) : null}
+
+          {/* An institution's announcements to its confirmed students, as an offer-style slider (people only). */}
+          {isOrg ? null : <AnnouncementBanner />}
 
           {/* Composer, as in the design */}
           <section aria-label="Create a post" className="flex flex-col gap-3.5 rounded-2xl border border-line-strong bg-white p-4 shadow-card sm:p-5">

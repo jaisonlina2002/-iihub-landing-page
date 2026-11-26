@@ -214,21 +214,17 @@ Called by `registerOrganisation()` in `src/lib/api/org.ts`.
 | Status | Meaning | What the UI shows |
 |---|---|---|
 | `201` | Created. Body should carry `verification: 'sent' \| 'failed'`, same as the member register | Routes to `/org/landing?verified=1&name=…` |
-| `409` | **Domain already registered** | `DUPLICATE_DOMAIN_MESSAGE` |
+| `409` | Email already used by another account | Duplicate-email wording |
 | `400` / `422` | Validation failure | "Please check the details you entered." |
 | `429` | Throttled | Too-many-attempts wording |
 | `500` | Anything else | Generic message |
 
-**Two rules the backend must own, not the frontend:**
-
-1. **Free-mail domain block.** The client refuses `gmail.com`, `yahoo.com`,
-   `outlook.com` and ~29 others (`FREE_MAIL_DOMAINS` in
-   `src/lib/validation/org.ts`) with an inline error, but that is a courtesy.
-   The server must re-check, or a curl request walks straight past it.
-2. **Domain uniqueness.** `409` must be returned when the email's domain is
-   already on another organisation. The message is deliberately silent about
-   *which* organisation holds it — the requester has not proved they control
-   the domain yet.
+**Open sign-up (2026-11-26).** Any valid email may register an organisation
+or institution, including Gmail and other free mailboxes. A work address
+records its domain on the organisation; a free-mail address records none, and
+several organisations may share a domain. There is no free-mail error and no
+duplicate-domain `409` any more. The only difference a work address makes is
+the admin's verified tick (see §9).
 
 ### 6b. `POST /api/auth/org/login`
 
@@ -252,18 +248,10 @@ sent to `/login`, not told their password is wrong. Only the backend can make
 that call — the browser cannot tell from an address. This is the single
 contract the wrong-portal guard depends on.
 
-### 6c. `GET /api/auth/org/domain-status?domain=`
+### 6c. `GET /api/auth/org/domain-status` (removed)
 
-Called by `getOrgDomainStatus()`. Optional.
-
-```jsonc
-// 200
-{ "registered": true }
-```
-
-For a friendly early warning while the person types. **Advisory only** — the
-forms never refuse on it, because a probe can be stale or unreachable. Only
-the `409` from §6a may actually refuse a registration.
+Removed with open sign-up: domains are no longer unique, so there is nothing
+to warn about.
 
 ### 6d. `organisationType` values
 
@@ -506,3 +494,59 @@ host** but resolves to the container itself **inside** the container, so
 development runs the API on the host instead, which is what the `.env` is
 written for. Staging must either rewrite the host to `postgres` or set a
 container-specific `DATABASE_URL`.
+
+## 9. Open sign-up and the verified work-email tick (2026-11-26)
+
+Any valid email can sign up and sign in (password, email code, Google) and can
+register an individual, organisation or institution account. A person gets
+the verified tick once they prove they own an email on a **work domain**: one
+that is not on the `free_email_domains` list (free mailbox providers and
+disposable inboxes, matched on label boundaries). Ownership is proved by the
+sign-up code, a Settings code, or Google with `email_verified = true` (the `hd`
+claim alone is never trusted).
+
+The tick is the existing `verified` boolean on a person (feed author line,
+people lists, search results, profile). Clients can never set it; other
+people's email addresses are never sent to show it. It changes nothing but the
+display.
+
+### 9a. Settings -> Emails (`/api/account/emails`, session required)
+
+| Method and path | Body | Answer |
+|---|---|---|
+| `GET /api/account/emails` | - | `EmailsView` |
+| `POST /api/account/emails` | `{ "email": "asha@iitm.ac.in" }` | `EmailsView`; a 6-digit code is sent to the address |
+| `POST /api/account/emails/:id/resend` | - | `{ "message": "Verification code sent" }` |
+| `POST /api/account/emails/:id/verify` | `{ "code": "123456" }` | `EmailsView` (the tick may now be on) |
+| `POST /api/account/emails/:id/primary` | `{ "password": "..." }` | `EmailsView`; the address becomes the sign-in email |
+| `DELETE /api/account/emails/:id` | - | `EmailsView` (the tick goes unless another work email remains) |
+
+```jsonc
+// EmailsView
+{
+  "emails": [
+    { "id": "uuid", "email": "asha@gmail.com", "isPrimary": true, "isVerified": true,
+      "verifiedAt": "2026-11-26T09:00:00.000Z", "workDomain": false },
+    { "id": "uuid", "email": "asha@iitm.ac.in", "isPrimary": false, "isVerified": true,
+      "verifiedAt": "2026-11-26T09:05:00.000Z", "workDomain": true }
+  ],
+  "verified": true,
+  "verifiedDomain": "iitm.ac.in"
+}
+```
+
+Errors: `400` invalid address or code; `401` wrong code (attempts left);
+`403` removing the sign-in email or the last verified one, making an
+unverified address primary, wrong password, or a Google-only account;
+`404` not your address; `409` already on your account, used by another
+account, or already verified; `429` too many codes or more than 10 adds a day.
+At most 5 secondary addresses.
+
+### 9b. The free-mail list
+
+`free_email_domains (domain, kind)` with `kind` `free` or `disposable`. Edit it
+with SQL; within five minutes the worker re-checks every affected tick (a
+domain added to the list removes the tick from people who earned it there; a
+domain removed lets them earn it). Every grant and loss writes an
+`audit_log` row (`verified_badge_granted` / `verified_badge_revoked`, actor
+`system`).

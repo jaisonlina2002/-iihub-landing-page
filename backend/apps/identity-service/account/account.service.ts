@@ -46,6 +46,8 @@ import type {
   VerifyContactDto,
 } from './dto/account.dto';
 import { assertCanChangeDateOfBirth, formatDateOfBirth, parseDateOfBirth } from '../../../libs/common/age';
+import { DomainVerificationService } from '../emails/domain-verification.service';
+import { emailHeldByAnother } from '../emails/email-ownership';
 
 export interface RequestContext {
   sessionId: string;
@@ -99,6 +101,7 @@ export class AccountService {
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @Optional() private readonly notifications?: NotificationsService,
     @Optional() private readonly events?: EventOutboxService,
+    @Optional() private readonly badges?: DomainVerificationService,
   ) {}
 
   /** The name shown on the account. Only the name changes; username and email stay. */
@@ -193,12 +196,7 @@ export class AccountService {
         if (!dto.password) throw new BadRequestException(ACCOUNT_MESSAGES.PASSWORD_REQUIRED);
         await this.assertCurrentPassword(userId, user.passwordHash, dto.password);
       }
-      // An organisation or institution admin may only move to an address on
-      // its verified work domain: the email is the proof of that domain.
-      if (channel === 'email') {
-        await this.assertWorkDomainChangeAllowed(userId, user, wanted);
-      }
-      await this.assertFree(channel, wanted);
+      await this.assertFree(channel, wanted, userId);
       target = wanted;
       mode = 'change';
     } else {
@@ -243,6 +241,10 @@ export class AccountService {
 
     try {
       const write = async (db: Prisma.TransactionClient | PrismaService) => {
+        const oldEmail =
+          channel === 'email' && pending.mode === 'change'
+            ? ((await db.user.findUnique({ where: { id: userId }, select: { email: true } }))?.email ?? null)
+            : null;
         await db.user.update({
           where: { id: userId },
           data:
@@ -250,6 +252,12 @@ export class AccountService {
               ? { email: pending.value, emailVerified: true }
               : { phone: pending.value, phoneVerified: true },
         });
+        // A change replaces the sign-in address: the old one leaves the
+        // person's email list (a secondary made primary in Settings -> Emails
+        // keeps the old one instead).
+        if (oldEmail && oldEmail.toLowerCase() !== pending.value) {
+          await db.userEmail.deleteMany({ where: { userId, email: oldEmail.toLowerCase(), isPrimary: false } });
+        }
         await this.events?.add({ subject: SUBJECT_USER, payload: { userId } }, db as any);
       };
       if (typeof (this.prisma as any).$transaction === 'function') {
@@ -267,6 +275,9 @@ export class AccountService {
       throw error;
     }
     await this.redis.del(pendingKey(userId, channel));
+    if (channel === 'email') {
+      await this.badges?.evaluate(userId, pending.mode === 'change' ? 'email_changed' : 'email_verified');
+    }
 
     await this.log(
       userId,
@@ -329,62 +340,6 @@ export class AccountService {
 
   /* ------------------------------------------------------------ helpers */
 
-  /**
-   * The sign-in email proves an organisation's or institution's verified
-   * work domain, so an account bound to one may only move its email within
-   * that domain - never to a free-mail or unrelated one. Individuals are
-   * unaffected, and re-verifying the current address is not a move.
-   *
-   * Refused (403) when the account's organisation/institution has no
-   * verified domain or has no domain on file at all: there is no safe
-   * destination until the team verifies it, and the platform decision is
-   * that the proof is protected, not that the UX is convenient.
-   */
-  private async assertWorkDomainChangeAllowed(
-    userId: string,
-    user: { accountType?: string },
-    wanted: string,
-  ): Promise<void> {
-    const accountType = user.accountType;
-    if (accountType !== 'organization' && accountType !== 'institution') return;
-
-    const isOrg = accountType === 'organization';
-    const membership = isOrg
-      ? await this.prisma.orgMember.findFirst({
-          where: { userId, status: 'active', role: 'admin' },
-          select: { orgId: true },
-        })
-      : await this.prisma.institutionMember.findFirst({
-          where: { userId, status: 'active', role: 'admin' },
-          select: { institutionId: true },
-        });
-
-    if (!membership) {
-      // A bound account with no active admin membership has no verified
-      // work domain to move within; the proof stays put.
-      throw new ForbiddenException(ACCOUNT_MESSAGES.WORK_DOMAIN_ONLY);
-    }
-
-    const row = isOrg
-      ? await this.prisma.organization.findFirst({
-          where: { id: (membership as { orgId: string }).orgId, deletedAt: null },
-          select: { domain: true, verified: true },
-        })
-      : await this.prisma.institution.findFirst({
-          where: { id: (membership as { institutionId: string }).institutionId, deletedAt: null },
-          select: { domain: true, verified: true },
-        });
-
-    if (!row?.domain || !row.verified) {
-      throw new ForbiddenException(ACCOUNT_MESSAGES.NO_VERIFIED_WORK_DOMAIN);
-    }
-
-    const wantedDomain = wanted.slice(wanted.lastIndexOf('@') + 1).toLowerCase();
-    if (wantedDomain !== row.domain.trim().toLowerCase()) {
-      throw new ForbiddenException(ACCOUNT_MESSAGES.WORK_DOMAIN_ONLY);
-    }
-  }
-
   private normalise(channel: ContactChannel, raw: string): string {
     if (channel === 'email') {
       const email = raw.trim().toLowerCase();
@@ -398,16 +353,28 @@ export class AccountService {
     return phone;
   }
 
-  private async assertFree(channel: ContactChannel, value: string) {
-    const taken = await this.prisma.user.findFirst({
-      where: channel === 'email' ? { email: value } : { phone: value },
-      select: { id: true },
-    });
+  private async assertFree(channel: ContactChannel, value: string, userId: string) {
+    const taken =
+      channel === 'email'
+        ? await emailHeldByAnother(this.prisma, value, userId)
+        : await this.prisma.user.findFirst({ where: { phone: value }, select: { id: true } });
     if (taken) {
       throw new ConflictException(
         channel === 'email' ? ACCOUNT_MESSAGES.EMAIL_IN_USE : ACCOUNT_MESSAGES.PHONE_IN_USE,
       );
     }
+  }
+
+  /**
+   * Re-asks for the password before a sensitive change (Settings -> Emails,
+   * making another address the sign-in email). Google-only accounts have none
+   * and cannot make that change here.
+   */
+  async confirmPassword(userId: string, password: string | undefined): Promise<void> {
+    const user = await this.loadUser(userId);
+    if (!user.passwordHash) throw new ForbiddenException(ACCOUNT_MESSAGES.GOOGLE_EMAIL);
+    if (!password) throw new BadRequestException(ACCOUNT_MESSAGES.PASSWORD_REQUIRED);
+    await this.assertCurrentPassword(userId, user.passwordHash, password);
   }
 
   /** A wrong password counts against a short window; too many pause the checks. */

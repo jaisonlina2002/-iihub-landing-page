@@ -107,6 +107,8 @@ export function toDoc(n: NewNotification & { id?: string }): NotificationDoc {
  *     retry; keyed by user so the collection can later be sharded on user_id.
  *   - (user_id, deleted_at, created_at desc, _id desc): the bell list, keyset-paged.
  *   - (user_id, read_status, deleted_at): the unread count.
+ *   - (user_id, type, read_status, deleted_at, created_at desc, _id desc): one type,
+ *     read or unread, keyset-paged (the announcement banner).
  *   - (actor_id): erasing a person also removes notifications that quote them.
  *   - TTL on created_at (60 days): retention without a sweep job.
  */
@@ -146,6 +148,10 @@ export class NotificationStore implements OnModuleInit, OnModuleDestroy {
           { key: { user_id: 1, event_id: 1 }, name: 'user_event_unique', unique: true },
           { key: { user_id: 1, deleted_at: 1, created_at: -1, _id: -1 }, name: 'user_list' },
           { key: { user_id: 1, read_status: 1, deleted_at: 1 }, name: 'user_unread' },
+          {
+            key: { user_id: 1, type: 1, read_status: 1, deleted_at: 1, created_at: -1, _id: -1 },
+            name: 'user_type_list',
+          },
           { key: { actor_id: 1 }, name: 'actor' },
           { key: { created_at: 1 }, name: 'retention_ttl', expireAfterSeconds: NOTIFICATION_RETENTION_DAYS * 24 * 60 * 60 },
         ]);
@@ -193,10 +199,11 @@ export class NotificationStore implements OnModuleInit, OnModuleDestroy {
   /** One page of a person's notifications, newest first, after the cursor. */
   async list(
     userId: string,
-    opts: { unread?: boolean; after?: { at: Date; id: string } | null; limit: number },
+    opts: { unread?: boolean; type?: string; after?: { at: Date; id: string } | null; limit: number },
   ): Promise<Notification[]> {
     const filter: Filter<NotificationDoc> = { user_id: userId, deleted_at: null };
     if (opts.unread !== undefined) filter.read_status = !opts.unread;
+    if (opts.type) filter.type = opts.type;
     if (opts.after) {
       // The top-level bound is what lets the index start at the cursor; with only the
       // $or, MongoDB walked every newer notification first (page 50 read 1,022 documents,

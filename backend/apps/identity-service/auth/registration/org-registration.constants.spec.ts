@@ -1,11 +1,9 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
-  FREE_MAIL_DOMAINS,
   INSTITUTION_FORM_TYPES,
   ORGANISATION_FORM_TYPES,
   emailDomain,
-  isFreeMailDomain,
   isTestEmailDomain,
   organisationDomain,
   splitContactName,
@@ -32,33 +30,6 @@ describe('organisation registration helpers (M2-4-06)', () => {
 
     it('is empty when nothing follows the @', () => {
       expect(emailDomain('x@')).toBe('');
-    });
-  });
-
-  describe('isFreeMailDomain', () => {
-    it.each(['gmail.com', 'GMAIL.COM', 'mail.yahoo.com', 'x.outlook.com', 'mailinator.com'])(
-      '%s is a free or throw-away domain',
-      (domain) => {
-        expect(isFreeMailDomain(domain)).toBe(true);
-      },
-    );
-
-    it.each(['acme.in', 'notgmail.com', 'gmail.com.acme.in', 'i2hub.in'])(
-      '%s is not (matching is on a dot boundary)',
-      (domain) => {
-        expect(isFreeMailDomain(domain)).toBe(false);
-      },
-    );
-
-    it('treats blank input as "not free mail" and leaves the format check to others', () => {
-      expect(isFreeMailDomain('')).toBe(false);
-      expect(isFreeMailDomain('   ')).toBe(false);
-    });
-
-    it('every listed domain is stored lower-case and trimmed', () => {
-      for (const domain of FREE_MAIL_DOMAINS) {
-        expect(domain).toBe(domain.trim().toLowerCase());
-      }
     });
   });
 
@@ -96,17 +67,13 @@ describe('organisation registration helpers (M2-4-06)', () => {
 
     it('are off unless TEST_EMAIL_DOMAINS names them', () => {
       expect(testEmailDomains({} as NodeJS.ProcessEnv)).toEqual([]);
-      expect(isFreeMailDomain('yopmail.com', {} as NodeJS.ProcessEnv)).toBe(true);
+      expect(isTestEmailDomain('yopmail.com', {} as NodeJS.ProcessEnv)).toBe(false);
     });
 
-    it('let a named domain through the work-email rule, exactly and only that domain', () => {
-      expect(isFreeMailDomain('yopmail.com', dev)).toBe(false);
-      expect(isFreeMailDomain('YopMail.com', dev)).toBe(false);
-      // Other throw-away and free mailboxes stay refused.
-      expect(isFreeMailDomain('mailinator.com', dev)).toBe(true);
-      expect(isFreeMailDomain('gmail.com', dev)).toBe(true);
-      // No sub-domain pass-through.
-      expect(isFreeMailDomain('evil.yopmail.com', dev)).toBe(true);
+    it('match exactly the named domain, never a sub-domain', () => {
+      expect(isTestEmailDomain('yopmail.com', dev)).toBe(true);
+      expect(isTestEmailDomain('YopMail.com', dev)).toBe(true);
+      expect(isTestEmailDomain('evil.yopmail.com', dev)).toBe(false);
     });
 
     it('reads a comma separated list, ignoring spaces and case', () => {
@@ -117,7 +84,6 @@ describe('organisation registration helpers (M2-4-06)', () => {
     it('are ignored outright when APP_ENV is production', () => {
       const prod = { APP_ENV: 'production', TEST_EMAIL_DOMAINS: 'yopmail.com' } as NodeJS.ProcessEnv;
       expect(testEmailDomains(prod)).toEqual([]);
-      expect(isFreeMailDomain('yopmail.com', prod)).toBe(true);
       expect(isTestEmailDomain('yopmail.com', prod)).toBe(false);
     });
 

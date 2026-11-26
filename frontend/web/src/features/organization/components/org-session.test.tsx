@@ -121,7 +121,7 @@ describe('OrgSessionProvider', () => {
     expect(within(sidebar).getByRole('button', { name: /Students/ })).toBeInTheDocument();
     expect(within(sidebar).getByRole('button', { name: /Opportunities/ })).toBeInTheDocument();
     expect(within(sidebar).getByRole('link', { name: 'Institution profile' })).toBeInTheDocument();
-    expect(within(sidebar).getByText('Departments')).toBeInTheDocument();
+    expect(within(sidebar).getByText('Departments & courses')).toBeInTheDocument();
     expect(screen.getByText('content')).toBeInTheDocument();
   });
 });

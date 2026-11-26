@@ -28,7 +28,9 @@ const MIGRATION = path.resolve(
   'postgres',
   'baseline',
   'migrations',
-  '20261118120000_add_event_post_type',
+  // The latest migration that redefines posts_post_type_check (after
+  // add_event_post_type, Institution Workspace step 4 added 'announcement').
+  '20261124110000_institution_announcements',
   'migration.sql',
 );
 
@@ -42,9 +44,10 @@ const codesFromMigration = (): string[] => {
 };
 
 describe('post type catalog (M2-5-PST-02)', () => {
-  it('offers the 16 universal post types from Master doc 3.1.2', () => {
-    expect(POST_TYPES).toHaveLength(16);
-    expect(POST_TYPE_CODES).toHaveLength(16);
+  it('offers the 16 universal post types from Master doc 3.1.2, plus the institution announcement', () => {
+    expect(POST_TYPES).toHaveLength(17);
+    expect(POST_TYPE_CODES).toHaveLength(17);
+    expect(POST_TYPE_CODES[16]).toBe('announcement');
   });
 
   it('uses the exact codes the database CHECK allows', () => {

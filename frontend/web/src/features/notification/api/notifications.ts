@@ -13,7 +13,14 @@ export interface NotificationItem {
   /** The person who caused it (a like, a comment, a request); null for system events. */
   actor?: { id: string; fullName: string; username: string; avatarUrl: string | null } | null;
   /** For a custom alert match: which alert, who posted, and when it was published. */
-  data?: { alertName?: string; ruleId?: string; source?: string; publishedAt?: string } | null;
+  data?: {
+    alertName?: string;
+    ruleId?: string;
+    source?: string;
+    publishedAt?: string;
+    /** An institution announcement: the groups it went to (empty = everyone confirmed). */
+    audience?: string[];
+  } | null;
 }
 
 export interface NotificationsResponse {
@@ -57,6 +64,16 @@ export async function fetchNotifications(unread = false, cursor?: string | null)
     `/api/notifications?${params.toString()}`,
   );
   return data;
+}
+
+/**
+ * The person's unread institution announcements, newest first (the banner).
+ * A server-side filter, so older ones are not missed behind other notifications.
+ */
+export async function fetchUnreadAnnouncements(limit = 3) {
+  const params = new URLSearchParams({ type: 'college_announcement', unread: 'true', limit: String(limit) });
+  const { data } = await apiClient.get<NotificationsResponse>(`/api/notifications?${params.toString()}`);
+  return data.items;
 }
 
 export async function fetchUnreadCount() {

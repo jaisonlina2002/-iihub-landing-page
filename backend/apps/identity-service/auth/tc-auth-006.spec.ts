@@ -279,6 +279,9 @@ describeRedis('TC_AUTH_006 - Login with email and password', () => {
       emailVerified: true,
       // Sign-up only verifies the email; the mobile number starts unverified.
       phoneVerified: false,
+      // The work-email tick: set only once a work-domain address is proved
+      // and checked (DomainVerificationService), not by a plain sign-in.
+      verified: false,
       accountType: 'individual',
       hasPassword: true,
       authProvider: 'email',

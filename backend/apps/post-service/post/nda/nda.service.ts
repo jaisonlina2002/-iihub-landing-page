@@ -13,7 +13,7 @@ import { decodeCursor, encodeCursor } from '../../../../libs/common/keyset-curso
 import { Prisma } from '../../../../libs/database/generated/prisma/client';
 import { NotificationType } from '../../../notification-service/notifications/notification-types';
 import { NotificationsService } from '../../../notification-service/notifications/notifications.service';
-import { isNdaGated } from '../../../feed-service/posts/post-visibility';
+import { canViewPublished, isNdaGated, viewerScope } from '../../../feed-service/posts/post-visibility';
 import { PrismaService } from '../../../../libs/database/postgres/prisma.service';
 import { PostAccessService, POST_NOT_FOUND } from '../attachments/post-access.service';
 import {
@@ -159,11 +159,16 @@ export class NdaService {
         authorId: true,
         status: true,
         details: true,
+        audience: true,
+        deletedAt: true,
       },
     });
-    // A draft, a deleted post and no post at all answer the same (404), so
-    // post ids cannot be probed - the same text as the feed's detail route.
-    if (!post || post.status !== 'published') throw new NotFoundException(POST_NOT_FOUND);
+    // A draft, a deleted post, an institution-only post this viewer may not
+    // read and no post at all answer the same (404), so post ids cannot be
+    // probed - the same rule and text as the feed's detail route.
+    if (!post || !canViewPublished(await viewerScope(this.prisma, viewerId), post)) {
+      throw new NotFoundException(POST_NOT_FOUND);
+    }
     if (!isNdaGated(post.postType, post.details)) throw new ConflictException(NDA_ERRORS.NOT_GATED);
     if (await this.access.canManage(viewerId, post)) throw new ConflictException(NDA_ERRORS.OWN_POST);
 

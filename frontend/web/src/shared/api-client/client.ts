@@ -82,6 +82,19 @@ export function isApiError(error: unknown): error is ApiError {
 }
 
 /**
+ * The HTTP status of a failed call: `ApiError.status` (what apiClient throws),
+ * or a raw axios error's `response.status`. Undefined for network failures,
+ * timeouts and anything that is not an error response.
+ */
+export function errorStatus(error: unknown): number | undefined {
+  if (typeof error !== 'object' || error === null) return undefined;
+  const direct = (error as { status?: unknown }).status;
+  if (typeof direct === 'number') return direct;
+  const nested = (error as { response?: { status?: unknown } }).response?.status;
+  return typeof nested === 'number' ? nested : undefined;
+}
+
+/**
  * Extracts a message that is safe to show from anything thrown. An ApiError's
  * message is already plain; any other error's text is shown only when it
  * reads like a sentence for people, never a raw technical one.

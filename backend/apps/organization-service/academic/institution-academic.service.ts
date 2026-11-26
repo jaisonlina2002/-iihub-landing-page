@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 
 import { Prisma } from '../../../libs/database/generated/prisma/client';
+import { AuditService } from '../../../libs/audit/audit.service';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import {
   ACADEMIC_MESSAGES,
@@ -17,6 +18,7 @@ import type {
   CreateDepartmentDto,
   UpdateCourseDto,
   UpdateDepartmentDto,
+  UpdatePatentsDto,
 } from './dto/academic.dto';
 
 const DEPARTMENT_SELECT = { id: true, code: true, name: true } as const;
@@ -25,8 +27,24 @@ const COURSE_SELECT = {
   name: true,
   type: true,
   duration: true,
+  level: true,
   departmentId: true,
 } as const;
+
+const PATENT_SELECT = {
+  patentsFiled: true,
+  patentsPublished: true,
+  patentsGranted: true,
+  patentsUpdatedAt: true,
+} as const;
+
+type PatentRow = { patentsFiled: number; patentsPublished: number; patentsGranted: number; patentsUpdatedAt: Date | null };
+const toPatents = (row: PatentRow | null) => ({
+  filed: row?.patentsFiled ?? 0,
+  published: row?.patentsPublished ?? 0,
+  granted: row?.patentsGranted ?? 0,
+  updatedAt: row?.patentsUpdatedAt ?? null,
+});
 
 const isUniqueViolation = (error: unknown, field: string): boolean =>
   error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -45,10 +63,13 @@ const isUniqueViolation = (error: unknown, field: string): boolean =>
  */
 @Injectable()
 export class InstitutionAcademicService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
 
   async list(institutionId: string) {
-    const [departments, courses] = await Promise.all([
+    const [departments, courses, patents] = await Promise.all([
       this.prisma.institutionDepartment.findMany({
         where: { institutionId },
         orderBy: [{ code: 'asc' }, { id: 'asc' }],
@@ -60,8 +81,48 @@ export class InstitutionAcademicService {
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         select: COURSE_SELECT,
       }),
+      this.prisma.institution.findUnique({ where: { institutionId }, select: PATENT_SELECT }),
     ]);
-    return { departments, courses };
+    return { departments, courses, patents: toPatents(patents) };
+  }
+
+  /* ------------------------------------------------------------ patents */
+
+  /**
+   * The three patent figures, as the institution reports them (not verified).
+   * Saving the same numbers again changes nothing and writes no audit row.
+   */
+  async updatePatents(institutionId: string, actorId: string, dto: UpdatePatentsDto) {
+    const before = toPatents(await this.prisma.institution.findUnique({ where: { institutionId }, select: PATENT_SELECT }));
+    if (before.filed === dto.filed && before.published === dto.published && before.granted === dto.granted) {
+      return before;
+    }
+    const after = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.institution.update({
+        where: { institutionId },
+        data: {
+          patentsFiled: dto.filed,
+          patentsPublished: dto.published,
+          patentsGranted: dto.granted,
+          patentsUpdatedAt: new Date(),
+        },
+        select: PATENT_SELECT,
+      });
+      await this.audit.logAction(
+        {
+          actorId,
+          actorType: 'user',
+          action: 'institution_patents_update',
+          entityType: 'institution',
+          entityId: institutionId,
+          oldValue: { filed: before.filed, published: before.published, granted: before.granted },
+          newValue: { filed: dto.filed, published: dto.published, granted: dto.granted },
+        },
+        tx,
+      );
+      return row;
+    });
+    return toPatents(after);
   }
 
   /* ------------------------------------------------------- departments */
@@ -147,6 +208,7 @@ export class InstitutionAcademicService {
         name: dto.name,
         type: dto.type,
         duration: dto.duration,
+        level: dto.level ?? null,
         departmentId,
       },
       select: COURSE_SELECT,
@@ -168,7 +230,8 @@ export class InstitutionAcademicService {
       await this.assertDepartmentBelongs(institutionId, dto.departmentId);
     }
 
-    const data: { name?: string; type?: string; duration?: string; departmentId?: string | null } = {};
+    const data: { name?: string; type?: string; duration?: string; level?: string | null; departmentId?: string | null } = {};
+    if (dto.level !== undefined) data.level = dto.level;
     if (dto.name !== undefined) data.name = dto.name;
     if (dto.type !== undefined) data.type = dto.type;
     if (dto.duration !== undefined) data.duration = dto.duration;

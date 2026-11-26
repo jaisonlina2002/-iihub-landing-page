@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 
+import { Prisma } from '../../../libs/database/generated/prisma/client';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { bodyToExcerpt, publicDetails } from './feed.service';
+import { visiblePostSql, viewerScope } from './post-visibility';
 
 /**
  * "My activity" on a person's own profile: what they did on I2HUB, newest
@@ -78,6 +80,8 @@ export class ActivityService {
    */
   async recent(userId: string, limit?: number): Promise<{ items: ActivityItem[] }> {
     const n = clampActivityLimit(limit);
+    // Someone else's institution-only post leaves the log once the person may no longer read it.
+    const visible = visiblePostSql(await viewerScope(this.prisma, userId), Prisma.sql);
     const rows = await this.prisma.$queryRaw<Row[]>`
       (SELECT 'published' AS kind, p.id AS post_id, p.title, p.post_type, p.published_at AS at
          FROM posts p
@@ -86,18 +90,18 @@ export class ActivityService {
       UNION ALL
       (SELECT 'liked', p.id, p.title, p.post_type, l.created_at
          FROM post_likes l JOIN posts p ON p.id = l.post_id
-        WHERE l.user_id = ${userId}::uuid AND p.status = 'published' AND p.deleted_at IS NULL
+        WHERE l.user_id = ${userId}::uuid AND p.status = 'published' AND p.deleted_at IS NULL AND ${visible}
         ORDER BY l.created_at DESC LIMIT ${n})
       UNION ALL
       (SELECT 'reshared', p.id, p.title, p.post_type, r.created_at
          FROM post_reshares r JOIN posts p ON p.id = r.post_id
-        WHERE r.user_id = ${userId}::uuid AND p.status = 'published' AND p.deleted_at IS NULL
+        WHERE r.user_id = ${userId}::uuid AND p.status = 'published' AND p.deleted_at IS NULL AND ${visible}
         ORDER BY r.created_at DESC LIMIT ${n})
       UNION ALL
       (SELECT 'commented', p.id, p.title, p.post_type, c.created_at
          FROM post_comments c JOIN posts p ON p.id = c.post_id
         WHERE c.author_id = ${userId}::uuid AND c.deleted_at IS NULL
-          AND p.status = 'published' AND p.deleted_at IS NULL
+          AND p.status = 'published' AND p.deleted_at IS NULL AND ${visible}
         ORDER BY c.created_at DESC LIMIT ${n})
       ORDER BY at DESC, post_id DESC
       LIMIT ${n}`;

@@ -27,6 +27,7 @@ import Avatar from "../../../shared/ui/Avatar";
 import CoverPicker from "./CoverPicker";
 import { editProfileSection, type ProfileSection } from "./profileEvents";
 import { useMe } from "../../../shared/session/useMe";
+import VerifiedTick from "@/shared/ui/VerifiedTick";
 
 /**
  * The cards of the prototype's "My Profile" side panel: the profile card
@@ -159,7 +160,7 @@ function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactN
               <div className="flex min-w-0 items-center gap-1.5">
                 <h3 className="truncate text-sm font-black text-[#0F172A]">{displayName}</h3>
                 {user.verified ? (
-                  <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-indigo-600" strokeWidth={1.9} aria-label="Verified" />
+                  <VerifiedTick />
                 ) : null}
               </div>
               {action ? <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-1.5">{action}</div> : null}
@@ -518,11 +519,7 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
               ) : (
                 <h3 className="truncate text-sm font-black text-[#0F172A]">{displayName}</h3>
               )}
-              {details?.emailVerified ? (
-                <svg viewBox="0 0 20 20" className="h-3.5 w-3.5 shrink-0 text-indigo-600" fill="currentColor" role="img" aria-label="Verified">
-                  <path d="M10 1.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zm3.7 6.7-4.2 4.2a.75.75 0 0 1-1.06 0L6.3 10.3a.75.75 0 1 1 1.06-1.06l1.6 1.6 3.68-3.7a.75.75 0 1 1 1.06 1.06z" />
-                </svg>
-              ) : null}
+              {details?.verified ? <VerifiedTick /> : null}
             </div>
             {loading ? (
               <>

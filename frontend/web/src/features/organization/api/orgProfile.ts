@@ -192,6 +192,11 @@ export interface OrgDashboard {
    * older API responses do not send it.
    */
   people?: { current: number; past: number };
+  /**
+   * Institutions: confirmed associations and those waiting for an answer.
+   * Null for organisations; missing from older API responses.
+   */
+  associations?: { active: number; pending: number } | null;
   /** New activity per day for the last 30 days (IST), oldest first, zero-filled. */
   trend: OrgDashboardTrendDay[];
   /** The last 7 days against the 7 before them. */

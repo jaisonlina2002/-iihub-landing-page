@@ -4,7 +4,7 @@ import { Prisma } from '../../../libs/database/generated/prisma/client';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { isMinor } from '../index/search-documents';
 import { profileView } from '../../profile-service/people/profile-access';
-import { canViewPublished } from '../../feed-service/posts/post-visibility';
+import { canViewPublished, viewerScope } from '../../feed-service/posts/post-visibility';
 
 type PersonHit = Record<string, unknown>;
 type PostHit = Record<string, unknown>;
@@ -127,17 +127,18 @@ export class SearchPrivacyService {
     if (ids.length === 0) return [];
     const posts = await this.prisma.post.findMany({
       where: { id: { in: ids } },
-      select: { id: true, status: true, deletedAt: true, authorId: true, accountType: true, accountId: true },
+      select: { id: true, status: true, deletedAt: true, authorId: true, accountType: true, accountId: true, audience: true },
     });
     const byId = new Map(posts.map((p) => [p.id, p]));
     const authorIds = Array.from(new Set(posts.map((p) => p.authorId)));
     const blocked = viewerId ? await this.blockedSet(viewerId, authorIds) : new Set<string>();
+    const scope = await viewerScope(this.prisma, viewerId ?? null);
 
     const out: PostHit[] = [];
     for (const hit of hits) {
       const post = byId.get(String(hit.id));
       if (!post) continue;
-      if (!canViewPublished(viewerId ?? '', post)) continue;
+      if (!canViewPublished(scope, post)) continue;
       if (viewerId && blocked.has(post.authorId)) continue;
       // Signed-out: canViewPublished currently returns true for published/not deleted; but posts
       // in signed-out search should still be public feed posts. The index only has published posts.
