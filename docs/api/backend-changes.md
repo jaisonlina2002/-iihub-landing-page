@@ -510,6 +510,38 @@ people lists, search results, profile). Clients can never set it; other
 people's email addresses are never sent to show it. It changes nothing but the
 display.
 
+### 9a. Settings -> Emails (`/api/account/emails`, session required)
+
+| Method and path | Body | Answer |
+|---|---|---|
+| `GET /api/account/emails` | - | `EmailsView` |
+| `POST /api/account/emails` | `{ "email": "asha@iitm.ac.in" }` | `EmailsView`; a 6-digit code is sent to the address |
+| `POST /api/account/emails/:id/resend` | - | `{ "message": "Verification code sent" }` |
+| `POST /api/account/emails/:id/verify` | `{ "code": "123456" }` | `EmailsView` (the tick may now be on) |
+| `POST /api/account/emails/:id/primary` | `{ "password": "..." }` | `EmailsView`; the address becomes the sign-in email |
+| `DELETE /api/account/emails/:id` | - | `EmailsView` (the tick goes unless another work email remains) |
+
+```jsonc
+// EmailsView
+{
+  "emails": [
+    { "id": "uuid", "email": "asha@gmail.com", "isPrimary": true, "isVerified": true,
+      "verifiedAt": "2026-11-26T09:00:00.000Z", "workDomain": false },
+    { "id": "uuid", "email": "asha@iitm.ac.in", "isPrimary": false, "isVerified": true,
+      "verifiedAt": "2026-11-26T09:05:00.000Z", "workDomain": true }
+  ],
+  "verified": true,
+  "verifiedDomain": "iitm.ac.in"
+}
+```
+
+Errors: `400` invalid address or code; `401` wrong code (attempts left);
+`403` removing the sign-in email or the last verified one, making an
+unverified address primary, wrong password, or a Google-only account;
+`404` not your address; `409` already on your account, used by another
+account, or already verified; `429` too many codes or more than 10 adds a day.
+At most 5 secondary addresses.
+
 ### 9b. The free-mail list
 
 `free_email_domains (domain, kind)` with `kind` `free` or `disposable`. Edit it

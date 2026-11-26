@@ -17,6 +17,7 @@ display mark only; it changes no credit, post type or right.
 | `email-domain-list.service.ts` | `EmailDomainListService`: the free and disposable domains from the `free_email_domains` table, cached for a minute; its fingerprint tells the worker when the list changed. |
 | `domain-verification.service.ts` | `DomainVerificationService`: `evaluate()` recomputes one person's tick from their proved emails and audits a grant or loss; `reconcile()` re-checks everyone whose tick may be wrong (release backfill and list changes). |
 | `domain-verification.worker.ts` | `DomainVerificationWorker` (worker role only): reconciles when the list fingerprint changes, and deletes secondary addresses never verified after 7 days. |
+| `user-emails.service.ts` | `UserEmailsService`: Settings -> Emails - add a secondary address, send or resend its code, verify it, make it the sign-in email, remove it. |
 | `email-ownership.ts` | Whether an address already belongs to another account (sign-in email or proved secondary). |
 | `emails.module.ts` | `EmailsModule`, imported by sign-up (`AuthModule`) and Settings (`AccountModule`). |
 

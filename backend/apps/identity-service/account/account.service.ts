@@ -365,6 +365,18 @@ export class AccountService {
     }
   }
 
+  /**
+   * Re-asks for the password before a sensitive change (Settings -> Emails,
+   * making another address the sign-in email). Google-only accounts have none
+   * and cannot make that change here.
+   */
+  async confirmPassword(userId: string, password: string | undefined): Promise<void> {
+    const user = await this.loadUser(userId);
+    if (!user.passwordHash) throw new ForbiddenException(ACCOUNT_MESSAGES.GOOGLE_EMAIL);
+    if (!password) throw new BadRequestException(ACCOUNT_MESSAGES.PASSWORD_REQUIRED);
+    await this.assertCurrentPassword(userId, user.passwordHash, password);
+  }
+
   /** A wrong password counts against a short window; too many pause the checks. */
   async assertCurrentPassword(userId: string, hash: string, password: string) {
     const failsKey = passwordFailKey(userId);
