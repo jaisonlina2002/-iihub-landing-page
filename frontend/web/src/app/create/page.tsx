@@ -272,7 +272,7 @@ function CreatePostForm() {
   const editMode = Boolean(draftParam);
   const snapshotRef = useRef("");
   const loadedForDirtyRef = useRef(!editMode);
-  const snapshotOf = (state: { valuesByType: Record<string, Record<string, string>>; tags: string; notifyOn: boolean | null; notifyTypes: ("current_student" | "alumni")[]; audience: PostAudience; typeId: string }) =>
+  const snapshotOf = (state: { valuesByType: Record<string, Record<string, string>>; tags: string; notifyOn: boolean | null; notifyTypes: NotifyChoice["types"]; audience: PostAudience; typeId: string }) =>
     JSON.stringify(state);
   const formStateRef = useRef({ valuesByType, tags, notifyOn, notifyTypes, audience, typeId });
   formStateRef.current = { valuesByType, tags, notifyOn, notifyTypes, audience, typeId };

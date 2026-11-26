@@ -1256,19 +1256,17 @@ describe('Per-type fields, as the reference shows them', () => {
 
   it('treats a missing draft as gone rather than showing a raw 404', async () => {
     search = '?draft=post-1';
-    // The service answers 404 for "deleted" AND for "not yours" — we never
+    // The service answers 404 for "deleted" AND for "not yours" - we never
     // learn which, and the message must not guess either.
     getPost.mockRejectedValue(Object.assign(new Error('Post not found'), { status: 404 }));
     render(<CreatePostPage />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'That draft is no longer available — it may have been deleted.',
+      'That draft is no longer available - it may have been deleted.',
     );
-    // Not a dead end: the composer still accepts a brand-new post — the type
-    // picker is back, and the empty form appears as soon as a type is picked.
-    await pickFirstType(true);
-    expect(screen.getByLabelText('Project Title')).toHaveValue('');
-    expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
+    // Edit mode never falls back to the type picker; the editor stays open.
+    expect(screen.queryByRole('region', { name: 'Post type' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Edit post' })).toBeInTheDocument();
   });
 
   it('restores the attachments the server holds for a resumed draft', async () => {
