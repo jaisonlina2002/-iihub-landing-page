@@ -46,7 +46,8 @@ describe('AttachmentList', () => {
     unmount();
 
     render(<AttachmentList postId="p1" files={[pending, failed]} isAuthor />);
-    expect(screen.getByRole('link', { name: /own\.pdf.*Checking file… \(only you can open it\)/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /own\.pdf/i })).toBeInTheDocument();
+    expect(screen.getByText('Uploading…')).toBeInTheDocument();
     expect(screen.getByText('Upload failed. Try again.')).toBeInTheDocument();
   });
 

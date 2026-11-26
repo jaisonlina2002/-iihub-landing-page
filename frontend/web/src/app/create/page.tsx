@@ -415,7 +415,7 @@ function CreatePostForm() {
     return () => {
       alive = false;
     };
-  }, [draftParam]);
+  }, [draftParam, editMode]);
 
   // The catalog is public (PST-02) and always fetched, never duplicated in
   // the UI; a failure shows the reason with a retry instead of a stale list.

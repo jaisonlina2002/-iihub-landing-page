@@ -84,14 +84,14 @@ describe('LogoCard', () => {
   });
 
   it('shows the server’s message when the upload is refused', async () => {
-    mockedUpload.mockRejectedValue(new LogoError('This file can't be uploaded. Try another one.', 422));
+    mockedUpload.mockRejectedValue(new LogoError("This file can't be uploaded. Try another one.", 422));
     render(<LogoCard />);
     await screen.findByRole('button', { name: 'Upload logo' });
 
     pick(pngFile());
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'This file can't be uploaded. Try another one.',
+      "This file can't be uploaded. Try another one.",
     );
   });
 

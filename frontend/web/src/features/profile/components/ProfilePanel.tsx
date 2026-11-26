@@ -1,6 +1,6 @@
 "use client";
 
-import { AtSign, Award, BadgeCheck, Briefcase, Camera, Code, Contact, ExternalLink, Eye, EyeOff, Globe, GraduationCap, MapPin, Play, Sparkles, Link2 } from "lucide-react";
+import { AtSign, Award, Briefcase, Camera, Code, Contact, ExternalLink, Eye, EyeOff, Globe, GraduationCap, MapPin, Play, Sparkles, Link2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 

@@ -129,6 +129,6 @@ describe('AttachmentUploader', () => {
     render(<AttachmentUploader postId="post-1" />);
     pick();
 
-    expect(await screen.findByText('Couldn't upload this file. Try another one.')).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't upload this file. Try another one.")).toBeInTheDocument();
   });
 });
