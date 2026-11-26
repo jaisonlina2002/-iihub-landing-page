@@ -273,8 +273,11 @@ jobs:
         run: |
           set -euo pipefail
           npx --no-install prisma validate
+          # The migrate step above has just applied every migration to this
+          # empty database, so compare THAT database with the schema.
+          # (--from-migrations would need a separate shadow database.)
           npx --no-install prisma migrate diff \
-            --from-migrations ../database/postgres/baseline/migrations \
+            --from-config-datasource \
             --to-schema ../database/postgres/baseline/schema.prisma \
             --exit-code
           echo "Migrations applied to an empty database; schema and migrations agree."
