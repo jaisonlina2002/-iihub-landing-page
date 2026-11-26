@@ -48,6 +48,8 @@ export interface AssociatedPerson {
   fullName: string;
   username: string;
   avatarUrl: string | null;
+  /** The person's verified work-email tick (set by the server only). */
+  verified?: boolean;
 }
 
 export interface DirectoryEntry extends Association {

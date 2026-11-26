@@ -8,6 +8,7 @@ The settings screens: account details, sign-in and security, sessions, preferenc
 |---|---|
 | `AccountDetailsTiles.tsx` | Component: account details tiles. |
 | `DeleteAccountCard.tsx` | Component: delete account card. |
+| `EmailsCard.tsx` | Settings -> Emails: the sign-in email and added addresses, code entry, make sign-in email (password re-asked), remove, and the verified badge status. |
 | `PreferencesCard.tsx` | Component: preferences card. |
 | `SecureAccountFlow.tsx` | Component: secure account flow. |
 | `SessionsCard.tsx` | Component: sessions card. |

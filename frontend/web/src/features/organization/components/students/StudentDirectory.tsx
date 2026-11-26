@@ -18,6 +18,7 @@ import {
   type StudentCard,
 } from '@/features/organization/api/associations';
 import { errorStatus } from '@/shared/api-client/client';
+import VerifiedTick from '@/shared/ui/VerifiedTick';
 
 const focus =
   'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600';
@@ -290,7 +291,10 @@ function StudentCardBody({ student }: { student: StudentCard }) {
     <div className="flex min-w-0 items-start gap-3">
       <Avatar src={student.person.avatarUrl ?? undefined} name={student.person.fullName} size={48} />
       <div className="min-w-0">
-        <p className="truncate text-sm font-bold text-slate-900">{student.person.fullName}</p>
+        <p className="flex min-w-0 items-center gap-1">
+          <span className="truncate text-sm font-bold text-slate-900">{student.person.fullName}</span>
+          {student.person.verified ? <VerifiedTick /> : null}
+        </p>
         <dl className="mt-1 space-y-0.5 text-xs text-slate-600">
           <div className="flex gap-1">
             <dt className="sr-only">Department</dt>

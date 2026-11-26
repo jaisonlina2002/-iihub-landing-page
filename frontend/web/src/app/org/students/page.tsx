@@ -25,6 +25,7 @@ import {
 } from '@/features/organization/api/associations';
 import { formatDate } from '@/features/organization/status';
 import { errorStatus } from '@/shared/api-client/client';
+import VerifiedTick from '@/shared/ui/VerifiedTick';
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
 const focus =
@@ -232,13 +233,18 @@ function ListState({
   );
 }
 
-function PersonName({ person }: { person: { fullName: string; username: string } }) {
-  return person.username ? (
-    <Link href={`/profile/${encodeURIComponent(person.username)}`} className={`text-sm font-semibold text-slate-900 hover:underline ${focus}`}>
-      {person.fullName}
-    </Link>
-  ) : (
-    <p className="text-sm font-semibold text-slate-900">{person.fullName}</p>
+function PersonName({ person }: { person: { fullName: string; username: string; verified?: boolean } }) {
+  return (
+    <span className="flex items-center gap-1">
+      {person.username ? (
+        <Link href={`/profile/${encodeURIComponent(person.username)}`} className={`text-sm font-semibold text-slate-900 hover:underline ${focus}`}>
+          {person.fullName}
+        </Link>
+      ) : (
+        <span className="text-sm font-semibold text-slate-900">{person.fullName}</span>
+      )}
+      {person.verified ? <VerifiedTick /> : null}
+    </span>
   );
 }
 
