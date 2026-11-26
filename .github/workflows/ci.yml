@@ -116,15 +116,13 @@ jobs:
 
       # Every folder people navigate into keeps a README (what it is for, what
       # is inside). Takes about a second, so it runs on every CI run.
-      # One Node set-up for every part; npm's download cache covers both lock files.
+      # One Node set-up for every part. npm's download cache is the runner's own
+      # ~/.npm, which persists between jobs, so GitHub's cache service is not
+      # used here (it would re-download ~354 MB on every run).
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: 'npm'
-          cache-dependency-path: |
-            backend/package-lock.json
-            frontend/web/package-lock.json
 
       - name: Every folder has a README
         id: readme
