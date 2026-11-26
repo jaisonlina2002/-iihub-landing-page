@@ -13,7 +13,7 @@ Profile drawer, panel and editors, certifications, cover, resume export.
 | `PagePicker.tsx` | Component: page picker. |
 | `ProfileDrawer.tsx` | Component: profile drawer. |
 | `ProfileEditor.tsx` | Component: profile editor. |
-| `ProfilePanel.tsx` | Component: profile panel. |
+| `ProfilePanel.tsx` | Component: profile panel. The headline / institution tag is one line (`truncate` + `title`). |
 | `ResumeTemplatePreview.tsx` | Component: resume template preview. |
 | `UserLink.tsx` | Component: user link. |
 | `profileEvents.ts` | Window events that let any signed-in screen talk to the shell without importing it: open the profile side panel, open the profile editor on one of its sections, and tell |
