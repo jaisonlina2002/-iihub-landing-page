@@ -5,7 +5,7 @@ step the lines that say why (failing tests, type errors, lint findings, ...).
 Runs as the last step of ci.yml, also when earlier steps failed.
 Env: STEPS = toJSON(steps) (each step's outcome, by step id).
 Reads: $RUNNER_TEMP/ci-logs/<step id>.log (kept by scripts/ci-step.sh) and
-$RUNNER_TEMP/ci-plan.md (written by scripts/ci-plan.py).
+$RUNNER_TEMP/ci-plan.json (written by scripts/ci-plan.py).
 Prints Markdown; ci.yml appends it to $GITHUB_STEP_SUMMARY.
 """
 import json
@@ -18,13 +18,13 @@ MAX_LINES = 25
 
 # Part -> [(step id, what the step checks)], in run order.
 PARTS = [
-    ('Set-up', [('readme', 'Every folder has a README'), ('decide', 'Decide what runs')]),
+    ('Set-up', [('readme', 'Every folder has a README'), ('planner', 'Planner rules'), ('decide', 'Decide what runs')]),
     ('Secret scan', [('secrets', 'No secrets in the code')]),
     ('Backend', [
         ('be_dbs', 'Test databases'), ('be_prestart', 'prestart:dev check'), ('be_install', 'Install'),
         ('be_audit', 'Dependency vulnerabilities'), ('be_lint', 'Lint'), ('be_tsc', 'Type check'),
-        ('be_migrate', 'Migrations'), ('be_test', 'Tests'), ('be_cov', 'Auth coverage gate'),
-        ('be_e2e', 'E2E tests'), ('be_build', 'Build'),
+        ('be_migrate', 'Migrations'), ('be_dbcheck', 'Database check (schema, drift)'), ('be_test', 'Tests'),
+        ('be_cov', 'Auth coverage gate'), ('be_e2e', 'E2E tests'), ('be_build', 'Build'),
     ]),
     ('Frontend', [
         ('fe_install', 'Install'), ('fe_audit', 'Dependency vulnerabilities'), ('fe_lint', 'Lint'),
@@ -133,11 +133,50 @@ HINT = {
     'fe_install': 'npm ci failed: package.json and package-lock.json probably differ; run npm install and commit the lock file.',
 }
 
-ICON = {'success': '✅ Passed', 'failure': '❌ Failed', 'skipped': '⏭️ Skipped', 'cancelled': '⚪ Cancelled'}
+ICON = {'success': '✅ Passed', 'failure': '❌ Failed', 'skipped': '➖ Not run', 'cancelled': '⚪ Stopped'}
 
 
 def outcome(step):
     return (STEPS.get(step) or {}).get('outcome', 'skipped')
+
+
+def load_plan():
+    try:
+        with open(os.path.join(TEMP, 'ci-plan.json'), encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+PLAN = load_plan()
+
+
+def n_files(n):
+    return f'{n} changed file' + ('' if n == 1 else 's')
+
+
+def checked(part, state):
+    """What this part checked (or why it did not run), in plain words."""
+    if part == 'Set-up':
+        return 'Every folder has a README; decided what to check'
+    if part == 'Secret scan':
+        s = PLAN.get('scanned')
+        if s is None:
+            return 'Looked for passwords and keys in every file'
+        return 'Nothing changed to scan' if s == 0 else f'Looked for passwords and keys in {n_files(s)}'
+    if part == 'Gateway':
+        return 'Started the gateway and tested its routes' if PLAN.get('gateway') else 'No gateway files changed'
+    key, what = ('backend', 'API') if part == 'Backend' else ('frontend', 'website')
+    mode = PLAN.get(key)
+    if mode == 'none' or (state == 'skipped' and not mode):
+        return f'No {part.lower()} files changed'
+    if mode == 'full':
+        return f'Everything: lint, types, the full test suite, build ({what})'
+    if mode == 'related':
+        extra = ' plus the database check' if part == 'Backend' and PLAN.get('dbcheck') else ''
+        cov = ' with auth/OTP coverage' if part == 'Backend' and PLAN.get('coverage') else ''
+        return f'Lint, types, build, and the tests for {n_files(PLAN.get(key + "_files", 0))}{extra}{cov}'
+    return ''
 
 
 rows, failed = [], []
@@ -145,26 +184,44 @@ for part, steps in PARTS:
     results = {s: outcome(s) for s, _ in steps}
     bad = [(s, label) for s, label in steps if results[s] == 'failure']
     if bad:
-        state, note = 'failure', ', '.join(label for _, label in bad)
+        state = 'failure'
         failed += [(part, s, label) for s, label in bad]
     elif any(r == 'cancelled' for r in results.values()):
-        state, note = 'cancelled', ''
+        state = 'cancelled'
     elif all(r == 'skipped' for r in results.values()):
-        state, note = 'skipped', 'no changes here' if part != 'Set-up' else ''
+        state = 'skipped'
     else:
-        state, note = 'success', ''
-    rows.append(f'| {part} | {ICON[state]} | {note} |')
+        state = 'success'
+    detail = checked(part, state)
+    if bad:
+        detail = 'Failed at: ' + ', '.join(label for _, label in bad) + '. ' + detail
+    rows.append(f'| **{part}** | {ICON[state]} | {detail} |')
+
+WHY = {
+    'already passed': f'This exact code already passed CI in run {PLAN.get("run_id", "?")}, so nothing needed checking again.',
+    'identical code': f'The same code already passed CI on another commit, in run {PLAN.get("run_id", "?")}, so nothing needed checking again.',
+    'started by hand': 'Started by hand with "full": everything was checked.',
+    'no green run': 'No earlier green run to compare with, so everything was checked.',
+    'changes since': 'Only what changed since the last green run was checked.',
+}
+why_raw = PLAN.get('why', '')
+why = next((v for k, v in WHY.items() if k in why_raw), why_raw)
 
 out = []
 if failed:
     parts = list(dict.fromkeys(p for p, _, _ in failed))
-    out.append(f'## ❌ CI failed: {", ".join(parts)}\n')
+    out.append(f'## ❌ CI failed: {" and ".join(parts)}\n')
+    out.append('Fix what is listed under **What failed** below, then push again.\n')
 else:
     out.append('## ✅ CI passed\n')
-out += ['| Part | Result | Failed step |', '|---|---|---|', *rows, '']
+    out.append('Nothing to fix. You can move on, or merge when ready.\n')
+if why:
+    out.append(f'*{why}*  \n<sub>{why_raw}</sub>\n')
+out += ['| Part | Result | What was checked |', '|---|---|---|', *rows, '']
+out.append('<sub>➖ Not run: nothing in that part changed, so there was nothing to check.</sub>\n')
 
 if failed:
-    out.append('### Why it failed\n')
+    out.append('### What failed\n')
     for part, step, label in failed:
         lines = log_lines(step)
         reason = EXTRACT.get(step, lambda _: [])(lines)
@@ -172,17 +229,12 @@ if failed:
             reason = [l for l in lines if l.strip()][-15:]
         more = len(reason) - MAX_LINES
         reason = reason[:MAX_LINES] + ([f'... and {more} more line(s): open the step log'] if more > 0 else [])
-        out.append(f'**{part}: {label}**')
+        out.append(f'#### {part}: {label}')
         if step in HINT:
-            out.append(f'\n{HINT[step]}\n')
-        body = '\n'.join(reason).replace('```', "'''") or '(the step printed nothing; open its log)'
-        out += ['```text', body, '```', '']
-    out.append('Full output: click **CI** above, then the failed step.\n')
-
-try:
-    with open(os.path.join(TEMP, 'ci-plan.md'), encoding='utf-8') as f:
-        out += ['---', '', f.read()]
-except OSError:
-    pass
+            out.append(f'\n**How to fix:** {HINT[step]}\n')
+        fence = chr(96) * 3
+        body = '\n'.join(reason).replace(fence, "'''") or '(the step printed nothing; open its log)'
+        out += [fence + 'text', body, fence, '']
+    out.append('Full output: click **CI** on the left, then the failed step.\n')
 
 print('\n'.join(out))
