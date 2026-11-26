@@ -9,6 +9,7 @@ How uploaded files and images are stored, checked and served.
 | `01-requirements-current-state-compliance.md` | Media architecture · Document 1 of 6: Requirements, current state and compliance |
 | `02-storage-infrastructure-cost.md` | Media architecture · Document 2 of 6: Storage, infrastructure and cost |
 | `03-links-storage.md` | Media architecture · Links: where GitHub, Drive, YouTube and other links are stored 1. |
+| `04-gap-audit-2026-11-26.md` | Gap audit of 26 Nov 2026: the design checked against the code and the staging server; ranked gaps and the remediation order. The current baseline |
 | `IMPLEMENTATION.md` | Media module: implementation status Slice 1: storage foundation (built, in the working tree) |
 
 
