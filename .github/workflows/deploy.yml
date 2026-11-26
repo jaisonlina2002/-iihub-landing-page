@@ -20,13 +20,16 @@ name: Deploy to Staging
 #                  The server keeps the 5 newest backend and frontend images.
 #      The images are scanned first (Trivy): a high or critical vulnerability
 #      that has a fix stops the deploy before anything reaches the server.
-#   4. smoke     - from outside, like a visitor: the website, the API, a page
-#                  and the media host answer, over HTTPS, in time.
-#   5. registry-cleanup - keeps the 5 newest backend and frontend images in
-#                  GHCR and deletes older ones.
-#   6. summary   - the run page: ✅/❌ per step, how to fix a failure, and
+#      The deploy step itself fails unless the API, web and gateway answer
+#      their health checks on the server.
+#   4. summary   - the run page: ✅/❌ per step, how to fix a failure, and
 #                  every commit deployed since the last successful deploy
 #                  (scripts/deploy-report.py), so anyone can see what changed.
+#
+# Not part of a deploy (26 Nov 2026, so a deploy is not held up between
+# jobs): the outside check of the live site is the separate Playwright smoke
+# workflow (playwright-smoke.yml, run by hand). The deploy job's last two steps
+# keep the 5 newest backend and frontend images in GHCR.
 #
 # RUNNER (2026-11-20): every job runs on the I2HUB self-hosted runner (label
 # `i2hub`), so a deploy uses no GitHub Actions minutes. The deploy key lives
@@ -237,6 +240,10 @@ jobs:
     # Admin's approval, from the development branch only. Nothing outside this
     # job can read the deploy key.
     environment: staging
+    # packages: write only for the GHCR clean-up steps at the end of this job.
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -279,68 +286,20 @@ jobs:
                 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" \
                 "$SSH_USER@$SSH_HOST" "$SHA"
 
-  # =================================================================
-  # JOB 4: SMOKE TEST - the live site, from outside, like a visitor
-  # =================================================================
-  smoke:
-    name: Smoke test the live site
-    needs: [deploy]
-    runs-on: [ self-hosted, i2hub ]
-    timeout-minutes: 5
-    env:
-      WEB_URL: ${{ vars.STAGING_WEB_URL || 'https://staging.i2hub.in' }}
-      API_URL: ${{ vars.STAGING_API_URL }}
-    steps:
-      - name: Website, API, a page and the media host answer
-        run: |
-          set -uo pipefail
-          api="${API_URL:-https://api-staging.i2hub.in}"; api="${api%/}"; api="${api%/api}"
-          fail=0
-          check() { # name, url, expected status, text that must appear (optional)
-            local out code t
-            for i in 1 2 3; do
-              out="$(curl -sS -o "$RUNNER_TEMP/smoke" -w '%{http_code} %{time_total}' --max-time 15 "$2" || echo "000 0")"
-              code="${out% *}"; t="${out#* }"
-              [ "$code" = "$3" ] && break; sleep 10
-            done
-            if [ "$code" != "$3" ]; then echo "::error::$1: $2 answered $code (expected $3)"; fail=1; return; fi
-            if [ -n "${4:-}" ] && ! grep -q "$4" "$RUNNER_TEMP/smoke"; then echo "::error::$1: $2 answered but without \"$4\""; fail=1; return; fi
-            echo "OK  $1  $code  ${t}s  $2"
-          }
-          check "Website home"  "$WEB_URL/"          200 "<html"
-          check "Sign-in page"  "$WEB_URL/login"     200 "<html"
-          check "API health"    "$api/health"         200
-          check "API refuses anonymous access" "$api/api/auth/me" 401
-          {
-            echo "### Smoke test"; echo
-            [ "$fail" = 0 ] && echo "The live site answers: website, sign-in page, API health, API access control." || echo "**Failed** - see the errors in the job log. Roll back: docs/runbooks/deployment-rollback.md"
-          } >> "$GITHUB_STEP_SUMMARY"
-          exit "$fail"
-
-  # =================================================================
-  # JOB 5: REGISTRY CLEAN-UP - keep the 5 newest builds in GHCR
-  # =================================================================
-  # Every build adds a backend and a frontend image to GHCR; nothing removed
-  # them. After a successful deploy, keep the 5 newest versions of each (the
-  # one just deployed included) and delete the rest. A failure here never
-  # fails the deploy.
-  registry-cleanup:
-    name: Keep the 5 newest images in GHCR
-    needs: [deploy, smoke]
-    runs-on: [ self-hosted, i2hub ]
-    timeout-minutes: 5
-    continue-on-error: true
-    permissions:
-      packages: write
-    steps:
-      - name: Backend images
+      # GHCR clean-up: keep the 5 newest backend and frontend images, delete
+      # older ones. Steps in this job, not a job or workflow of their own, so
+      # no other run can take the runner in between. Only after a successful
+      # deploy; a clean-up failure never fails the deploy.
+      - name: Keep the 5 newest backend images in GHCR
+        continue-on-error: true
         uses: actions/delete-package-versions@v5
         with:
           package-name: iihub_project/backend
           package-type: container
           min-versions-to-keep: 5
 
-      - name: Frontend images
+      - name: Keep the 5 newest frontend images in GHCR
+        continue-on-error: true
         uses: actions/delete-package-versions@v5
         with:
           package-name: iihub_project/frontend
@@ -348,12 +307,12 @@ jobs:
           min-versions-to-keep: 5
 
   # =================================================================
-  # JOB 6: SUMMARY - one readable page: did it reach staging, and what
+  # JOB 4: SUMMARY - one readable page: did it reach staging, and what
   # changed (every commit since the last successful deploy)
   # =================================================================
   summary:
     name: Summary
-    needs: [preflight, build, deploy, smoke, registry-cleanup]
+    needs: [preflight, build, deploy]
     if: always()
     runs-on: [ self-hosted, i2hub ]
     timeout-minutes: 5

@@ -119,6 +119,12 @@ export const USER_ACTIONS = [
   'document_access_reject',
   'document_access_revoke',
   'document_download',
+  // A private file leaving the platform (media gap audit H2, 26 Nov 2026): a
+  // post attachment downloaded by anyone, and an applicant's resume downloaded
+  // by the organisation or person they applied to. The actor is the reader;
+  // the entity is the file (attachment) or the applicant (resume).
+  'attachment_download',
+  'resume_download',
   // NDA gating (objective #5): a reader signing for a protected project, and
   // the owner approving or withdrawing that access.
   'nda_sign',

@@ -26,21 +26,24 @@ export interface StorageConfig {
 /**
  * Where post documents live under the media root (docs/architecture/media):
  *   documents/post-documents/<ab>/<cd>/<key>   scanned clean
- *   system/ingest/documents/<key>              waiting for the scan (RAM disk on staging)
- *   system/ingest/infected/<key>               failed the scan (RAM disk on staging)
- * Nothing that has not passed the malware scan is written to the media disk.
+ *   system/ingest/documents/<key>              waiting for the scan
+ *   system/infected/<category>/<key>           ClamAV found malware: kept 60 days as evidence
+ *                                              (libs/storage/quarantine.ts)
+ * system/ is owner-only and never served: the proxy mounts only the images'
+ * display/ folders. Keeping ingest/ on the same disk as documents/ makes the
+ * move after the scan a rename, and waiting files survive restarts.
  */
 export const POST_DOCUMENT_AREA_DIRS = {
   quarantine: 'system/ingest/documents',
   clean: 'documents/post-documents',
-  infected: 'system/ingest/infected',
+  infected: 'system/infected/post-documents',
 } as const;
 
 /** Organisation logo files uploaded on the org settings page, same rules. */
 export const LOGO_FILE_AREA_DIRS = {
   quarantine: 'system/ingest/logo-files',
   clean: 'documents/org-logo-files',
-  infected: 'system/ingest/infected',
+  infected: 'system/infected/org-logo-files',
 } as const;
 
 /** Injection token for the organisation logo files' storage. */
@@ -97,6 +100,9 @@ export function storageConfigFrom(config: ConfigService): StorageConfig {
           return new ClamdMalwareScanner({
             host: config.get<string>('CLAMD_HOST') || 'clamav',
             port: Number.isInteger(port) && port > 0 ? port : 3310,
+            // A socket file, when given, wins over host/port (staging: clamd
+            // listens only on /srv/clamd/clamd.sock, mounted as /run/clamd).
+            socketPath: config.get<string>('CLAMD_SOCKET') || undefined,
             timeoutMs: Number(config.get<string>('CLAMD_TIMEOUT_MS') ?? 60_000) || 60_000,
           });
         }

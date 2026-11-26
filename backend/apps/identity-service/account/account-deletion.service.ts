@@ -195,6 +195,10 @@ export class AccountDeletionService {
     );
 
     // After the commit: the resume file itself (the row went with the erasure).
+    // Deliberately NOT paused by the backup boundary (libs/storage/quarantine.ts):
+    // erasure is never delayed by a backup (DPDP). A backup running at that
+    // moment may then hold the row without its file; the restore drill reports
+    // such rows, and restoring a deleted account is not done anyway.
     if (this.store && resumeFile?.storageRef) {
       await this.store.remove(resumePath(resumeFile.storageRef)).catch((error: unknown) =>
         new Logger(AccountDeletionService.name).error(

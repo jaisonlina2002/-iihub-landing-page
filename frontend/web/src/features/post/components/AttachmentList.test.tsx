@@ -50,6 +50,17 @@ describe('AttachmentList', () => {
     expect(screen.getByText('File unavailable. Upload it again.')).toBeInTheDocument();
   });
 
+  it('tells the author an infected file failed the virus check, never links it, and hides it from readers', () => {
+    const infected = { id: 'a6', fileName: 'bad.pdf', contentType: 'application/pdf', sizeBytes: 100, clean: false, scanStatus: 'infected' as const };
+    const { unmount } = render(<AttachmentList postId="p1" files={[infected]} />);
+    expect(screen.queryByText('bad.pdf')).toBeNull();
+    unmount();
+
+    render(<AttachmentList postId="p1" files={[infected]} isAuthor />);
+    expect(screen.getByText('Failed the virus check. Remove it.')).toBeInTheDocument();
+    expect(screen.getByText('bad.pdf').closest('a')).toBeNull();
+  });
+
   it('shows nothing at all when the post has no documents', () => {
     const { container } = render(<AttachmentList postId="p1" files={[]} />);
     expect(container).toBeEmptyDOMElement();

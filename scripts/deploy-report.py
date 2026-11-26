@@ -25,16 +25,12 @@ JOBS = [
     ('preflight', 'Checks', 'Confirmation phrase, development only, CI passed for this commit'),
     ('build', 'Build', 'API and website images built (or reused) and scanned'),
     ('deploy', 'Deploy', 'New images running on the staging server, database migrated'),
-    ('smoke', 'Live check', 'Website, sign-in page, API health and access control answer'),
-    ('registry-cleanup', 'Clean-up', 'Kept the 5 newest images in the registry'),
 ]
 ICON = {'success': '✅ Done', 'failure': '❌ Failed', 'skipped': '➖ Not run', 'cancelled': '⚪ Stopped'}
 HINT = {
     'preflight': 'Type "deploy" exactly, run from development, and wait until CI is green for this commit.',
     'build': 'An image did not build, or the scan found a high or critical vulnerability with a fix: open the Build job.',
     'deploy': 'The server did not take the new version (migration or health check). Staging keeps running the previous version; open the Deploy job.',
-    'smoke': 'The new version is running but a page or the API does not answer. Check the site; roll back with docs/runbooks/deployment-rollback.md.',
-    'registry-cleanup': 'Only the image clean-up failed; the deploy itself is fine.',
 }
 
 
@@ -142,15 +138,14 @@ def changes_section(prev):
 
 def main():
     results = {job: (NEEDS.get(job) or {}).get('result', 'skipped') for job, _, _ in JOBS}
-    failed = [job for job, _, _ in JOBS if results[job] == 'failure' and job != 'registry-cleanup']
+    failed = [job for job, _, _ in JOBS if results[job] == 'failure']
     deployed = results['deploy'] == 'success'
     out = []
     short = SHA[:8]
     commit = f'[`{short}`]({SERVER}/{REPO}/commit/{SHA})'
     if failed:
         names = ' and '.join(dict((j, n) for j, n, _ in JOBS)[j] for j in failed)
-        where = ('Staging runs the new version, but the live check failed.' if deployed
-                 else 'Staging still runs the previous version.')
+        where = 'Staging still runs the previous version.'
         out.append(f'## ❌ Deploy of {commit} failed: {names}\n')
         out.append(f'{where}\n')
     elif any(r == 'cancelled' for r in results.values()):
@@ -164,7 +159,7 @@ def main():
     for job, name, what in JOBS:
         out.append(f'| **{name}** | {ICON.get(results[job], results[job])} | {what} |')
     out.append('')
-    for job in failed + (['registry-cleanup'] if results['registry-cleanup'] == 'failure' else []):
+    for job in failed:
         out.append(f'**How to fix ({dict((j, n) for j, n, _ in JOBS)[job]}):** {HINT[job]}\n')
 
     try:

@@ -1,6 +1,8 @@
 import { readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 
+import type Redis from 'ioredis';
+
 import {
   Inject,
   Injectable,
@@ -15,6 +17,8 @@ import { PrismaService } from '../../../../libs/database/postgres/prisma.service
 import { OBJECT_STORAGE, type ObjectStorage, type StorageArea } from '../../../../libs/storage/object-storage';
 import { STORAGE_CONFIG, type StorageConfig } from '../../../../libs/storage/storage.module';
 import { runsBackgroundWork } from '../../../../libs/common/app-role';
+import { REDIS_CLIENT } from '../../../../libs/cache/redis.constants';
+import { backupActive } from '../../../../libs/storage/quarantine';
 
 /** A request that has been writing for an hour is not coming back. */
 export const INCOMING_MAX_AGE_MS = 60 * 60 * 1000;
@@ -41,11 +45,16 @@ export const PRISMA_MIGRATE_LOCK_KEY = 72707369;
 export const ORPHAN_GUARD_SHARE = 0.5;
 export const ORPHAN_GUARD_MIN_CANDIDATES = 20;
 
-export type OrphanSkipReason = 'disabled' | 'migration-in-flight' | 'migration-check-failed' | 'mass-deletion-guard';
+export type OrphanSkipReason =
+  | 'disabled'
+  | 'migration-in-flight'
+  | 'migration-check-failed'
+  | 'mass-deletion-guard'
+  | 'backup-in-progress';
 
 /**
  * Every area, infected included: an infected file keeps its row (status
- * 'infected') for 30 days and is then deleted with it (AttachmentScanService);
+ * 'infected') for 60 days and is then deleted with it (AttachmentScanService);
  * once no row references it - that purge, or account deletion removing the
  * person's rows - the sweep removes the file.
  */
@@ -86,6 +95,7 @@ export class AttachmentCleanupService implements OnApplicationBootstrap, OnModul
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
     @Inject(STORAGE_CONFIG) private readonly config: StorageConfig,
     @Optional() private readonly settings?: ConfigService,
+    @Optional() @Inject(REDIS_CLIENT) private readonly redis?: Redis,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -117,6 +127,8 @@ export class AttachmentCleanupService implements OnApplicationBootstrap, OnModul
    */
   async orphanPassBlocker(): Promise<OrphanSkipReason | null> {
     if ((this.settings?.get<string>('ATTACHMENT_ORPHAN_SWEEP') ?? '').toLowerCase() === 'off') return 'disabled';
+    // Backup boundary (libs/storage/quarantine.ts): no file deletion while a backup runs.
+    if (await backupActive(this.redis)) return 'backup-in-progress';
     try {
       const locked = await this.prisma.$queryRaw<unknown[]>`
         SELECT 1 FROM pg_locks

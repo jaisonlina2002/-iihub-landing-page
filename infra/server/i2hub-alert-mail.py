@@ -72,6 +72,15 @@ def explain(key, msg):
     if key == 'clamav:signatures':
         return ('The virus list is out of date or missing', 'New viruses may not be recognised.',
                 'Check updates: sudo systemctl status clamav-freshclam.')
+    if key == 'uploads:waiting':
+        return ('Uploads are stuck waiting for the virus scan', 'People\'s new files are not shown to anyone yet.',
+                'Check the scanner (i2hub status) and the worker log: i2hub logs async (look for scan.storage_error or scanner_down).')
+    if key == 'uploads:stalled':
+        return ('Some uploads could not be scanned for three days', 'Those files are kept but not shown to readers. They are checked again automatically.',
+                'Check the worker log: i2hub logs async (look for scan.storage_error or scanner_down).')
+    if key == 'uploads:failed':
+        return ('Some uploads were lost before the virus scan', 'Their authors must upload them again.',
+                'Check the worker log: i2hub logs async (look for scan.file_gone), and that /srv/media is mounted.')
     if key == 'memory':
         return (f'Server memory is {pct}% used', 'The server may slow down or stop programs to free memory.',
                 'Run "i2hub disk" (it also shows memory per part) to see what uses it.')
