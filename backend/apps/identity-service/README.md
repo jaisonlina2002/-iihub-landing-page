@@ -7,6 +7,7 @@ Identity service: sign-up, sign-in, sessions and signed-in devices, roles, Googl
 | Name | What it is |
 |---|---|
 | `account/` | The signed-in person's account: details, data export and account deletion (which reaches every table that holds their data). |
+| `emails/` | A person's email addresses (Settings -> Emails) and the verified work-email tick: the free-mail domain list, the one rule that grants or removes the tick, and the job that keeps it in step. |
 | `auth/` | Sign-up, sign-in, sign-out, password reset, Google sign-in, sessions and roles, for people and for organisations. |
 | `otp/` | One-time codes sent by email (and later SMS) for sign-in and verification. |
 

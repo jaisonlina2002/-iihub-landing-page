@@ -138,9 +138,24 @@ export const USER_ACTIONS = [
   'nda_sign',
   'nda_approve',
   'nda_revoke',
+  // Settings -> Emails: a secondary address added, proved by its code,
+  // removed, or made the sign-in (primary) address.
+  'email_add',
+  'email_verify',
+  'email_remove',
+  'email_primary_change',
 ] as const;
 
 export type UserActionKind = (typeof USER_ACTIONS)[number];
+
+/**
+ * The verified work-email tick, granted or taken away by the system
+ * (DomainVerificationService): after an email is proved, removed or changed,
+ * or when the free-mail domain list changes.
+ */
+export const BADGE_EVENTS = ['verified_badge_granted', 'verified_badge_revoked'] as const;
+
+export type BadgeEventKind = (typeof BADGE_EVENTS)[number];
 
 /**
  * Events the platform records about an organisation without a person deciding
@@ -168,7 +183,8 @@ export type AuditActionKind =
   | AdminActionKind
   | UserActionKind
   | OrgEventKind
-  | GoogleEventKind;
+  | GoogleEventKind
+  | BadgeEventKind;
 
 /**
  * Anything with the auditLog delegate: the PrismaService itself, or the `tx`

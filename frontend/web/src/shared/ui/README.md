@@ -12,6 +12,7 @@ Generic UI pieces with no product logic: buttons, menus, icons, avatar, select, 
 | `MoreMenu.tsx` | Component: more menu. |
 | `Select.tsx` | Component: select. |
 | `Skeleton.tsx` | Component: skeleton. |
+| `VerifiedTick.tsx` | The small verified tick beside a name (a person's proved work email, or a verified organisation), and the sign-up hint `VERIFIED_EMAIL_HINT`. |
 | `icons.ts` | Outline icon paths (24px grid), drawn by <Glyph>. |
 
 Tests: 3 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).

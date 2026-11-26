@@ -125,10 +125,10 @@ export class SearchService {
     const citySql = city ? Prisma.sql`AND lower(coalesce(u.location, '')) LIKE ${city}` : Prisma.empty;
 
     const rows = await this.prisma.$queryRaw<
-      { user_id: string; full_name: string; username: string; avatar_url: string | null; location: string | null; account_role: string[]; rank: number; lname: string }[]
+      { user_id: string; full_name: string; username: string; avatar_url: string | null; location: string | null; account_role: string[]; verification_badge: boolean; rank: number; lname: string }[]
     >(Prisma.sql`
       SELECT * FROM (
-        SELECT u.user_id, u.full_name, u.username, u.avatar_url, u.location, u.account_role,
+        SELECT u.user_id, u.full_name, u.username, u.avatar_url, u.location, u.account_role, u.verification_badge,
                -- 0 exact username, 1 name or username starts with it, 2 contains it, 3 close spelling
                CASE WHEN u.username = ${handle} THEN 0
                     WHEN lower(u.full_name) LIKE ${p.prefix} OR u.username LIKE ${handlePrefix} THEN 1
@@ -161,6 +161,8 @@ export class SearchService {
         avatarUrl: r.avatar_url,
         location: r.location,
         personas: r.account_role,
+        // The work-email tick (public profiles only reach this list).
+        verified: r.verification_badge,
       })),
       nextCursor: rows.length > take && last ? encode([last.rank, last.lname, last.user_id]) : null,
     };

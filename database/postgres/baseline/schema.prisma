@@ -30,7 +30,14 @@ model User {
   // The DB CHECK allows only the five individual personas; permissions come
   // from account_type, never from here (M2-4-02).
   accountRole       String[] @default([]) @map("account_role")
+  // The verified work-email tick (shown as `verified`): set only by
+  // DomainVerificationService, from a proved email on a non-free domain.
   verificationBadge Boolean  @default(false) @map("verification_badge")
+  domainVerifiedAt  DateTime? @map("domain_verified_at") @db.Timestamptz
+  verifiedDomain    String?  @map("verified_domain") @db.VarChar(253)
+  verifiedEmailId   String?  @map("verified_email_id") @db.Uuid
+  verifiedEmail     UserEmail? @relation("UserVerifiedEmail", fields: [verifiedEmailId], references: [id], onDelete: SetNull)
+  emails            UserEmail[] @relation("UserEmails")
   accountState      String   @default("pending_verification") @map("account_state") @db.VarChar(20)
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz
@@ -186,7 +193,7 @@ model InstitutionMember {
 model Organization {
   id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   legalName       String    @map("legal_name") @db.VarChar(200)
-  domain          String    @db.VarChar(150)   // unique per lower(domain) while not deleted (partial index in the migration)
+  domain          String?   @db.VarChar(150)   // the work-email domain, if any; several organisations may share one (20261126100000)
   address         String?   @db.Text
   website         String?   @db.VarChar(255)
   orgType         String    @map("org_type") @db.VarChar(20)   // startup | sme | enterprise | government | ngo | incubator | industry_body | other  ('company' = legacy rows only, not offered on new sign-ups; CHECK in migration 20261019090000)
@@ -1219,4 +1226,40 @@ model ProcessedEvent {
   @@id([consumer, eventId])
   @@index([processedAt])
   @@map("processed_events")
+}
+
+/// Every email of a person. The primary row mirrors users.email (kept in step
+/// by a trigger); secondary rows are added and verified in Settings -> Emails.
+/// Retention: lives with the account; unverified secondary rows are purged
+/// after 7 days; account deletion removes every row.
+model UserEmail {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId             String    @map("user_id") @db.Uuid
+  /// Lower-case.
+  email              String    @db.VarChar(150)
+  domain             String    @db.VarChar(253)
+  isPrimary          Boolean   @default(false) @map("is_primary")
+  isVerified         Boolean   @default(false) @map("is_verified")
+  verifiedAt         DateTime? @map("verified_at") @db.Timestamptz
+  /// otp | google
+  verificationMethod String?   @map("verification_method") @db.VarChar(12)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime  @default(now()) @map("updated_at") @db.Timestamptz
+
+  user      User   @relation("UserEmails", fields: [userId], references: [id], onDelete: Cascade)
+  badgeOf   User[] @relation("UserVerifiedEmail")
+
+  @@unique([userId, email])
+  @@map("user_emails")
+}
+
+/// Free and disposable mailbox domains: an email on one of these (or a
+/// sub-domain) never earns the verified tick. Editable without a deploy.
+model FreeEmailDomain {
+  domain    String   @id @db.VarChar(253)
+  /// free | disposable
+  kind      String   @db.VarChar(12)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("free_email_domains")
 }

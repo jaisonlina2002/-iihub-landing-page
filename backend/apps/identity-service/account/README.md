@@ -10,8 +10,9 @@ The signed-in person's account: details, data export and account deletion (which
 | `account-deletion.service.ts` | Logic for account deletion. `AccountDeletionService`: `deleteAccount()` |
 | `account.constants.ts` | Constants this module shares. Exports `ACCOUNT_MESSAGES`, `PENDING_CONTACT_SECONDS`, `PASSWORD_ATTEMPTS`, `pendingKey`, `otpKey`... |
 | `account.controller.ts` | HTTP endpoints under `/api/account`. |
+| `account-emails.controller.ts` | HTTP endpoints under `/api/account/emails`: list, add, resend, verify, make primary and remove the person's email addresses. |
 | `account.module.ts` | Wires this module together (NestJS): its controllers, services and imports. |
-| `account.service.ts` | Logic for account. `AccountService`: `updateName()`, `updateDateOfBirth()`, `changePassword()`, `sendContactCode()`, `verifyContact()`, `suggest()`... |
+| `account.service.ts` | Logic for account. `AccountService`: `updateName()`, `updateDateOfBirth()`, `changePassword()`, `sendContactCode()`, `verifyContact()`, `confirmPassword()`, `suggest()`... |
 | `login-activity.service.ts` | Logic for login activity. `LoginActivityService`: `listSessions()`, `signOutSession()`, `signOutOtherSessions()`, `listSignIns()` |
 
 Tests: 3 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).

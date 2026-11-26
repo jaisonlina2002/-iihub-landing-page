@@ -649,6 +649,8 @@ export class AuthController {
       accountState: profile.accountState,
       emailVerified: profile.emailVerified,
       phoneVerified: profile.phoneVerified,
+      // The verified work-email tick (display only; set by the server alone).
+      verified: profile.verificationBadge,
       accountType: profile.accountType,
       // Whether this account already has a password. False for accounts that
       // sign in with Google only, so the UI offers "Set password" instead of

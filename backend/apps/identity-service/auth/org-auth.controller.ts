@@ -1,12 +1,10 @@
 import {
   Body,
   Controller,
-  Get,
   HttpCode,
   HttpException,
   HttpStatus,
   Post,
-  Query,
   Req,
   Res,
 } from '@nestjs/common';
@@ -16,7 +14,6 @@ import { AuditService } from '../../../libs/audit/audit.service';
 
 import { AuthService } from './auth.service';
 import { OrgLoginDto } from './dto/org-login.dto';
-import { OrgDomainStatusQueryDto } from './dto/org-domain-status.query.dto';
 import { OrgRegisterDto } from './dto/org-register.dto';
 import { ORG_MESSAGES } from './registration/org-registration.constants';
 import { OrgRegistrationService } from './registration/org-registration.service';
@@ -174,16 +171,5 @@ export class OrgAuthController {
       expiresIn: tokens.expiresIn,
       user: { email: user.email, username: user.username, accountType: kind },
     };
-  }
-
-  /**
-   * Early warning while the admin types the address; the register call's 409
-   * stays the authority. Answers a single boolean and nothing about who owns
-   * the domain.
-   */
-  @Public()
-    @Get('domain-status')
-  async domainStatus(@Query() query: OrgDomainStatusQueryDto) {
-    return { registered: await this.orgRegistration.isDomainTaken(query.domain) };
   }
 }

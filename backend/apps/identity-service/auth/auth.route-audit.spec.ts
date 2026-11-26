@@ -9,6 +9,7 @@ import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 
 import { AccountController } from '../account/account.controller';
+import { AccountEmailsController } from '../account/account-emails.controller';
 import { InstitutionAcademicController } from '../../organization-service/academic/institution-academic.controller';
 import { OrgLogoController } from '../../organization-service/logo/org-logo.controller';
 import { ApplicationsController } from '../../post-service/applications/applications.controller';
@@ -160,6 +161,7 @@ const AUDITED_CONTROLLERS: { file: string; controller: Function }[] = [
   { file: 'platform.controller.ts', controller: PlatformController },
   { file: 'pages.controller.ts', controller: PagesController },
   { file: 'account.controller.ts', controller: AccountController },
+  { file: 'account-emails.controller.ts', controller: AccountEmailsController },
   // M2-6-16A: the browser tells the server the person did something.
   { file: 'session-activity.controller.ts', controller: SessionActivityController },
   { file: 'relationships.controller.ts', controller: RelationshipsController },
@@ -205,7 +207,6 @@ const EXPECTED_ROUTES: Record<string, string> = {
     'account-types:individual+institution+organization',
   'GET /api/posts/credits/history':
     'account-types:individual+institution+organization',
-  'GET /api/auth/org/domain-status': 'public',
   'POST /api/auth/org/login': 'public',
   'POST /api/auth/org/register': 'public',
   'POST /api/auth/forgot-password': 'public',
@@ -358,6 +359,12 @@ const EXPECTED_ROUTES: Record<string, string> = {
   'POST /api/account/password': 'session',
   'POST /api/account/contact/send-code': 'session',
   'POST /api/account/contact/verify': 'session',
+  'GET /api/account/emails/': 'session',
+  'POST /api/account/emails/': 'session',
+  'POST /api/account/emails/:id/resend': 'session',
+  'POST /api/account/emails/:id/verify': 'session',
+  'POST /api/account/emails/:id/primary': 'session',
+  'DELETE /api/account/emails/:id': 'session',
   // Login activity (M2-6-12): the person's own sessions and sign-ins.
   'GET /api/account/sessions': 'session',
   // Member typeahead (name, handle, picture, affiliation only).

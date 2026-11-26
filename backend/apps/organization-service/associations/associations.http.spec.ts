@@ -344,7 +344,8 @@ describeStack('Institution associations (HTTP)', () => {
       const res = await directory(inst.adminToken, '?status=pending').expect(200);
       const [row] = res.body.associations;
       expect(row.id).toBe(id);
-      expect(Object.keys(row.person).sort()).toEqual(['avatarUrl', 'fullName', 'userId', 'username']);
+      // The verified tick is a display mark beside the name, like the photo.
+      expect(Object.keys(row.person).sort()).toEqual(['avatarUrl', 'fullName', 'userId', 'username', 'verified']);
     });
 
     it('keeps each side to its own rows', async () => {

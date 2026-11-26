@@ -33,7 +33,8 @@ export interface PostComment {
   body: string;
   createdAt: string;
   /** `username` links the name to /profile/<username>; null when the account has none. */
-  author: { displayName: string; avatarUrl: string | null; username: string | null };
+  /** `verified` is the author's work-email tick. */
+  author: { displayName: string; avatarUrl: string | null; username: string | null; verified?: boolean };
   mine: boolean;
   /** The comment this one answers; null for a top-level comment. */
   parentId: string | null;
@@ -101,6 +102,7 @@ function parseComment(raw: unknown): PostComment | null {
       displayName: a['displayName'],
       avatarUrl: typeof a['avatarUrl'] === 'string' ? a['avatarUrl'] : null,
       username: id(a['username']),
+      verified: a['verified'] === true,
     },
     mine: r['mine'] === true,
     parentId: id(r['parentId']),

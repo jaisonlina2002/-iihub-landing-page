@@ -1,3 +1,4 @@
+import { EmailsModule } from '../emails/emails.module';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 
@@ -36,6 +37,8 @@ import { RbacService } from './rbac/rbac.service';
     // NotificationsModule takes SessionModule rather than this module, so
     // there is no cycle and a sign-in can write its own security alert.
     NotificationsModule,
+    // The verified work-email tick, checked after sign-up and Google sign-in.
+    EmailsModule,
   ],
   controllers: [AuthController, OrgAuthController, GoogleAuthController],
   providers: [

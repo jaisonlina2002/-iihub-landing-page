@@ -16,6 +16,7 @@ import PostOptionsMenu from "./PostOptionsMenu";
 import PostMedia from "./PostMedia";
 import { formatDate } from "@/shared/utils/preferences";
 import { ArrowRight, CalendarDays, ChevronDown, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Megaphone, Timer, Users } from "lucide-react";
+import VerifiedTick from "@/shared/ui/VerifiedTick";
 
 /**
  * One published post, drawn like the Stitch "Vibrant Bharat Tech" feed:
@@ -366,12 +367,15 @@ export default function PostCard({
 
   const avatarShape = look.square ? "rounded-xl" : "rounded-full";
   // Two different facts, never conflated:
-  //   isEntity   - the poster is an organisation/institution
-  //   isVerified - the platform verified THAT body (drives the tick, the
-  //                "Domain verified" badge, and the pill's second home in the
-  //                chips row when the badge took the top-right slot)
+  //   isVerified     - the author has the tick: for a person, a proved work or
+  //                    institution email; for an organisation/institution,
+  //                    the platform verified that body
+  //   entityVerified - a verified organisation/institution, which also drives
+  //                    the "Domain verified" badge and the pill's second home
+  //                    in the chips row when the badge took the top-right slot
   // An unverified organisation is still an organisation, but it gets no tick.
   const isVerified = post.author.verified;
+  const entityVerified = isVerified && post.accountType !== "individual";
   // The body's own picture: a logo for an entity, a person's avatar otherwise.
   const authorPicture = post.author.logoUrl ?? post.author.avatarUrl;
   // An institution's official communication: a violet edge and a labelled strip.
@@ -436,15 +440,7 @@ export default function PostCard({
                   {post.author.displayName}
                 </button>
                 {isVerified ? (
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="h-[17px] w-[17px] shrink-0 text-[#128807]"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <title>Verified Entity</title>
-                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
-                  </svg>
+                  <VerifiedTick size="md" title={entityVerified ? "Verified organisation" : "Verified work email"} />
                 ) : null}
               </div>
               <span className="flex min-w-0 items-center text-xs text-muted">
@@ -461,7 +457,7 @@ export default function PostCard({
 
           {/* Top Right Badges */}
           <div className="flex items-center gap-2 self-start sm:self-auto">
-            {isVerified ? (
+            {entityVerified ? (
               <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#128807]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#128807]" />
                 Domain verified
@@ -522,7 +518,7 @@ export default function PostCard({
           <span className="rounded-full bg-[#EEF2FF] text-primary border border-[#C7D2FE] px-2.5 py-0.5 text-xs font-semibold">
             {typeName}
           </span>
-          {pillText && isVerified ? (
+          {pillText && entityVerified ? (
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs ${TONE[look.pill.tone]} ${
                 look.pill.mono ? "tabular-nums font-semibold" : "font-semibold"

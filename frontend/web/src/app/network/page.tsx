@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import VerifiedTick from '@/shared/ui/VerifiedTick';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   Ban,
@@ -97,9 +98,12 @@ function Row({
   square,
   below,
   detail,
+  verified,
 }: {
   href?: string;
   name: string;
+  /** The person's verified work-email tick. */
+  verified?: boolean;
   avatarUrl: string | null;
   sub: string | null;
   /** A quiet third line (when, why). */
@@ -116,13 +120,16 @@ function Row({
       <div className="flex flex-wrap items-center gap-3">
         <Avatar name={name} url={avatarUrl} square={square} />
         <div className="min-w-0 flex-1">
-          {href ? (
-            <Link href={href} className={`break-words text-sm font-semibold text-ink hover:underline ${FOCUS}`}>
-              {name}
-            </Link>
-          ) : (
-            <p className="break-words text-sm font-bold text-ink">{name}</p>
-          )}
+          <span className="inline-flex max-w-full items-center gap-1">
+            {href ? (
+              <Link href={href} className={`break-words text-sm font-semibold text-ink hover:underline ${FOCUS}`}>
+                {name}
+              </Link>
+            ) : (
+              <span className="break-words text-sm font-bold text-ink">{name}</span>
+            )}
+            {verified ? <VerifiedTick /> : null}
+          </span>
           {sub ? <p className="break-words text-[13px] text-muted">{sub}</p> : null}
           {meta ? <p className="mt-0.5 text-xs text-muted">{meta}</p> : null}
           {detail}
@@ -322,6 +329,7 @@ function ConnectionsTab() {
           <Row
             key={c.id}
             name={c.user.fullName}
+            verified={c.user.verified}
             href={profileHref(c.user)}
             avatarUrl={c.user.avatarUrl}
             sub={personSub(c.user)}
@@ -414,6 +422,7 @@ function RequestsTab() {
           <Row
             key={r.id}
             name={r.user.fullName}
+            verified={r.user.verified}
             href={profileHref(r.user)}
             avatarUrl={r.user.avatarUrl}
             sub={personSub(r.user)}
@@ -453,6 +462,7 @@ function RequestsTab() {
           <Row
             key={r.id}
             name={r.user.fullName}
+            verified={r.user.verified}
             href={profileHref(r.user)}
             avatarUrl={r.user.avatarUrl}
             sub={personSub(r.user)}
@@ -631,12 +641,15 @@ function SuggestionsTab() {
               <span className="rounded-full ring-4 ring-white">
                 <Avatar name={item.user.fullName} url={item.user.avatarUrl} size={64} />
               </span>
-              <Link
-                href={profileHref(item.user)}
-                className={`mt-2 break-words text-sm font-semibold text-ink hover:underline ${FOCUS}`}
-              >
-                {item.user.fullName}
-              </Link>
+              <span className="mt-2 inline-flex items-center justify-center gap-1">
+                <Link
+                  href={profileHref(item.user)}
+                  className={`break-words text-sm font-semibold text-ink hover:underline ${FOCUS}`}
+                >
+                  {item.user.fullName}
+                </Link>
+                {item.user.verified ? <VerifiedTick /> : null}
+              </span>
               <p className="break-words text-xs text-muted">{personSub(item.user)}</p>
               <p className="mt-1.5 text-xs font-medium text-primary">
                 {item.reasons.map((reason) => REASON_LABEL[reason]).join(' · ')}
@@ -692,6 +705,7 @@ function BlockedTab() {
           <Row
             key={b.id}
             name={b.user.fullName}
+            verified={b.user.verified}
             href={profileHref(b.user)}
             avatarUrl={b.user.avatarUrl}
             sub={personSub(b.user)}

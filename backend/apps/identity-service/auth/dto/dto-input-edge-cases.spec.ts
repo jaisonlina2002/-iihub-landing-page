@@ -2,7 +2,6 @@ import { ArgumentMetadata, BadRequestException, ValidationPipe } from '@nestjs/c
 
 import { ForgotPasswordDto } from './forgot-password.dto';
 import { LoginDto } from './login.dto';
-import { OrgDomainStatusQueryDto } from './org-domain-status.query.dto';
 import { OrgLoginDto } from './org-login.dto';
 import { OrgRegisterDto } from './org-register.dto';
 import { ResetPasswordDto } from './reset-password.dto';
@@ -87,19 +86,6 @@ describe('DTO input edge cases', () => {
     it('rejects something that is neither an email nor a username', async () => {
       await rejects(OrgLoginDto, { email: 'a b', password: 'x' });
       await rejects(OrgLoginDto, { email: '1abc', password: 'x' });
-    });
-  });
-
-  describe('OrgDomainStatusQueryDto', () => {
-    it('rejects a non-string domain and a malformed one', async () => {
-      await rejects(OrgDomainStatusQueryDto, { domain: 123 }, 'query');
-      await rejects(OrgDomainStatusQueryDto, { domain: 'x@y' }, 'query');
-      await rejects(OrgDomainStatusQueryDto, { domain: 'nodot' }, 'query');
-    });
-
-    it('trims and lower-cases a valid domain', async () => {
-      const dto = await run(OrgDomainStatusQueryDto, { domain: ' ACME.in ' }, 'query');
-      expect(dto.domain).toBe('acme.in');
     });
   });
 

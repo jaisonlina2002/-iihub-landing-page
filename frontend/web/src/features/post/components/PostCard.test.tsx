@@ -741,21 +741,27 @@ describe("PostCard: the verified tick and the logo are the server's facts", () =
 
   it('draws the tick and "Domain verified" only when the body is verified', () => {
     card(orgPost({ verified: true }));
-    expect(screen.getByTitle('Verified Entity')).toBeInTheDocument();
+    expect(screen.getByTitle('Verified organisation')).toBeInTheDocument();
     expect(screen.getByText('Domain verified')).toBeInTheDocument();
   });
 
   it('never draws them for an unverified organisation — account type alone proves nothing', () => {
     card(orgPost({ verified: false }));
-    expect(screen.queryByTitle('Verified Entity')).toBeNull();
+    expect(screen.queryByLabelText('Verified')).toBeNull();
     expect(screen.queryByText('Domain verified')).toBeNull();
   });
 
-  it('never draws them for a person either', () => {
+  it('never draws them for a person without a verified work email', () => {
     card({ accountType: 'individual', author: { displayName: 'Asha Rao', avatarUrl: null, username: null, logoUrl: null, verified: false } });
-    expect(screen.queryByTitle('Verified Entity')).toBeNull();
+    expect(screen.queryByLabelText('Verified')).toBeNull();
     expect(screen.queryByText('Domain verified')).toBeNull();
     expect(screen.queryByText('Connect')).toBeNull();
+  });
+
+  it('a person with a verified work email gets the small tick, never the organisation badge', () => {
+    card({ accountType: 'individual', author: { displayName: 'Asha Rao', avatarUrl: null, username: null, logoUrl: null, verified: true } });
+    expect(screen.getByLabelText('Verified')).toHaveAttribute('title', 'Verified work email');
+    expect(screen.queryByText('Domain verified')).toBeNull();
   });
 
   it("shows the body logo when it has one, instead of a person's avatar slot", () => {

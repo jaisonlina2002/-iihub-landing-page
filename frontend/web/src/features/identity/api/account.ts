@@ -12,6 +12,8 @@ export interface AccountDetails {
   phone: string;
   accountType: string;
   emailVerified: boolean;
+  /** The verified work-email tick (a proved institution or work email). */
+  verified?: boolean;
   /** Sign-up only verifies the email, so this starts false. */
   phoneVerified: boolean;
   createdAt: string;
@@ -38,6 +40,7 @@ export async function getAccountDetails(): Promise<AccountDetails | null> {
       phone: text(data.phone),
       accountType: text(data.accountType),
       emailVerified: data.emailVerified === true,
+      verified: data.verified === true,
       phoneVerified: data.phoneVerified === true,
       createdAt: text(data.createdAt),
       dateOfBirth: text(data.dateOfBirth),

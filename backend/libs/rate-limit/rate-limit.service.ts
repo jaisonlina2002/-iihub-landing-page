@@ -95,10 +95,6 @@ export class RateLimitService {
     return this.check(`rate:registration-ip:${ip}`, RATE_LIMITS.REGISTRATION_IP);
   }
 
-  async checkDomainStatus(ip: string) {
-    return this.check(`rate:domain-status:${ip}`, RATE_LIMITS.DOMAIN_STATUS);
-  }
-
   async checkOauth(ip: string) {
     return this.check(`rate:oauth:${ip}`, RATE_LIMITS.OAUTH);
   }

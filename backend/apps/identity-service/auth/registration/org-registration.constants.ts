@@ -5,64 +5,6 @@
  */
 
 /**
- * Public and throw-away mailboxes an organisation cannot register with. An
- * organisation is proved by an address on its own domain (one domain, one
- * organisation), so a shared mailbox proves nothing. Kept in step with
- * FREE_MAIL_DOMAINS in frontend/shared/validation/org.ts - the server is the
- * authority, the web list only gives an early inline error.
- *
- * Matched on a dot boundary: mail.yahoo.com is caught by yahoo.com,
- * notyahoo.com is not.
- */
-export const FREE_MAIL_DOMAINS: readonly string[] = [
-  // Global
-  'gmail.com',
-  'googlemail.com',
-  'yahoo.com',
-  'yahoo.co.in',
-  'yahoo.in',
-  'ymail.com',
-  'hotmail.com',
-  'outlook.com',
-  'live.com',
-  'msn.com',
-  'aol.com',
-  'icloud.com',
-  'me.com',
-  'mac.com',
-  'protonmail.com',
-  'proton.me',
-  'pm.me',
-  'gmx.com',
-  'gmx.de',
-  'mail.com',
-  'zoho.com',
-  'zohomail.in',
-  'yandex.com',
-  'fastmail.com',
-  'hushmail.com',
-  'tutanota.com',
-  'tuta.io',
-  // India-facing free mail
-  'rediffmail.com',
-  'indiatimes.com',
-  'sancharnet.in',
-  // Throw-away / disposable
-  'temp-mail.org',
-  'tempmail.com',
-  '10minutemail.com',
-  'guerrillamail.com',
-  'mailinator.com',
-  'trashmail.com',
-  'yopmail.com',
-  'sharklasers.com',
-  'getnada.com',
-  'maildrop.cc',
-  'dispostable.com',
-  'throwawaymail.com',
-];
-
-/**
  * The eight organisation categories (M2-4-06). The form value IS the stored
  * value: organizations.org_type takes these verbatim, so there is no mapping
  * layer. `company` exists only in the database CHECK as the legacy value of
@@ -100,9 +42,6 @@ export const ORG_STATUS = {
 } as const;
 
 export const ORG_MESSAGES = {
-  WORK_EMAIL:
-    "Please use your organisation's work email address. Personal mailboxes such as Gmail, Yahoo and Outlook are not accepted.",
-  DUPLICATE_DOMAIN: 'That email domain is already registered to another organisation',
   WRONG_PORTAL:
     'That looks like a personal member account, not an organisation. Members sign in on the member portal.',
 } as const;
@@ -120,7 +59,7 @@ export function emailDomain(email: string): string {
 }
 
 /**
- * Mailbox domains that are let through the work-email rule for TESTING ONLY,
+ * Mailbox domains that count as a work domain for TESTING ONLY,
  * for example `yopmail.com` so a tester can read the verification code in a
  * public inbox.
  *
@@ -142,16 +81,6 @@ export function isTestEmailDomain(
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
   return testEmailDomains(env).includes(domain.trim().toLowerCase());
-}
-
-export function isFreeMailDomain(
-  domain: string,
-  env: NodeJS.ProcessEnv = process.env,
-): boolean {
-  const d = domain.trim().toLowerCase();
-  if (!d) return false;
-  if (isTestEmailDomain(d, env)) return false;
-  return FREE_MAIL_DOMAINS.some((listed) => d === listed || d.endsWith(`.${listed}`));
 }
 
 /**

@@ -92,6 +92,7 @@ export class AuthService {
         accountRole: true,
         accountState: true,
         emailVerified: true,
+        verificationBadge: true,
         phoneVerified: true,
         accountType: true,
         authProvider: true,

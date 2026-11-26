@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Award, Ban, Briefcase, ExternalLink, GraduationCap, Languages, MapPin, ShieldCheck } from 'lucide-react';
+import { Award, Ban, Briefcase, ExternalLink, GraduationCap, Languages, MapPin } from 'lucide-react';
 
 import AppShell from '@/shared/layout/AppShell';
 import ConnectButton from '@/features/relationship/components/ConnectButton';
@@ -13,6 +13,7 @@ import { fetchPersonProfile, type PersonProfile } from '@/features/profile/api/p
 import { personaMeta } from '@/features/profile/persona';
 import { initialsOf } from '@/shared/utils/text';
 import { ProfileSkeleton } from '@/shared/layout/PageSkeletons';
+import VerifiedTick from '@/shared/ui/VerifiedTick';
 
 const CARD = 'rounded-2xl border border-line-strong bg-white shadow-[0_1px_3px_rgba(30,27,75,0.08)]';
 const BUTTON =
@@ -167,7 +168,7 @@ function Body({
             <div className="min-w-0">
               <h1 className="flex flex-wrap items-center gap-2 break-words font-heading text-xl font-bold text-ink sm:text-2xl">
                 {profile.fullName}
-                {profile.verified ? <ShieldCheck className="h-5 w-5 text-[#128807]" aria-label="Verified" /> : null}
+                {profile.verified ? <VerifiedTick size="lg" /> : null}
               </h1>
               <p className="text-sm text-slate-500">@{profile.username}</p>
               {profile.headline ? <p className="mt-1 text-sm font-medium text-slate-700">{profile.headline}</p> : null}

@@ -64,56 +64,6 @@ export type OrgLoginField = keyof OrgLoginValues;
 /** Errors keyed by field. `{}` means "the form is valid". */
 export type OrgLoginErrors = Partial<Record<OrgLoginField, string>>;
 
-/**
- * Public mailboxes an organisation must not sign up with.
- *
- * The list is matched case-insensitively against the domain AND any
- * subdomain of it, so `mail.yahoo.com` is caught by `yahoo.com` while
- * `notyahoo.com` is not - matching on a suffix without the dot boundary
- * would block a legitimate company that merely spells similarly.
- *
- * It is a block-list rather than an allow-list on purpose: an allow-list
- * would have to name every company domain on earth, and the ones it missed
- * would be real organisations wrongly refused at the door.
- */
-export const FREE_MAIL_DOMAINS: readonly string[] = [
-  // Global
-  'gmail.com',
-  'googlemail.com',
-  'yahoo.com',
-  'yahoo.co.in',
-  'hotmail.com',
-  'outlook.com',
-  'live.com',
-  'msn.com',
-  'aol.com',
-  'icloud.com',
-  'me.com',
-  'protonmail.com',
-  'proton.me',
-  'gmx.com',
-  'gmx.de',
-  'mail.com',
-  'zoho.com',
-  'yandex.com',
-  'fastmail.com',
-  'hushmail.com',
-  'tutanota.com',
-  'tuta.io',
-  // India-facing free mail
-  'rediffmail.com',
-  'indiatimes.com',
-  'sancharnet.in',
-  // Throwaway / disposable - an organisation has no business on one
-  'temp-mail.org',
-  'tempmail.com',
-  '10minutemail.com',
-  'guerrillamail.com',
-  'mailinator.com',
-  'trashmail.com',
-  'yopmail.com',
-];
-
 /** Organisation types offered by the `/org/signup` dropdown. */
 export const ORGANISATION_TYPES = [
   'startup',
@@ -149,33 +99,17 @@ export const ORG_DESIGNATION_MAX_LENGTH = 80;
 export const GENERIC_ERROR_MESSAGE = 'Something went wrong. Please try again.';
 
 /**
- * The inline error for a free-mail address.
- *
- * Name-checks Gmail, Yahoo and Outlook because those are the three a person
- * actually types by reflex, and says what is wanted instead rather than only
- * what was refused.
+ * Which sign-up uniqueness rule a 409 broke. Open sign-up: any email may
+ * register and several organisations may share a domain, so only the email
+ * and the mobile number are unique.
  */
-export const WORK_EMAIL_MESSAGE =
-  "Please use your organisation's work email address. Personal mailboxes such as Gmail, Yahoo and Outlook are not accepted.";
-
-/**
- * Shown when the domain is already on another organisation's account.
- *
- * Deliberately does NOT confirm which organisation holds it or offer to
- * merge - the person reading it has not proved they control the domain yet,
- * and telling them who does would leak that to anyone typing an address.
- */
-/** Which of the three sign-up uniqueness rules a 409 broke. */
-export type OrgConflict = 'domain' | 'mobile' | 'email';
+export type OrgConflict = 'mobile' | 'email';
 
 export const DUPLICATE_MOBILE_MESSAGE =
   'An account with this mobile number already exists. Use a different mobile number.';
 
 export const DUPLICATE_EMAIL_MESSAGE =
   'An account with this email already exists. Sign in instead, or use a different work email.';
-
-export const DUPLICATE_DOMAIN_MESSAGE =
-  'That email domain is already registered to another organisation. If you believe this is your organisation, ask an existing administrator to invite you.';
 
 /**
  * Guidance for an individual who tried to sign in on the organisation portal.
@@ -225,59 +159,14 @@ export function extractEmailDomain(email: string): string {
 }
 
 /**
- * True when the address belongs to a public mailbox.
- *
- * Subdomains of a listed domain count - `user@mail.googlemail.com` is still
- * a Google mailbox - but `notgmail.com` does not, because the comparison is
- * anchored on a dot boundary.
+ * The organisation's sign-up email: any valid address (open sign-up). A work
+ * or institution address only adds the admin's verified tick.
  */
-export function isFreeMailDomain(email: string): boolean {
-  const domain = extractEmailDomain(email);
-  if (!domain) return false;
-  if (isTestEmailDomain(domain)) return false;
-
-  return FREE_MAIL_DOMAINS.some(
-    (listed) => domain === listed || domain.endsWith(`.${listed}`)
-  );
-}
-
-/**
- * Mailbox domains the form lets through for TESTING ONLY, for example
- * `yopmail.com`, so a tester can read the code in an open inbox.
- *
- * Set at build time (NEXT_PUBLIC_TEST_EMAIL_DOMAINS, comma separated) in the
- * dev and staging builds and left empty in production, which also ignores it
- * when NEXT_PUBLIC_APP_ENV=production. The API has the same setting and has
- * the final say; this only stops the form refusing an address the server
- * would accept. Exact domains only.
- */
-export function testEmailDomains(): string[] {
-  if (process.env.NEXT_PUBLIC_APP_ENV?.trim().toLowerCase() === 'production') {
-    return [];
-  }
-  return (process.env.NEXT_PUBLIC_TEST_EMAIL_DOMAINS ?? '')
-    .split(',')
-    .map((domain) => domain.trim().toLowerCase())
-    .filter(Boolean);
-}
-
-export function isTestEmailDomain(domain: string): boolean {
-  return testEmailDomains().includes(domain.trim().toLowerCase());
-}
-
-/**
- * The work-email rule: a valid address that is not a public mailbox.
- *
- * The format check runs FIRST, so a malformed address is told it is
- * malformed rather than being accused of being a Gmail account it never
- * spelled out.
- */
-export function validateWorkEmail(email: string): string | undefined {
+export function validateOrgEmail(email: string): string | undefined {
   const trimmed = email.trim();
 
-  if (!trimmed) return 'Official work email is required.';
+  if (!trimmed) return 'Email is required.';
   if (!EMAIL_PATTERN.test(trimmed)) return 'Enter a valid email address.';
-  if (isFreeMailDomain(trimmed)) return WORK_EMAIL_MESSAGE;
 
   return undefined;
 }
@@ -442,7 +331,7 @@ export function validateOrgSignup(values: OrgSignupValues): OrgSignupErrors {
   const designation = validateDesignation(values.designation);
   if (designation) errors.designation = designation;
 
-  const workEmail = validateWorkEmail(values.workEmail);
+  const workEmail = validateOrgEmail(values.workEmail);
   if (workEmail) errors.workEmail = workEmail;
 
   const mobile = validateMobile(values.mobile);
@@ -619,8 +508,7 @@ export function sanitizeOrgSignupError(error: unknown): string {
   if (status === 409) {
     const conflict = (error as { conflict?: unknown }).conflict;
     if (conflict === 'mobile') return DUPLICATE_MOBILE_MESSAGE;
-    if (conflict === 'email') return DUPLICATE_EMAIL_MESSAGE;
-    return DUPLICATE_DOMAIN_MESSAGE;
+    return DUPLICATE_EMAIL_MESSAGE;
   }
   if (status === 429) {
     return 'Too many attempts. Please wait a moment and try again.';
@@ -630,11 +518,6 @@ export function sanitizeOrgSignupError(error: unknown): string {
   }
 
   return GENERIC_ERROR_MESSAGE;
-}
-
-/** True when an `/org/signup` failure was a duplicate-domain refusal. */
-export function isDuplicateDomainError(error: unknown): boolean {
-  return readStatus(error) === 409;
 }
 
 /** Re-exported so a form does not need two imports for one field. */

@@ -172,7 +172,7 @@ describeStack('Student directory (HTTP)', () => {
       expect(card).toEqual({
         id: expect.any(String),
         relationshipType: 'current_student',
-        person: { userId: asha, fullName: 'Asha Raman', username: expect.any(String), avatarUrl: null },
+        person: { userId: asha, fullName: 'Asha Raman', username: expect.any(String), avatarUrl: null, verified: false },
         department: { id: inst.cse, name: 'Computer Science' },
         course: { id: inst.btech, name: 'B.Tech Artificial Intelligence' },
         admissionYear: thisYear - 1,

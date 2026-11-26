@@ -155,6 +155,9 @@ export class AccountDeletionService {
             visibilityAudience: [],
             visibilityPeople: [],
             verificationBadge: false,
+            verifiedDomain: null,
+            verifiedEmailId: null,
+            domainVerifiedAt: null,
             emailVerified: false,
             phoneVerified: false,
             allowAlertMatching: false,
@@ -162,6 +165,8 @@ export class AccountDeletionService {
             deletedAt: now,
           },
         });
+        // Every email address of the person goes, the placeholder primary row too.
+        await tx.userEmail.deleteMany({ where: { userId } });
         await this.events?.add({ subject: SUBJECT_USER_DELETION, payload: { userId } }, tx);
 
         // The log says it happened and when; it holds no name, email or other detail.
