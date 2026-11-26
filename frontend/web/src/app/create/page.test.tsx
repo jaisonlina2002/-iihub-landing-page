@@ -1262,7 +1262,7 @@ describe('Per-type fields, as the reference shows them', () => {
     render(<CreatePostPage />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'That draft is no longer available - it may have been deleted.',
+      'That draft is no longer available — it may have been deleted.',
     );
     // Edit mode never falls back to the type picker; the editor stays open.
     expect(screen.queryByRole('region', { name: 'Post type' })).toBeNull();
