@@ -138,10 +138,20 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
       expect(push).toHaveBeenCalledWith('/search');
     });
 
+    it('focuses the field when clicked, never navigating to the create page', async () => {
+      await renderShell();
+      const form = screen.getByRole('search', { name: 'Search I2HUB' });
+      const field = within(form).getByLabelText('Search posts, people and colleges');
+      fireEvent.click(field);
+      expect(document.activeElement).toBe(field);
+      expect(push).not.toHaveBeenCalled();
+    });
+
     it('has an icon that opens the search page where the bar has no room for a field', async () => {
       await renderShell();
-      const icon = screen.getByRole('link', { name: 'Search I2HUB' });
-      expect(icon).toHaveAttribute('href', '/search');
+      const icon = screen.getByRole('button', { name: 'Search I2HUB' });
+      fireEvent.click(icon);
+      expect(push).toHaveBeenCalledWith('/search');
       // The field and the icon are never both visible: CSS picks one by width.
       expect(icon.className).toContain('sm:hidden');
     });
@@ -334,6 +344,13 @@ describe('The signed-in header (the Stitch home-feed design)', () => {
       expect(signOutOrg).toHaveBeenCalledTimes(1);
       expect(replace).toHaveBeenCalledWith('/login');
     });
+  });
+
+  it('does not add a page-level Back row on /messages, so the thread composer stays on screen', async () => {
+    path = '/messages';
+    await renderShell();
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    path = '/feed';
   });
 
   describe('the wallet balance', () => {

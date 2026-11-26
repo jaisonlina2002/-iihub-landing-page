@@ -452,6 +452,7 @@ export default function PostCard({
                     userId={post.author.profile.id}
                     name={post.author.displayName}
                     contextPostId={post.id}
+                    contextLabel={[typeName, post.title?.trim() || post.excerpt?.trim()].filter(Boolean).join(' · ')}
                     iconOnly
                   />
                 }
