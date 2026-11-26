@@ -125,6 +125,7 @@ describeStack('Institution-only posts (HTTP)', () => {
         ApplicationsModule,
         AcademicModule,
       ],
+      providers: [{ provide: OpenSearchClient, useValue: { isEnabled: () => false } }],
     })
       .overrideProvider(OTP_PROVIDER)
       .useValue(noOpOtp)

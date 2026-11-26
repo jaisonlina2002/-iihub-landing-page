@@ -114,7 +114,7 @@ model User {
   commentRepliesTo       PostComment[]             @relation("CommentReplyToUser")
   @@index([username(ops: raw("gin_trgm_ops"))], map: "users_search_username_trgm_idx", type: Gin, where: raw("((deleted_at IS NULL) AND ((account_type)::text = 'individual'::text))"))
   @@index([fullName(ops: raw("gin_trgm_ops"))], map: "users_full_name_trgm_idx", type: Gin)
-  @@index([verifiedDomain], map: "users_verified_domain_idx", where: raw("(verification_badge = true)"))
+  @@index([verifiedDomain], map: "users_verified_domain_idx", where: raw("verification_badge"))
   @@map("users")
 }
 
@@ -1402,10 +1402,10 @@ model UserEmail {
   badgeOf   User[] @relation("UserVerifiedEmail")
 
   @@unique([userId, email], map: "user_emails_user_email_key")
-  @@unique([email], map: "user_emails_verified_email_key", where: raw("(is_verified = true)"))
-  @@unique([userId], map: "user_emails_primary_key", where: raw("(is_primary = true)"))
-  @@index([domain], map: "user_emails_verified_domain_idx", where: raw("(is_verified = true)"))
-  @@index([createdAt], map: "user_emails_unverified_created_idx", where: raw("(is_verified = false)"))
+  @@unique([email], map: "user_emails_verified_email_key", where: raw("is_verified"))
+  @@unique([userId], map: "user_emails_primary_key", where: raw("is_primary"))
+  @@index([domain], map: "user_emails_verified_domain_idx", where: raw("is_verified"))
+  @@index([createdAt], map: "user_emails_unverified_created_idx", where: raw("(NOT is_verified)"))
   @@map("user_emails")
 }
 
