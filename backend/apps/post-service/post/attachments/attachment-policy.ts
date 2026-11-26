@@ -83,9 +83,9 @@ export const ATTACHMENT_MESSAGES = {
   CONTENT_MISMATCH:
     'The file does not match its type. Save it again in a supported format and re-upload.',
   UNSAFE_CONTENT:
-    'This file contains content this service will not accept.',
+    "This file can't be uploaded. Try another one.",
   UNSAFE_ARCHIVE:
-    'This archive contains files this service will not accept.',
+    "This file can't be uploaded. Try another one.",
 } as const;
 
 /** The file as multer hands it over (disk storage). */

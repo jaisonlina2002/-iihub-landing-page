@@ -7,10 +7,10 @@ export const LOGO_MESSAGES = {
   BAD_NAME: 'That file name is not valid. Rename the file and try again.',
   UNSUPPORTED: 'Upload a PNG or JPG image.',
   CONTENT_MISMATCH: 'The file does not match its type. Save it again as a PNG or JPG and re-upload.',
-  INFECTED: 'That file failed the security scan and was not accepted.',
+  INFECTED: "This file can't be uploaded. Try another one.",
   SCAN_FAILED: 'That file could not be checked. Upload it again.',
   PENDING_SCAN:
-    'This logo is waiting for a security scan and cannot be shown yet.',
+    "This file is not ready yet. Try again in a moment.",
   STORAGE_UNAVAILABLE: 'Logo storage is unavailable. Please try again.',
   SAVE_FAILED: 'The logo could not be saved. Please try again.',
   PAGE_NOT_FOUND: 'Page not found.',

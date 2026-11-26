@@ -113,7 +113,7 @@ describe('Organisation account settings', () => {
     render(<OrgAccountSettingsPage />);
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Page logo' })).toBeInTheDocument();
-    expect(await screen.findByText(/never shown until the security scan approves it/)).toBeInTheDocument();
+    expect(await screen.findByText(/It shows on your page after upload/)).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Upload logo' })).toBeInTheDocument();
   });
 

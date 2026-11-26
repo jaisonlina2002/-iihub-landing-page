@@ -81,8 +81,8 @@ describe('resume upload request', () => {
 
   it('preserves the server message for a refused file', async () => {
     const request = uploadResume(new File(['resume'], 'cv.pdf'));
-    FakeXhr.last.respond(400, { message: 'That file contains content this service will not accept.' });
-    await expect(request).rejects.toThrow('That file contains content this service will not accept.');
+    FakeXhr.last.respond(400, { message: 'This file can't be uploaded. Try another one.' });
+    await expect(request).rejects.toThrow('This file can't be uploaded. Try another one.');
   });
 
   it('never reports success without a saved profile', async () => {

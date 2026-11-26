@@ -40,15 +40,15 @@ const pick = (file: File) => {
 };
 
 describe('LogoCard', () => {
-  it('starts as "no logo yet" with the honest stored-not-shown note', async () => {
+  it('starts as "no logo yet" with the honest note', async () => {
     render(<LogoCard />);
 
     expect(await screen.findByRole('heading', { name: 'Page logo' })).toBeInTheDocument();
-    expect(await screen.findByText(/never shown until the security scan approves it/i)).toBeInTheDocument();
+    expect(await screen.findByText(/It shows on your page after upload/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Upload logo' })).toBeInTheDocument();
   });
 
-  it('uploads a valid file and shows the waiting-for-scan state', async () => {
+  it('uploads a valid file and shows the uploading state', async () => {
     mockedUpload.mockResolvedValue({ status: 'pending' });
     render(<LogoCard />);
 
@@ -57,7 +57,7 @@ describe('LogoCard', () => {
 
     await waitFor(() => expect(mockedUpload).toHaveBeenCalledTimes(1));
     expect(mockedUpload.mock.calls[0][0].name).toBe('logo.png');
-    expect(await screen.findByText(/Checking for viruses/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Uploading…/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Replace logo' })).toBeInTheDocument();
   });
 
@@ -84,14 +84,14 @@ describe('LogoCard', () => {
   });
 
   it('shows the server’s message when the upload is refused', async () => {
-    mockedUpload.mockRejectedValue(new LogoError('That file failed the security scan and was not accepted.', 422));
+    mockedUpload.mockRejectedValue(new LogoError('This file can't be uploaded. Try another one.', 422));
     render(<LogoCard />);
     await screen.findByRole('button', { name: 'Upload logo' });
 
     pick(pngFile());
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'That file failed the security scan and was not accepted.',
+      'This file can't be uploaded. Try another one.',
     );
   });
 
@@ -100,7 +100,7 @@ describe('LogoCard', () => {
     mockedDelete.mockResolvedValue(undefined);
     render(<LogoCard />);
 
-    expect(await screen.findByText(/Checking for viruses/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Uploading…/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Remove logo' }));
     expect(mockedDelete).not.toHaveBeenCalled();
 
@@ -119,11 +119,11 @@ describe('LogoCard', () => {
     expect(screen.getByRole('button', { name: 'Replace logo' })).toBeInTheDocument();
   });
 
-  it('says plainly when the logo failed the virus check', async () => {
+  it('shows neutral message when the logo upload is not accepted', async () => {
     mockedStatus.mockResolvedValue({ status: 'infected' });
     render(<LogoCard />);
 
-    expect(await screen.findByText(/Failed the virus check/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Couldn't upload this file\. Try another one\./i)).toBeInTheDocument();
   });
 
   it('surfaces a load failure with a retry that works', async () => {

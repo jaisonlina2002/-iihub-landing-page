@@ -6,9 +6,10 @@ import {
   FileSpreadsheet,
   FileText,
   Presentation,
-  ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
+
+import { UploadScanStatus, isUploadScanPending, type UploadScanState } from "@/shared/ui/UploadScanStatus";
 
 import { attachmentUrl } from "@/features/feed/api/feed";
 
@@ -87,7 +88,7 @@ export default function AttachmentList({ postId, files, isAuthor = false }: { po
             </span>
           </>
         );
-        const status = file.scanStatus ?? (file.clean ? "clean" : "pending");
+        const status: UploadScanState = (file.scanStatus ?? (file.clean ? "clean" : "pending")) as UploadScanState;
         // A failed or infected file is the author's business; readers see nothing.
         if (status === "failed" || status === "infected") {
           if (!isAuthor) return null;
@@ -95,22 +96,16 @@ export default function AttachmentList({ postId, files, isAuthor = false }: { po
             <li key={file.id}>
               <div className="flex items-center gap-3 rounded-xl bg-[#F8FAFC] p-3 opacity-70">
                 {body}
-                <span className="shrink-0 text-xs font-medium text-muted">
-                  {status === "failed" ? "File unavailable. Upload it again." : "Failed the virus check. Remove it."}
-                </span>
+                <UploadScanStatus status={status} className="shrink-0" />
               </div>
             </li>
           );
         }
-        if (status !== "clean") {
-          const label = isAuthor ? "Checking file… (only you can open it)" : "Checking file…";
+        if (isUploadScanPending(status)) {
           const inner = (
             <>
               {body}
-              <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-muted">
-                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                {label}
-              </span>
+              <UploadScanStatus status={status} viewer={isAuthor ? "uploader" : "reader"} className="shrink-0" />
             </>
           );
           return (

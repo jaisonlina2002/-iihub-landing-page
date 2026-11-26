@@ -2,6 +2,7 @@ import { Paperclip } from "lucide-react";
 
 import { attachmentUrl, type FeedAttachment, type FeedPost } from "@/features/feed/api/feed";
 import { showsWorkspace } from "@/features/post/workspace";
+import { UploadScanStatus, isUploadScanPending, type UploadScanState } from "@/shared/ui/UploadScanStatus";
 
 import AttachmentList from "./AttachmentList";
 import PostImages from "./PostImages";
@@ -91,27 +92,32 @@ export default function PostMedia({ post }: { post: FeedPost }) {
     ];
     const docs = list.filter((a) => !isImageAttachment(a) || a.access === "on_request");
     const showInlineAttachments = docs.length > 0 && !showsWorkspace(post.postType);
-    // A scan still running (or stalled) gets a placeholder for readers; the
-    // uploader may open their own file. A failed file is the author's business;
-    // an infected file is never shown to anyone. The inline AttachmentList
-    // already renders these states, so only add notices when it is not shown.
+    // Pending/stalled files show neutral upload status; failed are author-only.
+    // The inline AttachmentList already renders these states, so only add notices when it is not shown.
     const waiting = list.filter(
-      (a) => !a.clean && a.scanStatus !== "failed" && a.scanStatus !== "infected",
+      (a) => !a.clean && isUploadScanPending((a.scanStatus ?? "pending") as UploadScanState),
     );
     const failed = list.filter((a) => a.scanStatus === "failed");
     const notices = (
       <>
-        {waiting.map((a) => (
-          <p key={`wait-${a.id}`} className="text-xs text-muted">
-            {post.mine ? (
-              <a href={attachmentUrl(post.id, a.id)}>Checking file… (only you can open it)</a>
-            ) : (
-              "Checking file…"
-            )}
-          </p>
-        ))}
+        {waiting.map((a) => {
+          const status = (a.scanStatus ?? "pending") as UploadScanState;
+          return (
+            <p key={`wait-${a.id}`} className="text-xs text-muted">
+              {post.mine ? (
+                <a href={attachmentUrl(post.id, a.id)} className="inline-flex items-center">
+                  <UploadScanStatus status={status} viewer="uploader" />
+                </a>
+              ) : (
+                <UploadScanStatus status={status} viewer="reader" />
+              )}
+            </p>
+          );
+        })}
         {post.mine ? failed.map((a) => (
-          <p key={`failed-${a.id}`} className="text-xs text-muted">File unavailable. Upload it again.</p>
+          <p key={`failed-${a.id}`} className="text-xs text-muted">
+            <UploadScanStatus status="failed" />
+          </p>
         )) : null}
       </>
     );

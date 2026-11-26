@@ -34,11 +34,11 @@ describe('logo client', () => {
   });
 
   it('passes the server’s message through on a refusal', async () => {
-    fetchMock.mockReturnValueOnce(reply(422, { message: 'That file failed the security scan and was not accepted.' }));
+    fetchMock.mockReturnValueOnce(reply(422, { message: 'This file can't be uploaded. Try another one.' }));
     const file = new File(['x'], 'logo.png', { type: 'image/png' });
 
     await expect(uploadLogo(file)).rejects.toMatchObject({
-      message: 'That file failed the security scan and was not accepted.',
+      message: 'This file can't be uploaded. Try another one.',
     });
   });
 

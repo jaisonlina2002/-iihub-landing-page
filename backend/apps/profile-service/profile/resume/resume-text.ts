@@ -30,15 +30,15 @@ export const RESUME_MESSAGES = {
   UNREADABLE:
     'We could not open that file. Try saving it again and re-uploading.',
   MISSING: 'Choose a resume file to upload.',
-  UNSAFE_CONTENT: 'That file contains content this service will not accept.',
+  UNSAFE_CONTENT: "This file can't be uploaded. Try another one.",
   PDF_UNVERIFIABLE: 'We could not safely check that PDF. Try saving it again or upload a DOCX file.',
   PDF_UNAVAILABLE: 'PDF resume uploads are temporarily unavailable. Upload a DOCX file instead.',
   PDF_ENCRYPTED: 'That PDF is password-protected. Save a copy without a password and upload it again.',
   PDF_TOO_MANY_PAGES: 'That PDF has more than 20 pages. Upload a shorter resume.',
-  UNSAFE_ARCHIVE: 'That archive contains files this service will not accept.',
-  INFECTED: 'That file failed the security scan and was not saved.',
+  UNSAFE_ARCHIVE: "This file can't be uploaded. Try another one.",
+  INFECTED: "This file can't be uploaded. Try another one.",
   SCAN_FAILED: 'That file could not be checked. Upload it again.',
-  PENDING_SCAN: 'This file is waiting for a security scan and cannot be opened yet.',
+  PENDING_SCAN: "This file is not ready yet. Try again in a moment.",
 } as const;
 
 export type ResumeKind = 'pdf' | 'docx';

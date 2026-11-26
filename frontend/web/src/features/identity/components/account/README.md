@@ -6,7 +6,7 @@ The account page: details, contact and privacy sections.
 
 | Name | What it is |
 |---|---|
-| `AccountSections.tsx` | Component: account sections. |
+| `AccountSections.tsx` | Component: account sections. Resume upload uses neutral status copy. |
 | `ContactDialog.tsx` | Component: contact dialog. |
 | `PrivacySection.tsx` | Component: privacy section. |
 

@@ -476,7 +476,7 @@ in the VM `.env` to switch it off. The deploy workflow builds the web image with
 `DELETE /api/posts/:postId/attachments/:attachmentId`. Multipart field `file`,
 PDF/DOCX/PPTX/XLSX/PNG/JPG/ZIP up to 50 MB (TC_POST_007). Every upload comes
 back with `scanStatus: "pending"` and its download answers `409` until a
-malware scanner exists, so the UI should show "awaiting security scan" rather
+malware scanner exists, so the UI should show "not ready yet" rather
 than a download link. Full contract, errors and open decisions:
 [post-attachments.md](post-attachments.md).
 

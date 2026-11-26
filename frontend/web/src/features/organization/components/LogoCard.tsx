@@ -10,12 +10,11 @@ import {
   type LogoView,
 } from '@/features/organization/api/logo';
 import { displayMessage } from '@shared/api/user-message';
+import { UploadScanStatus } from '@/shared/ui/UploadScanStatus';
 
 /**
  * The organisation or institution logo. Upload, status, remove. The bytes go
- * through the same virus check as attachments (in the background, usually a
- * few seconds) before anything is shown; until then the public page shows the
- * initials. Institutions and organisations both get this card on Settings →
+ * in the background before anything is shown; until then the public page shows the initials. Institutions and organisations both get this card on Settings →
  * Account.
  */
 
@@ -107,13 +106,13 @@ export default function LogoCard() {
     <section className={`${card} p-5 sm:p-6`} aria-labelledby="logo-card">
       <h2 id="logo-card" className="font-heading text-lg font-bold text-slate-900">Page logo</h2>
       <p className="mt-1 text-sm text-slate-600">
-        PNG or JPG, up to 2 MB. The logo is stored, never shown until the security scan approves it.
+        PNG or JPG, up to 2 MB. It shows on your page after upload.
       </p>
 
-      {view.status === 'pending' ? (
-        <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          Checking for viruses… Your page shows the initials until then.
-        </p>
+            {view.status === 'pending' || view.status === 'stalled' ? (
+        <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <UploadScanStatus status={view.status === 'stalled' ? 'stalled' : 'pending'} note="Your page shows the initials until then." className="text-sm text-amber-900" />
+        </div>
       ) : null}
       {view.status === 'clean' ? (
         <p className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
@@ -121,14 +120,14 @@ export default function LogoCard() {
         </p>
       ) : null}
       {view.status === 'infected' ? (
-        <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
-          Failed the virus check. Upload another file.
-        </p>
+        <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+          <UploadScanStatus status="infected" className="text-sm text-rose-900" />
+        </div>
       ) : null}
       {view.status === 'failed' ? (
-        <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
-          Could not be checked. Upload it again.
-        </p>
+        <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+          <UploadScanStatus status="failed" className="text-sm text-rose-900" />
+        </div>
       ) : null}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">

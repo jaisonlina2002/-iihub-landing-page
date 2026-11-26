@@ -26,11 +26,15 @@ The post card and its parts, post detail, attachments, drafts, apply buttons.
 Tests: 12 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 
 
-## Attachment scan states (2026-11-25)
+## Attachment upload states
 
-PostMedia and AttachmentList show `pending`/`stalled` files as "Checking
-file…" with no link for readers. The uploader sees "Checking file… (only you
-can open it)" with a link to the author route. A `failed` file is shown only to
-its author as "File unavailable. Upload it again." Feed routes stay clean-only.
+Neutral upload states (no virus/scan wording). Shared UI: `shared/ui/UploadScanStatus.tsx`.
+
+- `pending` / `stalled`: spinner + "Uploading…" for uploader; spinner + "Loading…" for readers (no link until ready).
+- `clean`: file shown normally (or "Uploaded" in uploader).
+- `infected`: "Couldn't upload this file. Try another one."
+- `failed`: "Upload failed. Try again."
+
+The author can still open their own pending/stalled file. Feed routes stay clean-only.
 
 _Keep this file current when you add, move or remove files here._

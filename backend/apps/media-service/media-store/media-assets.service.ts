@@ -73,7 +73,7 @@ export const REJECT_MESSAGES: Record<string, string> = {
   too_small: 'This image is too small (at least 64 × 64 pixels).',
   animated: 'Animated images are not supported.',
   bad_crop: MEDIA_MESSAGES.BAD_CROP,
-  infected: 'This file failed the security scan.',
+  infected: "This file can't be uploaded. Try another one.",
   processing_failed: 'This image could not be processed. Please upload again.',
 };
 

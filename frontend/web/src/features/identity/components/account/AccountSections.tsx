@@ -560,13 +560,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
               {file.scanStatus && file.scanStatus !== "clean" ? (
                 <>
                   <p className="block truncate text-sm font-semibold text-[#0F172A]">{file.fileName}</p>
-                  <p className={`text-xs ${file.scanStatus === "pending" ? "text-slate-500" : "text-rose-600"}`}>
-                    {file.scanStatus === "infected"
-                      ? "Failed the virus check. Upload another file."
-                      : file.scanStatus === "failed"
-                        ? "Could not be checked. Upload it again."
-                        : "Checking for viruses…"}
-                  </p>
+                  <UploadScanStatus status={(file.scanStatus as UploadScanState) ?? "pending"} />
                 </>
               ) : (
                 <a href={RESUME_DOWNLOAD_URL} title="Download" className="block truncate text-sm font-semibold text-[#0F172A] hover:text-indigo-700 hover:underline">

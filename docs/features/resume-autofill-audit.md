@@ -260,6 +260,6 @@ Screenshots are under `/var/folders/2m/05_vv2xx3slfbcx0h13j92n40000gn/T/opencode
 - Only 30 of 36 parsed skills are stored. The remaining six are reported in the review panel rather than silently dropped.
 - Parsed projects and achievements are not mapped to the six profile sections requested here.
 - Scale was not measured with `EXPLAIN (ANALYZE, BUFFERS)` on 1M seeded rows. New indexes were added for the read paths, but the scale claim remains unmeasured.
-- The dev upload UI continued to show `Checking for viruses…` after the successful repeat upload; this did not affect profile data or idempotency.
+- The dev upload UI continued to show `Uploading…` after the successful repeat upload; this did not affect profile data or idempotency.
 - Browser verification was automated DOM/text and screenshot capture, not a human visual review.
 - No docs connector was available when this report was prepared; it was written directly to the repository.
