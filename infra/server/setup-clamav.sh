@@ -23,7 +23,7 @@
 #
 # Check: i2hub status; logs: i2hub logs clamav; alerts: i2hub-alert checks
 # both services and the age of the signatures.
-# Test: echo PING | socat - UNIX-CONNECT:/srv/clamd/clamd.sock   (answers PONG)
+# Test: printf 'zPING\0' | nc -U -q1 /srv/clamd/clamd.sock   (answers PONG)
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "Run as root." >&2; exit 1; }
 
@@ -46,7 +46,7 @@ install -d -o clamav -g i2hub-scan -m 750 /srv/clamd
 
 # AppArmor confines clamd to its own paths: allow the socket folder.
 aa=/etc/apparmor.d/local/usr.sbin.clamd
-if ! grep -q '/srv/clamd/' "$aa" 2>/dev/null; then
+if [[ -f /etc/apparmor.d/usr.sbin.clamd ]] && ! grep -q '/srv/clamd/' "$aa" 2>/dev/null; then
   {
     echo '# i2hub: clamd socket for core and async (infra/server/setup-clamav.sh)'
     echo '/srv/clamd/ r,'
@@ -90,7 +90,24 @@ if grep -q i2hub-runner-no-clamd "$rules"; then
 fi
 ufw reload
 
-systemctl enable --now clamav-freshclam clamav-daemon
-systemctl restart clamav-daemon
+# Ubuntu starts clamd by socket activation: systemd, not clamd, holds the
+# listening sockets (clamav-daemon.socket). Its generator rewrites them from
+# clamd.conf at daemon-reload above, but systemd keeps the OLD sockets (TCP
+# 3310, the mode-666 clamd.ctl) open until the socket unit itself restarts.
+# Restarting only clamav-daemon would leave port 3310 open and never create
+# /srv/clamd/clamd.sock.
+systemctl enable clamav-freshclam clamav-daemon clamav-daemon.socket
+systemctl stop clamav-daemon clamav-daemon.socket
+systemctl start clamav-daemon.socket
+systemctl start clamav-freshclam clamav-daemon
 echo "clamd: $(systemctl is-active clamav-daemon)  freshclam: $(systemctl is-active clamav-freshclam)"
-echo "clamd loads its signatures in about a minute; test: echo PING | socat - UNIX-CONNECT:/srv/clamd/clamd.sock"
+
+# Prove it: nothing on 3310, and the socket answers (clamd loads its
+# signatures in about a minute, so allow up to three).
+if ss -ltn | grep -q ':3310 '; then echo "FAILED: something still listens on TCP 3310" >&2; exit 1; fi
+for _ in $(seq 36); do
+  [[ $(printf 'zPING\0' | nc -U -w 5 -q 1 /srv/clamd/clamd.sock 2>/dev/null | tr -d '\0') == PONG* ]] && { echo "clamd socket: PONG"; exit 0; }
+  sleep 5
+done
+echo "FAILED: /srv/clamd/clamd.sock does not answer PING" >&2
+exit 1
