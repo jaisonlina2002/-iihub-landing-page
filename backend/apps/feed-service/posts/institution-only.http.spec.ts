@@ -36,6 +36,13 @@ const noOpOtp: OtpProvider = {
   sendSms: jest.fn(async () => undefined),
 };
 
+@Global()
+@Module({
+  providers: [{ provide: OpenSearchClient, useValue: { isEnabled: () => false } }],
+  exports: [OpenSearchClient],
+})
+class FakeSearchModule {}
+
 /**
  * Institution-only posts over HTTP with real rows. One institution publishes
  * a project for its own people; every reader route answers it for the
