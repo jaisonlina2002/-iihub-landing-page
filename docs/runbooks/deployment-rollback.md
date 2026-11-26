@@ -34,6 +34,7 @@ Every job runs on the self-hosted runner (no GitHub minutes).
      changed and the gateway only if its files changed;
    - waits for `core`, `async`, `web` and the gateway path to answer `/health`;
    - keeps the 5 newest backend and frontend images on the server.
+   Then the job keeps the 5 newest backend and frontend images in GHCR.
 4. **summary**: the run page. To check the live site from outside, run the
    Playwright smoke workflow (`playwright-smoke.yml`) by hand.
 

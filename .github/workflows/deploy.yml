@@ -28,8 +28,8 @@ name: Deploy to Staging
 #
 # Not part of a deploy (26 Nov 2026, so a deploy is not held up between
 # jobs): the outside check of the live site is the separate Playwright smoke
-# workflow (playwright-smoke.yml, run by hand), and old images in GHCR are
-# no longer deleted here.
+# workflow (playwright-smoke.yml, run by hand). The deploy job's last two steps
+# keep the 5 newest backend and frontend images in GHCR.
 #
 # RUNNER (2026-11-20): every job runs on the I2HUB self-hosted runner (label
 # `i2hub`), so a deploy uses no GitHub Actions minutes. The deploy key lives
@@ -240,6 +240,10 @@ jobs:
     # Admin's approval, from the development branch only. Nothing outside this
     # job can read the deploy key.
     environment: staging
+    # packages: write only for the GHCR clean-up steps at the end of this job.
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -281,6 +285,26 @@ jobs:
                 -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
                 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" \
                 "$SSH_USER@$SSH_HOST" "$SHA"
+
+      # GHCR clean-up: keep the 5 newest backend and frontend images, delete
+      # older ones. Steps in this job, not a job or workflow of their own, so
+      # no other run can take the runner in between. Only after a successful
+      # deploy; a clean-up failure never fails the deploy.
+      - name: Keep the 5 newest backend images in GHCR
+        continue-on-error: true
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: iihub_project/backend
+          package-type: container
+          min-versions-to-keep: 5
+
+      - name: Keep the 5 newest frontend images in GHCR
+        continue-on-error: true
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: iihub_project/frontend
+          package-type: container
+          min-versions-to-keep: 5
 
   # =================================================================
   # JOB 4: SUMMARY - one readable page: did it reach staging, and what
