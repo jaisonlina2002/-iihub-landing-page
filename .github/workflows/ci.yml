@@ -65,6 +65,7 @@ on:
       - '.trivyignore'
       - '.gitattributes'
       - '.github/workflows/playwright-smoke.yml'
+      - '.github/workflows/ghcr-cleanup.yml'
       - 'frontend/web/smoke/**'
       - 'frontend/web/playwright.config.ts'
       - 'scripts/deploy-gate.py'

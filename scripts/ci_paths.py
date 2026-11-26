@@ -16,7 +16,7 @@ NO_CODE = [
     '.github/workflows/deploy.yml', '.trivyignore', '.gitattributes',
     # Workflows and scripts CI never runs: deploy, staging smoke,
     # benchmarks and one-off SQL (25 Nov 2026).
-    '.github/workflows/playwright-smoke.yml',
+    '.github/workflows/playwright-smoke.yml', '.github/workflows/ghcr-cleanup.yml',
     'frontend/web/smoke/*', 'frontend/web/playwright.config.ts',
     'scripts/deploy-gate.py', 'scripts/deploy-report.py', 'scripts/smoke-report.py',
     'scripts/search-benchmark*', 'scripts/grant-credits.sql',
@@ -28,7 +28,7 @@ PATHS_IGNORE = [
     'infra/server/**', 'infra/compose/**', 'infra/proxy/**',
     'database/mongodb/**', 'database/redis/**', 'database/search/**', 'database/ops/**', 'database/ownership.md',
     '.github/workflows/deploy.yml', '.trivyignore', '.gitattributes',
-    '.github/workflows/playwright-smoke.yml',
+    '.github/workflows/playwright-smoke.yml', '.github/workflows/ghcr-cleanup.yml',
     'frontend/web/smoke/**', 'frontend/web/playwright.config.ts',
     'scripts/deploy-gate.py', 'scripts/deploy-report.py', 'scripts/smoke-report.py',
     'scripts/search-benchmark*', 'scripts/grant-credits.sql',
