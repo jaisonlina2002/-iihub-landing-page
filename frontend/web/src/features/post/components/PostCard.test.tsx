@@ -609,12 +609,13 @@ describe('PostCard: the five-tab workspace', () => {
     expect(screen.getByRole('link', { name: /WhatsApp/ }).getAttribute('href')).toMatch(/^https:\/\/wa\.me\//);
   });
 
-  it('shows Public Reviews, Share & Promote and Apply on job and internship openings', () => {
+  it('uses the external apply link instead of the Apply tab when the author supplied one', () => {
     for (const postType of ['job_opening', 'internship_opening']) {
       const view = card({ postType, details: { company: 'Acme', applyLink: 'https://acme.example/apply' } });
       const tabs = within(screen.getByRole('tablist', { name: 'Project workspace' })).getAllByRole('tab');
-      expect(tabs.map((tab) => tab.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['💬 Public Reviews', '📣 Share & Promote', '💼 Apply']);
-      // The apply action and the review box stay.
+      expect(tabs.map((tab) => tab.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['💬 Public Reviews', '📣 Share & Promote']);
+      // The external apply action and the review box stay; the in-card Apply
+      // tab is hidden so only one apply path is offered.
       expect(screen.getByRole('link', { name: /^Apply now/ })).toBeInTheDocument();
       expect(screen.getByRole('textbox', { name: 'Peer review' })).toBeInTheDocument();
       view.unmount();
