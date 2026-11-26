@@ -113,6 +113,8 @@ model User {
   messagingSettings      MessagingSettings?        @relation("UserMessagingSettings")
   commentRepliesTo       PostComment[]             @relation("CommentReplyToUser")
   @@index([username(ops: raw("gin_trgm_ops"))], map: "users_search_username_trgm_idx", type: Gin, where: raw("((deleted_at IS NULL) AND ((account_type)::text = 'individual'::text))"))
+  @@index([fullName(ops: raw("gin_trgm_ops"))], map: "users_full_name_trgm_idx", type: Gin)
+  @@index([verifiedDomain], map: "users_verified_domain_idx", where: raw("(verification_badge = true)"))
   @@map("users")
 }
 
@@ -1310,7 +1312,17 @@ model InstitutionAssociation {
   department  InstitutionDepartment? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   course      InstitutionCourse?     @relation(fields: [courseId], references: [id], onDelete: SetNull)
 
-  @@index([userId, updatedAt(sort: Desc), id(sort: Desc)])
+  @@unique([institutionId, userId], map: "institution_associations_open_key", where: raw("((status)::text = ANY ((ARRAY['pending'::character varying, 'active'::character varying])::text[]))"))
+  @@index([institutionId, status, updatedAt(sort: Desc), id(sort: Desc)], map: "institution_associations_directory_idx")
+  @@index([institutionId, status, relationshipType, updatedAt(sort: Desc), id(sort: Desc)], map: "institution_associations_directory_type_idx")
+  @@index([userId, updatedAt(sort: Desc), id(sort: Desc)], map: "institution_associations_user_id_updated_at_id_idx")
+  @@index([endedAt], map: "institution_associations_closed_idx", where: raw("((status)::text = ANY ((ARRAY['rejected'::character varying, 'withdrawn'::character varying])::text[]))"))
+  @@index([institutionId, id], map: "institution_associations_active_fanout_idx", where: raw("((status)::text = 'active'::text)"))
+  @@index([userId], map: "institution_associations_user_active_idx", where: raw("((status)::text = 'active'::text)"))
+  @@index([institutionId, departmentId, updatedAt(sort: Desc), id(sort: Desc)], map: "institution_associations_directory_department_idx", where: raw("((status)::text = 'active'::text)"))
+  @@index([institutionId, admissionYear, updatedAt(sort: Desc), id(sort: Desc)], map: "institution_associations_directory_year_idx", where: raw("((status)::text = 'active'::text)"))
+  @@index([departmentId], map: "institution_associations_department_fk_idx", where: raw("(department_id IS NOT NULL)"))
+  @@index([courseId], map: "institution_associations_course_fk_idx", where: raw("(course_id IS NOT NULL)"))
   @@map("institution_associations")
 }
 
@@ -1326,13 +1338,14 @@ model InstitutionFanoutJob {
   status        String   @default("pending") @db.VarChar(10) // pending | done | failed
   attempts      Int      @default(0) @db.SmallInt
   nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz
-  cursor        String   @default("00000000-0000-0000-0000-000000000000") @db.Uuid
+  cursor        String   @default(dbgenerated("'00000000-0000-0000-0000-000000000000'::uuid")) @db.Uuid
   written       Int      @default(0)
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
 
-  @@index([createdAt])
+  @@index([nextAttemptAt], map: "institution_fanout_jobs_due_idx", where: raw("((status)::text = 'pending'::text)"))
+  @@index([createdAt], map: "institution_fanout_jobs_created_at_idx")
   @@map("institution_fanout_jobs")
 }
 
@@ -1388,7 +1401,11 @@ model UserEmail {
   user      User   @relation("UserEmails", fields: [userId], references: [id], onDelete: Cascade)
   badgeOf   User[] @relation("UserVerifiedEmail")
 
-  @@unique([userId, email])
+  @@unique([userId, email], map: "user_emails_user_email_key")
+  @@unique([email], map: "user_emails_verified_email_key", where: raw("(is_verified = true)"))
+  @@unique([userId], map: "user_emails_primary_key", where: raw("(is_primary = true)"))
+  @@index([domain], map: "user_emails_verified_domain_idx", where: raw("(is_verified = true)"))
+  @@index([createdAt], map: "user_emails_unverified_created_idx", where: raw("(is_verified = false)"))
   @@map("user_emails")
 }
 

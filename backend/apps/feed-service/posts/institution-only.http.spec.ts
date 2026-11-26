@@ -22,6 +22,7 @@ import type { OtpProvider } from '../../identity-service/otp/otp-provider.interf
 import { PeopleModule } from '../../profile-service/people/people.module';
 import { PostModule } from '../../post-service/post/post.module';
 import { PrismaModule } from '../../../libs/database/postgres/prisma.module';
+import { OpenSearchClient } from '../../../libs/search/opensearch.client';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { RedisModule } from '../../../libs/cache/redis.module';
 import { PostsModule } from './posts.module';
@@ -127,6 +128,8 @@ describeStack('Institution-only posts (HTTP)', () => {
     })
       .overrideProvider(OTP_PROVIDER)
       .useValue(noOpOtp)
+      .overrideProvider(OpenSearchClient)
+      .useValue({ isEnabled: () => false })
       .compile();
     app = moduleRef.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
