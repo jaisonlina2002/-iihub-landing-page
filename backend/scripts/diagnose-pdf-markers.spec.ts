@@ -21,7 +21,8 @@ describe('local PDF marker diagnostic', () => {
     const guard = await new UploadGuard(RESUME_GUARD_RULES).guard({
       buffer: input, filename: 'resume.pdf', declaredMime: 'application/pdf',
     });
-    expect(guard).toMatchObject({ ok: false, code: 'hostile-payload', pdfMarker: 'javascript' });
+    // The markers are reported, but a resume is no longer refused for them.
+    expect(guard).toMatchObject({ ok: true, kind: 'pdf' });
     expect(findPdfGuardMarkers(input)).toEqual(result.stdout.trim().split('\n'));
   });
 

@@ -105,13 +105,13 @@ describe('resume text extraction in the media processor sandbox', () => {
     )).rejects.toMatchObject({ status: 400, message: RESUME_MESSAGES.NO_TEXT });
   });
 
-  it('logs only the fixed marker label for a rejected PDF', async () => {
+  it('refuses an unreadable PDF without logging its contents (markers are no refusal)', async () => {
     const warning = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     try {
       await expect(new RemoteResumeTextExtractor(url, TOKEN).extract(
         file('%PDF-1.7\n/AcroForm private resume text', 'private-name.pdf', 'application/pdf'),
-      )).rejects.toThrow(RESUME_MESSAGES.UNSAFE_CONTENT);
-      expect(warning).toHaveBeenCalledWith('resume.guard.reject marker=acroform');
+      )).rejects.toThrow(RESUME_MESSAGES.PDF_UNVERIFIABLE);
+      expect(warning).not.toHaveBeenCalledWith('resume.guard.reject marker=acroform');
       expect(JSON.stringify(warning.mock.calls)).not.toContain('private');
     } finally {
       warning.mockRestore();

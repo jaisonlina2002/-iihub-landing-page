@@ -378,29 +378,28 @@ describe('PDF structural inspection', () => {
     await expectReason(deep, 'limit');
   });
 
-  it('does not alter the existing raw-byte guard', async () => {
+  it('accepts a fillable resume at the raw-byte guard', async () => {
     const bytes = await pdf((document) => {
       document.getForm().createTextField('name').addToPage(document.getPage(0));
     }, false);
     expect(Buffer.from(bytes).includes(Buffer.from('/AcroForm'))).toBe(true);
     await expect(inspectPdfStructure(bytes)).resolves.toBeUndefined();
-    await expect(inspectResume(upload(bytes))).rejects.toMatchObject({
-      message: RESUME_MESSAGES.UNSAFE_CONTENT,
-    });
+    await expect(inspectResume(upload(bytes))).resolves.toBe('pdf');
   });
 
-  it('keeps the raw OpenAction guard for a compressed action with duplicate keys', async () => {
+  it('refuses a compressed action with duplicate keys as unverifiable (structure, not content)', async () => {
     const bytes = pdfWithCompressedDuplicateAction();
     expect(bytes.includes(Buffer.from('/Launch'))).toBe(false);
     const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true });
     expect(document.context.lookup(document.catalog.get(PDFName.of('OpenAction')))).toBeInstanceOf(PDFDict);
-    await expect(inspectResume(upload(bytes))).rejects.toMatchObject({
-      message: RESUME_MESSAGES.UNSAFE_CONTENT,
-      pdfMarker: 'open-action',
+    await expect(inspectResume(upload(bytes))).resolves.toBe('pdf');
+    await expect(extractResumeText(upload(bytes))).rejects.toMatchObject({
+      status: 400,
+      message: RESUME_MESSAGES.PDF_UNVERIFIABLE,
     });
   });
 
-  it('keeps the raw guard for duplicate keys and earlier incremental revisions', async () => {
+  it('refuses duplicate catalog keys as unverifiable; an earlier revision\'s action is left to the scan', async () => {
     const duplicate = pdfWithRawCatalogEntry(
       '/OpenAction << /S /Launch >> /OpenAction (Introduction)',
     );
@@ -409,10 +408,12 @@ describe('PDF structural inspection', () => {
       '/OpenAction (Introduction)',
     );
     for (const bytes of [duplicate, incremental]) {
-      await expect(inspectResume(upload(bytes))).rejects.toMatchObject({
-        message: RESUME_MESSAGES.UNSAFE_CONTENT,
-      });
+      await expect(inspectResume(upload(bytes))).resolves.toBe('pdf');
     }
+    await expect(extractResumeText(upload(duplicate))).rejects.toMatchObject({
+      status: 400,
+      message: RESUME_MESSAGES.PDF_UNVERIFIABLE,
+    });
   });
 
   it('documents that duplicate keys can hide a remote action from both raw markers and pdf-lib', async () => {
@@ -433,13 +434,11 @@ describe('PDF structural inspection', () => {
     });
   });
 
-  it('treats marker words in a PDF string as text but preserves the raw guard', async () => {
+  it('accepts a resume whose text mentions /JavaScript and /JS', async () => {
     const bytes = await pdf((document) => {
       document.catalog.set(PDFName.of('Comment'), PDFString.of('Worked with /JavaScript and /JS'));
     }, false);
     await expect(inspectPdfStructure(bytes)).resolves.toBeUndefined();
-    await expect(inspectResume(upload(bytes))).rejects.toMatchObject({
-      message: RESUME_MESSAGES.UNSAFE_CONTENT,
-    });
+    await expect(inspectResume(upload(bytes))).resolves.toBe('pdf');
   });
 });

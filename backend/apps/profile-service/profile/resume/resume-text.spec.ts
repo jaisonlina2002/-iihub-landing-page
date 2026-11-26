@@ -234,12 +234,9 @@ describe('extractResumeText', () => {
     });
   });
 
-  it('refuses a PDF that carries an OpenAction', async () => {
-    const evil = Buffer.concat([buildPdf(RESUME_LINES), Buffer.from('/OpenAction (attack)')]);
-    await expect(extractResumeText(file(evil, 'cv.pdf'))).rejects.toMatchObject({
-      status: 400,
-      message: RESUME_MESSAGES.UNSAFE_CONTENT,
-    });
+  it('does not refuse a PDF for an OpenAction marker: the virus scan judges it', async () => {
+    const marked = Buffer.concat([buildPdf(RESUME_LINES), Buffer.from('/OpenAction (x)')]);
+    await expect(inspectResume(file(marked, 'cv.pdf'))).resolves.toBe('pdf');
   });
 
   it.each([
@@ -250,15 +247,12 @@ describe('extractResumeText', () => {
     ['/Launch', 'launch'],
     ['/OpenAction', 'open-action'],
     ['/AcroForm', 'acroform'],
-  ])('identifies the rejecting raw PDF marker %s without exposing file contents', async (marker, label) => {
+  ])('does not refuse a PDF carrying the raw marker %s (%s)', async (marker) => {
     const bytes = Buffer.concat([buildPdf(RESUME_LINES), Buffer.from(marker)]);
-    await expect(inspectResume(file(bytes, 'cv.pdf'))).rejects.toMatchObject({
-      message: RESUME_MESSAGES.UNSAFE_CONTENT,
-      pdfMarker: label,
-    });
+    await expect(inspectResume(file(bytes, 'cv.pdf'))).resolves.toBe('pdf');
   });
 
-  it('rejects compressed malicious actions before text extraction', async () => {
+  it('reads a resume whose OpenAction launches something: the virus scan judges it', async () => {
     const document = await PDFDocument.create();
     document.addPage().drawText('A normal resume');
     document.catalog.set(PDFName.of('OpenAction'), document.context.obj({
@@ -267,12 +261,11 @@ describe('extractResumeText', () => {
     const bytes = Buffer.from(await document.save({ useObjectStreams: true }));
     expect(bytes.includes(Buffer.from('/Launch'))).toBe(false);
     expect(bytes.includes(Buffer.from('/OpenAction'))).toBe(false);
-    await expect(extractResumeText(file(bytes, 'cv.pdf'))).rejects.toMatchObject({
-      status: 400, message: RESUME_MESSAGES.UNSAFE_CONTENT,
-    });
+    const { text } = await extractResumeText(file(bytes, 'cv.pdf'));
+    expect(text).toContain('A normal resume');
   });
 
-  it('rejects a compressed JavaScript action before text extraction', async () => {
+  it('reads a resume with a JavaScript action: the virus scan judges it', async () => {
     const document = await PDFDocument.create();
     document.addPage().drawText('Synthetic resume');
     document.catalog.set(PDFName.of('OpenAction'), document.context.obj({
@@ -281,13 +274,12 @@ describe('extractResumeText', () => {
     const bytes = Buffer.from(await document.save({ useObjectStreams: true }));
     expect(bytes.includes(Buffer.from('/JavaScript'))).toBe(false);
     expect(bytes.includes(Buffer.from('/JS'))).toBe(false);
-    await expect(extractResumeText(file(bytes, 'cv.pdf'))).rejects.toMatchObject({
-      status: 400, message: RESUME_MESSAGES.UNSAFE_CONTENT,
-    });
+    const { text } = await extractResumeText(file(bytes, 'cv.pdf'));
+    expect(text).toContain('Synthetic resume');
   });
 
   it.each(['form', 'destination'] as const)(
-    'documents the raw-guard false positive for a benign uncompressed %s',
+    'accepts a benign uncompressed %s (the old raw guard refused forms)',
     async (feature) => {
       const document = await PDFDocument.create();
       const page = document.addPage();
@@ -295,20 +287,13 @@ describe('extractResumeText', () => {
       if (feature === 'form') document.getForm().createTextField('field').addToPage(page);
       else document.catalog.set(PDFName.of('OpenAction'), PDFString.of('Introduction'));
       const bytes = Buffer.from(await document.save({ useObjectStreams: false }));
-      if (feature === 'form') {
-        await expect(inspectResume(file(bytes, 'cv.pdf'))).rejects.toMatchObject({
-          message: RESUME_MESSAGES.UNSAFE_CONTENT,
-          pdfMarker: 'acroform',
-        });
-      } else {
-        // A named destination is proven local by the byte-level syntax check,
-        // so the raw /OpenAction marker no longer refuses it.
-        await expect(inspectResume(file(bytes, 'cv.pdf'))).resolves.toBe('pdf');
-      }
+      await expect(inspectResume(file(bytes, 'cv.pdf'))).resolves.toBe('pdf');
+      const { text } = await extractResumeText(file(bytes, 'cv.pdf'));
+      expect(text).toContain('Synthetic resume');
     },
   );
 
-  it('refuses a form hidden in an object stream, which the raw guard cannot see', async () => {
+  it('reads a fillable resume whose form sits in an object stream', async () => {
     const document = await PDFDocument.create();
     const page = document.addPage();
     page.drawText('Resume: JavaScript developer');
@@ -317,10 +302,8 @@ describe('extractResumeText', () => {
     const bytes = Buffer.from(await document.save({ useObjectStreams: true }));
     expect(bytes.includes(Buffer.from('/AcroForm'))).toBe(false);
     expect(bytes.includes(Buffer.from('/OpenAction'))).toBe(false);
-    await expect(extractResumeText(file(bytes, 'cv.pdf'))).rejects.toMatchObject({
-      status: 400,
-      message: RESUME_MESSAGES.UNSAFE_CONTENT,
-    });
+    const { text } = await extractResumeText(file(bytes, 'cv.pdf'));
+    expect(text).toContain('JavaScript developer');
   });
 
   it('clearly refuses a PDF that cannot be structurally inspected', async () => {

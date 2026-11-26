@@ -6,24 +6,28 @@ PDF and DOCX resumes are read. New resume uploads must have a PDF or DOCX
 extension, matching content and a compatible declared MIME type. Existing
 stored text resumes remain downloadable.
 
-A PDF passes four layers, each failing closed, before its text is used:
+**Since 26 Nov 2026 a resume is refused for its content only when ClamAV
+finds malware** (the resume scan runs on every upload, before anyone else can
+open it). Actions, forms, links and marker words are reported by the layers
+below as `unsafe` but are no longer a refusal: honest resumes carry them
+(fillable templates add `/AcroForm`, Word and LaTeX add `/OpenAction`, and a
+developer's resume says "JavaScript"). What threatens the server is still
+refused: an encrypted, malformed, ambiguous or over-limit PDF.
 
-1. **Raw-byte guard** (`media-service/media/upload-guard.ts`): PHP, script
-   tags, `/JavaScript`, `/JS`, `/Launch` and `/AcroForm` anywhere in the file
-   are refused. `/OpenAction` is refused unless `pdf-syntax.ts` proves that
-   every raw occurrence is a name it read and that each one opens a page of
-   this document (a destination, or a bare `/S /GoTo /D` with no other keys).
-   Word and LaTeX (hyperref) add such an OpenAction. Post attachments still
-   refuse every OpenAction.
+A PDF passes four layers before its text is used:
+
+1. **Raw-byte guard** (`media-service/media/upload-guard.ts`): type, size and
+   name. Its PDF marker checks are off for resumes (`scannerJudgesContent`);
+   `findPdfGuardMarkers` still names them for the diagnostic below.
 2. **Byte-level syntax check** (`media-service/media/pdf-syntax.ts`): our own
    reader of every object in every revision and in decoded object streams.
    Duplicate dictionary keys, cross-reference entries that do not point at an
-   object it read, encryption, external streams, unknown filters, escaped
-   names that spell active features, refused actions and keys, non-web links
-   and non-local OpenActions are refused. This covers what forgiving parsers
-   (pdf-lib, PDF.js) normalise away.
+   object it read, encryption, unknown filters and over-limit files are
+   refused (`ambiguous`, `encrypted`, `limit`, `unreadable`). Actions, forms,
+   links and external streams are reported as `unsafe` and left to ClamAV.
 3. **pdf-lib structure check** (`pdf-inspection.ts`): the document as a reader
-   sees it (page tree, link annotations, mailto rules).
+   sees it (page tree, link annotations, mailto rules); `unsafe` is left to
+   ClamAV, anything unreadable is refused.
 4. **PDF.js text extraction** (`resume-text.ts`, `pdfjs-dist/legacy`): no
    script evaluation, no font loading, at most 20 pages, a 20-second limit,
    and the loading task is always destroyed. Encrypted, empty, malformed and

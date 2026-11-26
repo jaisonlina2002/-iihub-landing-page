@@ -272,15 +272,15 @@ describe('upload guard: resume PDF OpenAction', () => {
     await expect(guardResume(buildPdf({ catalog: '/OpenAction [3 0 R /Fit]' }))).resolves.toMatchObject({ ok: true });
   });
 
-  it('refuses a resume whose OpenAction cannot be proven local, naming the marker', async () => {
+  it('leaves a resume whose OpenAction opens a web page to the virus scan', async () => {
     const bytes = buildPdf({ catalog: '/OpenAction 4 0 R', packed: { 4: '<< /S /URI /URI (https://example.com) >>' } });
-    await expect(guardResume(bytes)).resolves.toMatchObject({ ok: false, code: 'hostile-payload', pdfMarker: 'open-action' });
+    await expect(guardResume(bytes)).resolves.toMatchObject({ ok: true, kind: 'pdf' });
   });
 
-  it('still refuses every other raw marker in a resume', async () => {
+  it('leaves raw markers in a resume to the virus scan', async () => {
     for (const catalog of ['/OpenAction [3 0 R /Fit] /Names << /JavaScript 4 0 R >>', '/AcroForm << >>']) {
       const result = await guardResume(buildPdf({ catalog, plain: { 4: '<< >>' } }));
-      expect(result).toMatchObject({ ok: false, code: 'hostile-payload' });
+      expect(result).toMatchObject({ ok: true, kind: 'pdf' });
     }
   });
 

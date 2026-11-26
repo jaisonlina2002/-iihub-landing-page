@@ -444,6 +444,10 @@ export const RESUME_GUARD_RULES: UploadRules = {
   maxBytes: 5 * 1024 * 1024,
   allowedTypes: RESUME_TYPES,
   requireDeclaredTypeMatch: true,
+  // As for post attachments: a resume is refused only when ClamAV finds
+  // malware (26 Nov 2026). Fillable templates (/AcroForm) and Word/LaTeX
+  // exports (/OpenAction) were being refused by byte markers.
+  scannerJudgesContent: true,
 };
 
 /** Windows terminal-device and classic harmful names, refused caselessly. */
