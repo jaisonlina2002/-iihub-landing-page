@@ -40,7 +40,7 @@ import {
 } from './messaging.constants';
 import { MessagingContextService, type ContextCard, type TrustFact } from './messaging-context.service';
 import { isMinorOrUnknown, maySend, messageMode, type MessageMode, type PolicyPerson } from './messaging-policy';
-import { checkMessage, HELD_NOTICE } from './safety-shield';
+import { checkMessage } from './safety-shield';
 import { uuidv7 } from './uuidv7';
 
 /** Per-person limits (spec §6.3), keyed by the person, never the IP. */
