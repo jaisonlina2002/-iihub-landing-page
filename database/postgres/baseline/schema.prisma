@@ -1202,7 +1202,7 @@ model MediaAsset {
   postImage PostImage?
 
   @@index([ownerUserId])
-  @@index([createdAt], map: "media_assets_work_idx", where: raw("(((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('deleted'::character varying)::text, ('rejected'::character varying)::text])) OR (owner_user_id IS NULL))"))
+  @@index([createdAt], map: "media_assets_work_idx", where: raw("(((status)::text = ANY ((ARRAY['pending'::character varying, 'deleted'::character varying, 'rejected'::character varying])::text[])) OR (owner_user_id IS NULL))"))
   @@index([processedAt], map: "media_assets_post_image_unused_idx", where: raw("(((purpose)::text = 'post-image'::text) AND ((status)::text = 'ready'::text))"))
   @@index([quarantinedUntil], map: "media_assets_infected_due_idx", where: raw("(((status)::text = 'rejected'::text) AND ((reject_reason)::text = 'infected'::text) AND (investigation_hold = false))"))
   @@map("media_assets")
