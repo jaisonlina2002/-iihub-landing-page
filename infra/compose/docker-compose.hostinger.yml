@@ -91,10 +91,11 @@ x-backend-env: &backend-env
   # box with no secrets). MEDIA_PROCESSOR_TOKEN: openssl rand -hex 32.
   MEDIA_PROCESSOR_URL: http://processor:4100
   MEDIA_PROCESSOR_TOKEN: ${MEDIA_PROCESSOR_TOKEN:?Set MEDIA_PROCESSOR_TOKEN in .env (openssl rand -hex 32)}
-  # host.docker.internal is the server, through extra_hosts below. clamd
-  # listens on 3310; the firewall lets only Docker networks reach it.
-  CLAMD_HOST: host.docker.internal
-  CLAMD_PORT: 3310
+  # clamd listens ONLY on a socket file (no TCP port): /srv/clamd/clamd.sock
+  # on the server, mounted below into core and async alone and opened through
+  # the i2hub-scan group (gid 10003, infra/server/setup-clamav.sh). No other
+  # container can reach the scanner (media gap audit H3, 26 Nov 2026).
+  CLAMD_SOCKET: /run/clamd/clamd.sock
   # Events between services (backend/libs/events): the async container
   # publishes the outbox to NATS JetStream. Token: openssl rand -hex 32.
   NATS_URL: nats://nats:4222
@@ -161,9 +162,12 @@ x-backend: &backend
     # were lost), and a clean file could not be renamed from it to the media
     # disk (EXDEV), so no scanned attachment or logo ever reached the clean
     # area on Hostinger.
-  # The virus scanner runs on the server (CLAMD_HOST above).
-  extra_hosts:
-    - "host.docker.internal:host-gateway"
+    # The virus scanner's socket (CLAMD_SOCKET above). Read-only: the app only
+    # connects to it. Only services built from this block get it.
+    - /srv/clamd:/run/clamd:ro
+  # i2hub-scan: the one group allowed to open clamd's socket.
+  group_add:
+    - "10003"
   # About 300 MB in use; the cap stops one copy from starving the others.
   mem_limit: 1g
   user: "10001:10001"
@@ -424,6 +428,9 @@ services:
       - no-new-privileges:true
     mem_limit: 1g
     pids_limit: 64
+    # One CPU at most: a hostile image cannot take every core from the site
+    # while the decoder works on it (media gap audit M2).
+    cpus: "1.0"
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:4100/health"]
       interval: 30s

@@ -99,6 +99,9 @@ export function storageConfigFrom(config: ConfigService): StorageConfig {
           return new ClamdMalwareScanner({
             host: config.get<string>('CLAMD_HOST') || 'clamav',
             port: Number.isInteger(port) && port > 0 ? port : 3310,
+            // A socket file, when given, wins over host/port (staging: clamd
+            // listens only on /srv/clamd/clamd.sock, mounted as /run/clamd).
+            socketPath: config.get<string>('CLAMD_SOCKET') || undefined,
             timeoutMs: Number(config.get<string>('CLAMD_TIMEOUT_MS') ?? 60_000) || 60_000,
           });
         }

@@ -8,14 +8,22 @@ import type { MalwareScanner, ScanVerdict } from './malware-scanner';
 export interface ClamdOptions {
   host: string;
   port: number;
+  /**
+   * clamd's local socket file. When set, it is used instead of host/port: on
+   * staging clamd listens ONLY on this socket, which is mounted into the
+   * containers that scan (core, async) and opened through a dedicated group,
+   * so no other container can reach the scanner (media gap audit H3).
+   */
+  socketPath?: string;
   /** Whole-scan deadline; a slow or stuck clamd is "unavailable", never "clean". */
   timeoutMs: number;
 }
 
 /**
- * A real malware scanner: ClamAV's daemon (clamd) over TCP, using its
- * INSTREAM command. The file is streamed to clamd over the internal network,
- * so the scanner container needs no access to the media disk (Document 2 §3.3).
+ * A real malware scanner: ClamAV's daemon (clamd), using its INSTREAM
+ * command over its local socket file (socketPath) or TCP (host/port). The file
+ * is streamed to clamd, so the scanner needs no access to the media disk
+ * (Document 2 §3.3).
  *
  * Fails closed: a connection error, a timeout, a size-limit refusal or any
  * answer that is not exactly "OK" or "... FOUND" is 'unavailable', and the
@@ -65,7 +73,7 @@ export class ClamdMalwareScanner implements MalwareScanner {
       socket.on('error', (error) => finish(error));
       socket.on('close', () => finish(null, Buffer.concat(replies).toString('utf8').replace(/\0+$/, '').trim()));
 
-      socket.connect(this.options.port, this.options.host, () => {
+      const onConnect = () => {
         socket.write('zINSTREAM\0');
         content.on('data', (chunk: Buffer) => {
           const size = Buffer.alloc(4);
@@ -77,7 +85,9 @@ export class ClamdMalwareScanner implements MalwareScanner {
         });
         content.on('error', (error) => finish(error));
         content.on('end', () => socket.write(Buffer.alloc(4)));
-      });
+      };
+      if (this.options.socketPath) socket.connect(this.options.socketPath, onConnect);
+      else socket.connect(this.options.port, this.options.host, onConnect);
     });
   }
 }

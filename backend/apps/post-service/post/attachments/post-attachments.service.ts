@@ -207,7 +207,9 @@ export class PostAttachmentsService {
       if (row.uploadedBy !== userId) throw new NotFoundException(ATTACHMENT_ERRORS.NOT_FOUND);
       return this.readStored(row, 'quarantine');
     }
-    return this.readClean(row);
+    const file = await this.readClean(row);
+    await this.logDownload(userId, row);
+    return file;
   }
 
   /**
@@ -270,7 +272,21 @@ export class PostAttachmentsService {
         throw new ForbiddenException(DOCUMENT_ACCESS_ERRORS.REQUEST_REQUIRED);
       }
     }
-    return this.readClean(row);
+    const file = await this.readClean(row);
+    await this.logDownload(viewerUserId, row);
+    return file;
+  }
+
+  /** One audit row per file actually handed out (after every check passed). */
+  private async logDownload(userId: string, row: { id: string; postId: string }): Promise<void> {
+    await this.audit?.logAction({
+      actorId: userId,
+      actorType: 'user',
+      action: 'attachment_download',
+      entityType: 'post_attachment',
+      entityId: row.id,
+      newValue: { postId: row.postId },
+    });
   }
 
   /**
