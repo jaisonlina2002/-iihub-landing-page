@@ -17,6 +17,7 @@ import { SkeletonAvatar, SkeletonLine, SkeletonRegion } from "@/shared/ui/Skelet
 import MentionText from "./MentionText";
 import MentionTextarea from "./MentionTextarea";
 import UserLink from "../../profile/components/UserLink";
+import VerifiedTick from "@/shared/ui/VerifiedTick";
 
 /** One conversation's replies as far as they have been read. */
 interface Thread {
@@ -264,6 +265,7 @@ export default function CommentThread({
                   <UserLink username={comment.author.username} className="text-sm font-bold text-ink">
                     {comment.author.displayName}
                   </UserLink>
+                  {comment.author.verified ? <VerifiedTick className="self-center" /> : null}
                   {comment.author.username && !isReply ? (
                     <span className="min-w-0 break-all text-xs text-muted">@{comment.author.username}</span>
                   ) : null}

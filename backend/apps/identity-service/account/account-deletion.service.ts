@@ -127,6 +127,8 @@ export class AccountDeletionService {
         // People-tab links and admin removals about this person (they quote where they work or study).
         await tx.orgAffiliation.deleteMany({ where: { userId } });
         await tx.affiliationRemoval.deleteMany({ where: { userId } });
+        // Consented institution associations, open and closed (history goes too).
+        await tx.institutionAssociation.deleteMany({ where: { userId } });
         await tx.userEducation.deleteMany({ where: { userId } });
         await tx.userEmployment.deleteMany({ where: { userId } });
         await tx.userResume.deleteMany({ where: { userId } });
@@ -167,6 +169,9 @@ export class AccountDeletionService {
             visibilityAudience: [],
             visibilityPeople: [],
             verificationBadge: false,
+            verifiedDomain: null,
+            verifiedEmailId: null,
+            domainVerifiedAt: null,
             emailVerified: false,
             phoneVerified: false,
             allowAlertMatching: false,
@@ -174,6 +179,8 @@ export class AccountDeletionService {
             deletedAt: now,
           },
         });
+        // Every email address of the person goes, the placeholder primary row too.
+        await tx.userEmail.deleteMany({ where: { userId } });
         await this.events?.add({ subject: SUBJECT_USER_DELETION, payload: { userId } }, tx);
 
         // The log says it happened and when; it holds no name, email or other detail.

@@ -30,7 +30,14 @@ model User {
   // The DB CHECK allows only the five individual personas; permissions come
   // from account_type, never from here (M2-4-02).
   accountRole       String[] @default([]) @map("account_role")
+  // The verified work-email tick (shown as `verified`): set only by
+  // DomainVerificationService, from a proved email on a non-free domain.
   verificationBadge Boolean  @default(false) @map("verification_badge")
+  domainVerifiedAt  DateTime? @map("domain_verified_at") @db.Timestamptz
+  verifiedDomain    String?  @map("verified_domain") @db.VarChar(253)
+  verifiedEmailId   String?  @map("verified_email_id") @db.Uuid
+  verifiedEmail     UserEmail? @relation("UserVerifiedEmail", fields: [verifiedEmailId], references: [id], onDelete: SetNull)
+  emails            UserEmail[] @relation("UserEmails")
   accountState      String   @default("pending_verification") @map("account_state") @db.VarChar(20)
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz
@@ -95,6 +102,7 @@ model User {
   affiliations        OrgAffiliation[]     @relation("UserAffiliations")
   affiliationRemovals AffiliationRemoval[] @relation("UserAffiliationRemovals")
   postApplications   PostApplication[]
+  institutionAssociations InstitutionAssociation[] @relation("UserInstitutionAssociations")
   affiliationsRemovedBy  AffiliationRemoval[]      @relation("AffiliationRemovalRemover")
   conversationsAsLow     Conversation[]            @relation("ConversationUserLow")
   conversationsAsHigh    Conversation[]            @relation("ConversationUserHigh")
@@ -105,6 +113,8 @@ model User {
   messagingSettings      MessagingSettings?        @relation("UserMessagingSettings")
   commentRepliesTo       PostComment[]             @relation("CommentReplyToUser")
   @@index([username(ops: raw("gin_trgm_ops"))], map: "users_search_username_trgm_idx", type: Gin, where: raw("((deleted_at IS NULL) AND ((account_type)::text = 'individual'::text))"))
+  @@index([fullName(ops: raw("gin_trgm_ops"))], map: "users_full_name_trgm_idx", type: Gin)
+  @@index([verifiedDomain], map: "users_verified_domain_idx", where: raw("verification_badge"))
   @@map("users")
 }
 
@@ -135,6 +145,11 @@ model Institution {
   rejectionReason String?   @map("rejection_reason") @db.Text
   verified        Boolean   @default(false)
   recognisedId    String?   @map("recognised_id") @db.Uuid
+  // Patent statistics as reported by the institution (CHECK >= 0 in the migration).
+  patentsFiled     Int       @default(0) @map("patents_filed")
+  patentsPublished Int       @default(0) @map("patents_published")
+  patentsGranted   Int       @default(0) @map("patents_granted")
+  patentsUpdatedAt DateTime? @map("patents_updated_at") @db.Timestamptz
   createdBy       String?   @map("created_by") @db.Uuid
   deletedAt       DateTime? @map("deleted_at") @db.Timestamptz
   state           String?   @db.VarChar(100)
@@ -149,6 +164,7 @@ model Institution {
   courses     InstitutionCourse[]
   userEducation UserEducation[]
   userEmployment UserEmployment[]
+  associations InstitutionAssociation[] @relation("InstitutionAssociations")
   recognised RecognisedInstitution? @relation("InstitutionRecognised", fields: [recognisedId], references: [id])
   claimedBy  RecognisedInstitution? @relation("InstitutionClaimedBy")
   creator    User? @relation("InstitutionCreatedBy", fields: [createdBy], references: [id])
@@ -192,7 +208,7 @@ model InstitutionMember {
 model Organization {
   id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   legalName       String    @map("legal_name") @db.VarChar(200)
-  domain          String    @db.VarChar(150)   // unique per lower(domain) while not deleted (partial index in the migration)
+  domain          String?   @db.VarChar(150)   // the work-email domain, if any; several organisations may share one (20261126100000)
   address         String?   @db.Text
   website         String?   @db.VarChar(255)
   orgType         String    @map("org_type") @db.VarChar(20)   // startup | sme | enterprise | government | ngo | incubator | industry_body | other  ('company' = legacy rows only, not offered on new sign-ups; CHECK in migration 20261019090000)
@@ -385,8 +401,9 @@ model InstitutionDepartment {
   code           String   @db.VarChar(20)
   name           String   @db.VarChar(100)
 
-  institution Institution         @relation(fields: [institutionId], references: [institutionId], onDelete: Cascade)
-  courses     InstitutionCourse[]
+  institution  Institution              @relation(fields: [institutionId], references: [institutionId], onDelete: Cascade)
+  courses      InstitutionCourse[]
+  associations InstitutionAssociation[]
   @@unique([institutionId, code])
   @@index([institutionId])
   @@map("institution_departments")
@@ -443,10 +460,13 @@ model InstitutionCourse {
   // CHECK in the 20261105120000 migration:
   // '6 months' | '1 year' | '2 years' | '3 years' | '4 years' | '5 years'
   duration       String   @db.VarChar(20)
+  // ug | pg | doctorate (CHECK in the 20261119100000 migration); null = not set yet.
+  level          String?  @db.VarChar(10)
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   institution Institution            @relation(fields: [institutionId], references: [institutionId], onDelete: Cascade)
-  department  InstitutionDepartment? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  department   InstitutionDepartment?   @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  associations InstitutionAssociation[]
   @@index([institutionId])
   @@index([departmentId])
   @@map("institution_courses")
@@ -540,11 +560,14 @@ model Post {
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   version     Int       @default(1) // bumped by a DB trigger on every update; see post_version migration
+  // public | institution (institution posts only); the rule is in posts/post-visibility.ts.
+  audience    String    @default("public") @db.VarChar(15)
 
   author      User             @relation(fields: [authorId], references: [id])
   alertMatches AlertMatch[]
   alertJob     AlertMatchJob?
   orgFanoutJob OrgFanoutJob?
+  institutionFanoutJob InstitutionFanoutJob?
   attachments  PostAttachment[]
   images       PostImage[]
   ledger      CreditLedger[]
@@ -904,6 +927,8 @@ model AccountStats {
   postsDraft     Int      @default(0) @map("posts_draft")
   peopleCurrent  Int      @default(0) @map("people_current")
   peoplePast     Int      @default(0) @map("people_past")
+  associationsActive  Int @default(0) @map("associations_active")
+  associationsPending Int @default(0) @map("associations_pending")
   applications        Int @default(0)
   applicationsPending Int @default(0) @map("applications_pending")
   updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamptz
@@ -1248,6 +1273,82 @@ model UserSession {
   @@map("user_sessions")
 }
 
+/// A person's consented relationship with an institution (Institution
+/// Workspace step 3). Either side may start it; the other side must agree.
+///
+///   pending -> active | rejected | withdrawn;  active -> withdrawn
+///
+/// At most one open (pending or active) row per institution and person
+/// (partial unique index in the migration); closed rows are history.
+///
+/// Retention: open rows are kept while the relationship lasts; closed rows
+/// (rejected, withdrawn) are deleted 12 months after they closed
+/// (AssociationRetentionService). Every row goes with the person's account
+/// (account deletion) or the institution (FK cascade).
+model InstitutionAssociation {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  institutionId    String    @map("institution_id") @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  /// current_student | alumni | research_scholar | faculty | visiting_student | other
+  relationshipType String    @map("relationship_type") @db.VarChar(20)
+  /// pending | active | rejected | withdrawn
+  status           String    @db.VarChar(12)
+  /// student | institution
+  initiatedBy      String    @map("initiated_by") @db.VarChar(12)
+  /// student | institution; set once the row is rejected or withdrawn.
+  endedBy          String?   @map("ended_by") @db.VarChar(12)
+  decidedAt        DateTime? @map("decided_at") @db.Timestamptz
+  endedAt          DateTime? @map("ended_at") @db.Timestamptz
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @default(now()) @map("updated_at") @db.Timestamptz
+  /// Student Directory: set by the institution (20261124130000 migration).
+  departmentId     String?   @map("department_id") @db.Uuid
+  courseId         String?   @map("course_id") @db.Uuid
+  /// The year the person joined; the academic year (1st..4th) is worked out from it.
+  admissionYear    Int?      @map("admission_year") @db.SmallInt
+
+  institution Institution            @relation("InstitutionAssociations", fields: [institutionId], references: [institutionId], onDelete: Cascade)
+  user        User                   @relation("UserInstitutionAssociations", fields: [userId], references: [id], onDelete: Cascade)
+  department  InstitutionDepartment? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  course      InstitutionCourse?     @relation(fields: [courseId], references: [id], onDelete: SetNull)
+
+  @@unique([institutionId, userId], map: "institution_associations_open_key", where: raw("((status)::text = ANY ((ARRAY['pending'::character varying, 'active'::character varying])::text[]))"))
+  @@index([institutionId, status, updatedAt(sort: Desc), id(sort: Desc)], map: "institution_associations_directory_idx")
+  @@index([institutionId, status, relationshipType, updatedAt(sort: Desc), id(sort: Desc)], map: "institution_associations_directory_type_idx")
+  @@index([userId, updatedAt(sort: Desc), id(sort: Desc)], map: "institution_associations_user_id_updated_at_id_idx")
+  @@index([endedAt], map: "institution_associations_closed_idx", where: raw("((status)::text = ANY ((ARRAY['rejected'::character varying, 'withdrawn'::character varying])::text[]))"))
+  @@index([institutionId, id], map: "institution_associations_active_fanout_idx", where: raw("((status)::text = 'active'::text)"))
+  @@index([userId], map: "institution_associations_user_active_idx", where: raw("((status)::text = 'active'::text)"))
+  @@index([institutionId, departmentId, updatedAt(sort: Desc), id(sort: Desc)], map: "institution_associations_directory_department_idx", where: raw("((status)::text = 'active'::text)"))
+  @@index([institutionId, admissionYear, updatedAt(sort: Desc), id(sort: Desc)], map: "institution_associations_directory_year_idx", where: raw("((status)::text = 'active'::text)"))
+  @@index([departmentId], map: "institution_associations_department_fk_idx", where: raw("(department_id IS NOT NULL)"))
+  @@index([courseId], map: "institution_associations_course_fk_idx", where: raw("(course_id IS NOT NULL)"))
+  @@map("institution_associations")
+}
+
+/// "Notify my students" for one institution post (Institution Workspace
+/// step 4): enqueued in the publish transaction, drained in chunks by
+/// InstitutionFanoutWorkerService. Finished jobs are purged after a week.
+model InstitutionFanoutJob {
+  postId        String   @id @map("post_id") @db.Uuid
+  institutionId String   @map("institution_id") @db.Uuid
+  authorId      String   @map("author_id") @db.Uuid
+  /// Null: every confirmed association; otherwise only these relationship types.
+  types         String[] @db.VarChar(20)
+  status        String   @default("pending") @db.VarChar(10) // pending | done | failed
+  attempts      Int      @default(0) @db.SmallInt
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at") @db.Timestamptz
+  cursor        String   @default(dbgenerated("'00000000-0000-0000-0000-000000000000'::uuid")) @db.Uuid
+  written       Int      @default(0)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([nextAttemptAt], map: "institution_fanout_jobs_due_idx", where: raw("((status)::text = 'pending'::text)"))
+  @@index([createdAt], map: "institution_fanout_jobs_created_at_idx")
+  @@map("institution_fanout_jobs")
+}
+
 /// Events between services: written in the same transaction as the change,
 /// published to NATS JetStream by the dispatcher (libs/events). Published rows
 /// are deleted after 7 days.
@@ -1277,6 +1378,46 @@ model ProcessedEvent {
   @@id([consumer, eventId])
   @@index([processedAt])
   @@map("processed_events")
+}
+
+/// Every email of a person. The primary row mirrors users.email (kept in step
+/// by a trigger); secondary rows are added and verified in Settings -> Emails.
+/// Retention: lives with the account; unverified secondary rows are purged
+/// after 7 days; account deletion removes every row.
+model UserEmail {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId             String    @map("user_id") @db.Uuid
+  /// Lower-case.
+  email              String    @db.VarChar(150)
+  domain             String    @db.VarChar(253)
+  isPrimary          Boolean   @default(false) @map("is_primary")
+  isVerified         Boolean   @default(false) @map("is_verified")
+  verifiedAt         DateTime? @map("verified_at") @db.Timestamptz
+  /// otp | google
+  verificationMethod String?   @map("verification_method") @db.VarChar(12)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime  @default(now()) @map("updated_at") @db.Timestamptz
+
+  user      User   @relation("UserEmails", fields: [userId], references: [id], onDelete: Cascade)
+  badgeOf   User[] @relation("UserVerifiedEmail")
+
+  @@unique([userId, email], map: "user_emails_user_email_key")
+  @@unique([email], map: "user_emails_verified_email_key", where: raw("is_verified"))
+  @@unique([userId], map: "user_emails_primary_key", where: raw("is_primary"))
+  @@index([domain], map: "user_emails_verified_domain_idx", where: raw("is_verified"))
+  @@index([createdAt], map: "user_emails_unverified_created_idx", where: raw("(NOT is_verified)"))
+  @@map("user_emails")
+}
+
+/// Free and disposable mailbox domains: an email on one of these (or a
+/// sub-domain) never earns the verified tick. Editable without a deploy.
+model FreeEmailDomain {
+  domain    String   @id @db.VarChar(253)
+  /// free | disposable
+  kind      String   @db.VarChar(12)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("free_email_domains")
 }
 
 /// Search indexer dead-letter queue. Events that failed after N deliveries are

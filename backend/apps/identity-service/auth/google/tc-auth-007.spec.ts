@@ -326,7 +326,8 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
 
       // audited: the account, then the sign-in
       const rows = await prisma.auditLog.findMany({ where: { entityId: user?.id } });
-      expect(rows.map((r) => r.action).sort()).toEqual(['login', 'register']);
+      // Google proved a work-domain address, so the verified tick is granted too.
+      expect(rows.map((r) => r.action).sort()).toEqual(['login', 'register', 'verified_badge_granted']);
       expect(rows.find((r) => r.action === 'login')?.newValue).toMatchObject({ provider: 'google' });
     });
 
@@ -447,7 +448,7 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
         passwordHash: 'not-a-real-hash',
       });
       const rows = await prisma.auditLog.findMany({ where: { entityId: existing.id } });
-      expect(rows.map((r) => r.action).sort()).toEqual(['google_link', 'login']);
+      expect(rows.map((r) => r.action).sort()).toEqual(['google_link', 'login', 'verified_badge_granted']);
     });
 
     it('keeps the photo the person already has', async () => {

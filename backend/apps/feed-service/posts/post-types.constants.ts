@@ -4,8 +4,9 @@
  * Master Development Document 3.1.2 defines 16 post types across 4 domains.
  * This file is the ONLY place a post type's display label lives: the database
  * stores just the stable code, and posts_post_type_check (created by migration
- * 20261026100000_post_module and widened by 20261118120000_add_event_post_type)
- * enforces that the code is one of these 16.
+ * 20261026100000_post_module, widened by 20261118120000_add_event_post_type and
+ * by 20261124110000_institution_announcements) enforces that the code is one
+ * of these 16 plus the institutions' announcement.
  *
  * Changing a code here without the matching CHECK constraint will make a post
  * insert fail at the database, so treat the codes as frozen.
@@ -48,6 +49,8 @@ export const POST_TYPE_CODES = [
   'challenge_competition',
   'funding_opportunity',
   'lab_resource',
+  // Institution Workspace step 4: institutions only (INSTITUTION_ONLY_POST_TYPES).
+  'announcement',
 ] as const;
 
 export type PostTypeCode = (typeof POST_TYPE_CODES)[number];
@@ -121,6 +124,8 @@ export const POST_TYPES: readonly PostType[] = [
     domain: 'ecosystem_enablement',
   },
   { id: 'lab_resource', label: 'Lab Resource', domain: 'ecosystem_enablement' },
+  // Institutions only (the drafts service enforces it).
+  { id: 'announcement', label: 'Announcement', domain: 'ecosystem_enablement' },
 ];
 
 /**

@@ -51,10 +51,15 @@ describe('InstitutionAcademicService', () => {
     update: fn(),
     delete: fn(),
   };
-  const service = new InstitutionAcademicService({
-    institutionDepartment,
-    institutionCourse,
-  } as never);
+  const institution = { findUnique: fn() };
+  const service = new InstitutionAcademicService(
+    {
+      institutionDepartment,
+      institutionCourse,
+      institution,
+    } as never,
+    { logAction: fn() } as never,
+  );
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -76,6 +81,8 @@ describe('InstitutionAcademicService', () => {
       expect(result).toEqual({
         departments: [deptRow],
         courses: [courseRow],
+        // Nothing reported yet reads as zeros.
+        patents: { filed: 0, published: 0, granted: 0, updatedAt: null },
       });
       expect(institutionDepartment.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: { institutionId: INST } }),

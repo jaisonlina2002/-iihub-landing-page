@@ -172,26 +172,20 @@ describeDb('organisation schema rules (M2-4-01)', () => {
     expect(await activeAdminCount(org.id)).toBe(1);
   });
 
-  it('rejects a repeated organisation email domain, case-insensitively', async () => {
-    const domain = `one-domain-${token()}.test`;
-    const org = await newOrg(domain);
-
-    // lower(domain) is the unique expression: the upper-case twin collides.
-    await expect(newOrg(domain.toUpperCase())).rejects.toThrow();
-    const rows = await prisma.organization.findMany({
-      where: { domain: { in: [domain, domain.toUpperCase()] } },
-    });
-    expect(rows).toHaveLength(1);
-
-    // A soft-deleted organisation frees its domain (partial index).
-    await prisma.organization.update({
-      where: { id: org.id },
-      data: { deletedAt: new Date() },
-    });
+  it('open sign-up: several organisations may share a domain, and one may have none', async () => {
+    const domain = `shared-domain-${token()}.test`;
+    await newOrg(domain);
+    // No unique index on lower(domain) any more (20261126100000): the
+    // upper-case twin and a second organisation on the same domain both insert.
+    await expect(newOrg(domain.toUpperCase())).resolves.toBeDefined();
     await expect(newOrg(domain)).resolves.toBeDefined();
+    const rows = await prisma.organization.findMany({
+      where: { domain: { equals: domain, mode: 'insensitive' } },
+    });
+    expect(rows).toHaveLength(3);
   });
 
-  it('enforces the same two rules for institutions; the cross-table domain rule stays with the service', async () => {
+  it('keeps one active admin per institution; institutions, too, may share a domain', async () => {
     const institution = await newInstitution(`inst-admin-${token()}.test`);
     const first = await newUser('inst-admin-a');
     const second = await newUser('inst-admin-b');
@@ -218,16 +212,11 @@ describeDb('organisation schema rules (M2-4-01)', () => {
       await activeInstitutionAdminCount(institution.institutionId),
     ).toBe(1);
 
+    // Open sign-up: a domain is a label, not a claim, so institutions may
+    // share one with each other and with organisations.
     const domain = `inst-domain-${token()}.test`;
     await newInstitution(domain);
-    await expect(newInstitution(domain.toUpperCase())).rejects.toThrow();
-
-    // Postgres cannot make one unique index span two tables: an organisation
-    // and an institution MAY share a domain at the DB level. The registration
-    // services check the other table before inserting (M2-5-02 / M2-4-06) -
-    // this assertion documents that split on purpose.
-    const orgDomain = `cross-domain-${token()}.test`;
-    await newOrg(orgDomain);
-    await expect(newInstitution(orgDomain)).resolves.toBeDefined();
+    await expect(newInstitution(domain.toUpperCase())).resolves.toBeDefined();
+    await newOrg(domain);
   });
 });

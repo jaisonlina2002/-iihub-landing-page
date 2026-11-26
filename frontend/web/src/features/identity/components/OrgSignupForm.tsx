@@ -8,14 +8,13 @@ import { Field, SelectField, Spinner, StrengthMeter } from './AuthField';
 import {
   ORGANISATION_TYPE_LABELS,
   ORGANISATION_TYPES,
-  WORK_EMAIL_MESSAGE,
-  isFreeMailDomain,
   normaliseWebsite,
   sanitizeOrgSignupError,
   validateOrgSignup,
   type OrgSignupField,
   type OrgSignupValues,
 } from '@shared/validation/org';
+import { VERIFIED_EMAIL_HINT } from '@/shared/ui/VerifiedTick';
 
 export interface OrgSignupFormProps {
   /** Called once the form is valid. The page owns the API call and redirect. */
@@ -67,8 +66,8 @@ const STEPS: ReadonlyArray<{
     fields: ['contactPersonName', 'designation'],
   },
   {
-    title: 'Work email and mobile',
-    description: 'We will send a verification code to your work email',
+    title: 'Email and mobile',
+    description: 'We will send a verification code to your email',
     icon: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm0 2v.5l8 5 8-5V7H4zm16 10V9.9l-8 5-8-5V17h16z',
     fields: ['workEmail', 'mobile'],
   },
@@ -96,10 +95,9 @@ const SLIDE_CSS = `
  * VALIDATION LIVES IN `lib/validation/org.ts`, NOT HERE. This component only
  * decides WHEN to show a message; `validateOrgSignup` decides WHAT it says.
  *
- * The one rule that shapes the screen is the free-mail block. It is shown
- * while the person is still TYPING rather than after they continue -
- * telling someone their Gmail address is unusable only once they have filled
- * in the other fields is how you get a support ticket.
+ * Open sign-up: any valid email may register an organisation. A work or
+ * institution address only adds the admin's verified tick, which the hint
+ * under the field says.
  */
 export default function OrgSignupForm({
   onSubmit,
@@ -144,18 +142,12 @@ export default function OrgSignupForm({
     return touched[key] ? errors[key] : undefined;
   }
 
-  /**
-   * The free-mail refusal fires the moment a public domain is complete,
-   * without waiting for a blur or a Continue. Every other rule waits.
-   */
-  const freeMail =
-    values.workEmail.includes('@') && isFreeMailDomain(values.workEmail);
-  const workEmailError = freeMail ? WORK_EMAIL_MESSAGE : fieldError('workEmail');
+  const workEmailError = fieldError('workEmail');
 
   /** Does the current step still have a problem? */
   function stepHasError(index: number): boolean {
     return STEPS[index].fields.some(
-      (field) => errors[field] || (field === 'workEmail' && freeMail)
+      (field) => errors[field]
     );
   }
 
@@ -302,23 +294,19 @@ export default function OrgSignupForm({
           </section>
         )}
 
-        {/* ------------------ Step 3: work email and mobile --------- */}
+        {/* ------------------ Step 3: email and mobile --------- */}
         {step === 2 && (
-          <section aria-label="Work email and mobile" className="space-y-4">
+          <section aria-label="Email and mobile" className="space-y-4">
             <Field
               id="org-work-email"
-              label="Official work email"
+              label="Email"
               type="email"
               value={values.workEmail}
               placeholder="name@yourcompany.in"
               autoComplete="email"
               inputMode="email"
               error={workEmailError}
-              helper={
-                workEmailError
-                  ? undefined
-                  : 'This becomes your organisation sign-in, so use a company or institution domain, not a personal mailbox.'
-              }
+              helper={workEmailError ? undefined : `This becomes your organisation sign-in. ${VERIFIED_EMAIL_HINT}`}
               required
               onChange={(value) => set('workEmail', value)}
             />

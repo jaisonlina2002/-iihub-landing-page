@@ -1,10 +1,8 @@
 import { describe, expect, it, jest, beforeEach } from '@jest/globals';
-import { BadRequestException, ConflictException } from '@nestjs/common';
 
 import { Prisma } from '../../../../libs/database/generated/prisma/client';
 import type { OrgRegisterDto } from '../dto/org-register.dto';
 import type { RegisterDto } from '../dto/register.dto';
-import { ORG_MESSAGES } from './org-registration.constants';
 import { OrgRegistrationService } from './org-registration.service';
 import { REGISTRATION_MESSAGES } from './registration.constants';
 import { RegistrationService } from './registration.service';
@@ -40,10 +38,14 @@ const makeMocks = () => {
     institution: { findFirst: jest.fn<Fn>() },
     orgMember: { findFirst: jest.fn<Fn>() },
     institutionMember: { findFirst: jest.fn<Fn>() },
+    // Settings -> Emails rows: an address proved as someone's secondary email.
+    userEmail: { findFirst: jest.fn<Fn>().mockResolvedValue(null) },
   };
   const audit = { logAction: jest.fn<Fn>() };
   const otp = { issue: jest.fn<Fn>() };
-  return { tx, prisma, audit, otp };
+  // The free-mail list: gmail.com is free, everything else is a work domain.
+  const domains = { isWorkDomain: jest.fn(async (domain: string) => domain !== 'gmail.com') };
+  return { tx, prisma, audit, otp, domains };
 };
 
 describe('OrgRegistrationService error paths (M2-4-06)', () => {
@@ -66,7 +68,7 @@ describe('OrgRegistrationService error paths (M2-4-06)', () => {
     m.prisma.organization.findFirst.mockResolvedValue(null);
     m.prisma.institution.findFirst.mockResolvedValue(null);
     m.otp.issue.mockResolvedValue(undefined);
-    service = new OrgRegistrationService(m.prisma as never, m.audit as never, m.otp as never);
+    service = new OrgRegistrationService(m.prisma as never, m.audit as never, m.otp as never, m.domains as never);
   });
 
   it.each(['college', 'research_institute'])(
@@ -145,28 +147,49 @@ describe('OrgRegistrationService error paths (M2-4-06)', () => {
     );
   });
 
-  it('refuses a free-mail address and an address with no domain', async () => {
-    await expect(
-      service.register({ ...dto, email: 'asha@gmail.com' } as OrgRegisterDto),
-    ).rejects.toThrow(ORG_MESSAGES.WORK_EMAIL);
-    await expect(
-      service.register({ ...dto, email: 'no-at-sign' } as OrgRegisterDto),
-    ).rejects.toBeInstanceOf(BadRequestException);
+  /** Runs register() against a transaction that records what it created. */
+  const registerCapturing = async (email: string) => {
+    const created = {
+      user: { findFirst: jest.fn<Fn>().mockResolvedValue(null), create: jest.fn<Fn>().mockResolvedValue({ id: 'u-1' }) },
+      organization: {
+        create: jest.fn<Fn>().mockResolvedValue({ id: 'o-1' }),
+        findFirst: jest.fn<Fn>().mockResolvedValue(null),
+        findUnique: jest.fn<Fn>().mockResolvedValue(null),
+      },
+      orgMember: { create: jest.fn<Fn>() },
+      institution: { findFirst: jest.fn<Fn>().mockResolvedValue(null) },
+    };
+    m.audit.logAction.mockResolvedValue(undefined);
+    m.prisma.$transaction.mockImplementationOnce(async (fn) => (fn as (tx: unknown) => Promise<unknown>)(created));
+    const result = await service.register({ ...dto, email } as OrgRegisterDto);
+    return { result, created };
+  };
+
+  it('lets a free-mail address register an organisation, recording no domain', async () => {
+    const { result, created } = await registerCapturing('asha@gmail.com');
+    expect(result).toMatchObject({ userId: 'u-1', orgId: 'o-1' });
+    expect(created.organization.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ domain: null }) }),
+    );
   });
 
-  it('refuses a domain that an organisation or an institution already owns', async () => {
-    m.prisma.organization.findFirst.mockResolvedValueOnce({ id: 'o-1' });
-    await expect(service.register(dto)).rejects.toThrow(ORG_MESSAGES.DUPLICATE_DOMAIN);
+  it('records the work domain, even when another organisation already has it', async () => {
+    m.prisma.organization.findFirst.mockResolvedValue({ id: 'o-0' });
+    const { created } = await registerCapturing('asha@acme-error-paths.in');
+    expect(created.organization.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ domain: 'acme-error-paths.in' }) }),
+    );
+  });
 
-    m.prisma.institution.findFirst.mockResolvedValueOnce({ institutionId: 'i-1' });
-    await expect(service.register(dto)).rejects.toBeInstanceOf(ConflictException);
+  it('refuses an address someone proved as their secondary email', async () => {
+    m.prisma.userEmail.findFirst.mockResolvedValueOnce({ id: 'e-1' });
+    await expect(service.register(dto)).rejects.toThrow(REGISTRATION_MESSAGES.DUPLICATE_EMAIL);
     expect(m.prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it.each([
     ['phone', REGISTRATION_MESSAGES.DUPLICATE_MOBILE],
     ['email', REGISTRATION_MESSAGES.DUPLICATE_EMAIL],
-    ['domain', ORG_MESSAGES.DUPLICATE_DOMAIN],
   ])('a unique-key race on %s becomes a 409 with the right message', async (field, message) => {
     m.prisma.$transaction.mockRejectedValueOnce(uniqueViolation(field));
     await expect(service.register(dto)).rejects.toThrow(message);

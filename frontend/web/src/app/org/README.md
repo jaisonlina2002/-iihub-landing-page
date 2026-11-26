@@ -20,6 +20,7 @@ Pages under /org: the organisation and institution workspace (sign-up, dashboard
 | `profile-setup/` | Pages under `/org/profile-setup`. |
 | `settings/` | Pages under `/org/settings`. |
 | `signup/` | Pages under `/org/signup`. |
+| `students/` | Pages under `/org/students`. |
 | `team/` | Pages under `/org/team`. |
 | `verification/` | Pages under `/org/verification`. |
 | `welcome/` | Pages under `/org/welcome`. |

@@ -206,7 +206,7 @@ describe('Posts HTTP contract (M2-5-PST-05)', () => {
       service.publish.mockResolvedValue({ post: view({ status: 'published' }), charged: true });
       const res = await request(http).post(`/api/posts/${POST}/publish`).expect(200);
       expect(res.body).toEqual({ post: view({ status: 'published' }), charged: true });
-      expect(service.publish).toHaveBeenCalledWith(USER, POST);
+      expect(service.publish).toHaveBeenCalledWith(USER, POST, { notifyStudents: undefined });
     });
 
     it('answers 402 with the code and the balance when there are no credits', async () => {
@@ -223,9 +223,19 @@ describe('Posts HTTP contract (M2-5-PST-05)', () => {
       expect(res.body.missing).toEqual(['body']);
     });
 
-    it('takes no body', async () => {
+    it('refuses anything but the notify option: the client never sets the cost', async () => {
       service.publish.mockResolvedValue({ post: view({ status: 'published' }), charged: false });
-      await request(http).post(`/api/posts/${POST}/publish`).send({ creditCost: 0 }).expect(200);
+      await request(http).post(`/api/posts/${POST}/publish`).send({ creditCost: 0 }).expect(400);
+      expect(service.publish).not.toHaveBeenCalled();
+    });
+
+    it('passes "Notify my students" and its types through', async () => {
+      service.publish.mockResolvedValue({ post: view({ status: 'published' }), charged: true });
+      await request(http)
+        .post(`/api/posts/${POST}/publish`)
+        .send({ notifyStudents: { types: ['alumni'] } })
+        .expect(200);
+      expect(service.publish).toHaveBeenCalledWith(USER, POST, { notifyStudents: { types: ['alumni'] } });
     });
   });
 });

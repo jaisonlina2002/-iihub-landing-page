@@ -9,6 +9,8 @@ export interface PersonHit {
   avatarUrl: string | null;
   location: string | null;
   personas: string[];
+  /** The person's verified work-email tick. */
+  verified?: boolean;
   headline?: string | null;
 }
 

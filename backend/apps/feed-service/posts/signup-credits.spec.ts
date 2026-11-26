@@ -40,4 +40,25 @@ describe('signup credits', () => {
     await grantSignupCredits(tx, 'user-2', env({}));
     expect(calls).toHaveLength(1);
   });
+
+  it('credits an organisation or institution on its own account', async () => {
+    const calls: unknown[] = [];
+    const tx = {
+      creditLedger: {
+        create: async (args: unknown) => {
+          calls.push(args);
+          return {};
+        },
+      },
+    } as never;
+    const on = env({ APP_ENV: 'staging', SIGNUP_CREDITS: '3' });
+
+    await grantSignupCredits(tx, 'org-1', on, 'organization');
+    await grantSignupCredits(tx, 'inst-1', on, 'institution');
+    await grantSignupCredits(tx, 'inst-2', env({ APP_ENV: 'production', SIGNUP_CREDITS: '3' }), 'institution');
+    expect(calls).toEqual([
+      { data: { accountType: 'organization', accountId: 'org-1', amount: 3, reason: 'dev_seed' } },
+      { data: { accountType: 'institution', accountId: 'inst-1', amount: 3, reason: 'dev_seed' } },
+    ]);
+  });
 });

@@ -8,6 +8,7 @@ import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { REDIS_CLIENT } from '../../../libs/cache/redis.constants';
 import { SearchMetricsService, type SearchMetricKind } from '../../../libs/metrics/search-metrics.service';
 import { OpenSearchClient, OpenSearchUnavailableError } from '../../../libs/search/opensearch.client';
+import { visiblePostSql, viewerScope } from '../../feed-service/posts/post-visibility';
 import { isMinor } from '../index/search-documents';
 import { searchAlias } from '../index/search-indices';
 import { SearchPrivacyService } from './search-privacy.service';
@@ -488,10 +489,10 @@ export class SearchService {
       : Prisma.sql`(u.date_of_birth IS NOT NULL AND u.date_of_birth <= (CURRENT_DATE - INTERVAL '18 years') AND u.username = ${handle})`;
 
     const rows = await this.prisma.$queryRaw<
-      { user_id: string; full_name: string; username: string; avatar_url: string | null; location: string | null; account_role: string[]; rank: number; lname: string }[]
+      { user_id: string; full_name: string; username: string; avatar_url: string | null; location: string | null; account_role: string[]; verification_badge: boolean; rank: number; lname: string }[]
     >(Prisma.sql`
       SELECT * FROM (
-        SELECT u.user_id, u.full_name, u.username, u.avatar_url, u.location, u.account_role,
+        SELECT u.user_id, u.full_name, u.username, u.avatar_url, u.location, u.account_role, u.verification_badge,
                CASE WHEN ${rankUsernameEq} THEN 0
                     WHEN lower(u.full_name) LIKE ${p.prefix} ${rankUsername} THEN 1
                     WHEN lower(u.full_name) LIKE ${p.like} ${usernameMatch} THEN 2
@@ -520,6 +521,8 @@ export class SearchService {
         avatarUrl: r.avatar_url,
         location: r.location,
         personas: r.account_role,
+        // The work-email tick (public profiles only reach this list).
+        verified: r.verification_badge,
       })),
       nextCursor: rows.length > take && last ? encode([last.rank, last.lname, last.user_id]) : null,
     };
@@ -565,6 +568,8 @@ export class SearchService {
     if (p.text.length < POST_SEARCH_MIN_CHARS) return { items: [], nextCursor: null };
     const after = c ? Prisma.sql`AND (p.published_at, p.id) < (${new Date(c[0]!)}, ${c[1]!}::uuid)` : Prisma.empty;
     type Row = { id: string; post_type: string; title: string | null; body: string | null; published_at: Date; author_name: string; author_avatar: string | null; author_username: string | null };
+    // Institution-only posts are found only by the people who may read them.
+    const visible = visiblePostSql(await viewerScope(this.prisma, viewerId), Prisma.sql);
     const run = (candidates: Prisma.Sql) =>
       this.prisma.$queryRaw<Row[]>(Prisma.sql`
         WITH cand AS MATERIALIZED (${candidates})
@@ -573,7 +578,7 @@ export class SearchService {
           FROM cand
           JOIN posts p ON p.id = cand.id
           JOIN users a ON a.user_id = p.author_id
-         ${viewerId ? Prisma.sql`WHERE NOT EXISTS (
+         WHERE ${visible}${viewerId ? Prisma.sql` AND NOT EXISTS (
            SELECT 1 FROM user_connections b
             WHERE b.status = 'blocked'
               AND ((b.requester_id = p.author_id AND b.addressee_id = ${viewerId}::uuid)

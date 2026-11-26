@@ -19,6 +19,7 @@ import { NotificationsModule } from '../notification-service/notifications/notif
 import { MediaStoreModule } from '../media-service/media-store/media-store.module';
 import { PostModule } from '../post-service/post/post.module';
 import { AffiliationsModule } from '../organization-service/affiliations/affiliations.module';
+import { AssociationsModule } from '../organization-service/associations/associations.module';
 import { ProfileModule } from '../profile-service/profile/profile.module';
 import { PostsModule } from '../feed-service/posts/posts.module';
 import { AlertsModule } from '../notification-service/alerts/alerts.module';
@@ -67,6 +68,7 @@ const observeModule = observeEnabled
     AuthModule,
     ProfileModule,
     AffiliationsModule,
+    AssociationsModule,
     PostsModule,
     OrganisationModule,
     PlatformAdminModule,

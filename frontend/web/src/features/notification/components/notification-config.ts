@@ -4,8 +4,8 @@ import {
   Briefcase,
   CheckCircle2,
   FileText,
-  GraduationCap,
   Lock,
+  Megaphone,
   MessageCircle,
   MessageSquare,
   ShieldCheck,
@@ -146,10 +146,11 @@ export const NOTIFICATION_CONFIG: Record<
     Icon: Users,
     href: baseHref(notification),
   }),
-  college_announcement: () => ({
-    label: 'College announcement',
-    Icon: GraduationCap,
-    href: '/announcements',
+  // An institution telling its confirmed students about a post: opens that post.
+  college_announcement: (notification) => ({
+    label: 'Announcement',
+    Icon: Megaphone,
+    href: baseHref(notification),
   }),
   hackathon_reminder: (notification) => ({
     label: 'Hackathon reminder',

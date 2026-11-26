@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   HttpException,
@@ -13,13 +14,15 @@ import type { Post } from '../../../../libs/database/generated/prisma/client';
 import { RbacService } from '../../../identity-service/auth/rbac/rbac.service';
 import { PrismaService } from '../../../../libs/database/postgres/prisma.service';
 import { PostAccessService, POST_NOT_FOUND } from '../attachments/post-access.service';
-import { publishRequiredFields } from '../post-types';
+import { postTypeAllowedFor, publishRequiredFields } from '../post-types';
 import type { CreateDraftDto, UpdateDraftDto } from './dto/draft.dto';
 import { AlertMatcherService } from '../../../notification-service/alerts/alert-matcher.service';
 import { OrgPostFanoutService } from '../../../relationship-service/relationships/org-post-fanout.service';
+import { InstitutionPostFanoutService } from '../../../organization-service/associations/institution-post-fanout.service';
 import { NotificationsService } from '../../../notification-service/notifications/notifications.service';
 import { EventOutboxService } from '../../../../libs/events/event-outbox.service';
 import { SUBJECT_POST_DRAFT, SUBJECT_POST_PUBLISHED, SUBJECT_POST_DELETE } from '../../../../libs/contracts/events';
+import { AuditService } from '../../../../libs/audit/audit.service';
 
 export const POST_ERRORS = {
   NO_ACCOUNT: 'This account cannot create posts.',
@@ -61,6 +64,8 @@ export interface PostView {
   publishedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+  /** public, or institution (only the institution's members and associated people). */
+  audience: string;
 }
 
 /** A published post with its engagement, for the "my posts" list. */
@@ -74,7 +79,14 @@ export interface PublishResult {
   post: PostView;
   /** True only on the call that actually spent the credit. A repeat is false. */
   charged: boolean;
+  /** True when this publish queued "Notify my students" (institutions only). */
+  notifyingStudents?: boolean;
 }
+
+/** Only institutions may post these types (an announcement). */
+export const TYPE_NOT_ALLOWED = 'Only institutions can post an announcement.';
+/** "Notify my students" is for institutions. */
+export const NOTIFY_NOT_ALLOWED = 'Only institutions can notify their students.';
 
 interface PostingAccount {
   accountType: 'individual' | 'organization' | 'institution';
@@ -94,8 +106,12 @@ function toView(post: Post): PostView {
     publishedAt: post.publishedAt,
     createdAt: post.createdAt,
     updatedAt: post.updatedAt,
+    audience: post.audience,
   };
 }
+
+/** Institution-only is an institution's choice; nobody else has an institution to limit a post to. */
+export const AUDIENCE_NOT_ALLOWED = 'Only institutions can limit a post to their own members.';
 
 /**
  * Drafts and publishing (M2-5-PST-05).
@@ -118,10 +134,16 @@ export class PostsService {
     @Optional() private readonly alerts?: AlertMatcherService,
     @Optional() private readonly followFanout?: OrgPostFanoutService,
     @Optional() private readonly events?: EventOutboxService,
+    @Optional() private readonly studentFanout?: InstitutionPostFanoutService,
+    @Optional() private readonly audit?: AuditService,
   ) {}
 
   async createDraft(userId: string, dto: CreateDraftDto): Promise<PostView> {
     const account = await this.resolveAccount(userId);
+    if (!postTypeAllowedFor(dto.postType, account.accountType)) throw new ForbiddenException(TYPE_NOT_ALLOWED);
+    if (dto.audience === 'institution' && account.accountType !== 'institution') {
+      throw new BadRequestException(AUDIENCE_NOT_ALLOWED);
+    }
     this.checkDetails(dto.details);
     const post = await this.prisma.$transaction(async (tx) => {
       const created = await tx.post.create({
@@ -133,6 +155,7 @@ export class PostsService {
           title: dto.title || null,
           body: dto.body || null,
           details: (dto.details ?? {}) as object,
+          audience: dto.audience ?? 'public',
         },
       });
       await this.events?.add({ subject: SUBJECT_POST_DRAFT, payload: { postId: created.id } }, tx);
@@ -147,8 +170,16 @@ export class PostsService {
 
     const current = await this.prisma.post.findFirst({ where: { id: postId, deletedAt: null } });
     if (!current) throw new NotFoundException(POST_NOT_FOUND);
+    if (dto.postType !== undefined && !postTypeAllowedFor(dto.postType, current.accountType)) {
+      throw new ForbiddenException(TYPE_NOT_ALLOWED);
+    }
+    if (dto.audience === 'institution' && current.accountType !== 'institution') {
+      throw new BadRequestException(AUDIENCE_NOT_ALLOWED);
+    }
 
     const data: Record<string, unknown> = {};
+    const audienceChange = dto.audience !== undefined && dto.audience !== current.audience;
+    if (audienceChange) data.audience = dto.audience;
     if (dto.postType !== undefined) data.postType = dto.postType;
     if (dto.title !== undefined) data.title = dto.title || null;
     if (dto.body !== undefined) data.body = dto.body || null;
@@ -172,6 +203,7 @@ export class PostsService {
     // One statement decides: a post at the version the editor saw may change,
     // a draft and a live post alike. A second tab, or a retry after a publish,
     // matches no row. (The post_version trigger bumps the version.)
+    // A visibility change is recorded with the edit, in one transaction.
     const saved = await this.prisma.$transaction(async (tx) => {
       const changed = await tx.post.updateMany({
         where: {
@@ -187,6 +219,20 @@ export class PostsService {
           current.status === 'draft' || current.status === 'published'
             ? POST_ERRORS.STALE
             : POST_ERRORS.PUBLISHED_LOCKED,
+        );
+      }
+      if (audienceChange) {
+        await this.audit?.logAction(
+          {
+            actorId: userId,
+            actorType: 'user',
+            action: 'post_audience_change',
+            entityType: 'post',
+            entityId: postId,
+            oldValue: { audience: current.audience },
+            newValue: { audience: dto.audience },
+          },
+          tx,
         );
       }
       const row = await tx.post.findFirst({ where: { id: postId, deletedAt: null } });
@@ -253,7 +299,7 @@ export class PostsService {
    */
   async listPublished(
     userId: string,
-    options: { limit?: number; offset?: number } = {},
+    options: { limit?: number; offset?: number; types?: readonly string[] } = {},
   ): Promise<{ posts: PublishedPostView[]; total: number }> {
     const account = await this.resolveAccount(userId);
     const where = {
@@ -261,6 +307,8 @@ export class PostsService {
       accountId: account.accountId,
       status: 'published',
       deletedAt: null,
+      // Optional narrowing to some types (the institution dashboard's Projects); one account's rows only.
+      ...(options.types && options.types.length > 0 ? { postType: { in: [...options.types] } } : {}),
     };
     const [rows, total] = await Promise.all([
       this.prisma.post.findMany({
@@ -287,8 +335,15 @@ export class PostsService {
     };
   }
 
-  async publish(userId: string, postId: string): Promise<PublishResult> {
+  async publish(
+    userId: string,
+    postId: string,
+    options: { notifyStudents?: { types?: string[] } } = {},
+  ): Promise<PublishResult> {
     const target = await this.access.findManageablePost(userId, postId);
+    if (options.notifyStudents && target.accountType !== 'institution') {
+      throw new BadRequestException(NOTIFY_NOT_ALLOWED);
+    }
 
     const result = await this.prisma.$transaction(async (tx): Promise<PublishResult> => {
       // Lock the post row: two publishes of the same post run one after the
@@ -344,7 +399,18 @@ export class PostsService {
           update: { orgId: target.accountId, authorId: userId },
         });
       }
-      return { post: toView(published), charged: true };
+      // "Notify my students": the confirmed associations of the institution
+      // hear about it (a durable job, enqueued only with the publish itself).
+      const notifyingStudents = target.accountType === 'institution' && Boolean(options.notifyStudents);
+      if (notifyingStudents) {
+        const types = options.notifyStudents?.types ?? [];
+        await tx.institutionFanoutJob.upsert({
+          where: { postId },
+          create: { postId, institutionId: target.accountId, authorId: userId, types },
+          update: {},
+        });
+      }
+      return { post: toView(published), charged: true, notifyingStudents };
     });
 
     // After the commit, never inside it: a person is only told about a publish
@@ -356,6 +422,7 @@ export class PostsService {
       this.alerts?.onPublished(postId);
       // Followers of an organisation hear when it publishes (fire and forget, durable job is the safety net).
       this.followFanout?.onPublished(postId);
+      if (result.notifyingStudents) this.studentFanout?.onPublished(postId);
     }
     return result;
   }

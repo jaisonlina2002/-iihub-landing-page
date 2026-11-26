@@ -10,6 +10,7 @@ import {
   type PostComment,
 } from "@/features/feed/api/engagement";
 import { formatDateTime } from "@/shared/utils/preferences";
+import VerifiedTick from "@/shared/ui/VerifiedTick";
 
 /**
  * The replies under one top-level review: a "Reply" action, a "View N
@@ -136,7 +137,10 @@ export default function ReplyThread({
               {(replies ?? []).map((r) => (
                 <li key={r.id} className={`flex flex-col gap-1 rounded-lg bg-white ${compact ? "p-2" : "p-2.5"}`}>
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`truncate font-bold text-[#0b1c30] ${small}`}>{r.mine ? "You" : r.author.displayName}</span>
+                    <span className="flex min-w-0 items-center gap-1">
+                      <span className={`truncate font-bold text-[#0b1c30] ${small}`}>{r.mine ? "You" : r.author.displayName}</span>
+                      {r.author.verified ? <VerifiedTick /> : null}
+                    </span>
                     <span className="flex shrink-0 items-center gap-2">
                       <time dateTime={r.createdAt} className={`${small} text-[#565e74]`}>
                         {formatDateTime(r.createdAt)}

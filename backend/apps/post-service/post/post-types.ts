@@ -1,5 +1,6 @@
 /**
- * The 16 universal post types (Master Development Document 3.1.2) as the
+ * The 16 universal post types (Master Development Document 3.1.2), plus the
+ * institutions' announcement, as the
  * stable codes the database CHECK constraint allows. Display labels belong to
  * the catalog (PST-02); this list is only what a draft or publish request may
  * name, so a typo is a 400 here instead of a constraint error later.
@@ -21,9 +22,18 @@ export const POST_TYPE_CODES = [
   'challenge_competition',
   'funding_opportunity',
   'lab_resource',
+  // Institution Workspace step 4: institutions only (INSTITUTION_ONLY_POST_TYPES).
+  'announcement',
 ] as const;
 
 export type PostTypeCode = (typeof POST_TYPE_CODES)[number];
+
+/** Types only an institution account may post; the service refuses them from anyone else. */
+export const INSTITUTION_ONLY_POST_TYPES: readonly PostTypeCode[] = ['announcement'];
+
+export function postTypeAllowedFor(postType: string, accountType: string): boolean {
+  return !INSTITUTION_ONLY_POST_TYPES.includes(postType as PostTypeCode) || accountType === 'institution';
+}
 
 /** Fields a post needs before it can be published. A draft may be empty. */
 export type PublishField = 'title' | 'body';

@@ -1,15 +1,11 @@
 import {
-  DUPLICATE_DOMAIN_MESSAGE,
-  FREE_MAIL_DOMAINS,
+  DUPLICATE_EMAIL_MESSAGE,
   ORGANISATION_TYPES,
-  WORK_EMAIL_MESSAGE,
   WRONG_PORTAL_MESSAGE,
   ACCOUNT_LOCKED_MESSAGE,
   NETWORK_ERROR_MESSAGE,
   GENERIC_ORG_LOGIN_ERROR,
   extractEmailDomain,
-  isFreeMailDomain,
-  isDuplicateDomainError,
   normaliseWebsite,
   sanitizeOrgLoginError,
   sanitizeOrgSignupError,
@@ -22,7 +18,7 @@ import {
   validateOrganisationName,
   validateOrganisationType,
   validateWebsite,
-  validateWorkEmail,
+  validateOrgEmail,
   type OrgSignupValues,
 } from '@shared/validation/org';
 
@@ -41,59 +37,30 @@ const validSignup = (): OrgSignupValues => ({
 });
 
 /* ======================================================================= *
- * Free-mail domain block - the rule the whole track turns on
+ * Open sign-up: any valid email may register an organisation
  * ======================================================================= */
 
-describe('free-mail domain block', () => {
-  test('every listed provider is actually blocked', () => {
-    // Guards the list itself: a typo'd entry would silently stop blocking.
-    for (const domain of FREE_MAIL_DOMAINS) {
-      expect(isFreeMailDomain(`someone@${domain}`)).toBe(true);
+describe('organisation email (open sign-up)', () => {
+  test('a free mailbox is accepted like any other address', () => {
+    for (const email of ['priya@gmail.com', 'PRIYA@YAHOO.COM', 'priya@outlook.com', 'tester@yopmail.com']) {
+      expect(validateOrgEmail(email)).toBeUndefined();
     }
   });
 
-  test('rejects the three a person types by reflex', () => {
-    expect(validateWorkEmail('priya@gmail.com')).toBe(WORK_EMAIL_MESSAGE);
-    expect(validateWorkEmail('priya@yahoo.com')).toBe(WORK_EMAIL_MESSAGE);
-    expect(validateWorkEmail('priya@outlook.com')).toBe(WORK_EMAIL_MESSAGE);
+  test('work and institution emails pass', () => {
+    expect(validateOrgEmail('priya@acmeinnovations.in')).toBeUndefined();
+    expect(validateOrgEmail('admin@iitb.ac.in')).toBeUndefined();
+    expect(validateOrgEmail('hr@corp.example.co.uk')).toBeUndefined();
   });
 
-  test('matching is case-insensitive', () => {
-    expect(isFreeMailDomain('PRIYA@GMAIL.COM')).toBe(true);
-    expect(isFreeMailDomain('Priya@Gmail.Com')).toBe(true);
-    expect(validateWorkEmail('PRIYA@YAHOO.COM')).toBe(WORK_EMAIL_MESSAGE);
-  });
-
-  test('subdomains of a listed domain are blocked too', () => {
-    expect(isFreeMailDomain('a@mail.googlemail.com')).toBe(true);
-    expect(isFreeMailDomain('a@yahoo.co.in')).toBe(true);
-  });
-
-  test('a lookalike company domain is NOT blocked', () => {
-    // The suffix test is anchored on a dot, so this must not match gmail.com.
-    expect(isFreeMailDomain('admin@notgmail.com')).toBe(false);
-    expect(isFreeMailDomain('admin@mygmail.com')).toBe(false);
-    expect(isFreeMailDomain('admin@gmail.co')).toBe(false);
-    expect(isFreeMailDomain('admin@yahootoo.com')).toBe(false);
-  });
-
-  test('work emails pass', () => {
-    expect(validateWorkEmail('priya@acmeinnovations.in')).toBeUndefined();
-    expect(validateWorkEmail('admin@iitb.ac.in')).toBeUndefined();
-    expect(validateWorkEmail('hr@corp.example.co.uk')).toBeUndefined();
-  });
-
-  test('a malformed address is called malformed, not free mail', () => {
-    // Format is checked first, so we never accuse a typo of being Gmail.
-    expect(validateWorkEmail('not-an-email')).toBe(
-      'Enter a valid email address.'
-    );
-    expect(validateWorkEmail('priya@gmail')).not.toBe(WORK_EMAIL_MESSAGE);
+  test('a malformed address is called malformed', () => {
+    expect(validateOrgEmail('not-an-email')).toBe('Enter a valid email address.');
+    expect(validateOrgEmail('priya@')).toBe('Enter a valid email address.');
   });
 
   test('the field is required', () => {
-    expect(validateWorkEmail('')).toBe('Official work email is required.');
-    expect(validateWorkEmail('   ')).toBe('Official work email is required.');
+    expect(validateOrgEmail('')).toBe('Email is required.');
+    expect(validateOrgEmail('   ')).toBe('Email is required.');
   });
 });
 
@@ -161,7 +128,7 @@ describe('validateOrgSignup - required fields', () => {
       ],
       ['contactPersonName', '9', 'That name looks too short.', ['contactPersonName']],
       ['designation', '', 'Designation is required.', ['designation']],
-      ['workEmail', 'x@gmail.com', WORK_EMAIL_MESSAGE, ['workEmail']],
+      ['workEmail', 'not-an-email', 'Enter a valid email address.', ['workEmail']],
       ['mobile', '12345', 'Enter a 10-digit mobile number.', ['mobile']],
       [
         'website',
@@ -367,26 +334,19 @@ describe('validateOrgIdentifier', () => {
  * ======================================================================= */
 
 describe('sanitizeOrgSignupError', () => {
-  test('a 409 is told apart by its reason: mobile, email, or (default) domain', () => {
+  test('a 409 is told apart by its reason: mobile, or (default) email', () => {
     expect(sanitizeOrgSignupError({ status: 409, conflict: 'mobile' })).toBe(
       'An account with this mobile number already exists. Use a different mobile number.',
     );
-    expect(sanitizeOrgSignupError({ status: 409, conflict: 'email' })).toBe(
-      'An account with this email already exists. Sign in instead, or use a different work email.',
-    );
-    expect(sanitizeOrgSignupError({ status: 409, conflict: 'domain' })).toBe(DUPLICATE_DOMAIN_MESSAGE);
+    expect(sanitizeOrgSignupError({ status: 409, conflict: 'email' })).toBe(DUPLICATE_EMAIL_MESSAGE);
+    // Open sign-up: domains are not unique, so a 409 is never about a domain.
+    expect(sanitizeOrgSignupError({ status: 409 })).toBe(DUPLICATE_EMAIL_MESSAGE);
   });
 
-  test('409 is the duplicate-domain refusal', () => {
-    expect(sanitizeOrgSignupError({ status: 409 })).toBe(DUPLICATE_DOMAIN_MESSAGE);
-    expect(isDuplicateDomainError({ status: 409 })).toBe(true);
-  });
-
-  test('a network failure never blames the domain', () => {
+  test('a network failure is a network failure', () => {
     expect(sanitizeOrgSignupError(new Error('ECONNREFUSED 127.0.0.1:4000'))).toBe(
       NETWORK_ERROR_MESSAGE
     );
-    expect(isDuplicateDomainError(new Error('boom'))).toBe(false);
   });
 
   test('400 and 422 ask the user to check the details', () => {
@@ -407,7 +367,7 @@ describe('sanitizeOrgSignupError', () => {
 
   test('reads a nested axios-style response status', () => {
     expect(sanitizeOrgSignupError({ response: { status: 409 } })).toBe(
-      DUPLICATE_DOMAIN_MESSAGE
+      DUPLICATE_EMAIL_MESSAGE
     );
   });
 });
@@ -466,36 +426,3 @@ function emptySignup(): OrgSignupValues {
     terms: false,
   };
 }
-
-describe('test mailbox domains (dev and staging builds only)', () => {
-  const original = { ...process.env };
-  afterEach(() => {
-    for (const key of ['NEXT_PUBLIC_TEST_EMAIL_DOMAINS', 'NEXT_PUBLIC_APP_ENV'] as const) {
-      if (original[key] === undefined) delete process.env[key];
-      else process.env[key] = original[key];
-    }
-  });
-
-  it('refuses yopmail when nothing is configured, as in production builds', () => {
-    delete process.env.NEXT_PUBLIC_TEST_EMAIL_DOMAINS;
-    expect(isFreeMailDomain('tester@yopmail.com')).toBe(true);
-    expect(validateWorkEmail('tester@yopmail.com')).toBe(WORK_EMAIL_MESSAGE);
-  });
-
-  it('lets a configured test domain through, and nothing else', () => {
-    process.env.NEXT_PUBLIC_TEST_EMAIL_DOMAINS = ' YopMail.com , ';
-    delete process.env.NEXT_PUBLIC_APP_ENV;
-
-    expect(isFreeMailDomain('tester@yopmail.com')).toBe(false);
-    expect(validateWorkEmail('tester@yopmail.com')).toBeUndefined();
-    expect(isFreeMailDomain('tester@mailinator.com')).toBe(true);
-    expect(isFreeMailDomain('tester@gmail.com')).toBe(true);
-    expect(isFreeMailDomain('tester@evil.yopmail.com')).toBe(true);
-  });
-
-  it('is ignored when the build says production', () => {
-    process.env.NEXT_PUBLIC_TEST_EMAIL_DOMAINS = 'yopmail.com';
-    process.env.NEXT_PUBLIC_APP_ENV = 'production';
-    expect(isFreeMailDomain('tester@yopmail.com')).toBe(true);
-  });
-});

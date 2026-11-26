@@ -1,14 +1,13 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { OrgSessionContext } from '@/features/organization/components/org-session';
 import DepartmentsPage from './page';
 import {
   AcademicError,
   createDepartment,
-  deleteDepartment,
   listAcademic,
-  updateDepartment,
   type AcademicLists,
+  type CourseRecord,
   type DepartmentRecord,
 } from '@/features/organization/api/academic';
 
@@ -19,22 +18,22 @@ jest.mock('next/navigation', () => ({
 
 jest.mock('@/features/organization/api/academic', () => {
   const actual = jest.requireActual('@/features/organization/api/academic');
-  return {
-    ...actual,
-    listAcademic: jest.fn(),
-    createDepartment: jest.fn(),
-    updateDepartment: jest.fn(),
-    deleteDepartment: jest.fn(),
-  };
+  return { ...actual, listAcademic: jest.fn(), createDepartment: jest.fn() };
 });
 
 const mockedList = listAcademic as jest.MockedFunction<typeof listAcademic>;
 const mockedCreate = createDepartment as jest.MockedFunction<typeof createDepartment>;
-const mockedUpdate = updateDepartment as jest.MockedFunction<typeof updateDepartment>;
-const mockedDelete = deleteDepartment as jest.MockedFunction<typeof deleteDepartment>;
 
 const dept = (id: string, code: string, name: string): DepartmentRecord => ({ id, code, name });
-const lists = (departments: DepartmentRecord[]): AcademicLists => ({ departments, courses: [] });
+const course = (id: string, name: string, departmentId: string | null, level: CourseRecord['level'] = 'ug'): CourseRecord => ({
+  id,
+  name,
+  type: 'degree',
+  duration: '3 years',
+  level,
+  departmentId,
+});
+const lists = (departments: DepartmentRecord[], courses: CourseRecord[] = []): AcademicLists => ({ departments, courses });
 
 const renderPage = (kind: 'institution' | 'organization' | undefined, status: 'ready' | 'loading' = 'ready') =>
   render(
@@ -48,91 +47,72 @@ beforeEach(() => {
   mockedList.mockResolvedValue(lists([]));
 });
 
-describe('Departments page (institutions only)', () => {
+describe('Departments & courses (institutions only)', () => {
   it('shows a locked card for an organisation and never calls the API', async () => {
     renderPage('organization');
-
     expect(await screen.findByRole('heading', { name: 'Institutions only' })).toBeInTheDocument();
     expect(mockedList).not.toHaveBeenCalled();
-    expect(screen.getAllByRole('link', { name: 'Dashboard' }).some((l) => l.getAttribute('href') === '/org/dashboard')).toBe(true);
   });
 
-  it('lists departments with their codes and the 50-cap count', async () => {
-    mockedList.mockResolvedValue(lists([dept('d1', 'CSE', 'Computer Science and Engineering'), dept('d2', 'ME', 'Mechanical Engineering')]));
+  it('shows departments as cards with their course counts, previews and links', async () => {
+    mockedList.mockResolvedValue(
+      lists(
+        [dept('d1', 'CS', 'Computer Science'), dept('d2', 'MECH', 'Mechanical Engineering')],
+        [
+          course('c1', 'B.Sc. Computer Science', 'd1'),
+          course('c2', 'M.Sc. Computer Science', 'd1', 'pg'),
+          course('c3', 'B.Sc. CS with AI', 'd1'),
+          course('c4', 'Ph.D. Computer Science', 'd1', 'doctorate'),
+          course('c5', 'B.Com', null),
+        ],
+      ),
+    );
     renderPage('institution');
 
-    expect(await screen.findByText('Computer Science and Engineering')).toBeInTheDocument();
-    expect(screen.getByText('Mechanical Engineering')).toBeInTheDocument();
-    expect(screen.getByText('CSE')).toBeInTheDocument();
+    const grid = await screen.findByRole('list', { name: 'Departments' });
+    const cs = within(grid).getByRole('link', { name: /Computer Science/ });
+    expect(cs).toHaveAttribute('href', '/org/departments/d1');
+    expect(cs).toHaveTextContent('4 courses');
+    expect(cs).toHaveTextContent('UG 2 · PG 1 · Doctorate 1');
+    // The first three, then how many more.
+    expect(cs).toHaveTextContent('B.Sc. Computer Science · M.Sc. Computer Science · B.Sc. CS with AI · +1 more');
+
+    const mech = within(grid).getByRole('link', { name: /Mechanical Engineering/ });
+    expect(mech).toHaveTextContent('0 courses');
+    expect(mech).toHaveTextContent('No courses yet');
+
+    // A course in no department has its own card.
+    const general = within(grid).getByRole('link', { name: /Institution-wide/ });
+    expect(general).toHaveAttribute('href', '/org/departments/general');
+    expect(general).toHaveTextContent('1 course');
     expect(screen.getByText('2 of 50')).toBeInTheDocument();
   });
 
-  it('adds a department, upper-casing the code, and refreshes the list', async () => {
-    mockedList.mockResolvedValue(lists([]));
-    mockedCreate.mockResolvedValue(dept('d9', 'CSE', 'Computer Science and Engineering'));
+  it('says what to do when there are no departments', async () => {
     renderPage('institution');
+    expect(await screen.findByText(/No departments yet/)).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Departments' })).toBeNull();
+  });
 
-    fireEvent.change(await screen.findByPlaceholderText('CSE'), { target: { value: ' cse ' } });
-    fireEvent.change(screen.getByLabelText('Department name'), { target: { value: 'Computer Science and Engineering' } });
+  it('adds a department and reloads the cards', async () => {
+    mockedCreate.mockResolvedValue(dept('d9', 'ECE', 'Electronics'));
+    renderPage('institution');
+    await screen.findByText(/No departments yet/);
+    mockedList.mockResolvedValue(lists([dept('d9', 'ECE', 'Electronics')]));
+
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'ece' } });
+    fireEvent.change(screen.getByLabelText('Department name'), { target: { value: 'Electronics' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
-    await waitFor(() =>
-      expect(mockedCreate).toHaveBeenCalledWith({ code: 'CSE', name: 'Computer Science and Engineering' }),
-    );
-    // Once for the first load, once for the refresh after the add.
-    await waitFor(() => expect(mockedList).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mockedCreate).toHaveBeenCalledWith({ code: 'ECE', name: 'Electronics' }));
+    expect(await screen.findByRole('link', { name: /Electronics/ })).toHaveAttribute('href', '/org/departments/d9');
   });
 
-  it('shows the server’s 409 inline when the code is taken', async () => {
-    mockedCreate.mockRejectedValue(new AcademicError('A department with that code already exists.', 409));
+  it('shows the server message when loading fails, with a retry', async () => {
+    mockedList.mockRejectedValueOnce(new AcademicError('This page is for institution admins.', 403));
     renderPage('institution');
-
-    fireEvent.change(await screen.findByPlaceholderText('CSE'), { target: { value: 'CSE' } });
-    fireEvent.change(screen.getByLabelText('Department name'), { target: { value: 'Duplicate' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('A department with that code already exists.');
-  });
-
-  it('edits a department inline and saves through the API', async () => {
-    mockedList.mockResolvedValue(lists([dept('d1', 'CSE', 'Computer Science')]));
-    mockedUpdate.mockResolvedValue(dept('d1', 'CSE', 'Computer Science and Engineering'));
-    renderPage('institution');
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
-    fireEvent.change(screen.getByLabelText('Edit department name'), { target: { value: 'Computer Science and Engineering' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() =>
-      expect(mockedUpdate).toHaveBeenCalledWith('d1', { code: 'CSE', name: 'Computer Science and Engineering' }),
-    );
-  });
-
-  it('deletes only after a two-step confirm', async () => {
-    mockedList.mockResolvedValue(lists([dept('d1', 'CSE', 'Computer Science')]));
-    mockedDelete.mockResolvedValue(undefined);
-    renderPage('institution');
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
-    expect(mockedDelete).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm remove' }));
-    await waitFor(() => expect(mockedDelete).toHaveBeenCalledWith('d1'));
-  });
-
-  it('names an empty list honestly', async () => {
-    renderPage('institution');
-
-    expect(await screen.findByText('No departments yet. Add the first one above.')).toBeInTheDocument();
-  });
-
-  it('shows a load failure with a retry', async () => {
-    mockedList.mockRejectedValueOnce(new AcademicError('Cannot reach the server. Check your connection.', undefined));
-    renderPage('institution');
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Cannot reach the server');
-    mockedList.mockResolvedValueOnce(lists([]));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This page is for institution admins.');
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText('No departments yet. Add the first one above.')).toBeInTheDocument();
+    expect(await screen.findByText(/No departments yet/)).toBeInTheDocument();
   });
 });

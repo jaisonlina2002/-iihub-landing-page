@@ -19,6 +19,8 @@ export interface PostRecord {
   details: PostDetails;
   /** Sent back as `expectedVersion` when editing, so a stale save is refused. */
   version: number;
+  /** 'public', or 'institution' (an institution's members and associated people only). Older servers send none. */
+  audience?: 'public' | 'institution' | string;
   publishedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -123,11 +125,14 @@ export interface PublishedPostRecord extends PostRecord {
  * The account's own published posts, newest first, paged like listDrafts
  * (`limit` capped at 50, `total` for the pager).
  */
-export const listPublished = (limit = 20, offset = 0) =>
+export const listPublished = (limit = 20, offset = 0, types?: readonly string[]) =>
   call<{ posts: PublishedPostRecord[]; total: number }>(
     'GET',
-    `/api/posts/published?limit=${limit}&offset=${offset}`,
+    `/api/posts/published?limit=${limit}&offset=${offset}${types && types.length > 0 ? `&types=${types.join(',')}` : ''}`,
   );
+
+/** The post types an institution's "Projects" are. */
+export const PROJECT_POST_TYPES = ['ug_stem_project', 'pg_project', 'thesis', 'research_paper'] as const;
 
 export const discardDraft = async (id: string) => {
   await call<null>('DELETE', `/api/posts/${id}`);

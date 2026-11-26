@@ -38,7 +38,7 @@ const me = {
 const mockUseMe = jest.fn<{ me: typeof me | null; error: string | null }, []>(() => ({ me, error: null }));
 jest.mock('../../../shared/session/useMe', () => ({ useMe: () => mockUseMe() }));
 jest.mock('@/features/identity/components/account/AccountSections', () => ({
-  useAccountDetails: () => ({ fullName: 'Abhishek Patel', emailVerified: true }),
+  useAccountDetails: () => ({ fullName: 'Abhishek Patel', emailVerified: true, verified: true }),
   ResumeCard: () => <section aria-label="Resume">resume card</section>,
 }));
 const mockFetchActivity = jest.fn();

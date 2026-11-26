@@ -68,12 +68,6 @@ export interface OrgLoginPayload {
   password: string;
 }
 
-/** `GET /api/auth/org/domain-status?domain=` - the duplicate-domain probe. */
-export interface OrgDomainStatus {
-  /** True when another organisation already owns this domain. */
-  registered: boolean;
-}
-
 /** The body every organisation endpoint answers with today. */
 export interface OrgApiResponse {
   message: string;
@@ -102,7 +96,7 @@ export class OrgApiError extends Error {
 }
 
 /**
- * Sorts a 409 into one of three fixed reasons. Only the kind is taken from
+ * Sorts a 409 into one of two fixed reasons. Only the kind is taken from
  * the body, by keyword; the server's own text is never shown or kept.
  */
 async function readConflict(response: Response): Promise<OrgConflict> {
@@ -110,20 +104,17 @@ async function readConflict(response: Response): Promise<OrgConflict> {
     const body: unknown = await response.clone().json();
     const raw = (body as { message?: unknown }).message;
     const text = (Array.isArray(raw) ? raw.join(' ') : String(raw ?? '')).toLowerCase();
-    if (text.includes('domain')) return 'domain';
     if (text.includes('mobile') || text.includes('phone')) return 'mobile';
-    if (text.includes('email')) return 'email';
   } catch {
-    // Unreadable body: fall through to the long-standing default.
+    // Unreadable body: fall through to the default.
   }
-  return 'domain';
+  return 'email';
 }
 
 /** The only paths this module is allowed to call. */
 const ORG_ROUTES = {
   register: '/api/auth/org/register',
   login: '/api/auth/org/login',
-  domainStatus: '/api/auth/org/domain-status',
 } as const;
 
 type OrgRoute = keyof typeof ORG_ROUTES;
@@ -243,37 +234,4 @@ export async function loginOrganisation(
   }
 
   return readBody(response);
-}
-
-/**
- * Asks whether a domain is already claimed - `GET /api/auth/org/domain-status`.
- *
- * Used for a friendly early warning while the person types, NOT as the
- * authority: only the register call's `409` may refuse them. A probe can be
- * stale or unreachable, and refusing on it alone would either block a real
- * organisation or wave a duplicate through.
- */
-export async function getOrgDomainStatus(
-  domain: string
-): Promise<OrgDomainStatus> {
-  const url = `${buildOrgUrl('domainStatus')}?domain=${encodeURIComponent(domain)}`;
-
-  let response: Response;
-
-  try {
-    response = await fetch(url, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      credentials: 'include',
-    });
-  } catch {
-    // A probe that cannot be reached is "unknown", never "taken".
-    return { registered: false };
-  }
-
-  if (!response.ok) return { registered: false };
-
-  const body = await readBody(response);
-
-  return { registered: body.registered === true };
 }

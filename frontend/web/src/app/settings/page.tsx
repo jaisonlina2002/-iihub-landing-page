@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  ArrowUpRight, Bell, Coins, Download, Eye, FileText, IdCard, LifeBuoy, MonitorSmartphone,
+  ArrowUpRight, Bell, Coins, Download, Eye, FileText, IdCard, LifeBuoy, Mail, MonitorSmartphone,
   ScrollText, ShieldCheck, SlidersHorizontal, Trash2, TriangleAlert, Lock, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -16,6 +16,7 @@ import { openProfilePanel } from "@/features/profile/components/profileEvents";
 import { useMe } from "@/shared/session/useMe";
 import AccountDetailsTiles from "@/features/identity/components/settings/AccountDetailsTiles";
 import DeleteAccountCard from "@/features/identity/components/settings/DeleteAccountCard";
+import EmailsCard from "@/features/identity/components/settings/EmailsCard";
 import NotificationPreferencesCard from "@/features/notification/components/NotificationPreferencesCard";
 import SettingsOverview from "@/features/identity/components/settings/SettingsOverview";
 import { formatDate, formatSize } from "@/features/identity/components/settings/format";
@@ -47,6 +48,7 @@ const NAV: readonly {
   state?: "soon" | "danger" | "link";
 }[] = [
   { id: "account-details", label: "Account Details", Icon: IdCard },
+  { id: "emails", label: "Emails", Icon: Mail },
   { id: "privacy-visibility", label: "Privacy & Visibility", Icon: Lock },
   { id: "password-security", label: "Password & Security", Icon: ShieldCheck },
   { id: "resume-portfolio", label: "Resume & Portfolio", Icon: FileText },
@@ -204,6 +206,16 @@ export default function SettingsPage() {
               text="Your name, email and mobile number. Changing the email or mobile is confirmed with a code."
             >
               <AccountDetailsTiles details={details} />
+            </SettingsCard>
+
+            <SettingsCard
+              id="emails"
+              Icon={Mail}
+              tile="bg-[#dcf5e3] text-[#128807]"
+              title="Emails"
+              text="Your sign-in email and any others you add. Verify an institution or work email to get the verified ✓ badge."
+            >
+              <EmailsCard />
             </SettingsCard>
 
             <SettingsCard

@@ -4,6 +4,8 @@ import { hash } from 'bcryptjs';
 import { AuditService } from '../../../../libs/audit/audit.service';
 import { Prisma } from '../../../../libs/database/generated/prisma/client';
 import { OtpService } from '../../otp/otp.service';
+import { DomainVerificationService } from '../../emails/domain-verification.service';
+import { emailProvedAsSecondary } from '../../emails/email-ownership';
 import { PrismaService } from '../../../../libs/database/postgres/prisma.service';
 import { grantSignupCredits } from '../../../feed-service/posts/signup-credits';
 import { EventOutboxService } from '../../../../libs/events/event-outbox.service';
@@ -96,12 +98,17 @@ export class RegistrationService {
     private readonly audit: AuditService,
     private readonly otp: OtpService,
     @Optional() private readonly events?: EventOutboxService,
+    @Optional() private readonly badges?: DomainVerificationService,
   ) {}
 
   async register(
     dto: RegisterDto,
     context: RequestContext = {},
   ): Promise<RegistrationResult> {
+    // An address someone has proved as their secondary email is taken.
+    if (await emailProvedAsSecondary(this.prisma, dto.email)) {
+      throw new ConflictException(REGISTRATION_MESSAGES.DUPLICATE_EMAIL);
+    }
     const passwordHash = await hash(dto.password, BCRYPT_COST);
     const phone = `${INDIA_COUNTRY_CODE}${dto.mobile}`;
     const fullName = composeFullName(dto.firstName, dto.lastName);
@@ -283,6 +290,8 @@ export class RegistrationService {
       );
     });
 
+    // The code proved the address: on a work domain it earns the tick.
+    await this.badges?.evaluate(user.id, 'email_verified');
     return { ...result, accountState: ACCOUNT_STATES.ACTIVE };
   }
 

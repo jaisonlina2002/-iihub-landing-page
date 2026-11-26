@@ -18,6 +18,8 @@ export interface PersonOnPage {
   fullName: string;
   username: string;
   avatarUrl: string | null;
+  /** The person's verified work-email tick (set by the server only). */
+  verified?: boolean;
   relation: 'employee' | 'student';
   title: string | null;
   current: boolean;

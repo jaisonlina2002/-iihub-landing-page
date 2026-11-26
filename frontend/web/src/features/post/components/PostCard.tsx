@@ -17,8 +17,9 @@ import FollowButton from "@/features/relationship/components/FollowButton";
 import ConnectButton from "@/features/relationship/components/ConnectButton";
 import MessageButton from "@/features/messaging/components/MessageButton";
 import PostMedia from "./PostMedia";
-import { ArrowRight, BadgeCheck, CalendarDays, ChevronDown, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Timer, Users } from "lucide-react";
 import { formatDate } from "@/shared/utils/preferences";
+import { ArrowRight, CalendarDays, ChevronDown, CircleCheck, Coins, Cpu, Globe, Heart, Lock, Megaphone, Timer, Users } from "lucide-react";
+import VerifiedTick from "@/shared/ui/VerifiedTick";
 
 /**
  * One published post, drawn like the Stitch "Vibrant Bharat Tech" feed:
@@ -369,20 +370,43 @@ export default function PostCard({
 
   const avatarShape = look.square ? "rounded-xl" : "rounded-full";
   // Two different facts, never conflated:
-  //   isEntity   - the poster is an organisation/institution
-  //   isVerified - the platform verified THAT body (drives the tick, the
-  //                "Domain verified" badge, and the pill's second home in the
-  //                chips row when the badge took the top-right slot)
+  //   isVerified     - the author has the tick: for a person, a proved work or
+  //                    institution email; for an organisation/institution,
+  //                    the platform verified that body
+  //   entityVerified - a verified organisation/institution, which also drives
+  //                    the "Domain verified" badge and the pill's second home
+  //                    in the chips row when the badge took the top-right slot
   // An unverified organisation is still an organisation, but it gets no tick.
   const isVerified = post.author.verified;
+  const entityVerified = isVerified && post.accountType !== "individual";
   // The body's own picture: a logo for an entity, a person's avatar otherwise.
   const authorPicture = post.author.logoUrl ?? post.author.avatarUrl;
+  // An institution's official communication: a violet edge and a labelled strip.
+  const isAnnouncement = post.postType === "announcement";
 
   return (
     <article
       data-testid="feed-post"
-      className="relative flex flex-col overflow-hidden rounded-2xl border border-line-strong bg-white shadow-card transition hover:border-[#b8b3ff] hover:shadow-[0_4px_20px_rgba(53,37,205,0.10)] focus-within:ring-2 focus-within:ring-[#4f46e5]/25"
+      data-announcement={isAnnouncement ? "true" : undefined}
+      className={`relative flex flex-col overflow-hidden rounded-2xl border border-line-strong bg-white shadow-card ${isAnnouncement ? "border-l-4 border-l-violet-500" : ""} transition hover:border-[#b8b3ff] hover:shadow-[0_4px_20px_rgba(53,37,205,0.10)] focus-within:ring-2 focus-within:ring-[#4f46e5]/25`}
     >
+      {isAnnouncement || post.audience === "institution" ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-violet-50 px-5 py-1.5 text-xs font-bold uppercase tracking-wide text-violet-800 sm:px-6">
+          {isAnnouncement ? (
+            <span className="inline-flex items-center gap-1.5">
+              <Megaphone className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+              Announcement
+            </span>
+          ) : null}
+          {post.audience === "institution" ? (
+            // Only this institution's people can see it; the badge says so to them.
+            <span className="inline-flex items-center gap-1.5" data-testid="institution-only">
+              <Lock className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+              Institution-only
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       <div className="flex flex-col gap-3.5 p-5 sm:p-6">
         {/* Header: Author info, verified status & Domain/Status badges */}
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -419,9 +443,7 @@ export default function PostCard({
                   {post.author.displayName}
                 </button>
                 {isVerified ? (
-                  <span title="Verified Entity" aria-label="Verified Entity">
-                    <BadgeCheck className="h-[17px] w-[17px] shrink-0 text-[#128807]" strokeWidth={1.9} aria-hidden="true" />
-                  </span>
+                  <VerifiedTick size="md" title={entityVerified ? "Verified organisation" : "Verified work email"} />
                 ) : null}
               </div>
               <span className="flex min-w-0 items-center text-xs text-muted">
@@ -458,7 +480,7 @@ export default function PostCard({
                 }
               />
             ) : null}
-            {isVerified ? (
+            {entityVerified ? (
               <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-xs font-semibold text-[#128807]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#128807]" />
                 Domain verified
@@ -519,7 +541,7 @@ export default function PostCard({
           <span className="rounded-full bg-[#EEF2FF] text-primary border border-[#C7D2FE] px-2.5 py-0.5 text-xs font-semibold">
             {typeName}
           </span>
-          {pillText && isVerified ? (
+          {pillText && entityVerified ? (
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs ${TONE[look.pill.tone]} ${
                 look.pill.mono ? "tabular-nums font-semibold" : "font-semibold"

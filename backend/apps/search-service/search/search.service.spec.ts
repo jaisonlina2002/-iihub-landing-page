@@ -13,6 +13,8 @@ describe('SearchService (OpenSearch query rules)', () => {
     const prisma = {
       $queryRaw: (jest.fn() as any),
       user: { findUnique: (jest.fn() as any).mockResolvedValue({ dateOfBirth: new Date('1995-01-01T00:00:00.000Z') }) },
+      institutionAssociation: { findMany: (jest.fn() as any).mockResolvedValue([]) },
+      institutionMember: { findMany: (jest.fn() as any).mockResolvedValue([]) },
     } as any;
     const os = {
       isEnabled: (jest.fn() as any).mockReturnValue(true),

@@ -6,6 +6,8 @@ import { ACTIVITY_DEFAULT_LIMIT, ACTIVITY_MAX_LIMIT, ActivityService, clampActiv
 function fakePrisma(rows: unknown[]) {
   const calls: unknown[][] = [];
   const prisma = {
+    // The viewer's institution scope (post-visibility): none, so every post read here is public.
+    institutionAssociation: { findMany: async () => [] }, institutionMember: { findMany: async () => [] },
     $queryRaw: async (...args: unknown[]) => {
       calls.push(args);
       return rows;
@@ -45,7 +47,12 @@ describe('activity: the signed-in person\'s own log', () => {
     const sql = strings.join('?');
     expect(values.filter((v) => v === 'user-1')).toHaveLength(4);
     expect(values.filter((v) => v === ACTIVITY_MAX_LIMIT)).toHaveLength(5);
-    expect(values).toHaveLength(9);
+    // Plus the visibility rule (post-visibility.ts) on the three sources that can be
+    // someone else's post; with no institution in scope it is "public only", fixed SQL.
+    const rules = values.filter((v) => typeof v === 'object' && v !== null) as { strings: string[] }[];
+    expect(rules).toHaveLength(3);
+    for (const rule of rules) expect(rule.strings.join('?')).toBe("p.audience = 'public'");
+    expect(values).toHaveLength(12);
     // Every source hides what the person could no longer open, and each is ordered by time.
     expect(sql.match(/p\.status = 'published' AND p\.deleted_at IS NULL/g)).toHaveLength(4);
     expect(sql).toContain('c.deleted_at IS NULL');
@@ -56,6 +63,8 @@ describe('activity: the signed-in person\'s own log', () => {
     const at = new Date('2026-11-01T08:00:00Z');
     const asked: unknown[] = [];
     const prisma = {
+    // The viewer's institution scope (post-visibility): none, so every post read here is public.
+    institutionAssociation: { findMany: async () => [] }, institutionMember: { findMany: async () => [] },
       post: {
         findMany: async (args: unknown) => {
           asked.push(args);

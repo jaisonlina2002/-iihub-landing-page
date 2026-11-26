@@ -9,6 +9,7 @@ import { OrgProfileError, getOrgProfile, type OrgProfileView } from '@/features/
 import { displayMessage } from '@shared/api/user-message';
 import { orgPreview } from '@/features/organization/preview';
 import { orgStatus } from '@/features/organization/status';
+import PatentStatsForm from '@/features/organization/components/academic/PatentStats';
 
 /**
  * The organisation profile inside the workspace: everything saved through
@@ -226,6 +227,9 @@ export default function OrgProfilePage() {
           </Field>
         </Section>
       </div>
+
+      {/* Institutions report their patent figures here; the dashboard shows them. */}
+      {isOrg ? null : <PatentStatsForm />}
 
       <p className="text-xs text-slate-500">
         Logo upload, registration number, country and a contact phone number are not part of the profile yet.

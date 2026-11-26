@@ -348,6 +348,7 @@ describeStack('Organisation dashboard (HTTP)', () => {
       trend: expect.any(Array),
       applications: { total: 0, pending: 0 },
       people: { current: 0, past: 0 },
+      associations: null,
       week: { current: empty, previous: empty },
       topPosts: [],
       credits: { balance: 0, recent: [] },
@@ -375,6 +376,7 @@ describeStack('Organisation dashboard (HTTP)', () => {
       posts: { published: 0, drafts: 1 },
       followers: null,
       people: { current: 0, past: 0 },
+      associations: { active: 0, pending: 0 },
     });
   });
 

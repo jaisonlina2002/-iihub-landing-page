@@ -26,6 +26,7 @@ import { postTypeLabel } from '@/features/post/types';
 import { formatDate } from '@/shared/utils/preferences';
 import { initialsOf } from '@/shared/utils/text';
 import { ListSkeleton, SearchResultsSkeleton, SearchRouteSkeleton } from '@/shared/layout/PageSkeletons';
+import VerifiedTick from '@/shared/ui/VerifiedTick';
 
 /**
  * Search, served by the identity service (GET /api/search): people, posts and
@@ -69,7 +70,10 @@ function PersonRow({ person }: { person: PersonHit }) {
           </span>
         )}
         <span className="min-w-0 pt-0.5">
-          <span className="block break-words text-[15px] font-semibold text-ink group-hover:underline">{person.fullName}</span>
+          <span className="flex items-center gap-1">
+            <span className="break-words text-[15px] font-semibold text-ink group-hover:underline">{person.fullName}</span>
+            {person.verified ? <VerifiedTick /> : null}
+          </span>
           {person.personas.length > 0 ? (
             <span className="block text-[13px] text-ink">{person.personas.map((role) => personaMeta(role).label).join(' · ')}</span>
           ) : null}

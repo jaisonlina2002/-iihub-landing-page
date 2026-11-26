@@ -8,6 +8,8 @@ import OrgWorkspace from '@/features/organization/components/OrgWorkspace';
 import { SkeletonLine, SkeletonRegion } from '@/shared/ui/Skeleton';
 import { personLine } from '@/features/organization/components/PeopleTab';
 import { fetchMyPagePeople, removePagePerson, type AdminPerson, type PageKind } from '@/features/organization/api/affiliations';
+import { errorStatus } from '@/shared/api-client/client';
+import VerifiedTick from '@/shared/ui/VerifiedTick';
 
 const card = 'rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
 const focus =
@@ -43,9 +45,9 @@ export default function OrgPeoplePage() {
         setPeople((current) => (after ? [...current, ...data.people] : data.people));
         setCursor(data.nextCursor);
       })
-      .catch((e: { response?: { status?: number } }) =>
+      .catch((e: unknown) =>
         setError(
-          e?.response?.status === 401 || e?.response?.status === 403
+          errorStatus(e) === 401 || errorStatus(e) === 403
             ? 'Please sign in to your organisation account.'
             : 'People could not be loaded. Please try again.',
         ),
@@ -149,13 +151,16 @@ export default function OrgPeoplePage() {
               {people.map((person) => (
                 <li key={person.userId} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div className="min-w-0">
-                    {person.username ? (
-                      <Link href={`/profile/${encodeURIComponent(person.username)}`} className={`text-sm font-semibold text-slate-900 hover:underline ${focus}`}>
-                        {person.fullName}
-                      </Link>
-                    ) : (
-                      <p className="text-sm font-semibold text-slate-900">{person.fullName}</p>
-                    )}
+                    <span className="flex items-center gap-1">
+                      {person.username ? (
+                        <Link href={`/profile/${encodeURIComponent(person.username)}`} className={`text-sm font-semibold text-slate-900 hover:underline ${focus}`}>
+                          {person.fullName}
+                        </Link>
+                      ) : (
+                        <span className="text-sm font-semibold text-slate-900">{person.fullName}</span>
+                      )}
+                      {person.verified ? <VerifiedTick /> : null}
+                    </span>
                     <p className="text-xs text-slate-600">{personLine(person, kind)}</p>
                   </div>
                   {confirming === person.userId ? (
