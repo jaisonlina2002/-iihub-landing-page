@@ -27,7 +27,8 @@ export interface StorageConfig {
  * Where post documents live under the media root (docs/architecture/media):
  *   documents/post-documents/<ab>/<cd>/<key>   scanned clean
  *   system/ingest/documents/<key>              waiting for the scan
- *   system/ingest/infected/<key>               failed the scan
+ *   system/infected/<category>/<key>           ClamAV found malware: kept 60 days as evidence
+ *                                              (libs/storage/quarantine.ts)
  * system/ is owner-only and never served: the proxy mounts only the images'
  * display/ folders. Keeping ingest/ on the same disk as documents/ makes the
  * move after the scan a rename, and waiting files survive restarts.
@@ -35,14 +36,14 @@ export interface StorageConfig {
 export const POST_DOCUMENT_AREA_DIRS = {
   quarantine: 'system/ingest/documents',
   clean: 'documents/post-documents',
-  infected: 'system/ingest/infected',
+  infected: 'system/infected/post-documents',
 } as const;
 
 /** Organisation logo files uploaded on the org settings page, same rules. */
 export const LOGO_FILE_AREA_DIRS = {
   quarantine: 'system/ingest/logo-files',
   clean: 'documents/org-logo-files',
-  infected: 'system/ingest/infected',
+  infected: 'system/infected/org-logo-files',
 } as const;
 
 /** Injection token for the organisation logo files' storage. */

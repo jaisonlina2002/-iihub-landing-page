@@ -10,10 +10,11 @@ Saving and reading uploaded files (local disk in development, object storage in 
 | `local-object-storage.ts` | `LocalObjectStorage`: `ensureLayout()`, `put()`, `move()`, `exists()`, `read()`, `remove()`... |
 | `malware-scanner.ts` | `UnavailableMalwareScanner`: `scan()` |
 | `object-storage.ts` | `InvalidStorageKeyError`: `put()`, `move()`, `exists()`, `read()`, `remove()`, `list()`... |
-| `scan-queue.ts` | Shared rules for resume/logo scans: `claimDueScans()` (SKIP LOCKED + lease), `retryDelayMs()`, three days of retries then `stalled` (never `failed` for an outage); infected, failed and stalled kept 30 days. |
+| `quarantine.ts` | Infected-file evidence and retention for every scanned upload: `INFECTED_RETENTION_DAYS` (60), `infectedColumns()` (SHA-256, detection, scanner version, hold date), `sha256OfStream()`, and the backup pause `backupActive()` (`media:maintenance:backup_active`). |
+| `scan-queue.ts` | Shared rules for resume/logo scans: `claimDueScans()` (SKIP LOCKED + lease), `retryDelayMs()`, three days of retries then `stalled` (never `failed` for an outage); failed and stalled kept 30 days, infected 60 (`quarantine.ts`). |
 | `storage.module.ts` | Wires this module together (NestJS): its controllers, services and imports. |
 
-Tests: 3 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
+Tests: 4 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 
 
 ## Shared scan queue (2026-11-25)

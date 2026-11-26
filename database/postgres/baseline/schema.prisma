@@ -402,6 +402,13 @@ model OrgLogo {
   scanAttempts Int       @default(0) @map("scan_attempts") @db.SmallInt
   nextScanAt   DateTime  @default(now()) @map("next_scan_at") @db.Timestamptz
   scannedAt    DateTime? @map("scanned_at") @db.Timestamptz
+  // Infected-file evidence and the 60-day hold (migration 20261126150000_media_infected_evidence).
+  sha256            String?   @db.Char(64)
+  sha256Status      String?   @map("sha256_status") @db.VarChar(24)
+  scanEngine        String?   @map("scan_engine") @db.VarChar(80)
+  scanDetection     String?   @map("scan_detection") @db.VarChar(128)
+  quarantinedUntil  DateTime? @map("quarantined_until") @db.Timestamptz
+  investigationHold Boolean   @default(false) @map("investigation_hold")
 
   uploader User @relation(fields: [uploadedBy], references: [id])
   @@unique([accountType, accountId])
@@ -454,6 +461,13 @@ model UserResume {
   scanAttempts Int       @default(0) @map("scan_attempts") @db.SmallInt
   nextScanAt   DateTime  @default(now()) @map("next_scan_at") @db.Timestamptz
   scannedAt    DateTime? @map("scanned_at") @db.Timestamptz
+  // Infected-file evidence and the 60-day hold (migration 20261126150000_media_infected_evidence).
+  sha256            String?   @db.Char(64)
+  sha256Status      String?   @map("sha256_status") @db.VarChar(24)
+  scanEngine        String?   @map("scan_engine") @db.VarChar(80)
+  scanDetection     String?   @map("scan_detection") @db.VarChar(128)
+  quarantinedUntil  DateTime? @map("quarantined_until") @db.Timestamptz
+  investigationHold Boolean   @default(false) @map("investigation_hold")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@map("user_resumes")
@@ -575,6 +589,13 @@ model PostAttachment {
   scanAttempts   Int       @default(0) @map("scan_attempts") @db.SmallInt
   nextScanAt     DateTime  @default(now()) @map("next_scan_at") @db.Timestamptz
   scannedAt      DateTime? @map("scanned_at") @db.Timestamptz
+  // Infected-file evidence and the 60-day hold (migration 20261126150000_media_infected_evidence).
+  sha256            String?   @db.Char(64)
+  sha256Status      String?   @map("sha256_status") @db.VarChar(24)
+  scanEngine        String?   @map("scan_engine") @db.VarChar(80)
+  scanDetection     String?   @map("scan_detection") @db.VarChar(128)
+  quarantinedUntil  DateTime? @map("quarantined_until") @db.Timestamptz
+  investigationHold Boolean   @default(false) @map("investigation_hold")
   /// Last scanner outage or real failure, kept out of every API response.
   lastScanError  String?   @map("last_scan_error") @db.VarChar(300)
   lastScanErrorAt DateTime? @map("last_scan_error_at") @db.Timestamptz
@@ -1107,6 +1128,14 @@ model MediaAsset {
   lockedUntil  DateTime? @map("locked_until") @db.Timestamptz
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
   processedAt  DateTime? @map("processed_at") @db.Timestamptz
+  // Integrity and infected-file evidence (migration 20261126150000_media_infected_evidence).
+  sourceSha256       String?   @map("source_sha256") @db.Char(64)
+  sourceSha256Status String?   @map("source_sha256_status") @db.VarChar(24)
+  masterSha256       String?   @map("master_sha256") @db.Char(64)
+  scanEngine         String?   @map("scan_engine") @db.VarChar(80)
+  scanDetection      String?   @map("scan_detection") @db.VarChar(128)
+  quarantinedUntil   DateTime? @map("quarantined_until") @db.Timestamptz
+  investigationHold  Boolean   @default(false) @map("investigation_hold")
   deletedAt    DateTime? @map("deleted_at") @db.Timestamptz
 
   owner     User?      @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)

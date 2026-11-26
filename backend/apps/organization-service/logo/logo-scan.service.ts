@@ -3,14 +3,24 @@ import { Inject, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, Op
 import { AuditService } from '../../../libs/audit/audit.service';
 import { runsBackgroundWork } from '../../../libs/common/app-role';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
-import { MALWARE_SCANNER, type MalwareScanner, type ScanVerdict } from '../../../libs/storage/malware-scanner';
+import type Redis from 'ioredis';
+
+import { REDIS_CLIENT } from '../../../libs/cache/redis.constants';
+import { MALWARE_SCANNER, scanWithEvidence, type MalwareScanner } from '../../../libs/storage/malware-scanner';
+import {
+  backupActive,
+  infectedColumns,
+  legacyInfectedCutoff,
+  sha256OfStream,
+  unjudgedCutoff,
+  type ScanEvidence,
+} from '../../../libs/storage/quarantine';
 import type { ObjectStorage } from '../../../libs/storage/object-storage';
 import {
   claimDueScans,
   PURGE_INTERVAL_MS,
   retryDelayMs,
   SCAN_INTERVAL_MS,
-  scannedCutoff,
   stalledBy,
   type ScanResult,
 } from '../../../libs/storage/scan-queue';
@@ -34,6 +44,7 @@ export class LogoScanService {
     @Inject(LOGO_OBJECT_STORAGE) private readonly storage: ObjectStorage,
     @Inject(MALWARE_SCANNER) private readonly scanner: MalwareScanner,
     @Optional() private readonly audit?: AuditService,
+    @Optional() @Inject(REDIS_CLIENT) private readonly redis?: Redis,
   ) {}
 
   /** `onlyIds`: tests only (see claimDueScans). */
@@ -48,22 +59,37 @@ export class LogoScanService {
     return out;
   }
 
-  /** Deletes infected, failed and stalled logos (row and file) 30 days after the scan. */
+  /**
+   * Deletes failed and stalled logos 30 days after the scan, and infected
+   * ones once their 60-day hold has passed (never while investigation_hold is
+   * set), row and file. Skipped while a backup runs (backup boundary).
+   */
   async purgeExpired(now: Date = new Date()): Promise<number> {
+    if (await backupActive(this.redis)) return 0;
     const statuses = ['infected', 'failed', 'stalled'];
     const rows = await this.prisma.orgLogo.findMany({
-      where: { scanStatus: { in: statuses }, scannedAt: { lt: scannedCutoff(now) } },
+      where: {
+        OR: [
+          { scanStatus: { in: ['failed', 'stalled'] }, scannedAt: { lt: unjudgedCutoff(now) } },
+          { scanStatus: 'infected', investigationHold: false, quarantinedUntil: { lte: now } },
+          { scanStatus: 'infected', investigationHold: false, quarantinedUntil: null, scannedAt: { lt: legacyInfectedCutoff(now) } },
+        ],
+      },
       select: { id: true, storageRef: true },
       take: 500,
     });
+    const removed: string[] = [];
     for (const row of rows) {
-      for (const area of ['quarantine', 'infected'] as const) {
-        await this.storage.remove(area, row.storageRef).catch(() => undefined);
+      try {
+        for (const area of ['quarantine', 'infected'] as const) await this.storage.remove(area, row.storageRef);
+        removed.push(row.id);
+      } catch (error) {
+        this.logger.warn(`logo.purge.file_kept id=${row.id} ${(error as Error).message.slice(0, 80)}`);
       }
     }
-    if (rows.length === 0) return 0;
+    if (removed.length === 0) return 0;
     const { count } = await this.prisma.orgLogo.deleteMany({
-      where: { id: { in: rows.map((r) => r.id) }, scanStatus: { in: statuses } },
+      where: { id: { in: removed }, scanStatus: { in: statuses }, investigationHold: false },
     });
     return count;
   }
@@ -83,9 +109,15 @@ export class LogoScanService {
       return this.finish(guard, row, 'failed');
     }
 
-    let verdict: ScanVerdict;
+    // SHA-256 of the exact bytes scanned; evidence kept for an infected file.
+    let verdict: 'clean' | 'infected' | 'unavailable' = 'unavailable';
+    let sha256: string | undefined;
+    let evidence: ScanEvidence = { detection: null, engine: null };
     try {
-      verdict = await this.scanner.scan(await this.storage.read('quarantine', row.storageRef));
+      sha256 = await sha256OfStream(await this.storage.read('quarantine', row.storageRef));
+      const result = await scanWithEvidence(this.scanner, await this.storage.read('quarantine', row.storageRef));
+      verdict = result.verdict;
+      evidence = { detection: result.detection, engine: result.engine };
     } catch (error) {
       this.logger.warn(`logo.scan.unavailable id=${id} attempt=${attempts} ${(error as Error).message.slice(0, 80)}`);
       verdict = 'unavailable';
@@ -100,14 +132,16 @@ export class LogoScanService {
         this.logger.error(`logo.scan.storage_error id=${id} ${(error as Error).message.slice(0, 200)}`);
         return this.retryLater(guard, row, attempts, createdAt);
       }
-      return this.finish(guard, row, 'clean');
+      return this.finish(guard, row, 'clean', { sha256 });
     }
     if (verdict === 'infected') {
       this.logger.warn(`logo.scan.infected id=${id}`);
-      await this.storage.move(row.storageRef, 'quarantine', 'infected').catch(async () => {
-        await this.storage.remove('quarantine', row.storageRef).catch(() => undefined);
+      // To the persistent infected hold first, then the row. A failed move
+      // leaves it in quarantine, never served; the purge looks in both.
+      await this.storage.move(row.storageRef, 'quarantine', 'infected').catch((error: unknown) => {
+        this.logger.error(`logo.scan.infected_move_failed id=${id} ${(error as Error).message.slice(0, 80)}`);
       });
-      return this.finish(guard, row, 'infected');
+      return this.finish(guard, row, 'infected', { sha256, evidence });
     }
     return this.retryLater(guard, row, attempts, createdAt);
   }
@@ -128,8 +162,20 @@ export class LogoScanService {
     guard: { id: string; scanStatus: string; storageRef: string },
     row: { accountType: string; accountId: string; uploadedBy: string },
     status: 'clean' | 'infected' | 'failed' | 'stalled',
+    proof: { sha256?: string; evidence?: ScanEvidence } = {},
   ): Promise<ScanResult> {
-    const { count } = await this.prisma.orgLogo.updateMany({ where: guard, data: { scanStatus: status, scannedAt: new Date() } });
+    const now = new Date();
+    const { count } = await this.prisma.orgLogo.updateMany({
+      where: guard,
+      data: {
+        scanStatus: status,
+        scannedAt: now,
+        ...(proof.sha256 ? { sha256: proof.sha256, sha256Status: 'computed' } : {}),
+        ...(status === 'infected' && proof.sha256
+          ? infectedColumns(proof.sha256, proof.evidence ?? { detection: null, engine: null }, now)
+          : {}),
+      },
+    });
     if (count === 0) return 'gone';
     const kind = row.accountType === 'institution' ? 'institution' : 'organization';
     if (status === 'clean') {
@@ -147,14 +193,20 @@ export class LogoScanService {
         action: status === 'infected' ? 'logo_infected' : 'logo_scan_failed',
         entityType: 'org_logo',
         entityId: row.accountId,
-        newValue: { scanStatus: status, kind },
+        newValue: {
+          scanStatus: status,
+          kind,
+          ...(status === 'infected'
+            ? { sha256: proof.sha256 ?? null, detection: proof.evidence?.detection ?? null, engine: proof.evidence?.engine ?? null }
+            : {}),
+        },
       });
     }
     return status;
   }
 }
 
-/** Runs the logo scan every 2 seconds and the 30-day purge every 6 hours. Worker role only. */
+/** Runs the logo scan every 2 seconds and the purge (30 days; infected 60) every 6 hours. Worker role only. */
 @Injectable()
 export class LogoScanWorker implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(LogoScanWorker.name);

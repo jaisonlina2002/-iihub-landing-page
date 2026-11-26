@@ -3,8 +3,19 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AuditService } from '../../../../libs/audit/audit.service';
 import { Prisma } from '../../../../libs/database/generated/prisma/client';
 import { PrismaService } from '../../../../libs/database/postgres/prisma.service';
-import { MALWARE_SCANNER, type MalwareScanner, type ScanVerdict } from '../../../../libs/storage/malware-scanner';
+import type Redis from 'ioredis';
+
+import { REDIS_CLIENT } from '../../../../libs/cache/redis.constants';
+import { MALWARE_SCANNER, scanWithEvidence, type MalwareScanner, type ScanResult } from '../../../../libs/storage/malware-scanner';
 import { OBJECT_STORAGE, type ObjectStorage } from '../../../../libs/storage/object-storage';
+import {
+  backupActive,
+  infectedColumns,
+  legacyInfectedCutoff,
+  sha256OfStream,
+  unjudgedCutoff,
+  type ScanEvidence,
+} from '../../../../libs/storage/quarantine';
 
 /** How long a worker holds the rows it claimed; if it dies, another retries after this. */
 export const SCAN_LEASE_SECONDS = 300;
@@ -15,7 +26,7 @@ export const SCAN_RETRY_CAP_MS = 15 * 60_000;
 /** One ERROR per ten minutes after three consecutive unavailable results. */
 export const SCANNER_DOWN_ALERT_MS = 10 * 60_000;
 export const SCANNER_DOWN_MIN_CONSECUTIVE = 3;
-/** Infected, failed and stalled rows, and their files, are purged after this. */
+/** Failed and stalled rows, and their files, are purged after this (infected: 60 days, libs/storage/quarantine.ts). */
 export const SCANNED_RETENTION_DAYS = 30;
 export const PURGE_BATCH = 500;
 
@@ -51,6 +62,7 @@ export class AttachmentScanService {
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
     @Inject(MALWARE_SCANNER) private readonly scanner: MalwareScanner,
     @Optional() private readonly audit?: AuditService,
+    @Optional() @Inject(REDIS_CLIENT) private readonly redis?: Redis,
   ) {}
 
   /** Scans what is due. Returns each claimed row's outcome (tests and logs). */
@@ -79,22 +91,41 @@ export class AttachmentScanService {
     return outcomes;
   }
 
-  /** Deletes infected, failed and stalled rows (and their files) 30 days after the scan. */
+  /**
+   * Deletes failed and stalled rows 30 days after the scan, and infected rows
+   * once their 60-day hold has passed (never while investigation_hold is set),
+   * with their files. Skipped entirely while a backup runs (backup boundary).
+   * A row is deleted only after its file is gone, so a failed removal retries.
+   */
   async purgeExpired(now: Date = new Date()): Promise<number> {
-    const cutoff = new Date(now.getTime() - SCANNED_RETENTION_DAYS * 86_400_000);
+    if (await backupActive(this.redis)) return 0;
     const rows = await this.prisma.postAttachment.findMany({
-      where: { scanStatus: { in: ['infected', 'failed', 'stalled'] }, scannedAt: { lt: cutoff } },
-      select: { id: true, storageRef: true, scanStatus: true },
+      where: {
+        OR: [
+          { scanStatus: { in: ['failed', 'stalled'] }, scannedAt: { lt: unjudgedCutoff(now) } },
+          { scanStatus: 'infected', investigationHold: false, quarantinedUntil: { lte: now } },
+          // Detected before quarantined_until existed: 60 days from the scan.
+          { scanStatus: 'infected', investigationHold: false, quarantinedUntil: null, scannedAt: { lt: legacyInfectedCutoff(now) } },
+        ],
+      },
+      select: { id: true, storageRef: true },
       orderBy: { scannedAt: 'asc' },
       take: PURGE_BATCH,
     });
+    const removed: string[] = [];
     for (const row of rows) {
-      const area = row.scanStatus === 'infected' ? 'infected' : 'quarantine';
-      await this.storage.remove(area, row.storageRef).catch(() => undefined);
+      try {
+        // An infected file may still sit in quarantine if its move failed.
+        await this.storage.remove('infected', row.storageRef);
+        await this.storage.remove('quarantine', row.storageRef);
+        removed.push(row.id);
+      } catch (error) {
+        this.logger.warn(`attachment.purge.file_kept id=${row.id} ${(error as Error).message.slice(0, 80)}`);
+      }
     }
-    if (rows.length === 0) return 0;
+    if (removed.length === 0) return 0;
     const { count } = await this.prisma.postAttachment.deleteMany({
-      where: { id: { in: rows.map((r) => r.id) }, scanStatus: { in: ['infected', 'failed', 'stalled'] } },
+      where: { id: { in: removed }, scanStatus: { in: ['infected', 'failed', 'stalled'] }, investigationHold: false },
     });
     return count;
   }
@@ -109,28 +140,36 @@ export class AttachmentScanService {
       return this.finish(row, 'failed', 'file_gone');
     }
 
-    let verdict: ScanVerdict;
+    // The SHA-256 of the exact bytes that are scanned (read once more: the
+    // file is at most 50 MB and local). Stored for clean and infected files.
+    let sha256: string;
+    let result: ScanResult;
     try {
-      verdict = await this.scanner.scan(await this.storage.read('quarantine', row.storage_ref));
+      sha256 = await sha256OfStream(await this.storage.read('quarantine', row.storage_ref));
+      result = await scanWithEvidence(this.scanner, await this.storage.read('quarantine', row.storage_ref));
     } catch (error) {
       return this.unavailable(row, (error as Error).message);
     }
-    if (verdict === 'unavailable') return this.unavailable(row, 'scanner returned unavailable');
+    if (result.verdict === 'unavailable') return this.unavailable(row, 'scanner returned unavailable');
 
-    if (verdict === 'clean') {
+    if (result.verdict === 'clean') {
       try {
         await this.storage.move(row.storage_ref, 'quarantine', 'clean');
       } catch (error) {
         return this.storageError(row, error);
       }
-      return this.finish(row, 'clean');
+      return this.finish(row, 'clean', undefined, { sha256 });
     }
-    await this.storage.move(row.storage_ref, 'quarantine', 'infected').catch(async () => {
-      // Never leave an infected file where it could be scanned "clean" later.
-      await this.storage.remove('quarantine', row.storage_ref).catch(() => undefined);
+    // Infected: the file goes to the persistent infected hold (never served),
+    // THEN the row records it, so a row never points at a missing file. If the
+    // move fails the file stays in quarantine, still never served (the row is
+    // 'infected'), and the purge removes it from either place.
+    await this.storage.move(row.storage_ref, 'quarantine', 'infected').catch((error: unknown) => {
+      this.logger.error(`attachment.scan.infected_move_failed id=${row.id} ${(error as Error).message.slice(0, 80)}`);
     });
     this.logger.warn(`attachment.scan.infected id=${row.id} post=${row.post_id}`);
-    return this.finish(row, 'infected');
+    const evidence: ScanEvidence = { detection: result.detection, engine: result.engine };
+    return this.finish(row, 'infected', result.detection ?? 'infected', { sha256, evidence });
   }
 
   /** Scanner unreachable: retry with capped backoff, keep the file, never fail it. */
@@ -187,17 +226,23 @@ export class AttachmentScanService {
     row: Claimed,
     status: 'clean' | 'infected' | 'failed' | 'stalled',
     reason?: string,
+    proof: { sha256?: string; evidence?: ScanEvidence } = {},
   ): Promise<ScanOutcome> {
     // A clean result ends a possible outage: the alert counter starts over.
     if (status === 'clean' || status === 'infected') this.consecutiveUnavailable = 0;
+    const now = new Date();
     const { count } = await this.prisma.postAttachment.updateMany({
       where: { id: row.id, scanStatus: { in: ['pending', 'stalled'] } },
       data: {
         scanStatus: status,
-        scannedAt: new Date(),
+        scannedAt: now,
         ...(status === 'clean'
           ? { lastScanError: null, lastScanErrorAt: null }
-          : { lastScanError: (reason ?? status).slice(0, 300), lastScanErrorAt: new Date() }),
+          : { lastScanError: (reason ?? status).slice(0, 300), lastScanErrorAt: now }),
+        ...(proof.sha256 ? { sha256: proof.sha256, sha256Status: 'computed' } : {}),
+        ...(status === 'infected' && proof.sha256
+          ? infectedColumns(proof.sha256, proof.evidence ?? { detection: null, engine: null }, now)
+          : {}),
       },
     });
     if (count === 0) return 'gone'; // removed by its author meanwhile; the sweep removes the file
@@ -208,7 +253,14 @@ export class AttachmentScanService {
         action: status === 'infected' ? 'attachment_infected' : 'attachment_scan_failed',
         entityType: 'post_attachment',
         entityId: row.id,
-        newValue: { scanStatus: status, postId: row.post_id, reason: reason ?? status },
+        newValue: {
+          scanStatus: status,
+          postId: row.post_id,
+          reason: reason ?? status,
+          ...(status === 'infected'
+            ? { sha256: proof.sha256 ?? null, detection: proof.evidence?.detection ?? null, engine: proof.evidence?.engine ?? null }
+            : {}),
+        },
       });
     }
     return status;

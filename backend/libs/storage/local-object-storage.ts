@@ -14,6 +14,7 @@ import {
   StorageObjectNotFoundError,
   type StoredObjectInfo,
 } from './object-storage';
+import { sha256OfStream } from './quarantine';
 
 const isNotFound = (error: unknown) =>
   (error as NodeJS.ErrnoException)?.code === 'ENOENT';
@@ -123,9 +124,11 @@ export class LocalObjectStorage implements ObjectStorage {
   }
 
   /**
-   * Copies under a temporary name beside the target, flushes it to disk,
-   * checks the size, then renames it into place, so the target is never seen
-   * half-written. move() removes the source only after this succeeds.
+   * Crash-safe copy to another filesystem: write a .partial beside the
+   * target, flush it, check its SHA-256 against the source, then rename it
+   * into place and flush the folder. move() removes the source only after
+   * this returns, so a crash at any point leaves at least one whole copy (a
+   * stray .partial is never read as an object: keys are bare UUIDs).
    */
   private async copyAcross(source: string, target: string): Promise<void> {
     const partial = `${target}.partial-${randomUUID()}`;
@@ -137,11 +140,20 @@ export class LocalObjectStorage implements ObjectStorage {
       } finally {
         await handle.close();
       }
-      const [original, copy] = await Promise.all([stat(source), stat(partial)]);
-      if (original.size !== copy.size) {
-        throw new Error(`storage.copy.size_mismatch source=${original.size} copy=${copy.size}`);
-      }
+      const [expected, actual] = await Promise.all([
+        sha256OfStream((await open(source, 'r')).createReadStream()),
+        sha256OfStream((await open(partial, 'r')).createReadStream()),
+      ]);
+      if (actual !== expected) throw new Error('storage.copy.checksum_mismatch');
       await rename(partial, target);
+      const dir = await open(path.dirname(target), 'r');
+      try {
+        await dir.sync();
+      } catch {
+        // Some filesystems (and Windows) refuse fsync on a folder; the rename is still atomic.
+      } finally {
+        await dir.close();
+      }
     } catch (error) {
       await rm(partial, { force: true });
       throw error;
