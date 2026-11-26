@@ -131,6 +131,10 @@ describeStack('Institution-only posts (HTTP)', () => {
       .useValue(noOpOtp)
       .overrideProvider(OpenSearchClient)
       .useValue({ isEnabled: () => false })
+      .useMocker((token) => {
+        if (token === OpenSearchClient) return { isEnabled: () => false };
+        return undefined;
+      })
       .compile();
     app = moduleRef.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
