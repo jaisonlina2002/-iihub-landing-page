@@ -39,6 +39,7 @@ describe('GoogleAuthService race and defensive paths (M2-4-07)', () => {
   const savedEnv = { ...process.env };
   let prisma: {
     user: { findUnique: jest.Mock<Fn>; update: jest.Mock<Fn> };
+    userEmail: { findFirst: jest.Mock<Fn> };
     $transaction: jest.Mock<Fn>;
   };
   let audit: { logAction: jest.Mock<Fn> };
