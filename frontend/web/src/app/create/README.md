@@ -1,6 +1,6 @@
 # create
 
-Page /create: writing a new post.
+Page /create: writing a new post. Also used for editing (`?draft=<id>`): edit mode never shows the type picker; Back/Close on step 2 leaves the editor (with unsaved-change confirm).
 
 ## What is inside
 

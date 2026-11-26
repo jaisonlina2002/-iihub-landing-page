@@ -5,11 +5,15 @@ import { PATENT_READINESS_POINTS } from '@/features/post/patent-readiness';
 import CreatePostPage from './page';
 
 const push = jest.fn();
+const back = jest.fn();
 let search = '';
 jest.mock('next/navigation', () => ({
   usePathname: () => '/create',
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push, back }),
   useSearchParams: () => new URLSearchParams(search),
+}));
+jest.mock('@/shared/ui/inAppHistory', () => ({
+  hasInAppHistory: jest.fn(() => false),
 }));
 jest.mock('@/shared/session/useMe', () => ({
   useMe: () => ({ me: { username: 'asha', avatarUrl: '' }, error: null }),
@@ -68,6 +72,7 @@ const listPostAttachments = jest.requireMock('@/features/post/api/post-attachmen
 const removePostAttachment = jest.requireMock('@/features/post/api/post-attachments')
   .removePostAttachment as jest.Mock;
 const suggestAccounts = jest.requireMock('@/features/identity/api/account').suggestAccounts as jest.Mock;
+const hasInAppHistory = jest.requireMock('@/shared/ui/inAppHistory').hasInAppHistory as jest.Mock;
 
 /** The platform directory the person fields search - real accounts only. */
 const DIRECTORY = [
@@ -196,6 +201,9 @@ async function chooseTypeAndWrite() {
 function resetMocks() {
   window.localStorage.clear();
   push.mockReset();
+  back.mockReset();
+  hasInAppHistory.mockReset();
+  hasInAppHistory.mockReturnValue(false);
   fetchState.mockReset();
   fetchState.mockResolvedValue({ status: 'unknown' });
   maybeRoute.mockReset();
@@ -1473,5 +1481,78 @@ describe('Create post: institution announcements (step 4)', () => {
     await pickType('Hackathon');
     await act(async () => undefined);
     expect(screen.queryByRole('checkbox', { name: /Notify my students/ })).toBeNull();
+  });
+});
+
+
+describe('edit mode navigation', () => {
+  beforeEach(resetMocks);
+  async function renderEditDraft(over: Record<string, unknown> = {}) {
+    search = 'draft=post-1';
+    getPost.mockResolvedValue({
+      ...SERVER_POST,
+      id: 'post-1',
+      status: 'draft',
+      postType: 'ug_stem_project',
+      title: 'My project',
+      body: 'A long enough description.',
+      version: 2,
+      details: {},
+      ...over,
+    });
+    render(<CreatePostPage />);
+    await screen.findByRole('heading', { name: 'Edit post' });
+    await waitFor(() => expect(screen.queryByText(/Loading/i)).not.toBeInTheDocument());
+  }
+
+  it('Back from step 2 leaves the editor and never shows the type picker', async () => {
+    hasInAppHistory.mockReturnValue(false);
+    await renderEditDraft({ status: 'draft' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
+    expect(screen.queryByRole('region', { name: 'Post type' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Edit post' })).toBeInTheDocument();
+  });
+
+  it('Close does the same as Back from step 2 in edit mode', async () => {
+    hasInAppHistory.mockReturnValue(true);
+    await renderEditDraft({ status: 'published' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    await waitFor(() => expect(back).toHaveBeenCalled());
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.queryByRole('region', { name: 'Post type' })).toBeNull();
+  });
+
+  it('create mode Back still returns to step 1', async () => {
+    search = '';
+    render(<CreatePostPage />);
+    await pickFirstType(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+
+    expect(await screen.findByRole('region', { name: 'Post type' })).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+    expect(back).not.toHaveBeenCalled();
+  });
+
+  it('confirms before leaving edit mode with unsaved changes', async () => {
+    hasInAppHistory.mockReturnValue(false);
+    const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(false);
+    await renderEditDraft({ status: 'draft' });
+
+    fireEvent.change(screen.getByLabelText('Project Title'), { target: { value: 'Changed title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+
+    expect(confirmSpy).toHaveBeenCalledWith('Discard changes?');
+    expect(push).not.toHaveBeenCalled();
+
+    confirmSpy.mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/feed'));
+    confirmSpy.mockRestore();
   });
 });
