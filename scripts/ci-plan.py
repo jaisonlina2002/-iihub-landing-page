@@ -54,13 +54,6 @@ FRONTEND_FULL = [
     'frontend/web/Dockerfile',
 ]
 EVERYTHING_FULL = ['.github/workflows/ci.yml', 'scripts/ci-plan.py', 'docker-compose.yml', 'package.json', 'package-lock.json', '.nvmrc']
-# CI's own helpers: the run checks them (README check, summary) but no tests run.
-CI_ONLY = ['scripts/ci-report.py', 'scripts/ci-step.sh', 'scripts/check-readmes.mjs', 'scripts/ci_paths.py']
-# Read by the backend's start-up check (prestart:dev): a backend change, no extra tests.
-BACKEND_RELATED = ['scripts/preflight-dev.mjs', 'scripts/ensure-deps.mjs', '.env.example']
-# Audit tests read the code base and add no coverage, so editing one under
-# auth/ does not need the full suite for the coverage gate.
-AUDIT_SPEC = '*audit*.spec.ts'
 # Never checked by any part: the shared ignore list plus config files that only
 # the always-on steps (README check, secret scan) read.
 NO_CODE = IGNORED + ['database/*', '.github/*.md', '.gitleaks.toml']
@@ -89,14 +82,14 @@ def write_plan(backend, frontend, gateway, why, backend_files=(), frontend_files
         with open(os.path.join(TEMP, f'ci-{name}-files.txt'), 'w') as f:
             f.write('\n'.join(files) + ('\n' if files else ''))
     print(f'PLAN backend={backend} frontend={frontend} gateway={str(gateway).lower()} - {why}')
-    # What was decided and why, for the run summary (scripts/ci-report.py).
+    # The plan goes under the results in the run summary (scripts/ci-report.py).
     if TEMP:
-        with open(os.path.join(TEMP, 'ci-plan.json'), 'w') as out:
-            json.dump({
-                'backend': backend, 'frontend': frontend, 'gateway': bool(gateway), 'why': why,
-                'backend_files': len(backend_files), 'frontend_files': len(frontend_files),
-                'scanned': None if changed is None else len(changed),
-            }, out)
+        words = {'none': 'skipped', 'related': 'checks; tests for the changed files only', 'full': 'everything, full test suite'}
+        scan = 'all files' if changed is None else f'{len(changed)} changed file(s)'
+        with open(os.path.join(TEMP, 'ci-plan.md'), 'w') as out:
+            out.write(f'### CI plan\n\n{why}\n\n| Part | What runs |\n|---|---|\n'
+                      f'| Backend | {words[backend]} |\n| Frontend | {words[frontend]} |\n'
+                      f'| Gateway | {"checks" if gateway else "skipped"} |\n| Secret scan | {scan} |\n')
     sys.exit(0)
 
 
@@ -185,17 +178,11 @@ backend_src, frontend_src = [], []
 for f in sorted(paths):
     if f.endswith('.md'):
         continue  # READMEs and notes, wherever they are
-    if matches(f, CI_ONLY):
-        continue  # the always-on steps check these
-    if matches(f, BACKEND_RELATED):
-        backend = max(backend, 'related', key=('none', 'related', 'full').index)
-        continue
     if matches(f, EVERYTHING_FULL):
         backend = frontend = 'full'
         gateway = True
     elif f.startswith(('backend/', 'services/identity-access/')) or f.startswith('database/postgres/'):
-        needs_full = matches(f, BACKEND_FULL) and not fnmatch.fnmatch(f, AUDIT_SPEC)
-        backend = 'full' if needs_full or f.startswith('services/') else max(backend, 'related', key=('none', 'related', 'full').index)
+        backend = 'full' if matches(f, BACKEND_FULL) or f.startswith('services/') else max(backend, 'related', key=('none', 'related', 'full').index)
         if f.startswith('backend/') and f.endswith('.ts'):
             backend_src.append(f[len('backend/'):])
     elif f.startswith('frontend/mobile/'):

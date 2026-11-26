@@ -13,13 +13,7 @@ NO_CODE = [
     'docs/*', '*.md', '.claude/*', 'LICENSE', '.gitignore', '.editorconfig',
     'infra/server/*', 'infra/compose/*', 'infra/proxy/*',
     'database/mongodb/*', 'database/redis/*', 'database/search/*', 'database/ops/*', 'database/ownership.md',
-    '.github/workflows/deploy.yml', '.trivyignore', '.gitattributes',
-    # Workflows and scripts CI never runs: deploy, staging smoke,
-    # benchmarks and one-off SQL (25 Nov 2026).
-    '.github/workflows/playwright-smoke.yml',
-    'frontend/web/smoke/*', 'frontend/web/playwright.config.ts',
-    'scripts/deploy-gate.py', 'scripts/deploy-report.py', 'scripts/smoke-report.py',
-    'scripts/search-benchmark*', 'scripts/grant-credits.sql',
+    '.github/workflows/deploy.yml', '.trivyignore',
 ]
 
 # The same list in GitHub's glob syntax, as written under paths-ignore in ci.yml.
@@ -27,11 +21,7 @@ PATHS_IGNORE = [
     'docs/**', '**/*.md', '.claude/**', 'LICENSE', '.gitignore', '.editorconfig',
     'infra/server/**', 'infra/compose/**', 'infra/proxy/**',
     'database/mongodb/**', 'database/redis/**', 'database/search/**', 'database/ops/**', 'database/ownership.md',
-    '.github/workflows/deploy.yml', '.trivyignore', '.gitattributes',
-    '.github/workflows/playwright-smoke.yml',
-    'frontend/web/smoke/**', 'frontend/web/playwright.config.ts',
-    'scripts/deploy-gate.py', 'scripts/deploy-report.py', 'scripts/smoke-report.py',
-    'scripts/search-benchmark*', 'scripts/grant-credits.sql',
+    '.github/workflows/deploy.yml', '.trivyignore',
 ]
 
 
