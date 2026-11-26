@@ -65,16 +65,17 @@ restarts one container. Image versions are only in `images.env`, never in `.env`
 | `i2hub-proxy` | Caddy: HTTPS for the site, API and media hosts |
 | `i2hub-gateway` | APISIX: routes, limits, health checks (`infra/gateway`) |
 | `i2hub-web` | The website (Next.js) |
-| `i2hub-core` | Backend, role `http`: the whole API (accounts, profiles, organisations, network, posts, feed, media, applications, wallet, live updates) |
+| `i2hub-core` | Backend, role `http`: the API except the post side (sign-in, accounts, profiles, organisations, institutions, network, messaging, notifications, search, admin, live updates) |
+| `i2hub-content` | Backend, role `http`: the post side of the API (posts, drafts, attachments, feed, likes, comments, applications, documents and NDAs, wallet, picture uploads); the gateway sends those paths here |
 | `i2hub-async` | Backend, role `worker`: email, alerts and digest, image scans, fan-out, retention sweeps |
 | `i2hub-processor` | Opens uploaded files in a sandbox (no database, no internet): decodes images, reads resume text |
 | `i2hub-postgres`, `i2hub-mongo`, `i2hub-redis` | Databases; their files in `/srv/i2hub/data` on the growable database disk |
 | `i2hub-opensearch` | Search read model (one node, 1 GB heap, 1 vCPU); internal `search-net` only, no published port, data in `/srv/i2hub/data/opensearch` |
 
-`core` and `async` run the same image; `APP_ROLE` decides what each does
-(`backend/libs/common/app-role.ts`). Uploads waiting for the virus scan sit in
+`core`, `content` and `async` run the same image; `APP_ROLE` decides what each does
+(`backend/libs/common/app-role.ts`); the gateway decides which API paths core and content get. Uploads waiting for the virus scan sit in
 `/srv/media/i2hub/system/ingest` on the media disk (owner-only, never served),
-shared by both and kept across deploys. Logs: `i2hub logs core`,
+shared by all three and kept across deploys. Logs: `i2hub logs core`, `i2hub logs content`,
 `i2hub logs async`, `i2hub logs gateway`, and so on.
 
 ### OpenSearch prerequisites

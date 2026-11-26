@@ -220,6 +220,12 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    networks:
+      iihub-net:
+        # Staging runs core and content; here this one container answers for
+        # both names, so infra/gateway/apisix.yaml works unchanged.
+        aliases: [content]
+      search-net: {}
 
   async:
     <<: *backend
