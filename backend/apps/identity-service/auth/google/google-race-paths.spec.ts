@@ -58,6 +58,8 @@ describe('GoogleAuthService race and defensive paths (M2-4-07)', () => {
     process.env.GOOGLE_REDIRECT_URI = 'https://api.example.test/api/auth/callback';
     prisma = {
       user: { findUnique: jest.fn<Fn>(), update: jest.fn<Fn>() },
+      // Settings -> Emails rows: nobody has proved the address as a secondary email.
+      userEmail: { findFirst: jest.fn<Fn>().mockResolvedValue(null) },
       $transaction: jest.fn<Fn>((fn: any) => fn(prisma)),
     };
     audit = { logAction: jest.fn<Fn>().mockResolvedValue(undefined) };
