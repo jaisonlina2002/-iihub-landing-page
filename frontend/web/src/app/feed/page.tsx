@@ -34,6 +34,7 @@ import { usePullToRefresh } from "@/shared/mobile/usePullToRefresh";
 import FeedPageSkeleton, { PostListSkeleton } from "@/features/feed/components/FeedSkeleton";
 import PullToRefreshIndicator from "@/shared/mobile/PullToRefreshIndicator";
 import { copyrightLine } from "@/shared/utils/site";
+import AnnouncementBanner from "@/features/post/components/AnnouncementBanner";
 
 /**
  * Home, built like the prototype's signed-in feed: a profile and shortcuts
@@ -405,6 +406,9 @@ const draftsView = tab === "drafts";
               <Link href="/login" className="font-semibold underline">Log in</Link>
             </p>
           ) : null}
+
+          {/* An institution's announcements to its confirmed students, as an offer-style slider (people only). */}
+          {isOrg ? null : <AnnouncementBanner />}
 
           {/* Composer, as in the design */}
           <section aria-label="Create a post" className="flex flex-col gap-3.5 rounded-2xl border border-line-strong bg-white p-4 shadow-card sm:p-5">

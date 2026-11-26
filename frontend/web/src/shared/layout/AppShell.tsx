@@ -24,7 +24,6 @@ import { useMe } from '../session/useMe';
 import { useOrgSummary } from '@/features/organization/components/OrgFeedCards';
 import { IdleSessionWarning } from '../session/IdleSessionWarning';
 import { useSessionKeepAlive } from '../session/useSessionKeepAlive';
-import AnnouncementBanner from '../../features/post/components/AnnouncementBanner';
 import UserMenu, { type UserMenuItem } from './UserMenu';
 
 /**
@@ -278,8 +277,6 @@ export default function AppShell({
       {profileOpen ? <ProfileDrawer onClose={() => setProfileOpen(false)} /> : null}
       {isOrg ? null : <ProfileEditor />}
       {isOrg ? null : <AlertsModalHost />}
-      {/* An institution's announcement to its confirmed students (people only). */}
-      {isOrg ? null : <AnnouncementBanner />}
       {idle.warning ? (
         <IdleSessionWarning onStaySignedIn={idle.staySignedIn} onSignOut={() => void signOutEverywhere()} />
       ) : null}
