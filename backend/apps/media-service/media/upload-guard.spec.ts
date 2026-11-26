@@ -295,15 +295,15 @@ describe('upload security guard (M2-5-PST-03 support)', () => {
       if (!result.ok) expect(result.code).toBe('type-mismatch');
     });
 
-    it('refuses a PDF that carries an OpenAction', async () => {
-      const evil = Buffer.concat([pdf, Buffer.from('/OpenAction (attack)')]);
-      const result = await resumeGuard.guard({
-        filename: 'cv.pdf',
-        declaredMime: 'application/pdf',
-        buffer: evil,
-      });
-      expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.code).toBe('hostile-payload');
+    it('leaves a PDF carrying an OpenAction or a form to the virus scan', async () => {
+      for (const marker of ['/OpenAction (x)', '/AcroForm << >>', '/JavaScript']) {
+        const result = await resumeGuard.guard({
+          filename: 'cv.pdf',
+          declaredMime: 'application/pdf',
+          buffer: Buffer.concat([pdf, Buffer.from(marker)]),
+        });
+        expect(result).toMatchObject({ ok: true, kind: 'pdf' });
+      }
     });
   });
 });
