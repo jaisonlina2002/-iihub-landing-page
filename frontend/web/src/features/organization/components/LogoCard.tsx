@@ -109,9 +109,9 @@ export default function LogoCard() {
         PNG or JPG, up to 2 MB. It shows on your page after upload.
       </p>
 
-            {view.status === 'pending' || view.status === 'stalled' ? (
+            {view.status === 'pending' ? (
         <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <UploadScanStatus status={view.status === 'stalled' ? 'stalled' : 'pending'} note="Your page shows the initials until then." className="text-sm text-amber-900" />
+          <UploadScanStatus status="pending" note="Your page shows the initials until then." className="text-sm text-amber-900" />
         </div>
       ) : null}
       {view.status === 'clean' ? (
