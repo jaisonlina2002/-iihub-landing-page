@@ -14,7 +14,7 @@ import { ViewerIsOrgContext } from "@/shared/session/viewerKind";
 import Avatar from "@/shared/ui/Avatar";
 import CoverPicker from "@/features/profile/components/CoverPicker";
 import {
-  AtSign, BadgeCheck, Briefcase, Building2, ChevronRight, CircleCheck, CircleHelp, CirclePlus, FileText, FlaskConical, GraduationCap,
+  AtSign, Briefcase, Building2, ChevronRight, CircleCheck, CircleHelp, CirclePlus, FileText, FlaskConical, GraduationCap,
   LayoutGrid, MapPin, Network, Plus, Rocket, Settings, Trophy, Users, type LucideIcon,
 } from "lucide-react";
 import DiscoveryCards from "@/features/people/components/DiscoveryCards";
