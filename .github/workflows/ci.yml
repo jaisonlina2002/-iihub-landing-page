@@ -19,13 +19,17 @@ name: IIHub AEMS CI Pipeline
 # cancelled: a second push to the same branch queues behind the first.
 #
 # WHAT RUNS (scripts/ci-plan.py decides; its header has the full rules):
-#   - Compared with the LAST GREEN run of the branch: green last time -> only
-#     the new changes are checked; red last time -> everything since the last
-#     green run is checked again, until it passes.
+#   - Compared with the green run (any branch) with the fewest changed files:
+#     green last time -> only the new changes are checked; red last time ->
+#     everything since the last green run is checked again, until it passes.
 #   - Each part (backend, frontend, gateway) only when its files changed.
 #   - Tests: only those related to the changed files, plus the audit tests,
-#     unless the change touches dependencies, test set-up, the database
-#     schema, sign-in code (coverage gate) or CI itself: then the full suite.
+#     unless the change touches dependencies, test set-up, the database library
+#     or CI itself: then the full suite.
+#   - A migration/schema change gets a database check (empty-DB migrations,
+#     schema validation, drift, tsc, related/owner tests) instead of the full
+#     suite. Sign-in/OTP code gets auth/ + otp/ tests with coverage and the
+#     same 90% module gate; a spec file there does not force the full suite.
 #   - Lint, type check, build and e2e always run for a part that changed.
 #   - The exact same code already passed CI, or only docs changed: nothing.
 #   - Started by hand: incremental too; tick "full" to run everything.
@@ -72,7 +76,7 @@ on:
   workflow_dispatch:
     inputs:
       full:
-        description: Run every check and the full test suites (ignore what changed)
+        description: Run every check (use only after changing the CI runner itself; a push already tests its own code)
         type: boolean
         default: false
       workers:
@@ -142,6 +146,12 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           FULL: ${{ inputs.full }}
         run: python3 scripts/ci-plan.py
+
+      # Runs after Decide: a planner regression fails the run but cannot stop
+      # Decide from writing the file lists the test steps need.
+      - name: Planner rules
+        id: planner
+        run: python3 -m unittest discover -s scripts -p 'test_ci_*.py' -v
 
       # Test databases for the backend: only when backend checks run. Started
       # now and checked just before the migrations, so they boot while
@@ -251,6 +261,24 @@ jobs:
           echo "Test databases ready."
           npm run migrate:deploy
 
+      # A migration/schema change uses `dbcheck` instead of the full backend
+      # suite. The migration was just applied to an empty throwaway database;
+      # these two commands prove the schema and migrations still agree.
+      - name: "Backend: Database check"
+        id: be_dbcheck
+        if: ${{ !cancelled() && steps.be_migrate.outcome == 'success' && steps.decide.outputs.dbcheck == 'true' }}
+        working-directory: backend
+        env:
+          DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
+        run: |
+          set -euo pipefail
+          npx --no-install prisma validate
+          npx --no-install prisma migrate diff \
+            --from-migrations ../database/postgres/baseline/migrations \
+            --to-schema ../database/postgres/baseline/schema.prisma \
+            --exit-code
+          echo "Migrations applied to an empty database; schema and migrations agree."
+
       - name: "Backend: Run Test Suites"
         id: be_test
         if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
@@ -274,6 +302,7 @@ jobs:
           NODE_OPTIONS: "--max-old-space-size=2560"
           JEST_WORKERS: ${{ inputs.workers || '2' }}
           PLAN: ${{ steps.decide.outputs.backend }}
+          COVERAGE: ${{ steps.decide.outputs.coverage }}
         run: |
           set -o pipefail
           jest_run() { # extra args...
@@ -296,17 +325,29 @@ jobs:
             exit $?
           fi
           # Related tests only: those that import a changed file (directly or
-          # not), plus the audit tests that read the whole code base.
+          # not), plus the audit tests that read the whole code base. For a
+          # migration (dbcheck) the file list also carries the tests of the
+          # services that own the changed tables, from database/ownership.md.
           mapfile -t files < "$RUNNER_TEMP/ci-backend-files.txt"
           mapfile -t audits < <(find apps libs test -name '*audit*.spec.ts' -o -name 'app-role.spec.ts' | sort)
           echo "Changed: ${#files[@]} file(s); audit tests: ${#audits[@]}"
+          if [ "$COVERAGE" = true ]; then
+            # Same coverage gate as the full suite, without the full suite:
+            # auth/ and otp/ tests plus every test related to the change.
+            jest_run --coverage --coverageReporters=text --coverageReporters=json-summary \
+              --collectCoverageFrom='apps/identity-service/auth/**/*.ts' \
+              --collectCoverageFrom='apps/identity-service/otp/**/*.ts' \
+              --collectCoverageFrom='!**/*.spec.ts' \
+              --findRelatedTests "${files[@]}" "${audits[@]}" --passWithNoTests
+            exit $?
+          fi
           jest_run --findRelatedTests "${files[@]}" "${audits[@]}" --passWithNoTests
 
-      # Needs the full suite's coverage; ci-plan.py runs the full suite whenever
-      # sign-in or one-time-code files change.
+      # Needs coverage from the auth/OTP tests; ci-plan.py requests it when
+      # sign-in or one-time-code files change (full or targeted coverage run).
       - name: "Backend: Report Auth Module Coverage"
         id: be_cov
-        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend == 'full' }}
+        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.be_test.outcome == 'success' && (steps.decide.outputs.backend == 'full' || steps.decide.outputs.coverage == 'true') }}
         working-directory: backend
         run: |
           node -e '
