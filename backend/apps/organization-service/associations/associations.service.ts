@@ -168,7 +168,7 @@ const view = (row: Row): AssociationView => ({
 });
 
 /** The person, as the institution sees them: what they agreed to share, nothing more. */
-const PERSON_SELECT = { fullName: true, username: true, avatarUrl: true, accountState: true } as const;
+const PERSON_SELECT = { fullName: true, username: true, avatarUrl: true, accountState: true, verificationBadge: true } as const;
 
 /** Where a confirmed person sits in the institution (set by the institution). */
 const DETAILS_SELECT = {
@@ -386,6 +386,7 @@ export class AssociationsService {
             fullName: row.user.fullName,
             username: row.user.username ?? '',
             avatarUrl: row.user.avatarUrl,
+            verified: row.user.verificationBadge,
           },
         })),
       nextCursor: rows.length > take ? encodeAssociationCursor(visible[visible.length - 1]) : null,
@@ -462,7 +463,7 @@ export class AssociationsService {
         updatedAt: true,
         userId: true,
         ...DETAILS_SELECT,
-        user: { select: { fullName: true, username: true, avatarUrl: true } },
+        user: { select: { fullName: true, username: true, avatarUrl: true, verificationBadge: true } },
       },
     });
     const visible = rows.slice(0, take);
@@ -475,6 +476,7 @@ export class AssociationsService {
           fullName: row.user.fullName,
           username: row.user.username ?? '',
           avatarUrl: row.user.avatarUrl,
+          verified: row.user.verificationBadge,
         },
         ...details(row, now),
       })),
@@ -619,7 +621,7 @@ export class AssociationsService {
         startYear: true,
         endYear: true,
         updatedAt: true,
-        user: { select: { fullName: true, username: true, avatarUrl: true } },
+        user: { select: { fullName: true, username: true, avatarUrl: true, verificationBadge: true } },
       },
     });
     const visible = rows.slice(0, take);
@@ -629,6 +631,7 @@ export class AssociationsService {
         fullName: row.user.fullName,
         username: row.user.username ?? '',
         avatarUrl: row.user.avatarUrl,
+        verified: row.user.verificationBadge,
         title: row.title,
         current: row.current,
         startYear: row.startYear,

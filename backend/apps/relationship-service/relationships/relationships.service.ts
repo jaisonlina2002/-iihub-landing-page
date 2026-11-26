@@ -67,9 +67,12 @@ const PERSON_SELECT = {
   username: true,
   avatarUrl: true,
   location: true,
+  verificationBadge: true,
 } as const;
 
-type Person = Prisma.UserGetPayload<{ select: typeof PERSON_SELECT }>;
+type PersonRow = Prisma.UserGetPayload<{ select: typeof PERSON_SELECT }>;
+/** A person as the network screens show them; `verified` is the work-email tick. */
+type Person = Omit<PersonRow, 'verificationBadge'> & { verified: boolean };
 
 interface Row {
   id: string;
@@ -721,7 +724,7 @@ export class RelationshipsService {
   private async people(ids: string[]): Promise<Map<string, Person>> {
     if (ids.length === 0) return new Map();
     const users = await this.prisma.user.findMany({ where: { id: { in: ids } }, select: PERSON_SELECT });
-    return new Map(users.map((u) => [u.id, u]));
+    return new Map(users.map(({ verificationBadge, ...u }) => [u.id, { ...u, verified: verificationBadge }]));
   }
 
   /** Fire and forget: a failed notification never undoes the connection. */

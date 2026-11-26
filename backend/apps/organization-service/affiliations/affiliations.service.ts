@@ -33,6 +33,8 @@ export interface PersonOnPage {
   fullName: string;
   username: string;
   avatarUrl: string | null;
+  /** The person's verified work-email tick. */
+  verified: boolean;
   relation: 'employee' | 'student';
   title: string | null;
   current: boolean;
@@ -346,7 +348,7 @@ export class AffiliationsService {
         },
         orderBy: [{ current: 'desc' }, { updatedAt: 'desc' }, { userId: 'desc' }],
         take: take + 1,
-        include: { user: { select: { fullName: true, username: true, avatarUrl: true, accountState: true } } },
+        include: { user: { select: { fullName: true, username: true, avatarUrl: true, accountState: true, verificationBadge: true } } },
       }),
     ]);
 
@@ -393,7 +395,7 @@ export class AffiliationsService {
         },
         orderBy: [{ updatedAt: 'desc' }, { userId: 'desc' }],
         take: take + 1,
-        include: { user: { select: { fullName: true, username: true, avatarUrl: true, accountState: true } } },
+        include: { user: { select: { fullName: true, username: true, avatarUrl: true, accountState: true, verificationBadge: true } } },
       }),
     ]);
     const visible = rows.slice(0, take);
@@ -521,13 +523,14 @@ function toPerson(row: {
   current: boolean;
   startYear: number | null;
   endYear: number | null;
-  user: { fullName: string; username: string | null; avatarUrl: string | null };
+  user: { fullName: string; username: string | null; avatarUrl: string | null; verificationBadge: boolean };
 }): PersonOnPage {
   return {
     userId: row.userId,
     fullName: row.user.fullName,
     username: row.user.username ?? '',
     avatarUrl: row.user.avatarUrl,
+    verified: row.user.verificationBadge,
     relation: row.relation as 'employee' | 'student',
     title: row.title,
     current: row.current,

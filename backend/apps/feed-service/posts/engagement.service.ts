@@ -95,7 +95,8 @@ export interface CommentView {
   body: string;
   createdAt: Date;
   /** Username is null only for an account that has none. */
-  author: { displayName: string; avatarUrl: string | null; username: string | null };
+  /** `verified` is the author's work-email tick. */
+  author: { displayName: string; avatarUrl: string | null; username: string | null; verified: boolean };
   /** True when the reader wrote it, so the web can offer Delete. */
   mine: boolean;
   /** The comment this one answers; null for a top-level comment. */
@@ -122,7 +123,7 @@ const COMMENT_SELECT = {
   rootId: true,
   replyToUserId: true,
   replyCount: true,
-  author: { select: { fullName: true, avatarUrl: true, username: true } },
+  author: { select: { fullName: true, avatarUrl: true, username: true, verificationBadge: true } },
 } as const;
 
 type CommentRow = {
@@ -135,7 +136,7 @@ type CommentRow = {
   rootId: string | null;
   replyToUserId: string | null;
   replyCount: number;
-  author: { fullName: string; avatarUrl: string | null; username: string | null };
+  author: { fullName: string; avatarUrl: string | null; username: string | null; verificationBadge: boolean };
 };
 
 const EMPTY: PostStats = { likes: 0, comments: 0, reshares: 0, liked: false, reshared: false };
@@ -540,8 +541,13 @@ export class EngagementService {
         body: deleted ? '' : r.body,
         createdAt: r.createdAt,
         author: deleted
-          ? { displayName: 'Deleted review', avatarUrl: null, username: null }
-          : { displayName: r.author.fullName, avatarUrl: r.author.avatarUrl ?? null, username: r.author.username || null },
+          ? { displayName: 'Deleted review', avatarUrl: null, username: null, verified: false }
+          : {
+              displayName: r.author.fullName,
+              avatarUrl: r.author.avatarUrl ?? null,
+              username: r.author.username || null,
+              verified: r.author.verificationBadge,
+            },
         mine: !deleted && r.authorId === viewerId,
         parentId: r.parentId,
         rootId: r.rootId,
