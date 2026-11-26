@@ -110,15 +110,13 @@ export default function PublicOrgPage({ kind, slug }: { kind: OrgKind; slug: str
               Open your dashboard
             </Link>
           </p>
-        ) : (
+        ) : page.kind === 'organization' ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm text-slate-700">
             <span>
-              {page.kind === 'organization'
-                ? `Follow ${page.name} to get its new posts in your notifications.`
-                : `Contact ${page.name} through messages.`}
+              {`Follow ${page.name} to get its new posts in your notifications.`}
             </span>
             <div className="flex flex-wrap items-center gap-2">
-              {page.kind === 'organization' ? <FollowButton orgId={page.id} /> : null}
+              <FollowButton orgId={page.id} />
               <MessageButton href="/messages" name={page.name} iconOnly />
             </div>
           </div>
