@@ -205,7 +205,6 @@ const EXPECTED_ROUTES: Record<string, string> = {
     'account-types:individual+institution+organization',
   'GET /api/posts/credits/history':
     'account-types:individual+institution+organization',
-  'GET /api/auth/org/domain-status': 'public',
   'POST /api/auth/org/login': 'public',
   'POST /api/auth/org/register': 'public',
   'POST /api/auth/forgot-password': 'public',

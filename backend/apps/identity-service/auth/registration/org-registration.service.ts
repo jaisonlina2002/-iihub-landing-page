@@ -1,23 +1,18 @@
 import { uniqueSlug } from '../../../organization-service/organisation/slug';
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  Logger,
-} from '@nestjs/common';
+import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { hash } from 'bcryptjs';
 
 import { AuditService } from '../../../../libs/audit/audit.service';
 import { grantSignupCredits } from '../../../feed-service/posts/signup-credits';
 import { Prisma } from '../../../../libs/database/generated/prisma/client';
 import { OtpService } from '../../otp/otp.service';
+import { EmailDomainListService } from '../../emails/email-domain-list.service';
+import { emailProvedAsSecondary } from '../../emails/email-ownership';
 import { PrismaService } from '../../../../libs/database/postgres/prisma.service';
 import type { OrgRegisterDto } from '../dto/org-register.dto';
 import {
-  ORG_MESSAGES,
   ORG_STATUS,
   emailDomain,
-  isFreeMailDomain,
   organisationDomain,
   isInstitutionFormType,
   splitContactName,
@@ -41,7 +36,7 @@ export interface OrgRegistrationResult {
 
 const isUniqueViolation = (
   error: unknown,
-  field: 'email' | 'phone' | 'username' | 'domain',
+  field: 'email' | 'phone' | 'username',
 ): boolean =>
   error instanceof Prisma.PrismaClientKnownRequestError &&
   error.code === 'P2002' &&
@@ -53,11 +48,14 @@ const isUniqueViolation = (
  * M2-4-06: creates the organisation and its one admin, and approves the
  * organisation when the admin proves control of the work-email domain.
  *
- * One email = one account, one domain = one organisation, one admin per
- * organisation (all three also enforced by the database). Verification is by
- * work-email domain only: the code goes to the address on the organisation's
- * own domain, and a correct code moves the organisation from
+ * One email = one account, one admin per organisation (both also enforced by
+ * the database). Any valid email may register (open sign-up): a work address
+ * records its domain on the organisation, a free-mail address records none,
+ * and several organisations may share a domain. The code sent to the address
+ * proves the admin owns it, and a correct code moves the organisation from
  * pending_approval to approved (see RegistrationService.completeEmailVerification).
+ * The only difference a work address makes is the admin's verified tick
+ * (DomainVerificationService).
  */
 @Injectable()
 export class OrgRegistrationService {
@@ -67,23 +65,8 @@ export class OrgRegistrationService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly otp: OtpService,
+    private readonly domains: EmailDomainListService,
   ) {}
-
-  /** True when an organisation or an institution already owns the domain. */
-  async isDomainTaken(domain: string): Promise<boolean> {
-    const where = { equals: domain, mode: 'insensitive' as const };
-    const [org, institution] = await Promise.all([
-      this.prisma.organization.findFirst({
-        where: { domain: where, deletedAt: null },
-        select: { id: true },
-      }),
-      this.prisma.institution.findFirst({
-        where: { domain: where, deletedAt: null },
-        select: { institutionId: true },
-      }),
-    ]);
-    return Boolean(org || institution);
-  }
 
   /**
    * Which door a credential-checked account belongs to. 'organization' and
@@ -135,16 +118,15 @@ export class OrgRegistrationService {
     const isInstitution = isInstitutionFormType(dto.organisationType);
     const orgType = dto.organisationType;
 
+    // Open sign-up: any valid email. A work address records its domain (a
+    // shared test mailbox domain is recorded per mailbox, see
+    // organisationDomain); a free-mail address records none.
+    if (await emailProvedAsSecondary(this.prisma, dto.email)) {
+      throw new ConflictException(REGISTRATION_MESSAGES.DUPLICATE_EMAIL);
+    }
     const mailboxDomain = emailDomain(dto.email);
-    if (!mailboxDomain || isFreeMailDomain(mailboxDomain)) {
-      throw new BadRequestException(ORG_MESSAGES.WORK_EMAIL);
-    }
-    // The address's own domain, except a shared test mailbox domain, which
-    // is registered per mailbox (see organisationDomain).
-    const domain = organisationDomain(dto.email);
-    if (await this.isDomainTaken(domain)) {
-      throw new ConflictException(ORG_MESSAGES.DUPLICATE_DOMAIN);
-    }
+    const domain =
+      mailboxDomain && (await this.domains.isWorkDomain(mailboxDomain)) ? organisationDomain(dto.email) : null;
 
     const passwordHash = await hash(dto.password, BCRYPT_COST);
     const phone = `${INDIA_COUNTRY_CODE}${dto.mobile}`;
@@ -257,10 +239,6 @@ export class OrgRegistrationService {
         if (isUniqueViolation(error, 'email')) {
           throw new ConflictException(REGISTRATION_MESSAGES.DUPLICATE_EMAIL);
         }
-        // Lost a race for the same domain between the check above and the insert.
-        if (isUniqueViolation(error, 'domain')) {
-          throw new ConflictException(ORG_MESSAGES.DUPLICATE_DOMAIN);
-        }
         if (isUniqueViolation(error, 'username') && attempt < 3) {
           continue;
         }
@@ -282,7 +260,7 @@ export class OrgRegistrationService {
   private async createOrganisation(
     tx: Prisma.TransactionClient,
     dto: OrgRegisterDto,
-    domain: string,
+    domain: string | null,
     orgType: string,
     userId: string,
   ): Promise<{ id: string }> {
@@ -319,7 +297,7 @@ export class OrgRegistrationService {
   private async createInstitution(
     tx: Prisma.TransactionClient,
     dto: OrgRegisterDto,
-    domain: string,
+    domain: string | null,
     userId: string,
   ): Promise<{ id: string }> {
     const slug = await uniqueSlug(

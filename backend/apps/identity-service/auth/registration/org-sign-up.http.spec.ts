@@ -210,6 +210,12 @@ describeStack('Organisation sign-up and sign-in (HTTP)', () => {
       expect((await orgByDomain(domain))?.orgType).toBe(formType);
     });
 
+    /** The organisation the admin behind this email created. */
+    const orgOf = async (email: string) => {
+      const user = await userByEmail(email.toLowerCase());
+      return user ? prisma.organization.findFirst({ where: { createdBy: user.id } }) : null;
+    };
+
     it.each([
       'someone@gmail.com',
       'someone@GMAIL.com',
@@ -217,11 +223,14 @@ describeStack('Organisation sign-up and sign-in (HTTP)', () => {
       'someone@outlook.com',
       'someone@icloud.com',
       'someone@mailinator.com',
-    ])('free or throw-away mailbox %s -> 400, nothing created', async (email) => {
-      const res = await orgSignUp({ email }).expect(400);
+    ])('open sign-up: free or throw-away mailbox %s registers, recording no domain', async (base) => {
+      const [local, host] = base.split('@');
+      const email = `${local}-${randomUUID().slice(0, 8)}@${host}`;
+      await orgSignUp({ email }).expect(201);
 
-      expect(res.body.message).toBe(ORG_MESSAGES.WORK_EMAIL);
-      expect(await userByEmail(email.toLowerCase())).toBeNull();
+      const org = await orgOf(email);
+      expect(org).not.toBeNull();
+      expect(org?.domain).toBeNull();
     });
 
     describe('test mailbox domains', () => {
@@ -233,13 +242,14 @@ describeStack('Organisation sign-up and sign-in (HTTP)', () => {
         if (previous.APP_ENV === undefined) delete process.env.APP_ENV;
       });
 
-      it('yopmail is refused by default', async () => {
+      it('yopmail registers with no domain by default (it is a disposable inbox)', async () => {
         delete process.env.TEST_EMAIL_DOMAINS;
-        const res = await orgSignUp({ email: `t-${randomUUID().slice(0, 8)}@yopmail.com` }).expect(400);
-        expect(res.body.message).toBe(ORG_MESSAGES.WORK_EMAIL);
+        const email = `t-${randomUUID().slice(0, 8)}@yopmail.com`;
+        await orgSignUp({ email }).expect(201);
+        expect((await orgOf(email))?.domain).toBeNull();
       });
 
-      it('is accepted when the environment allows it, one organisation per mailbox', async () => {
+      it('is recorded per mailbox when the environment allows it', async () => {
         process.env.TEST_EMAIL_DOMAINS = 'yopmail.com';
         delete process.env.APP_ENV;
         const first = `first-${randomUUID().slice(0, 8)}@yopmail.com`;
@@ -248,58 +258,57 @@ describeStack('Organisation sign-up and sign-in (HTTP)', () => {
         await orgSignUp({ email: first }).expect(201);
         await orgSignUp({ email: second }).expect(201);
 
-        const org = await orgByDomain(`${first.split('@')[0]}.yopmail.com`);
-        expect(org).not.toBeNull();
+        expect(await orgByDomain(`${first.split('@')[0]}.yopmail.com`)).not.toBeNull();
         expect(await orgByDomain('yopmail.com')).toBeNull();
-        // The same mailbox cannot register twice.
-        await orgSignUp({ email: first }).expect(409);
+        // The same mailbox cannot register twice: one email, one account.
+        const again = await orgSignUp({ email: first }).expect(409);
+        expect(again.body.message).toBe(REGISTRATION_MESSAGES.DUPLICATE_EMAIL);
       });
 
-      it('stays refused in production even if the setting leaks in', async () => {
+      it('records no domain in production even if the setting leaks in', async () => {
         process.env.TEST_EMAIL_DOMAINS = 'yopmail.com';
         process.env.APP_ENV = 'production';
-        await orgSignUp({ email: `t-${randomUUID().slice(0, 8)}@yopmail.com` }).expect(400);
+        const email = `t-${randomUUID().slice(0, 8)}@yopmail.com`;
+        await orgSignUp({ email }).expect(201);
+        expect((await orgOf(email))?.domain).toBeNull();
       });
     });
 
-    it('a domain that only looks like a free-mail name is accepted', async () => {
-      const email = `a@notgmail-${randomUUID().slice(0, 8)}.com`;
-      await orgSignUp({ email }).expect(201);
+    it('a domain that only looks like a free-mail name is recorded as a work domain', async () => {
+      const domain = `notgmail-${randomUUID().slice(0, 8)}.com`;
+      await orgSignUp({ email: `a@${domain}` }).expect(201);
+      expect(await orgByDomain(domain)).not.toBeNull();
     });
 
-    it('a second organisation on the same domain -> 409, nothing created', async () => {
+    it('several organisations may share a domain', async () => {
       const domain = newDomain();
       await orgSignUp({ email: `first@${domain}` }).expect(201);
+      await orgSignUp({ email: `second@${domain.toUpperCase()}` }).expect(201);
 
-      const res = await orgSignUp({ email: `second@${domain.toUpperCase()}` }).expect(409);
-
-      expect(res.body.message).toBe(ORG_MESSAGES.DUPLICATE_DOMAIN);
-      expect(await userByEmail(`second@${domain}`)).toBeNull();
-      expect(await prisma.organization.count({ where: { domain } })).toBe(1);
+      expect(await prisma.organization.count({ where: { domain: { equals: domain, mode: 'insensitive' } } })).toBe(2);
     });
 
-    it('a domain already owned by an institution -> 409', async () => {
+    it('a domain an institution already has is no obstacle', async () => {
       const domain = newDomain();
       const institution = await prisma.institution.create({
         data: { name: `College ${domain}`, type: 'college', domain },
       });
       try {
-        const res = await orgSignUp({ email: `a@${domain}` }).expect(409);
-        expect(res.body.message).toBe(ORG_MESSAGES.DUPLICATE_DOMAIN);
+        await orgSignUp({ email: `a@${domain}` }).expect(201);
       } finally {
         await prisma.institution.delete({ where: { institutionId: institution.institutionId } });
       }
     });
 
-    it('two simultaneous sign-ups on one domain leave exactly one organisation', async () => {
+    it('two simultaneous sign-ups on one domain both succeed', async () => {
       const domain = newDomain();
       const results = await Promise.all([
         orgSignUp({ email: `a@${domain}` }),
         orgSignUp({ email: `b@${domain}` }),
       ]);
 
-      expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
-      expect(await prisma.organization.count({ where: { domain } })).toBe(1);
+      expect(results.map((r) => r.status)).toEqual([201, 201]);
+      expect(await prisma.organization.count({ where: { domain } })).toBe(2);
     });
 
     it('the same name is allowed and leaves a flag for review', async () => {
@@ -345,10 +354,7 @@ describeStack('Organisation sign-up and sign-in (HTTP)', () => {
 
       const res = await orgSignUp({ email, organisationName: 'Another' }).expect(409);
 
-      // The domain check runs first and the domain is the same.
-      expect([ORG_MESSAGES.DUPLICATE_DOMAIN, REGISTRATION_MESSAGES.DUPLICATE_EMAIL]).toContain(
-        res.body.message,
-      );
+      expect(res.body.message).toBe(REGISTRATION_MESSAGES.DUPLICATE_EMAIL);
     });
 
     it('re-using a mobile number -> 409 with the mobile message', async () => {
@@ -406,54 +412,6 @@ describeStack('Organisation sign-up and sign-in (HTTP)', () => {
       const domain = newDomain();
       await orgSignUp({ email: `a@${domain}`, website: '  ' }).expect(201);
       expect((await orgByDomain(domain))?.website).toBeNull();
-    });
-  });
-
-  describe('GET /api/auth/org/domain-status', () => {
-    it('reports a registered domain and a free one', async () => {
-      const domain = newDomain();
-      await orgSignUp({ email: `a@${domain}` }).expect(201);
-
-      await http()
-        .get('/api/auth/org/domain-status')
-        .query({ domain: domain.toUpperCase() })
-        .expect(200, { registered: true });
-      await http()
-        .get('/api/auth/org/domain-status')
-        .query({ domain: newDomain() })
-        .expect(200, { registered: false });
-    });
-
-    it('rejects something that is not a domain', async () => {
-      await http()
-        .get('/api/auth/org/domain-status')
-        .query({ domain: 'x@y' })
-        .expect(400);
-    });
-
-    // M2-4-06 step 3: the probe gets its own bucket - 30/min per IP.
-    it('answers 429 with Retry-After after 30 probes in a minute', async () => {
-      // One fixed client address, otherwise the suite's random
-      // X-Forwarded-For gives every probe its own bucket.
-      const RATE_IP = '10.99.98.97';
-      const probe = () =>
-        request(app.getHttpServer())
-          .get('/api/auth/org/domain-status')
-          .set('X-Forwarded-For', RATE_IP)
-          .query({ domain: newDomain() });
-      const clearBucket = async () => {
-        await redis.del(`rate:domain-status:${RATE_IP}`);
-      };
-
-      await clearBucket();
-      for (let i = 0; i < 30; i++) {
-        await probe().expect(200);
-      }
-
-      const res = await probe().expect(429);
-      expect(res.headers['retry-after']).toBeDefined();
-
-      await clearBucket();
     });
   });
 

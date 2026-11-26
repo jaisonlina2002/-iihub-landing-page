@@ -27,6 +27,8 @@ import { SignInDeviceService } from '../session/sign-in-device.service';
 import type { GoogleConfirmDto } from './dto/google-confirm.dto';
 import type { GoogleOAuthClient, GoogleProfile } from './google-oauth.client';
 import { GoogleSessionStore } from './google-session.store';
+import { DomainVerificationService } from '../../emails/domain-verification.service';
+import { emailProvedAsSecondary } from '../../emails/email-ownership';
 import { GOOGLE_MESSAGES, GOOGLE_OAUTH_CLIENT, type GoogleFailureReason } from './google.constants';
 import { readGoogleConfig } from './google.config';
 import { codeChallengeFor, newCodeVerifier, newState } from './pkce.util';
@@ -69,6 +71,7 @@ export class GoogleAuthService {
     private readonly store: GoogleSessionStore,
     @Inject(GOOGLE_OAUTH_CLIENT) private readonly client: GoogleOAuthClient,
     @Optional() private readonly events?: EventOutboxService,
+    @Optional() private readonly badges?: DomainVerificationService,
   ) {}
 
   get webAppUrl(): string {
@@ -222,6 +225,10 @@ export class GoogleAuthService {
     const lastName = (profile.familyName ?? (restTokens.join(' ') || null))?.slice(0, 75) ?? null;
     const fullName = profile.name.slice(0, 150);
     const phone = dto.mobile ? `${INDIA_COUNTRY_CODE}${dto.mobile}` : null;
+    // An address someone has proved as their secondary email is taken.
+    if (await emailProvedAsSecondary(this.prisma, profile.email)) {
+      throw new ConflictException(REGISTRATION_MESSAGES.DUPLICATE_EMAIL);
+    }
 
     for (let attempt = 1; ; attempt += 1) {
       try {
@@ -321,6 +328,9 @@ export class GoogleAuthService {
   }
 
   private async signIn(userId: string, context: RequestContext): Promise<CreatedSession> {
+    // Google proved the address (email_verified, checked above): on a work
+    // domain it earns the verified tick. The hd claim alone is never trusted.
+    await this.badges?.evaluate(userId, 'google_sign_in');
     // The device is recorded before the session is created, so the session
     // names the device it belongs to (M2-6-12A). A Google sign-in from a
     // device the person has not used before raises the new-device alert, the

@@ -58,7 +58,7 @@ The routes below are today's public paths. Upstreams point at the one current AP
 
 | Route group | Paths | Plugins |
 |---|---|---|
-| Public auth | `/api/auth/login`, `register`, `otp/*`, `refresh`, `logout`, `forgot-password`, `reset-password`, `google*`, `callback`, `domain-status` | `limit-count` (per IP, Redis), `cors`, `request-id` |
+| Public auth | `/api/auth/login`, `register`, `otp/*`, `refresh`, `logout`, `forgot-password`, `reset-password`, `google*`, `callback` | `limit-count` (per IP, Redis), `cors`, `request-id` |
 | Public pages | `/api/pages/*` (public org and institution pages), `/api/notifications/unsubscribe` | `limit-count` (per IP), `cors`, `proxy-cache` (short) |
 | Signed-in API | every other `/api/*` | `cookie-to-bearer` (§4), `openid-connect` (`bearer_only`, `use_jwks`), `limit-count` (per user, Redis), `cors`, `request-id` |
 | Uploads | `/api/posts/:postId/attachments/*`, later `/api/files/*` | as signed-in, plus `client-control` `max_body_size` 50 MB (matches `attachment-policy.ts` `MAX_BYTES`), longer timeout |

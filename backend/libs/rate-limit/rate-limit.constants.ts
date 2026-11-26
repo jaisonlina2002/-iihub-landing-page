@@ -46,13 +46,6 @@ export const RATE_LIMITS = {
     maxAttempts: 600,
     windowSeconds: 60 * 60,
   },
-  // GET /api/auth/org/domain-status - a probe fired while the person types,
-  // so it is far more generous than the write paths but still bounded. Only
-  // organisation/institution admins reach it, not students.
-  DOMAIN_STATUS: {
-    maxAttempts: 30,
-    windowSeconds: 60,
-  },
   // GET /api/auth/google, /callback and /google/confirm (M2-4-07). Keyed by IP
   // because no account exists yet; loose for the same campus reason as login.
   OAUTH: {
