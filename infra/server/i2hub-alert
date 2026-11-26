@@ -9,7 +9,8 @@
 #
 # Checks: disk use (main, databases, media, CI area) at 70% warning / 85% critical,
 # every I2HUB container running and healthy, the virus scanner (clamd on the
-# server) running with fresh signatures, the site and API answering, memory.
+# server) running with fresh signatures, uploads stuck or failed in the scan
+# queue, the site and API answering, memory.
 # Emails are in plain words (i2hub-alert-mail.py): what is wrong, what it
 # means for users, what to do. A problem sends ONE email, then at most one reminder a day while it
 # lasts, and an "OK again" email when it is fixed. Container, scanner and site
@@ -98,6 +99,32 @@ check_clamav() {
     (( age >= 3 )) && echo "clamav:signatures|warning|Virus signatures are $age days old (freshclam is not updating)."
   fi
 }
+# Uploads stuck or lost in the virus-scan queue (read-only queries). The scan
+# workers only write logs, so a broken pipeline is otherwise silent: on
+# 21-26 Nov 2026 no attachment could leave the queue and nobody was told.
+check_uploads() {
+  local u d out waiting stalled failed
+  u=$(docker exec i2hub-postgres printenv POSTGRES_USER 2>/dev/null) || return 0
+  d=$(docker exec i2hub-postgres printenv POSTGRES_DB 2>/dev/null) || return 0
+  out=$(docker exec -i i2hub-postgres psql -U "$u" -d "$d" -AtF' ' 2>/dev/null <<'SQL'
+select
+  (select count(*) from post_attachments where scan_status = 'pending' and created_at < now() - interval '1 hour')
+  + (select count(*) from org_logos where scan_status = 'pending' and created_at < now() - interval '1 hour')
+  + (select count(*) from media_assets where status = 'pending' and created_at < now() - interval '1 hour'),
+  (select count(*) from post_attachments where scan_status = 'stalled')
+  + (select count(*) from org_logos where scan_status = 'stalled')
+  + (select count(*) from user_resumes where scan_status = 'stalled')
+  + (select count(*) from media_assets where status = 'stalled'),
+  (select count(*) from post_attachments where scan_status = 'failed' and scanned_at > now() - interval '1 day')
+  + (select count(*) from org_logos where scan_status = 'failed' and scanned_at > now() - interval '1 day')
+  + (select count(*) from user_resumes where scan_status = 'failed' and scanned_at > now() - interval '1 day');
+SQL
+) || return 0
+  read -r waiting stalled failed <<<"$out"
+  (( ${waiting:-0} > 0 )) && echo "uploads:waiting|warning|$waiting uploads have waited over an hour for the virus scan."
+  (( ${stalled:-0} > 0 )) && echo "uploads:stalled|warning|$stalled uploads could not be scanned for three days (stalled)."
+  (( ${failed:-0} > 0 )) && echo "uploads:failed|critical|$failed uploads failed in the last day (file missing or unreadable)."
+}
 check_site() {
   local api web code
   api=$(envval API_HOST); web=$(envval WEB_HOST)
@@ -113,7 +140,7 @@ check_memory() {
   (( pct >= 90 )) && echo "memory|warning|Memory is ${pct}% used."
 }
 
-run_checks() { check_disk; check_containers; check_clamav; check_site; check_memory; }
+run_checks() { check_disk; check_containers; check_clamav; check_uploads; check_site; check_memory; }
 
 if [[ ${1:-} == status ]]; then
   out=$(run_checks); [[ -n $out ]] && echo "$out" | cut -d'|' -f2- | sed 's/|/: /' || echo "All checks OK."
@@ -137,6 +164,9 @@ if [[ ${1:-} == test-all ]]; then
     "new|warning|disk:/srv/runner|Disk /srv/runner is 72% full (warning at 70%)."
     "new|critical|disk:/srv/media|Disk /srv/media is 88% full (critical at 85%)."
     "new|warning|memory|Memory is 93% used."
+    "new|warning|uploads:waiting|3 uploads have waited over an hour for the virus scan."
+    "new|warning|uploads:stalled|1 uploads could not be scanned for three days (stalled)."
+    "new|critical|uploads:failed|2 uploads failed in the last day (file missing or unreadable)."
     "still|warning|disk:/|Disk / is 72% full (warning at 70%)."
     "fixed|ok|container:i2hub-core|Container i2hub-core is exited."
   )

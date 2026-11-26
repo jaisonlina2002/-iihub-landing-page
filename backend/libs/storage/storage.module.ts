@@ -26,9 +26,11 @@ export interface StorageConfig {
 /**
  * Where post documents live under the media root (docs/architecture/media):
  *   documents/post-documents/<ab>/<cd>/<key>   scanned clean
- *   system/ingest/documents/<key>              waiting for the scan (RAM disk on staging)
- *   system/ingest/infected/<key>               failed the scan (RAM disk on staging)
- * Nothing that has not passed the malware scan is written to the media disk.
+ *   system/ingest/documents/<key>              waiting for the scan
+ *   system/ingest/infected/<key>               failed the scan
+ * system/ is owner-only and never served: the proxy mounts only the images'
+ * display/ folders. Keeping ingest/ on the same disk as documents/ makes the
+ * move after the scan a rename, and waiting files survive restarts.
  */
 export const POST_DOCUMENT_AREA_DIRS = {
   quarantine: 'system/ingest/documents',

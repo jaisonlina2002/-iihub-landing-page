@@ -23,4 +23,10 @@ An unavailable scanner retries with capped backoff for three days; after that
 the row is `stalled`, not `failed`, and the file is kept. A later scan can still
 make it clean. Stalled rows are claimed again and purged on the 30-day rule.
 
+## Moves between filesystems (2026-11-26)
+
+`LocalObjectStorage.move()` renames when both areas share a filesystem. When
+they do not (EXDEV), it copies under a temporary name, flushes it to disk,
+checks the size, renames it into place and only then removes the source.
+
 _Keep this file current when you add, move or remove files here._

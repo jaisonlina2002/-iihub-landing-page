@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { createWriteStream } from 'node:fs';
-import { lstat, mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises';
+import { constants as fsConstants, createWriteStream } from 'node:fs';
+import { copyFile, lstat, mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -30,9 +30,9 @@ export class LocalObjectStorage implements ObjectStorage {
 
   /**
    * `areaDirs` places an area somewhere other than "<root>/<area>". The
-   * staging setup keeps quarantine and infected inside ingest/, which is a RAM
-   * disk: a file that has not passed the malware scan never touches the media
-   * disk. Default: one folder per area under the root.
+   * staging setup keeps quarantine and infected inside system/ingest/, an
+   * owner-only folder that no web server mounts. Default: one folder per area
+   * under the root.
    */
   /**
    * `sharded` areas keep each object in <area>/<ab>/<cd>/<key> (the first four
@@ -100,9 +100,50 @@ export class LocalObjectStorage implements ObjectStorage {
     const target = this.pathFor(to, key);
     await mkdir(path.dirname(target), { recursive: true });
     try {
-      await rename(source, target);
+      await this.renameFile(source, target);
     } catch (error) {
       if (isNotFound(error)) throw new StorageObjectNotFoundError(from, key);
+      // Areas on different filesystems cannot be renamed across (EXDEV). This
+      // stopped every scanned attachment and logo on staging from reaching
+      // the clean area while the waiting area was a RAM disk.
+      if ((error as NodeJS.ErrnoException)?.code !== 'EXDEV') throw error;
+      try {
+        await this.copyAcross(source, target);
+      } catch (copyError) {
+        if (isNotFound(copyError)) throw new StorageObjectNotFoundError(from, key);
+        throw copyError;
+      }
+      await rm(source, { force: true });
+    }
+  }
+
+  /** The rename move() tries first; tests override it to act as two filesystems. */
+  protected renameFile(source: string, target: string): Promise<void> {
+    return rename(source, target);
+  }
+
+  /**
+   * Copies under a temporary name beside the target, flushes it to disk,
+   * checks the size, then renames it into place, so the target is never seen
+   * half-written. move() removes the source only after this succeeds.
+   */
+  private async copyAcross(source: string, target: string): Promise<void> {
+    const partial = `${target}.partial-${randomUUID()}`;
+    try {
+      await copyFile(source, partial, fsConstants.COPYFILE_EXCL);
+      const handle = await open(partial, 'r+');
+      try {
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      const [original, copy] = await Promise.all([stat(source), stat(partial)]);
+      if (original.size !== copy.size) {
+        throw new Error(`storage.copy.size_mismatch source=${original.size} copy=${copy.size}`);
+      }
+      await rename(partial, target);
+    } catch (error) {
+      await rm(partial, { force: true });
       throw error;
     }
   }

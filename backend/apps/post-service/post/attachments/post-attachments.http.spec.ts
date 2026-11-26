@@ -79,7 +79,7 @@ describeStack('Post attachments (HTTP)', () => {
   const uploadPdf = (token = ownerToken, postId = ownerPost, name = 'blueprint.pdf') =>
     as(token).upload(postId, PDF, name, MIME.pdf);
 
-  // Unscanned and infected files live in ingest/ (a RAM disk on staging).
+  // Unscanned and infected files live in system/ingest/ (owner-only, never served).
   const AREA_DIRS: Record<string, string> = {
     incoming: 'system/ingest/incoming',
     quarantine: 'system/ingest/documents',
@@ -464,6 +464,13 @@ describeStack('Post attachments (HTTP)', () => {
       expect(own.body.attachments.find((a: { id: string }) => a.id === body.attachment.id).scanStatus).toBe('infected');
       const forReaders = await app.get(PostAttachmentsService).listForFeed(ownerPost);
       expect(forReaders.map((a) => a.id)).not.toContain(body.attachment.id);
+      const readersPage = await app.get(PostAttachmentsService).attachmentsFor([ownerPost]);
+      expect((readersPage.get(ownerPost) ?? []).map((a) => a.id)).not.toContain(body.attachment.id);
+      // The author's own card lists it (metadata only), so they know to replace it.
+      const forAuthor = await app.get(PostAttachmentsService).listForFeed(ownerPost, true);
+      expect(forAuthor.find((a) => a.id === body.attachment.id)?.scanStatus).toBe('infected');
+      const authorsPage = await app.get(PostAttachmentsService).attachmentsFor([ownerPost], [ownerPost]);
+      expect((authorsPage.get(ownerPost) ?? []).map((a) => a.id)).toContain(body.attachment.id);
       const audit = await prisma.auditLog.findFirst({ where: { action: 'attachment_infected', entityId: body.attachment.id } });
       expect(audit).not.toBeNull();
     });
@@ -506,7 +513,38 @@ describeStack('Post attachments (HTTP)', () => {
         .expect(200);
     });
 
-    it('a waiting file that was lost (RAM disk emptied) is marked failed, not left pending', async () => {
+    it('a clean file that cannot be moved stays pending as a storage error, then is cleared on the next run', async () => {
+      verdict = 'clean';
+      const { body } = await uploadPdf().expect(201);
+      const id = body.attachment.id as string;
+      const { storageRef } = await prisma.postAttachment.findUniqueOrThrow({ where: { id } });
+      const realMove = storage.move.bind(storage);
+      const move = jest
+        .spyOn(storage, 'move')
+        .mockImplementation((key, from, to) =>
+          key === storageRef ? Promise.reject(new Error('ENOSPC: no space left on device')) : realMove(key, from, to),
+        );
+      try {
+        await scanNow();
+      } finally {
+        move.mockRestore();
+      }
+
+      // Not failed, not reported as a scanner outage, and the file is still there.
+      expect(await statusOf(id)).toBe('pending');
+      const row = await prisma.postAttachment.findUniqueOrThrow({ where: { id } });
+      expect(row.lastScanError).toMatch(/^storage: ENOSPC/);
+      expect(await storage.exists('quarantine', storageRef)).toBe(true);
+
+      await prisma.postAttachment.update({ where: { id }, data: { nextScanAt: new Date() } });
+      await scanNow();
+
+      expect(await statusOf(id)).toBe('clean');
+      expect((await prisma.postAttachment.findUniqueOrThrow({ where: { id } })).lastScanError).toBeNull();
+      expect(await storage.exists('clean', storageRef)).toBe(true);
+    });
+
+    it('a waiting file that was lost is marked failed, not left pending', async () => {
       verdict = 'clean';
       const { body } = await uploadPdf().expect(201);
       const { storageRef } = await prisma.postAttachment.findUniqueOrThrow({ where: { id: body.attachment.id } });

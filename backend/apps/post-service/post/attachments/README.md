@@ -28,4 +28,16 @@ are never returned by an API. Only a missing/unreadable file is `failed`. The
 uploader may open their own pending or stalled file through the author route;
 readers only see a placeholder. Stalled rows follow the 30-day purge.
 
+## Storage errors (2026-11-26)
+
+A file that scanned clean but could not be moved to the clean area (disk full,
+permissions) is not a scanner outage: it is logged as
+`attachment.scan.storage_error` every time, `last_scan_error` starts with
+`storage:`, and the row retries on the same backoff. The waiting area now sits
+on the media disk beside the clean area; while it was a RAM disk, the move
+failed with EXDEV and no attachment reached the clean area on staging.
+
+The feed lists a post's failed and infected files to its author only (never
+downloadable), so their own card says what to replace; readers never see them.
+
 _Keep this file current when you add, move or remove files here._

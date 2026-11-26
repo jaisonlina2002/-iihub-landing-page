@@ -14,7 +14,7 @@
  *   documents/post-documents/<ab>/<cd>/<id>                       private only
  *   documents/resumes/<ab>/<cd>/<id>                              private only
  *   documents/org-logo-files/<ab>/<cd>/<id>                       private only
- *   system/ingest/...                                             uploads waiting for the scan (RAM disk)
+ *   system/ingest/...                                             uploads waiting for the scan (never served)
  *   system/evidence/<case_id>/<id>                                held for a legal request
  *   system/tmp/
  *

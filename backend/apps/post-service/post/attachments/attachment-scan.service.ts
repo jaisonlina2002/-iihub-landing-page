@@ -102,8 +102,8 @@ export class AttachmentScanService {
   private async scanOne(row: Claimed): Promise<ScanOutcome> {
     // A file already in the clean area was scanned before the queue existed.
     if (await this.storage.exists('clean', row.storage_ref)) return this.finish(row, 'clean');
-    // The waiting area is a RAM disk on staging: a restart of every backend
-    // container empties it. This IS a real failure - the file is gone.
+    // The waiting file is gone (deleted by hand, disk replaced). This IS a
+    // real failure: there is nothing left to scan.
     if (!(await this.storage.exists('quarantine', row.storage_ref))) {
       this.logger.warn(`attachment.scan.file_gone id=${row.id}`);
       return this.finish(row, 'failed', 'file_gone');
@@ -118,7 +118,11 @@ export class AttachmentScanService {
     if (verdict === 'unavailable') return this.unavailable(row, 'scanner returned unavailable');
 
     if (verdict === 'clean') {
-      await this.storage.move(row.storage_ref, 'quarantine', 'clean');
+      try {
+        await this.storage.move(row.storage_ref, 'quarantine', 'clean');
+      } catch (error) {
+        return this.storageError(row, error);
+      }
       return this.finish(row, 'clean');
     }
     await this.storage.move(row.storage_ref, 'quarantine', 'infected').catch(async () => {
@@ -142,7 +146,25 @@ export class AttachmentScanService {
       );
       this.lastScannerDownAlertAt = now;
     }
-    const error = reason.slice(0, 300) || 'scanner unavailable';
+    return this.retryLater(row, reason || 'scanner unavailable');
+  }
+
+  /**
+   * The scan finished but the file could not be moved out of the waiting area
+   * (disk full, permissions, a bug). Not a scanner outage: it is logged as an
+   * error every time, the reason starts with "storage:", and the row is
+   * retried like an outage. The file stays where it is.
+   */
+  private async storageError(row: Claimed, error: unknown): Promise<ScanOutcome> {
+    const reason = `storage: ${(error as Error)?.message ?? 'unknown error'}`;
+    this.logger.error(`attachment.scan.storage_error id=${row.id} ${reason.slice(0, 300)}`);
+    return this.retryLater(row, reason);
+  }
+
+  /** Retry with capped backoff; after three days the row becomes 'stalled' (still retried). */
+  private async retryLater(row: Claimed, reason: string): Promise<ScanOutcome> {
+    const now = Date.now();
+    const error = reason.slice(0, 300);
     const ageMs = now - row.created_at.getTime();
     if (ageMs >= STALL_AFTER_DAYS * 86_400_000) {
       this.logger.warn(`attachment.scan.stalled id=${row.id} reason=${error}`);

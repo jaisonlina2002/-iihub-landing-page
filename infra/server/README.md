@@ -73,7 +73,8 @@ restarts one container. Image versions are only in `images.env`, never in `.env`
 
 `core` and `async` run the same image; `APP_ROLE` decides what each does
 (`backend/libs/common/app-role.ts`). Uploads waiting for the virus scan sit in
-one RAM disk (`ingest` volume) shared by both. Logs: `i2hub logs core`,
+`/srv/media/i2hub/system/ingest` on the media disk (owner-only, never served),
+shared by both and kept across deploys. Logs: `i2hub logs core`,
 `i2hub logs async`, `i2hub logs gateway`, and so on.
 
 ### OpenSearch prerequisites

@@ -58,6 +58,11 @@ const SCAN_STATUSES: readonly ScanStatus[] = ['pending', 'clean', 'infected', 'f
  *  business. */
 const READER_VISIBLE = { scanStatus: { in: ['pending', 'clean', 'stalled'] } };
 
+/** The feed's filter: readers get READER_VISIBLE; the post's author also gets
+ *  their failed and infected files, so their own card says what to replace. */
+const feedVisible = (ownPostIds: readonly string[]) =>
+  ownPostIds.length === 0 ? READER_VISIBLE : { OR: [READER_VISIBLE, { postId: { in: [...ownPostIds] } }] };
+
 /** Safe display metadata - no storage key, path or URL. */
 export interface AttachmentView {
   id: string;
@@ -210,11 +215,12 @@ export class PostAttachmentsService {
    * including the scan status. No owner check here: the feed service only
    * calls it after finding a published post. A pending file is listed -
    * metadata is safe - but downloadForFeed refuses it. Infected and failed
-   * files are not listed to readers at all.
+   * files are not listed to readers at all; `isAuthor` lists them for the
+   * post's author (metadata only - they are never downloadable).
    */
-  async listForFeed(postId: string): Promise<AttachmentView[]> {
+  async listForFeed(postId: string, isAuthor = false): Promise<AttachmentView[]> {
     const rows = await this.prisma.postAttachment.findMany({
-      where: { postId, ...READER_VISIBLE },
+      where: { postId, ...feedVisible(isAuthor ? [postId] : []) },
       orderBy: { createdAt: 'asc' },
     });
     return rows.map((row) => toView(row));
@@ -227,12 +233,13 @@ export class PostAttachmentsService {
    * images and file cards from the documents; the feed's `attachmentCount`
    * and `coverId` are derived from these same rows, so the three always
    * agree. Only objects in the clean area are ever marked clean.
+   * `ownPostIds`: the viewer's own posts among them (see listForFeed).
    */
-  async attachmentsFor(postIds: string[]): Promise<Map<string, AttachmentView[]>> {
+  async attachmentsFor(postIds: string[], ownPostIds: readonly string[] = []): Promise<Map<string, AttachmentView[]>> {
     const out = new Map<string, AttachmentView[]>();
     if (postIds.length === 0) return out;
     const rows = await this.prisma.postAttachment.findMany({
-      where: { postId: { in: postIds }, ...READER_VISIBLE },
+      where: { postId: { in: postIds }, ...feedVisible(ownPostIds) },
       orderBy: { createdAt: 'asc' },
     });
     for (const row of rows) {

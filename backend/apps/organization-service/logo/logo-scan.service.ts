@@ -92,7 +92,14 @@ export class LogoScanService {
     }
 
     if (verdict === 'clean') {
-      await this.storage.move(row.storageRef, 'quarantine', 'clean');
+      try {
+        await this.storage.move(row.storageRef, 'quarantine', 'clean');
+      } catch (error) {
+        // Scanned clean but not moved (disk full, permissions): a storage
+        // error, not a scanner outage. Logged every time; retried like one.
+        this.logger.error(`logo.scan.storage_error id=${id} ${(error as Error).message.slice(0, 200)}`);
+        return this.retryLater(guard, row, attempts, createdAt);
+      }
       return this.finish(guard, row, 'clean');
     }
     if (verdict === 'infected') {
@@ -102,6 +109,16 @@ export class LogoScanService {
       });
       return this.finish(guard, row, 'infected');
     }
+    return this.retryLater(guard, row, attempts, createdAt);
+  }
+
+  /** Retry with capped backoff; after three days the logo becomes 'stalled' (still retried). */
+  private async retryLater(
+    guard: { id: string; scanStatus: string; storageRef: string },
+    row: { accountType: string; accountId: string; uploadedBy: string },
+    attempts: number,
+    createdAt: Date,
+  ): Promise<ScanResult> {
     if (stalledBy(createdAt)) return this.finish(guard, row, 'stalled');
     await this.prisma.orgLogo.updateMany({ where: guard, data: { nextScanAt: new Date(Date.now() + retryDelayMs(attempts)) } });
     return 'retry';

@@ -95,9 +95,9 @@ export default function AttachmentList({ postId, files, isAuthor = false }: { po
             <li key={file.id}>
               <div className="flex items-center gap-3 rounded-xl bg-[#F8FAFC] p-3 opacity-70">
                 {body}
-                {status === "failed" ? (
-                  <span className="shrink-0 text-xs font-medium text-muted">File unavailable. Upload it again.</span>
-                ) : null}
+                <span className="shrink-0 text-xs font-medium text-muted">
+                  {status === "failed" ? "File unavailable. Upload it again." : "Failed the virus check. Remove it."}
+                </span>
               </div>
             </li>
           );

@@ -28,6 +28,7 @@ Tests: 3 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 
 The logo scan uses the shared queue in `backend/libs/storage/scan-queue.ts`:
 an outage keeps the row `pending`, then `stalled` after three days. The logo is
-kept; only a missing file is `failed`.
+kept; only a missing file is `failed`. A clean logo that cannot be moved to the
+clean area is logged as `logo.scan.storage_error` and retried the same way.
 
 _Keep this file current when you add, move or remove files here._

@@ -153,13 +153,14 @@ x-backend: &backend
     # its own, so uploads can never fill the system disk, and it grows in place
     # ("setup-media-disk.sh grow <size>"). Owner i2hub-media (uid 10001).
     - /srv/media:/app/media
-    # Uploads wait for the malware scan in MEMORY, never on the media disk:
-    # ingest/ (incoming + quarantine) is one RAM disk SHARED by every backend
-    # container, so the copy that received an upload and the worker that scans
-    # it see the same file. An infected file is dropped there; only clean,
-    # re-encoded files reach /srv/media. When every backend container
-    # stops it is emptied (uploads still waiting are reported "upload again").
-    - ingest:/app/media/i2hub/system/ingest
+    # Uploads wait for the malware scan in system/ingest/ on this same disk:
+    # owner-only (0700, uid 10001), noexec, and never mounted by the proxy
+    # (which sees only the images' display/ folders) or the processor. Every
+    # backend container shares it, and it survives restarts and deploys. It
+    # used to be a RAM disk: every deploy emptied it (uploads still waiting
+    # were lost), and a clean file could not be renamed from it to the media
+    # disk (EXDEV), so no scanned attachment or logo ever reached the clean
+    # area on Hostinger.
   # The virus scanner runs on the server (CLAMD_HOST above).
   extra_hosts:
     - "host.docker.internal:host-gateway"
@@ -456,13 +457,3 @@ networks:
   search-net:
     internal: true
   i2hub-net:
-
-volumes:
-  # The upload waiting area (see x-backend): one RAM disk shared by every
-  # backend container. 1 GB holds 20 waiting uploads at the 50 MB maximum.
-  ingest:
-    driver: local
-    driver_opts:
-      type: tmpfs
-      device: tmpfs
-      o: size=1g,uid=10001,gid=10001,mode=0700,noexec,nosuid,nodev
