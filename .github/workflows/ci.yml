@@ -440,7 +440,9 @@ jobs:
         id: be_build
         if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
-        run: npm run build --if-present
+        run: |
+          npm run build
+          DATABASE_URL="postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test" REDIS_HOST="localhost" REDIS_PORT="6379" npm run test:graphql-e2e --if-present
 
       # ---------------------------------------------------------------
       # FRONTEND (Next.js)

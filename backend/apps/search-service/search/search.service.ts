@@ -218,7 +218,7 @@ export class SearchService {
     if (kind === 'people') items = await this.privacy.recheckPeople(viewerId, page.items);
     else if (kind === 'orgs') items = await this.privacy.recheckOrgs(page.items);
     else items = await this.privacy.recheckPosts(viewerId, page.items);
-    return { items, nextCursor: items.length > 0 ? page.nextCursor : null };
+    return { ...page, items };
   }
 
   private searchPostgres(viewerId: string | null, p: Pattern, kind: SearchKind, filters: SearchFilters, cursor: string | undefined, take: number) {
@@ -645,12 +645,21 @@ export class SearchService {
   // --- posts -------------------------------------------------------------------
 
   private async postsPostgres(viewerId: string | null, p: Pattern, cursor: string | null | undefined, take: number): Promise<Page<Record<string, unknown>>> {
-    const c = decode(cursor, 3);
-    if (c && (!/^-?\d+$/.test(c[0]!) || Number.isNaN(Date.parse(c[1]!)) || !UUID.test(c[2]!))) throw invalid();
+    const c = decode(cursor, 4);
+    if (
+      c &&
+      (!/^-?\d+$/.test(c[0]!) ||
+        Number.isNaN(Date.parse(c[1]!)) ||
+        !UUID.test(c[2]!) ||
+        Number.isNaN(Date.parse(c[3]!)))
+    ) {
+      throw invalid();
+    }
     if (p.text.length < POST_SEARCH_MIN_CHARS) return { items: [], nextCursor: null };
     const tsq = buildPrefixTsQuery(p.text);
     if (!tsq) return { items: [], nextCursor: null };
 
+    const snap = c ? new Date(c[3]!) : new Date();
     const after = c
       ? Prisma.sql`AND (t.rank_bucket, t.published_at, t.id) < (${Number(c[0])}::int, ${new Date(c[1]!)}, ${c[2]!}::uuid)`
       : Prisma.empty;
@@ -690,7 +699,7 @@ export class SearchService {
                    to_tsquery('iihub_english', ${tsq})
                  ) * 1.0
                  + similarity(lower(f_unaccent(coalesce(p.title, ''))), lower(f_unaccent(${p.text}))) * 0.5
-                 + (1.0 / (1.0 + GREATEST(0.0, EXTRACT(EPOCH FROM (now() - p.published_at)) / 86400.0) / 30.0)) * 0.25
+                 + (1.0 / (1.0 + GREATEST(0.0, EXTRACT(EPOCH FROM (${snap}::timestamptz - p.published_at)) / 86400.0) / 30.0)) * 0.25
                  + CASE WHEN a.verification_badge THEN 0.05 ELSE 0.0 END
                ) * 1000)::int AS rank_bucket
           FROM posts p
@@ -723,7 +732,7 @@ export class SearchService {
         publishedAt: r.published_at,
         author: { displayName: r.author_name, avatarUrl: r.author_avatar, username: r.author_username },
       })),
-      nextCursor: rows.length > take && last ? encode([last.rank_bucket, last.published_at.toISOString(), last.id]) : null,
+      nextCursor: rows.length > take && last ? encode([last.rank_bucket, last.published_at.toISOString(), last.id, snap.toISOString()]) : null,
     };
   }
 }

@@ -155,6 +155,7 @@ describeStack('SearchService PostgreSQL-only (real database)', () => {
   });
 
   afterAll(async () => {
+    await prisma.ndaAgreement.deleteMany({ where: { postId: { in: createdPostIds } } });
     await prisma.userConnection.deleteMany({
       where: { OR: [{ requesterId: { in: createdUserIds } }, { addresseeId: { in: createdUserIds } }] },
     });
@@ -184,11 +185,30 @@ describeStack('SearchService PostgreSQL-only (real database)', () => {
     expect(hit?.verified).toBe(true);
   });
 
-  it('never matches NDA-gated post body in search_tsv', async () => {
+  it('never matches NDA-gated post body in search_tsv and withholds excerpt for locked viewers while returning it for owner and NDA-approved viewers', async () => {
     store.clear();
     const ndaBodyRes = await search.search(viewer.id, `HiddenNDAOnlyToken_${tag}`, 'posts', {}, undefined, 10);
     expect(ndaBodyRes.items).toHaveLength(0);
-    expect(ndaBodyRes.nextCursor).toBeNull();
+
+    // Locked viewer searches by title: gets the hit with excerpt: null
+    const lockedTitleRes = await search.search(viewer.id, `Secret Patent ${tag}`, 'posts', {}, undefined, 10);
+    const lockedHit = lockedTitleRes.items.find((p) => p.title === `Secret Patent ${tag}`);
+    expect(lockedHit).toBeDefined();
+    expect(lockedHit?.excerpt).toBeNull();
+
+    // Owner searches by title: gets the excerpt
+    const ownerTitleRes = await search.search(connectedUser.id, `Secret Patent ${tag}`, 'posts', {}, undefined, 10);
+    const ownerHit = ownerTitleRes.items.find((p) => p.title === `Secret Patent ${tag}`);
+    expect(ownerHit?.excerpt).toContain(`HiddenNDAOnlyToken_${tag}`);
+
+    // Approved NDA viewer searches by title: gets the excerpt
+    const gatedPost = await prisma.post.findFirst({ where: { title: `Secret Patent ${tag}` }, select: { id: true } });
+    await prisma.ndaAgreement.create({
+      data: { postId: gatedPost!.id, requesterId: viewer.id, status: 'approved' } as any,
+    });
+    const approvedRes = await search.search(viewer.id, `Secret Patent ${tag}`, 'posts', {}, undefined, 10);
+    const approvedHit = approvedRes.items.find((p) => p.title === `Secret Patent ${tag}`);
+    expect(approvedHit?.excerpt).toContain(`HiddenNDAOnlyToken_${tag}`);
   });
 
   it('enforces blocked, private, minor, and institution-only privacy rules', async () => {
