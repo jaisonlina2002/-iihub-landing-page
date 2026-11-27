@@ -172,6 +172,7 @@ describeStack('GraphQL API (integration, safety, DataLoader)', () => {
       .send({
         query: `query MeProfile { me { id username } }`,
       });
+    if (res.status !== 200) throw new Error(`MeProfile failed: status=${res.status} body=${res.text}`);
     expect(res.status).toBe(200);
     expect(res.body.errors).toBeUndefined();
     expect(res.body.data.me.id).toBe(viewer.id);
@@ -200,6 +201,7 @@ describeStack('GraphQL API (integration, safety, DataLoader)', () => {
         }`,
         variables: { id: ndaPost.id },
       });
+    if (res.status !== 200) throw new Error(`MeProfile failed: status=${res.status} body=${res.text}`);
     expect(res.status).toBe(200);
     const post = res.body.data.post;
     expect(post.gated).toBe(true);
