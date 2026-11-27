@@ -13,6 +13,11 @@ interface WindowLimit {
 
 @Injectable()
 export class RateLimitService {
+  private readonly benchmarkRateLimitMax =
+    process.env.NODE_ENV !== 'production' && process.env.BENCHMARK_RATE_LIMIT_MAX
+      ? Number(process.env.BENCHMARK_RATE_LIMIT_MAX)
+      : undefined;
+
   constructor(
     @Inject(REDIS_CLIENT)
     private readonly redis: Redis,
@@ -43,7 +48,13 @@ export class RateLimitService {
   }
 
   private check(key: string, limit: WindowLimit) {
-    return this.checkLimit(key, limit.maxAttempts, limit.windowSeconds);
+    const maxAttempts =
+      this.benchmarkRateLimitMax &&
+      Number.isFinite(this.benchmarkRateLimitMax) &&
+      this.benchmarkRateLimitMax > 0
+        ? Math.max(limit.maxAttempts, this.benchmarkRateLimitMax)
+        : limit.maxAttempts;
+    return this.checkLimit(key, maxAttempts, limit.windowSeconds);
   }
 
   /**

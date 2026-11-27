@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       requests:
-        description: Requests per target
+        description: Requests per target per principal
         required: false
-        default: '200'
+        default: '100'
       concurrency:
         description: Concurrent workers
         required: false
@@ -26,58 +26,123 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - name: Start throwaway Postgres 16 & Redis containers
+      - name: Record runner environment info
+        run: |
+          mkdir -p artifacts
+          {
+            echo "=== HOSTNAME ==="
+            hostname
+            echo "=== CPU COUNT ==="
+            nproc
+            echo "=== MEMORY ==="
+            free -h
+            echo "=== LOAD AVERAGE ==="
+            uptime
+            cat /proc/loadavg || true
+            echo "=== DOCKER PS ==="
+            docker ps --format "table {{.Names}}\t{{.Image}}\t{{.Status}}"
+          } > artifacts/environment.txt
+
+      - name: Start throwaway Postgres 16 & Redis containers (localhost-only)
         run: |
           docker rm -f pg-bench-db pg-bench-redis >/dev/null 2>&1 || true
-          docker run -d --name pg-bench-db -p 55432:5432 \
+          docker run -d --name pg-bench-db -p 127.0.0.1:55432:5432 \
             -e POSTGRES_USER=bench_user -e POSTGRES_PASSWORD=bench_pass -e POSTGRES_DB=iihub_bench \
             postgres:16-alpine -c shared_buffers=512MB -c work_mem=32MB -c maintenance_work_mem=256MB
-          docker run -d --name pg-bench-redis -p 56379:6379 redis:7-alpine
+          docker run -d --name pg-bench-redis -p 127.0.0.1:56379:6379 redis:7-alpine
           for i in $(seq 1 30); do
             docker exec pg-bench-db pg_isready -U bench_user -d iihub_bench && break
             sleep 1
           done
+          {
+            echo "=== POSTGRES VERSION & SETTINGS ==="
+            docker exec pg-bench-db psql -U bench_user -d iihub_bench -c "SELECT version();"
+            docker exec pg-bench-db psql -U bench_user -d iihub_bench -c "SELECT name, setting, unit FROM pg_settings WHERE name IN ('shared_buffers','work_mem','maintenance_work_mem','effective_cache_size','max_connections','random_page_cost','jit') ORDER BY name;"
+          } >> artifacts/environment.txt
 
       - name: Install backend dependencies and build
         working-directory: backend
         env:
-          DATABASE_URL: "postgresql://bench_user:bench_pass@localhost:55432/iihub_bench"
+          DATABASE_URL: "postgresql://bench_user:bench_pass@127.0.0.1:55432/iihub_bench"
         run: |
           npm ci --prefer-offline
           npx prisma generate
           npx prisma migrate deploy
           npm run build
 
-      - name: Seed 100K people / 1M posts / 10K orgs and capture EXPLAIN plans
+      - name: Seed 100K/1M/10K dataset and capture EXPLAIN plans
         run: |
-          mkdir -p artifacts
           docker exec -i pg-bench-db psql -U bench_user -d iihub_bench < scripts/search-benchmark-seed.sql
           docker exec -i pg-bench-db psql -U bench_user -d iihub_bench < scripts/search-benchmark-explain.sql > artifacts/explain-100k-1m-10k.txt
 
-      - name: Run PostgreSQL-only HTTP benchmark (cold & warm)
+      - name: Run PostgreSQL-only HTTP benchmark (uncached & warm)
         working-directory: backend
         env:
           APP_ROLE: http
           PORT: 4100
-          DATABASE_URL: "postgresql://bench_user:bench_pass@localhost:55432/iihub_bench"
-          REDIS_HOST: "localhost"
+          DATABASE_URL: "postgresql://bench_user:bench_pass@127.0.0.1:55432/iihub_bench"
+          REDIS_HOST: "127.0.0.1"
           REDIS_PORT: "56379"
-          JWT_SECRET: "benchmark-only-jwt-secret-not-for-production"
           OPENSEARCH_URL: ""
           SEARCH_INDEXER: "off"
+          BENCHMARK_RATE_LIMIT_MAX: "1000000"
           BENCHMARK_BASE_URL: "http://127.0.0.1:4100"
           BENCHMARK_REQUESTS: ${{ inputs.requests }}
           BENCHMARK_CONCURRENCY: ${{ inputs.concurrency }}
           BENCHMARK_SCALE: "100k/1M/10k"
         run: |
+          set -euo pipefail
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export BENCHMARK_TOKENS_JSON="$(node -e "
+            const crypto = require('crypto');
+            const jwt = require('jsonwebtoken');
+            const Redis = require('ioredis');
+            const redis = new Redis({ host: '127.0.0.1', port: 56379 });
+            const secret = process.env.JWT_SECRET;
+            const now = Date.now();
+            const principals = {
+              adult: '00000000-0000-4000-8000-000000000001',
+              org_manager: '00000000-0000-4000-8000-000000000002',
+              minor: '00000000-0000-4000-8000-00000000000a',
+            };
+            (async () => {
+              const tokens = {};
+              for (const [role, userId] of Object.entries(principals)) {
+                const sid = crypto.randomUUID();
+                const rec = {
+                  refreshHash: crypto.randomBytes(32).toString('hex'),
+                  createdAt: now,
+                  lastSeenAt: now,
+                  lastActiveAt: now,
+                  expiresAt: now + 30 * 24 * 60 * 60 * 1000,
+                };
+                await redis.hset('session:' + userId, sid, JSON.stringify(rec));
+                tokens[role] = jwt.sign({ sub: userId, sid }, secret, { expiresIn: '30m' });
+              }
+              await redis.quit();
+              process.stdout.write(JSON.stringify(tokens));
+            })();
+          ")"
+
           node dist/apps/platform/main.js > ../artifacts/backend-bench.log 2>&1 &
           SERVER_PID=$!
           trap "kill $SERVER_PID 2>/dev/null || true" EXIT
-          for i in $(seq 1 30); do
-            curl -sf http://127.0.0.1:4100/health && break
+
+          READY=0
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:4100/health >/dev/null; then
+              READY=1
+              break
+            fi
             sleep 1
           done
-          BENCHMARK_MODE=cold node ../scripts/search-benchmark.mjs | tee ../artifacts/benchmark-cold.jsonl
+          if [ "$READY" -ne 1 ]; then
+            echo "::error::Benchmark backend /health did not return 200 within 60 s"
+            tail -n 100 ../artifacts/backend-bench.log || true
+            exit 1
+          fi
+
+          BENCHMARK_MODE=uncached node ../scripts/search-benchmark.mjs | tee ../artifacts/benchmark-uncached.jsonl
           BENCHMARK_MODE=warm node ../scripts/search-benchmark.mjs | tee ../artifacts/benchmark-warm.jsonl
 
       - name: Upload benchmark and EXPLAIN artifacts
