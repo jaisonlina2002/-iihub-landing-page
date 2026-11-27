@@ -178,7 +178,7 @@ function OtherProfilePanel({ user, action }: { user: DrawerUser; action?: ReactN
                 })}
               </p>
             ) : user.institution ? (
-              <p className="leading-4"><span className="inline-block rounded-full bg-[#EEF2FF] px-2 py-0.5 text-xs font-bold text-primary">{user.institution}</span></p>
+              <p className="leading-4"><span className="inline-block max-w-full truncate rounded-full bg-[#EEF2FF] px-2 py-0.5 text-xs font-bold text-primary" title={user.institution}>{user.institution}</span></p>
             ) : null}
             {/* Handle and location as their own rows, so both icons share one left edge. */}
             {user.username ? (
@@ -528,7 +528,7 @@ function OwnerProfilePanel({ isOwner }: { isOwner: boolean }) {
               </>
             ) : (
               <>
-                {headline ? <p className="leading-4"><span className="inline-block rounded-full bg-[#EEF2FF] px-2 py-0.5 text-xs font-bold text-primary">{headline}</span></p> : null}
+                {headline ? <p className="leading-4"><span className="inline-block max-w-full truncate rounded-full bg-[#EEF2FF] px-2 py-0.5 text-xs font-bold text-primary" title={headline}>{headline}</span></p> : null}
                 {/* Handle and location as their own rows, so both icons share one left edge and the texts line up. */}
                 {username ? (
                   <p className="flex items-center gap-1.5 text-xs">

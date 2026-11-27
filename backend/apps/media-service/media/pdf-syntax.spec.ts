@@ -250,48 +250,53 @@ describe('upload guard: resume PDF OpenAction', () => {
     await expect(guardResume(bytes)).resolves.toMatchObject({ ok: true, kind: 'pdf' });
   });
 
-  it('refuses the duplicate-key and incremental OpenAction tricks at the guard', async () => {
+  it('leaves OpenAction tricks to the later layers: a duplicate key is still refused as ambiguous', async () => {
     const duplicate = buildPdf({ catalog: '/OpenAction [3 0 R /Fit] /OpenAction (x)' });
     const revised = appendRevision(buildPdf({ catalog: '/OpenAction << /S /URI /URI (https://e.test) >>' }), '/OpenAction [3 0 R /Fit]');
     for (const bytes of [duplicate, revised]) {
-      await expect(guardResume(bytes)).resolves.toMatchObject({ ok: false, pdfMarker: 'open-action' });
+      // The resume guard no longer refuses on markers (scannerJudgesContent).
+      await expect(guardResume(bytes)).resolves.toMatchObject({ ok: true, kind: 'pdf' });
     }
+    // Structure is still judged by the syntax check, which inspectResumePdf
+    // turns into a refusal: two values for one key is never accepted.
+    expect(reasonOf(duplicate)).toBe('ambiguous');
   });
 
-  it('refuses an /OpenAction byte run the parser did not read as a name', async () => {
+  it('accepts an /OpenAction byte run at the guard; stray bytes after %%EOF stay ambiguous', async () => {
     const commented = Buffer.concat([buildPdf(), Buffer.from('/OpenAction [3 0 R /Fit]')]);
     const inComment = Buffer.from(buildPdf().toString('latin1').replace('%PDF-1.7\n', '%PDF-1.7\n% /OpenAction\n'), 'latin1');
     const streamText = 'BT (x) Tj ET /OpenAction';
     const inStream = buildPdf({ plain: { 4: `<< /Length ${streamText.length} >>\nstream\n${streamText}\nendstream` } });
     for (const bytes of [commented, inComment, inStream]) {
-      await expect(guardResume(bytes)).resolves.toMatchObject({ ok: false, pdfMarker: 'open-action' });
+      await expect(guardResume(bytes)).resolves.toMatchObject({ ok: true, kind: 'pdf' });
     }
-    // After %%EOF the bytes are a comment: inert to a reader, still refused.
+    // After %%EOF the bytes are a comment: inert to a reader, still refused
+    // by the syntax check (structure, not content).
     expect(reasonOf(commented)).toBe('ambiguous');
     // The same file without the stray bytes is fine.
     await expect(guardResume(buildPdf({ catalog: '/OpenAction [3 0 R /Fit]' }))).resolves.toMatchObject({ ok: true });
   });
 
-  it('refuses a resume whose OpenAction cannot be proven local, naming the marker', async () => {
+  it('leaves a resume whose OpenAction opens a web page to the virus scan', async () => {
     const bytes = buildPdf({ catalog: '/OpenAction 4 0 R', packed: { 4: '<< /S /URI /URI (https://example.com) >>' } });
-    await expect(guardResume(bytes)).resolves.toMatchObject({ ok: false, code: 'hostile-payload', pdfMarker: 'open-action' });
+    await expect(guardResume(bytes)).resolves.toMatchObject({ ok: true, kind: 'pdf' });
   });
 
-  it('still refuses every other raw marker in a resume', async () => {
+  it('leaves raw markers in a resume to the virus scan', async () => {
     for (const catalog of ['/OpenAction [3 0 R /Fit] /Names << /JavaScript 4 0 R >>', '/AcroForm << >>']) {
       const result = await guardResume(buildPdf({ catalog, plain: { 4: '<< >>' } }));
-      expect(result).toMatchObject({ ok: false, code: 'hostile-payload' });
+      expect(result).toMatchObject({ ok: true, kind: 'pdf' });
     }
   });
 
-  it('leaves post attachments refusing any OpenAction', async () => {
+  it('leaves a post attachment with an OpenAction to the virus scan', async () => {
     const bytes = buildPdf({ catalog: '/OpenAction [3 0 R /Fit]' });
     const result = await new UploadGuard(ATTACHMENT_GUARD_RULES).guard({
       filename: 'notes.pdf',
       declaredMime: 'application/pdf',
       buffer: bytes,
     });
-    expect(result).toMatchObject({ ok: false, code: 'hostile-payload', pdfMarker: 'open-action' });
+    expect(result).toMatchObject({ ok: true, kind: 'pdf' });
   });
 
   it('accepts a resume with no OpenAction without running the proof', async () => {

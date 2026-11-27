@@ -155,8 +155,16 @@ export function isTraversalEntryName(name: string): boolean {
  *
  * The file is never unpacked: only the directory is read, so a hostile
  * archive cannot make the server extract anything.
+ *
+ * `refuseDangerousExtensions: false` keeps every structural check (bombs,
+ * names that escape their folder, malformed directories) but leaves the
+ * entries' file types to the malware scanner (post attachments).
  */
-export async function inspectZip(source: ByteSource): Promise<ZipInspection> {
+export async function inspectZip(
+  source: ByteSource,
+  options: { refuseDangerousExtensions?: boolean } = {},
+): Promise<ZipInspection> {
+  const refuseDangerousExtensions = options.refuseDangerousExtensions !== false;
   const sizeBytes = source.size;
   if (sizeBytes < EOCD_SIZE) return fail('The archive is too small to be a ZIP.');
 
@@ -223,7 +231,7 @@ export async function inspectZip(source: ByteSource): Promise<ZipInspection> {
       return fail(`The archive holds a file name that escapes its folder ("${name}").`, entries, totalUncompressed);
     }
     const extension = extensionOf(name);
-    if (extension && DANGEROUS_ZIP_EXTENSIONS.has(extension)) {
+    if (refuseDangerousExtensions && extension && DANGEROUS_ZIP_EXTENSIONS.has(extension)) {
       return fail(`The archive holds a file this service does not accept (".${extension}").`, entries, totalUncompressed);
     }
 

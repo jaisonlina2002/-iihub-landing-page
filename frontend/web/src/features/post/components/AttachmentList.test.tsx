@@ -30,10 +30,10 @@ describe('AttachmentList', () => {
     );
   });
 
-  it('lists a file that is still being checked, but does not link it for a reader', () => {
+  it('lists a pending file for a reader with neutral loading status and no link', () => {
     render(<AttachmentList postId="p1" files={files} />);
     expect(screen.getByText('waiting.zip')).toBeInTheDocument();
-    expect(screen.getByText('Checking file…')).toBeInTheDocument();
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
     expect(screen.getByText('waiting.zip').closest('a')).toBeNull();
   });
 
@@ -42,22 +42,23 @@ describe('AttachmentList', () => {
     const failed = { id: 'a5', fileName: 'broken.pdf', contentType: 'application/pdf', sizeBytes: 100, clean: false, scanStatus: 'failed' as const };
     const { unmount } = render(<AttachmentList postId="p1" files={[pending, failed]} />);
     expect(screen.getByText('own.pdf').closest('a')).toBeNull();
-    expect(screen.queryByText(/File unavailable/)).toBeNull();
+    expect(screen.queryByText(/Upload failed/)).toBeNull();
     unmount();
 
     render(<AttachmentList postId="p1" files={[pending, failed]} isAuthor />);
-    expect(screen.getByRole('link', { name: /own\.pdf.*Checking file… \(only you can open it\)/ })).toBeInTheDocument();
-    expect(screen.getByText('File unavailable. Upload it again.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /own\.pdf/i })).toBeInTheDocument();
+    expect(screen.getByText('Uploading…')).toBeInTheDocument();
+    expect(screen.getByText('Upload failed. Try again.')).toBeInTheDocument();
   });
 
-  it('tells the author an infected file failed the virus check, never links it, and hides it from readers', () => {
+  it('tells the author an infected file could not be uploaded, never links it, and hides it from readers', () => {
     const infected = { id: 'a6', fileName: 'bad.pdf', contentType: 'application/pdf', sizeBytes: 100, clean: false, scanStatus: 'infected' as const };
     const { unmount } = render(<AttachmentList postId="p1" files={[infected]} />);
     expect(screen.queryByText('bad.pdf')).toBeNull();
     unmount();
 
     render(<AttachmentList postId="p1" files={[infected]} isAuthor />);
-    expect(screen.getByText('Failed the virus check. Remove it.')).toBeInTheDocument();
+    expect(screen.getByText("Couldn't upload this file. Try another one.")).toBeInTheDocument();
     expect(screen.getByText('bad.pdf').closest('a')).toBeNull();
   });
 

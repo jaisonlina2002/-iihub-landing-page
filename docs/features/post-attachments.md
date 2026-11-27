@@ -50,14 +50,18 @@ Every upload is checked on the server, independently of the browser:
 4. **Content** - the first and last bytes must match: `%PDF-`, the PNG and JPEG
    signatures, a ZIP header, and for DOCX/PPTX/XLSX a ZIP that contains
    `[Content_Types].xml` and `word/`, `ppt/` or `xl/` respectively.
-5. **Payload** - the whole file is scanned for content that carries attack
-   surface beyond its type, and is refused: `<?php`, a `<script` tag, a PE
-   (`MZ`) executable glued onto an image, and a PDF carrying `/JavaScript`,
-   `/JS`, `/Launch`, `/OpenAction` or `/AcroForm`.
-6. **Archive** - a ZIP is opened and READ (never unpacked) so what it carries is
-   judged too: an executable or a script inside is refused, a file name that
-   escapes its folder (`../`, an absolute path, a Windows drive letter) is
-   refused, and an archive that expands far beyond its own size is refused.
+5. **Payload** - a picture (PNG, JPG, WEBP) carrying `<?php` or a `<script`
+   tag is refused. Documents (PDF, DOCX, PPTX, XLSX, ZIP, CSV) are NOT refused
+   for byte markers since 26 Nov 2026: Word, Chrome and LaTeX add
+   `/OpenAction`, fillable resumes carry `/AcroForm`, `/JS` matches ordinary
+   font names, and data exports ship `.js` files. They are refused only when
+   the malware scan (ClamAV, after upload) finds malware; until then nobody
+   but the uploader can open them, and an infected file is never served.
+6. **Archive** - a ZIP is opened and READ (never unpacked) so its structure is
+   judged: a file name that escapes its folder (`../`, an absolute path, a
+   Windows drive letter) is refused, and an archive with too many entries or
+   that expands far beyond its own size is refused. What the entries contain
+   is left to ClamAV, which scans inside archives.
 
 The stored and served `Content-Type` is the canonical one for the detected kind,
 never the client's value.
@@ -108,7 +112,7 @@ for an attachment:
   JavaScript, or a `.docx` that is really a ZIP of something else is refused.
 
 The web says so rather than leaving a dead link: while a resume is waiting, its
-name is shown as text with "waiting for a security scan" beside it, and the
+name is shown as text with "not ready yet" beside it, and the
 download link is not offered at all. The profile fields parsed from the resume
 - the education, the experience, the skills - reach the person either way, and
 so does the PDF the web builds from those fields; only the original uploaded
@@ -151,13 +155,13 @@ ever returned.
 | 400 | bad name | `That file name is not valid. Rename the file and try again.` |
 | 400 | type not allowed / wrong declared type | `Upload a PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), PNG, JPG or ZIP file.` |
 | 400 | content does not match the type | `The file does not match its type. Save it again in a supported format and re-upload.` |
-| 400 | the file carries executable instructions | `This file contains content this service will not accept.` |
-| 400 | the archive carries a file it will not accept | `This archive contains files this service will not accept.` |
+| 400 | the file carries executable instructions | `This file can't be uploaded. Try another one.` |
+| 400 | the archive carries a file it will not accept | `This file can't be uploaded. Try another one.` |
 | 400 | malformed post id, or an extra form field | Nest validation message |
 | 401 | not signed in | `Session Expired - Please Login Again` |
 | 404 | post missing, deleted, or not the caller's | `Post not found.` |
 | 413 | over 50 MB | `Files can be up to 50 MB.` |
-| 422 | the malware scan flagged the file | `This file failed the security scan and was not attached.` |
+| 422 | the file was not accepted | `This file can't be uploaded. Try another one.` |
 | 500 | the record could not be saved (the stored file is removed again) | `The attachment could not be saved. Please try again.` |
 | 503 | storage unavailable | `File storage is unavailable. Please try again.` |
 
@@ -176,7 +180,7 @@ as an error; never served).
 |---|---|---|
 | 404 | attachment not on this post (including ids from other posts) | `Attachment not found.` |
 | 404 | file missing from storage | `The file for this attachment is no longer available.` |
-| 409 | still waiting for a malware scan | `This file is waiting for a security scan and cannot be opened yet.` |
+| 409 | file not ready yet | `This file is not ready yet. Try again in a moment.` |
 
 plus 401 / 404 `Post not found.` as above.
 

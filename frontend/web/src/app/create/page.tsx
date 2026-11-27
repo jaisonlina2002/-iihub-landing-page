@@ -23,6 +23,7 @@ import type { PostCatalog } from "@shared/types/posts";
 import { getPost } from "@/features/post/api";
 import Glyph from "@/shared/ui/Glyph";
 import { ICON } from "@/shared/ui/icons";
+import { hasInAppHistory } from "@/shared/ui/inAppHistory";
 import { fetchCreditState, topUpRoute, type CreditState } from "@/features/wallet/credits";
 import { parseTags } from "@/features/post/drafts";
 import {
@@ -268,6 +269,14 @@ function CreatePostForm() {
   const [readinessErr, setReadinessErr] = useState<string | null>(null);
   const mounted = useRef(true);
   const scrollArea = useRef<HTMLDivElement>(null);
+  const editMode = Boolean(draftParam);
+  const snapshotRef = useRef("");
+  const loadedForDirtyRef = useRef(!editMode);
+  const snapshotOf = (state: { valuesByType: Record<string, Record<string, string>>; tags: string; notifyOn: boolean | null; notifyTypes: NotifyChoice["types"]; audience: PostAudience; typeId: string }) =>
+    JSON.stringify(state);
+  const formStateRef = useRef({ valuesByType, tags, notifyOn, notifyTypes, audience, typeId });
+  formStateRef.current = { valuesByType, tags, notifyOn, notifyTypes, audience, typeId };
+  const isDirty = () => editMode && loadedForDirtyRef.current && snapshotRef.current !== snapshotOf(formStateRef.current);
 
   // The account the credit check just reported. The composer always posts as
   // the session's own account, so an organisation/institution session gets
@@ -289,6 +298,14 @@ function CreatePostForm() {
   useEffect(() => {
     if (scrollArea.current) scrollArea.current.scrollTop = 0;
   }, [step]);
+
+  // Capture the loaded edit state so Back/Close can confirm unsaved changes.
+  useEffect(() => {
+    if (editMode && !loadingDraft && !loadedForDirtyRef.current && draft) {
+      snapshotRef.current = snapshotOf(formStateRef.current);
+      loadedForDirtyRef.current = true;
+    }
+  }, [editMode, loadingDraft, draft]);
 
   // The balance in the header: read on open, and again whenever the person
   // comes back to this tab (a top-up in the wallet tab shows at once).
@@ -389,8 +406,8 @@ function CreatePostForm() {
             ? "That draft is no longer available — it may have been deleted."
             : getErrorMessage(e) || "Could not open that draft.",
         );
-        // Nothing to edit, so the person starts again from the type picker.
-        setStep(1);
+        // Nothing to edit: in edit mode stay off the type picker; otherwise start again.
+        if (!editMode) setStep(1);
       })
       .finally(() => {
         if (alive) setLoadingDraft(false);
@@ -398,7 +415,7 @@ function CreatePostForm() {
     return () => {
       alive = false;
     };
-  }, [draftParam]);
+  }, [draftParam, editMode]);
 
   // The catalog is public (PST-02) and always fetched, never duplicated in
   // the UI; a failure shows the reason with a retry instead of a stale list.
@@ -615,9 +632,26 @@ function CreatePostForm() {
     setStep(2);
   }
 
+  /** Leave the editor (edit mode) or step back through the wizard (create mode). */
+  function leaveEditor() {
+    if (saving || publishing) return;
+    if (isDirty() && !window.confirm("Discard changes?")) return;
+    setError(null);
+    if (hasInAppHistory()) {
+      router.back();
+      return;
+    }
+    const fallback = editingPublished && draftParam ? `/post/${draftParam}` : "/feed";
+    router.push(fallback);
+  }
+
   /** Walk back through the wizard; everything typed is kept per type. */
   function goBack() {
     if (saving || publishing) return;
+    if (editMode && step === 2) {
+      leaveEditor();
+      return;
+    }
     setError(null);
     setStep((s) => (s === 3 ? 2 : 1));
   }
@@ -924,7 +958,7 @@ function CreatePostForm() {
                 <path d="M12 8v8M8 12h8" />
               </svg>
               <h1 id="create-heading" className="font-heading text-sm font-extrabold text-[#0F172A]">
-                Create a Post
+                {editMode ? "Edit post" : "Create a Post"}
               </h1>
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -940,15 +974,28 @@ function CreatePostForm() {
                 Wallet Token: <span aria-hidden="true">🪙</span>{" "}
                 {balance !== null ? balance : creditState.status === "loading" ? "…" : "—"}
               </span>
-              <Link
-                href={homeRoute}
-                aria-label="Close"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
-              >
-                <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-                  <path d="M6 6l12 12M18 6 6 18" />
-                </svg>
-              </Link>
+              {editMode ? (
+                <button
+                  type="button"
+                  onClick={leaveEditor}
+                  aria-label="Close"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                >
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6 6 18" />
+                  </svg>
+                </button>
+              ) : (
+                <Link
+                  href={homeRoute}
+                  aria-label="Close"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-orange/40"
+                >
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6 6 18" />
+                  </svg>
+                </Link>
+              )}
             </div>
           </div>
           <div

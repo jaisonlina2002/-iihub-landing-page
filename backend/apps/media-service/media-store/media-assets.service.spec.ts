@@ -155,7 +155,7 @@ describe('MediaAssetsService', () => {
     await service.drain();
     const view = await service.get(USER, queued.id);
     expect(view.status).toBe('rejected');
-    expect(view.message).toMatch(/security scan/);
+    expect(view.message).toMatch(/can't be uploaded/);
     // Out of quarantine, kept as evidence (60 days), never in a served folder.
     expect(await store.exists(quarantinePath(queued.id))).toBe(false);
     expect(await store.exists(infectedImagePath(queued.id))).toBe(true);

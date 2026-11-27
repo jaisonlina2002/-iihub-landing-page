@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getErrorMessage } from "@/shared/api-client/client";
+import { UploadScanStatus } from "@/shared/ui/UploadScanStatus";
 import { attachmentUrl } from "@/features/feed/api/feed";
 import FileAccessToggle from "./FileAccessToggle";
 import { documentKindOf, extractDocumentText } from "@/features/post/autofill/extract-document";
@@ -42,13 +43,7 @@ const ACCEPT = ALLOWED.join(",");
 
 type ItemStatus = "queued" | "uploading" | "done" | "failed";
 
-const SCAN_TEXT: Record<PostAttachment["scanStatus"], string> = {
-  pending: "Uploaded. Checking for viruses…",
-  clean: "Uploaded.",
-  infected: "Failed the virus check. Remove it.",
-  failed: "Could not be checked. Remove it and upload again.",
-  stalled: "Still being checked.",
-};
+/* Scan status copy lives in shared/ui/UploadScanStatus - no virus/scan wording. */
 
 interface Item {
   id: string;
@@ -473,19 +468,10 @@ export default function AttachmentUploader({
                 </p>
               ) : null}
 
-              {item.status === "done" ? (
-                <p
-                  role="status"
-                  className={`mt-1 text-xs font-medium ${
-                    item.attachment?.scanStatus === "infected" || item.attachment?.scanStatus === "failed"
-                      ? "text-rose-600"
-                      : item.attachment?.scanStatus === "clean"
-                        ? "text-emerald-600"
-                        : "text-slate-500"
-                  }`}
-                >
-                  {SCAN_TEXT[item.attachment?.scanStatus ?? "pending"]}
-                </p>
+              {item.status === "done" && item.attachment ? (
+                <div className="mt-1">
+                  <UploadScanStatus status={item.attachment.scanStatus ?? "pending"} />
+                </div>
               ) : null}
 
               {item.status === "done" && item.attachment && postId && (item.attachment.scanStatus === "clean" || item.attachment.scanStatus === "pending" || item.attachment.scanStatus === "stalled") ? (

@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import ExportResumeDialog from "@/features/profile/components/ExportResumeDialog";
 import Glyph from "@/shared/ui/Glyph";
 import { ICON } from "@/shared/ui/icons";
+import { UploadScanStatus, type UploadScanState } from "@/shared/ui/UploadScanStatus";
 import { ACCOUNT_UPDATED_EVENT, PROFILE_UPDATED_EVENT, announceProfileUpdated } from "@/features/profile/components/profileEvents";
 import { exportBlocker } from "@/features/profile/resumePdf";
 import { changePassword, getAccountDetails, type AccountDetails } from "@/features/identity/api/account";
@@ -351,8 +352,6 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
   // The AI readiness score: null until the person asks for it, then computed
   // from the parsed resume and profile — never a hardcoded number.
   const [match, setMatch] = useState<number | null>(null);
-  // The career tool that has no backend yet says so inline.
-  const [tool, setTool] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -411,7 +410,6 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
   /** Opens the template picker on the freshly saved profile, or says why it cannot. */
   async function openTemplates() {
     if (preparingExport) return;
-    setTool(null);
     setError(null);
     setPreparingExport(true);
     try {
@@ -453,14 +451,12 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
       }
       if (file) score += 10; // a parsed resume on file strengthens the match
       setMatch(Math.min(100, score));
-      setTool(null);
-    });
+      });
   }
 
   async function upload(chosen: File | undefined) {
     if (!chosen || uploading.current) return;
     setError(null);
-    setTool(null);
     uploading.current = true;
     lastFile.current = chosen;
     setStage({ kind: "uploading", name: chosen.name });
@@ -560,13 +556,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
               {file.scanStatus && file.scanStatus !== "clean" ? (
                 <>
                   <p className="block truncate text-sm font-semibold text-[#0F172A]">{file.fileName}</p>
-                  <p className={`text-xs ${file.scanStatus === "pending" ? "text-slate-500" : "text-rose-600"}`}>
-                    {file.scanStatus === "infected"
-                      ? "Failed the virus check. Upload another file."
-                      : file.scanStatus === "failed"
-                        ? "Could not be checked. Upload it again."
-                        : "Checking for viruses…"}
-                  </p>
+                  <UploadScanStatus status={(file.scanStatus as UploadScanState) ?? "pending"} />
                 </>
               ) : (
                 <a href={RESUME_DOWNLOAD_URL} title="Download" className="block truncate text-sm font-semibold text-[#0F172A] hover:text-indigo-700 hover:underline">
@@ -680,7 +670,7 @@ export function ResumeCard({ compact = false, fullName = "" }: { compact?: boole
         <li>
           <button
             type="button"
-            onClick={() => setTool("Mock Interview is on its way — AI roleplay with a live rubric score.")}
+            onClick={() => {}}
             className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-3 text-left transition-colors hover:bg-emerald-100/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
           >
             <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100">

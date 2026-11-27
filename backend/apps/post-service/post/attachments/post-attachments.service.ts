@@ -33,8 +33,8 @@ import { PostAccessService } from './post-access.service';
 export const ATTACHMENT_ERRORS = {
   NOT_FOUND: 'Attachment not found.',
   PENDING_SCAN:
-    'This file is waiting for a security scan and cannot be opened yet.',
-  INFECTED: 'This file failed the security scan and was not attached.',
+    "This file is not ready yet. Try again in a moment.",
+  INFECTED: "This file can't be uploaded. Try another one.",
   SCAN_FAILED: 'This file could not be checked. Remove it and upload it again.',
   FILE_MISSING: 'The file for this attachment is no longer available.',
   STORAGE_UNAVAILABLE: 'File storage is unavailable. Please try again.',

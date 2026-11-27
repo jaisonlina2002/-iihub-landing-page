@@ -27,6 +27,7 @@ export default function FileAccessToggle({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hintId = useId();
+  const switchId = useId();
   const onRequest = access === "on_request";
 
   async function toggle() {
@@ -46,8 +47,9 @@ export default function FileAccessToggle({
 
   return (
     <div className="mt-2 flex flex-col gap-1">
-      <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+      <div className="inline-flex items-center gap-2 text-xs font-medium text-slate-700">
         <button
+          id={switchId}
           type="button"
           role="switch"
           aria-checked={onRequest}
@@ -55,19 +57,19 @@ export default function FileAccessToggle({
           aria-label={`Share ${fileName} only on request`}
           disabled={saving}
           onClick={() => void toggle()}
-          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-[#4f46e5]/30 disabled:opacity-60 ${
+          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#4f46e5]/30 disabled:opacity-60 ${
             onRequest ? "bg-[#3525cd]" : "bg-slate-300"
           }`}
         >
           <span
             aria-hidden="true"
-            className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
-              onRequest ? "translate-x-[18px]" : "translate-x-0.5"
+            className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all duration-200 ${
+              onRequest ? "left-[18px]" : "left-0.5"
             }`}
           />
         </button>
-        <span>Share on request only</span>
-      </label>
+        <label htmlFor={switchId} className="cursor-pointer">Share on request only</label>
+      </div>
       <p id={hintId} className="text-[11px] leading-4 text-slate-500">
         {onRequest
           ? "Readers must ask you first. Approved readers get a 30-minute link, and a PDF carries their @username as a watermark. "

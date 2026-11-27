@@ -30,15 +30,15 @@ export const RESUME_MESSAGES = {
   UNREADABLE:
     'We could not open that file. Try saving it again and re-uploading.',
   MISSING: 'Choose a resume file to upload.',
-  UNSAFE_CONTENT: 'That file contains content this service will not accept.',
+  UNSAFE_CONTENT: "This file can't be uploaded. Try another one.",
   PDF_UNVERIFIABLE: 'We could not safely check that PDF. Try saving it again or upload a DOCX file.',
   PDF_UNAVAILABLE: 'PDF resume uploads are temporarily unavailable. Upload a DOCX file instead.',
   PDF_ENCRYPTED: 'That PDF is password-protected. Save a copy without a password and upload it again.',
   PDF_TOO_MANY_PAGES: 'That PDF has more than 20 pages. Upload a shorter resume.',
-  UNSAFE_ARCHIVE: 'That archive contains files this service will not accept.',
-  INFECTED: 'That file failed the security scan and was not saved.',
+  UNSAFE_ARCHIVE: "This file can't be uploaded. Try another one.",
+  INFECTED: "This file can't be uploaded. Try another one.",
   SCAN_FAILED: 'That file could not be checked. Upload it again.',
-  PENDING_SCAN: 'This file is waiting for a security scan and cannot be opened yet.',
+  PENDING_SCAN: "This file is not ready yet. Try again in a moment.",
 } as const;
 
 export type ResumeKind = 'pdf' | 'docx';
@@ -153,7 +153,11 @@ async function readDocx(buffer: Buffer): Promise<string> {
  *  2. inspectPdfStructure - pdf-lib's view of the document as a reader sees it
  *     (page tree, link annotations, mailto rules).
  *
- * The raw-byte guard (inspectResume) has already run. Every layer fails closed.
+ * The raw-byte guard (inspectResume) has already run. Every layer fails closed
+ * on what threatens the server: an encrypted, malformed, ambiguous or
+ * over-limit PDF is refused. A PDF that merely carries actions, forms or
+ * links ('unsafe') is NOT refused since 26 Nov 2026: honest resumes carry
+ * them, and ClamAV scans every resume before anyone else can open it.
  */
 export async function inspectResumePdf(buffer: Buffer): Promise<void> {
   try {
@@ -161,16 +165,13 @@ export async function inspectResumePdf(buffer: Buffer): Promise<void> {
   } catch (error) {
     if (!(error instanceof PdfSyntaxError)) throw error;
     if (error.reason === 'encrypted') throw new BadRequestException(RESUME_MESSAGES.PDF_ENCRYPTED);
-    if (error.reason === 'unsafe') throw new BadRequestException(RESUME_MESSAGES.UNSAFE_CONTENT);
-    throw new BadRequestException(RESUME_MESSAGES.PDF_UNVERIFIABLE);
+    if (error.reason !== 'unsafe') throw new BadRequestException(RESUME_MESSAGES.PDF_UNVERIFIABLE);
   }
   try {
     await inspectPdfStructure(buffer);
   } catch (error) {
     if (!(error instanceof PdfInspectionError)) throw error;
-    throw new BadRequestException(
-      error.reason === 'unsafe' ? RESUME_MESSAGES.UNSAFE_CONTENT : RESUME_MESSAGES.PDF_UNVERIFIABLE,
-    );
+    if (error.reason !== 'unsafe') throw new BadRequestException(RESUME_MESSAGES.PDF_UNVERIFIABLE);
   }
 }
 

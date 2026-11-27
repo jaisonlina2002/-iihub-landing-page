@@ -9,7 +9,7 @@ Organisation pages, workspace shell, people tab, post lists.
 | `dashboard/` | The organisation dashboard: summary cards and live figures. |
 | `academic/` | Institution workspace: departments, courses and patent statistics. |
 | `JoinInstitutionBar.tsx` | Component: join institution bar. |
-| `LogoCard.tsx` | Component: logo card. |
+| `LogoCard.tsx` | Component: logo card. Neutral upload status copy. |
 | `OrgFeedCards.tsx` | Component: org feed cards. |
 | `OrgFeedPanels.tsx` | Component: org feed panels. |
 | `OrgImagePicker.tsx` | Component: org image picker. |

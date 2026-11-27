@@ -8,7 +8,7 @@ Page /profile-setup: the step-by-step profile set-up after sign-up, and the form
 |---|---|
 | `MonthYearField.tsx` | Component: month year field. |
 | `ProfilePreview.tsx` | The live "member card" on the left of the profile setup page. |
-| `ResumeUpload.tsx` | Component: resume upload. |
+| `ResumeUpload.tsx` | Component: resume upload. Neutral upload status copy. |
 | `StepAbout.tsx` | Component: step about. |
 | `StepBackground.tsx` | Component: step background. |
 | `StepSkills.tsx` | Component: step skills. |

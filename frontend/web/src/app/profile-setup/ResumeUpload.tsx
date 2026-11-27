@@ -2,6 +2,7 @@
 
 import { useRef, useState, type DragEvent } from "react";
 import Link from "next/link";
+import { UploadScanStatus, type UploadScanState } from "@/shared/ui/UploadScanStatus";
 import { RESUME_DOWNLOAD_URL, type StoredResume } from "@/features/profile/api/profileSetup";
 import { displayMessage } from "@shared/api/user-message";
 import { RESUME_ACCEPT, validateResumeFile } from "@/features/profile/resume";
@@ -187,13 +188,7 @@ export default function ResumeUpload({
             Saved: {stored.fileName}
           </span>
           {stored.scanStatus && stored.scanStatus !== "clean" ? (
-            <span className={stored.scanStatus === "pending" ? "text-slate-500" : "text-rose-600"}>
-              {stored.scanStatus === "infected"
-                ? "Failed the virus check. Upload another file."
-                : stored.scanStatus === "failed"
-                  ? "Could not be checked. Upload it again."
-                  : "Checking for viruses…"}
-            </span>
+            <UploadScanStatus status={(stored.scanStatus as UploadScanState) ?? "pending"} />
           ) : (
             <a
               href={RESUME_DOWNLOAD_URL}
