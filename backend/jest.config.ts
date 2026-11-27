@@ -23,7 +23,12 @@ const config: Config = {
   transform: {
     '^.+\\.(t|j)s$': ['ts-jest', { useESM: true, tsconfig: { module: 'esnext' } }],
   },
-  moduleNameMapper: pathsToModuleNameMapper(paths, { prefix: '<rootDir>/' }),
+  moduleNameMapper: {
+    // Force a single CJS instance of graphql across ESM (VM modules) and CJS
+    // dependencies (@nestjs/graphql, @apollo/server, graphql-depth-limit).
+    '^graphql$': '<rootDir>/node_modules/graphql/index.js',
+    ...pathsToModuleNameMapper(paths, { prefix: '<rootDir>/' }),
+  },
   collectCoverageFrom: [
     'apps/**/*.(t|j)s',
     'libs/**/*.(t|j)s',
