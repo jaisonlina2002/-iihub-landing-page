@@ -395,7 +395,7 @@ describeStack('SearchService PostgreSQL-only (real database)', () => {
     const pToken = `PeoplePage_${tag}`;
     const createdIds: string[] = [];
     for (let i = 1; i <= 5; i++) {
-      const u = await mkUser({ fullName: `${pToken} User ${i}`, username: `${pToken.toLowerCase()}_u${i}` });
+      const u = await mkUser(`pp${i}`, { fullName: `${pToken} User ${i}`, username: `${pToken.toLowerCase()}_u${i}`.slice(0, 30) });
       createdIds.push(u.id);
     }
 
