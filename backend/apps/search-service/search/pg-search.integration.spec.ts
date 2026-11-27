@@ -348,4 +348,71 @@ describeStack('SearchService PostgreSQL-only (real database)', () => {
     expect(seen.has(p2.id)).toBe(true);
     expect(seen.has(p3.id)).toBe(true);
   });
+
+  it('pages stably when a post term matches more than the 1000-row branch cap', async () => {
+    store.clear();
+    const bulkToken = `BulkCap_${tag}`;
+    await prisma.$executeRaw`
+      INSERT INTO posts (
+        id, account_type, account_id, author_id, post_type, status, audience,
+        title, body, details, published_at, created_at, updated_at, version
+      )
+      SELECT
+        gen_random_uuid(),
+        'individual',
+        ${jose.id}::uuid,
+        ${jose.id}::uuid,
+        'hackathon',
+        'published',
+        'public',
+        ${bulkToken} || ' Post ' || gs::text,
+        'Body for ' || ${bulkToken} || ' item ' || gs::text,
+        '{}'::jsonb,
+        now() - (gs || ' seconds')::interval,
+        now(),
+        now(),
+        1
+      FROM generate_series(1, 1005) gs
+    `;
+
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+    for (let pageIdx = 0; pageIdx < 6; pageIdx++) {
+      const page = await search.search(viewer.id, bulkToken, 'posts', {}, cursor, 20);
+      expect(page.items).toHaveLength(20);
+      for (const item of page.items) {
+        expect(seen.has(String(item.id))).toBe(false);
+        seen.add(String(item.id));
+      }
+      expect(page.nextCursor).toBeTruthy();
+      cursor = page.nextCursor!;
+    }
+    expect(seen.size).toBe(120);
+  });
+
+  it('pages people stably with the MATERIALIZED top-500 candidate CTE', async () => {
+    store.clear();
+    const pToken = `PeoplePage_${tag}`;
+    const createdIds: string[] = [];
+    for (let i = 1; i <= 5; i++) {
+      const u = await mkUser({ fullName: `${pToken} User ${i}`, username: `${pToken.toLowerCase()}_u${i}` });
+      createdIds.push(u.id);
+    }
+
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+    for (let pageIdx = 0; pageIdx < 4; pageIdx++) {
+      const page = await search.search(viewer.id, pToken, 'people', {}, cursor, 2);
+      for (const item of page.items) {
+        expect(seen.has(String(item.id))).toBe(false);
+        seen.add(String(item.id));
+      }
+      if (!page.nextCursor) break;
+      expect(page.items.length).toBeGreaterThan(0);
+      cursor = page.nextCursor;
+    }
+    for (const id of createdIds) {
+      expect(seen.has(id)).toBe(true);
+    }
+  });
 });
