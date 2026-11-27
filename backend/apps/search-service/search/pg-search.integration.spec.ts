@@ -18,6 +18,7 @@ import { SearchMetricsService } from '../../../libs/metrics/search-metrics.servi
 import { OpenSearchClient } from '../../../libs/search/opensearch.client';
 import { describeWithDatabaseAndRedis } from '../../../test/support/integration-gates';
 import { isNdaGated } from '../../feed-service/posts/post-visibility';
+import { POST_TYPE_CODES } from '../../feed-service/posts/post-types.constants';
 import { NotificationsGateway } from '../../notification-service/notifications/notifications.gateway';
 import { PostModule } from '../../post-service/post/post.module';
 import { SearchPrivacyService } from './search-privacy.service';
@@ -252,7 +253,7 @@ describeStack('SearchService PostgreSQL-only (real database)', () => {
         slug: `nda-org-${tag}`,
       } as any,
     });
-    const manager = await mkUser('orgmgr', { fullName: `Org Mgr ${tag}` });
+    const manager = await mkUser('orgmgr', { fullName: `Org Mgr ${tag}`, accountType: 'organization' });
     await prisma.orgMember.create({
       data: { orgId: org.id, userId: manager.id, role: 'admin', status: 'active' } as any,
     });
@@ -273,22 +274,7 @@ describeStack('SearchService PostgreSQL-only (real database)', () => {
   });
 
   it('keeps SQL search_tsv body exclusion in exact parity with isNdaGated across all post types and ip/patentStatus values', async () => {
-    const postTypes = [
-      'ug_stem_project',
-      'pg_project',
-      'thesis',
-      'research_paper',
-      'startup_idea',
-      'startup_venture',
-      'problem_statement',
-      'event',
-      'job_opening',
-      'internship_opening',
-      'hackathon',
-      'competition',
-      'funding',
-      'lab_resource',
-    ];
+    const postTypes = POST_TYPE_CODES;
     const detailVariants: Array<Record<string, unknown>> = [
       {},
       { ip: 'Ready for patent' },
