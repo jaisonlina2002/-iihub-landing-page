@@ -11,10 +11,13 @@ import { buildSchema, parse, validate } from 'graphql';
 import depthLimit from 'graphql-depth-limit';
 import request from 'supertest';
 
+import { AuditModule } from '../../libs/audit/audit.module';
 import { RedisModule } from '../../libs/cache/redis.module';
 import { REDIS_CLIENT } from '../../libs/cache/redis.constants';
 import { PrismaModule } from '../../libs/database/postgres/prisma.module';
 import { PrismaService } from '../../libs/database/postgres/prisma.service';
+import { EventsModule } from '../../libs/events/events.module';
+import { MetricsModule } from '../../libs/metrics/metrics.module';
 import { RateLimitModule } from '../../libs/rate-limit/rate-limit.module';
 import { RateLimitService } from '../../libs/rate-limit/rate-limit.service';
 import { SearchModule } from '../../libs/search/search.module';
@@ -58,6 +61,9 @@ describeStack('GraphQL API (integration, safety, DataLoader)', () => {
       imports: [
         ConfigModule.forRoot({ isGlobal: true }),
         PrismaModule,
+        AuditModule,
+        MetricsModule,
+        EventsModule,
         RedisModule,
         RateLimitModule,
         SearchModule,
@@ -149,8 +155,10 @@ describeStack('GraphQL API (integration, safety, DataLoader)', () => {
   });
 
   afterAll(async () => {
-    await prisma.post.deleteMany({ where: { id: { in: createdPostIds } } });
-    await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+    if (prisma) {
+      await prisma.post.deleteMany({ where: { id: { in: createdPostIds } } });
+      await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+    }
     await app?.close();
   });
 

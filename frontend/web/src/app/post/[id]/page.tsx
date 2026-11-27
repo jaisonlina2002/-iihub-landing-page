@@ -10,7 +10,7 @@ import { PostSkeleton } from "@/shared/layout/PageSkeletons";
 import { fetchPostDetail, type DetailState } from "@/features/feed/api/engagement";
 import { fetchPostDetailGraphql } from "@/features/feed/api/postDetailGraphql";
 
-export const isGraphqlPostPilotEnabled = () =>
+const isGraphqlPostPilotEnabled = () =>
   process.env.NEXT_PUBLIC_GRAPHQL_POST_PILOT === "true";
 
 /**
