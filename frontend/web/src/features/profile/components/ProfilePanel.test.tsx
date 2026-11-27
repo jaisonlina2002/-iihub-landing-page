@@ -61,7 +61,11 @@ describe('Profile panel', () => {
     expect(screen.getByRole('heading', { name: /Abhishek Patel/ })).toBeInTheDocument();
     expect(screen.getByLabelText('Verified')).toBeInTheDocument();
     // The export previews also print the headline, so look in the profile card itself.
-    expect(within(screen.getByRole('region', { name: 'Profile' })).getByText('Robotics Intern · IIT Patna Agritech Lab')).toBeInTheDocument();
+    const workingTag = within(screen.getByRole('region', { name: 'Profile' })).getByText(/Robotics Intern/);
+    expect(workingTag).toBeInTheDocument();
+    expect(workingTag).toHaveClass('truncate');
+    expect(workingTag).toHaveAttribute('title');
+    expect(workingTag.getAttribute('title')).toMatch(/Robotics Intern/);
     expect(screen.getByText(/lightweight electronic telemetry/)).toBeInTheDocument();
     // The cover's own picker changes the cover picture; the profile-wide
     // editor is only launched from Settings' profile card.

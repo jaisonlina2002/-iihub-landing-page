@@ -59,6 +59,22 @@ describe('MessageButton: the profile Message action', () => {
     expect(startConversation).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u2', body: 'Hi Riya!', purpose: undefined }));
   });
 
+  it('shows the source post while composing and sends its id with the message', async () => {
+    fetchCanMessage.mockResolvedValue({ mode: 'open', conversationId: null, state: null, replyWindow: null });
+    startConversation.mockResolvedValue({ conversationId: 'c1', state: 'open', message: {} });
+    render(<MessageButton userId="u2" name="Riya Sharma" contextPostId="p1" contextLabel="Job opening · Robotics Engineer" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Message/ }));
+    expect(screen.getByText('From post:')).toBeInTheDocument();
+    expect(screen.getByText('Job opening · Robotics Engineer')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Interested' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    });
+    expect(startConversation).toHaveBeenCalledWith(expect.objectContaining({ contextPostId: 'p1' }));
+  });
+
   it('a stranger who allows it: a structured request with a purpose, a short ask and a privacy line', async () => {
     fetchCanMessage.mockResolvedValue({
       mode: 'request',

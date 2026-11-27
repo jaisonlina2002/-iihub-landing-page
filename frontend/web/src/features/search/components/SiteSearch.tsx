@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
@@ -44,11 +43,12 @@ export default function SiteSearch() {
 
   return (
     <>
-      <div className="hidden min-w-0 flex-1 justify-center px-2 sm:flex">
+      <div className="relative z-50 hidden min-w-0 flex-1 justify-center px-2 sm:flex">
         <form
           role="search"
           aria-label="Search I2HUB"
           className="w-full max-w-md"
+          onClick={(event) => event.stopPropagation()}
           onSubmit={(event) => {
             event.preventDefault();
             setOpen(false);
@@ -72,6 +72,13 @@ export default function SiteSearch() {
                 setActive(null);
               }}
               onFocus={() => setOpen(true)}
+              onMouseDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                // A click on the field is a search action: keep it here and make
+                // sure no parent link (e.g. the create-post CTA) claims it.
+                event.stopPropagation();
+                event.currentTarget.focus();
+              }}
               role="combobox"
               aria-expanded={showPanel}
               aria-controls="site-search-suggestions"
@@ -106,13 +113,17 @@ export default function SiteSearch() {
 
       {/* Narrow screens: the icon is the same destination, one tap away. It
           keeps the query when the person is already on the search page. */}
-      <Link
-        href={searchHref(value)}
+      <button
+        type="button"
         aria-label="Search I2HUB"
-        className="relative flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-white/10 text-[#dad7ff] transition-colors hover:bg-white/20 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:hidden"
+        onClick={(event) => {
+          event.stopPropagation();
+          router.push(searchHref(value));
+        }}
+        className="relative z-50 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-white/10 text-[#dad7ff] transition-colors hover:bg-white/20 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:hidden"
       >
         <Search className="h-[20px] w-[20px]" strokeWidth={2} aria-hidden="true" />
-      </Link>
+      </button>
     </>
   );
 }

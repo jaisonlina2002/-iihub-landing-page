@@ -63,7 +63,7 @@ type ConnectButtonProps = {
    * so no second three-dot menu is added beside the post's own menu.
    */
   removeOnClick?: boolean;
-  /** Extra action drawn only while connected (e.g. Message on a feed card). */
+  /** Extra action drawn to the LEFT of the connection control while connected. */
   connectedAction?: ReactNode;
 };
 
@@ -338,6 +338,8 @@ function PersonConnectButton({
           </>
         ) : null}
 
+        {status.state === 'connected' && !confirmRemove ? connectedAction : null}
+
         {status.state === 'connected' && !confirmRemove && removeOnClick ? (
           // A feed card has its own "..." menu for Edit/Delete, so the
           // connection is removed by tapping this control itself.
@@ -352,8 +354,6 @@ function PersonConnectButton({
             Connected
           </button>
         ) : null}
-
-        {status.state === 'connected' && !confirmRemove ? connectedAction : null}
 
         {status.state === 'connected' && !confirmRemove && !removeOnClick ? (
           <>

@@ -8,7 +8,7 @@ Writing a post: type fields, uploads, file access.
 |---|---|
 | `AttachmentUploader.tsx` | Component: attachment uploader. Neutral upload status via `shared/ui/UploadScanStatus`. |
 | `AudienceChoice.tsx` | Component: audience choice. |
-| `FileAccessToggle.tsx` | Component: file access toggle. |
+| `FileAccessToggle.tsx` | Component: file access toggle. Track colour and knob position move together (`left-0.5` / `left-[18px]`). |
 | `PostImagesUploader.tsx` | Component: the post's pictures (up to 5) with order, captions and alt text. |
 | `NotifyStudentsPanel.tsx` | Component: notify students panel. |
 | `TypeFields.tsx` | Component: type fields. |

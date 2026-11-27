@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { MessageSquare } from 'lucide-react';
+import { MessageSquare, Pin } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 
 import { getErrorMessage } from '@/shared/api-client/client';
@@ -38,6 +38,7 @@ export default function MessageButton({
   contextPostId,
   iconOnly = false,
   href,
+  contextLabel,
 }: {
   /** A person's account id. Entity pages have no person id and pass `href`. */
   userId?: string;
@@ -48,6 +49,8 @@ export default function MessageButton({
   iconOnly?: boolean;
   /** Fallback for an entity profile: open the messaging flow itself. */
   href?: string;
+  /** Source post shown while composing and pinned to the thread on send. */
+  contextLabel?: string;
 }) {
   const [can, setCan] = useState<CanMessage | null>(null);
   const [open, setOpen] = useState(false);
@@ -109,6 +112,7 @@ export default function MessageButton({
         name={name}
         can={can}
         contextPostId={contextPostId}
+        contextLabel={contextLabel}
         onSent={(conversationId) => window.location.assign(`/messages?c=${conversationId}`)}
       />
     </>
@@ -122,6 +126,7 @@ function NewMessageSheet({
   name,
   can,
   contextPostId,
+  contextLabel,
   onSent,
 }: {
   open: boolean;
@@ -130,6 +135,7 @@ function NewMessageSheet({
   name: string;
   can: CanMessage;
   contextPostId?: string;
+  contextLabel?: string;
   onSent: (conversationId: string) => void;
 }) {
   const isRequest = can.mode === 'request';
@@ -171,6 +177,13 @@ function NewMessageSheet({
   return (
     <Sheet open={open} onClose={onClose} title={isRequest ? `Message request to ${name}` : `Message ${name}`}>
       <form onSubmit={(event) => void submit(event)} className="space-y-3">
+        {contextLabel ? (
+          <p className="flex min-w-0 items-center gap-2 rounded-lg border border-[#c7d2fe] bg-[#eef2ff] px-2.5 py-2 text-xs text-primary">
+            <Pin className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+            <span className="shrink-0 font-semibold">From post:</span>
+            <span className="min-w-0 truncate font-medium">{contextLabel}</span>
+          </p>
+        ) : null}
         {isRequest ? (
           <>
             <p className="text-sm text-muted">

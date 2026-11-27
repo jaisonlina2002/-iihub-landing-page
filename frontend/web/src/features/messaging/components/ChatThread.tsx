@@ -290,7 +290,7 @@ export default function ChatThread({
                 className="flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-[#f8fafc] px-3 py-2 text-xs hover:border-primary"
               >
                 <Pin className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-                <span className="shrink-0 font-semibold text-muted">About</span>
+                <span className="shrink-0 font-semibold text-muted">From post:</span>
                 <span className="min-w-0 truncate font-semibold text-ink">{header.context.title}</span>
               </Link>
             ) : (

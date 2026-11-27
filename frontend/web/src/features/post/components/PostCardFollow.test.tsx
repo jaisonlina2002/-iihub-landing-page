@@ -88,7 +88,11 @@ describe('PostCard: Follow from the post', () => {
     });
     expect(screen.getByText('Connected')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Follow' })).toBeNull();
-    expect(await screen.findByTestId('message-button')).toHaveAttribute('aria-label', 'Message Aakash S');
+    const message = await screen.findByTestId('message-button');
+    expect(message).toHaveAttribute('aria-label', 'Message Aakash S');
+    const connected = screen.getByRole('button', { name: /Connected/ });
+    // The message icon sits immediately before the connection control.
+    expect(message.compareDocumentPosition(connected) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(fetchCanMessage).toHaveBeenCalledWith('u2');
   });
 

@@ -64,11 +64,18 @@ describe('ChatThread', () => {
   it('shows the trust strip, the pinned post, the messages, and marks them read', async () => {
     await open({ conversation: header(), messages: [msg('m1', 'Hello there', false)] });
     expect(screen.getByText('Verified student · Bishop Heber College')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Soil sensor capstone/ })).toHaveAttribute('href', '/post/p1');
+    expect(screen.getByRole('link', { name: /From post:.*Soil sensor capstone/ })).toHaveAttribute('href', '/post/p1');
     expect(screen.getByText('Hello there')).toBeInTheDocument();
     expect(markRead).toHaveBeenCalledWith('c1', 'm1');
     // Phones get a back button to the list.
     expect(screen.getByRole('button', { name: 'Back to conversations' })).toBeInTheDocument();
+  });
+
+  it('keeps the composer visible on an open thread even if canReply arrives stale', async () => {
+    await open({ conversation: header({ canReply: false }), messages: [msg('m1', 'Hi Sir', true)] });
+    expect(screen.getByText('Hi Sir')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
   });
 
   it('sends optimistically, and a failed send retries with the SAME client id (never a duplicate)', async () => {

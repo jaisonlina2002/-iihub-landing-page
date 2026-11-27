@@ -143,8 +143,14 @@ export default function AppShell({
     pathname === '/org/signup';
 
   // /create is a step-by-step flow with its own Back (previous step) and
-  // Cancel; a second, page-level Back there would be ambiguous.
-  const hasOwnBack = pathname === '/create' || pathname.startsWith('/create/');
+  // Cancel; a second, page-level Back there would be ambiguous. /messages has
+  // its own Back in the open thread and a fixed-height pane: a page-level Back
+  // row pushes the composer below the viewport.
+  const hasOwnBack =
+    pathname === '/create' ||
+    pathname.startsWith('/create/') ||
+    pathname === '/messages' ||
+    pathname.startsWith('/messages/');
   const showBackButton = !isOrg && !isHomePage && !hasOwnBack && pathname !== '';
 
   const barItems = NAV;

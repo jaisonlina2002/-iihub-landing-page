@@ -1,6 +1,6 @@
 'use client';
 
-import { MessageSquare, Settings } from 'lucide-react';
+import { ArrowLeft, MessageSquare, Settings } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 
@@ -82,7 +82,19 @@ function Messages() {
         className={`${active ? 'hidden md:flex' : 'flex'} min-h-0 w-full flex-col border-slate-200 md:w-[340px] md:shrink-0 md:border-r`}
       >
         <div className="flex min-h-[60px] items-center justify-between gap-2 border-b border-slate-200 px-4">
-          <h1 className="text-lg font-bold text-ink">Messages</h1>
+          <div className="flex min-w-0 items-center gap-1">
+            {!active ? (
+              <button
+                type="button"
+                onClick={() => router.back()}
+                aria-label="Back"
+                className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary md:hidden"
+              >
+                <ArrowLeft className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
+              </button>
+            ) : null}
+            <h1 className="truncate text-lg font-bold text-ink">Messages</h1>
+          </div>
           <button
             type="button"
             onClick={() => setSettingsOpen(true)}

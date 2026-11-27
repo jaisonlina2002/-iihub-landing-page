@@ -23,6 +23,7 @@ describe('FileAccessToggle: the author chooses who may download a file', () => {
     render(<Harness />);
     const sw = screen.getByRole('switch', { name: 'Share design.pdf only on request' });
     expect(sw).toHaveAttribute('aria-checked', 'false');
+    expect(sw.querySelector('[aria-hidden="true"]')).toHaveClass('left-0.5');
     expect(screen.getByText(/Every reader of the post can download it/)).toBeInTheDocument();
 
     await act(async () => {
@@ -30,6 +31,7 @@ describe('FileAccessToggle: the author chooses who may download a file', () => {
     });
     expect(setAttachmentAccess).toHaveBeenCalledWith('p1', 'a1', 'on_request');
     expect(sw).toHaveAttribute('aria-checked', 'true');
+    expect(sw.querySelector('[aria-hidden="true"]')).toHaveClass('left-[18px]');
     expect(screen.getByText(/Readers must ask you first/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'File requests' })).toHaveAttribute('href', '/document-requests');
   });
