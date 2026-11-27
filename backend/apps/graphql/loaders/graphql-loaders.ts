@@ -56,7 +56,7 @@ export function createGraphqlLoaders(
   const ndaState = new DataLoader<string, string>(async (postIds) => {
     if (!viewerId) return postIds.map(() => 'none');
     const rows = await prisma.ndaAgreement.findMany({
-      where: { requesterId: viewerId, postId: { in: [...new Set(postIds)] } },
+      where: { signerId: viewerId, postId: { in: [...new Set(postIds)] } },
       select: { postId: true, status: true },
     });
     const byPost = new Map(rows.map((r) => [r.postId, r.status]));

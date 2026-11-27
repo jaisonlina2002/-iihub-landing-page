@@ -204,7 +204,14 @@ describeStack('SearchService PostgreSQL-only (real database)', () => {
     // Approved NDA viewer searches by title: gets the excerpt
     const gatedPost = await prisma.post.findFirst({ where: { title: `Secret Patent ${tag}` }, select: { id: true } });
     await prisma.ndaAgreement.create({
-      data: { postId: gatedPost!.id, requesterId: viewer.id, status: 'approved' } as any,
+      data: {
+        postId: gatedPost!.id,
+        ownerAccountType: 'individual',
+        ownerAccountId: connectedUser.id,
+        signerId: viewer.id,
+        signature: `Viewer ${tag}`,
+        status: 'approved',
+      },
     });
     const approvedRes = await search.search(viewer.id, `Secret Patent ${tag}`, 'posts', {}, undefined, 10);
     const approvedHit = approvedRes.items.find((p) => p.title === `Secret Patent ${tag}`);

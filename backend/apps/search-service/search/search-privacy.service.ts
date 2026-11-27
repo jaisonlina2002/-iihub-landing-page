@@ -155,7 +155,7 @@ export class SearchPrivacyService {
     const approvedNda = new Set<string>();
     if (viewerId && gatedIds.length > 0) {
       const agreements = await this.prisma.ndaAgreement.findMany({
-        where: { requesterId: viewerId, postId: { in: gatedIds }, status: 'approved' },
+        where: { signerId: viewerId, postId: { in: gatedIds }, status: 'approved' },
         select: { postId: true },
       });
       for (const a of agreements) approvedNda.add(a.postId);

@@ -16,15 +16,14 @@ import { RateLimitModule } from '../dist/libs/rate-limit/rate-limit.module.js';
 import { RateLimitService } from '../dist/libs/rate-limit/rate-limit.service.js';
 import { SearchModule } from '../dist/libs/search/search.module.js';
 import { GraphqlApiModule } from '../dist/apps/graphql/graphql.module.js';
-import { PlatformAdminAuthService } from '../dist/apps/identity-service/auth/rbac/platform-admin-auth.service.js';
 import { RbacGuard } from '../dist/apps/identity-service/auth/rbac/rbac.guard.js';
-import { RbacService } from '../dist/apps/identity-service/auth/rbac/rbac.service.js';
 import { SessionGuard } from '../dist/apps/identity-service/auth/session/session.guard.js';
 import { SessionService } from '../dist/apps/identity-service/auth/session/session.service.js';
 import { NotificationsGateway } from '../dist/apps/notification-service/notifications/notifications.gateway.js';
 import { PERSISTED_QUERIES } from '../dist/apps/graphql/safety/persisted-queries.js';
 
 process.env.GRAPHQL_PERSISTED_ONLY = 'true';
+process.env.JWT_SECRET ??= 'ci-only-jwt-secret-not-used-in-any-real-environment';
 
 const redisStore = new Map();
 const mockRedis = {
