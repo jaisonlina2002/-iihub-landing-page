@@ -2,7 +2,7 @@
 
 Search plans and the measurement of today's search. Current decisions: OpenSearch with PostgreSQL as the fallback, Redis for the cache, REST endpoints, indexing through the outbox → NATS → `async`.
 
-> **Note (2026-11-28):** The 1M synthetic benchmark setup (`pg-search-benchmark.yml`, `search-benchmark-seed.sql`, `search-benchmark-explain.sql`) was dropped. Search speed is watched on staging and production instead.
+> **Note (2026-11-28):** The 1M synthetic benchmark setup and scripts (`pg-search-benchmark.yml`, `search-benchmark*`) were removed. Search speed is watched on staging and production instead.
 
 ## What is inside
 

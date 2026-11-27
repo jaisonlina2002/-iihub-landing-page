@@ -58,7 +58,6 @@ on:
       - 'infra/proxy/**'
       - 'database/mongodb/**'
       - 'database/redis/**'
-      - 'database/search/**'
       - 'database/ops/**'
       - 'database/ownership.md'
       - '.github/workflows/deploy.yml'
@@ -70,8 +69,7 @@ on:
       - 'scripts/deploy-gate.py'
       - 'scripts/deploy-report.py'
       - 'scripts/smoke-report.py'
-      - 'scripts/search-benchmark*'
-      - 'scripts/grant-credits.sql'
+      - 'database/ops/grant-credits.sql'
   # Started by hand (Actions -> CI -> Run workflow): any branch, optionally full.
   workflow_dispatch:
     inputs:

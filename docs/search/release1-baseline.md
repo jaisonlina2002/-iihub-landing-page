@@ -30,12 +30,12 @@ Duration: ~16 minutes for 1.11 M documents. Verified index counts: `i2hub-bench-
 
 ## HTTP latency / zero-result rate (2026-11-24)
 
-Command:
+Command (historical — the `search-benchmark*` scripts were later removed; search speed is watched on staging and production instead):
 
 ```
 BENCHMARK_BASE_URL=http://localhost:4101 \
 BENCHMARK_REQUESTS=30 BENCHMARK_CONCURRENCY=4 \
-node scripts/search-benchmark.mjs
+node search-benchmark.mjs
 ```
 
 Rate-limit buckets were reset immediately before the run. **0 errors and 0 zero-results on all four targets.**

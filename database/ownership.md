@@ -74,4 +74,4 @@ Key families and owners: `database/redis/README.md`.
 
 ## Search
 
-Search indexes are derived data; search-service owns them (`database/search/README.md`).
+Search runs directly on PostgreSQL (`posts.search_tsv` and trigram/GIN indexes in `database/postgres/`), read by `search-service`.
