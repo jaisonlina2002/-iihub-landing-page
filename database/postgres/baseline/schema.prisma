@@ -562,6 +562,7 @@ model Post {
   version     Int       @default(1) // bumped by a DB trigger on every update; see post_version migration
   // public | institution (institution posts only); the rule is in posts/post-visibility.ts.
   audience    String    @default("public") @db.VarChar(15)
+  searchTsv   Unsupported("tsvector")? @map("search_tsv")
 
   author      User             @relation(fields: [authorId], references: [id])
   alertMatches AlertMatch[]
@@ -608,6 +609,7 @@ model Post {
   @@index([postType, publishedAt(sort: Desc)], map: "posts_type_published_idx", where: raw("(((status)::text = 'published'::text) AND (deleted_at IS NULL))"))
   @@index([publishedAt(sort: Desc), id(sort: Desc), title], map: "posts_search_recent_title_idx", where: raw("(((status)::text = 'published'::text) AND (deleted_at IS NULL))"))
   @@index([publishedAt(sort: Desc), id(sort: Desc)], map: "posts_feed_published_idx", where: raw("(((status)::text = 'published'::text) AND (deleted_at IS NULL))"))
+  @@index([searchTsv], map: "posts_search_tsv_gin_idx", type: Gin, where: raw("(((status)::text = 'published'::text) AND (deleted_at IS NULL))"))
   @@map("posts")
 }
 
