@@ -14,11 +14,11 @@ describe('PostAttachmentsService.displayForFeed', () => {
   const make = () => {
     const prisma = {
       postAttachment: {
-        findFirst: jest.fn(),
+        findFirst: jest.fn<() => Promise<unknown>>(),
       },
     };
-    const access = { canManage: jest.fn() };
-    const storage = { read: jest.fn() };
+    const access = { canManage: jest.fn<() => Promise<boolean>>() };
+    const storage = { read: jest.fn<() => Promise<Readable>>() };
     return {
       prisma,
       access,
