@@ -120,7 +120,7 @@ export default function SiteSearch() {
           event.stopPropagation();
           router.push(searchHref(value));
         }}
-        className="relative z-50 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-white/10 text-[#dad7ff] transition-colors hover:bg-white/20 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:hidden"
+        className="relative z-50 flex h-9 w-9 shrink-0 cursor-pointer touch:h-11 touch:w-11 items-center justify-center rounded-full border border-white/25 bg-white/10 text-[#dad7ff] transition-colors hover:bg-white/20 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:hidden"
       >
         <Search className="h-[20px] w-[20px]" strokeWidth={2} aria-hidden="true" />
       </button>

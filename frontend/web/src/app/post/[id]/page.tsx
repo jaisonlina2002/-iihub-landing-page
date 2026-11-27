@@ -36,10 +36,6 @@ export default function PostPage() {
   return (
     <AppShell>
       <div className="mx-auto max-w-[780px] space-y-5 px-4 py-6">
-        <Link href="/feed" className="inline-flex min-h-[40px] items-center gap-1 text-sm font-semibold text-primary hover:underline">
-          <span aria-hidden="true">←</span> Back to feed
-        </Link>
-
         {state === null ? (
           <PostSkeleton />
         ) : state.status === "missing" ? (

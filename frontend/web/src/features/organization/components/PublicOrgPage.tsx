@@ -94,11 +94,9 @@ export default function PublicOrgPage({ kind, slug }: { kind: OrgKind; slug: str
 
   return (
     <div>
-      <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
-        <BackButton fallback="/feed" />
-      </div>
       <OrgPage
       page={page}
+      back={<BackButton fallback="/feed" />}
       banner={
         page.canManage ? (
           <p

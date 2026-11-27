@@ -9,6 +9,11 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      screens: {
+        // Touch screens (phones, most tablets): `touch:min-h-11` gives a control a
+        // 44 px tap target there while mouse layouts keep their density.
+        touch: { raw: "(pointer: coarse)" },
+      },
       boxShadow: {
         // A white card on the tinted page: a tight edge plus a soft lift.
         card: "0 1px 2px rgba(30, 27, 75, 0.1), 0 8px 20px -8px rgba(30, 27, 75, 0.18)",

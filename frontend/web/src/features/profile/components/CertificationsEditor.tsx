@@ -90,7 +90,7 @@ export default function CertificationsEditor({
               <FieldError message={errors[key("name")]} />
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_8rem]">
               <div>
                 <label htmlFor={`cert-${index}-issuer`} className={labelClass}>Issued by</label>
                 <input
