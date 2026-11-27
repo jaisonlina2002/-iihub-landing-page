@@ -567,13 +567,13 @@ export class SearchService {
       }[]
     >(Prisma.sql`
       WITH ${proximityCtes}
-      ranked AS (
+      candidates AS MATERIALIZED (
         SELECT u.user_id, u.full_name, u.username, u.avatar_url, u.location, u.account_role, u.verification_badge,
+               u.date_of_birth, u.institution_id,
                CASE WHEN ${rankUsernameEq} THEN 0
                     WHEN lower(f_unaccent(u.full_name)) LIKE lower(f_unaccent(${p.prefix})) ${rankUsername} THEN 1
                     WHEN lower(f_unaccent(u.full_name)) LIKE lower(f_unaccent(${p.like})) ${usernameMatch} THEN 2
                     ELSE 3 END AS rank,
-               (${proximityExpr})::int AS proximity,
                round(similarity(lower(f_unaccent(u.full_name)), lower(f_unaccent(${p.text}))) * 1000)::int AS sim_bucket,
                lower(f_unaccent(u.full_name)) AS lname
         FROM users u
@@ -584,6 +584,16 @@ export class SearchService {
           AND (lower(f_unaccent(u.full_name)) LIKE lower(f_unaccent(${p.like})) ${usernameMatch})
           ${blockSql}
           ${schoolSql} ${orgSql} ${citySql}
+        ORDER BY rank ASC, sim_bucket DESC, lname ASC, u.user_id ASC
+        LIMIT 500
+      ),
+      ranked AS (
+        SELECT u.user_id, u.full_name, u.username, u.avatar_url, u.location, u.account_role, u.verification_badge,
+               u.rank,
+               (${proximityExpr})::int AS proximity,
+               u.sim_bucket,
+               u.lname
+        FROM candidates u
       )
       SELECT * FROM ranked t
       WHERE true ${after}
@@ -684,7 +694,41 @@ export class SearchService {
       : Prisma.empty;
 
     const rows = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
-      WITH t AS (
+      WITH candidates AS MATERIALIZED (
+        (
+          SELECT p.id
+          FROM posts p
+          WHERE p.status = 'published'
+            AND p.deleted_at IS NULL
+            AND p.search_tsv @@ to_tsquery('iihub_english', ${tsq})
+          ORDER BY p.published_at DESC, p.id DESC
+          LIMIT 1000
+        )
+        UNION
+        (
+          SELECT p.id
+          FROM posts p
+          WHERE p.status = 'published'
+            AND p.deleted_at IS NULL
+            AND lower(f_unaccent(p.title)) LIKE lower(f_unaccent(${p.like}))
+          ORDER BY p.published_at DESC, p.id DESC
+          LIMIT 1000
+        )
+        UNION
+        (
+          SELECT p.id
+          FROM users a
+          JOIN posts p ON p.author_id = a.user_id
+          WHERE a.deleted_at IS NULL
+            AND a.account_state = 'active'
+            AND to_tsvector('iihub_simple', coalesce(a.full_name, '')) @@ to_tsquery('iihub_simple', ${tsq})
+            AND p.status = 'published'
+            AND p.deleted_at IS NULL
+          ORDER BY p.published_at DESC, p.id DESC
+          LIMIT 1000
+        )
+      ),
+      t AS (
         SELECT p.id,
                p.post_type,
                p.title,
@@ -702,7 +746,8 @@ export class SearchService {
                  + (1.0 / (1.0 + GREATEST(0.0, EXTRACT(EPOCH FROM (${snap}::timestamptz - p.published_at)) / 86400.0) / 30.0)) * 0.25
                  + CASE WHEN a.verification_badge THEN 0.05 ELSE 0.0 END
                ) * 1000)::int AS rank_bucket
-          FROM posts p
+          FROM candidates c
+          JOIN posts p ON p.id = c.id
           JOIN users a ON a.user_id = p.author_id
          WHERE p.status = 'published'
            AND p.deleted_at IS NULL
@@ -710,11 +755,6 @@ export class SearchService {
            AND a.account_state = 'active'
            AND ${visible}
            ${blockSql}
-           AND (
-             p.search_tsv @@ to_tsquery('iihub_english', ${tsq})
-             OR to_tsvector('iihub_simple', coalesce(a.full_name, '')) @@ to_tsquery('iihub_simple', ${tsq})
-             OR lower(f_unaccent(coalesce(p.title, ''))) LIKE lower(f_unaccent(${p.like}))
-           )
       )
       SELECT * FROM t
       WHERE true ${after}

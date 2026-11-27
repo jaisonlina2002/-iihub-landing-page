@@ -17,8 +17,6 @@ Repo-level developer scripts used by the root package.json (start everything for
 | `deploy-gate.py` | Deploy only code that passed CI: CI green on the commit, on identical code, or on an earlier commit with only ignored files changed since. |
 | `ensure-deps.mjs` | Script / config: ensure deps. |
 | `preflight-dev.mjs` | Script / config: preflight dev. |
-| `search-benchmark-seed.sql` | Seeds a separate benchmark DB (100k people, 1M posts, 10k orgs). Do not run on staging/production. |
-| `search-benchmark.mjs` | HTTP search benchmark runner (p50/p95/p99, zero-result). Requires `BENCHMARK_BASE_URL`; refuses staging/production URLs. |
 
 
 _Keep this file current when you add, move or remove files here._

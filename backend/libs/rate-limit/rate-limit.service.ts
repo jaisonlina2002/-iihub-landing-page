@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import Redis from 'ioredis';
 
 import { REDIS_CLIENT } from '../cache/redis.constants';
@@ -13,26 +13,10 @@ interface WindowLimit {
 
 @Injectable()
 export class RateLimitService {
-  private readonly logger = new Logger(RateLimitService.name);
-  private readonly benchmarkRateLimitMax =
-    process.env.NODE_ENV !== 'production' && process.env.BENCHMARK_RATE_LIMIT_MAX
-      ? Number(process.env.BENCHMARK_RATE_LIMIT_MAX)
-      : undefined;
-
   constructor(
     @Inject(REDIS_CLIENT)
     private readonly redis: Redis,
-  ) {
-    if (
-      this.benchmarkRateLimitMax &&
-      Number.isFinite(this.benchmarkRateLimitMax) &&
-      this.benchmarkRateLimitMax > 0
-    ) {
-      this.logger.warn(
-        `BENCHMARK_RATE_LIMIT_MAX=${this.benchmarkRateLimitMax} active (rate limits raised for benchmark)`,
-      );
-    }
-  }
+  ) {}
 
   async checkLimit(
     key: string,
@@ -59,13 +43,7 @@ export class RateLimitService {
   }
 
   private check(key: string, limit: WindowLimit) {
-    const maxAttempts =
-      this.benchmarkRateLimitMax &&
-      Number.isFinite(this.benchmarkRateLimitMax) &&
-      this.benchmarkRateLimitMax > 0
-        ? Math.max(limit.maxAttempts, this.benchmarkRateLimitMax)
-        : limit.maxAttempts;
-    return this.checkLimit(key, maxAttempts, limit.windowSeconds);
+    return this.checkLimit(key, limit.maxAttempts, limit.windowSeconds);
   }
 
   /**
