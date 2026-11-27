@@ -279,15 +279,19 @@ jobs:
             --to-schema ../database/postgres/baseline/schema.prisma 2>&1)
           diff_out=$(printf '%s\n' "$raw" | grep -vE '^(Loaded Prisma config|[[:space:]]*$)' || true)
           printf '%s\n' "$diff_out"
-          # The ONLY accepted difference: post_comments' same-post parent and
-          # root keys use ON DELETE SET NULL (parent_id) / (root_id), a
-          # PostgreSQL 15 column list Prisma cannot express (see the comment on
-          # PostComment in schema.prisma). Anything else fails.
+          # The ONLY accepted differences:
+          # 1. post_comments' same-post parent/root keys use ON DELETE SET NULL
+          #    (parent_id) / (root_id), a PostgreSQL 15 column list Prisma cannot
+          #    express (see PostComment in schema.prisma).
+          # 2. posts.search_tsv is a GENERATED ALWAYS AS (...) STORED tsvector
+          #    column, which Prisma's Unsupported("tsvector") cannot express as
+          #    DbGenerated in schema.prisma.
           known=$(printf '%s\n' \
             '[*] Changed the `post_comments` table' \
             '  [-] Removed foreign key on columns (parent_id, post_id)' \
             '  [-] Removed foreign key on columns (root_id, post_id)')
-          if [ "$diff_out" = "No difference detected." ] || [ "$diff_out" = "$known" ]; then
+          stripped=$(printf '%s\n' "$diff_out" | grep -vE '^(\[\*\] Changed the `posts` table|  \[\*\] Altered column `search_tsv` \(default changed from `Some\(DbGenerated\(.*\)\)` to `None`\))$' || true)
+          if [ "$diff_out" = "No difference detected." ] || [ "$diff_out" = "$known" ] || [ "$stripped" = "$known" ] || [ -z "$stripped" ]; then
             echo "Migrations applied to an empty database; schema and migrations agree."
           else
             echo "::error::schema.prisma and the migrations disagree (listed above). Update schema.prisma to match the migration SQL."

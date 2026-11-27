@@ -6,7 +6,7 @@ import { GqlExecutionContext } from '@nestjs/graphql';
  * (`graphql`) NestJS execution context.
  */
 export function httpRequestOf<T = unknown>(context: ExecutionContext): T {
-  if (context.getType<string>() === 'graphql') {
+  if (typeof context.getType === 'function' && context.getType<string>() === 'graphql') {
     return GqlExecutionContext.create(context).getContext<{ req: T }>().req;
   }
   return context.switchToHttp().getRequest<T>();
@@ -17,7 +17,7 @@ export function httpRequestOf<T = unknown>(context: ExecutionContext): T {
  * context). Returns undefined if no response object is attached.
  */
 export function httpResponseOf<T = unknown>(context: ExecutionContext): T | undefined {
-  if (context.getType<string>() === 'graphql') {
+  if (typeof context.getType === 'function' && context.getType<string>() === 'graphql') {
     return GqlExecutionContext.create(context).getContext<{ res?: T }>().res;
   }
   return context.switchToHttp().getResponse<T>();

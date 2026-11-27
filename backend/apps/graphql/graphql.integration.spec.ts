@@ -3,17 +3,21 @@ import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
 
 import { afterAll, beforeAll, expect, it, jest } from '@jest/globals';
-import { ExecutionContext, INestApplication } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD, Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { buildSchema, parse, validate } from 'graphql';
 import depthLimit from 'graphql-depth-limit';
 import request from 'supertest';
 
+import { RedisModule } from '../../libs/cache/redis.module';
 import { REDIS_CLIENT } from '../../libs/cache/redis.constants';
 import { PrismaModule } from '../../libs/database/postgres/prisma.module';
 import { PrismaService } from '../../libs/database/postgres/prisma.service';
 import { RateLimitModule } from '../../libs/rate-limit/rate-limit.module';
+import { RateLimitService } from '../../libs/rate-limit/rate-limit.service';
+import { SearchModule } from '../../libs/search/search.module';
 import { describeWithDatabaseAndRedis } from '../../test/support/integration-gates';
 import { RateLimitGuard } from '../../libs/rate-limit/rate-limit.guard';
 import { RbacGuard } from '../identity-service/auth/rbac/rbac.guard';
@@ -51,9 +55,15 @@ describeStack('GraphQL API (integration, safety, DataLoader)', () => {
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [PrismaModule, RateLimitModule, GraphqlApiModule],
+      imports: [
+        ConfigModule.forRoot({ isGlobal: true }),
+        PrismaModule,
+        RedisModule,
+        RateLimitModule,
+        SearchModule,
+        GraphqlApiModule,
+      ],
       providers: [
-        { provide: REDIS_CLIENT, useValue: redis },
         {
           provide: SessionService,
           useValue: {
@@ -65,8 +75,8 @@ describeStack('GraphQL API (integration, safety, DataLoader)', () => {
         },
         {
           provide: APP_GUARD,
-          useFactory: (rateLimit: any) => new RateLimitGuard(rateLimit),
-          inject: ['RateLimitService'],
+          useFactory: (rateLimit: RateLimitService) => new RateLimitGuard(rateLimit),
+          inject: [RateLimitService],
         },
         {
           provide: APP_GUARD,
@@ -80,7 +90,10 @@ describeStack('GraphQL API (integration, safety, DataLoader)', () => {
           inject: [Reflector],
         },
       ],
-    }).compile();
+    })
+      .overrideProvider(REDIS_CLIENT)
+      .useValue(redis)
+      .compile();
 
     app = moduleRef.createNestApplication();
     await app.init();

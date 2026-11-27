@@ -1,5 +1,5 @@
-import { apiClient, ApiError } from '@/shared/api-client/client';
-import { GENERIC_MESSAGE, getErrorMessage } from '@/shared/api-client/errors';
+import { ApiError, apiClient, getErrorMessage } from '@/shared/api-client/client';
+import { GENERIC_MESSAGE } from '@shared/api/user-message';
 import {
   POST_DETAIL_PILOT_QUERY,
   type GraphqlPostDetail,
@@ -7,7 +7,7 @@ import {
 } from '@shared/api/graphql-types';
 
 import type { DetailState } from './engagement';
-import { parsePost } from '../feed-parsers';
+import { parsePost } from '@/features/feed/api/feed';
 
 export { POST_DETAIL_PILOT_QUERY };
 

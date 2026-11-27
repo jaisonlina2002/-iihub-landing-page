@@ -34,14 +34,14 @@ const gqlLogger = new Logger('GraphQL');
       driver: ApolloDriver,
       imports: [RelationshipsModule],
       inject: [PrismaService, RelationshipsService],
-      useFactory: (prisma: PrismaService, relationships: RelationshipsService) => ({
+      useFactory: (prisma: PrismaService, relationships: RelationshipsService): Omit<ApolloDriverConfig, 'driver'> => ({
         path: '/api/graphql',
         autoSchemaFile: join(process.cwd(), 'apps/graphql/schema.gql'),
         sortSchema: true,
         playground: false,
         introspection: process.env.NODE_ENV !== 'production',
         validationRules: [depthLimit(GRAPHQL_MAX_DEPTH)],
-        plugins: [createGraphqlSafetyPlugin(gqlLogger)],
+        plugins: [createGraphqlSafetyPlugin(gqlLogger)] as ApolloDriverConfig['plugins'],
         context: ({ req, res }: { req: AuthenticatedRequest; res: unknown }) => ({
           req,
           res,

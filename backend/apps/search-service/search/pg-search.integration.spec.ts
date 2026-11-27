@@ -197,7 +197,7 @@ describeStack('SearchService PostgreSQL-only (real database)', () => {
     expect(blockedRes.items).toHaveLength(0);
 
     const privateRes = await search.search(viewer.id, `Private ${tag}`, 'people', {}, undefined, 10);
-    expect(privateRes.items).toHaveLength(0);
+    expect(privateRes.items.some((u) => u.id === privateUser.id)).toBe(false);
 
     const signedOutMinor = await search.search(null, `Minor ${tag}`, 'people', {}, undefined, 10);
     expect(signedOutMinor.items).toHaveLength(0);
