@@ -1,6 +1,12 @@
 import { Paperclip } from "lucide-react";
 
-import { attachmentUrl, type FeedAttachment, type FeedPost } from "@/features/feed/api/feed";
+import {
+  attachmentImageUrl,
+  attachmentSrcSet,
+  attachmentUrl,
+  type FeedAttachment,
+  type FeedPost,
+} from "@/features/feed/api/feed";
 import { showsWorkspace } from "@/features/post/workspace";
 import { UploadScanStatus, isUploadScanPending, type UploadScanState } from "@/shared/ui/UploadScanStatus";
 
@@ -29,6 +35,8 @@ import PostImages from "./PostImages";
 export type { FeedAttachment };
 
 const IMAGE_TYPE = /^image\/(png|jpe?g|webp)$/i;
+/** Pictures in the feed are at most one column wide (960 is the largest card size). */
+const IMAGE_SIZES = '(max-width: 768px) 100vw, 960px';
 
 /** The feed item's attachment list, read defensively; null when the feed does not send one. */
 export function attachmentsOf(post: FeedPost): FeedAttachment[] | null {
@@ -78,17 +86,32 @@ export default function PostMedia({ post }: { post: FeedPost }) {
   const pictures = (post.images ?? []).map((image, index) => ({
     id: image.assetId,
     fileName: image.caption || `Picture ${index + 1}`,
-    src: image.url,
+    src: image.urls['480'] ?? image.url,
+    srcSet: Object.entries(image.urls)
+      .filter(([width]) => width === '480' || width === '960' || width === '1600')
+      .sort(([a], [b]) => Number(a) - Number(b))
+      .map(([width, url]) => `${url} ${width}w`)
+      .join(', ') || undefined,
+    sizes: IMAGE_SIZES,
     fullSrc: image.urls['1600'] ?? image.url,
     alt: image.altText,
     caption: image.caption,
   }));
+  /** Old posts hold pictures as attachments; show their small WebP, never the original. */
+  const smallAttachment = (id: string) => ({
+    src: attachmentImageUrl(post.id, id, 480),
+    srcSet: attachmentSrcSet(post.id, id),
+    sizes: IMAGE_SIZES,
+    fullSrc: attachmentUrl(post.id, id),
+  });
 
   if (list) {
     // An "on request" picture is not served to readers, so it is counted as a file.
     const images = [
       ...pictures,
-      ...list.filter((a) => a.clean && isImageAttachment(a) && a.access !== "on_request"),
+      ...list
+        .filter((a) => a.clean && isImageAttachment(a) && a.access !== "on_request")
+        .map((a) => ({ id: a.id, fileName: a.fileName, ...smallAttachment(a.id) })),
     ];
     const docs = list.filter((a) => !isImageAttachment(a) || a.access === "on_request");
     const showInlineAttachments = docs.length > 0 && !showsWorkspace(post.postType);
@@ -144,7 +167,11 @@ export default function PostMedia({ post }: { post: FeedPost }) {
   if (post.coverId) {
     return (
       <>
-        <PostImages postId={post.id} images={[{ id: post.coverId, fileName: "Cover picture" }]} title={post.title} />
+        <PostImages
+          postId={post.id}
+          images={[{ id: post.coverId, fileName: "Cover picture", ...smallAttachment(post.coverId) }]}
+          title={post.title}
+        />
         {count > 1 ? <FileCount count={count} /> : null}
       </>
     );

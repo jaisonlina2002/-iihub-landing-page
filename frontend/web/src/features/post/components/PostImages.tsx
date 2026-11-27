@@ -11,6 +11,10 @@ export interface PostImage {
   fileName: string;
   /** A post picture's own display link (media host); attachments have none and use the attachments endpoint. */
   src?: string;
+  /** Responsive display sizes for the picture in the post. */
+  srcSet?: string;
+  /** The picture's rendered width, so the browser picks the right srcSet entry. */
+  sizes?: string;
   /** Larger size for the full-size viewer, when there is one. */
   fullSrc?: string;
   /** Alt text the author wrote, read by screen readers. */
@@ -67,6 +71,8 @@ export default function PostImages({ postId, images, title }: { postId: string; 
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={srcOf(postId, image)}
+            srcSet={image.srcSet}
+            sizes={image.sizes}
             alt={image.alt ? image.alt : title ? `${title}: ${altOf(image)}` : altOf(image)}
             loading="lazy"
             decoding="async"
@@ -132,6 +138,8 @@ export default function PostImages({ postId, images, title }: { postId: string; 
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={srcOf(postId, image)}
+                  srcSet={image.srcSet}
+                  sizes={image.sizes}
                   alt={altOf(image)}
                   loading="lazy"
                   decoding="async"

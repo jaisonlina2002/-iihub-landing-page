@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 
-import { attachmentUrl, type FeedPost } from '@/features/feed/api/feed';
+import { attachmentImageUrl, attachmentSrcSet, attachmentUrl, type FeedPost } from '@/features/feed/api/feed';
 
 import PostMedia from './PostMedia';
 
@@ -15,7 +15,8 @@ describe('PostMedia: whole pictures in the post, documents as the file count lin
     media([img('a')]);
     const box = screen.getByTestId('post-images');
     const picture = within(box).getByRole('img');
-    expect(picture).toHaveAttribute('src', attachmentUrl('p1', 'a'));
+    expect(picture).toHaveAttribute('src', attachmentImageUrl('p1', 'a', 480));
+    expect(picture).toHaveAttribute('srcset', attachmentSrcSet('p1', 'a'));
     expect(picture.className).toMatch(/object-contain/);
     expect(picture.className).not.toMatch(/object-cover/);
     expect(picture.className).toMatch(/h-auto/);
@@ -101,7 +102,7 @@ describe('PostMedia: whole pictures in the post, documents as the file count lin
     media([img('a'), doc('d1', 'Report.pdf', 'application/pdf')]);
     const pictures = within(screen.getByTestId('post-images')).getAllByRole('img');
     expect(pictures).toHaveLength(1);
-    expect(pictures[0]).toHaveAttribute('src', attachmentUrl('p1', 'a'));
+    expect(pictures[0]).toHaveAttribute('src', attachmentImageUrl('p1', 'a', 480));
     expect(pictures[0]).toHaveClass('object-contain');
     expect(screen.getByText('1 file attached')).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: /Report/ })).toBeNull();
@@ -109,7 +110,7 @@ describe('PostMedia: whole pictures in the post, documents as the file count lin
 
   it('falls back to today’s cover picture and file count when the feed sends no list', () => {
     const { container, unmount } = media(undefined, { coverId: 'c1', attachmentCount: 3 });
-    expect(container.querySelector('img')).toHaveAttribute('src', attachmentUrl('p1', 'c1'));
+    expect(container.querySelector('img')).toHaveAttribute('src', attachmentImageUrl('p1', 'c1', 480));
     expect(screen.getByText('3 files attached')).toBeInTheDocument();
     unmount();
     const second = media(undefined, { attachmentCount: 2 });

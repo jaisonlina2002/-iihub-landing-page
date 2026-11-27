@@ -198,6 +198,19 @@ export function attachmentUrl(postId: string, attachmentId: string): string {
   return `${API_BASE_URL}${FEED_ROUTE}/${postId}/attachments/${attachmentId}/file`;
 }
 
+/**
+ * A small, cached WebP for an image attachment drawn inside a post. The
+ * original (above) is still the download and the full-size viewer's source.
+ */
+export function attachmentImageUrl(postId: string, attachmentId: string, width: 480 | 960): string {
+  return `${API_BASE_URL}${FEED_ROUTE}/${postId}/attachments/${attachmentId}/image?width=${width}`;
+}
+
+/** A 480/960 srcSet for the post card, so a phone never downloads a 2800 px original. */
+export function attachmentSrcSet(postId: string, attachmentId: string): string {
+  return `${attachmentImageUrl(postId, attachmentId, 480)} 480w, ${attachmentImageUrl(postId, attachmentId, 960)} 960w`;
+}
+
 export interface FeedPage {
   posts: FeedPost[];
   /** Published posts matching the filters in total, across all pages. */

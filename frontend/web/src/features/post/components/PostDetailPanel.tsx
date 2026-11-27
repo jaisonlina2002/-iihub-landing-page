@@ -20,6 +20,8 @@ import EngagementBar from "../../feed/components/EngagementBar";
 import Glyph from "../../../shared/ui/Glyph";
 import OpeningApplyButton from "./OpeningApplyButton";
 import { BUTTON, FALLBACK_LOOK, LOOKS, timeAgo, TONE } from "./PostCard";
+import { attachmentImageUrl, attachmentSrcSet, attachmentUrl } from "@/features/feed/api/feed";
+
 import PostImages from "./PostImages";
 import UserLink from "../../profile/components/UserLink";
 
@@ -249,7 +251,14 @@ export default function PostDetailPanel({
             {/* Pictures first, like the design's project banner */}
             <PostImages
                 postId={post.id}
-                images={images.map((image) => ({ id: image.id, fileName: image.fileName }))}
+                images={images.map((image) => ({
+                id: image.id,
+                fileName: image.fileName,
+                src: attachmentImageUrl(post.id, image.id, 480),
+                srcSet: attachmentSrcSet(post.id, image.id),
+                sizes: '(max-width: 768px) 100vw, 960px',
+                fullSrc: attachmentUrl(post.id, image.id),
+              }))}
                 title={post.title}
               />
           </>

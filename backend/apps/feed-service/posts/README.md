@@ -31,3 +31,5 @@ Tests: 12 file(s) next to the code they test (`*.spec.ts`, `*.test.ts(x)`).
 
 
 _Keep this file current when you add, move or remove files here._
+
+`GET /api/feed/:postId/attachments/:attachmentId/image?width=480|960` serves a cached display WebP with the same published-post and NDA checks as the file route.

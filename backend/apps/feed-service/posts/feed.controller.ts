@@ -32,6 +32,8 @@ import { FEED_ERRORS, FeedService } from './feed.service';
  *   GET /api/feed?account=mine&limit&cursor           one account's own posts
  *   GET /api/feed/:postId                             one published post (+ attachment metadata)
  *   GET /api/feed/:postId/attachments/:attachmentId/file  the file, clean scans only
+ *   GET /api/feed/:postId/attachments/:attachmentId/image?width=480|960
+ *                                                         a cached small WebP for cards
  */
 @Controller('api/feed')
 export class FeedController {
@@ -203,6 +205,32 @@ export class FeedController {
       type: file.contentType,
       length: file.sizeBytes,
       disposition: `attachment; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
+    });
+  }
+
+  /** Small WebP for the post card's inline pictures: 480 or 960 px, cached for an hour. */
+  @Get(':postId/attachments/:attachmentId/image')
+  async displayAttachmentImage(
+    @CurrentSession() session: SessionPrincipal,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Param('attachmentId', ParseUUIDPipe) attachmentId: string,
+    @Query('width') width: string,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<StreamableFile> {
+    const file = await this.feed.displayAttachmentImage(
+      session.userId,
+      postId,
+      attachmentId,
+      Number(width),
+    );
+    response.set({
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cache-Control': 'private, max-age=3600',
+    });
+    return new StreamableFile(file.content, {
+      type: file.contentType,
+      length: file.sizeBytes,
     });
   }
 }
