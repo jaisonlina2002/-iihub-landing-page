@@ -377,7 +377,7 @@ export default function PostCardTabs({
               tabIndex={on ? 0 : -1}
               onClick={() => setActive(tab.key)}
               onKeyDown={(e) => onTabKey(e, index)}
-              className={`shrink-0 cursor-pointer whitespace-nowrap px-3 py-1 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary ${
+              className={`shrink-0 cursor-pointer whitespace-nowrap px-3 py-1 transition-colors touch:min-h-11 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary ${
                 on ? "border-b border-[#4f46e5] text-[#4f46e5]" : "border-b border-transparent hover:text-ink"
               }`}
             >
@@ -415,7 +415,7 @@ export default function PostCardTabs({
                 type="button"
                 disabled={reviewBusy}
                 onClick={() => void showReviews()}
-                className="text-xs font-semibold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
+                className="text-xs font-semibold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60 touch:inline-flex touch:min-h-11 touch:items-center"
               >
                 {`Show ${comments} ${comments === 1 ? "review" : "reviews"}`}
               </button>

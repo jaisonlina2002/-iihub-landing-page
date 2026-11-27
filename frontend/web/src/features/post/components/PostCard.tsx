@@ -216,7 +216,7 @@ function PostText({ postId, excerpt, truncated }: { postId: string; excerpt: str
           aria-controls={id}
           disabled={loading}
           onClick={() => (expanded ? setExpanded(false) : void readMore())}
-          className="cursor-pointer text-[13px] font-semibold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
+          className="cursor-pointer text-[13px] font-semibold text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60 touch:inline-flex touch:min-h-11 touch:items-center"
         >
           {loading ? "Loading…" : expanded ? "Show less" : "Read more"}
         </button>
@@ -798,7 +798,7 @@ export default function PostCard({
             aria-pressed={likeState.liked}
             aria-label={likeState.liked ? `Liked, ${likeState.likes}` : `Like, ${likeState.likes}`}
             disabled={likeBusy}
-            className={`relative z-10 inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-60 ${
+            className={`relative z-10 inline-flex min-h-[32px] shrink-0 cursor-pointer touch:min-h-11 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] disabled:cursor-not-allowed disabled:opacity-60 ${
               likeState.liked
                 ? "bg-[#fff1f2] text-[#e11d48] hover:bg-[#ffe4e6]"
                 : "text-[#565e74] hover:bg-[#e5eeff] hover:text-[#0b1c30]"

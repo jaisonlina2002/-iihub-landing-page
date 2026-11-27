@@ -84,7 +84,7 @@ export default function OrgPeoplePage() {
           <h1 className="font-heading text-2xl font-extrabold tracking-tight text-slate-900">People</h1>
           <p className="mt-1 text-sm text-slate-600">
             {isOrg ? 'Employees' : 'Students, alumni and staff'} who added your page to their profile. They show on your
-            page&apos;s People tab right away, as on LinkedIn. Remove anyone who does not belong.
+            page&apos;s People tab right away. Remove anyone who does not belong.
           </p>
           {counts ? (
             <dl className="mt-4 flex flex-wrap gap-6">

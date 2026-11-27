@@ -639,11 +639,14 @@ export default function OrgPage({
   page,
   manage,
   banner,
+  back,
 }: {
   page: OrgPageData;
   manage?: OrgPageManage;
   /** Shown above the header, for example "This is your page". */
   banner?: ReactNode;
+  /** A Back control, placed under the top bar (not above the site's own header). */
+  back?: ReactNode;
 }) {
   const [tab, setTab] = useState<Tab>('home');
   const p = page.profile;
@@ -661,6 +664,7 @@ export default function OrgPage({
       <TopBar page={page} manage={manage} />
 
       <main className="mx-auto max-w-6xl px-4 pb-16 pt-5 sm:px-6">
+        {back ? <div className="mb-3">{back}</div> : null}
         {banner ? (
           <div className="anim-rise mb-4">{banner}</div>
         ) : manage ? (

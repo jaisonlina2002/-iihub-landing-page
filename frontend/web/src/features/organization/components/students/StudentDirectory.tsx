@@ -130,7 +130,7 @@ export default function StudentDirectory({ onNotice }: { onNotice: (message: str
       <form
         role="search"
         aria-label="Filter students"
-        className="grid gap-2 sm:grid-cols-[1fr_1fr_1.4fr_auto] sm:items-end"
+        className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_1.4fr_auto] sm:items-end"
         onSubmit={(e) => {
           e.preventDefault();
           setFilters((f) => ({ ...f, q: search.trim() }));

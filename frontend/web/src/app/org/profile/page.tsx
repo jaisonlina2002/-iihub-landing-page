@@ -36,9 +36,9 @@ const safeUrl = (value: string | null) => (value && /^https?:\/\//i.test(value) 
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2.5 text-sm">
+    <div className="flex flex-col gap-0.5 py-2.5 text-sm sm:flex-row sm:flex-wrap sm:justify-between sm:gap-x-4 sm:gap-y-1">
       <dt className="text-slate-500">{label}</dt>
-      <dd className="min-w-0 break-words text-right font-medium text-slate-900">{children}</dd>
+      <dd className="min-w-0 break-words font-medium text-slate-900 sm:text-right">{children}</dd>
     </div>
   );
 }

@@ -62,7 +62,7 @@ export default function AudienceTabs() {
         role="tabpanel"
         id={`audience-panel-${current.id}`}
         aria-labelledby={`audience-tab-${current.id}`}
-        className="lp-swap grid gap-8 pt-10 lg:grid-cols-[1fr_1fr] lg:gap-16"
+        className="lp-swap grid grid-cols-1 gap-8 pt-10 lg:grid-cols-[1fr_1fr] lg:gap-16"
       >
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{current.who}</p>
