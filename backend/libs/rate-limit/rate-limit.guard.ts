@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 
 import type { AuthenticatedRequest } from '../../apps/identity-service/auth/session/session.types';
+import { httpRequestOf, httpResponseOf } from '../common/http-request.util';
 import { RateLimitService } from './rate-limit.service';
 
 /** The buckets that exist because a sign-in/sign-up path has no identity yet. */
@@ -31,7 +32,7 @@ export class RateLimitGuard implements CanActivate {
    * route bucket - so a failing check never consumes a narrower budget.
    */
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    const request = httpRequestOf<AuthenticatedRequest>(context);
     const ip = request.ip ?? 'unknown';
 
     // Jest suites share one IP by design, so the floors are off under test
@@ -124,9 +125,10 @@ export class RateLimitGuard implements CanActivate {
   }
 
   private reject(context: ExecutionContext, retryAfter: number): never {
-    const response = context.switchToHttp().getResponse();
-
-    response.header('Retry-After', retryAfter.toString());
+    const response = httpResponseOf<{ header?: (name: string, value: string) => void }>(context);
+    if (response && typeof response.header === 'function') {
+      response.header('Retry-After', retryAfter.toString());
+    }
 
     throw new HttpException(
       {
