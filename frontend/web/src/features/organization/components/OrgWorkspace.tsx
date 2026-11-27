@@ -49,7 +49,7 @@ function NavGroups({
               aria-expanded={open}
               aria-controls={listId}
               onClick={() => setClosed((c) => ({ ...c, [group.key]: open }))}
-              className={`flex w-full items-center justify-between rounded-md px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-slate-500 hover:text-slate-800 ${focus}`}
+              className={`flex w-full items-center justify-between rounded-md px-2 py-1 text-xs font-bold uppercase tracking-wide text-slate-500 hover:text-slate-800 ${focus}`}
             >
               {group.label}
               <span aria-hidden="true" className={`transition-transform ${open ? 'rotate-90' : ''}`}>
@@ -84,10 +84,10 @@ function NavGroups({
                         <span
                           aria-disabled="true"
                           title={item.pending}
-                          className="flex min-h-[40px] cursor-not-allowed items-center gap-2.5 rounded-lg px-2.5 text-sm text-slate-400"
+                          className="flex min-h-[40px] cursor-not-allowed items-center gap-2.5 rounded-lg px-2.5 text-sm text-muted"
                         >
                           {body}
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide text-slate-500">
                             Pending
                           </span>
                           <span className="sr-only">: {item.pending}</span>

@@ -31,7 +31,7 @@ const HEADING = "font-heading";
 
 const labelCls = "block text-[13px] font-semibold text-ink";
 const controlCls =
-  "w-full rounded-xl border border-transparent bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-[#777587] focus:border-[#4f46e5] focus:bg-white focus:ring-4 focus:ring-[#4f46e5]/15";
+  "w-full rounded-xl border border-transparent bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-muted focus:border-primary focus:bg-white focus:ring-4 focus:ring-primary/15";
 const invalidCls = "!border-rose-400 !bg-rose-50/50";
 
 /**
@@ -64,14 +64,14 @@ function MultiSelect({
           {picked.map((pick) => (
             <li
               key={pick}
-              className="inline-flex items-center gap-1 rounded-full border border-[#C7D2FE] bg-[#EEF2FF] py-1 pl-3 pr-1 text-xs font-semibold text-[#3525cd]"
+              className="inline-flex items-center gap-1 rounded-full border border-[#C7D2FE] bg-[#EEF2FF] py-1 pl-3 pr-1 text-xs font-semibold text-primary"
             >
               {pick}
               <button
                 type="button"
                 aria-label={`Remove ${pick}`}
                 onClick={() => onChange(joinMulti(picked.filter((p) => p !== pick)))}
-                className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full hover:bg-[#dfe6ff] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5]/40"
+                className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full hover:bg-[#dfe6ff] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
               >
                 <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
                   <path d="M6 6l12 12M18 6 6 18" />
@@ -144,10 +144,10 @@ function FieldControl({
               onChange={() => onChange(option.value)}
               className="peer sr-only"
             />
-            <span className="flex h-full flex-col gap-0.5 rounded-lg border border-[#E2E8F0] bg-white p-2 pr-6 transition-colors hover:border-[#c3c0ff] peer-checked:border-[#4f46e5] peer-checked:bg-primary-soft peer-focus-visible:ring-4 peer-focus-visible:ring-[#4f46e5]/20 peer-checked:[&_[data-dot]]:border-[#4f46e5] peer-checked:[&_[data-dot]]:bg-[#4f46e5] peer-checked:[&_[data-dot]]:shadow-[inset_0_0_0_2px_#fff]">
+            <span className="flex h-full flex-col gap-0.5 rounded-lg border border-[#E2E8F0] bg-white p-2 pr-6 transition-colors hover:border-[#c3c0ff] peer-checked:border-primary peer-checked:bg-primary-soft peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20 peer-checked:[&_[data-dot]]:border-primary peer-checked:[&_[data-dot]]:bg-primary peer-checked:[&_[data-dot]]:shadow-[inset_0_0_0_2px_#fff]">
               <span data-dot aria-hidden="true" className="absolute right-2 top-2 h-3 w-3 rounded-full border border-[#c7c4d8] bg-white" />
               <span className="text-xs font-semibold text-ink">{option.label}</span>
-              <span className="text-[11px] leading-3 text-muted">{option.note}</span>
+              <span className="text-xs leading-3 text-muted">{option.note}</span>
             </span>
           </label>
         ))}
@@ -600,7 +600,7 @@ function PersonField({
             >
               {person.avatarUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={person.avatarUrl} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+                <img loading="lazy" decoding="async" src={person.avatarUrl} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
               ) : (
                 <span
                   aria-hidden="true"
@@ -626,7 +626,7 @@ function PersonField({
           id={listboxId}
           role="status"
           data-testid="team-typeahead"
-          className="absolute inset-x-0 top-[calc(100%+4px)] z-20 rounded-xl border border-line-strong bg-white px-3 py-2.5 text-xs text-[#777587] shadow-lg"
+          className="absolute inset-x-0 top-[calc(100%+4px)] z-20 rounded-xl border border-line-strong bg-white px-3 py-2.5 text-xs text-muted shadow-lg"
         >
           No users found for &ldquo;{query}&rdquo;.
         </div>
@@ -702,7 +702,7 @@ export default function TypeFields({
                     *
                   </span>
                 ) : (
-                  <span className="text-xs font-normal text-[#777587]">Optional</span>
+                  <span className="text-xs font-normal text-muted">Optional</span>
                 )}
               </div>
               {field.kind === "text" &&

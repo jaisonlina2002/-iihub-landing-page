@@ -22,7 +22,7 @@ export default function GlobalError({
     <html lang="en">
       <body className="min-h-dvh bg-slate-50 text-slate-900 antialiased">
         <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col items-center justify-center px-5 py-16 text-center">
-          <p className="text-5xl font-extrabold tracking-tight text-indigo-600">Oops</p>
+          <p className="text-5xl font-extrabold tracking-tight text-primary">Oops</p>
           <h1 className="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">
             Something went wrong
           </h1>
@@ -32,7 +32,7 @@ export default function GlobalError({
           <button
             type="button"
             onClick={reset}
-            className="mt-8 inline-flex min-h-[48px] items-center justify-center rounded-xl bg-indigo-600 px-6 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition-colors hover:bg-indigo-700"
+            className="mt-8 inline-flex min-h-[48px] items-center justify-center rounded-xl bg-primary px-6 text-sm font-semibold text-white shadow-lg shadow-primary/25 transition-colors hover:bg-primary-hover"
           >
             Try again
           </button>

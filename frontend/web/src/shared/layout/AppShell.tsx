@@ -253,7 +253,7 @@ export default function AppShell({
                   entry(
                     item,
                     `rounded-xl px-4 py-1.5 text-sm font-medium transition-colors ${focusOnDark} ${
-                      isActive(item) ? 'bg-[#4f46e5] text-white' : 'text-[#dad7ff] hover:text-white'
+                      isActive(item) ? 'bg-primary text-white' : 'text-[#dad7ff] hover:text-white'
                     }`,
                     false,
                   ),

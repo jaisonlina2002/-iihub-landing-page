@@ -458,7 +458,7 @@ function Footer() {
     <footer className="bg-slate-900">
       <div aria-hidden="true" className="h-px w-full bg-gradient-to-r from-[#FF9933] via-white/60 to-[#128807]" />
       <div
-        className={`${CONTAINER} flex flex-col gap-5 py-8 text-sm text-slate-400 sm:flex-row sm:items-center sm:justify-between`}
+        className={`${CONTAINER} flex flex-col gap-5 py-8 text-sm text-muted sm:flex-row sm:items-center sm:justify-between`}
       >
         <div className="space-y-1">
           <p>

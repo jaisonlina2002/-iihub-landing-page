@@ -23,7 +23,7 @@ const INPUT =
   'min-h-[40px] w-full rounded-xl border border-line-strong bg-white px-3 text-sm text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary';
 const PRIMARY_BUTTON =
   'inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center rounded-xl bg-primary px-4 text-sm font-bold text-white transition-colors hover:bg-primary/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60';
-const PILL = 'inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold';
+const PILL = 'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold';
 
 type Pending = { kind: 'code' | 'password'; id: string } | null;
 

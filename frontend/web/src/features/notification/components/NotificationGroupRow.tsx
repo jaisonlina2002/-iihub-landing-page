@@ -48,7 +48,7 @@ export default function NotificationGroupRow({
             {open ? 'Hide the matches' : `Show the ${count} matches`}
           </span>
         </span>
-        <ChevronDown aria-hidden="true" className={`mt-1.5 h-4 w-4 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown aria-hidden="true" className={`mt-1.5 h-4 w-4 shrink-0 text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open ? (

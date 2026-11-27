@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 const FOCUS =
-  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600';
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 const BUTTON = `inline-flex min-h-[48px] items-center justify-center whitespace-nowrap rounded-xl px-6 text-sm font-semibold transition-colors duration-200 ${FOCUS}`;
 
 /**
@@ -28,13 +28,13 @@ export default function NotFound() {
       </header>
 
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center px-5 py-16 text-center">
-        <p className="font-heading text-6xl font-extrabold tracking-tight text-indigo-600 sm:text-7xl">404</p>
+        <p className="font-heading text-6xl font-extrabold tracking-tight text-primary sm:text-7xl">404</p>
         <h1 className="mt-4 font-heading text-2xl font-bold tracking-tight sm:text-3xl">Page not found</h1>
         <p className="mt-3 text-base text-slate-600">
           The page you were looking for does not exist or has moved. Check the address, or go back to {SITE_NAME}.
         </p>
         <div className="mt-8 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
-          <Link href="/" className={`${BUTTON} bg-indigo-600 text-white shadow-lg shadow-indigo-600/25 hover:bg-indigo-700`}>
+          <Link href="/" className={`${BUTTON} bg-primary text-white shadow-lg shadow-primary/25 hover:bg-primary-hover`}>
             Go to home
           </Link>
           <Link

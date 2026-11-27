@@ -138,7 +138,7 @@ export default function SettingsOverview({
               aria-valuemax={100}
               className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#e8ecf8]"
             >
-              <span className={`block h-full rounded-full transition-all duration-700 ${percent === 100 ? "bg-[#128807]" : "bg-[#4f46e5]"}`} style={{ width: `${percent}%` }} />
+              <span className={`block h-full rounded-full transition-all duration-700 ${percent === 100 ? "bg-[#128807]" : "bg-primary"}`} style={{ width: `${percent}%` }} />
             </span>
             <span className="text-[12px] font-bold text-[#7a859b]">{done}/{steps.length || 9}</span>
           </span>

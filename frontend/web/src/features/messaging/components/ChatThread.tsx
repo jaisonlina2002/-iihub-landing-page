@@ -275,7 +275,7 @@ export default function ChatThread({
               {header.trust.slice(0, 4).map((fact) => (
                 <li
                   key={fact.kind}
-                  className="inline-flex max-w-full items-center gap-1 rounded-full bg-[#ecfdf5] px-2 py-0.5 text-[11px] font-semibold text-[#0f6b2f]"
+                  className="inline-flex max-w-full items-center gap-1 rounded-full bg-[#ecfdf5] px-2 py-0.5 text-xs font-semibold text-[#0f6b2f]"
                 >
                   <BadgeCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span className="truncate">{fact.label}</span>
@@ -339,7 +339,7 @@ export default function ChatThread({
                   ? m.flags
                       .filter((f) => FLAG_TEXT[f])
                       .map((f) => (
-                        <p key={f} className="flex max-w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] leading-4 text-amber-900">
+                        <p key={f} className="flex max-w-full items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs leading-4 text-amber-900">
                           <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           <span>
                             {FLAG_TEXT[f]}{' '}
@@ -353,7 +353,7 @@ export default function ChatThread({
                       ))
                   : null}
                 {m.held ? (
-                  <p className="text-[11px] leading-4 text-rose-700">
+                  <p className="text-xs leading-4 text-rose-700">
                     Not delivered. Phone numbers and links to other chat apps can’t be sent to young users here.
                   </p>
                 ) : null}

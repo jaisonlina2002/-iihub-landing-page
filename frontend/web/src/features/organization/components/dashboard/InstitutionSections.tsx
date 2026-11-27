@@ -35,7 +35,7 @@ export function VisibilityBadge({ audience }: { audience?: string }) {
   const restricted = audience === 'institution';
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${
         restricted ? 'bg-violet-50 text-violet-800 ring-violet-200' : 'bg-slate-50 text-slate-600 ring-slate-200'
       }`}
     >
@@ -89,7 +89,7 @@ function CoursesOffered({ lists }: { lists: AcademicLists }) {
                     selected ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                   }`}
                 >
-                  {COURSE_LEVEL_LABELS[level]} <span className={selected ? 'text-slate-300' : 'text-slate-400'}>{count}</span>
+                  {COURSE_LEVEL_LABELS[level]} <span className={selected ? 'text-slate-300' : 'text-muted'}>{count}</span>
                 </button>
               );
             })}

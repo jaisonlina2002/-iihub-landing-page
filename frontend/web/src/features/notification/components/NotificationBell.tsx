@@ -270,7 +270,7 @@ export default function NotificationBell() {
                       aria-label="Remove notification"
                       title="Remove"
                       onClick={() => void removeOne(notification)}
-                      className="absolute right-2 top-2 z-10 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-slate-400 opacity-0 transition-opacity hover:bg-slate-100 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
+                      className="absolute right-2 top-2 z-10 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-muted opacity-0 transition-opacity hover:bg-slate-100 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
                     >
                       <X className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
                     </button>

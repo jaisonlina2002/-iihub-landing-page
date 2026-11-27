@@ -36,11 +36,11 @@ function Card({ href, code, name, courses }: { href: string; code: string | null
         <span className="flex items-start justify-between gap-2">
           <span className="min-w-0">
             {code ? (
-              <span className="mb-1 inline-flex rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-600">{code}</span>
+              <span className="mb-1 inline-flex rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-bold text-slate-600">{code}</span>
             ) : null}
             <span className="block break-words font-heading text-base font-bold text-slate-900">{name}</span>
           </span>
-          <span aria-hidden="true" className="mt-1 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-indigo-600">
+          <span aria-hidden="true" className="mt-1 text-muted transition group-hover:translate-x-0.5 group-hover:text-indigo-600">
             →
           </span>
         </span>

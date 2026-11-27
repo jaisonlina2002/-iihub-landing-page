@@ -338,7 +338,7 @@ export default function IndividualSignupForm({
                       event.target.value.replace(/\D/g, '').slice(0, MOBILE_LENGTH)
                     )
                   }
-                  className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-brand-navy focus:outline-none focus:ring-4 focus:ring-brand-navy/10 sm:text-sm"
+                  className="w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-muted focus:border-brand-navy focus:outline-none focus:ring-4 focus:ring-brand-navy/10 sm:text-sm"
                 />
               </div>
 
@@ -573,7 +573,7 @@ function TypeOption({
       </span>
       <svg
         viewBox="0 0 20 20"
-        className="h-5 w-5 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-navy"
+        className="h-5 w-5 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-brand-navy"
         fill="currentColor"
         aria-hidden="true"
       >

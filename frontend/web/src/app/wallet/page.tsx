@@ -214,7 +214,7 @@ export default function WalletPage() {
                     data-testid="wallet-load-more"
                     onClick={loadMore}
                     disabled={loadingMore}
-                    className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-400"
+                    className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-muted"
                   >
                     {loadingMore ? "Loading…" : "Load more"}
                   </button>

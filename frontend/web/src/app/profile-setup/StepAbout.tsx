@@ -268,7 +268,7 @@ export default function StepAbout({
                 />
                 <svg
                   viewBox="0 0 24 24"
-                  className={`h-6 w-6 ${selected ? "text-brand-navy" : "text-slate-400"}`}
+                  className={`h-6 w-6 ${selected ? "text-brand-navy" : "text-muted"}`}
                   fill="currentColor"
                   aria-hidden="true"
                 >

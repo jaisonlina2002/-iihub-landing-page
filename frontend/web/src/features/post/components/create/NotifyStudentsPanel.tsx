@@ -59,7 +59,7 @@ export default function NotifyStudentsPanel({
       </label>
       {value.enabled ? (
         <div className="mt-2 pl-6">
-          <p id="notify-groups-label" className="text-[11px] font-bold uppercase text-slate-500">
+          <p id="notify-groups-label" className="text-xs font-bold uppercase text-slate-500">
             Groups (optional)
           </p>
           <div role="group" aria-labelledby="notify-groups-label" className="mt-1 flex flex-wrap gap-1.5">

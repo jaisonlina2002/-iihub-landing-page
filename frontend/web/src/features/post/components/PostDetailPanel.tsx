@@ -118,7 +118,7 @@ export default function PostDetailPanel({
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           {domainTitle ? <span className="break-words text-xs font-semibold uppercase tracking-wider text-primary">{domainTitle}</span> : null}
           {domainTitle && status ? <span aria-hidden="true" className="text-muted">•</span> : null}
-          {status ? <span className={`max-w-full break-words rounded px-2 py-0.5 tabular-nums text-[11px] font-bold uppercase ${TONE[look.pill.tone]}`}>{status}</span> : null}
+          {status ? <span className={`max-w-full break-words rounded px-2 py-0.5 tabular-nums text-xs font-bold uppercase ${TONE[look.pill.tone]}`}>{status}</span> : null}
         </div>
         {onClose ? (
           <div className="flex shrink-0 items-center gap-2">
@@ -145,7 +145,7 @@ export default function PostDetailPanel({
             // eslint-disable-next-line @next/next/no-img-element
             <img loading="lazy" decoding="async" src={post.author.avatarUrl} alt="" className={`h-12 w-12 shrink-0 object-cover ${avatarShape}`} />
           ) : (
-            <span aria-hidden="true" className={`${heading} flex h-12 w-12 shrink-0 items-center justify-center bg-[#4f46e5]/10 text-xl font-bold text-[#4f46e5] ${avatarShape}`}>
+            <span aria-hidden="true" className={`${heading} flex h-12 w-12 shrink-0 items-center justify-center bg-primary/10 text-xl font-bold text-primary ${avatarShape}`}>
               {initialsOf(post.author.displayName)}
             </span>
           )}

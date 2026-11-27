@@ -155,7 +155,7 @@ function pdfFileName(title: string | null | undefined): string {
   return base ? `${base}.pdf` : "research-document.pdf";
 }
 
-const sectionLabel = "block text-[11px] font-bold uppercase tracking-widest text-[#777587]";
+const sectionLabel = "block text-xs font-bold uppercase tracking-widest text-muted";
 
 /**
  * The digital signature modal (home.html's nda-request-modal): the patent
@@ -261,7 +261,7 @@ export function NdaSignatureModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-lg leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-rose-400"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-lg leading-none text-muted hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus-visible:ring-4 focus-visible:ring-rose-400"
           >
             ×
           </button>
@@ -280,7 +280,7 @@ export function NdaSignatureModal({
         </p>
 
         <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-muted">
-          <span className="block text-[11px] font-bold uppercase text-rose-600">NDA clauses summary</span>
+          <span className="block text-xs font-bold uppercase text-rose-600">NDA clauses summary</span>
           <p>1. You promise not to reproduce or copy the protected files.</p>
           <p>2. The IP stays under the author&apos;s ownership.</p>
           <p>3. This signature is recorded against the post as an audit entry.</p>
@@ -297,7 +297,7 @@ export function NdaSignatureModal({
         ) : null}
 
         <div className="space-y-1">
-          <label htmlFor="nda-signature" className="block text-[11px] font-bold uppercase text-slate-500">
+          <label htmlFor="nda-signature" className="block text-xs font-bold uppercase text-slate-500">
             Input Electronic Signature to Unlock
           </label>
           <input
@@ -307,7 +307,7 @@ export function NdaSignatureModal({
             onChange={(event) => setSignature(event.target.value)}
             placeholder="Full legal name"
             autoFocus
-            className="w-full rounded-lg border border-slate-300 p-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500"
+            className="w-full rounded-lg border border-slate-300 p-2.5 text-xs text-slate-900 placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-rose-500"
           />
         </div>
 
@@ -554,7 +554,7 @@ export default function CodeDocumentHub({
                       Watermarked PDF
                     </span>
                   </span>
-                  <span className="block truncate font-mono text-xs text-[#777587]">{hostOf(links.pdf)}</span>
+                  <span className="block truncate font-mono text-xs text-muted">{hostOf(links.pdf)}</span>
                 </span>
               </span>
               <a
@@ -611,11 +611,11 @@ export default function CodeDocumentHub({
           {/* The author's live repository anchors (prototype's author view). */}
           {post.mine === true ? (
             <div className="space-y-2 rounded-xl border border-indigo-100 bg-indigo-50/50 p-2.5">
-              <span className="block text-[11px] font-bold uppercase text-indigo-700">
+              <span className="block text-xs font-bold uppercase text-indigo-700">
                 Adjust repository anchors (author view)
               </span>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <label htmlFor="repo-github" className="space-y-1 text-xs font-semibold text-[#777587]">
+                <label htmlFor="repo-github" className="space-y-1 text-xs font-semibold text-muted">
                   GitHub Link
                   <input
                     id="repo-github"
@@ -626,10 +626,10 @@ export default function CodeDocumentHub({
                       setRepoSaved(false);
                     }}
                     placeholder="https://github.com/org/repo"
-                    className="w-full rounded-lg border border-slate-300 bg-white p-1.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full rounded-lg border border-slate-300 bg-white p-1.5 font-mono text-xs text-slate-900 placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </label>
-                <label htmlFor="repo-drive" className="space-y-1 text-xs font-semibold text-[#777587]">
+                <label htmlFor="repo-drive" className="space-y-1 text-xs font-semibold text-muted">
                   Google Drive Link
                   <input
                     id="repo-drive"
@@ -640,7 +640,7 @@ export default function CodeDocumentHub({
                       setRepoSaved(false);
                     }}
                     placeholder="https://drive.google.com/drive/folders/…"
-                    className="w-full rounded-lg border border-slate-300 bg-white p-1.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full rounded-lg border border-slate-300 bg-white p-1.5 font-mono text-xs text-slate-900 placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </label>
               </div>

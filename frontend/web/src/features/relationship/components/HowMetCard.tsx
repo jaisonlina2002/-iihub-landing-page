@@ -77,7 +77,7 @@ export function HowMetLine({
         </span>
       </span>
       {howMet.check === 'match' ? (
-        <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-px text-[11px] font-semibold text-success">
+        <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-px text-xs font-semibold text-success">
           <BadgeCheck
             className="h-3 w-3"
             strokeWidth={2.4}
@@ -86,7 +86,7 @@ export function HowMetLine({
           On your profile too
         </span>
       ) : howMet.check === 'none' ? (
-        <span className="rounded-full bg-surface-muted px-2 py-px text-[11px] font-semibold text-muted">
+        <span className="rounded-full bg-surface-muted px-2 py-px text-xs font-semibold text-muted">
           Not on your profile
         </span>
       ) : null}
@@ -517,7 +517,7 @@ export default function HowMetCard({
                 placeholder="Hackathon in Chennai"
                 className="w-full rounded-xl border border-line bg-white py-2.5 pl-3 pr-16 text-[13px] text-ink outline-none placeholder:text-muted focus:border-violet-600 focus:ring-2 focus:ring-violet-600/25"
               />
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] tabular-nums text-muted">
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs tabular-nums text-muted">
                 {other.length}/{HOW_MET_OTHER_MAX}
               </span>
             </div>
@@ -537,7 +537,7 @@ export default function HowMetCard({
               <PreviewIcon className="h-4 w-4" strokeWidth={2.2} />
             </span>
             <span className="min-w-0">
-              <span className="block text-[11px] text-muted">
+              <span className="block text-xs text-muted">
                 {firstName} will see
               </span>
               <span className="block break-words text-[13px] font-semibold text-ink">

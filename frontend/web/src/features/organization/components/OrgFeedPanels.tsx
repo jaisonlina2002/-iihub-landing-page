@@ -9,7 +9,7 @@ import { useDashboardLive } from '@/features/organization/useDashboardLive';
 
 const card = 'rounded-2xl border border-[#c3ceec] bg-white p-5 shadow-card';
 const focus =
-  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]';
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 const formatNumber = (n: number) => n.toLocaleString('en-IN');
 
 function Row({ label, value, previous }: { label: string; value: number; previous: number }) {
@@ -84,7 +84,7 @@ export function OrgThisWeekCard() {
           <span aria-hidden="true">&rarr;</span>
         </Link>
       ) : null}
-      <Link href="/org/dashboard" className={`mt-3 inline-block text-sm font-semibold text-[#3525cd] hover:underline ${focus}`}>
+      <Link href="/org/dashboard" className={`mt-3 inline-block text-sm font-semibold text-primary hover:underline ${focus}`}>
         Open dashboard
       </Link>
     </section>
@@ -99,14 +99,14 @@ export function InviteTeamCard() {
         <h2 id="org-invite-team" className="font-heading text-[15px] font-bold text-[#0b1c30]">
           Invite your team
         </h2>
-        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-800">
+        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-amber-800">
           Preview
         </span>
       </div>
       <p className="mt-1 text-sm text-[#464555]">
         Add colleagues to help run your page. Invitations are not emailed yet.
       </p>
-      <Link href="/org/team/invite" className={`mt-3 inline-block text-sm font-semibold text-[#3525cd] hover:underline ${focus}`}>
+      <Link href="/org/team/invite" className={`mt-3 inline-block text-sm font-semibold text-primary hover:underline ${focus}`}>
         Invite people
       </Link>
     </section>

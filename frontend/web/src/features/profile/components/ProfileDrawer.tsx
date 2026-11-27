@@ -65,7 +65,7 @@ export default function ProfileDrawer(
             type="button"
             onClick={onClose}
             aria-label="Close profile panel"
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-slate-400 transition-all hover:bg-slate-200 hover:text-slate-600"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted transition-all hover:bg-slate-200 hover:text-slate-600"
           >
             <Glyph d="M6 6l12 12M18 6L6 18" className="h-4 w-4" />
           </button>

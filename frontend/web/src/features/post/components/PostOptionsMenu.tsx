@@ -143,7 +143,7 @@ export default function PostOptionsMenu({
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#565e74] transition-colors hover:bg-[#F1F5F9] hover:text-[#0b1c30] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd] sm:h-8 sm:w-8"
+        className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#565e74] transition-colors hover:bg-[#F1F5F9] hover:text-[#0b1c30] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:h-8 sm:w-8"
       >
         <MoreVertical className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
       </button>

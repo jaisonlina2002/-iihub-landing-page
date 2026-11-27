@@ -1,7 +1,7 @@
 /** Shared look of the profile setup fields. */
 
 const baseInput =
-  "h-11 w-full rounded-xl border bg-white px-3.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:ring-4";
+  "h-11 w-full rounded-xl border bg-white px-3.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-muted hover:border-slate-400 focus:ring-4";
 
 export function inputClass(error?: string) {
   return `${baseInput} ${

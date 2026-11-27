@@ -11,7 +11,7 @@ import { useMyFeed } from '@/features/feed/useMyFeed';
 
 const card = 'rounded-2xl border border-[#c3ceec] bg-white shadow-[0_1px_3px_rgba(30,27,75,0.08)]';
 const focus =
-  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3525cd]';
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
 /** The most ids one insights request carries (the API's cap). */
 const INSIGHTS_BATCH = 50;
@@ -48,7 +48,7 @@ export function PostInsightsRow({ postType, insight }: { postType: string; insig
         ) : null}
       </span>
       {insight.applications > 0 ? (
-        <Link href="/org/applications" className={`font-semibold text-[#3525cd] hover:underline ${focus}`}>
+        <Link href="/org/applications" className={`font-semibold text-primary hover:underline ${focus}`}>
           Review applicants
         </Link>
       ) : null}
@@ -142,7 +142,7 @@ export default function OrgOwnPosts({
   if (own.posts.length === 0) {
     return (
       <div className={`${card} px-6 py-10 text-center`} data-testid="org-feed-empty">
-        <span aria-hidden="true" className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#eff4ff] text-[#3525cd]">
+        <span aria-hidden="true" className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#eff4ff] text-primary">
           <FileText className="h-6 w-6" strokeWidth={1.8} aria-hidden="true" />
         </span>
         <p className="font-heading mt-3 text-base font-semibold text-[#0b1c30]">
@@ -150,7 +150,7 @@ export default function OrgOwnPosts({
         </p>
         <Link
           href="/create"
-          className={`mt-4 inline-flex min-h-[40px] items-center rounded-xl bg-[#eff4ff] px-4 text-sm font-semibold text-[#3525cd] hover:bg-[#e5eeff] ${focus}`}
+          className={`mt-4 inline-flex min-h-[40px] items-center rounded-xl bg-[#eff4ff] px-4 text-sm font-semibold text-primary hover:bg-[#e5eeff] ${focus}`}
         >
           Create a post
         </Link>
@@ -178,13 +178,13 @@ export default function OrgOwnPosts({
             onClick={own.loadMore}
             disabled={own.loadingMore}
             data-testid="org-feed-load-more"
-            className={`min-h-[44px] cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-6 text-sm font-semibold text-[#3525cd] shadow-sm transition-colors hover:bg-[#eff4ff] disabled:cursor-not-allowed disabled:text-slate-400 ${focus}`}
+            className={`min-h-[44px] cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-6 text-sm font-semibold text-primary shadow-sm transition-colors hover:bg-[#eff4ff] disabled:cursor-not-allowed disabled:text-muted ${focus}`}
           >
             {own.loadingMore ? 'Loading…' : 'Load more'}
           </button>
         </div>
       ) : (
-        <p className="flex items-center gap-3 px-2 py-2 text-xs font-medium text-[#777587]" data-testid="org-feed-end">
+        <p className="flex items-center gap-3 px-2 py-2 text-xs font-medium text-muted" data-testid="org-feed-end">
           <span aria-hidden="true" className="h-px flex-1 bg-[#d5def0]" />
           You are all caught up
           <span aria-hidden="true" className="h-px flex-1 bg-[#d5def0]" />

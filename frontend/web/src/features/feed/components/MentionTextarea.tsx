@@ -153,9 +153,9 @@ const MentionTextarea = forwardRef<HTMLTextAreaElement, Props>(function MentionT
             >
               {person.avatarUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={person.avatarUrl} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover" />
+                <img loading="lazy" decoding="async" src={person.avatarUrl} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover" />
               ) : (
-                <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary-soft text-[11px] font-bold text-primary">
+                <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-bold text-primary">
                   {person.fullName.trim().slice(0, 2).toUpperCase()}
                 </span>
               )}

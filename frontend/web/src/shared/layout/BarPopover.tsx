@@ -83,7 +83,7 @@ export default function BarPopover({
           // pixel sizes, because Tailwind has no h-4.5.
           <span
             key={typeof badge === "string" || typeof badge === "number" ? badge : undefined}
-            className="badge-pop pointer-events-none absolute -right-1.5 -top-1.5 flex h-[19px] min-w-[19px] items-center justify-center rounded-full bg-gradient-to-b from-[#ff5d62] to-[#e5383b] px-[6px] text-[11px] font-bold leading-none tabular-nums text-white shadow-[0_2px_6px_rgba(229,56,59,0.45)] ring-2 ring-[#1E1B4B]"
+            className="badge-pop pointer-events-none absolute -right-1.5 -top-1.5 flex h-[19px] min-w-[19px] items-center justify-center rounded-full bg-gradient-to-b from-[#ff5d62] to-[#e5383b] px-[6px] text-xs font-bold leading-none tabular-nums text-white shadow-[0_2px_6px_rgba(229,56,59,0.45)] ring-2 ring-[#1E1B4B]"
           >
             {badge}
           </span>

@@ -166,7 +166,7 @@ export default function ExportResumeDialog({
             type="button"
             onClick={onClose}
             aria-label="Close export"
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-slate-100 hover:text-slate-700"
           >
             <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
@@ -238,7 +238,7 @@ export default function ExportResumeDialog({
                     <input type="checkbox" disabled className="mt-0.5 h-4 w-4 rounded border-slate-300" />
                     <span>
                       <span className="font-semibold">{label}</span>
-                      <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold uppercase text-slate-500">Coming soon</span>
+                      <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold uppercase text-slate-500">Coming soon</span>
                     </span>
                   </label>
                 ))}

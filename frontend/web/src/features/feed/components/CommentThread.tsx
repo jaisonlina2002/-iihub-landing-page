@@ -420,7 +420,7 @@ export default function CommentThread({
                           maxLength={COMMENT_MAX}
                           rows={2}
                           placeholder="Write a reply…"
-                          className="w-full resize-none rounded-xl bg-[#F8FAFC] p-3 text-[13px] text-ink outline-none transition-colors placeholder:text-muted focus:bg-white focus:ring-2 focus:ring-[#4f46e5]"
+                          className="w-full resize-none rounded-xl bg-[#F8FAFC] p-3 text-[13px] text-ink outline-none transition-colors placeholder:text-muted focus:bg-white focus:ring-2 focus:ring-primary"
                         />
                         {replyError ? <p role="alert" className="text-xs font-medium text-rose-700">{replyError}</p> : null}
                         <div className="flex items-center justify-end gap-3">
@@ -466,7 +466,7 @@ export default function CommentThread({
           maxLength={COMMENT_MAX}
           rows={3}
           placeholder="Add a review or a technical question…"
-          className="w-full resize-none rounded-xl bg-[#F8FAFC] p-3 text-[13px] text-ink outline-none transition-colors placeholder:text-muted focus:bg-white focus:ring-2 focus:ring-[#4f46e5]"
+          className="w-full resize-none rounded-xl bg-[#F8FAFC] p-3 text-[13px] text-ink outline-none transition-colors placeholder:text-muted focus:bg-white focus:ring-2 focus:ring-primary"
         />
         <div className="flex items-center justify-between gap-3">
           <span className="text-xs text-muted">{text.length}/{COMMENT_MAX}</span>

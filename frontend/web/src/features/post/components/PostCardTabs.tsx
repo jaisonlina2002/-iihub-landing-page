@@ -122,10 +122,10 @@ function hostOf(href: string): string {
 /* ------------------------------------------------------- shared bits */
 
 const inputCls =
-  "w-full rounded-lg border border-[#E2E8F0] bg-white p-2 text-xs text-ink placeholder:text-[#777587] focus:border-[#4f46e5] focus:outline-none focus:ring-2 focus:ring-[#4f46e5]/20";
+  "w-full rounded-lg border border-[#E2E8F0] bg-white p-2 text-xs text-ink placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
 const sendCls =
-  "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg bg-[#4f46e5] px-4 py-2 text-xs font-bold text-white shadow transition-colors hover:bg-[#4338CA] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50";
-const sectionLabel = "block text-[11px] font-bold uppercase tracking-widest text-[#777587]";
+  "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg bg-primary px-4 py-2 text-xs font-bold text-white shadow transition-colors hover:bg-[#4338CA] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50";
+const sectionLabel = "block text-xs font-bold uppercase tracking-widest text-muted";
 
 function SendIcon() {
   return (
@@ -359,7 +359,7 @@ export default function PostCardTabs({
       <div
         role="tablist"
         aria-label="Project workspace"
-        className="no-scrollbar flex items-center gap-1 overflow-x-auto border-b border-[#E2E8F0] pb-1.5 text-xs font-bold text-[#777587]"
+        className="no-scrollbar flex items-center gap-1 overflow-x-auto border-b border-[#E2E8F0] pb-1.5 text-xs font-bold text-muted"
       >
         {tabs.map((tab, index) => {
           const on = tab.key === active;
@@ -378,7 +378,7 @@ export default function PostCardTabs({
               onClick={() => setActive(tab.key)}
               onKeyDown={(e) => onTabKey(e, index)}
               className={`shrink-0 cursor-pointer whitespace-nowrap px-3 py-1 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary ${
-                on ? "border-b border-[#4f46e5] text-[#4f46e5]" : "border-b border-transparent hover:text-ink"
+                on ? "border-b border-primary text-primary" : "border-b border-transparent hover:text-ink"
               }`}
             >
               <span aria-hidden="true">{tab.icon}</span> {tab.label}
@@ -444,7 +444,7 @@ export default function PostCardTabs({
                 <ul className="space-y-1.5">
                   {chat.map((c) => (
                     <li key={c.id} className="flex flex-col rounded-lg border border-[#E2E8F0]/60 bg-[#eef2f8] p-2">
-                      <span className="font-mono text-xs font-bold text-[#4f46e5]">{c.who}</span>
+                      <span className="font-mono text-xs font-bold text-primary">{c.who}</span>
                       <p className="text-[#464555]">{c.text}</p>
                     </li>
                   ))}
@@ -491,7 +491,7 @@ export default function PostCardTabs({
                       className="flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-white p-3 transition-colors hover:border-[#c3c0ff]"
                     >
                       <span className="text-xs font-extrabold text-ink">{l.label}</span>
-                      <span className="truncate font-mono text-xs text-[#777587]">{hostOf(l.href)}</span>
+                      <span className="truncate font-mono text-xs text-muted">{hostOf(l.href)}</span>
                       <span className="sr-only"> (opens in a new tab)</span>
                     </a>
                   </li>
@@ -502,9 +502,9 @@ export default function PostCardTabs({
               <ul className="space-y-3">
                 {milestones.map((m) => (
                   <li key={m.id} className="space-y-1 rounded-xl border border-[#E2E8F0] bg-white p-3">
-                    <div className="flex justify-between font-mono text-xs text-[#777587]">
+                    <div className="flex justify-between font-mono text-xs text-muted">
                       <span>{m.date || "Today"}</span>
-                      <span className="font-bold text-[#4f46e5]">Research Milestone</span>
+                      <span className="font-bold text-primary">Research Milestone</span>
                     </div>
                     <h5 className="text-xs font-extrabold text-ink">{m.title}</h5>
                     <p className="leading-relaxed text-[#464555]">{m.text}</p>
@@ -548,7 +548,7 @@ export default function PostCardTabs({
                 <button
                   type="button"
                   onClick={publishMilestone}
-                  className="w-full cursor-pointer rounded-lg bg-[#4f46e5] py-1.5 text-xs font-extrabold text-white shadow transition-colors hover:bg-[#4338CA] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  className="w-full cursor-pointer rounded-lg bg-primary py-1.5 text-xs font-extrabold text-white shadow transition-colors hover:bg-[#4338CA] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
                   Publish milestone blog
                 </button>
@@ -633,7 +633,7 @@ export default function PostCardTabs({
               <div className="overflow-hidden rounded-xl border border-[#E2E8F0]/70 bg-white shadow-sm">
                 <div aria-hidden="true" className="h-10 border-b bg-gradient-to-r from-[#FF9933] via-white to-[#128807]" />
                 <div className="space-y-1 p-3">
-                  <span className="font-mono text-[8px] font-bold uppercase tracking-widest text-[#777587]">I2HUB</span>
+                  <span className="font-mono text-[8px] font-bold uppercase tracking-widest text-muted">I2HUB</span>
                   <h4 className="text-xs font-extrabold leading-tight text-ink">{title}</h4>
                   <p className="text-xs leading-normal text-muted">
                 Shared by{' '}

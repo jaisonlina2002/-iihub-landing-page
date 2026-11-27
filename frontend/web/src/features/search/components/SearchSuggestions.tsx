@@ -106,7 +106,7 @@ export function SuggestionPanel({
           last = option.kind;
           return (
             <li key={option.key} role="presentation">
-              {heading ? <p className="px-4 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">{heading}</p> : null}
+              {heading ? <p className="px-4 pb-1 pt-2 text-xs font-bold uppercase tracking-wide text-slate-500">{heading}</p> : null}
               <Link
                 id={`${id}-${option.key}`}
                 role="option"

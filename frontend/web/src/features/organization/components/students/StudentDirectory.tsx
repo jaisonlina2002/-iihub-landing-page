@@ -423,7 +423,7 @@ function DetailsForm({
         aria-describedby={`${idBase}-help`}
         className={field}
       />
-      <p id={`${idBase}-help`} className="text-[11px] text-slate-500">
+      <p id={`${idBase}-help`} className="text-xs text-slate-500">
         The academic year (1st to 4th) is worked out from this; academic years start in June.
       </p>
       {error ? (

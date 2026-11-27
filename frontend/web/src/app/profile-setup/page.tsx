@@ -596,7 +596,7 @@ export default function ProfileSetupPage() {
               >
                 <span
                   aria-hidden="true"
-                  className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold transition-colors duration-200 ${
+                  className={`flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold transition-colors duration-200 ${
                     current
                       ? "bg-white/20 text-white"
                       : finished

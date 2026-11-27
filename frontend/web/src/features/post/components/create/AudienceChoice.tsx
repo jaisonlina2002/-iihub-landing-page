@@ -26,7 +26,7 @@ export default function AudienceChoice({
 }) {
   return (
     <fieldset className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card" disabled={disabled}>
-      <legend className="px-1 text-[11px] font-bold uppercase text-slate-500">Visibility</legend>
+      <legend className="px-1 text-xs font-bold uppercase text-slate-500">Visibility</legend>
       <div className="grid gap-2 sm:grid-cols-2">
         {OPTIONS.map((option) => {
           const selected = value === option.value;

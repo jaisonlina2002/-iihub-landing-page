@@ -127,7 +127,7 @@ export default function MessagingSettingsSheet({ open, onClose }: { open: boolea
               {error}
             </p>
           ) : null}
-          <p className="text-[11px] leading-4 text-muted">
+          <p className="text-xs leading-4 text-muted">
             Your messages are used only to deliver them and keep you safe — never for ads.{' '}
             <Link href="/privacy" className="font-semibold text-primary underline">
               Privacy

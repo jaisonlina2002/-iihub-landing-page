@@ -232,7 +232,7 @@ export function SessionsCard() {
                         {session.device}
                       </span>
                       {session.current ? (
-                        <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-semibold text-primary">Current</span>
+                        <span className="shrink-0 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary">Current</span>
                       ) : null}
                     </div>
                     {/* Phones: the columns below fold into the device cell. */}

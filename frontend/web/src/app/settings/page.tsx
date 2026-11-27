@@ -145,7 +145,7 @@ export default function SettingsPage() {
                   const className = `flex shrink-0 items-center justify-between gap-2 whitespace-nowrap rounded-xl px-3 py-2.5 text-left text-[15px] lg:w-full font-semibold transition-colors ${
                     on
                       ? danger ? "bg-rose-50 text-rose-700" : "bg-[#e5eeff] text-primary"
-                      : danger ? "text-rose-600 hover:bg-rose-50" : item.state === "soon" ? "text-[#777587] hover:bg-[#f4f7ff]" : "text-[#2b3a55] hover:bg-[#f4f7ff]"
+                      : danger ? "text-rose-600 hover:bg-rose-50" : item.state === "soon" ? "text-muted hover:bg-[#f4f7ff]" : "text-[#2b3a55] hover:bg-[#f4f7ff]"
                   }`;
                   const body = (
                     <>
@@ -189,7 +189,7 @@ export default function SettingsPage() {
               {topUp ? (
                 <Link href={topUp} className="rounded-full bg-[#dfe3ff] px-3.5 py-1.5 text-[13px] font-bold text-primary hover:bg-[#d3d7ff]">Top-up</Link>
               ) : (
-                <span className="text-[12px] font-medium text-[#777587]">Top up soon</span>
+                <span className="text-[12px] font-medium text-muted">Top up soon</span>
               )}
             </div>
           </aside>
