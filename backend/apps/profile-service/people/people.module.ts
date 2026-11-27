@@ -12,5 +12,6 @@ import { SearchService } from '../../search-service/search/search.service';
   imports: [RelationshipsModule, RateLimitModule, MetricsModule],
   controllers: [PeopleController, PeopleSearchController],
   providers: [PeopleService, SearchService, SearchPrivacyService],
+  exports: [PeopleService, SearchService, SearchPrivacyService],
 })
 export class PeopleModule {}
