@@ -211,6 +211,8 @@ describeStack('SearchService PostgreSQL-only (real database)', () => {
         signerId: viewer.id,
         signature: `Viewer ${tag}`,
         status: 'approved',
+        decidedBy: connectedUser.id,
+        decidedAt: new Date(),
       },
     });
     const approvedRes = await search.search(viewer.id, `Secret Patent ${tag}`, 'posts', {}, undefined, 10);

@@ -54,15 +54,6 @@ const moduleRef = await Test.createTestingModule({
   ],
   providers: [
     {
-      provide: SessionService,
-      useValue: {
-        authenticate: async (token) => {
-          if (token === 'e2e-viewer') return { userId: viewerId, sessionId: 's1', accountType: 'individual' };
-          throw new Error('Unauthorized');
-        },
-      },
-    },
-    {
       provide: APP_GUARD,
       useFactory: (rateLimit) => new RateLimitGuard(rateLimit),
       inject: [RateLimitService],
@@ -79,6 +70,13 @@ const moduleRef = await Test.createTestingModule({
     },
   ],
 })
+  .overrideProvider(SessionService)
+  .useValue({
+    authenticate: async (token) => {
+      if (token === 'e2e-viewer') return { userId: viewerId, sessionId: 's1', accountType: 'individual' };
+      throw new Error('Unauthorized');
+    },
+  })
   .overrideProvider(REDIS_CLIENT)
   .useValue(mockRedis)
   .overrideProvider(NotificationsGateway)
