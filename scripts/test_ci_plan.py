@@ -4,7 +4,9 @@ Run one file at a time in CI:
   python3 -m unittest discover -s scripts -p 'test_ci_*.py' -v
 """
 import importlib.util
+import json
 import os
+import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -83,6 +85,32 @@ class PlanTests(unittest.TestCase):
         ]
         self.assertEqual(ci_plan.best_candidate(candidates), 'c' * 40)
         self.assertIsNone(ci_plan.best_candidate([('d' * 40, None, 0)]))
+
+    def test_manual_full_enables_dbcheck(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gh_out = os.path.join(tmp, 'github_output.txt')
+            old_env = dict(ci_plan.ENV)
+            try:
+                ci_plan.ENV = {
+                    **old_env,
+                    'FULL': 'true',
+                    'GITHUB_OUTPUT': gh_out,
+                    'RUNNER_TEMP': tmp,
+                }
+                with self.assertRaises(SystemExit) as ctx:
+                    ci_plan.main()
+                self.assertEqual(ctx.exception.code, 0)
+            finally:
+                ci_plan.ENV = old_env
+            with open(gh_out, encoding='utf-8') as f:
+                output = f.read()
+            self.assertIn('dbcheck=true', output)
+            with open(os.path.join(tmp, 'ci-plan.json'), encoding='utf-8') as f:
+                plan = json.load(f)
+            self.assertTrue(plan['dbcheck'])
+            self.assertEqual(plan['backend'], 'full')
+            self.assertEqual(plan['frontend'], 'full')
+            self.assertTrue(plan['gateway'])
 
 
 if __name__ == '__main__':

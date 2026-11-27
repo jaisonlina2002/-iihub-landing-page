@@ -142,8 +142,16 @@ jobs:
             exit 1
           fi
 
+          set +e
           BENCHMARK_MODE=uncached node ../scripts/search-benchmark.mjs | tee ../artifacts/benchmark-uncached.jsonl
+          UNCACHED_EXIT=${PIPESTATUS[0]}
           BENCHMARK_MODE=warm node ../scripts/search-benchmark.mjs | tee ../artifacts/benchmark-warm.jsonl
+          WARM_EXIT=${PIPESTATUS[0]}
+          set -e
+          echo "Benchmark exit codes: uncached=$UNCACHED_EXIT warm=$WARM_EXIT"
+          if [ "$UNCACHED_EXIT" -ne 0 ] || [ "$WARM_EXIT" -ne 0 ]; then
+            exit 1
+          fi
 
       - name: Upload benchmark and EXPLAIN artifacts
         if: always()
