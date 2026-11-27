@@ -39,6 +39,12 @@ const mockRedis = {
 };
 
 let viewerId = '00000000-0000-4000-8000-000000000001';
+const mockSessions = {
+  authenticate: async (token) => {
+    if (token === 'e2e-viewer') return { userId: viewerId, sessionId: 's1', accountType: 'individual' };
+    throw new Error('Unauthorized');
+  },
+};
 
 const moduleRef = await Test.createTestingModule({
   imports: [
@@ -60,8 +66,8 @@ const moduleRef = await Test.createTestingModule({
     },
     {
       provide: APP_GUARD,
-      useFactory: (reflector, sessions) => new SessionGuard(reflector, sessions),
-      inject: [Reflector, SessionService],
+      useFactory: (reflector) => new SessionGuard(reflector, mockSessions),
+      inject: [Reflector],
     },
     {
       provide: APP_GUARD,
@@ -71,12 +77,7 @@ const moduleRef = await Test.createTestingModule({
   ],
 })
   .overrideProvider(SessionService)
-  .useValue({
-    authenticate: async (token) => {
-      if (token === 'e2e-viewer') return { userId: viewerId, sessionId: 's1', accountType: 'individual' };
-      throw new Error('Unauthorized');
-    },
-  })
+  .useValue(mockSessions)
   .overrideProvider(REDIS_CLIENT)
   .useValue(mockRedis)
   .overrideProvider(NotificationsGateway)
