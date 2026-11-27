@@ -181,7 +181,9 @@ describeStack('SearchService PostgreSQL-only (real database)', () => {
     await prisma.userConnection.deleteMany({
       where: { OR: [{ requesterId: { in: createdUserIds } }, { addresseeId: { in: createdUserIds } }] },
     });
-    await prisma.post.deleteMany({ where: { id: { in: createdPostIds } } });
+    await prisma.post.deleteMany({
+      where: { OR: [{ id: { in: createdPostIds } }, { authorId: { in: createdUserIds } }] },
+    });
     await prisma.institution.deleteMany({ where: { institutionId: { in: createdInstIds } } });
     await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
     await app?.close();
