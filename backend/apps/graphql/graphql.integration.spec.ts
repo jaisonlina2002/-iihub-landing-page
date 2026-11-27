@@ -80,6 +80,8 @@ describeStack('GraphQL API (integration, safety, DataLoader)', () => {
     }),
     incr: jest.fn(async () => 1),
     expire: jest.fn(async () => 1),
+    ttl: jest.fn(async () => 60),
+    del: jest.fn(async () => 1),
   };
 
   let viewer: any;
