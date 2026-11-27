@@ -46,7 +46,7 @@ jobs:
       - name: Start throwaway Postgres 16, Redis & MongoDB containers (localhost-only)
         run: |
           docker rm -f pg-bench-db pg-bench-redis pg-bench-mongo >/dev/null 2>&1 || true
-          docker run -d --name pg-bench-db -p 127.0.0.1:55432:5432 \
+          docker run -d --name pg-bench-db --shm-size=1g -p 127.0.0.1:55432:5432 \
             -e POSTGRES_USER=bench_user -e POSTGRES_PASSWORD=bench_pass -e POSTGRES_DB=iihub_bench \
             postgres:16-alpine -c shared_buffers=512MB -c work_mem=32MB -c maintenance_work_mem=256MB -c jit=off
           docker run -d --name pg-bench-redis -p 127.0.0.1:56379:6379 redis:7-alpine
