@@ -14,11 +14,16 @@
 #   - account `runner`: no password, no sudo, not in the docker group.
 #   - its OWN rootless Docker (data in /srv/runner/docker): it cannot see,
 #     stop or reuse the site's containers.
-#   - /srv/runner is a 40 GB file used as a LIMIT, not a reservation: it takes
+#   - /srv/runner is a 38 GB file used as a LIMIT, not a reservation: it takes
 #     space only for what CI has stored and gives it back as soon as CI deletes
 #     it (mount option discard). CI can fill only that, never the disk.
-#   - CPU 2 / memory 7 GB / no swap for everything the account starts: a
-#     ceiling, not a reservation. The account's Docker engine runs only while a
+#   - CPU 2 / memory 7 GB / swap 2 GB for everything the account starts: a
+#     ceiling, not a reservation. The swap is its own 2 GB file
+#     (/swapfile-ci, on the main disk, never inside the CI area: swap on a
+#     loop-mounted file can hang the server), so CI never uses the site's 4 GB
+#     /swapfile budget. 38 GB area + 2 GB swap = the 40 GB CI disk budget
+#     (changed 24 Nov 2026; an existing 40 GB area is not shrunk by this
+#     script). The account's Docker engine runs only while a
 #     job runs (started by the job-start hook, stopped by the job-end hook);
 #     between jobs only the GitHub listener (~150 MB) waits for work.
 #   - firewall: the account cannot reach Docker or private networks, where the
@@ -35,7 +40,7 @@ set -euo pipefail
 RUNNER_USER=runner
 AREA_IMG=/var/lib/i2hub-runner.img
 AREA=/srv/runner
-AREA_SIZE=40G
+AREA_SIZE=38G
 CPU_QUOTA=200%
 MEM_MAX=7G
 # The only images kept between jobs: the public base images CI starts on every
@@ -43,6 +48,8 @@ MEM_MAX=7G
 # images a deploy builds, is deleted after each job. Keep in step with the
 # images in .github/workflows/ci.yml and the gateway image in docker-compose.yml.
 KEEP_IMAGES="postgres:16-alpine redis:7-alpine mongo:7 node:22-alpine apache/apisix:3.20.0-debian curlimages/curl:8.11.1"
+SWAP_MAX=2G
+CI_SWAP=/swapfile-ci
 
 if [[ "${1:-}" == "start" ]]; then
   U=$(id -u "$RUNNER_USER")
@@ -90,13 +97,20 @@ install -d -o "$RUNNER_USER" -g "$RUNNER_USER" -m 750 "$AREA/hooks" "$AREA/actio
 # setup-node does not re-download Node (~21-30 s) on every run.
 install -d -o "$RUNNER_USER" -g "$RUNNER_USER" -m 750 "$AREA/toolcache"
 
+echo "== CI swap file $CI_SWAP ($SWAP_MAX, lower priority than /swapfile)"
+if [[ ! -f $CI_SWAP ]]; then
+  fallocate -l "$SWAP_MAX" "$CI_SWAP"; chmod 600 "$CI_SWAP"; mkswap -L i2hub-ci-swap "$CI_SWAP" >/dev/null
+fi
+swapon --show=NAME | grep -qx "$CI_SWAP" || swapon "$CI_SWAP"
+grep -q "^$CI_SWAP " /etc/fstab || echo "$CI_SWAP none swap sw 0 0" >> /etc/fstab
+
 echo "== CPU and memory limits"
 install -d "/etc/systemd/system/user-$U.slice.d"
 cat > "/etc/systemd/system/user-$U.slice.d/50-i2hub-limits.conf" <<EOF
 [Slice]
 CPUQuota=$CPU_QUOTA
 MemoryMax=$MEM_MAX
-MemorySwapMax=0
+MemorySwapMax=$SWAP_MAX
 TasksMax=4096
 EOF
 install -d /etc/systemd/system/user@.service.d

@@ -134,6 +134,7 @@ routes:
       - /api/document-access/*
       - /api/nda/*
       - /api/media/*
+      - /media/*
       - /api/applications
       - /api/applications/*
     vars:
@@ -152,6 +153,7 @@ routes:
     enable_websocket: true
 
   # Uploads: the only routes allowed up to 50 MB, with time for a slow line.
+  # Split between content (post attachments, images) and core (resume, org logo).
   # (A new upload path must be added to the web route's list too.)
   - id: uploads-content
     uris:
@@ -194,6 +196,7 @@ routes:
       - /api/document-access/*
       - /api/nda/*
       - /api/media/*
+      - /media/*
       - /api/applications
       - /api/applications/*
     priority: 5

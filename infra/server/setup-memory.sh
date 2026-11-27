@@ -5,8 +5,9 @@
 #     (Ubuntu 24.04 already ships 1048576; pinned so nothing lowers it).
 #   - A 4 GB swap file (/swapfile) as a safety net: if RAM fills up, the server
 #     slows down instead of killing a database. vm.swappiness 10 keeps the site
-#     in RAM and uses swap only as a last resort. The CI runner may not swap
-#     (setup-runner.sh), so CI can never push the site out of memory.
+#     in RAM and uses swap only as a last resort. The CI runner gets its own
+#     2 GB swap file (/swapfile-ci, setup-runner.sh) and may use only that
+#     much swap, so CI can never push the site out of memory.
 #   - The OpenSearch data folder on the database disk, owned by uid 1000 (the
 #     user OpenSearch runs as inside its container).
 set -euo pipefail
