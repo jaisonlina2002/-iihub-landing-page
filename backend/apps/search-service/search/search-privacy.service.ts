@@ -33,6 +33,7 @@ export class SearchPrivacyService {
         visibility: true,
         visibilityAudience: true,
         visibilityPeople: true,
+        verificationBadge: true,
         deletedAt: true,
         dateOfBirth: true,
         employment: { orderBy: [{ endYear: 'desc' }, { startYear: 'desc' }], take: 1, select: { title: true, organisationName: true } },
@@ -71,6 +72,7 @@ export class SearchPrivacyService {
           location: null,
           personas: [],
           headline,
+          verified: false,
         });
         continue;
       }
@@ -104,6 +106,7 @@ export class SearchPrivacyService {
           location: null,
           personas: [],
           headline,
+          verified: false,
         });
         continue;
       }
@@ -116,6 +119,7 @@ export class SearchPrivacyService {
         location: user.location,
         personas: user.accountRole,
         headline,
+        verified: user.verificationBadge,
       });
     }
     return out;
