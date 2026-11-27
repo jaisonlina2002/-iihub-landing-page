@@ -21,6 +21,7 @@ import { MetricsModule } from '../../libs/metrics/metrics.module';
 import { RateLimitModule } from '../../libs/rate-limit/rate-limit.module';
 import { RateLimitService } from '../../libs/rate-limit/rate-limit.service';
 import { SearchModule } from '../../libs/search/search.module';
+import { NotificationsGateway } from '../notification-service/notifications/notifications.gateway';
 import { describeWithDatabaseAndRedis } from '../../test/support/integration-gates';
 import { RateLimitGuard } from '../../libs/rate-limit/rate-limit.guard';
 import { RbacGuard } from '../identity-service/auth/rbac/rbac.guard';
@@ -99,6 +100,8 @@ describeStack('GraphQL API (integration, safety, DataLoader)', () => {
     })
       .overrideProvider(REDIS_CLIENT)
       .useValue(redis)
+      .overrideProvider(NotificationsGateway)
+      .useValue({ emitToUser: jest.fn() })
       .compile();
 
     app = moduleRef.createNestApplication();
