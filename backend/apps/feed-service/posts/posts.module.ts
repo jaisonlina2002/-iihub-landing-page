@@ -1,4 +1,4 @@
-﻿import { Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 
 import { AuthModule } from '../../identity-service/auth/auth.module';
 import { PostModule } from '../../post-service/post/post.module';
@@ -25,5 +25,6 @@ import { PostsService } from './posts.service';
   imports: [AuthModule, PostModule, NotificationsModule],
   controllers: [PostsController, FeedController, ProfileStatsController],
   providers: [PostsService, FeedService, EngagementService, ActivityService],
+  exports: [PostsService, FeedService],
 })
 export class PostsModule {}

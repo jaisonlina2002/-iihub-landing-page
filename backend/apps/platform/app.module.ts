@@ -31,6 +31,7 @@ import { RateLimitModule } from '../../libs/rate-limit/rate-limit.module';
 import { EventsModule } from '../../libs/events/events.module';
 import { SearchModule } from '../../libs/search/search.module';
 import { SearchIndexModule } from '../search-service/indexer/search-index.module';
+import { GraphqlApiModule } from '../graphql/graphql.module';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -88,6 +89,7 @@ const observeModule = observeEnabled
     EventsModule,
     SearchModule,
     SearchIndexModule,
+    GraphqlApiModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService, HealthService],

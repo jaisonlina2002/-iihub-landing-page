@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
+import { httpRequestOf } from '../../../../libs/common/http-request.util';
 import { AUTH_REQUIRED_MESSAGE, FORBIDDEN_MESSAGE } from './rbac.constants';
 import {
   INSTITUTION_ADMIN_KEY,
@@ -57,9 +58,7 @@ export class RbacGuard implements CanActivate {
       keys,
     );
     if (platformAdmin) {
-      const request = context
-        .switchToHttp()
-        .getRequest<AuthorizedRequest>();
+      const request = httpRequestOf<AuthorizedRequest>(context);
       request.platformAdmin = await this.platformAuth.verify(request);
       return true;
     }
@@ -79,7 +78,7 @@ export class RbacGuard implements CanActivate {
       return true;
     }
 
-    const request = context.switchToHttp().getRequest<AuthorizedRequest>();
+    const request = httpRequestOf<AuthorizedRequest>(context);
     if (!request.auth) throw new UnauthorizedException(AUTH_REQUIRED_MESSAGE);
 
     const account = await this.rbac.loadAccount(request.auth.userId);

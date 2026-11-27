@@ -8,6 +8,10 @@ import AppShell from "@/shared/layout/AppShell";
 import PostDetailPanel from "@/features/post/components/PostDetailPanel";
 import { PostSkeleton } from "@/shared/layout/PageSkeletons";
 import { fetchPostDetail, type DetailState } from "@/features/feed/api/engagement";
+import { fetchPostDetailGraphql } from "@/features/feed/api/postDetailGraphql";
+
+const isGraphqlPostPilotEnabled = () =>
+  process.env.NEXT_PUBLIC_GRAPHQL_POST_PILOT === "true";
 
 /**
  * One published post in full: the whole text, every field the author filled
@@ -25,7 +29,8 @@ export default function PostPage() {
   useEffect(() => {
     let live = true;
     setState(null);
-    void fetchPostDetail(id).then((s) => {
+    const load = isGraphqlPostPilotEnabled() ? fetchPostDetailGraphql : fetchPostDetail;
+    void load(id).then((s) => {
       if (live) setState(s);
     });
     return () => {
