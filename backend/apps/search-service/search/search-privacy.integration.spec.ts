@@ -2,14 +2,21 @@ import 'dotenv/config';
 
 import { randomUUID } from 'node:crypto';
 
-import { afterAll, beforeAll, expect, it } from '@jest/globals';
+import { afterAll, beforeAll, expect, it, jest } from '@jest/globals';
 import { INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 
+import { AuditModule } from '../../../libs/audit/audit.module';
+import { REDIS_CLIENT } from '../../../libs/cache/redis.constants';
+import { RedisModule } from '../../../libs/cache/redis.module';
+import { EventsModule } from '../../../libs/events/events.module';
+import { MetricsModule } from '../../../libs/metrics/metrics.module';
 import { describeWithDatabaseAndRedis } from '../../../test/support/integration-gates';
 import { PrismaModule } from '../../../libs/database/postgres/prisma.module';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
+import { NotificationsGateway } from '../../notification-service/notifications/notifications.gateway';
+import { PostModule } from '../../post-service/post/post.module';
 import { SearchPrivacyService } from './search-privacy.service';
 
 const describeStack = describeWithDatabaseAndRedis('Search privacy recheck');
@@ -61,9 +68,22 @@ describeStack('SearchPrivacyService (real database)', () => {
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }), PrismaModule],
+      imports: [
+        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }),
+        PrismaModule,
+        AuditModule,
+        MetricsModule,
+        EventsModule,
+        RedisModule,
+        PostModule,
+      ],
       providers: [SearchPrivacyService],
-    }).compile();
+    })
+      .overrideProvider(REDIS_CLIENT)
+      .useValue({ get: jest.fn(), set: jest.fn(), incr: jest.fn(), expire: jest.fn(), ttl: jest.fn(), del: jest.fn() })
+      .overrideProvider(NotificationsGateway)
+      .useValue({ emitToUser: jest.fn() })
+      .compile();
     app = moduleRef.createNestApplication();
     await app.init();
     prisma = app.get(PrismaService);

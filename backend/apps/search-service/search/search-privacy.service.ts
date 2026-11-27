@@ -4,6 +4,7 @@ import { Prisma } from '../../../libs/database/generated/prisma/client';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
 import { isMinor } from '../index/search-documents';
 import { profileView } from '../../profile-service/people/profile-access';
+import { NdaService } from '../../post-service/post/nda/nda.service';
 import { canViewPublished, isNdaGated, viewerScope } from '../../feed-service/posts/post-visibility';
 
 type PersonHit = Record<string, unknown>;
@@ -12,7 +13,10 @@ type OrgHit = Record<string, unknown>;
 
 @Injectable()
 export class SearchPrivacyService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly nda: NdaService,
+  ) {}
 
   async recheckPeople(viewerId: string | null, hits: PersonHit[]): Promise<PersonHit[]> {
     if (hits.length === 0) return [];
@@ -149,17 +153,11 @@ export class SearchPrivacyService {
     const blocked = viewerId ? await this.blockedSet(viewerId, authorIds) : new Set<string>();
     const scope = await viewerScope(this.prisma, viewerId ?? null);
 
-    const gatedIds = posts
-      .filter((p) => isNdaGated(p.postType, p.details) && p.authorId !== viewerId)
-      .map((p) => p.id);
-    const approvedNda = new Set<string>();
-    if (viewerId && gatedIds.length > 0) {
-      const agreements = await this.prisma.ndaAgreement.findMany({
-        where: { signerId: viewerId, postId: { in: gatedIds }, status: 'approved' },
-        select: { postId: true },
-      });
-      for (const a of agreements) approvedNda.add(a.postId);
-    }
+    const gatedRows = posts.filter((p) => isNdaGated(p.postType, p.details));
+    const ndaStates =
+      viewerId && gatedRows.length > 0
+        ? await this.nda.statesFor(viewerId, gatedRows)
+        : new Map<string, string>();
 
     const out: PostHit[] = [];
     for (const hit of hits) {
@@ -168,7 +166,8 @@ export class SearchPrivacyService {
       if (!canViewPublished(scope, post)) continue;
       if (viewerId && blocked.has(post.authorId)) continue;
       const gated = isNdaGated(post.postType, post.details);
-      const locked = gated && post.authorId !== viewerId && !approvedNda.has(post.id);
+      const state = ndaStates.get(post.id) ?? 'none';
+      const locked = gated && (!viewerId || (state !== 'approved' && state !== 'owner'));
       const excerpt = locked
         ? null
         : (hit.excerpt ?? (typeof post.body === 'string' ? post.body.slice(0, 240) : null));

@@ -7,12 +7,19 @@ import { INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 
+import { AuditModule } from '../../../libs/audit/audit.module';
 import { REDIS_CLIENT } from '../../../libs/cache/redis.constants';
+import { RedisModule } from '../../../libs/cache/redis.module';
 import { PrismaModule } from '../../../libs/database/postgres/prisma.module';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
+import { EventsModule } from '../../../libs/events/events.module';
+import { MetricsModule } from '../../../libs/metrics/metrics.module';
 import { SearchMetricsService } from '../../../libs/metrics/search-metrics.service';
 import { OpenSearchClient } from '../../../libs/search/opensearch.client';
 import { describeWithDatabaseAndRedis } from '../../../test/support/integration-gates';
+import { isNdaGated } from '../../feed-service/posts/post-visibility';
+import { NotificationsGateway } from '../../notification-service/notifications/notifications.gateway';
+import { PostModule } from '../../post-service/post/post.module';
 import { SearchPrivacyService } from './search-privacy.service';
 import { SearchService } from './search.service';
 
@@ -87,15 +94,27 @@ describeStack('SearchService PostgreSQL-only (real database)', () => {
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule],
+      imports: [
+        ConfigModule.forRoot({ isGlobal: true }),
+        PrismaModule,
+        AuditModule,
+        MetricsModule,
+        EventsModule,
+        RedisModule,
+        PostModule,
+      ],
       providers: [
         SearchService,
         SearchPrivacyService,
-        { provide: REDIS_CLIENT, useValue: redis },
         { provide: SearchMetricsService, useValue: { recordFallback: jest.fn() } },
         { provide: OpenSearchClient, useValue: { isEnabled: () => false } },
       ],
-    }).compile();
+    })
+      .overrideProvider(REDIS_CLIENT)
+      .useValue(redis)
+      .overrideProvider(NotificationsGateway)
+      .useValue({ emitToUser: jest.fn() })
+      .compile();
 
     app = moduleRef.createNestApplication();
     await app.init();
@@ -156,6 +175,8 @@ describeStack('SearchService PostgreSQL-only (real database)', () => {
 
   afterAll(async () => {
     await prisma.ndaAgreement.deleteMany({ where: { postId: { in: createdPostIds } } });
+    await prisma.orgMember.deleteMany({ where: { userId: { in: createdUserIds } } });
+    await prisma.organization.deleteMany({ where: { domain: `org-${tag}.example.test` } });
     await prisma.userConnection.deleteMany({
       where: { OR: [{ requesterId: { in: createdUserIds } }, { addresseeId: { in: createdUserIds } }] },
     });
@@ -218,6 +239,83 @@ describeStack('SearchService PostgreSQL-only (real database)', () => {
     const approvedRes = await search.search(viewer.id, `Secret Patent ${tag}`, 'posts', {}, undefined, 10);
     const approvedHit = approvedRes.items.find((p) => p.title === `Secret Patent ${tag}`);
     expect(approvedHit?.excerpt).toContain(`HiddenNDAOnlyToken_${tag}`);
+  });
+
+  it('gives an org manager (not the author) the excerpt for a gated org post', async () => {
+    store.clear();
+    const org = await prisma.organization.create({
+      data: {
+        legalName: `NDA Org ${tag}`,
+        domain: `org-${tag}.example.test`,
+        orgType: 'startup',
+        status: 'approved',
+        slug: `nda-org-${tag}`,
+      } as any,
+    });
+    const manager = await mkUser('orgmgr', { fullName: `Org Mgr ${tag}` });
+    await prisma.orgMember.create({
+      data: { orgId: org.id, userId: manager.id, role: 'admin', status: 'active' } as any,
+    });
+    const orgPost = await mkPost(connectedUser.id, {
+      accountType: 'organization',
+      accountId: org.id,
+      postType: 'startup_venture',
+      title: `OrgGatedTitle_${tag}`,
+      body: `OrgGatedBody_${tag}`,
+      details: { patentStatus: 'READY_FOR_PATENT' },
+    });
+
+    const lockedRes = await search.search(viewer.id, `OrgGatedTitle_${tag}`, 'posts', {}, undefined, 10);
+    expect(lockedRes.items.find((p) => p.id === orgPost.id)?.excerpt).toBeNull();
+
+    const mgrRes = await search.search(manager.id, `OrgGatedTitle_${tag}`, 'posts', {}, undefined, 10);
+    expect(mgrRes.items.find((p) => p.id === orgPost.id)?.excerpt).toContain(`OrgGatedBody_${tag}`);
+  });
+
+  it('keeps SQL search_tsv body exclusion in exact parity with isNdaGated across all post types and ip/patentStatus values', async () => {
+    const postTypes = [
+      'ug_stem_project',
+      'pg_project',
+      'thesis',
+      'research_paper',
+      'startup_idea',
+      'startup_venture',
+      'problem_statement',
+      'event',
+      'job_opening',
+      'internship_opening',
+      'hackathon',
+      'competition',
+      'funding',
+      'lab_resource',
+    ];
+    const detailVariants: Array<Record<string, unknown>> = [
+      {},
+      { ip: 'Ready for patent' },
+      { ip: 'patented' },
+      { ip: 'Idea only' },
+      { patentStatus: 'READY_FOR_PATENT' },
+      { patentStatus: 'PATENTED' },
+      { patentStatus: 'NONE' },
+    ];
+
+    let idx = 0;
+    for (const postType of postTypes) {
+      for (const details of detailVariants) {
+        const token = `ParityBody_${tag}_${idx++}`;
+        const p = await mkPost(jose.id, {
+          postType,
+          title: `ParityTitle_${tag}_${idx}`,
+          body: token,
+          details,
+        });
+        const [row] = await prisma.$queryRaw<Array<{ body_empty: boolean }>>`
+          SELECT NOT (search_tsv @@ to_tsquery('iihub_english', ${token.toLowerCase()})) AS body_empty
+          FROM posts WHERE id = ${p.id}::uuid
+        `;
+        expect(row?.body_empty).toBe(isNdaGated(postType, details));
+      }
+    }
   });
 
   it('enforces blocked, private, minor, and institution-only privacy rules', async () => {

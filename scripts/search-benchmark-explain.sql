@@ -1,7 +1,7 @@
 -- Isolated EXPLAIN (ANALYZE, BUFFERS) plans for PostgreSQL-only search queries.
 -- Run against the benchmark database ONLY (never staging or production).
 
--- 1. People search (prefix + unaccent + trigram)
+-- 1. People search (common term: person)
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT u.user_id, u.full_name, u.username, u.verification_badge
 FROM users u
@@ -14,7 +14,7 @@ WHERE u.deleted_at IS NULL
 ORDER BY lower(f_unaccent(u.full_name)) ASC, u.user_id ASC
 LIMIT 16;
 
--- 2. Posts search (FTS iihub_english + author weight C + recency)
+-- 2. Posts search (COMMON term: benchmark:*)
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT p.id, p.title, p.published_at,
        ts_rank_cd(
@@ -35,7 +35,28 @@ WHERE p.status = 'published'
 ORDER BY rank DESC, p.published_at DESC, p.id DESC
 LIMIT 16;
 
--- 3. Organisations & Institutions search
+-- 3. Posts search (RARE term: 999999:*)
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT p.id, p.title, p.published_at,
+       ts_rank_cd(
+         p.search_tsv || setweight(to_tsvector('iihub_simple', coalesce(a.full_name, '')), 'C'),
+         to_tsquery('iihub_english', '999999:*')
+       ) AS rank
+FROM posts p
+JOIN users a ON a.user_id = p.author_id
+WHERE p.status = 'published'
+  AND p.deleted_at IS NULL
+  AND a.deleted_at IS NULL
+  AND a.account_state = 'active'
+  AND p.audience = 'public'
+  AND (
+    p.search_tsv @@ to_tsquery('iihub_english', '999999:*')
+    OR to_tsvector('iihub_simple', coalesce(a.full_name, '')) @@ to_tsquery('iihub_simple', '999999:*')
+  )
+ORDER BY rank DESC, p.published_at DESC, p.id DESC
+LIMIT 16;
+
+-- 4. Organisations & Institutions search
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT * FROM (
   SELECT o.id, 'organization' AS kind, o.legal_name AS name,
