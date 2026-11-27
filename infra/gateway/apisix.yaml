@@ -196,7 +196,6 @@ routes:
       - /api/document-access/*
       - /api/nda/*
       - /api/media/*
-      - /media/*
       - /api/applications
       - /api/applications/*
     priority: 5
