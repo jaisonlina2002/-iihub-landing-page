@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { Prisma } from '../../../libs/database/generated/prisma/client';
 import { PrismaService } from '../../../libs/database/postgres/prisma.service';
-import { isMinor } from '../index/search-documents';
+import { isMinor } from './search.service';
 import { profileView } from '../../profile-service/people/profile-access';
 import { NdaService } from '../../post-service/post/nda/nda.service';
 import { canViewPublished, isNdaGated, viewerScope } from '../../feed-service/posts/post-visibility';

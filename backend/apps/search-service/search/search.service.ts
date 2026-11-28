@@ -9,7 +9,7 @@ import { REDIS_CLIENT } from '../../../libs/cache/redis.constants';
 import { visiblePostSql, viewerScope } from '../../feed-service/posts/post-visibility';
 import { SearchPrivacyService } from './search-privacy.service';
 
-function isMinor(dateOfBirth: Date | null | undefined): boolean {
+export function isMinor(dateOfBirth: Date | null | undefined): boolean {
   if (!(dateOfBirth instanceof Date) || Number.isNaN(dateOfBirth.getTime())) return true;
   const now = new Date();
   let age = now.getUTCFullYear() - dateOfBirth.getUTCFullYear();
