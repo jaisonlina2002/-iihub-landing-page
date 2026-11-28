@@ -41,8 +41,11 @@ RUNNER_USER=runner
 AREA_IMG=/var/lib/i2hub-runner.img
 AREA=/srv/runner
 AREA_SIZE=38G
-CPU_QUOTA=200%
-MEM_MAX=7G
+# 3.5 of 4 CPUs at half the site's CPU/IO priority (CPUWeight/IOWeight 50):
+# under contention the staging containers get CPU first. 10 GB: the site
+# itself uses ~1.5 GB since OpenSearch was removed (2026-11-28).
+CPU_QUOTA=350%
+MEM_MAX=10G
 # The only images kept between jobs: the public base images CI starts on every
 # run (test databases, gateway check). Everything else, including the app
 # images a deploy builds, is deleted after each job. Keep in step with the
@@ -109,6 +112,8 @@ install -d "/etc/systemd/system/user-$U.slice.d"
 cat > "/etc/systemd/system/user-$U.slice.d/50-i2hub-limits.conf" <<EOF
 [Slice]
 CPUQuota=$CPU_QUOTA
+CPUWeight=50
+IOWeight=50
 MemoryMax=$MEM_MAX
 MemorySwapMax=$SWAP_MAX
 TasksMax=4096
