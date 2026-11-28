@@ -53,6 +53,11 @@ written by `i2hub-deploy`) are on the server only, never in Git.
 GitHub → Actions → **Deploy to Staging** → branch `development` → type
 `deploy`. By hand on the server (same thing): `sudo i2hub-deploy <commit>`.
 
+`i2hub-deploy` runs migrations, starts the stack, then waits up to 120 seconds for
+`core`, `async`, and `content` to answer `GET /health`. If they do not become healthy,
+it restores `images.env.prev`, runs `docker compose ... up -d --remove-orphans` again,
+sends an `i2hub-alert` email (when available), and exits non-zero so the deploy job fails.
+
 **Do not start, update or redeploy the stack from the Hostinger panel (Docker
 Manager).** It runs `docker compose` without `images.env`, so it cannot know the
 deployed version (on 21 Nov 2026 it brought back 3-day-old images and the API

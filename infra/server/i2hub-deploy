@@ -135,7 +135,51 @@ wait_for() {  # name, then wget arguments (URL last)
   done
   echo "$1 never became healthy. Last logs:"; $C logs --tail=50 "$1"; return 1
 }
-for svc in core content async; do wait_for "$svc" http://localhost:4000/health; done
+
+rollback_deploy() {
+  local reason="$1"
+  logger -t i2hub-deploy -p auth.err "rollback sha=$sha reason=$reason"
+  echo "::error::$reason" >&2 || true
+  if [[ -f images.env.prev ]]; then
+    echo "--- auto-rollback: restoring images.env.prev ---"
+    cp -p images.env.prev images.env
+    $C up -d --remove-orphans || true
+  else
+    echo "--- auto-rollback: images.env.prev missing, cannot restore images ---"
+  fi
+  if command -v i2hub-alert >/dev/null 2>&1; then
+    printf 'new|critical|deploy:rollback|Deploy %s rolled back: %s\n' "$sha" "$reason" | i2hub-alert --stdin || true
+  elif [[ -x /usr/local/sbin/i2hub-alert ]]; then
+    printf 'new|critical|deploy:rollback|Deploy %s rolled back: %s\n' "$sha" "$reason" | /usr/local/sbin/i2hub-alert --stdin || true
+  fi
+  echo "i2hub-deploy: rolled back after failed deploy ($reason)." >&2
+  exit 1
+}
+
+wait_for_core_services() {
+  local deadline=$((SECONDS + 120))
+  local services=(core async content)
+  while (( SECONDS < deadline )); do
+    local all_ok=true
+    for svc in "${services[@]}"; do
+      if ! $C exec -T "$svc" wget -q -O /dev/null http://localhost:4000/health < /dev/null; then
+        all_ok=false
+      fi
+    done
+    if $all_ok; then
+      echo "core, async, content healthy within 120s."
+      return 0
+    fi
+    sleep 5
+  done
+  for svc in "${services[@]}"; do
+    echo "--- last logs: $svc ---"
+    $C logs --tail=50 "$svc" || true
+  done
+  return 1
+}
+
+wait_for_core_services || rollback_deploy "core/async/content did not become healthy within 120s after compose up"
 # Containers without a web server of their own (nats, databases): Docker's
 # health check must say healthy, and nothing may be restarting.
 wait_docker_healthy() {
