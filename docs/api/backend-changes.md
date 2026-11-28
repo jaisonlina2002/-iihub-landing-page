@@ -63,7 +63,7 @@ duplicate); a new person confirms their details first.
 | Outcome | Redirect |
 |---|---|
 | Known Google account, or linked to an existing account | `/welcome` (already signed in) |
-| First-time person | `/google/confirm?name=…&email=…` and a pending-ticket cookie |
+| First-time person | `/google/confirm` and a pending-ticket cookie (read verified profile via `GET /api/auth/google/pending`) |
 | Cancelled at Google | `/login?error=google_cancelled` |
 | Anything else | `/login?error=google_failed&reason=<reason>` |
 

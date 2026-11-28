@@ -256,8 +256,8 @@ describeStack('Google sign-in (HTTP) - TC_AUTH_007', () => {
       expect(callback.status).toBe(302);
       const location = new URL(callback.headers.location);
       expect(location.origin + location.pathname).toBe(`${WEB}/google/confirm`);
-      expect(location.searchParams.get('name')).toBe(profile.name);
-      expect(location.searchParams.get('email')).toBe(profile.email);
+      expect(location.searchParams.get('name')).toBeNull();
+      expect(location.searchParams.get('email')).toBeNull();
       expect(ticket).toMatch(/^[A-Za-z0-9_-]{43}$/);
       expect(cookieOf(callback, 'i2hub_at')).toBeUndefined();
       expect(await prisma.user.findUnique({ where: { email: profile.email } })).toBeNull();
