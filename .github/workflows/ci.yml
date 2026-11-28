@@ -606,7 +606,7 @@ jobs:
 
           check_worker() {
             echo "Starting production backend container (APP_ROLE=worker)..."
-            docker run -d --name "$WORKER_CTR" "${COMMON_ARGS[@]}" -e APP_ROLE=worker "$IMAGE_TAG" >/dev/null
+            docker run -d --name "$WORKER_CTR" "${COMMON_ARGS[@]}" -e APP_ROLE=worker -e PORT=14001 "$IMAGE_TAG" >/dev/null
             for _ in $(seq 1 5); do
               sleep 2
               if ! [ "$(docker inspect -f '{{.State.Running}}' "$WORKER_CTR" 2>/dev/null || echo false)" = "true" ]; then
