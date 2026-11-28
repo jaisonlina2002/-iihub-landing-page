@@ -17,6 +17,10 @@ name: IIHub AEMS CI Pipeline
 # of two runs interleaved and both finished late; as one job, a run starts only
 # when the previous run has finished, and every run waits its turn. Nothing is
 # cancelled: a second push to the same branch queues behind the first.
+# (A separate "Fast checks" job, 2026-11-28, brought the interleaving back and
+# repeated install/lint/tsc; it was folded back in. The cheap checks - lint and
+# type check for both parts - now come first in this job, and a type error
+# skips the expensive steps of that part, so a broken push fails in ~2 min.)
 #
 # WHAT RUNS (scripts/ci-plan.py decides; its header has the full rules):
 #   - Compared with the green run (any branch) with the fewest changed files:
@@ -93,67 +97,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  fast-checks:
-    name: Fast checks
-    runs-on: [ self-hosted, i2hub ]
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      actions: read
-    defaults:
-      run:
-        shell: bash --noprofile --norc ${{ github.workspace }}/scripts/ci-step.sh {0}
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: |
-            backend/package-lock.json
-            frontend/web/package-lock.json
-
-      - name: Every folder has a README
-        id: readme
-        run: |
-          node scripts/check-readmes.mjs
-          python3 -c "import sys, yaml; sys.path.insert(0, 'scripts'); from ci_paths import PATHS_IGNORE; y = yaml.safe_load(open('.github/workflows/ci.yml'))[True]['push']['paths-ignore']; sys.exit(0 if y == PATHS_IGNORE else 'paths-ignore in ci.yml and scripts/ci_paths.py differ')" 2>/dev/null \
-            || python3 -c "import sys; sys.path.insert(0, 'scripts'); import ci_paths, re; t = open('.github/workflows/ci.yml').read(); y = re.findall(r\"^      - '([^']+)'\", t.split('paths-ignore:')[1].split('workflow_dispatch')[0], re.M); sys.exit(0 if y == ci_paths.PATHS_IGNORE else 'paths-ignore in ci.yml and scripts/ci_paths.py differ: ' + str(set(y) ^ set(ci_paths.PATHS_IGNORE)))"
-
-      - name: "Backend: Install Dependencies"
-        working-directory: backend
-        run: npm ci --no-audit --no-fund
-
-      - name: "Backend: Prisma generate"
-        working-directory: backend
-        run: npx --no-install prisma generate
-
-      - name: "Backend: Code Quality (Lint)"
-        working-directory: backend
-        run: npx --no-install oxlint apps/ libs/ test/ --deny-warnings || npm run lint --if-present
-
-      - name: "Backend: Type Check (tsc)"
-        working-directory: backend
-        run: npx --no-install tsc --noEmit -p tsconfig.json
-
-      - name: "Frontend: Install Dependencies"
-        working-directory: frontend/web
-        run: npm ci --no-audit --no-fund
-
-      - name: "Frontend: Code Quality (Lint)"
-        working-directory: frontend/web
-        run: npm run lint --if-present
-
-      - name: "Frontend: Type Check (tsc)"
-        working-directory: frontend/web
-        run: npx --no-install tsc --noEmit
-
   ci:
     name: CI
-    needs: fast-checks
     runs-on: [ self-hosted, i2hub ]
     timeout-minutes: 50
     permissions:
@@ -169,12 +114,11 @@ jobs:
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
+        # No `cache: npm`: the runner's own ~/.npm survives between jobs, so
+        # npm ci is already served locally; the Actions cache only added a
+        # ~25 s download and upload. Node itself comes from the tool cache.
         with:
           node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: |
-            backend/package-lock.json
-            frontend/web/package-lock.json
 
       - name: Every folder has a README
         id: readme
@@ -203,66 +147,13 @@ jobs:
         run: python3 -m unittest discover -s scripts -p 'test_ci_*.py' -v
 
       # Test databases for the backend: only when backend checks run. Started
-      # now and checked just before the migrations, so they boot while
-      # dependencies install. The job-end hook removes them.
+      # now without waiting, so they boot while dependencies install and the
+      # type checks run; the migrate step waits for them (scripts/ci-test-dbs.sh).
+      # The job-end hook removes them.
       - name: "Backend: Start test databases"
         id: be_dbs
         if: ${{ !cancelled() && steps.decide.outputs.backend != 'none' }}
-        run: |
-          set -euo pipefail
-          start_db() {
-            local name="$1"
-            local image="$2"
-            shift 2
-            docker rm -f "$name" >/dev/null 2>&1 || true
-            docker run -d --name "$name" "$@" "$image" >/dev/null
-          }
-          wait_health() {
-            local name="$1" check="$2"
-            for i in $(seq 1 90); do
-              status=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$name" 2>/dev/null || echo missing)
-              if [ "$status" = "healthy" ] || [ "$status" = "running" ]; then
-                if bash -lc "$check" >/dev/null 2>&1; then
-                  echo "$name ready after ${i} checks."
-                  return 0
-                fi
-              fi
-              if [ "$status" = "exited" ] || [ "$status" = "dead" ]; then
-                return 1
-              fi
-              sleep 2
-            done
-            return 1
-          }
-          start_all() {
-            start_db ci-postgres postgres:16-alpine -p 5432:5432 -e POSTGRES_USER=aems_user -e POSTGRES_PASSWORD=aems_password -e POSTGRES_DB=iihub_aems_test --health-cmd="pg_isready -U aems_user -d iihub_aems_test" --health-interval=2s --health-timeout=5s --health-retries=30
-            start_db ci-redis redis:7-alpine -p 6379:6379 --health-cmd="redis-cli ping || exit 1" --health-interval=2s --health-timeout=5s --health-retries=30
-            start_db ci-mongo mongo:7 -p 27017:27017 --health-cmd="mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' || exit 1" --health-interval=2s --health-timeout=5s --health-retries=30
-          }
-          dump_db_logs() {
-            docker ps -a || true
-            for c in ci-postgres ci-redis ci-mongo; do
-              echo "--- logs: $c ---"
-              docker logs --tail 200 "$c" 2>&1 || true
-            done
-          }
-          attempt=1
-          while [ "$attempt" -le 2 ]; do
-            echo "Starting test databases (attempt $attempt)..."
-            start_all
-            if wait_health ci-postgres "docker exec ci-postgres pg_isready -q -U aems_user -d iihub_aems_test"               && wait_health ci-redis "docker exec ci-redis redis-cli ping | grep -q PONG"               && wait_health ci-mongo "docker exec ci-mongo mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' | grep -q 1"; then
-              echo "Postgres, Redis and Mongo ready."
-              exit 0
-            fi
-            echo "::warning::Test databases not healthy on attempt $attempt."
-            dump_db_logs
-            docker rm -f ci-postgres ci-redis ci-mongo >/dev/null 2>&1 || true
-            attempt=$((attempt + 1))
-            sleep 2
-          done
-          echo "::error::Test databases did not become healthy after retry."
-          dump_db_logs
-          exit 1
+        run: bash scripts/ci-test-dbs.sh start
 
       # Secrets: gitleaks over the changed files (every file in a full run).
       # Pinned release, checked against its published SHA-256.
@@ -335,6 +226,40 @@ jobs:
         working-directory: backend
         run: npx --no-install tsc --noEmit -p tsconfig.json
 
+      # ---------------------------------------------------------------
+      # FRONTEND cheap checks, before the backend's slow steps, so a type
+      # error in either part shows in the first couple of minutes.
+      # ---------------------------------------------------------------
+      - name: "Frontend: Install Dependencies"
+        id: fe_install
+        if: ${{ !cancelled() && steps.decide.outputs.frontend != 'none' }}
+        working-directory: frontend/web
+        run: npm ci --no-audit --no-fund
+
+      - name: "Frontend: Security: dependency vulnerabilities"
+        id: fe_audit
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        working-directory: frontend/web
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: "Frontend: Fix Binary Permissions"
+        id: fe_perm
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        working-directory: frontend/web
+        run: chmod -R +x node_modules/.bin/ || true
+
+      - name: "Frontend: Code Quality (Lint)"
+        id: fe_lint
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        working-directory: frontend/web
+        run: npm run lint --if-present
+
+      - name: "Frontend: Type Check (tsc)"
+        id: fe_tsc
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        working-directory: frontend/web
+        run: npx --no-install tsc --noEmit
+
       - name: "Backend: Apply Migrations (migrate:deploy)"
         id: be_migrate
         if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
@@ -347,13 +272,7 @@ jobs:
         # migrate:deploy never prompts and never drops data - it fails loudly
         # instead, which is why this does not need --force.
         run: |
-          for i in $(seq 1 60); do
-            docker exec ci-postgres pg_isready -q -U aems_user && docker exec ci-redis redis-cli ping >/dev/null \
-              && docker exec ci-mongo mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' >/dev/null 2>&1 && break
-            [ "$i" = 60 ] && { echo "::error::Test databases did not start in 60 s"; docker ps -a; exit 1; }
-            sleep 1
-          done
-          echo "Test databases ready."
+          bash ../scripts/ci-test-dbs.sh wait
           npm run migrate:deploy
 
       # A migration/schema change uses `dbcheck` instead of the full backend
@@ -397,7 +316,7 @@ jobs:
 
       - name: "Backend: Run Test Suites"
         id: be_test
-        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
+        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.be_tsc.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
@@ -520,7 +439,7 @@ jobs:
       # database the app boots against already has its schema.
       - name: "Backend: Run E2E Suite"
         id: be_e2e
-        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
+        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.be_tsc.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         env:
           DATABASE_URL: "postgresql://aems_user:aems_password@localhost:5432/iihub_aems_test"
@@ -535,7 +454,7 @@ jobs:
 
       - name: "Backend: Build Service"
         id: be_build
-        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
+        if: ${{ !cancelled() && steps.be_install.outcome == 'success' && steps.be_tsc.outcome == 'success' && steps.decide.outputs.backend != 'none' }}
         working-directory: backend
         run: |
           npm run build
@@ -634,33 +553,9 @@ jobs:
       # ---------------------------------------------------------------
       # FRONTEND (Next.js)
       # ---------------------------------------------------------------
-      - name: "Frontend: Install Dependencies"
-        id: fe_install
-        if: ${{ !cancelled() && steps.decide.outputs.frontend != 'none' }}
-        working-directory: frontend/web
-        run: npm ci --no-audit --no-fund
-
-      - name: "Frontend: Security: dependency vulnerabilities"
-        id: fe_audit
-        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
-        working-directory: frontend/web
-        run: npm audit --omit=dev --audit-level=high
-
-      - name: "Frontend: Fix Binary Permissions"
-        id: fe_perm
-        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
-        working-directory: frontend/web
-        run: chmod -R +x node_modules/.bin/ || true
-
-      - name: "Frontend: Code Quality (Lint)"
-        id: fe_lint
-        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
-        working-directory: frontend/web
-        run: npm run lint --if-present
-
       - name: "Frontend: Run Component Tests"
         id: fe_test
-        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.fe_tsc.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend/web
         env:
           PLAN: ${{ steps.decide.outputs.frontend }}
@@ -677,7 +572,7 @@ jobs:
       # deletes untracked files, so it lives in the Actions cache, keyed on
       # the lock file (new dependencies start a fresh cache).
       - name: "Frontend: Restore the build cache"
-        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.fe_tsc.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         uses: actions/cache@v4
         with:
           path: frontend/web/.next/cache
@@ -687,7 +582,7 @@ jobs:
 
       - name: "Frontend: Build Next.js Application"
         id: fe_build
-        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
+        if: ${{ !cancelled() && steps.fe_install.outcome == 'success' && steps.fe_tsc.outcome == 'success' && steps.decide.outputs.frontend != 'none' }}
         working-directory: frontend/web
         env:
           NEXT_TELEMETRY_DISABLED: 1

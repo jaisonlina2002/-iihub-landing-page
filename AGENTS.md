@@ -70,7 +70,7 @@ feature" in the pull request. In short:
   and what is inside. Update it when you add, move or remove files; CI
   (`scripts/check-readmes.mjs`) fails if one is missing.
 - Tests need `NODE_OPTIONS=--experimental-vm-modules` for the backend.
-- **Local vs CI tests:** This laptop cannot run tsc or tests reliably (disk/RAM constrained). Locally run only lint and `node scripts/check-readmes.mjs`. CI's fast job runs the typecheck; push to CI for typecheck, tests, builds, and Docker/DB work.
+- **Local vs CI tests:** This laptop cannot run tsc or tests reliably (disk/RAM constrained). Locally run only lint and `node scripts/check-readmes.mjs`. CI runs lint and the type checks first and skips that part's tests and build when they fail; push to CI for typecheck, tests, builds, and Docker/DB work.
 - Web gates on CI: `npx tsc --noEmit`, `npx jest`, `next lint`. Local-first web checks: lint and README checks only.
 - Money and post-visibility rules each live in **one** function — change them
   there, not at call sites.
