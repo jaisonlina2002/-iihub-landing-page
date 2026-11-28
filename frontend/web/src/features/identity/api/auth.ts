@@ -54,6 +54,7 @@ export interface LoginPayload {
    */
   identifier: string;
   password: string;
+  rememberMe?: boolean;
 }
 
 /** `identifier` is the email or mobile the OTP was sent to (AC-01.2). */

@@ -12,6 +12,7 @@ import {
   SESSION_ACTIVITY_MIN_INTERVAL_MS,
   SESSION_ENDED_CHANNEL,
   SESSION_IDLE_TIMEOUT_SECONDS,
+  SESSION_REMEMBER_IDLE_TIMEOUT_SECONDS,
   sessionKey,
   type SessionEndedMessage,
 } from './session.constants';
@@ -116,7 +117,11 @@ export class SessionService {
    * sessions list can say which browser each one is. It is optional: a session
    * with no device is still a session.
    */
-  async createSession(userId: string, deviceHash?: string): Promise<CreatedSession> {
+  async createSession(
+    userId: string,
+    deviceHash?: string,
+    options?: { rememberMe?: boolean },
+  ): Promise<CreatedSession> {
     const sessionId = randomUUID();
     const refreshSecret = randomBytes(32).toString('base64url');
     const now = Date.now();
@@ -127,6 +132,7 @@ export class SessionService {
       // A fresh session counts as active: the person just signed in.
       lastActiveAt: now,
       expiresAt: now + SESSION_ABSOLUTE_LIFETIME_SECONDS * 1000,
+      ...(options?.rememberMe ? { idleTimeoutMs: SESSION_REMEMBER_IDLE_TIMEOUT_SECONDS * 1000 } : {}),
       ...(deviceHash ? { deviceHash } : {}),
     };
 

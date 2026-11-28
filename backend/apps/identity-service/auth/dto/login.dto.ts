@@ -1,5 +1,6 @@
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsEmail,
   IsNotEmpty,
   IsOptional,
@@ -65,6 +66,10 @@ export class LoginDto {
   @IsNotEmpty()
   @Validate(LoginIdentifierConstraint)
   password!: string;
+
+  @IsOptional()
+  @IsBoolean()
+  rememberMe?: boolean;
 
   /** The value every step of the login flow uses. */
   get loginIdentifier(): string {

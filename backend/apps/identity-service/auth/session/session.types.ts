@@ -15,6 +15,8 @@ export interface SessionRecord {
   lastActiveAt?: number;
   /** createdAt + absolute lifetime; refresh never extends it. */
   expiresAt: number;
+  /** Per-session idle window override (e.g. 30 days when "Remember me" is checked). */
+  idleTimeoutMs?: number;
   /**
    * The device this session belongs to (M2-6-12A), so "where am I signed in"
    * can name the device. Absent for a session created before the device
